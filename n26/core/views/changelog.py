@@ -93,7 +93,7 @@ def _menu_entries(tag):
     ``created`` is in the ordering, so it has to be loaded with the row.
     Leaving it deferred makes Django fetch it again per entry.
     """
-    return _matching_entries(tag).only("id", "title", "date", "created")
+    return _matching_entries(tag).defer("body")
 
 
 def _matching_entries(tag):
@@ -201,6 +201,7 @@ def _sidebar(entries, current=None, tag=None):
     return [
         {
             "title": item.title,
+            "flairs": item.flairs,
             "date": date_format(item.date, "j M Y"),
             "href": changelog_href(tag, item.pk),
             "current": current is not None and item.pk == current.pk,

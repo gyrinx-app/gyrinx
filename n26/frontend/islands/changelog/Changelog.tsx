@@ -1,5 +1,11 @@
-import { useLayoutEffect, useRef, type MouseEvent } from "react";
 import {
+    useLayoutEffect,
+    useRef,
+    type ComponentProps,
+    type MouseEvent,
+} from "react";
+import {
+    Badge,
     BadgeLink,
     Breadcrumbs,
     Link,
@@ -34,6 +40,11 @@ export type ChangelogEntrySummary = {
 };
 
 export type ChangelogSidebarItem = {
+    flairs: Array<{
+        text: string;
+        colour: ComponentProps<typeof Badge>["color"];
+        pulse: boolean;
+    }>;
     title: string;
     date: string;
     href: string;
@@ -106,7 +117,7 @@ function ChangelogSidebar({ items }: { items: ChangelogSidebarItem[] }) {
                 ref={ref}
                 aria-label="Changelog entries"
                 data-navlist=""
-                className={`${navlistSidebarRecipe.nav} sticky top-24 max-h-[70vh] overflow-y-auto`}
+                className={`${navlistSidebarRecipe.nav} sticky top-24 max-h-[70vh] overflow-y-auto divide-y divide-box-border`}
                 onClick={(event) => rememberScroll(event, ref.current)}
             >
                 {items.map((item) => (
@@ -122,7 +133,27 @@ function ChangelogSidebar({ items }: { items: ChangelogSidebarItem[] }) {
                     >
                         <span className={navlistSidebarRecipe.label}>
                             <span className="flex min-w-0 flex-col">
-                                <span>{item.title}</span>
+                                <span className="flex flex-wrap items-center gap-x-3.5 gap-y-1">
+                                    <span>{item.title}</span>
+                                    {item.flairs.length > 0 && (
+                                        <span className="n26-changelog-flairs -ml-1.5 inline-flex max-w-full items-center gap-2">
+                                            {item.flairs.map((flair, index) => (
+                                                <span
+                                                    key={index}
+                                                    className={
+                                                        flair.pulse
+                                                            ? "inline-flex min-w-0 rounded-control n26-changelog-flair-pulse"
+                                                            : "inline-flex min-w-0 rounded-control"
+                                                    }
+                                                >
+                                                    <Badge color={flair.colour}>
+                                                        {flair.text}
+                                                    </Badge>
+                                                </span>
+                                            ))}
+                                        </span>
+                                    )}
+                                </span>
                                 <Text as="span" variant="caption">
                                     {item.date}
                                 </Text>

@@ -35,6 +35,7 @@ def test_user_link_wrapping_preserves_the_default_name_and_badge_recipe():
 
 def test_changelog_recipes_keep_cotton_badge_and_sidebar_classes():
     got = recipes()
+    assert got["badge"].keys() == got["badgeLink"]["soft"].keys()
     assert "bg-sky-600" in got["badgeLink"]["solid"]["sky"]
     assert "bg-amber-100" in got["badgeLink"]["soft"]["amber"]
     assert "bg-ink-700" in got["badgeLink"]["solid"]["ink"]
@@ -141,7 +142,7 @@ def test_radio_card_recipes_keep_the_cotton_layout_and_states():
     assert "whitespace-nowrap" not in radio["card"]["flairText"]
     assert "n26-icon-inline" in radio["card"]["flairUnwrapped"]
     assert "ml-1.5" in radio["card"]["flair"]
-    assert "bg-amber-100" in form["badge"]
+    assert "bg-amber-100" in form["badge"]["amber"]
 
 
 def test_button_sizes_and_appearances_match_cotton():

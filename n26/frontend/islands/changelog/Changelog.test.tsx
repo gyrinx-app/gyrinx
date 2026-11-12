@@ -88,15 +88,39 @@ const index: ChangelogProps = {
             date: "19 Aug 2026",
             href: "/changelog/new/?tag=N26",
             current: false,
+            flairs: [],
         },
         {
             title: "Oldest in the menu",
             date: "1 Aug 2026",
             href: "/changelog/old/?tag=N26",
             current: false,
+            flairs: [],
         },
     ],
 };
+
+it("keeps both flairs inside the menu link and pulses only the selected badge", () => {
+    const flairs = [
+        { text: "<b>New</b>", colour: "teal", pulse: true },
+        { text: "Updated", colour: "violet", pulse: false },
+    ] as const;
+    render(
+        <Changelog
+            {...index}
+            sidebar={[{ ...index.sidebar[0], flairs: [...flairs] }]}
+        />,
+    );
+    const link = within(menu().getByRole("link"));
+    const first = link.getByText("<b>New</b>");
+    expect(first.className.trim()).toBe(cotton.badge.teal);
+    expect(first.parentElement?.className).toContain(
+        "n26-changelog-flair-pulse",
+    );
+    expect(link.getByText("Updated").parentElement?.className).not.toContain(
+        "n26-changelog-flair-pulse",
+    );
+});
 
 function menu() {
     return within(

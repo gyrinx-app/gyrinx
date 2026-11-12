@@ -2326,7 +2326,7 @@ def pagination_recipe():
     }
 
 
-BADGE_LINK_COLOURS = (
+BADGE_COLOURS = (
     "ink",
     "red",
     "orange",
@@ -2352,7 +2352,7 @@ def badge_link_recipe():
     """Small linked badges, soft and solid, for every kit colour."""
     soft = {}
     solid = {}
-    for color in BADGE_LINK_COLOURS:
+    for color in BADGE_COLOURS:
         soft[color] = classes(
             f'<c-ui.badge href="/" color="{color}" size="sm">{color}</c-ui.badge>',
             "a",
@@ -2659,21 +2659,12 @@ def recipes():
             "a",
             "span",
         ),
-        "badge": classes(
-            '<c-ui.badge color="amber" size="sm">Staged</c-ui.badge>', "span"
-        )[0],
-        "badgeRed": classes(
-            '<c-ui.badge color="red" size="sm">Dead</c-ui.badge>', "span"
-        )[0],
-        "badgeInk": classes(
-            '<c-ui.badge color="ink" size="sm">In a campaign</c-ui.badge>', "span"
-        )[0],
-        "badgeGreen": classes(
-            '<c-ui.badge color="green" size="sm">Accepted</c-ui.badge>', "span"
-        )[0],
-        "badgeOrange": classes(
-            '<c-ui.badge color="orange" size="sm">Invited</c-ui.badge>', "span"
-        )[0],
+        "badge": {
+            color: classes(
+                f'<c-ui.badge color="{color}" size="sm">{color}</c-ui.badge>', "span"
+            )[0]
+            for color in BADGE_COLOURS
+        },
         "badgeLink": badge_link_recipe(),
         "navlistSidebar": navlist_sidebar_recipe(),
         "changelog": changelog_recipe(),
