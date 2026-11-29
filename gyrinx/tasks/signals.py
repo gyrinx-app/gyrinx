@@ -11,13 +11,42 @@ import logging
 from django.db import transaction
 from django.dispatch import receiver
 from django.tasks.base import TaskResultStatus
-from django.tasks.signals import task_enqueued, task_finished, task_started
+from django.tasks.signals import (
+    log_task_finished,
+    task_enqueued,
+    task_finished,
+    task_started,
+)
 from django.utils import timezone
 
 from gyrinx.tasks.models import TaskExecution
 from gyrinx.tracing import traced
 
 logger = logging.getLogger(__name__)
+django_task_logger = logging.getLogger("django.tasks")
+
+# Django's receiver attaches the active exception traceback to failed-task logs.
+# The durable TaskExecution retains that detail; production logs keep only its type.
+task_finished.disconnect(log_task_finished)
+
+
+@receiver(task_finished)
+def log_task_finished_bounded(sender, task_result, **kwargs):
+    error_type = None
+    if task_result.errors:
+        error_type = getattr(task_result.errors[0], "exception_class_path", None)
+    django_task_logger.log(
+        logging.ERROR
+        if task_result.status == TaskResultStatus.FAILED
+        else logging.INFO,
+        "Task finished",
+        extra={
+            "task_id": task_result.id,
+            "task_name": task_result.task.module_path,
+            "status": task_result.status,
+            "error_type": error_type,
+        },
+    )
 
 
 @receiver(task_enqueued)
@@ -175,10 +204,9 @@ def handle_task_finished(sender, task_result, **kwargs):
                 error_traceback=error_traceback,
             )
             logger.debug(
-                "Marked task %s as FAILED (task_id=%s): %s",
+                "Marked task %s as FAILED (task_id=%s)",
                 execution.task_name,
                 task_result.id,
-                error_message,
             )
 
     except TaskExecution.DoesNotExist:

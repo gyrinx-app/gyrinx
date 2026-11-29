@@ -15,6 +15,7 @@ from gyrinx.api.views import (
     DISCORD_DEFERRED_CHANNEL_MESSAGE_WITH_SOURCE,
     DISCORD_PING,
     DISCORD_PONG,
+    _handle_discord_command,
     discord_interactions,
 )
 
@@ -244,6 +245,35 @@ def test_discord_command_stores_webhook_request(
     assert wr.payload["data"]["target_id"] == "msg-789"
 
 
+@pytest.mark.django_db
+def test_discord_enqueue_error_omits_exception_details():
+    interaction = {
+        "channel_id": "channel-123",
+        "token": "interaction-token",  # nosec B105
+        "member": {"user": {"username": "requester"}},
+        "data": {
+            "name": "Create Issue",
+            "target_id": "message-123",
+            "resolved": {"messages": {}},
+        },
+    }
+
+    with (
+        patch("gyrinx.api.views.settings") as mock_settings,
+        patch("gyrinx.api.tasks.trigger_discord_issue_action") as task,
+        patch("gyrinx.api.views.logger") as webhook_logger,
+    ):
+        mock_settings.DISCORD_APPLICATION_ID = "test-app-id"
+        task.enqueue.side_effect = RuntimeError("secret exception detail")
+        response = _handle_discord_command(interaction, "signature")
+
+    assert response.status_code == 200
+    webhook_logger.error.assert_called_once_with(
+        "Error enqueuing Discord issue task",
+        extra={"error_type": "RuntimeError"},
+    )
+
+
 # ---------------------------------------------------------------------------
 # Patreon webhook — view-layer signature verification (HMAC-MD5)
 #
@@ -302,6 +332,28 @@ def test_patreon_valid_signature_accepts_and_stores(client):
     assert wr.event == "members:create"
     assert wr.signature == signature
     assert wr.payload["data"]["id"] == "member-1"
+
+
+@pytest.mark.django_db
+@override_settings(PATREON_HOOK_SECRET=PATREON_TEST_SECRET)
+def test_patreon_processing_error_omits_exception_details(client):
+    body = json.dumps({"data": {"id": "member-1"}, "included": []}).encode()
+    signature = _patreon_signature(PATREON_TEST_SECRET, body)
+
+    with (
+        patch(
+            "gyrinx.api.patreon.process_patreon_webhook",
+            side_effect=RuntimeError("secret exception detail"),
+        ),
+        patch("gyrinx.api.views.logger") as webhook_logger,
+    ):
+        response = _post_patreon(client, body, signature=signature)
+
+    assert response.status_code == 204
+    webhook_logger.error.assert_called_once_with(
+        "Error processing Patreon webhook",
+        extra={"error_type": "RuntimeError"},
+    )
 
 
 @pytest.mark.django_db

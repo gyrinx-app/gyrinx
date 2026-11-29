@@ -100,10 +100,13 @@ def hook_patreon(request):
             from gyrinx.api.patreon import process_patreon_webhook
 
             process_patreon_webhook(payload, event)
-        except Exception:
+        except Exception as exc:
             # Keep the accepted response after storing the payload, even if processing fails.
             # The admin can replay the stored webhook without asking Patreon to redeliver it.
-            logger.exception("Error processing Patreon webhook")
+            logger.error(
+                "Error processing Patreon webhook",
+                extra={"error_type": type(exc).__name__},
+            )
 
         return HttpResponse(status=204)
 
@@ -251,7 +254,6 @@ def _handle_discord_command(interaction: dict, signature: str) -> JsonResponse:
         logger.error(
             "Error enqueuing Discord issue task",
             extra={"error_type": type(exc).__name__},
-            exc_info=True,
         )
         return JsonResponse(
             {

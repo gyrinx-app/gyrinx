@@ -164,7 +164,6 @@ def run_task(
                 "error_type": type(e).__name__,
                 "context": extra,
             },
-            exc_info=True,
         )
         return False, None, e
 

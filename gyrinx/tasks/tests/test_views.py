@@ -508,7 +508,9 @@ def test_handler_stores_return_value_on_success(client, bypass_oidc, task_execut
 
 
 @pytest.mark.django_db
-def test_handler_transitions_to_failed_on_error(client, bypass_oidc, task_execution):
+def test_handler_transitions_to_failed_on_error(
+    client, bypass_oidc, task_execution, caplog
+):
 
     def failing_task():
         raise ValueError("Task failed!")
@@ -519,7 +521,10 @@ def test_handler_transitions_to_failed_on_error(client, bypass_oidc, task_execut
     url = reverse("tasks:pubsub")
     routes = [TaskRoute(failing_task)]
 
-    with patch("gyrinx.tasks.registry._tasks", routes):
+    with (
+        patch("gyrinx.tasks.registry._tasks", routes),
+        patch("gyrinx.tasks.executor.logger") as task_logger,
+    ):
         envelope = make_pubsub_message(
             "failing_task",
             task_id=task_execution.task_id,
@@ -531,6 +536,16 @@ def test_handler_transitions_to_failed_on_error(client, bypass_oidc, task_execut
         )
 
     assert response.status_code == 500
+    assert "Task failed!" not in caplog.text
+    task_logger.error.assert_called_once()
+    assert task_logger.error.call_args.kwargs == {
+        "extra": {
+            "task_id": task_execution.task_id,
+            "task_name": "failing_task",
+            "error_type": "ValueError",
+            "context": {"message_id": "msg-123"},
+        }
+    }
 
     task_execution.refresh_from_db()
     assert task_execution.status == "FAILED"
