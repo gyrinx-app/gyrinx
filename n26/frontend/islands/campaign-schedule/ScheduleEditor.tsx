@@ -19,6 +19,7 @@ import {
     FieldErrors,
     FormActions,
     FlowProgress,
+    Icon,
     Input,
     NativeSelect,
     RadioCard,
@@ -1324,7 +1325,6 @@ export function ScheduleEditor({
                     {editor.kind === "plan" && (
                         <>
                             {mode}
-                            {numbering}
                             {values.mode === "fixed" &&
                             editor.context.originalMode === "repeating" &&
                             typeof editor.context.fixedEndpoint === "number" ? (
@@ -1338,13 +1338,18 @@ export function ScheduleEditor({
                                 </Alert>
                             ) : (
                                 <Card>
-                                    <p className="text-sm text-muted">
+                                    <p className="flex items-start gap-2 text-sm text-muted">
+                                        <Icon
+                                            name="circle-question-mark"
+                                            className="mt-0.5 size-4 shrink-0"
+                                        />
                                         {values.mode === "fixed"
                                             ? "Edit or remove unused future cycles on the timeline."
                                             : "Existing cycles stay in place. The repeating pattern follows the saved timeline."}
                                     </p>
                                 </Card>
                             )}
+                            {numbering}
                             {dates}
                         </>
                     )}
