@@ -12,7 +12,8 @@ types.
 {% block content %}
     <c-n26.view.create-gang action="{% url 'n26-create-gang' %}"
                             :form="form"
-                            :gang_types="gang_types">
+                            :gang_types="gang_types"
+                            :boxed_sections="True">
         <c-slot name="breadcrumb">
             <c-ui.breadcrumbs>
                 <c-ui.breadcrumbs.item>
