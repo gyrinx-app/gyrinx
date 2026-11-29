@@ -80,11 +80,17 @@ def test_discord_missing_signature_returns_401():
         content_type="application/json",
     )
 
-    with patch("gyrinx.api.views.settings") as mock_settings:
+    with (
+        patch("gyrinx.api.views.settings") as mock_settings,
+        patch("gyrinx.security_events.track") as telemetry,
+    ):
         mock_settings.DISCORD_PUBLIC_KEY = "a" * 64
         response = discord_interactions(request)
 
     assert response.status_code == 401
+    assert telemetry.call_args.kwargs["action"] == "webhook_auth"
+    assert telemetry.call_args.kwargs["reason"] == "missing_signature"
+    assert telemetry.call_args.kwargs["surface"] == "discord"
 
 
 def test_discord_invalid_signature_returns_401(discord_signing_key):
@@ -304,10 +310,18 @@ def test_patreon_invalid_signature_rejected(client):
     """A tampered/incorrect signature is rejected (400) and nothing is stored."""
     body = json.dumps({"data": {"id": "x"}, "included": []}).encode()
 
-    response = _post_patreon(client, body, signature="deadbeef" * 4)
+    with patch("gyrinx.security_events.track") as telemetry:
+        response = _post_patreon(client, body, signature="deadbeef" * 4)
 
     assert response.status_code == 400
     assert not WebhookRequest.objects.filter(source="patreon").exists()
+    event = next(
+        call for call in telemetry.call_args_list if call.args == ("security_request",)
+    )
+    assert event.kwargs["action"] == "webhook_auth"
+    assert event.kwargs["reason"] == "invalid_signature"
+    assert event.kwargs["surface"] == "patreon"
+    assert "deadbeef" not in str(event)
 
 
 @pytest.mark.django_db

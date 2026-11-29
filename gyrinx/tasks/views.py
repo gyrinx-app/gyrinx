@@ -16,7 +16,7 @@ from django.http import (
 from django.views.decorators.csrf import csrf_exempt
 from django.views.decorators.http import require_GET, require_POST
 
-from gyrinx.security_events import emit_pool_timeout
+from gyrinx.security_events import emit_pool_timeout, record_security_rejection
 from gyrinx.tasks.backend import PubSubBackend
 from gyrinx.tasks.config import expected_push_service_account
 from gyrinx.tasks.executor import run_task
@@ -25,6 +25,18 @@ from gyrinx.tasks.registry import get_task
 from gyrinx.tracing import span, traced
 
 logger = logging.getLogger(__name__)
+
+
+def _reject(request, action, reason, status, *, outcome="rejected"):
+    record_security_rejection(
+        request,
+        action,
+        reason,
+        outcome=outcome,
+        response_status=status,
+        surface="pubsub",
+        principal_kind="service_account",
+    )
 
 
 @require_GET
@@ -51,7 +63,7 @@ def _verify_oidc_token(request) -> bool:
 
     auth_header = request.headers.get("Authorization", "")
     if not auth_header.startswith("Bearer "):
-        logger.warning("Missing or invalid Authorization header")
+        _reject(request, "service_auth", "missing_bearer_token", 403)
         return False
 
     token = auth_header[7:]
@@ -63,11 +75,25 @@ def _verify_oidc_token(request) -> bool:
         audience = os.getenv("CLOUD_RUN_SERVICE_URL", "")
         if not audience:
             logger.error("CLOUD_RUN_SERVICE_URL not set, cannot verify token")
+            _reject(
+                request,
+                "service_auth",
+                "audience_not_configured",
+                403,
+                outcome="error",
+            )
             return False
 
         expected_sa = expected_push_service_account()
         if not expected_sa:
             logger.error("No task push service account configured")
+            _reject(
+                request,
+                "service_auth",
+                "principal_not_configured",
+                403,
+                outcome="error",
+            )
             return False
 
         # Verify token signature, audience and sender identity.
@@ -78,15 +104,17 @@ def _verify_oidc_token(request) -> bool:
         )
 
         if claim.get("email") != expected_sa:
-            logger.warning(
-                f"Token email mismatch: expected {expected_sa}, got {claim.get('email')}"
-            )
+            _reject(request, "service_auth", "principal_mismatch", 403)
             return False
 
         return True
 
-    except Exception as e:
-        logger.warning(f"OIDC token verification failed: {e}")
+    except Exception as exc:
+        logger.warning(
+            "OIDC token verification failed",
+            extra={"error_type": type(exc).__name__},
+        )
+        _reject(request, "service_auth", "token_verification_failed", 403)
         return False
 
 
@@ -142,12 +170,12 @@ def pubsub_push_handler(request):
                     "message_keys": list(message.keys()) if message else [],
                 },
             )
-        except json.JSONDecodeError as e:
-            body_preview = raw_body[:500].decode("utf-8", errors="replace")
+        except json.JSONDecodeError as exc:
             logger.error(
-                f"Invalid JSON in Pub/Sub push: {e}",
-                extra={"body_preview": body_preview},
+                "Invalid JSON in Pub/Sub push",
+                extra={"error_type": type(exc).__name__, "body_length": len(raw_body)},
             )
+            _reject(request, "service_payload", "invalid_envelope_json", 400)
             return HttpResponseBadRequest("Invalid JSON")
 
     with span("decode_message", message_id=message_id):
@@ -161,6 +189,7 @@ def pubsub_push_handler(request):
                     "message_attributes": message.get("attributes", {}),
                 },
             )
+            _reject(request, "service_payload", "missing_message_data", 400)
             return HttpResponseBadRequest("Missing data field")
 
         try:
@@ -173,16 +202,16 @@ def pubsub_push_handler(request):
                     "data_keys": list(data.keys()) if isinstance(data, dict) else None,
                 },
             )
-        except (ValueError, json.JSONDecodeError) as e:
-            data_preview = data_b64[:200] if len(data_b64) > 200 else data_b64
+        except (ValueError, json.JSONDecodeError) as exc:
             logger.error(
-                f"Failed to decode message data: {e}",
+                "Failed to decode message data",
                 extra={
+                    "error_type": type(exc).__name__,
                     "message_id": message_id,
-                    "data_b64_preview": data_preview,
                     "data_b64_length": len(data_b64),
                 },
             )
+            _reject(request, "service_payload", "invalid_message_data", 400)
             return HttpResponseBadRequest("Invalid message data")
 
     task_id = data.get("task_id", "unknown")
@@ -208,9 +237,9 @@ def pubsub_push_handler(request):
                 "message_id": message_id,
                 "task_name": task_name,
                 "args_type": type(args).__name__,
-                "args_value": str(args)[:200],
             },
         )
+        _reject(request, "service_payload", "invalid_args_type", 400)
         return HttpResponseBadRequest("Invalid message format")
 
     if not isinstance(kwargs, dict):
@@ -220,9 +249,9 @@ def pubsub_push_handler(request):
                 "message_id": message_id,
                 "task_name": task_name,
                 "kwargs_type": type(kwargs).__name__,
-                "kwargs_value": str(kwargs)[:200],
             },
         )
+        _reject(request, "service_payload", "invalid_kwargs_type", 400)
         return HttpResponseBadRequest("Invalid message format")
 
     if not task_name:
@@ -231,9 +260,9 @@ def pubsub_push_handler(request):
             extra={
                 "message_id": message_id,
                 "data_keys": list(data.keys()),
-                "data_preview": str(data)[:500],
             },
         )
+        _reject(request, "service_payload", "missing_task_name", 400)
         return HttpResponseBadRequest("Missing task_name")
 
     with span("lookup_task", task_name=task_name, task_id=task_id):
@@ -251,6 +280,7 @@ def pubsub_push_handler(request):
                     "registered_tasks": registered_task_names,
                 },
             )
+            _reject(request, "service_payload", "unknown_task", 400)
             # Keep the unknown task name out of the public response.
             return HttpResponseBadRequest("Unknown task")
 

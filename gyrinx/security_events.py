@@ -72,7 +72,14 @@ def login_target_fingerprint(request):
 
 
 def record_security_event(
-    request, action, reason, *, outcome="rejected", response_status=None
+    request,
+    action,
+    reason,
+    *,
+    outcome="rejected",
+    response_status=None,
+    surface=None,
+    principal_kind=None,
 ):
     user = getattr(request, "user", None)
     track(
@@ -80,6 +87,8 @@ def record_security_event(
         action=action,
         outcome=outcome,
         reason=reason,
+        surface=surface,
+        principal_kind=principal_kind,
         response_status=response_status,
         route=request_route(request),
         method=request.method,
@@ -91,6 +100,12 @@ def record_security_event(
         request_id=request_id(request),
         trace_id=trace_id(request),
     )
+
+
+def record_security_rejection(request, action, reason, **kwargs):
+    """Record a specific rejection and suppress the middleware fallback."""
+    request._security_rejection_action = action
+    record_security_event(request, action, reason, **kwargs)
 
 
 def has_pool_timeout(exception):

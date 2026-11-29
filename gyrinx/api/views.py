@@ -17,6 +17,7 @@ from nacl.exceptions import BadSignatureError
 from nacl.signing import VerifyKey
 
 from gyrinx.api.models import WebhookRequest
+from gyrinx.security_events import record_security_rejection
 
 logger = logging.getLogger(__name__)
 
@@ -30,16 +31,36 @@ DISCORD_PONG = 1
 DISCORD_DEFERRED_CHANNEL_MESSAGE_WITH_SOURCE = 5
 
 
+def _reject(request, surface, reason, status, *, outcome="rejected", auth=False):
+    record_security_rejection(
+        request,
+        "webhook_auth" if auth else "webhook_payload",
+        reason,
+        outcome=outcome,
+        response_status=status,
+        surface=surface,
+        principal_kind="webhook_sender",
+    )
+
+
 @csrf_exempt
 def hook_patreon(request):
     if not settings.PATREON_HOOK_SECRET:
         logger.error("No Patreon hook secret set")
+        _reject(
+            request,
+            "patreon",
+            "secret_not_configured",
+            503,
+            outcome="error",
+            auth=True,
+        )
         return HttpResponse(status=503)
 
     if request.method == "POST":
         signature = request.headers.get("X-Patreon-Signature", "")
         if not signature:
-            logger.error("No signature provided")
+            _reject(request, "patreon", "missing_signature", 400, auth=True)
             return HttpResponse(status=400)
 
         # Patreon signs the raw request body with the configured shared secret.
@@ -52,7 +73,7 @@ def hook_patreon(request):
             print(f"Received signature: {signature}")
 
         if not hmac.compare_digest(computed_signature, signature):
-            logger.error("Invalid signature")
+            _reject(request, "patreon", "invalid_signature", 400, auth=True)
             return HttpResponse(status=400)
 
         try:
@@ -66,10 +87,13 @@ def hook_patreon(request):
             )
             wr.save()
         except json.JSONDecodeError:
-            logger.error("Invalid JSON payload")
+            _reject(request, "patreon", "invalid_json", 400)
             return HttpResponse(status=400)
-        except Exception as e:
-            logger.error(f"Error saving webhook request: {e}")
+        except Exception as exc:
+            logger.error(
+                "Error saving Patreon webhook request",
+                extra={"error_type": type(exc).__name__},
+            )
             return HttpResponse(status=500)
 
         try:
@@ -116,23 +140,31 @@ def discord_interactions(request):
 
     if not settings.DISCORD_PUBLIC_KEY:
         logger.error("No Discord public key configured")
+        _reject(
+            request,
+            "discord",
+            "public_key_not_configured",
+            503,
+            outcome="error",
+            auth=True,
+        )
         return HttpResponse(status=503)
 
     signature = request.headers.get("X-Signature-Ed25519", "")
     timestamp = request.headers.get("X-Signature-Timestamp", "")
 
     if not signature or not timestamp:
-        logger.error("Missing Discord signature headers")
+        _reject(request, "discord", "missing_signature", 401, auth=True)
         return HttpResponse(status=401)
 
     if not _verify_discord_signature(request.body, signature, timestamp):
-        logger.error("Invalid Discord signature")
+        _reject(request, "discord", "invalid_signature", 401, auth=True)
         return HttpResponse(status=401)
 
     try:
         interaction = json.loads(request.body)
     except json.JSONDecodeError:
-        logger.error("Invalid JSON in Discord interaction")
+        _reject(request, "discord", "invalid_json", 400)
         return HttpResponse(status=400)
 
     interaction_type = interaction.get("type")
@@ -159,8 +191,11 @@ def _handle_discord_command(interaction: dict, signature: str) -> JsonResponse:
             payload=interaction,
             signature=signature,
         )
-    except Exception as e:
-        logger.error(f"Error saving Discord webhook request: {e}")
+    except Exception as exc:
+        logger.error(
+            "Error saving Discord webhook request",
+            extra={"error_type": type(exc).__name__},
+        )
 
     if command_name != "Create Issue":
         logger.warning(f"Unknown Discord command: {command_name}")
@@ -212,8 +247,12 @@ def _handle_discord_command(interaction: dict, signature: str) -> JsonResponse:
             message_author=target_message.get("author", {}).get("username", "unknown"),
             requesting_user=username,
         )
-    except Exception as e:
-        logger.error(f"Error enqueuing Discord issue task: {e}", exc_info=True)
+    except Exception as exc:
+        logger.error(
+            "Error enqueuing Discord issue task",
+            extra={"error_type": type(exc).__name__},
+            exc_info=True,
+        )
         return JsonResponse(
             {
                 "type": 4,  # CHANNEL_MESSAGE_WITH_SOURCE

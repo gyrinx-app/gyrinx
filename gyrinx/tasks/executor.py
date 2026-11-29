@@ -153,12 +153,17 @@ def run_task(
             "task_failed",
             task_id=task_id,
             task_name=task_name,
-            error=str(e),
+            error_type=type(e).__name__,
             **extra,
         )
         logger.error(
-            f"Task {task_name} failed: {e}",
-            extra={"task_id": task_id, "task_name": task_name, "context": extra},
+            "Task failed",
+            extra={
+                "task_id": task_id,
+                "task_name": task_name,
+                "error_type": type(e).__name__,
+                "context": extra,
+            },
             exc_info=True,
         )
         return False, None, e
