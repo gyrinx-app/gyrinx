@@ -50,16 +50,30 @@ def phase_awards(request, pk, gang_pk):
             gang=gang, entry__campaign=campaign
         ).select_related("actor", "payment")
     }
+    offers = [
+        offer
+        for offer in reversed(phase_credits.offers(campaign, gang))
+        if arbitrator or offer.eligible or offer.entry.pk in receipts
+    ]
+    names = phase_credits.pending_cycle_names(
+        campaign,
+        {
+            offer.entry.current_cycle_id
+            for offer in offers
+            if offer.entry.pk not in receipts
+        },
+    )
     awards = []
-    for offer in reversed(phase_credits.offers(campaign, gang)):
+    for offer in offers:
         receipt = receipts.get(offer.entry.pk)
-        if not (arbitrator or offer.eligible or receipt):
-            continue
+        cycle = offer.entry.receipt.get("current_cycle", "")
+        if not receipt:
+            cycle = names.get(offer.entry.current_cycle_id, cycle)
         awards.append(
             {
                 "entry": str(offer.entry.pk),
                 "name": offer.name,
-                "cycle": offer.entry.receipt.get("current_cycle", ""),
+                "cycle": cycle,
                 "terms": offer.amount_label,
                 "eligible": offer.eligible,
                 "receipt": {

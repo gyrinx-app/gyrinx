@@ -44,8 +44,18 @@ export type PhaseCreditsProps = {
 const paymentHelp =
     "Link the original payment to this award. The gang keeps its current balance.";
 
+function defaultGrantReason(award: Award) {
+    const credits = award.name ? `${award.name} credits` : "Credits";
+    if (!award.cycle) return credits;
+    const reason = `${credits} for ${award.cycle}`;
+    return Array.from(reason).length <= 255
+        ? reason
+        : `Credits for ${award.cycle}`;
+}
+
 function AwardForm({ award, page }: { award: Award; page: PhaseCreditsProps }) {
-    const grantReason = page.arbitrator && !award.eligible ? award.cycle : "";
+    const grantReason =
+        page.arbitrator && !award.eligible ? defaultGrantReason(award) : "";
     const form = useWorkflowForm({
         values: {
             method: award.eligible ? "collect" : "grant",
