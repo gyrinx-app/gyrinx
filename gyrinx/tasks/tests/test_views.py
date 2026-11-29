@@ -67,6 +67,25 @@ def test_pubsub_handler_rejects_invalid_json(client, bypass_oidc):
 
 
 @pytest.mark.django_db
+def test_pubsub_invalid_json_emits_bounded_security_event(client, bypass_oidc):
+    with patch("gyrinx.security_events.track") as telemetry:
+        response = client.post(
+            reverse("tasks:pubsub"),
+            data="not json secret-value",
+            content_type="application/json",
+        )
+
+    assert response.status_code == 400
+    event = next(
+        call for call in telemetry.call_args_list if call.args == ("security_request",)
+    )
+    assert event.kwargs["action"] == "service_payload"
+    assert event.kwargs["reason"] == "invalid_envelope_json"
+    assert event.kwargs["surface"] == "pubsub"
+    assert "secret-value" not in str(event)
+
+
+@pytest.mark.django_db
 def test_pubsub_handler_rejects_missing_data(client, bypass_oidc):
 
     url = reverse("tasks:pubsub")
@@ -252,6 +271,21 @@ def test_pubsub_handler_passes_args_and_kwargs(client, bypass_oidc):
 # =============================================================================
 # OIDC Token Verification Tests
 # =============================================================================
+
+
+@override_settings(DEBUG=False)
+def test_oidc_missing_bearer_token_emits_bounded_security_event():
+    from gyrinx.tasks.views import _verify_oidc_token
+
+    request = RequestFactory().post("/tasks/pubsub/")
+    with patch("gyrinx.security_events.track") as telemetry:
+        assert _verify_oidc_token(request) is False
+
+    event = telemetry.call_args
+    assert event.args == ("security_request",)
+    assert event.kwargs["action"] == "service_auth"
+    assert event.kwargs["reason"] == "missing_bearer_token"
+    assert event.kwargs["principal_kind"] == "service_account"
 
 
 @pytest.mark.parametrize(
@@ -474,7 +508,9 @@ def test_handler_stores_return_value_on_success(client, bypass_oidc, task_execut
 
 
 @pytest.mark.django_db
-def test_handler_transitions_to_failed_on_error(client, bypass_oidc, task_execution):
+def test_handler_transitions_to_failed_on_error(
+    client, bypass_oidc, task_execution, caplog
+):
 
     def failing_task():
         raise ValueError("Task failed!")
@@ -485,7 +521,10 @@ def test_handler_transitions_to_failed_on_error(client, bypass_oidc, task_execut
     url = reverse("tasks:pubsub")
     routes = [TaskRoute(failing_task)]
 
-    with patch("gyrinx.tasks.registry._tasks", routes):
+    with (
+        patch("gyrinx.tasks.registry._tasks", routes),
+        patch("gyrinx.tasks.executor.logger") as task_logger,
+    ):
         envelope = make_pubsub_message(
             "failing_task",
             task_id=task_execution.task_id,
@@ -497,6 +536,16 @@ def test_handler_transitions_to_failed_on_error(client, bypass_oidc, task_execut
         )
 
     assert response.status_code == 500
+    assert "Task failed!" not in caplog.text
+    task_logger.error.assert_called_once()
+    assert task_logger.error.call_args.kwargs == {
+        "extra": {
+            "task_id": task_execution.task_id,
+            "task_name": "failing_task",
+            "error_type": "ValueError",
+            "context": {"message_id": "msg-123"},
+        }
+    }
 
     task_execution.refresh_from_db()
     assert task_execution.status == "FAILED"

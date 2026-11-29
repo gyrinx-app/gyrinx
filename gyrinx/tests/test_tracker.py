@@ -114,3 +114,18 @@ def test_multiple_track_calls(caplog_json):
     assert logs[0] == {"event": "event1", "n": 1}
     assert logs[1] == {"event": "event2", "n": 2}
     assert logs[2] == {"event": "event3", "n": 1, "value": 3.0}
+
+
+def test_track_redacts_sensitive_labels_and_bounds_attacker_values(caplog_json):
+    tracker.track(
+        "rejected_payload",
+        authorization="Bearer secret",
+        nested={"api_token": "secret", "safe": "x" * 1000},
+        values=list(range(100)),
+    )
+
+    labels = caplog_json.get_json_logs()[0]["labels"]
+    assert labels["authorization"] == "[redacted]"
+    assert labels["nested"]["api_token"] == "[redacted]"
+    assert len(labels["nested"]["safe"]) == 512
+    assert len(labels["values"]) == 30

@@ -15,6 +15,7 @@ from gyrinx.api.views import (
     DISCORD_DEFERRED_CHANNEL_MESSAGE_WITH_SOURCE,
     DISCORD_PING,
     DISCORD_PONG,
+    _handle_discord_command,
     discord_interactions,
 )
 
@@ -80,11 +81,17 @@ def test_discord_missing_signature_returns_401():
         content_type="application/json",
     )
 
-    with patch("gyrinx.api.views.settings") as mock_settings:
+    with (
+        patch("gyrinx.api.views.settings") as mock_settings,
+        patch("gyrinx.security_events.track") as telemetry,
+    ):
         mock_settings.DISCORD_PUBLIC_KEY = "a" * 64
         response = discord_interactions(request)
 
     assert response.status_code == 401
+    assert telemetry.call_args.kwargs["action"] == "webhook_auth"
+    assert telemetry.call_args.kwargs["reason"] == "missing_signature"
+    assert telemetry.call_args.kwargs["surface"] == "discord"
 
 
 def test_discord_invalid_signature_returns_401(discord_signing_key):
@@ -238,6 +245,35 @@ def test_discord_command_stores_webhook_request(
     assert wr.payload["data"]["target_id"] == "msg-789"
 
 
+@pytest.mark.django_db
+def test_discord_enqueue_error_omits_exception_details():
+    interaction = {
+        "channel_id": "channel-123",
+        "token": "interaction-token",  # nosec B105
+        "member": {"user": {"username": "requester"}},
+        "data": {
+            "name": "Create Issue",
+            "target_id": "message-123",
+            "resolved": {"messages": {}},
+        },
+    }
+
+    with (
+        patch("gyrinx.api.views.settings") as mock_settings,
+        patch("gyrinx.api.tasks.trigger_discord_issue_action") as task,
+        patch("gyrinx.api.views.logger") as webhook_logger,
+    ):
+        mock_settings.DISCORD_APPLICATION_ID = "test-app-id"
+        task.enqueue.side_effect = RuntimeError("secret exception detail")
+        response = _handle_discord_command(interaction, "signature")
+
+    assert response.status_code == 200
+    webhook_logger.error.assert_called_once_with(
+        "Error enqueuing Discord issue task",
+        extra={"error_type": "RuntimeError"},
+    )
+
+
 # ---------------------------------------------------------------------------
 # Patreon webhook — view-layer signature verification (HMAC-MD5)
 #
@@ -300,14 +336,44 @@ def test_patreon_valid_signature_accepts_and_stores(client):
 
 @pytest.mark.django_db
 @override_settings(PATREON_HOOK_SECRET=PATREON_TEST_SECRET)
+def test_patreon_processing_error_omits_exception_details(client):
+    body = json.dumps({"data": {"id": "member-1"}, "included": []}).encode()
+    signature = _patreon_signature(PATREON_TEST_SECRET, body)
+
+    with (
+        patch(
+            "gyrinx.api.patreon.process_patreon_webhook",
+            side_effect=RuntimeError("secret exception detail"),
+        ),
+        patch("gyrinx.api.views.logger") as webhook_logger,
+    ):
+        response = _post_patreon(client, body, signature=signature)
+
+    assert response.status_code == 204
+    webhook_logger.error.assert_called_once_with(
+        "Error processing Patreon webhook",
+        extra={"error_type": "RuntimeError"},
+    )
+
+
+@pytest.mark.django_db
+@override_settings(PATREON_HOOK_SECRET=PATREON_TEST_SECRET)
 def test_patreon_invalid_signature_rejected(client):
     """A tampered/incorrect signature is rejected (400) and nothing is stored."""
     body = json.dumps({"data": {"id": "x"}, "included": []}).encode()
 
-    response = _post_patreon(client, body, signature="deadbeef" * 4)
+    with patch("gyrinx.security_events.track") as telemetry:
+        response = _post_patreon(client, body, signature="deadbeef" * 4)
 
     assert response.status_code == 400
     assert not WebhookRequest.objects.filter(source="patreon").exists()
+    event = next(
+        call for call in telemetry.call_args_list if call.args == ("security_request",)
+    )
+    assert event.kwargs["action"] == "webhook_auth"
+    assert event.kwargs["reason"] == "invalid_signature"
+    assert event.kwargs["surface"] == "patreon"
+    assert "deadbeef" not in str(event)
 
 
 @pytest.mark.django_db
