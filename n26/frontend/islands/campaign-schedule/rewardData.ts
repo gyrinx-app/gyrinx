@@ -50,7 +50,7 @@ export function parseRewards(value: string): Rewards {
 
 export function creditExpression(amount: Credits): string {
     const { fixed, dice } = normalizeCredits(amount);
-    return dice
-        ? `${fixed} + (${dice.count}D${dice.sides} × ${dice.multiplier})¢`
-        : `${fixed}¢`;
+    if (!dice) return `${fixed}¢`;
+    const roll = `${dice.count}D${dice.sides} × ${dice.multiplier}`;
+    return fixed ? `${fixed} + (${roll})¢` : `${roll}¢`;
 }

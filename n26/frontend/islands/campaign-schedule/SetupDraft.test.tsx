@@ -108,9 +108,20 @@ test("Custom is immediately usable and phase details survive review, Back and re
         screen.getByLabelText("Phase 1 effects"),
         "Use the opening missions.",
     );
+    await userEvent.click(
+        within(screen.getByRole("group", { name: "Win credits" })).getByRole(
+            "button",
+            { name: "Add fixed reward" },
+        ),
+    );
     await userEvent.clear(screen.getByLabelText("Win fixed credits"));
     await userEvent.type(screen.getByLabelText("Win fixed credits"), "25");
-    await userEvent.selectOptions(screen.getByLabelText("Win die type"), "6");
+    await userEvent.click(
+        within(screen.getByRole("group", { name: "Win credits" })).getByRole(
+            "button",
+            { name: "Add dice × multiplier reward" },
+        ),
+    );
     await userEvent.clear(screen.getByLabelText("Win dice count"));
     await userEvent.type(screen.getByLabelText("Win dice count"), "2");
     await userEvent.clear(screen.getByLabelText("Win multiplier"));
@@ -201,7 +212,7 @@ test("adding phases opens one details editor and retains each phase's own reward
         "First phase story.",
     );
     await userEvent.click(screen.getByRole("button", { name: "Add phase" }));
-    expect(screen.getAllByLabelText("Win fixed credits")).toHaveLength(1);
+    expect(screen.getAllByLabelText("Win credits")).toHaveLength(1);
     expect(
         (screen.getByLabelText("Phase 2 description") as HTMLTextAreaElement)
             .value,
@@ -213,7 +224,7 @@ test("adding phases opens one details editor and retains each phase's own reward
     await userEvent.click(
         screen.getByRole("button", { name: "Edit phase 1 details" }),
     );
-    expect(screen.getAllByLabelText("Win fixed credits")).toHaveLength(1);
+    expect(screen.getAllByLabelText("Win credits")).toHaveLength(1);
     expect(
         (screen.getByLabelText("Phase 1 description") as HTMLTextAreaElement)
             .value,
@@ -530,13 +541,16 @@ test("a restored sparse-reward draft remains readable and editable", async () =>
     await userEvent.click(
         screen.getByRole("button", { name: "Edit phase 1 details" }),
     );
-    expect(screen.getByLabelText("Win fixed credits")).toHaveProperty(
-        "value",
-        "0",
-    );
+    expect(screen.queryByLabelText("Win fixed credits")).toBeNull();
     expect(screen.getByLabelText("Win reputation")).toHaveProperty(
         "value",
         "2",
+    );
+    await userEvent.click(
+        within(screen.getByRole("group", { name: "Win credits" })).getByRole(
+            "button",
+            { name: "Add fixed reward" },
+        ),
     );
     await userEvent.clear(screen.getByLabelText("Win fixed credits"));
     await userEvent.type(screen.getByLabelText("Win fixed credits"), "25");
@@ -585,6 +599,12 @@ test("a retained sparse setup draft previews and edits dice without losing them 
     expect(screen.getByLabelText("Phase entry die type")).toHaveProperty(
         "value",
         "6",
+    );
+    await userEvent.click(
+        within(screen.getByRole("group", { name: "Win credits" })).getByRole(
+            "button",
+            { name: "Add fixed reward" },
+        ),
     );
     await userEvent.clear(screen.getByLabelText("Win fixed credits"));
     await userEvent.type(screen.getByLabelText("Win fixed credits"), "25");

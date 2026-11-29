@@ -1,4 +1,4 @@
-import { render, screen } from "@testing-library/react";
+import { render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { useState } from "react";
 import { expect, test } from "vitest";
@@ -50,11 +50,6 @@ test("distinguishes die type, count and multiplier", () => {
     ).toBe("2");
     const multiplier = screen.getByLabelText("Win multiplier");
     expect((multiplier as HTMLInputElement).value).toBe("10");
-    expect(
-        screen.getByText(
-            "Multiply the dice total, then add the fixed credits.",
-        ),
-    ).toBeTruthy();
     expect(screen.getByLabelText("Win credit expression").textContent).toBe(
         "100 + (2D6 × 10)¢",
     );
@@ -83,15 +78,17 @@ test("edits each dice component without changing fixed credits or other rewards"
 test("removing dice retains the fixed phase entry credits", async () => {
     const user = userEvent.setup();
     render(<Editor />);
-    await user.selectOptions(
-        screen.getByLabelText("Phase entry die type"),
-        "6",
+    const controls = within(screen.getByLabelText("Phase entry credits"));
+    await user.click(
+        controls.getByRole("button", { name: "Add dice × multiplier reward" }),
     );
     expect(saved().entry_credits).toEqual({
         fixed: 250,
         dice: { count: 1, sides: 6, multiplier: 1 },
     });
-    await user.selectOptions(screen.getByLabelText("Phase entry die type"), "");
+    await user.click(
+        controls.getByRole("button", { name: "Remove dice reward" }),
+    );
     expect(screen.queryByLabelText("Phase entry multiplier")).toBeNull();
     expect(saved().entry_credits).toEqual({ fixed: 250, dice: null });
 });
@@ -153,30 +150,69 @@ test("credit expression updates fixed, dice and multiplier together without an e
 
 test("credit controls follow expression order and associate each visible label with its input", async () => {
     render(<Editor />);
-    const controls = [
+    const inputs = [
         "Win fixed credits",
         "Win dice count",
         "Win die type",
         "Win multiplier",
     ].map((label) => screen.getByLabelText(label));
-    for (const [index, control] of controls.entries()) {
+    for (const [index, control] of inputs.entries()) {
         expect(
             document.querySelector(`label[for="${control.id}"]`),
         ).toBeTruthy();
         if (index > 0)
             expect(
-                controls[index - 1].compareDocumentPosition(control) &
+                inputs[index - 1].compareDocumentPosition(control) &
                     Node.DOCUMENT_POSITION_FOLLOWING,
             ).toBeTruthy();
     }
-    await userEvent.selectOptions(screen.getByLabelText("Win die type"), "");
+    const controls = within(screen.getByLabelText("Win credits"));
+    await userEvent.click(
+        controls.getByRole("button", { name: "Remove dice reward" }),
+    );
     expect(screen.queryByLabelText("Win dice count")).toBeNull();
     expect(screen.queryByLabelText("Win multiplier")).toBeNull();
     expect(screen.getByLabelText("Win credit expression").textContent).toBe(
         "100¢",
     );
-    await userEvent.selectOptions(screen.getByLabelText("Win die type"), "6");
+    await userEvent.click(
+        controls.getByRole("button", { name: "Add dice × multiplier reward" }),
+    );
     expect(screen.getByLabelText("Win credit expression").textContent).toBe(
         "100 + (1D6 × 1)¢",
     );
+});
+
+test("adds each draw reward independently and rejects fractional dice amounts", async () => {
+    const user = userEvent.setup();
+    render(<Editor />);
+    const controls = within(screen.getByLabelText("Draw credits"));
+    expect(controls.queryByLabelText("Draw fixed credits")).toBeNull();
+    await user.click(
+        controls.getByRole("button", { name: "Add dice × multiplier reward" }),
+    );
+    const multiplier = controls.getByLabelText("Draw multiplier");
+    await user.clear(multiplier);
+    expect(multiplier).toHaveProperty("value", "");
+    await user.paste("0.5");
+    expect(multiplier).toHaveProperty("value", "");
+    await user.type(multiplier, "05");
+    expect(multiplier).toHaveProperty("value", "5");
+    expect(controls.getByLabelText("Draw credit expression").textContent).toBe(
+        "1D6 × 5¢",
+    );
+    await user.click(
+        controls.getByRole("button", { name: "Add fixed reward" }),
+    );
+    await user.click(
+        controls.getByRole("button", { name: "Remove fixed reward" }),
+    );
+    expect(saved().draw.credits).toEqual({
+        fixed: 0,
+        dice: { count: 1, sides: 6, multiplier: 5 },
+    });
+    const reputation = screen.getByLabelText("Draw reputation");
+    await user.clear(reputation);
+    await user.type(reputation, "-2");
+    expect(saved().draw.reputation).toBe(-2);
 });

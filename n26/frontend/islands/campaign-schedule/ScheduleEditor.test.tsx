@@ -591,11 +591,9 @@ test("malformed recovered structured input stays available for exact retry", asy
     );
     await userEvent.click(screen.getByRole("button", { name: "Retry save" }));
     expect(fetch.mock.calls[0][1].body.get("rewards")).toBe('{"win":null}');
-    expect(
-        screen
-            .getByRole("spinbutton", { name: "Win fixed credits" })
-            .matches(":disabled"),
-    ).toBe(true);
+    expect(screen.getByLabelText("Win reputation").matches(":disabled")).toBe(
+        true,
+    );
 });
 
 test("an unavailable editor offers review while retaining exact reload recovery", async () => {
