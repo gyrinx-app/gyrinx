@@ -1,5 +1,7 @@
 """Maintenance console access, repair execution and recorded summaries."""
 
+from unittest.mock import patch
+
 import pytest
 from bs4 import BeautifulSoup
 from django.contrib.admin.models import LogEntry
@@ -77,8 +79,14 @@ def test_staff_non_superuser_is_forbidden(make_user):
     staff.save()
     c = Client()
     c.force_login(staff)
-    r = c.get(reverse("admin:maintenance_index"))
+    with patch("gyrinx.security_events.track") as telemetry:
+        r = c.get(reverse("admin:maintenance_index"))
     assert r.status_code == 403
+    event = next(
+        call for call in telemetry.call_args_list if call.args == ("security_request",)
+    )
+    assert event.kwargs["action"] == "maintenance"
+    assert event.kwargs["reason"] == "superuser_required"
 
 
 @pytest.mark.django_db

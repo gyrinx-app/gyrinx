@@ -21,6 +21,7 @@ from gyrinx.impersonation import (
     can_impersonate,
     can_impersonate_target,
 )
+from gyrinx.security_events import record_security_rejection
 from gyrinx.site.models import ImpersonationLog
 
 
@@ -31,15 +32,39 @@ def start_impersonation(request, user_id):
     # Check the existing session before permissions because request.user may
     # already be the impersonated account.
     if request.session.get(IMPERSONATE_KEY):
+        record_security_rejection(
+            request,
+            "impersonation",
+            "nested_session",
+            response_status=302,
+            surface="admin",
+            principal_kind="user",
+        )
         messages.error(request, "You are already impersonating a user.")
         return safe_redirect(request, request.POST.get("next"))
 
     if not can_impersonate(request.user):
+        record_security_rejection(
+            request,
+            "impersonation",
+            "superuser_required",
+            response_status=403,
+            surface="admin",
+            principal_kind="user",
+        )
         return HttpResponseForbidden("You are not allowed to impersonate users.")
 
     target = get_object_or_404(get_user_model(), pk=user_id)
 
     if not can_impersonate_target(request.user, target):
+        record_security_rejection(
+            request,
+            "impersonation",
+            "target_not_allowed",
+            response_status=403,
+            surface="admin",
+            principal_kind="user",
+        )
         return HttpResponseForbidden("You cannot impersonate this user.")
 
     log = ImpersonationLog.objects.create(owner=request.user, target=target)

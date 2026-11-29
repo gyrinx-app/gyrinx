@@ -70,8 +70,24 @@ class SecurityTelemetryMiddleware:
     _ACCOUNT_ROUTES = {
         "account_login": "login",
         "account_signup": "signup",
+        "account_reauthenticate": "reauthentication",
+        "account_email": "email",
+        "account_change_password": "password",
+        "account_set_password": "password",
+        "account_reset_password": "credential_reset",  # nosec B105 - route category
+        "account_confirm_password_reset_code": "credential_reset",  # nosec B105
+        "account_complete_password_reset": "credential_reset",  # nosec B105
+        "account_reset_password_from_key": "credential_reset",  # nosec B105
+        "account_confirm_login_code": "login_code",
+        "account_request_login_code": "login_code",
         "mfa_authenticate": "mfa",
         "mfa_reauthenticate": "mfa",
+        "mfa_activate_totp": "mfa_management",
+        "mfa_deactivate_totp": "mfa_management",
+        "mfa_add_webauthn": "mfa_management",
+        "mfa_remove_webauthn": "mfa_management",
+        "mfa_generate_recovery_codes": "mfa_management",
+        "usersessions_list": "session_management",
     }
     _pool_stats_lock = Lock()
     _last_pool_stats = 0.0

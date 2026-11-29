@@ -1,6 +1,7 @@
 """Tests for admin impersonation (middleware overlay + start/stop views)."""
 
 from datetime import timedelta
+from unittest.mock import patch
 
 import pytest
 from django.http import HttpResponse
@@ -121,10 +122,16 @@ def test_stop_impersonation_clears_session_and_closes_log(client, superuser, use
 def test_non_superuser_cannot_start(client, user, make_user):
     target = make_user("target", "password")
     client.force_login(user)
-    resp = client.post(reverse("core:impersonate-start", args=[target.id]))
+    with patch("gyrinx.security_events.track") as telemetry:
+        resp = client.post(reverse("core:impersonate-start", args=[target.id]))
     assert resp.status_code == 403
     assert not ImpersonationLog.objects.exists()
     assert IMPERSONATE_KEY not in client.session
+    event = next(
+        call for call in telemetry.call_args_list if call.args == ("security_request",)
+    )
+    assert event.kwargs["action"] == "impersonation"
+    assert event.kwargs["reason"] == "superuser_required"
 
 
 @pytest.mark.django_db

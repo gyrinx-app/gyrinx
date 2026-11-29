@@ -6,6 +6,7 @@ into the admin without ever being challenged.
 """
 
 import os
+from unittest.mock import patch
 from urllib.parse import unquote
 
 import pytest
@@ -140,7 +141,13 @@ def test_logged_in_non_staff_user_is_forbidden(user):
     client = Client()
     client.force_login(user)
 
-    assert client.get(ADMIN_LOGIN).status_code == 403
+    with patch("gyrinx.security_events.track") as telemetry:
+        assert client.get(ADMIN_LOGIN).status_code == 403
+    event = next(
+        call for call in telemetry.call_args_list if call.args == ("security_request",)
+    )
+    assert event.kwargs["action"] == "admin_access"
+    assert event.kwargs["reason"] == "staff_required"
 
 
 # ------------------------------------------------------- the 2FA gate
@@ -168,9 +175,15 @@ def test_session_that_never_passed_a_challenge_is_sent_to_reauthenticate(staff_u
     client = Client()
     client.force_login(staff_user)
 
-    response = client.get(ADMIN_LOGIN)
+    with patch("gyrinx.security_events.track") as telemetry:
+        response = client.get(ADMIN_LOGIN)
 
     assert response.url == f"{MFA_REAUTHENTICATE}?next={ADMIN_INDEX}"
+    event = next(
+        call for call in telemetry.call_args_list if call.args == ("security_request",)
+    )
+    assert event.kwargs["action"] == "admin_access"
+    assert event.kwargs["reason"] == "second_factor_required"
 
 
 @pytest.mark.django_db
