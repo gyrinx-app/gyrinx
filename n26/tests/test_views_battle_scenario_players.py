@@ -15,7 +15,8 @@ from n26.core.history import campaign_history
 from n26.core.models import Battle, CampaignEvent
 from n26.core.operations import Refusal
 from n26.core.scenarios import read_change_note
-from n26.library.scenario_tables import side_job_set, table
+from n26.library import authoring
+from n26.library.scenario_tables import SIDE_JOB_KEYS, side_job_set, table
 from n26.tests.sandbox.actions import found_campaign, found_gang
 
 pytestmark = [pytest.mark.django_db, pytest.mark.usefixtures("scenario_content")]
@@ -238,6 +239,24 @@ class TestChanging:
 
 
 class TestTheLog:
+    def test_the_log_keeps_all_six_custom_side_jobs_on_both_sides(
+        self, client, upcoming, player
+    ):
+        custom = authoring.create_scenario_table("Custom side jobs")
+        for roll in range(1, 7):
+            authoring.add_scenario_entry(
+                custom, roll, f"Custom result {roll}", "Play this side job."
+            )
+        authoring.put_live(custom)
+        old = {key: f"{custom.key}-{roll}" for roll, key in enumerate(SIDE_JOB_KEYS, 1)}
+        new = dict(zip(SIDE_JOB_KEYS, reversed(old.values()), strict=True))
+        client.force_login(player)
+        assert change(client, upcoming, **old).status_code == 200
+        upcoming.refresh_from_db()
+        assert change(client, upcoming, **new).status_code == 200
+        event = changes(upcoming).latest("created")
+        assert read_change_note(event.note) == (old, new)
+
     def test_the_log_names_who_changed_what_from_old_to_new(
         self, client, campaign, upcoming, player
     ):

@@ -594,7 +594,7 @@ class CampaignOperation:
                 "This battle is archived. Restore it before changing its rolls."
             )
         outcome = outcome.strip()
-        if len(outcome) > CampaignEvent.NOTE_LENGTH:
+        if len(outcome) > CampaignRoll._meta.get_field("outcome").max_length:
             raise Refusal("Enter an outcome note of up to 512 characters.")
         if roll.outcome == outcome:
             return roll
@@ -665,7 +665,8 @@ class CampaignOperation:
         if not may_change_battle_scenario(battle, self.actor):
             raise Refusal(
                 "Only the arbitrator can change this battle's scenario now. "
-                "Players in the battle can change it until the day of the battle."
+                "Players in the battle can change it through the battle date, "
+                "while the outcome is still unrecorded."
             )
         if battle.revision != revision:
             raise Refusal("This battle changed. Reload it before saving your changes.")

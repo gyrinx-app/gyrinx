@@ -256,19 +256,20 @@ def describe_changes(old, new, catalogue=None):
     it: "Objective: Loot → Hold the Line", "Side job 2: added Wreck It
     (Orlock)" or "Side job 3: removed Hunt Together (Escher)"."""
 
-    def by_heading(rolls):
+    def by_component(rolls):
         found, _ = parse(rolls, catalogue)
-        return {result.table.name: result for result in found}
+        return {result.table.key: result for result in found}
 
     def said(result):
         found = result.table.side_job_set
         label = result.entry.label
         return f"{label} ({found.name})" if found else label
 
-    before, after = by_heading(old), by_heading(new)
+    before, after = by_component(old), by_component(new)
     changes = []
-    for heading in [*before, *(h for h in after if h not in before)]:
-        was, now = before.get(heading), after.get(heading)
+    for key in [*before, *(key for key in after if key not in before)]:
+        was, now = before.get(key), after.get(key)
+        heading = (now or was).table.name
         if was and now:
             if said(was) != said(now):
                 changes.append(f"{heading}: {said(was)} → {said(now)}")

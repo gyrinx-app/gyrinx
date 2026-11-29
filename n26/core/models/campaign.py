@@ -147,9 +147,9 @@ class CampaignEvent(Base):
     filtered by kind.
     """
 
-    #: Long enough for a rename: two campaign names and the arrow between
-    #: them. Events are never rewritten, so a truncated note stays truncated.
-    NOTE_LENGTH = 512
+    #: Fits both versions of a scenario with six side jobs identified by
+    #: their table keys. Events are never rewritten.
+    NOTE_LENGTH = 768
 
     class Kind(models.TextChoices):
         CREATED = "created", "Set up"

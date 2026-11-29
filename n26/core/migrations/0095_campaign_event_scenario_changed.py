@@ -11,6 +11,11 @@ class Migration(migrations.Migration):
     operations = [
         migrations.AlterField(
             model_name="campaignevent",
+            name="note",
+            field=models.CharField(blank=True, max_length=768),
+        ),
+        migrations.AlterField(
+            model_name="campaignevent",
             name="kind",
             field=models.CharField(
                 choices=[
