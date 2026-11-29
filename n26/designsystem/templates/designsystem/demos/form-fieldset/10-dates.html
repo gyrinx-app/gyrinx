@@ -1,0 +1,16 @@
+{# title: Related date fields #}
+{# note: The legend names the pair. The description applies to the whole set. Each date has its own label. #}
+{# layout: col #}
+<c-n26.form-fieldset legend="Campaign dates"
+                     id="demo-dates"
+                     description="Leave the end date blank if the campaign is open-ended."
+                     class="max-w-2xl [&_label]:text-sm [&_label]:font-medium">
+    <div class="grid gap-4 sm:grid-cols-2">
+        <c-ui.field label="Start date" for="demo-fieldset-start">
+            <c-ui.input id="demo-fieldset-start" name="start-date" type="date" />
+        </c-ui.field>
+        <c-ui.field label="End date" for="demo-fieldset-end">
+            <c-ui.input id="demo-fieldset-end" name="end-date" type="date" />
+        </c-ui.field>
+    </div>
+</c-n26.form-fieldset>

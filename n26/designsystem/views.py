@@ -13,6 +13,8 @@ from django.views.decorators.clickjacking import xframe_options_sameorigin
 
 from n26.core import icons
 from n26.core.brand_icons import BRAND_ICONS
+from n26.core.forms import EditCampaignForm
+from n26.core.widgets import RichText
 
 from . import catalog, introspect, pages, printlab, refinement, sampledata, tokens
 from .forms import (
@@ -311,6 +313,52 @@ def sample_fragment(request):
     )
 
 
+FORM_EXAMPLES = {
+    "reference": "Hierarchy reference",
+    "campaign": "Edit campaign",
+    "gang": "Create a gang",
+}
+FORM_SURFACES = {
+    "page": "Page background",
+    "form": "One card",
+    "sections": "Section cards",
+}
+
+
+def _form_preview_context(request, demo):
+    example = request.GET.get("form", "reference")
+    surface = request.GET.get("surface", "sections")
+    if example not in FORM_EXAMPLES or surface not in FORM_SURFACES:
+        raise Http404("Unknown form preview")
+
+    gallery_form = None
+    editor_media = None
+    if example == "campaign":
+        gallery_form = EditCampaignForm(
+            initial={
+                "name": "The Sump Road",
+                "budget": 1000,
+                "summary": "<p>Meet at the east gate before the opening battle.</p>",
+            }
+        )
+        gallery_form.fields["summary"].widget = RichText()
+        editor_media = gallery_form.media
+    if example != "reference":
+        demo = f"designsystem/form_preview/{example}.html"
+
+    return {
+        "form_preview": True,
+        "form_preview_example": example,
+        "form_preview_surface": surface,
+        "form_preview_examples": FORM_EXAMPLES,
+        "form_preview_surfaces": FORM_SURFACES,
+        "demo_template": demo,
+        "form_preview_campaign": gallery_form,
+        "form_preview_editor_media": editor_media,
+        "needs_rich_text": example != "gang",
+    }
+
+
 @staff_member_required
 def view_preview(request, slug):
     """Render a component demo at full viewport width without gallery navigation or source
@@ -344,6 +392,11 @@ def view_preview(request, slug):
             # Load TinyMCE when this demo's source includes a rich-text component.
             "rich_text_form": RichTextForm(),
             "needs_rich_text": "c-n26.rich-text" in found.demos[0].source,
+            **(
+                _form_preview_context(request, found.demos[0].template_name)
+                if slug == "form-page"
+                else {}
+            ),
             **create_gang_context(),
             **sampledata.context(),
         },

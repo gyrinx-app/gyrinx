@@ -142,9 +142,14 @@
             return {
                 mode: "edit",
                 html: initial || "",
+                previewHeight: null,
 
                 show: function (mode) {
-                    if (mode === "preview") this.html = this.current();
+                    if (mode === "preview" && this.mode === "edit") {
+                        this.previewHeight =
+                            this.$refs.editorBox.getBoundingClientRect().height;
+                        this.html = this.current();
+                    }
                     this.mode = mode;
                 },
 
