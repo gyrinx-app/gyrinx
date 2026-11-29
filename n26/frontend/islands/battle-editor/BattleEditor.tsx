@@ -108,10 +108,8 @@ export function BattleEditor(props: BattleEditorProps) {
     );
     const dateMatch = matchedOptions?.matchingValue;
     const [manualCycle, setManualCycle] = useState(
-        (props.editing ||
-            form.hasErrors ||
-            values.cycle !== props.values.cycle) &&
-            values.cycle !== JSON.stringify(dateMatch ?? null),
+        (props.editing || form.recovered || form.hasErrors) &&
+            (!dateMatch || values.cycle !== JSON.stringify(dateMatch)),
     );
     const [matching, setMatching] = useState(false);
     const [matchNotice, setMatchNotice] = useState("");

@@ -622,3 +622,47 @@ test("editing a saved override preserves it across date changes even if an older
     await userEvent.click(reset);
     expect(screen.getByText("Cycle 2")).toBeTruthy();
 });
+
+test.each(["saved", "recovered"])(
+    "a %s unassigned battle stays unassigned when the new date matches a cycle",
+    async (mode) => {
+        const values = { ...props.values, cycle: "null", date: "2026-10-01" };
+        if (mode === "recovered") {
+            sessionStorage.setItem(
+                props.recoveryKey,
+                new URLSearchParams({
+                    ...values,
+                    __workflow_rejected: "1",
+                }).toString(),
+            );
+        }
+        vi.stubGlobal(
+            "fetch",
+            vi
+                .fn()
+                .mockResolvedValue(
+                    json({
+                        ...props.cycles!,
+                        matchingValue: { cycle_id: "two" },
+                    }),
+                ),
+        );
+        render(
+            <BattleEditor
+                {...props}
+                values={values}
+                editing={mode === "saved"}
+                cycles={{ ...props.cycles!, matchingValue: null }}
+            />,
+        );
+        fireEvent.change(screen.getByLabelText("Date *"), {
+            target: { value: "2026-11-09" },
+        });
+        const reset = await screen.findByRole("button", {
+            name: "Reset to matching cycle",
+        });
+        expect(screen.getByText("No cycle selected")).toBeTruthy();
+        await userEvent.click(reset);
+        expect(screen.getByText("Cycle 2")).toBeTruthy();
+    },
+);
