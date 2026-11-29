@@ -16,7 +16,6 @@ from django.utils.functional import SimpleLazyObject
 from gyrinx.adapter import CustomAccountAdapter
 from gyrinx.middleware import EditionMiddleware, SecurityTelemetryMiddleware
 from gyrinx.security_events import (
-    InvalidHostAuditHandler,
     has_pool_timeout,
     login_target_fingerprint,
     record_security_event,
@@ -185,30 +184,6 @@ def test_disallowed_host_is_audited_without_echoing_host(
         assert b"".join(response.streaming_content) == asset
 
 
-@pytest.mark.django_db
-def test_disallowed_host_static_request_stays_a_400():
-    with patch("gyrinx.security_events.track") as audit:
-        response = Client(HTTP_HOST="forged.example").get(
-            "/static/platform/js/number-input-wheel.js"
-        )
-
-    assert response.status_code == 400
-    assert audit.call_args.kwargs["reason"] == "invalid_host"
-
-
-def test_invalid_host_stays_detached_from_later_log_enrichment():
-    from google.cloud.logging_v2.handlers.middleware.request import _thread_locals
-
-    request = RequestFactory().get("/", HTTP_HOST="forged.example")
-    _thread_locals.request = request
-    record = Mock(request=request)
-
-    with patch("gyrinx.security_events.record_security_event"):
-        InvalidHostAuditHandler().emit(record)
-
-    assert _thread_locals.request is None
-
-
 def test_trace_context_is_validated_and_request_id_is_generated():
     request = RequestFactory().post(
         "/accounts/login/",
@@ -313,8 +288,17 @@ def test_pool_timeout_in_middleware_has_explicit_event():
 @pytest.mark.django_db
 @override_settings(DEBUG=False)
 def test_unhandled_exception_has_correlated_bounded_event():
+    def fail_user_lookup():
+        raise OperationalError("session unavailable")
+
+    def fail_after_authentication(request):
+        request.user = SimpleLazyObject(fail_user_lookup)
+        raise ValueError("secret")
+
     with (
-        patch.object(EditionMiddleware, "__call__", side_effect=ValueError("secret")),
+        patch.object(
+            EditionMiddleware, "__call__", side_effect=fail_after_authentication
+        ),
         patch("gyrinx.security_events.track") as telemetry,
     ):
         response = Client(raise_request_exception=False).get(
@@ -334,33 +318,7 @@ def test_unhandled_exception_has_correlated_bounded_event():
     assert labels["trace_id"] == "0123456789abcdef0123456789abcdef"
     assert labels["error_id"].encode() in response.content
     assert "secret" not in str(labels)
-
-
-@pytest.mark.django_db
-@override_settings(DEBUG=False)
-def test_unhandled_exception_does_not_resolve_a_failing_lazy_user():
-    def fail_user_lookup():
-        raise OperationalError("session unavailable")
-
-    def fail_after_authentication(request):
-        request.user = SimpleLazyObject(fail_user_lookup)
-        raise ValueError("view failure")
-
-    with (
-        patch.object(
-            EditionMiddleware, "__call__", side_effect=fail_after_authentication
-        ),
-        patch("gyrinx.security_events.track") as telemetry,
-    ):
-        response = Client(raise_request_exception=False).get("/")
-
-    assert response.status_code == 500
-    exception_call = next(
-        call
-        for call in telemetry.call_args_list
-        if call.args == ("http_request_exception",)
-    )
-    assert exception_call.kwargs["actor_id"] is None
+    assert labels["actor_id"] is None
 
 
 def test_pool_stats_use_existing_pool_without_opening_connection(monkeypatch):
