@@ -30,9 +30,14 @@ function RewardNumber({
                 required
                 value={draft ?? value}
                 onChange={({ target }) => {
-                    // A minus typed after the initial reputation zero starts a negative value.
+                    // A minus typed on either side of an existing zero starts a negative value.
                     const text =
-                        !positive && target.value === "0-" ? "-" : target.value;
+                        !positive &&
+                        value === 0 &&
+                        draft === null &&
+                        (target.value === "0-" || target.value === "-0")
+                            ? "-"
+                            : target.value;
                     const amount = Number(text);
                     const valid =
                         /^-?\d+$/.test(text) &&

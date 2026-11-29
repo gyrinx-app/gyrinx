@@ -219,6 +219,11 @@ test("adds each draw reward independently and rejects fractional dice amounts", 
         dice: { count: 1, sides: 6, multiplier: 5 },
     });
     const reputation = screen.getByLabelText("Draw reputation");
-    await user.type(reputation, "-2");
+    await user.click(reputation);
+    await user.keyboard("{Home}-2");
     expect(saved().draw.reputation).toBe(-2);
+    await user.clear(reputation);
+    await user.type(reputation, "0");
+    await user.keyboard("{End}-3");
+    expect(saved().draw.reputation).toBe(-3);
 });
