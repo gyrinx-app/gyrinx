@@ -8,9 +8,9 @@ from urllib.parse import urlsplit
 from zoneinfo import ZoneInfo
 
 from django.contrib.auth import get_user_model
-from django.core.exceptions import RequestDataTooBig
+from django.core.exceptions import DisallowedHost, RequestDataTooBig
 from django.db import connections
-from django.http import HttpResponse, HttpResponseRedirect
+from django.http import HttpResponse, HttpResponseBadRequest, HttpResponseRedirect
 from django.shortcuts import render
 from django.template import TemplateDoesNotExist, TemplateSyntaxError
 from django.urls import reverse
@@ -65,7 +65,17 @@ class SecurityTelemetryMiddleware:
     def __call__(self, request):
         started = monotonic()
         request_id(request)
-        response = self.get_response(request)
+        # Validate before WhiteNoise can serve a file or a 400 template can
+        # invoke context processors that need a trusted host.
+        try:
+            request.get_host()
+        except DisallowedHost:
+            record_security_event(
+                request, "request", "invalid_host", response_status=400
+            )
+            response = HttpResponseBadRequest()
+        else:
+            response = self.get_response(request)
         status = response.status_code
         match = getattr(request, "resolver_match", None)
         specific_rejection = getattr(request, "_security_rejection_action", None)

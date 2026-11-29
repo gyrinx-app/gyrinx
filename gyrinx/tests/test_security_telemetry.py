@@ -143,14 +143,44 @@ def test_mfa_cancel_logout_is_not_a_permission_rejection():
     ]
 
 
-@pytest.mark.django_db
-def test_disallowed_host_is_audited_without_echoing_host():
+@pytest.mark.parametrize("path", ["/", "/static/probe.0123456789ab.css"])
+@override_settings(
+    DEBUG=False,
+    ALLOWED_HOSTS=["testserver"],
+    SECURE_SSL_REDIRECT=False,
+    WHITENOISE_AUTOREFRESH=False,
+)
+def test_disallowed_host_is_audited_without_echoing_host(
+    path, settings, tmp_path, caplog
+):
+    settings.STATIC_ROOT = tmp_path
+    asset = b"body { color: black; }"
+    (tmp_path / "probe.0123456789ab.css").write_bytes(asset)
+    client = Client(raise_request_exception=False)
+    trace = "0123456789abcdef0123456789abcdef"
+
     with patch("gyrinx.security_events.track") as audit:
-        response = Client(HTTP_HOST="forged.example").get("/")
+        response = client.get(
+            path,
+            HTTP_HOST="forged.example",
+            HTTP_X_CLOUD_TRACE_CONTEXT=f"{trace}/1;o=1",
+        )
 
     assert response.status_code == 400
+    audit.assert_called_once()
+    assert audit.call_args.args == ("security_request",)
+    assert audit.call_args.kwargs["action"] == "request"
     assert audit.call_args.kwargs["reason"] == "invalid_host"
+    assert audit.call_args.kwargs["request_id"]
+    assert audit.call_args.kwargs["trace_id"] == trace
     assert "forged.example" not in str(audit.call_args)
+    assert not [record for record in caplog.records if record.exc_info]
+    assert "Error ID:" not in caplog.text
+
+    if path.startswith("/static/"):
+        response = client.get(path)
+        assert response.status_code == 200
+        assert b"".join(response.streaming_content) == asset
 
 
 def test_trace_context_is_validated_and_request_id_is_generated():
