@@ -398,8 +398,10 @@ describe("form controls", () => {
             expect(select.style.backgroundImage).toContain(
                 "data:image/svg+xml",
             );
+            const expectedStyle = document.createElement("select").style;
+            expectedStyle.backgroundSize = recipe.style.backgroundSize;
             expect(select.style.backgroundSize).toBe(
-                recipe.style.backgroundSize,
+                expectedStyle.backgroundSize,
             );
         },
     );
