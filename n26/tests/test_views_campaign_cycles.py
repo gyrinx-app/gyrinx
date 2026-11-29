@@ -1193,6 +1193,8 @@ class TestDisplayReads:
     def test_saved_history_is_paginated_with_constant_query_growth(
         self, campaign, configured
     ):
+        from n26.core.campaigns import campaign_operation
+
         reader = campaign.owner
         with CaptureQueriesContext(connection) as before_queries:
             small = build(campaign, reader)
@@ -1214,22 +1216,35 @@ class TestDisplayReads:
             expected_revision=state.revision,
             request_key=uuid4(),
         )
+        last = campaign.cycles.filter(archived=False).latest("order")
+        with campaign_operation(campaign, actor=reader) as act:
+            act.record_battle(
+                date(2026, 11, 2),
+                scenario="Ambush",
+                cycle=s.SavedCycleRef(str(last.pk)),
+            )
         with CaptureQueriesContext(connection) as after_queries:
             large = build(campaign, reader)
         assert len(before_queries) == len(after_queries)
         assert len(small.rows) == 13
+        assert small.rows[0].battleCount == 0
+        assert all(row.battleCount is None for row in small.rows[1:])
         assert len(large.rows) == 50
+        assert all(row.battleCount == 0 for row in large.rows)
         assert large.nextHref and not large.moreHref
         second = build(campaign, reader, page=2)
+        assert [row.key for row in second.rows if row.battleCount] == [str(last.pk)]
         assert [(phase["id"], phase["number"]) for phase in second.phases] == [
             (phase["id"], phase["number"]) for phase in large.phases
         ]
         assert len([row for row in second.rows if row.state == "Saved future"]) == 11
         assert second.moreHref
 
-    def test_actual_times_are_distinct_from_the_editable_planning_dates(
-        self, campaign, configured
+    def test_timeline_counts_active_assigned_battles_and_preserves_planned_dates(
+        self, client, campaign, configured
     ):
+        from n26.core.campaigns import campaign_operation
+
         reader = campaign.owner
         cycles.start(
             campaign,
@@ -1246,13 +1261,23 @@ class TestDisplayReads:
             expected_revision=before.revision,
             request_key=uuid4(),
         )
-        display = build(campaign, reader)
-        past, current = display.rows[:2]
-        assert past.startedAt and past.endedAt and current.startedAt
-        assert past.endedAt == current.startedAt
-        assert not current.endedAt
-        assert past.startsOn == configured.current.details.starts_on.isoformat()
-        assert past.endsOn == configured.current.details.ends_on.isoformat()
+        with campaign_operation(campaign, actor=reader) as act:
+            played = date(2026, 11, 2)
+            past = s.SavedCycleRef(before.current_cycle_id)
+            act.record_battle(played, scenario="Ambush", cycle=past)
+            act.record_battle(played, scenario="Raid", cycle=past)
+            act.record_battle(played, scenario="Rescue")
+            act.record_battle(played, scenario="Outside the timeline", cycle=None)
+            archived = act.record_battle(played, scenario="Cancelled", cycle=past)
+            act.remove_battle(archived, revision=archived.revision)
+
+        client.force_login(User.objects.create_user("battle-count-reader"))
+        rows = props(client.get(schedule_url(campaign)))["rows"]
+        past, current = rows[:2]
+        assert past["battleCount"] == 2
+        assert current["battleCount"] == 1
+        assert past["startsOn"] == configured.current.details.starts_on.isoformat()
+        assert past["endsOn"] == configured.current.details.ends_on.isoformat()
 
     def test_dashboard_links_the_current_cycle_and_phase(
         self, client, campaign, configured

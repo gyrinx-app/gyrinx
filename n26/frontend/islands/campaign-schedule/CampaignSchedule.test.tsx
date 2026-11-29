@@ -37,8 +37,7 @@ function cycle(order: number, phaseId: string, state = "Past"): Cycle {
         effects: "",
         editHref: `/cycle/${order}/edit/`,
         href: `/cycle/${order}/`,
-        startedAt: "",
-        endedAt: "",
+        battleCount: state === "Projected" ? null : 0,
     };
 }
 function props(): ScheduleProps {
@@ -205,34 +204,22 @@ test("cycle details open a dismissible popover beside phase action menus", async
     expect(screen.queryByRole("link", { name: "Edit Downtime" })).toBeNull();
 });
 
-test.each([
-    ["", "2026-11-01T10:00:00Z", "", "Cycle history"],
-    ["", "", "2026-11-03T10:00:00Z", "Cycle history"],
-    [
-        "Recover equipment.",
-        "2026-11-01T10:00:00Z",
-        "2026-11-03T10:00:00Z",
-        "Cycle notes and history",
-    ],
-])(
-    "cycle details name only their available contents",
-    async (effects, startedAt, endedAt, contents) => {
-        const value = props();
-        Object.assign(value.rows[2], { effects, startedAt, endedAt });
-        render(<CampaignSchedule {...value} />);
-        await userEvent.click(
-            screen.getByRole("button", {
-                name: `${contents} for Cycle 3`,
-            }),
-        );
-        const panel = screen.getByRole("dialog");
-        if (effects) expect(panel.textContent).toContain(effects);
-        expect(panel.textContent?.includes("Started:")).toBe(
-            Boolean(startedAt),
-        );
-        expect(panel.textContent?.includes("Ended:")).toBe(Boolean(endedAt));
-    },
-);
+test("saved cycles show their battle counts and projected cycles omit them", () => {
+    const value = props();
+    value.rows[0].battleCount = 1;
+    value.rows[1].battleCount = 2;
+    render(<CampaignSchedule {...value} />);
+    for (const [name, count] of [
+        ["Cycle 1", "1 battle"],
+        ["Cycle 2", "2 battles"],
+        ["Cycle 3", "0 battles"],
+    ]) {
+        const row = screen.getByRole("row", { name: new RegExp(name) });
+        expect(within(row).getByText(count)).toBeTruthy();
+    }
+    const projected = screen.getByRole("row", { name: /Cycle 4/ });
+    expect(within(projected).queryByText(/battles?/i)).toBeNull();
+});
 
 test("phase menus offer direct edit links and only the supplied management actions", async () => {
     const value = props();

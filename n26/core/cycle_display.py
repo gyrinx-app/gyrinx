@@ -285,8 +285,7 @@ class CycleLine:
     effects: str
     editHref: str
     href: str
-    startedAt: str = ""
-    endedAt: str = ""
+    battleCount: int | None = None
     deleteHref: str = ""
     occurrenceId: str = ""
     moveHref: str = ""
@@ -606,13 +605,12 @@ def _build_locked(campaign, user, *, page, preview, focus):
                 partition_by=[F("phase_occurrence_id")],
                 order_by=F("order").asc(),
             ),
-            actual_start=Max(
-                "starting_transitions__occurred_at",
-                filter=Q(starting_transitions__kind__in=("started", "advanced")),
-            ),
-            actual_end=Max(
-                "ending_transitions__occurred_at",
-                filter=Q(ending_transitions__kind__in=("advanced", "finished")),
+            battle_count=Subquery(
+                campaign.battles.filter(cycle_id=OuterRef("pk"), archived=False)
+                .order_by()
+                .values("cycle_id")
+                .annotate(total=Count("pk"))
+                .values("total")
             ),
         )
         .order_by("order"),
@@ -733,8 +731,7 @@ def _build_locked(campaign, user, *, page, preview, focus):
                 cycle.effects,
                 editor_url(campaign, "cycle", cycle=key) if manage else "",
                 reverse("n26-campaign-cycle", args=[campaign.pk, cycle.pk]),
-                cycle.actual_start.isoformat() if cycle.actual_start else "",
-                cycle.actual_end.isoformat() if cycle.actual_end else "",
+                battleCount=cycle.battle_count or 0,
                 deleteHref=editor_url(campaign, "delete-cycle", cycle=key)
                 if manage and cycle.order > frontier
                 else "",
