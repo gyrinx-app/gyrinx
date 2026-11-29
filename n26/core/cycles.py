@@ -605,7 +605,7 @@ def _persist(act, before, change, *, command=None, transition_id=None):
             phase_occurrence_id=current.occurrence_id,
             receipt={
                 "campaign": campaign.name,
-                "previous_cycle": after.cycle_name(previous) if previous else None,
+                "previous_cycle": before.cycle_name(previous) if previous else None,
                 "current_cycle": after.cycle_name(current),
                 "previous_phase": asdict(old_phase.details) if old_phase else None,
                 "current_phase": asdict(phase.details),

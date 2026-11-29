@@ -147,7 +147,7 @@ def _change(
     )
     if changed == schedule:
         return s.ScheduleChange(schedule)
-    s.validate_cycle_dates(changed.cycles)
+    changed.validate_dates()
     s._validate_projection_dates(changed)
     changed = replace(changed, revision=schedule.revision + 1)
     originals = {c.id: c for c in schedule.cycles}

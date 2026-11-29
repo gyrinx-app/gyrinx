@@ -1016,3 +1016,7 @@ def test_phase_numbers_on_an_unsaved_repeating_timeline_match_later_saved_cycles
         "Cycle 4.1",
         "Cycle 4.2",
     ]
+    saved, _ = s._ensure_saved(draft, projected[-1].ref, new_id=ids)
+    assert [saved.schedule.cycle_name(c) for c in saved.schedule.cycles] == [
+        draft.cycle_name(c) for c in projected
+    ]

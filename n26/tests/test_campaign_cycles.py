@@ -802,6 +802,35 @@ class TestRetainedDelivery:
         assert Notification.objects.count() == 1
 
 
+def test_phase_correction_receipt_keeps_the_previous_cycle_number(
+    campaign, owner, template, opened
+):
+    cycles.configure(
+        campaign,
+        actor=owner,
+        template_id=template.pk,
+        current_position=1,
+        mode="fixed",
+        number_cycles_by_phase=True,
+        request_key=uuid4(),
+    )
+    before = start_campaign(campaign, owner)
+    next_phase = next(
+        p for p in before.phases if p.id != before.current.details.phase_id
+    )
+    cycles.edit_cycle(
+        campaign,
+        actor=owner,
+        target=s.SavedCycleRef(before.current_cycle_id),
+        details=replace(before.current.details, phase_id=next_phase.id),
+        expected_revision=before.revision,
+        request_key=uuid4(),
+    )
+    receipt = campaign.cycle_transitions.get(kind="phase_changed").receipt
+    assert receipt["previous_cycle"] == "Cycle 1.2"
+    assert receipt["current_cycle"] == "Cycle 2.1"
+
+
 class TestCrossCampaignValidation:
     def test_a_phase_kept_only_by_transition_history_is_archived(
         self, campaign, owner, configured

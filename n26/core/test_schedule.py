@@ -45,6 +45,32 @@ def phase_names(schedule, cycles):
     ]
 
 
+@pytest.mark.parametrize(("day", "message"), [(24, "overlap"), (10, "must follow")])
+def test_date_refusals_use_the_visible_cycle_numbers(ids, day, message):
+    schedule = replace(configured(ids), number_cycles_by_phase=True)
+    third = schedule.cycles[2]
+    fourth = schedule.cycles[3]
+    details = replace(
+        fourth.details, starts_on=date(2026, 11, day), ends_on=date(2026, 11, day)
+    )
+    # Only the adjacent boundary carries dates, so the refusal identifies this pair.
+    schedule = replace(
+        schedule,
+        cycles=tuple(
+            cycle
+            if cycle.id in {third.id, fourth.id}
+            else replace(
+                cycle, details=replace(cycle.details, starts_on=None, ends_on=None)
+            )
+            for cycle in schedule.cycles
+        ),
+    )
+    with pytest.raises(
+        s.ScheduleError, match=rf"The dates for Cycle 2\.1 {message} Cycle 1\.3"
+    ):
+        s.edit_cycle(schedule, s.SavedCycleRef(fourth.id), details, new_id=ids)
+
+
 class TestConfigure:
     def test_the_default_template_expands_to_three_one_three(self, ids):
         schedule = configured(ids)

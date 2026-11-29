@@ -15,6 +15,7 @@ from dataclasses import dataclass, replace
 from datetime import date, datetime, timedelta
 from functools import cached_property
 from itertools import accumulate, combinations
+from operator import attrgetter
 from typing import Literal
 from uuid import uuid4
 
@@ -289,7 +290,7 @@ def _date_span(details):
     return start, end if end is not None else start
 
 
-def validate_cycle_dates(cycles, *, affected=None):
+def validate_cycle_dates(cycles, *, affected=None, cycle_name=attrgetter("name")):
     """Check asserted days in cycle order for the dates a command changes."""
     dated = []
     for cycle in sorted(cycles, key=lambda cycle: cycle.order):
@@ -308,11 +309,11 @@ def validate_cycle_dates(cycles, *, affected=None):
             continue
         if left[0] <= right[1] and right[0] <= left[1]:
             raise ScheduleError(
-                f"The dates for {later.name} overlap {earlier.name}. Choose dates outside the other saved cycles."
+                f"The dates for {cycle_name(later)} overlap {cycle_name(earlier)}. Choose dates outside the other saved cycles."
             )
         if left[0] > right[1]:
             raise ScheduleError(
-                f"The dates for {later.name} must follow {earlier.name}."
+                f"The dates for {cycle_name(later)} must follow {cycle_name(earlier)}."
             )
 
 
@@ -474,6 +475,9 @@ class Schedule:
             return cycle.name
         custom_name = cycle.details.custom_name if isinstance(cycle, Cycle) else None
         return custom_name or f"Cycle {self.phase_cycle_numbers.number(cycle.order)}"
+
+    def validate_dates(self, *, affected=None):
+        validate_cycle_dates(self.cycles, affected=affected, cycle_name=self.cycle_name)
 
     @property
     def current_phase(self):
@@ -1062,7 +1066,7 @@ def _ensure_saved(
     )
     # Explicit edits validate after their optional suffix shift is assembled.
     if selected_details is None and validate_dates:
-        validate_cycle_dates(changed.cycles, affected={c.id for c in created})
+        changed.validate_dates(affected={c.id for c in created})
         _validate_projection_dates(changed)
     return ScheduleChange(changed, created=created), created[-1]
 
@@ -1120,7 +1124,7 @@ def configure(
         if current_position is not None
         else None,
     )
-    validate_cycle_dates(schedule.cycles)
+    schedule.validate_dates()
     _validate_projection_dates(schedule)
     transition = None
     if status == "in_progress" and schedule.current is not None:
@@ -1245,8 +1249,7 @@ def edit_cycle(
     ) != (details.starts_on, details.ends_on)
     if selected == amended and not shift:
         if change.created or dates_changed:
-            validate_cycle_dates(
-                change.schedule.cycles,
+            change.schedule.validate_dates(
                 affected={c.id for c in change.created} | {selected.id},
             )
             _validate_projection_dates(change.schedule)
@@ -1301,7 +1304,7 @@ def edit_cycle(
         affected = {c.id for c in (*change.created, *later)}
         if dates_changed:
             affected.add(selected.id)
-        validate_cycle_dates(after.cycles, affected=affected)
+        after.validate_dates(affected=affected)
         _validate_projection_dates(after)
     return ScheduleChange(
         after,
@@ -1673,8 +1676,7 @@ def timeline_settings(
             }
             amended.append(replace(cycle, details=replace(cycle.details, **values)))
         state = replace(state, cycles=tuple(amended), calendar=timing)
-        validate_cycle_dates(
-            state.cycles,
+        state.validate_dates(
             affected={
                 c.id
                 for c in state.cycles
@@ -1782,9 +1784,7 @@ def _progressed(change):
             change, on=change.transition.occurred_at.date()
         )
     if change.created:
-        validate_cycle_dates(
-            change.schedule.cycles, affected={c.id for c in change.created}
-        )
+        change.schedule.validate_dates(affected={c.id for c in change.created})
         _validate_projection_dates(change.schedule)
     return change
 
