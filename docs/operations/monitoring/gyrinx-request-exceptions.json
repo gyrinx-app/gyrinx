@@ -1,0 +1,28 @@
+{
+  "displayName": "Gyrinx unexpected request exception spike",
+  "combiner": "OR",
+  "enabled": true,
+  "documentation": {
+    "content": "At least 5 unexpected request exceptions in five minutes. Group by exception type and route, then reconstruct affected requests using the request and trace IDs in docs/operations/security-observability.md.",
+    "mimeType": "text/markdown"
+  },
+  "conditions": [
+    {
+      "displayName": "At least 5 unexpected request exceptions in 5 minutes",
+      "conditionThreshold": {
+        "filter": "resource.type=\"cloud_run_revision\" AND resource.labels.service_name=\"gyrinx\" AND metric.type=\"logging.googleapis.com/user/gyrinx_request_exceptions\"",
+        "aggregations": [
+          {
+            "alignmentPeriod": "300s",
+            "perSeriesAligner": "ALIGN_DELTA",
+            "crossSeriesReducer": "REDUCE_SUM"
+          }
+        ],
+        "comparison": "COMPARISON_GT",
+        "thresholdValue": 4,
+        "duration": "0s",
+        "trigger": { "count": 1 }
+      }
+    }
+  ]
+}

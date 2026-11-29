@@ -13,9 +13,14 @@ links application records when a trace header is unavailable.
 | --- | --- | --- |
 | `security_request` | Rejected login, signup, MFA, CSRF, permission (403 or login redirect), or invalid-host request | `action`, `outcome`, `reason`, `route`, `actor_id`, `target_fingerprint`, `client_ip`, `request_id`, `trace_id` |
 | `http_route_response` | All 4xx/5xx and a 10% sample of successful responses | `route`, `status`, `duration_ms`, `request_id`, `trace_id`, `sampled` |
+| `http_request_exception` | An unexpected exception escaped request handling | `route`, `error_type`, `error_id`, `duration_ms`, `request_id`, `trace_id` |
 | `db_pool_stats` | Once per minute per worker with an active psycopg pool | `pool_size`, `pool_available`, `requests_waiting`, `requests_queued`, `requests_errors` |
 | `db_pool_timeout` | A request failed to acquire a database connection | `route`, `request_id`, `trace_id` |
-| `event_*` | Persisted user action, also sent to Cloud Logging | `user_id`, `session_fingerprint`, `noun`, `verb` |
+| `event_*` | Persisted user action, also sent to Cloud Logging | `user_id`, `session_fingerprint`, `noun`, `verb`, `request_id`, `trace_id` |
+
+N23 `Event` rows and N26 `LedgerEvent` rows persist indexed `request_id` and
+`trace_id` columns. These are correlation identifiers, not credentials. They
+are null for background work and records created outside an HTTP request.
 
 The application does not record passwords, MFA codes, request bodies, query
 strings, CSRF failure detail, raw session keys, or raw User-Agent strings in
@@ -62,6 +67,12 @@ jsonPayload.event="http_route_response"
 jsonPayload.labels.status>=500
 ```
 
+```text
+resource.type="cloud_run_revision"
+resource.labels.service_name="gyrinx"
+jsonPayload.event="http_request_exception"
+```
+
 For an alert, group the Cloud Run request logs by source IP and URL path,
 then inspect `http_route_response` for the affected route and `db_pool_stats`
 for growing `requests_waiting`, depleted `pool_available`, and rising
@@ -73,12 +84,33 @@ Group equal fingerprints to find attempts against the same identifier without
 putting usernames or email addresses in logs. An authorised investigator can
 compare a known account identifier against those fingerprints locally.
 
+## Reconstruct one request
+
+1. Start from an alert by filtering `http_request_exception` or
+   `security_request` events to its time window. Start from a generic 500 page
+   by searching application logs for its exact `jsonPayload.labels.error_id`.
+2. Once the application event is identified, copy its `trace_id` and search
+   Cloud Run request and application logs with
+   `trace="projects/PROJECT_ID/traces/TRACE_ID"`.
+3. If no valid cloud trace was supplied, search application logs for the exact
+   `jsonPayload.labels.request_id`. This ID is generated independently for
+   every request. Group repeated failures by `error_type` and route; exception
+   messages and request bodies are deliberately omitted.
+4. For a successful write, query the N23 analytics `Event` or N26
+   `LedgerEvent` by `trace_id`, then by `request_id`. Review the actor, object,
+   event kind, and adjacent ledger batch without copying sensitive context into
+   the incident record.
+5. Use Cloud Run's `httpRequest.remoteIp` for network attribution. Treat the
+   application `client_ip` as supporting evidence because proxy configuration
+   determines how it is derived.
+
 ## Alerts
 
 Versioned policy definitions live in [monitoring](monitoring/). The existing
-uptime alert detects external unavailability; these policies add a pool
-timeout alert, sustained 5xx/429 alert, and authentication-rejection spike
-alert. They use the existing operations notification channel. Apply them
+uptime alert detects external unavailability; these policies add pool timeout,
+sustained 5xx/429, authentication-rejection, sensitive-request-rejection, and
+unexpected-exception alerts. They use the existing operations notification
+channel. Apply them
 **after the application revision is deployed**, with a Monitoring editor
 account and the channel resource name for the intended project:
 
@@ -92,13 +124,14 @@ bash scripts/provision_security_monitoring.sh \
   --notification-channel projects/windy-ellipse-440618-p9/notificationChannels/7536541924529136581
 ```
 
-The script upserts the `gyrinx_auth_rejections` log-based counter and three
-policies by display name. It leaves unrelated policies alone. Verify all
-three are enabled in Cloud Monitoring and that the configured channel
-receives a test notification. The auth metric starts counting when created;
-it does not backfill earlier logs. Review thresholds after a week of normal
-traffic. A request spike shorter than a Cloud Monitoring alignment interval
-can still be visible in logs without firing a rate alert.
+The script upserts three log-based counters and five policies by display name.
+It leaves unrelated policies alone. Verify all five are enabled in Cloud
+Monitoring and that the configured channel receives a test notification. The
+counters start when created and do not backfill earlier logs. Review thresholds
+after a week of normal traffic. A request spike shorter than a Cloud Monitoring
+alignment interval can still be visible in logs without firing a rate alert.
+The sensitive-request policy includes invalid-host rejections as well as
+privileged, internal-service, and webhook failures.
 The pool-timeout log alert limits notifications to one every five minutes.
 
 ## Clear historical database values after deployment
