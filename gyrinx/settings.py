@@ -172,6 +172,7 @@ INSTALLED_APPS = [
 ]
 
 MIDDLEWARE = [
+    "gyrinx.middleware.ValidateHostMiddleware",
     "opentelemetry.instrumentation.django.middleware.sqlcommenter_middleware.SqlCommenter",
     # Clears the thread-local the next middleware sets; must sit above it so
     # the clear runs after the response (threads are reused under gunicorn).
@@ -408,19 +409,12 @@ LOGGING = {
         "null": {
             "class": "logging.NullHandler",
         },
-        "disallowed_host_audit": {
-            "class": "gyrinx.security_events.InvalidHostAuditHandler",
-        },
         "console": {
             "class": "logging.StreamHandler",
             "formatter": "verbose",
         },
     },
     "loggers": {
-        "django.security.DisallowedHost": {
-            "handlers": ["disallowed_host_audit"],
-            "propagate": False,
-        },
         "django.utils.autoreload": {
             "handlers": ["null"],
             "propagate": False,

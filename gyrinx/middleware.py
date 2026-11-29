@@ -8,9 +8,9 @@ from urllib.parse import urlsplit
 from zoneinfo import ZoneInfo
 
 from django.contrib.auth import get_user_model
-from django.core.exceptions import RequestDataTooBig
+from django.core.exceptions import DisallowedHost, RequestDataTooBig
 from django.db import connections
-from django.http import HttpResponse, HttpResponseRedirect
+from django.http import HttpResponse, HttpResponseBadRequest, HttpResponseRedirect
 from django.shortcuts import render
 from django.template import TemplateDoesNotExist, TemplateSyntaxError
 from django.urls import reverse
@@ -45,6 +45,23 @@ from gyrinx.timezones import resolve_request_timezone
 from gyrinx.tracker import track
 
 logger = logging.getLogger(__name__)
+
+
+class ValidateHostMiddleware:
+    """Reject invalid hosts before tracing or static serving reads the request."""
+
+    def __init__(self, get_response):
+        self.get_response = get_response
+
+    def __call__(self, request):
+        try:
+            request.get_host()
+        except DisallowedHost:
+            record_security_event(
+                request, "request", "invalid_host", response_status=400
+            )
+            return HttpResponseBadRequest()
+        return self.get_response(request)
 
 
 class SecurityTelemetryMiddleware:
