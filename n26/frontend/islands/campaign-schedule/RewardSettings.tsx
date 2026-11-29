@@ -1,7 +1,81 @@
-import { useId } from "react";
-import { Field, Input, NativeSelect } from "../../ui";
+import { useId, useLayoutEffect, useRef, useState } from "react";
+import { Button, Field, FieldErrors, Input, NativeSelect } from "../../ui";
 import type { Credits, Rewards } from "./types";
-import { creditExpression, normalizeRewards, parseRewards } from "./rewardData";
+import {
+    creditExpression,
+    normalizeRewards,
+    parseRewards,
+    validRewardAmount,
+} from "./rewardData";
+
+function RewardNumber({
+    label,
+    value,
+    positive = false,
+    onChange,
+}: {
+    label: string;
+    value: number;
+    positive?: boolean;
+    onChange: (value: number) => void;
+}) {
+    const errorId = useId();
+    const amountBeforeEdit = useRef(value);
+    const [draft, setDraft] = useState<string | null>(null);
+    const error = positive
+        ? "Enter a whole number of 1 or more."
+        : "Enter a whole number.";
+    const input = useRef<HTMLInputElement>(null);
+    const minimum = positive ? 1 : -Infinity;
+    const invalid =
+        draft === null
+            ? !validRewardAmount(value, minimum)
+            : positive || draft !== "-0";
+    useLayoutEffect(() => {
+        input.current?.setCustomValidity(invalid ? error : "");
+    }, [invalid, error]);
+    return (
+        <>
+            <Input
+                ref={input}
+                aria-label={label}
+                aria-invalid={invalid || undefined}
+                aria-describedby={invalid ? errorId : undefined}
+                inputMode={positive ? "numeric" : "text"}
+                required
+                onFocus={() => {
+                    amountBeforeEdit.current = value;
+                }}
+                value={draft ?? value}
+                onChange={({ target }) => {
+                    // A minus typed on either side of an existing zero starts a negative value.
+                    const text =
+                        !positive &&
+                        value === 0 &&
+                        draft === null &&
+                        (target.value === "0-" || target.value === "-0")
+                            ? "-"
+                            : target.value;
+                    const amount = Number(text);
+                    const valid =
+                        /^-?\d+$/.test(text) &&
+                        validRewardAmount(amount, minimum);
+                    target.setCustomValidity(valid ? "" : error);
+                    if (valid) {
+                        onChange(amount);
+                        setDraft(Object.is(amount, -0) ? "-0" : null);
+                    } else {
+                        // A fractional edit must not leave its integer prefix in a retained draft.
+                        if (value !== amountBeforeEdit.current)
+                            onChange(amountBeforeEdit.current);
+                        setDraft(text);
+                    }
+                }}
+            />
+            {invalid && <FieldErrors id={errorId} errors={[error]} />}
+        </>
+    );
+}
 
 function CreditFields({
     label,
@@ -13,129 +87,131 @@ function CreditFields({
     onChange: (value: Credits) => void;
 }) {
     const prefix = useId();
+    const { fixed, dice } = value;
     return (
         <fieldset className="space-y-2" aria-label={`${label} credits`}>
             <legend className="mb-2 text-sm font-medium">Credits</legend>
-            <div className="flex flex-wrap items-end gap-2">
-                <div className="w-20">
-                    <Field label="Fixed" htmlFor={`${prefix}-fixed`}>
-                        <Input
-                            aria-label={`${label} fixed credits`}
-                            type="number"
-                            min="0"
-                            step="1"
-                            required
-                            value={value.fixed}
-                            onChange={(event) =>
-                                onChange({
-                                    ...value,
-                                    fixed: Number(event.target.value),
-                                })
-                            }
-                        />
-                    </Field>
+            {fixed !== 0 && (
+                <div className="flex flex-wrap items-end gap-2">
+                    <div className="w-24">
+                        <Field
+                            label="Fixed credits"
+                            htmlFor={`${prefix}-fixed`}
+                        >
+                            <RewardNumber
+                                label={`${label} fixed credits`}
+                                value={fixed}
+                                positive
+                                onChange={(amount) =>
+                                    onChange({ ...value, fixed: amount })
+                                }
+                            />
+                        </Field>
+                    </div>
+                    <Button
+                        size="sm"
+                        onClick={() => onChange({ ...value, fixed: 0 })}
+                    >
+                        Remove fixed reward
+                    </Button>
                 </div>
-                <div className="flex items-end gap-2">
-                    <span className="pb-2 text-muted" aria-hidden="true">
-                        +
-                    </span>
-                    {value.dice && (
-                        <div className="w-14">
-                            <Field label="Dice" htmlFor={`${prefix}-count`}>
-                                <Input
-                                    aria-label={`${label} dice count`}
-                                    type="number"
-                                    min="1"
-                                    step="1"
-                                    required
-                                    value={value.dice.count}
-                                    onChange={(event) =>
-                                        onChange({
-                                            ...value,
-                                            dice: {
-                                                ...value.dice!,
-                                                count: Number(
-                                                    event.target.value,
-                                                ),
-                                            },
-                                        })
-                                    }
-                                />
-                            </Field>
-                        </div>
-                    )}
-                    <div className="w-28">
+            )}
+            {dice && (
+                <div className="flex flex-wrap items-end gap-2">
+                    <div className="w-16">
+                        <Field label="Dice" htmlFor={`${prefix}-count`}>
+                            <RewardNumber
+                                label={`${label} dice count`}
+                                value={dice.count}
+                                positive
+                                onChange={(count) =>
+                                    onChange({
+                                        ...value,
+                                        dice: { ...dice, count },
+                                    })
+                                }
+                            />
+                        </Field>
+                    </div>
+                    <div className="w-20">
                         <Field label="Die" htmlFor={`${prefix}-dice`}>
                             <NativeSelect
                                 aria-label={`${label} die type`}
-                                value={value.dice?.sides ?? ""}
+                                value={dice.sides}
                                 onChange={(event) =>
                                     onChange({
                                         ...value,
-                                        dice: event.target.value
-                                            ? {
-                                                  count: value.dice?.count ?? 1,
-                                                  sides: Number(
-                                                      event.target.value,
-                                                  ),
-                                                  multiplier:
-                                                      value.dice?.multiplier ??
-                                                      1,
-                                              }
-                                            : null,
+                                        dice: {
+                                            ...dice,
+                                            sides: Number(event.target.value),
+                                        },
                                     })
                                 }
                             >
-                                <option value="">No dice</option>
                                 <option value="3">D3</option>
                                 <option value="6">D6</option>
                             </NativeSelect>
                         </Field>
                     </div>
-                    {value.dice && (
-                        <>
-                            <span
-                                className="pb-2 text-muted"
-                                aria-hidden="true"
-                            >
-                                ×
-                            </span>
-                            <div className="w-20">
-                                <Field
-                                    label="Multiplier"
-                                    htmlFor={`${prefix}-multiplier`}
-                                >
-                                    <Input
-                                        aria-label={`${label} multiplier`}
-                                        type="number"
-                                        min="1"
-                                        step="1"
-                                        required
-                                        value={value.dice.multiplier}
-                                        onChange={(event) =>
-                                            onChange({
-                                                ...value,
-                                                dice: {
-                                                    ...value.dice!,
-                                                    multiplier: Number(
-                                                        event.target.value,
-                                                    ),
-                                                },
-                                            })
-                                        }
-                                    />
-                                </Field>
-                            </div>
-                        </>
+                    <div className="w-24">
+                        <Field
+                            label="Multiplier"
+                            htmlFor={`${prefix}-multiplier`}
+                        >
+                            <RewardNumber
+                                label={`${label} multiplier`}
+                                value={dice.multiplier}
+                                positive
+                                onChange={(multiplier) =>
+                                    onChange({
+                                        ...value,
+                                        dice: { ...dice, multiplier },
+                                    })
+                                }
+                            />
+                        </Field>
+                    </div>
+                    <Button
+                        size="sm"
+                        onClick={() => onChange({ ...value, dice: null })}
+                    >
+                        Remove dice reward
+                    </Button>
+                </div>
+            )}
+            {(!fixed || !dice) && (
+                <div className="flex flex-wrap gap-2">
+                    {!fixed && (
+                        <Button
+                            size="sm"
+                            onClick={() => onChange({ ...value, fixed: 1 })}
+                        >
+                            Add fixed reward
+                        </Button>
+                    )}
+                    {!dice && (
+                        <Button
+                            size="sm"
+                            onClick={() =>
+                                onChange({
+                                    ...value,
+                                    dice: { count: 1, sides: 6, multiplier: 1 },
+                                })
+                            }
+                        >
+                            Add dice × multiplier reward
+                        </Button>
                     )}
                 </div>
-            </div>
-            <output
-                aria-label={`${label} credit expression`}
-                className="block text-sm tabular-nums"
-            >
-                {creditExpression(value)}
-            </output>
+            )}
+            {(fixed > 0 || dice) && (
+                <output
+                    aria-label={`${label} credit expression`}
+                    className="block text-sm tabular-nums"
+                >
+                    {creditExpression(value)}
+                </output>
+            )}
         </fieldset>
     );
 }
@@ -153,9 +229,6 @@ export function RewardSettings({
     const save = (next: Rewards) => onChange(JSON.stringify(next));
     return (
         <div className="space-y-5">
-            <p className="text-sm text-muted">
-                Multiply the dice total, then add the fixed credits.
-            </p>
             {(["win", "draw", "loss"] as const).map((outcome) => {
                 const label = outcome[0].toUpperCase() + outcome.slice(1);
                 const reward = settings[outcome];
@@ -180,20 +253,15 @@ export function RewardSettings({
                                 label="Reputation"
                                 htmlFor={`${outcome}-reputation`}
                             >
-                                <Input
-                                    aria-label={`${label} reputation`}
-                                    type="number"
-                                    step="1"
-                                    required
+                                <RewardNumber
+                                    label={`${label} reputation`}
                                     value={reward.reputation}
-                                    onChange={(event) =>
+                                    onChange={(reputation) =>
                                         save({
                                             ...settings,
                                             [outcome]: {
                                                 ...reward,
-                                                reputation: Number(
-                                                    event.target.value,
-                                                ),
+                                                reputation,
                                             },
                                         })
                                     }

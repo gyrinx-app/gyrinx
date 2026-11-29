@@ -1,5 +1,6 @@
 import {
     useEffect,
+    useMemo,
     useRef,
     useState,
     type ComponentProps,
@@ -36,9 +37,9 @@ import {
 } from "./planState";
 import { PlanSteps } from "./PlanSteps";
 import { TimelineEditor, timelineFields } from "./TimelineEditor";
-import { SetupDraft } from "./SetupDraft";
+import { SetupDraft, setupDraft } from "./SetupDraft";
 import { RewardSettings } from "./RewardSettings";
-import { normalizeRewards } from "./rewardData";
+import { normalizeRewards, validRewardAmounts } from "./rewardData";
 import {
     restoreSetupDraft,
     retainSetupDraft,
@@ -282,6 +283,7 @@ export function ScheduleEditor({
     const shiftDays = shiftDaysFor(values.ends_on);
     const shiftLater =
         values.shift_later === "on" || values.shift_later === "True";
+    const [validPhaseDetails, setValidPhaseDetails] = useState(true);
     const routeStage = Number(editor.context.setupStage ?? 1);
     const [setupNavigation, setSetupNavigation] = useState({
         routeStage,
@@ -295,6 +297,19 @@ export function ScheduleEditor({
     if (setupNavigation.routeStage !== routeStage)
         setSetupNavigation({ routeStage, step: routeStage });
     const setupStage = form.frozen ? 3 : setupStep;
+    const definition = useMemo(
+        () =>
+            editor.kind === "setup"
+                ? setupDraft(values.setup_definition ?? "")
+                : null,
+        [editor.kind, values.setup_definition],
+    );
+    const invalidRewardPhase =
+        !form.uncertain && setupStage > 1
+            ? definition?.phases.find(
+                  (phase) => !validRewardAmounts(phase.details.rewards),
+              )
+            : undefined;
     const stageHref = (stage: number) => setupStageHref(editor.action, stage);
     const goToStage = (stage: number) => {
         setSetupNavigation({ routeStage, step: stage });
@@ -330,9 +345,11 @@ export function ScheduleEditor({
     }, [editor, values, form.frozen]);
     const setGuard = navigation?.setGuard;
     useEffect(() => {
-        setGuard?.(form.pending || form.uncertain || confirmed);
+        setGuard?.(
+            form.pending || form.uncertain || confirmed || !validPhaseDetails,
+        );
         return () => setGuard?.(false);
-    }, [form.pending, form.uncertain, confirmed, setGuard]);
+    }, [form.pending, form.uncertain, confirmed, validPhaseDetails, setGuard]);
     const unavailable = editor.context.unavailable === true;
     const controlsDisabled =
         form.frozen || unavailable || confirmed || !!navigation?.pending;
@@ -541,7 +558,7 @@ export function ScheduleEditor({
         <FormActions>
             {editor.kind === "setup" && setupStage > 1 && (
                 <Button
-                    disabled={form.frozen || confirmed}
+                    disabled={form.frozen || confirmed || !validPhaseDetails}
                     onClick={() => goToStage(setupStage - 1)}
                 >
                     Back
@@ -569,7 +586,12 @@ export function ScheduleEditor({
                               ? "danger"
                               : "success"
                     }
-                    disabled={form.pending || confirmed || navigation?.pending}
+                    disabled={
+                        form.pending ||
+                        confirmed ||
+                        navigation?.pending ||
+                        !!invalidRewardPhase
+                    }
                 >
                     {form.uncertain
                         ? "Retry save"
@@ -635,7 +657,8 @@ export function ScheduleEditor({
                 navigation?.pending
             }
             onSubmit={(event) => {
-                if (unavailable && !form.uncertain) event.preventDefault();
+                if ((unavailable && !form.uncertain) || invalidRewardPhase)
+                    event.preventDefault();
                 else if (editor.kind === "setup" && setupStage < 3) {
                     event.preventDefault();
                     goToStage(setupStage + 1);
@@ -839,7 +862,9 @@ export function ScheduleEditor({
                                     current: index + 1 === setupStage,
                                     complete: index + 1 < setupStage,
                                     href:
-                                        !form.frozen && index + 1 < setupStage
+                                        !form.frozen &&
+                                        validPhaseDetails &&
+                                        index + 1 < setupStage
                                             ? stageHref(index + 1)
                                             : "",
                                 }))}
@@ -903,8 +928,16 @@ export function ScheduleEditor({
                                     </NativeSelect>
                                 </Field>
                             )}
+                            {invalidRewardPhase && (
+                                <Alert tone="error" dismissible={false}>
+                                    Edit the reward amounts in{" "}
+                                    {invalidRewardPhase.details.name} before
+                                    continuing.
+                                </Alert>
+                            )}
                             <SetupDraft
-                                value={values.setup_definition ?? ""}
+                                onDetailsValidityChange={setValidPhaseDetails}
+                                draft={definition}
                                 review={setupStage !== 2}
                                 disabled={controlsDisabled}
                                 cyclesOptions={mode}

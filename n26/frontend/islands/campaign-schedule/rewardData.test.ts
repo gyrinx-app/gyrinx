@@ -80,5 +80,5 @@ test("credit expressions retain fixed amounts, count, sides and multiplier inclu
         creditExpression(
             normalizeRewards({ win: { credits: { dice: {} } } }).win.credits,
         ),
-    ).toBe("0 + (1D6 × 1)¢");
+    ).toBe("1D6 × 1¢");
 });

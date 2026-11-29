@@ -108,9 +108,20 @@ test("Custom is immediately usable and phase details survive review, Back and re
         screen.getByLabelText("Phase 1 effects"),
         "Use the opening missions.",
     );
+    await userEvent.click(
+        within(screen.getByRole("group", { name: "Win credits" })).getByRole(
+            "button",
+            { name: "Add fixed reward" },
+        ),
+    );
     await userEvent.clear(screen.getByLabelText("Win fixed credits"));
     await userEvent.type(screen.getByLabelText("Win fixed credits"), "25");
-    await userEvent.selectOptions(screen.getByLabelText("Win die type"), "6");
+    await userEvent.click(
+        within(screen.getByRole("group", { name: "Win credits" })).getByRole(
+            "button",
+            { name: "Add dice × multiplier reward" },
+        ),
+    );
     await userEvent.clear(screen.getByLabelText("Win dice count"));
     await userEvent.type(screen.getByLabelText("Win dice count"), "2");
     await userEvent.clear(screen.getByLabelText("Win multiplier"));
@@ -201,7 +212,7 @@ test("adding phases opens one details editor and retains each phase's own reward
         "First phase story.",
     );
     await userEvent.click(screen.getByRole("button", { name: "Add phase" }));
-    expect(screen.getAllByLabelText("Win fixed credits")).toHaveLength(1);
+    expect(screen.getAllByLabelText("Win credits")).toHaveLength(1);
     expect(
         (screen.getByLabelText("Phase 2 description") as HTMLTextAreaElement)
             .value,
@@ -213,7 +224,7 @@ test("adding phases opens one details editor and retains each phase's own reward
     await userEvent.click(
         screen.getByRole("button", { name: "Edit phase 1 details" }),
     );
-    expect(screen.getAllByLabelText("Win fixed credits")).toHaveLength(1);
+    expect(screen.getAllByLabelText("Win credits")).toHaveLength(1);
     expect(
         (screen.getByLabelText("Phase 1 description") as HTMLTextAreaElement)
             .value,
@@ -530,13 +541,16 @@ test("a restored sparse-reward draft remains readable and editable", async () =>
     await userEvent.click(
         screen.getByRole("button", { name: "Edit phase 1 details" }),
     );
-    expect(screen.getByLabelText("Win fixed credits")).toHaveProperty(
-        "value",
-        "0",
-    );
+    expect(screen.queryByLabelText("Win fixed credits")).toBeNull();
     expect(screen.getByLabelText("Win reputation")).toHaveProperty(
         "value",
         "2",
+    );
+    await userEvent.click(
+        within(screen.getByRole("group", { name: "Win credits" })).getByRole(
+            "button",
+            { name: "Add fixed reward" },
+        ),
     );
     await userEvent.clear(screen.getByLabelText("Win fixed credits"));
     await userEvent.type(screen.getByLabelText("Win fixed credits"), "25");
@@ -586,6 +600,12 @@ test("a retained sparse setup draft previews and edits dice without losing them 
         "value",
         "6",
     );
+    await userEvent.click(
+        within(screen.getByRole("group", { name: "Win credits" })).getByRole(
+            "button",
+            { name: "Add fixed reward" },
+        ),
+    );
     await userEvent.clear(screen.getByLabelText("Win fixed credits"));
     await userEvent.type(screen.getByLabelText("Win fixed credits"), "25");
     expect(
@@ -632,4 +652,81 @@ test("an uncertain sparse setup retries its exact original definition", async ()
     const body = fetch.mock.calls[0][1].body as URLSearchParams;
     body.delete("csrfmiddlewaretoken");
     expect(body.toString()).toBe(original.toString());
+});
+
+test("invalid typed rewards must be corrected or removed before leaving phase details or reviewing", async () => {
+    const editor = setup();
+    editor.context.setupStage = 2;
+    const navigate = vi.fn();
+    const user = userEvent.setup();
+    render(
+        <ScheduleEditor editor={editor} phases={[]} onNavigate={navigate} />,
+    );
+    await user.click(
+        screen.getByRole("button", { name: "Edit phase 1 details" }),
+    );
+    const win = within(screen.getByLabelText("Win credits"));
+    await user.click(win.getByRole("button", { name: "Add fixed reward" }));
+    await user.clear(win.getByLabelText("Win fixed credits"));
+    await user.type(win.getByLabelText("Win fixed credits"), "2.5");
+    await user.click(
+        screen.getByRole("button", { name: "Hide phase 1 details" }),
+    );
+    expect(screen.getByRole("button", { name: "Back" })).toHaveProperty(
+        "disabled",
+        true,
+    );
+    expect(
+        screen.queryByRole("link", { name: "Starting schedule" }),
+    ).toBeNull();
+    await user.click(screen.getByRole("button", { name: "Back" }));
+    await user.click(screen.getByRole("button", { name: "Review schedule" }));
+    expect(win.getByLabelText("Win fixed credits")).toHaveProperty(
+        "value",
+        "2.5",
+    );
+    expect(navigate).not.toHaveBeenCalled();
+    await user.click(win.getByRole("button", { name: "Remove fixed reward" }));
+    expect(screen.getByRole("button", { name: "Back" })).toHaveProperty(
+        "disabled",
+        false,
+    );
+    expect(
+        screen.getByRole("link", { name: "Starting schedule" }),
+    ).toBeTruthy();
+    await user.click(screen.getByRole("button", { name: "Review schedule" }));
+    expect(navigate).toHaveBeenCalledWith("/cycles/edit/setup/?step=3");
+});
+
+test("a restored fractional multiplier blocks review even while the phase details are closed", async () => {
+    const editor = setup();
+    editor.context.setupStage = 2;
+    const restored = definition();
+    restored.phases[0].details.rewards.win = {
+        credits: { fixed: 0, dice: { count: 1, sides: 6, multiplier: 0.5 } },
+        reputation: 0,
+    };
+    sessionStorage.setItem(
+        `${editor.recoveryKey}:setup-draft`,
+        JSON.stringify({ setup_definition: JSON.stringify(restored) }),
+    );
+    const user = userEvent.setup();
+    render(<ScheduleEditor editor={editor} phases={[]} />);
+    expect(
+        screen.getByRole("button", { name: "Review schedule" }),
+    ).toHaveProperty("disabled", true);
+    await user.click(
+        screen.getByRole("button", { name: "Edit phase 1 details" }),
+    );
+    const multiplier = screen.getByLabelText(
+        "Win multiplier",
+    ) as HTMLInputElement;
+    expect(multiplier.value).toBe("0.5");
+    expect(multiplier.checkValidity()).toBe(false);
+    await user.clear(multiplier);
+    await user.type(multiplier, "10");
+    expect(multiplier.checkValidity()).toBe(true);
+    expect(
+        screen.getByRole("button", { name: "Review schedule" }),
+    ).toHaveProperty("disabled", false);
 });
