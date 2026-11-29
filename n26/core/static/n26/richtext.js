@@ -75,6 +75,12 @@
     var withAppearance = function (el, dark) {
         var conf = JSON.parse(el.dataset.mceConf);
         Object.assign(conf, appearance(dark));
+        var description = el.getAttribute("aria-describedby");
+        if (description) {
+            conf.iframe_attrs = Object.assign({}, conf.iframe_attrs, {
+                "aria-describedby": description,
+            });
+        }
         el.dataset.mceConf = JSON.stringify(conf);
         return conf;
     };
@@ -142,12 +148,16 @@
             return {
                 mode: "edit",
                 html: initial || "",
-                previewHeight: null,
 
                 show: function (mode) {
                     if (mode === "preview" && this.mode === "edit") {
-                        this.previewHeight =
-                            this.$refs.editorBox.getBoundingClientRect().height;
+                        var editorBox =
+                            this.$root.querySelector("[data-rich-editor]");
+                        var preview = this.$root.querySelector(
+                            "[data-rich-preview]",
+                        );
+                        preview.style.height =
+                            editorBox.getBoundingClientRect().height + "px";
                         this.html = this.current();
                     }
                     this.mode = mode;

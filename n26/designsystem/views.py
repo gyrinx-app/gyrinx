@@ -14,7 +14,6 @@ from django.views.decorators.clickjacking import xframe_options_sameorigin
 from n26.core import icons
 from n26.core.brand_icons import BRAND_ICONS
 from n26.core.forms import EditCampaignForm
-from n26.core.widgets import RichText
 
 from . import catalog, introspect, pages, printlab, refinement, sampledata, tokens
 from .forms import (
@@ -341,7 +340,10 @@ def _form_preview_context(request, demo):
                 "summary": "<p>Meet at the east gate before the opening battle.</p>",
             }
         )
-        gallery_form.fields["summary"].widget = RichText()
+        # Show the production toolbar without allowing uploads from this example.
+        config = gallery_form.fields["summary"].widget.mce_attrs
+        config.pop("images_upload_handler", None)
+        config.update(automatic_uploads=False, paste_data_images=False)
         editor_media = gallery_form.media
     if example != "reference":
         demo = f"designsystem/form_preview/{example}.html"

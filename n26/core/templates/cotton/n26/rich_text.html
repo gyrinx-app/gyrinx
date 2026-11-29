@@ -64,13 +64,12 @@ Keep the editor on x-show, not x-if. Hiding must not rebuild TinyMCE and drop un
                 </div>
             {% endif %}
             {% if description %}
-                <c-ui.description>{{ description }}</c-ui.description>
+                <c-ui.description id="{{ field.auto_id }}_helptext">{{ description }}</c-ui.description>
             {% endif %}
 
-            <div x-ref="editorBox" x-show="mode === 'edit'">{{ field }}</div>
+            <div data-rich-editor x-show="mode === 'edit'">{% rich_text_widget field description %}</div>
 
-            <div x-show="mode === 'preview'" x-cloak
-                 :style="previewHeight ? { height: previewHeight + 'px' } : {}"
+            <div data-rich-preview x-show="mode === 'preview'" x-cloak
                  class="rich-text overflow-auto rounded-control border border-box-border p-4">
                 <template x-if="!html.trim()">
                     <p class="text-muted">Nothing to preview yet.</p>
