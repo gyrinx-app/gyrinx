@@ -147,9 +147,9 @@ class CampaignEvent(Base):
     filtered by kind.
     """
 
-    #: Long enough for a rename: two campaign names and the arrow between
-    #: them. Events are never rewritten, so a truncated note stays truncated.
-    NOTE_LENGTH = 512
+    #: Fits both versions of a scenario with six side jobs identified by
+    #: their table keys. Events are never rewritten.
+    NOTE_LENGTH = 768
 
     class Kind(models.TextChoices):
         CREATED = "created", "Set up"
@@ -207,6 +207,10 @@ class CampaignEvent(Base):
         # The note stores the scenario name and component values.
         # Recording a battle with a scenario is BATTLE_RECORDED.
         SCENARIO_SAVED = "scenario_saved", "Scenario saved"
+        # A battle's generated scenario changed. The note stores the old
+        # and new component values, "objective=2|objective=5", and the
+        # log names the entries from the tables as they are now.
+        SCENARIO_CHANGED = "scenario_changed", "Scenario changed"
         SCHEDULE_EDITED = "schedule_edited", "Schedule edited"
         CYCLE_TRANSITION = "cycle_transition", "Cycle changed"
 
