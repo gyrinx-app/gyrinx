@@ -150,6 +150,22 @@ def test_logged_in_non_staff_user_is_forbidden(user):
     assert event.kwargs["reason"] == "staff_required"
 
 
+@pytest.mark.django_db
+def test_protected_admin_page_records_staff_denial_before_redirect(user):
+    client = Client()
+    client.force_login(user)
+
+    with patch("gyrinx.security_events.track") as telemetry:
+        response = client.get(ADMIN_INDEX)
+
+    assert response.status_code == 302
+    events = [
+        call for call in telemetry.call_args_list if call.args == ("security_request",)
+    ]
+    assert len(events) == 1
+    assert events[0].kwargs["reason"] == "staff_required"
+
+
 # ------------------------------------------------------- the 2FA gate
 
 
@@ -165,6 +181,23 @@ def test_staff_without_a_second_factor_is_sent_to_totp_setup(staff_user):
 
     response = client.get(response.url)
     assert response.url == f"{MFA_ACTIVATE}?next={ADMIN_INDEX}"
+
+
+@override_settings(ADMIN_REQUIRE_MFA=True)
+@pytest.mark.django_db
+def test_protected_admin_page_records_mfa_denial_before_redirect(staff_user):
+    client = Client()
+    client.force_login(staff_user)
+
+    with patch("gyrinx.security_events.track") as telemetry:
+        response = client.get(ADMIN_INDEX)
+
+    assert response.status_code == 302
+    events = [
+        call for call in telemetry.call_args_list if call.args == ("security_request",)
+    ]
+    assert len(events) == 1
+    assert events[0].kwargs["reason"] == "second_factor_required"
 
 
 @override_settings(ADMIN_REQUIRE_MFA=True)

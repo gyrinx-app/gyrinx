@@ -39,6 +39,7 @@ def start_impersonation(request, user_id):
             response_status=302,
             surface="admin",
             principal_kind="user",
+            actor=getattr(request, "impersonator", None),
         )
         messages.error(request, "You are already impersonating a user.")
         return safe_redirect(request, request.POST.get("next"))

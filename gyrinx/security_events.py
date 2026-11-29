@@ -80,8 +80,9 @@ def record_security_event(
     response_status=None,
     surface=None,
     principal_kind=None,
+    actor=None,
 ):
-    user = getattr(request, "user", None)
+    user = actor if actor is not None else getattr(request, "user", None)
     track(
         "security_request",
         action=action,

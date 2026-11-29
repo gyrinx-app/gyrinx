@@ -171,13 +171,19 @@ def test_already_impersonating_is_refused(client, superuser, user, make_user):
     client.post(reverse("core:impersonate-start", args=[user.id]), {"next": "/"})
 
     # Attempt to start a second, nested impersonation.
-    resp = client.post(
-        reverse("core:impersonate-start", args=[third.id]), {"next": "/"}
-    )
+    with patch("gyrinx.security_events.track") as telemetry:
+        resp = client.post(
+            reverse("core:impersonate-start", args=[third.id]), {"next": "/"}
+        )
     assert resp.status_code == 302
     # Still impersonating the first target; only one log created.
     assert client.session[IMPERSONATE_KEY] == user.id
     assert ImpersonationLog.objects.count() == 1
+    event = next(
+        call for call in telemetry.call_args_list if call.args == ("security_request",)
+    )
+    assert event.kwargs["reason"] == "nested_session"
+    assert event.kwargs["actor_id"] == str(superuser.pk)
 
 
 @pytest.mark.django_db

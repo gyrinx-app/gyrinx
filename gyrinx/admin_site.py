@@ -161,8 +161,28 @@ class GyrinxAdminSite(AdminSite):
     def has_permission(self, request):
         """Staff-and-active, plus the second-factor requirement."""
         if not super().has_permission(request):
+            if request.user.is_authenticated:
+                self._record_access_rejection(request, "staff_required")
             return False
-        return mfa_gate_url(request) is None
+        if mfa_gate_url(request) is not None:
+            self._record_access_rejection(request, "second_factor_required")
+            return False
+        return True
+
+    @staticmethod
+    def _record_access_rejection(request, reason):
+        """Record one denial even when admin checks permission repeatedly."""
+        if getattr(request, "_admin_access_rejection_recorded", False):
+            return
+        request._admin_access_rejection_recorded = True
+        record_security_rejection(
+            request,
+            "admin_access",
+            reason,
+            response_status=302,
+            surface="admin",
+            principal_kind="user",
+        )
 
     def login(self, request, extra_context=None):
         """Redirect into allauth instead of rendering the admin's login form.

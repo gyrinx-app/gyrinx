@@ -11,6 +11,7 @@ from django.contrib.messages.storage.fallback import FallbackStorage
 from django.db import OperationalError
 from django.http import HttpResponse, HttpResponseForbidden, HttpResponseRedirect
 from django.test import Client, RequestFactory, override_settings
+from django.urls import resolve
 from django.utils.functional import SimpleLazyObject
 
 from gyrinx.adapter import CustomAccountAdapter
@@ -133,6 +134,25 @@ def test_sensitive_account_forms_use_specific_taxonomy(url_name, action):
 
     assert audit.call_args.kwargs["action"] == action
     assert audit.call_args.kwargs["reason"] == "form_rejected"
+
+
+@pytest.mark.parametrize(
+    ("path", "action"),
+    [
+        ("/accounts/settings/", "email"),
+        ("/accounts/email/", "email"),
+        ("/accounts/password/change/", "password"),
+        ("/accounts/password/set/", "password"),
+        ("/accounts/sessions/", "session_management"),
+    ],
+)
+def test_live_account_wrapper_routes_use_specific_taxonomy(path, action):
+    match = resolve(path)
+    resolved = SecurityTelemetryMiddleware._ACCOUNT_ROUTES.get(
+        match.url_name
+    ) or SecurityTelemetryMiddleware._ACCOUNT_ROUTES_BY_PATTERN.get(match.route)
+
+    assert resolved == action
 
 
 def test_login_required_redirect_is_audited_without_next_url():
