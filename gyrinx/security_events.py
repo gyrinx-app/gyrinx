@@ -4,11 +4,14 @@ import hashlib
 import hmac
 import re
 import sys
+from time import monotonic
 from uuid import uuid4
 
 from django.conf import settings
 from django.core import signals
+from django.core.exceptions import PermissionDenied, SuspiciousOperation
 from django.dispatch import receiver
+from django.http import Http404
 from psycopg_pool import PoolTimeout
 
 from gyrinx.client_ip import get_client_ip
@@ -27,6 +30,12 @@ def request_id(request):
     if not hasattr(request, "_security_request_id"):
         request._security_request_id = uuid4().hex
     return request._security_request_id
+
+
+def error_id(request):
+    if not hasattr(request, "_security_error_id"):
+        request._security_error_id = str(uuid4())
+    return request._security_error_id
 
 
 def trace_id(request):
@@ -101,3 +110,33 @@ def record_pool_timeout(sender, request, **kwargs):
     """Catch unhandled view and middleware timeouts at Django's 500 boundary."""
     if has_pool_timeout(sys.exc_info()[1]):
         emit_pool_timeout(request)
+
+
+@receiver(signals.got_request_exception)
+def record_request_exception(sender, request, **kwargs):
+    """Emit one bounded record that joins an unexpected 500 to its request."""
+    exception = sys.exc_info()[1]
+    if exception is None or isinstance(
+        exception, (Http404, PermissionDenied, SuspiciousOperation)
+    ):
+        return
+    started = getattr(request, "_security_started_at", None)
+    track(
+        "http_request_exception",
+        error_id=error_id(request),
+        error_type=type(exception).__name__,
+        route=request_route(request),
+        method=request.method,
+        actor_id=(
+            str(request.user.pk)
+            if getattr(request, "user", None) is not None
+            and request.user.is_authenticated
+            else None
+        ),
+        client_ip=get_client_ip(request),
+        duration_ms=(
+            round((monotonic() - started) * 1000, 1) if started is not None else None
+        ),
+        request_id=request_id(request),
+        trace_id=trace_id(request),
+    )

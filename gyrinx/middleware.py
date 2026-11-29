@@ -81,6 +81,7 @@ class SecurityTelemetryMiddleware:
 
     def __call__(self, request):
         started = monotonic()
+        request._security_started_at = started
         request_id(request)
         response = self.get_response(request)
         status = response.status_code
