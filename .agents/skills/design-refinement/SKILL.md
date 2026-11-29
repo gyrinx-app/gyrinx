@@ -1,8 +1,8 @@
 ---
 name: design-refinement
 description: >
-  Inspect and refine a rendered Gyrinx UI before handoff: composition, wasted
-  space, alignment grids, typography, progressive disclosure and fine detail.
+  Inspect and refine a rendered Gyrinx UI before handoff. Review meaning and
+  copy, then massing (spacing, proportions and type), then details and states.
   Use after a substantial UI implementation or when a design feels unfinished.
   Includes browser measurement and monochrome blockframing tools.
 ---
@@ -33,10 +33,29 @@ states. Do not expand into unrelated screens.
 
 ## Review in three passes
 
-### 1. Structure and visual weight
+### 1. Meaning and copy
 
-Look at the actual page first, then use the two-scale blockframe and grid
-procedure in [browser-inspection.md](references/browser-inspection.md).
+Run a task-focused [feature-review](../feature-review/SKILL.md): entry point,
+choice, action, result. Read the words in context, including the preceding
+section and the state reached after acting. Settle the actual headings, labels
+and action text before judging the layout.
+
+- Keep the information needed to decide and act visible. Put occasional
+  explanation and rare controls behind a clearly named existing disclosure
+  pattern. Do not hide prerequisites, validation, current status, prices or
+  consequences needed for the decision, or frequently compared facts.
+- Make primary, secondary and destructive actions recognisably different.
+  Repeated rows may each have a primary action; avoid several competing page
+  actions. Use existing action bars, button groups and menus where appropriate.
+- Remove redundant headings, labels and instructions. Replace vague actions,
+  unexplained internal terms and generic empty states with task-specific copy.
+- Check discoverability, keyboard access, open state, focus and dismissal for
+  any disclosure changed. Follow N26 React conventions for interactions.
+
+### 2. Massing
+
+Review spacing, proportions and type together. Look at the actual page first,
+then use the two-scale blockframe and grid procedure in [browser-inspection.md](references/browser-inspection.md).
 
 - Compare observed visual prominence with intended reading order. Is the
   workspace subordinate to introductory chrome, metadata or toolbars?
@@ -53,37 +72,25 @@ procedure in [browser-inspection.md](references/browser-inspection.md).
   rhythm; unrelated tasks need not have equal-sized cards.
 - If structure is wrong, sketch two materially different arrangements before
   polishing margins. For a local defect, make the local correction directly.
-
-### 2. Meaning and disclosure
-
-Run a task-focused [feature-review](../feature-review/SKILL.md): entry point,
-choice, action, result. Read the words in context, including the preceding
-section and the state reached after acting.
-
-- Keep the information needed to decide and act visible. Put occasional
-  explanation and rare controls behind a clearly named existing disclosure
-  pattern. Do not hide prerequisites, validation, current status, prices or
-  consequences needed for the decision, or frequently compared facts.
-- Make primary, secondary and destructive actions recognisably different.
-  Repeated rows may each have a primary action; avoid several competing page
-  actions. Use existing action bars, button groups and menus where appropriate.
-- Remove redundant headings, labels and instructions. Replace vague actions,
-  unexplained internal terms and generic empty states with task-specific copy.
-- Check discoverability, keyboard access, open state, focus and dismissal for
-  any disclosure changed. Follow N26 React conventions for interactions.
-
-### 3. Detail at normal resolution
-
-Walk top to bottom and through a representative interaction. Inspect actual
-computed styles for anomalies rather than assuming a utility class won.
-
 - Audit heading levels, size, weight and line height. A label, value, heading
   and secondary fact should have intentional roles. Find isolated bold text,
   oversized counts, tiny essential facts, inconsistent muted text and accidental
   inherited weights. Keep essential text readable; density is not smaller type.
+
+Return to the rendered page with real copy at phone and desktop widths to check
+line breaks, density and alignment. Revisit wording if it crowds the task.
+
+### 3. Details and states
+
+Walk top to bottom and through a representative interaction. Inspect actual
+computed styles for anomalies rather than assuming a utility class won.
+
 - Compare siblings: padding, icon size and baseline, button height, border,
   radius, separator, wrapping and truncation. Look for a local recipe that
   should use a shared primitive, and inspect its real component API.
+- Check colour, contrast, icons and motion using the edition's primitives.
+  Verify that focus, selection, validation and other affected states are clear
+  in context.
 - Test long names, empty and dense content, error/read-only states and mobile
   wrapping where affected. Ensure alignment survives content changes and that
   disclosure has not made a common task harder.
