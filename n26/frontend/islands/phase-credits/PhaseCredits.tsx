@@ -45,10 +45,11 @@ const paymentHelp =
     "Link the original payment to this award. The gang keeps its current balance.";
 
 function AwardForm({ award, page }: { award: Award; page: PhaseCreditsProps }) {
+    const grantReason = page.arbitrator && !award.eligible ? award.cycle : "";
     const form = useWorkflowForm({
         values: {
             method: award.eligible ? "collect" : "grant",
-            note: "",
+            note: grantReason,
             payment: "",
             entry: award.entry,
         },
@@ -67,6 +68,9 @@ function AwardForm({ award, page }: { award: Award; page: PhaseCreditsProps }) {
     const { values, setValues, pending } = form;
     const [noteOpen, setNoteOpen] = useState(Boolean(values.note));
     const method = values.method;
+    const [otherReason, setOtherReason] = useState(
+        method === "paid" ? grantReason : "",
+    );
     const verb =
         method === "paid"
             ? "Mark as already paid"
@@ -189,7 +193,8 @@ function AwardForm({ award, page }: { award: Award; page: PhaseCreditsProps }) {
                     <Button
                         variant="ghost"
                         disabled={form.frozen}
-                        onClick={() =>
+                        onClick={() => {
+                            if (!award.eligible) setOtherReason(values.note);
                             setValues({
                                 ...values,
                                 method: paid
@@ -197,8 +202,11 @@ function AwardForm({ award, page }: { award: Award; page: PhaseCreditsProps }) {
                                         ? "collect"
                                         : "grant"
                                     : "paid",
-                            })
-                        }
+                                note: award.eligible
+                                    ? values.note
+                                    : otherReason,
+                            });
+                        }}
                     >
                         {paid ? "Cancel" : "Already paid?"}
                     </Button>

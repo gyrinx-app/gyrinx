@@ -44,6 +44,7 @@ test("an arbitrator links a previous adjustment with a note", async () => {
     ).toBeTruthy();
     await user.click(screen.getByRole("button", { name: "Already paid?" }));
     await user.click(screen.getByRole("radio", { name: "250¢ · Downtime" }));
+    expect(screen.getByLabelText("Reason")).toHaveProperty("value", "");
     await user.type(screen.getByLabelText("Reason"), "Paid at the table");
     await user.click(
         screen.getByRole("button", { name: "Mark as already paid" }),
@@ -58,3 +59,71 @@ test("an arbitrator links a previous adjustment with a note", async () => {
         note: "Paid at the table",
     });
 });
+
+test("each grant starts with its own cycle name and submits the edited reason", async () => {
+    const user = userEvent.setup();
+    const fetch = vi
+        .fn()
+        .mockResolvedValue(
+            Response.json({ error: "Try again" }, { status: 422 }),
+        );
+    vi.stubGlobal("fetch", fetch);
+    render(
+        <PhaseCredits
+            {...props}
+            awards={[
+                props.awards[0],
+                {
+                    ...props.awards[0],
+                    entry: "previous-entry",
+                    cycle: "Market week",
+                },
+            ]}
+        />,
+    );
+    const [first, second] = screen.getAllByLabelText("Reason");
+    expect(first).toHaveProperty("value", "Cycle 4");
+    expect(second).toHaveProperty("value", "Market week");
+    await user.clear(first);
+    await user.type(first, "Late claim for Cycle 4");
+    await user.click(
+        screen.getAllByRole("button", { name: "Already paid?" })[0],
+    );
+    expect(screen.getAllByLabelText("Reason")[0]).toHaveProperty("value", "");
+    await user.click(screen.getByRole("button", { name: "Cancel" }));
+    expect(first).toHaveProperty("value", "Late claim for Cycle 4");
+    await user.click(
+        screen.getAllByRole("button", { name: "Grant Downtime credits" })[0],
+    );
+    expect(Object.fromEntries(fetch.mock.calls[0][1].body)).toMatchObject({
+        entry: "entry",
+        method: "grant",
+        note: "Late claim for Cycle 4",
+    });
+});
+test("an eligible collection still starts with an empty note", () => {
+    render(
+        <PhaseCredits
+            {...props}
+            awards={[{ ...props.awards[0], eligible: true }]}
+        />,
+    );
+    expect(screen.getByLabelText("Note")).toHaveProperty("value", "");
+});
+test.each(["", "Reason saved earlier"])(
+    "restores the exact grant reason from a previous attempt",
+    (note) => {
+        sessionStorage.setItem(
+            props.recoveryKey + ":entry",
+            new URLSearchParams({
+                entry: "entry",
+                method: "grant",
+                payment: "",
+                note,
+            }).toString(),
+        );
+        render(<PhaseCredits {...props} />);
+        expect(screen.getByLabelText("Reason")).toHaveProperty("value", note);
+        expect(screen.getByRole("button", { name: "Retry save" })).toBeTruthy();
+    },
+);
