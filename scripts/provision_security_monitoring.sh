@@ -25,12 +25,23 @@ POLICIES=(
     "$POLICY_DIR/gyrinx-pool-timeout.json"
     "$POLICY_DIR/gyrinx-http-errors.json"
     "$POLICY_DIR/gyrinx-auth-rejections.json"
+    "$POLICY_DIR/gyrinx-sensitive-rejections.json"
+    "$POLICY_DIR/gyrinx-request-exceptions.json"
 )
-METRIC="gyrinx_auth_rejections"
-AUTH_FILTER='resource.type="cloud_run_revision" AND resource.labels.service_name="gyrinx" AND jsonPayload.event="security_request" AND jsonPayload.labels.outcome="rejected" AND (jsonPayload.labels.action="login" OR jsonPayload.labels.action="signup" OR jsonPayload.labels.action="mfa")'
+METRICS=("gyrinx_auth_rejections" "gyrinx_sensitive_rejections" "gyrinx_request_exceptions")
+FILTERS=(
+    'resource.type="cloud_run_revision" AND resource.labels.service_name="gyrinx" AND jsonPayload.event="security_request" AND jsonPayload.labels.outcome="rejected" AND (jsonPayload.labels.action="login" OR jsonPayload.labels.action="signup" OR jsonPayload.labels.action="mfa")'
+    'resource.type="cloud_run_revision" AND resource.labels.service_name="gyrinx" AND jsonPayload.event="security_request" AND jsonPayload.labels.outcome="rejected" AND (jsonPayload.labels.action="permission" OR jsonPayload.labels.action="impersonation" OR jsonPayload.labels.action="admin_access" OR jsonPayload.labels.action="maintenance" OR jsonPayload.labels.action="service_auth" OR jsonPayload.labels.action="webhook_auth")'
+    'resource.type="cloud_run_revision" AND resource.labels.service_name="gyrinx" AND jsonPayload.event="http_request_exception"'
+)
+DESCRIPTIONS=(
+    "Rejected Gyrinx login, signup, and MFA submissions"
+    "Rejected Gyrinx privileged, service, and webhook requests"
+    "Unexpected exceptions raised while serving Gyrinx requests"
+)
 
 if ((DRY_RUN)); then
-    echo "Would upsert $METRIC and ${#POLICIES[@]} alert policies:"
+    echo "Would upsert ${#METRICS[@]} metrics and ${#POLICIES[@]} alert policies:"
     for policy in "${POLICIES[@]}"; do
         jq -r '"- " + .displayName' "$policy"
     done
@@ -38,15 +49,18 @@ if ((DRY_RUN)); then
 fi
 
 metrics_json="$(gcloud logging metrics list --project="$PROJECT_ID" --format='json(name)')"
-if jq -e --arg name "$METRIC" 'any(.[]; .name == $name)' <<< "$metrics_json" > /dev/null; then
-    metric_action=update
-else
-    metric_action=create
-fi
-gcloud logging metrics "$metric_action" "$METRIC" \
-    --project="$PROJECT_ID" \
-    --log-filter="$AUTH_FILTER" \
-    --description="Rejected Gyrinx login, signup, and MFA submissions"
+for index in "${!METRICS[@]}"; do
+    metric="${METRICS[$index]}"
+    if jq -e --arg name "$metric" 'any(.[]; .name == $name)' <<< "$metrics_json" > /dev/null; then
+        metric_action=update
+    else
+        metric_action=create
+    fi
+    gcloud logging metrics "$metric_action" "$metric" \
+        --project="$PROJECT_ID" \
+        --log-filter="${FILTERS[$index]}" \
+        --description="${DESCRIPTIONS[$index]}"
+done
 
 policies_json="$(gcloud alpha monitoring policies list --project="$PROJECT_ID" --format=json)"
 TMP_FILE="$(mktemp)"
