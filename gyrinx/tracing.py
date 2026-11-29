@@ -112,7 +112,8 @@ def _init_tracing() -> None:
 
         trace.set_tracer_provider(provider)
 
-        DjangoInstrumentor().instrument()
+        # ValidateHostMiddleware must run before tracing builds an absolute URL.
+        DjangoInstrumentor().instrument(middleware_position=1)
 
         # Inject OpenTelemetry span IDs into log records without replacing the log format.
         LoggingInstrumentor().instrument(set_logging_format=False)

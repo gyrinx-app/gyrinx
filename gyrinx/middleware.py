@@ -47,6 +47,23 @@ from gyrinx.tracker import track
 logger = logging.getLogger(__name__)
 
 
+class ValidateHostMiddleware:
+    """Reject invalid hosts before tracing or static serving reads the request."""
+
+    def __init__(self, get_response):
+        self.get_response = get_response
+
+    def __call__(self, request):
+        try:
+            request.get_host()
+        except DisallowedHost:
+            record_security_event(
+                request, "request", "invalid_host", response_status=400
+            )
+            return HttpResponseBadRequest()
+        return self.get_response(request)
+
+
 class SecurityTelemetryMiddleware:
     """Record rejected requests and route-level latency without request secrets."""
 
@@ -65,17 +82,7 @@ class SecurityTelemetryMiddleware:
     def __call__(self, request):
         started = monotonic()
         request_id(request)
-        # Validate before WhiteNoise can serve a file or a 400 template can
-        # invoke context processors that need a trusted host.
-        try:
-            request.get_host()
-        except DisallowedHost:
-            record_security_event(
-                request, "request", "invalid_host", response_status=400
-            )
-            response = HttpResponseBadRequest()
-        else:
-            response = self.get_response(request)
+        response = self.get_response(request)
         status = response.status_code
         match = getattr(request, "resolver_match", None)
         specific_rejection = getattr(request, "_security_rejection_action", None)
