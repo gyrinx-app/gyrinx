@@ -63,11 +63,11 @@ class DashboardCycles:
 
     @property
     def phase_effects_props(self):
-        return {"label": "Phase effects", "effects": self.phase_effects}
+        return {"label": "Phase notes", "effects": self.phase_effects}
 
     @property
     def cycle_effects_props(self):
-        return {"label": "Cycle effects", "effects": self.cycle_effects}
+        return {"label": "Cycle notes", "effects": self.cycle_effects}
 
 
 def _phase_end(plan, next_position, phase_id, *, saved_count=None):

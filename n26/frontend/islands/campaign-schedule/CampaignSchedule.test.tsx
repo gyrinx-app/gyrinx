@@ -182,12 +182,12 @@ test("cycle details open a dismissible popover beside phase action menus", async
     expect(screen.getByText("A visible cycle description.")).toBeTruthy();
     expect(screen.queryByText(value.rows[2].effects)).toBeNull();
     const trigger = screen.getByRole("button", {
-        name: "Effects for Cycle 3",
+        name: "Cycle notes for Cycle 3",
     });
     trigger.focus();
     await userEvent.keyboard("{Enter}");
     const panel = screen.getByRole("dialog", {
-        name: "Effects for Cycle 3",
+        name: "Cycle notes for Cycle 3",
     });
     expect(panel.textContent).toContain(value.rows[2].effects);
     expect(panel.querySelector("strong")).toBeNull();
@@ -212,7 +212,7 @@ test.each([
         "Recover equipment.",
         "2026-11-01T10:00:00Z",
         "2026-11-03T10:00:00Z",
-        "Effects and cycle history",
+        "Cycle notes and history",
     ],
 ])(
     "cycle details name only their available contents",
@@ -296,10 +296,10 @@ test("readers can open phase effects without receiving phase management actions"
         screen.queryByRole("button", { name: /More actions for/ }),
     ).toBeNull();
     await userEvent.click(
-        screen.getByRole("button", { name: "Effects for Downtime" }),
+        screen.getByRole("button", { name: "Phase notes for Downtime" }),
     );
     expect(
-        screen.getByRole("dialog", { name: "Effects for Downtime" })
+        screen.getByRole("dialog", { name: "Phase notes for Downtime" })
             .textContent,
     ).toContain(value.phases[1].effects);
 });

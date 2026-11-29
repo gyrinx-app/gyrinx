@@ -47,11 +47,11 @@ test("effects use the shared dismissible popover and remain plain text", async (
     expect(screen.queryByRole("dialog")).toBeNull();
     expect(screen.queryByText(/Keep this literal/)).toBeNull();
     const trigger = screen.getByRole("button", {
-        name: "Effects for Occupation",
+        name: "Phase notes for Occupation",
     });
     await userEvent.click(trigger);
     const panel = screen.getByRole("dialog", {
-        name: "Effects for Occupation",
+        name: "Phase notes for Occupation",
     });
     expect(panel.textContent).toContain(effects);
     expect(panel.querySelector("strong")).toBeNull();
@@ -114,10 +114,10 @@ test("long effects stay scrollable within a short phone viewport", () => {
     const effects = `${"Apply the phase effect after every battle.\n".repeat(30)}Final phase effect.`;
     render(<PhaseSummary name="Occupation" effects={effects} />);
     fireEvent.click(
-        screen.getByRole("button", { name: "Effects for Occupation" }),
+        screen.getByRole("button", { name: "Phase notes for Occupation" }),
     );
     const panel = screen.getByRole("dialog", {
-        name: "Effects for Occupation",
+        name: "Phase notes for Occupation",
     });
     const top = Number.parseFloat(panel.style.top);
     const maxHeight = Number.parseFloat(panel.style.maxHeight);

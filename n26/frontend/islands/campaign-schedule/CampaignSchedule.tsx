@@ -153,7 +153,7 @@ function CycleRow({
     const hasHistory = Boolean(cycle.startedAt || cycle.endedAt);
     let detailsLabel = "Cycle history";
     if (cycle.effects) {
-        detailsLabel = hasHistory ? "Effects and cycle history" : "Effects";
+        detailsLabel = hasHistory ? "Cycle notes and history" : "Cycle notes";
     }
     const actions: ActionMenuItem[] = [
         {

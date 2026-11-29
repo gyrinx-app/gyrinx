@@ -1053,7 +1053,7 @@ class TestDisplayReads:
         assert len(hosts) == 2
         for host, label, effects in zip(
             hosts,
-            ["Phase effects", "Cycle effects"],
+            ["Phase notes", "Cycle notes"],
             [phase_effects, cycle_effects],
             strict=True,
         ):

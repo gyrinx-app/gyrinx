@@ -1225,7 +1225,7 @@ export function ScheduleEditor({
                     )}
                     {fields.has("effects") && (
                         <Field
-                            label="Effects"
+                            label="Notes"
                             htmlFor="cycle-effects"
                             errors={errors.effects}
                         >
