@@ -199,7 +199,8 @@ function CycleRow({
                                 className="min-w-5 shrink-0 text-sm font-medium whitespace-nowrap tabular-nums text-muted"
                                 aria-hidden="true"
                             >
-                                {String(cycle.order).padStart(2, "0")}
+                                {cycle.phaseNumber ||
+                                    String(cycle.order).padStart(2, "0")}
                             </span>
                             <div className="min-w-0 flex-1">
                                 <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
@@ -294,7 +295,7 @@ function CycleRow({
                                 <ActionMenu
                                     label={
                                         cycle.occurrenceId
-                                            ? `More actions for cycle ${String(cycle.order).padStart(2, "0")}: ${cycle.name}`
+                                            ? `More actions for cycle ${cycle.phaseNumber || String(cycle.order).padStart(2, "0")}: ${cycle.name}`
                                             : `More actions for ${cycle.name}`
                                     }
                                     items={actions}

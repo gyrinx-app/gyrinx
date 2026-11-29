@@ -4,6 +4,7 @@ const fields = [
     "template_id",
     "setup_definition",
     "mode",
+    "number_cycles_by_phase",
     "date_mode",
     "date_start",
     "cycle_interval",

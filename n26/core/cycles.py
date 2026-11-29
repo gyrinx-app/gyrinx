@@ -200,6 +200,7 @@ def _load_locked(campaign):
         ),
         occurrences=occurrences,
         protected_cycle_ids=protected,
+        number_cycles_by_phase=header.number_cycles_by_phase,
         continuation_occurrence_id=str(header.continuation_occurrence_id)
         if header.continuation_occurrence_id
         else None,
@@ -565,6 +566,7 @@ def _persist(act, before, change, *, command=None, transition_id=None):
         "next_position": after.next_position,
         "revision": after.revision,
         "date_settings": calendar_storage_data(after.calendar),
+        "number_cycles_by_phase": after.number_cycles_by_phase,
         "modified": timezone.now(),
     }
     if before is None:
@@ -603,8 +605,8 @@ def _persist(act, before, change, *, command=None, transition_id=None):
             phase_occurrence_id=current.occurrence_id,
             receipt={
                 "campaign": campaign.name,
-                "previous_cycle": previous.name if previous else None,
-                "current_cycle": current.name,
+                "previous_cycle": after.cycle_name(previous) if previous else None,
+                "current_cycle": after.cycle_name(current),
                 "previous_phase": asdict(old_phase.details) if old_phase else None,
                 "current_phase": asdict(phase.details),
                 "enters_phase": transition.enters_phase,
@@ -613,7 +615,7 @@ def _persist(act, before, change, *, command=None, transition_id=None):
         from n26.notifications import record_cycle_deliveries
 
         record_cycle_deliveries(record)
-        act.event(CampaignEvent.Kind.CYCLE_TRANSITION, note=current.name)
+        act.event(CampaignEvent.Kind.CYCLE_TRANSITION, note=after.cycle_name(current))
     elif before != after:
         act.event(CampaignEvent.Kind.SCHEDULE_EDITED)
 
@@ -862,6 +864,7 @@ def configure(
     request_key,
     calendar=None,
     definition=None,
+    number_cycles_by_phase=False,
 ):
     def apply(act, before):
         if before is not None:
@@ -888,6 +891,7 @@ def configure(
             current_position=current_position,
             mode=mode,
             status=act.campaign.status,
+            number_cycles_by_phase=number_cycles_by_phase,
             now=timezone.localtime(),
             calendar=calendar,
             new_id=_new_id,
@@ -904,6 +908,7 @@ def configure(
             "mode": mode,
             **({"calendar": calendar_data(calendar)} if calendar is not None else {}),
             **({"definition": definition} if definition is not None else {}),
+            **({"number_cycles_by_phase": True} if number_cycles_by_phase else {}),
         },
         request_key=request_key,
         expected_revision=None,
@@ -1109,6 +1114,7 @@ def replace_plan(
     request_key,
     calendar=None,
     clear_calendar=False,
+    number_cycles_by_phase=None,
 ):
     """Plan future dates while preserving every saved cycle bound."""
     raw_steps = [asdict(step) for step in steps]
@@ -1139,6 +1145,7 @@ def replace_plan(
             new_id=_new_id,
             calendar=dates,
             clear_calendar=clear_calendar,
+            number_cycles_by_phase=number_cycles_by_phase,
         ), None
 
     return _command(
@@ -1149,6 +1156,11 @@ def replace_plan(
             "steps": raw_steps,
             "mode": mode,
             **({"clear_calendar": True} if clear_calendar else {}),
+            **(
+                {"number_cycles_by_phase": number_cycles_by_phase}
+                if number_cycles_by_phase is not None
+                else {}
+            ),
             **({"calendar": calendar_data(calendar)} if calendar is not None else {}),
         },
         request_key=request_key,

@@ -242,31 +242,6 @@ def options(campaign, *, page=None, selected=None, battle_date=None):
                 }
             )
             positions.update({order: ranks[f"position_{order}"] for order in missing})
-        choices = [
-            _choice(
-                ref_data(s.SavedCycleRef(str(cycle.pk))),
-                positions[cycle.order],
-                cycle.custom_name or f"Cycle {positions[cycle.order]}",
-                cycle.phase.name,
-                current_order,
-                starts_on=cycle.starts_on,
-                ends_on=cycle.ends_on,
-            )
-            for cycle in visible
-        ]
-        if retained:
-            choices.append(
-                _choice(
-                    selected,
-                    positions[retained.order],
-                    retained.custom_name or f"Cycle {positions[retained.order]}",
-                    retained.phase.name,
-                    current_order,
-                    starts_on=retained.starts_on,
-                    ends_on=retained.ends_on,
-                    hint="This cycle is already saved. Retrying confirms the original battle save.",
-                )
-            )
         phase_names = {
             str(key): name
             for key, name in campaign.cycle_phases.filter(archived=False).values_list(
@@ -281,6 +256,68 @@ def options(campaign, *, page=None, selected=None, battle_date=None):
         source_blocks = set()
         if tail is not None and tail.continues_pattern:
             source_blocks = continuation_sources(campaign, tail.pk)
+
+        def continues(source):
+            return tail is not None and s._can_continue_occurrence(
+                plan=plan,
+                next_position=header.next_position,
+                occurrence=s.PhaseOccurrence(
+                    str(tail.pk),
+                    str(tail.phase_id),
+                    tail.position,
+                    continues_pattern=tail.continues_pattern,
+                ),
+                continuation_occurrence_id=str(header.continuation_occurrence_id)
+                if header.continuation_occurrence_id
+                else None,
+                source_blocks=source_blocks,
+                source=source,
+            )
+
+        numbers = None
+        if header.number_cycles_by_phase:
+            sizes = (
+                campaign.cycle_phase_occurrences.filter(archived=False)
+                .annotate(size=Count("cycles", filter=Q(cycles__archived=False)))
+                .order_by("position")
+                .values_list("size", flat=True)
+            )
+            upcoming = plan.mode == "repeating" or header.next_position < plan.length
+            numbers = s.PhaseCycleNumbers(
+                sizes,
+                plan,
+                header.next_position,
+                upcoming and continues(s._at(plan, header.next_position).source),
+            )
+
+        def name(order, custom=""):
+            return custom or f"Cycle {numbers.number(order) if numbers else order}"
+
+        choices = [
+            _choice(
+                ref_data(s.SavedCycleRef(str(cycle.pk))),
+                positions[cycle.order],
+                name(positions[cycle.order], cycle.custom_name),
+                cycle.phase.name,
+                current_order,
+                starts_on=cycle.starts_on,
+                ends_on=cycle.ends_on,
+            )
+            for cycle in visible
+        ]
+        if retained:
+            choices.append(
+                _choice(
+                    selected,
+                    positions[retained.order],
+                    name(positions[retained.order], retained.custom_name),
+                    retained.phase.name,
+                    current_order,
+                    starts_on=retained.starts_on,
+                    ends_on=retained.ends_on,
+                    hint="This cycle is already saved. Retrying confirms the original battle save.",
+                )
+            )
         start = header.next_position + max(0, anchor - saved_count - 2)
         limit = min(12, last_position - start)
         if limit > 0:
@@ -294,27 +331,13 @@ def options(campaign, *, page=None, selected=None, battle_date=None):
                 limit=limit,
             ):
                 phase_id = cycle.phase_id
-                if tail is not None and s._can_continue_occurrence(
-                    plan=plan,
-                    next_position=header.next_position,
-                    occurrence=s.PhaseOccurrence(
-                        str(tail.pk),
-                        str(tail.phase_id),
-                        tail.position,
-                        continues_pattern=tail.continues_pattern,
-                    ),
-                    continuation_occurrence_id=str(header.continuation_occurrence_id)
-                    if header.continuation_occurrence_id
-                    else None,
-                    source_blocks=source_blocks,
-                    source=cycle.source,
-                ):
+                if continues(cycle.source):
                     phase_id = str(tail.phase_id)
                 choices.append(
                     _choice(
                         ref_data(cycle.ref),
                         cycle.order,
-                        cycle.name,
+                        name(cycle.order),
                         phase_names[phase_id],
                         current_order,
                         starts_on=cycle.starts_on,
@@ -340,7 +363,7 @@ def options(campaign, *, page=None, selected=None, battle_date=None):
         )
         return {
             "configured": True,
-            "current": (current.custom_name or f"Cycle {current_order}")
+            "current": name(current_order, current.custom_name)
             if current
             else "No current cycle",
             "currentValue": ref_data(s.SavedCycleRef(str(header.current_cycle_id)))

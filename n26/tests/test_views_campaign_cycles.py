@@ -1585,6 +1585,7 @@ class TestDeletionWorkflow:
             campaign,
             actor=campaign.owner,
             mode="repeating",
+            number_cycles_by_phase=True,
             steps=configured.plan.steps,
             expected_revision=configured.revision,
             request_key=uuid4(),
@@ -1630,6 +1631,13 @@ class TestDeletionWorkflow:
             == CampaignCycle.objects.filter(campaign=campaign, archived=False).count()
         )
         assert len([row for row in first.rows if row.state != "Projected"]) == 50
+        for page in (first, last):
+            for row in page.rows:
+                phase = next(
+                    phase for phase in page.phases if phase["id"] == row.occurrenceId
+                )
+                assert row.phaseNumber.split(".")[0] == str(phase["number"])
+        assert last.rows[0].phaseNumber.endswith(".3")
         assert first.nextHref
 
     def test_last_phase_can_be_removed_and_rebuilt(
@@ -2192,3 +2200,45 @@ def test_readers_cannot_open_or_submit_a_current_phase_correction(
         == 404
     )
     assert cycles.load(campaign) == configured
+
+
+@pytest.mark.parametrize("configured", ["repeating"], indirect=True)
+def test_settings_numbers_saved_and_projected_cycles_in_each_visible_phase(
+    client, campaign, configured
+):
+    from n26.core.cycle_selection import options
+
+    url = editor_url(campaign, "plan")
+    settings = props(client.get(url))["editor"]["values"]
+    assert settings["number_cycles_by_phase"] == "campaign"
+    assert build(campaign, campaign.owner).rows[3].name == "Cycle 4"
+
+    def choose(style):
+        values = props(client.get(url))["editor"]["values"]
+        assert (
+            post(
+                client, campaign, "plan", {**values, "number_cycles_by_phase": style}
+            ).status_code
+            == 200
+        )
+
+    choose("phase")
+    expected = ["1.1", "1.2", "1.3", "2.1", "3.1", "3.2", "3.3", "4.1"]
+    with CaptureQueriesContext(connection) as small:
+        timeline = build(campaign, campaign.owner, preview=7)
+    with CaptureQueriesContext(connection) as large:
+        expanded = build(campaign, campaign.owner, preview=100)
+    assert len(small) == len(large)
+    assert [row.phaseNumber for row in expanded.rows[:8]] == expected
+    assert [row.name for row in timeline.rows] == [f"Cycle {n}" for n in expected]
+    assert dashboard_summary(campaign, campaign.owner).name == "Cycle 1.1"
+    choices = options(campaign)["choices"]
+    assert [row["name"] for row in choices[:8]] == [row.name for row in timeline.rows]
+    assert (
+        props(client.get(url))["editor"]["values"]["number_cycles_by_phase"] == "phase"
+    )
+    assert cycles.load(campaign).plan == configured.plan
+    assert cycles.load(campaign).cycles == configured.cycles
+
+    choose("campaign")
+    assert build(campaign, campaign.owner).rows[3].name == "Cycle 4"

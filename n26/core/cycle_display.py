@@ -253,7 +253,12 @@ def dashboard_summary(campaign, user):
             else boundary
         )
         summary.update(
-            name=current.custom_name or f"Cycle {counts['current']}",
+            name=current.custom_name
+            or (
+                f"Cycle {current.phase_occurrence.position}.{counts['current'] - counts['previous']}"
+                if header.number_cycles_by_phase and current.phase_occurrence_id
+                else f"Cycle {counts['current']}"
+            ),
             order=counts["current"],
             phase_position=counts["current"] - counts["previous"],
             phase_count=visible_boundary - counts["previous"] - 1
@@ -287,6 +292,7 @@ class CycleLine:
     moveHref: str = ""
     duplicateHref: str = ""
     editablePreview: bool = False
+    phaseNumber: str = ""
 
 
 @dataclass(frozen=True)
@@ -623,59 +629,6 @@ def _build_locked(campaign, user, *, page, preview, focus):
     )
     number = page or (max(ordinal, 1) - 1) // SAVED_PAGE_SIZE + 1
     selected = saved.get_page(number)
-    rows = []
-    predecessors = {}
-    if metadata is not None:
-        previous_by_block = {}
-        for cycle in metadata.cycles:
-            if not cycle.archived:
-                predecessors[cycle.id] = previous_by_block.get(cycle.occurrence_id)
-                previous_by_block[cycle.occurrence_id] = cycle.id
-    for index, cycle in enumerate(selected, start=1):
-        adopt_cycle(cycle)
-        key = str(cycle.pk)
-        if metadata is None:
-            predecessors[key] = (
-                str(cycle.previous_cycle) if cycle.previous_cycle else None
-            )
-        visible_order = (selected.number - 1) * SAVED_PAGE_SIZE + index
-        state = (
-            "Current"
-            if current and cycle.pk == current.pk
-            else "Past"
-            if cycle.order < current_order
-            else "Saved future"
-        )
-        rows.append(
-            CycleLine(
-                key,
-                cycle.custom_name or f"Cycle {visible_order}",
-                visible_order,
-                str(cycle.phase_id),
-                phase_names[str(cycle.phase_id)],
-                state,
-                cycle.starts_on.isoformat() if cycle.starts_on else "",
-                cycle.ends_on.isoformat() if cycle.ends_on else "",
-                cycle.description,
-                cycle.effects,
-                editor_url(campaign, "cycle", cycle=key) if manage else "",
-                reverse("n26-campaign-cycle", args=[campaign.pk, cycle.pk]),
-                cycle.actual_start.isoformat() if cycle.actual_start else "",
-                cycle.actual_end.isoformat() if cycle.actual_end else "",
-                deleteHref=editor_url(campaign, "delete-cycle", cycle=key)
-                if manage and cycle.order > frontier
-                else "",
-                occurrenceId=str(cycle.phase_occurrence_id)
-                if cycle.phase_occurrence_id
-                else "",
-                moveHref=editor_url(campaign, "move-cycle", cycle=key)
-                if manage and cycle.order > frontier
-                else "",
-                duplicateHref=editor_url(campaign, "duplicate-cycle", cycle=key)
-                if manage
-                else "",
-            )
-        )
     projected = s.project(
         s.PlanContinuation(
             plan,
@@ -727,6 +680,76 @@ def _build_locked(campaign, user, *, page, preview, focus):
         )
         return key, str(block.phase_id) if matches else cycle.phase_id
 
+    current_name = current.name if current else "No current cycle"
+    numbers = None
+    if header.number_cycles_by_phase:
+        continues = bool(
+            projected and preview_block(projected[0])[0] in occurrence_names
+        )
+        numbers = s.PhaseCycleNumbers(
+            (block_counts.get(str(o.pk), {}).get("count", 0) for o in occurrences),
+            plan,
+            header.next_position,
+            continues,
+        )
+        if current and not current.custom_name:
+            current_name = f"Cycle {numbers.number(current_order)}"
+
+    rows = []
+    predecessors = {}
+    if metadata is not None:
+        previous_by_block = {}
+        for cycle in metadata.cycles:
+            if not cycle.archived:
+                predecessors[cycle.id] = previous_by_block.get(cycle.occurrence_id)
+                previous_by_block[cycle.occurrence_id] = cycle.id
+    for index, cycle in enumerate(selected, start=1):
+        adopt_cycle(cycle)
+        key = str(cycle.pk)
+        if metadata is None:
+            predecessors[key] = (
+                str(cycle.previous_cycle) if cycle.previous_cycle else None
+            )
+        visible_order = (selected.number - 1) * SAVED_PAGE_SIZE + index
+        phase_number = numbers.number(visible_order) if numbers else ""
+        state = (
+            "Current"
+            if current and cycle.pk == current.pk
+            else "Past"
+            if cycle.order < current_order
+            else "Saved future"
+        )
+        rows.append(
+            CycleLine(
+                key,
+                cycle.custom_name or f"Cycle {phase_number or visible_order}",
+                visible_order,
+                str(cycle.phase_id),
+                phase_names[str(cycle.phase_id)],
+                state,
+                cycle.starts_on.isoformat() if cycle.starts_on else "",
+                cycle.ends_on.isoformat() if cycle.ends_on else "",
+                cycle.description,
+                cycle.effects,
+                editor_url(campaign, "cycle", cycle=key) if manage else "",
+                reverse("n26-campaign-cycle", args=[campaign.pk, cycle.pk]),
+                cycle.actual_start.isoformat() if cycle.actual_start else "",
+                cycle.actual_end.isoformat() if cycle.actual_end else "",
+                deleteHref=editor_url(campaign, "delete-cycle", cycle=key)
+                if manage and cycle.order > frontier
+                else "",
+                phaseNumber=phase_number,
+                occurrenceId=str(cycle.phase_occurrence_id)
+                if cycle.phase_occurrence_id
+                else "",
+                moveHref=editor_url(campaign, "move-cycle", cycle=key)
+                if manage and cycle.order > frontier
+                else "",
+                duplicateHref=editor_url(campaign, "duplicate-cycle", cycle=key)
+                if manage
+                else "",
+            )
+        )
     for cycle in projected:
         block_id, display_phase = preview_block(cycle)
         if block_id not in occurrence_names and not any(
@@ -736,10 +759,11 @@ def _build_locked(campaign, user, *, page, preview, focus):
     if not selected.has_next():
         for cycle in projected:
             block_id, display_phase = preview_block(cycle)
+            phase_number = numbers.number(cycle.order) if numbers else ""
             rows.append(
                 CycleLine(
                     f"projected-{cycle.source.position.index}",
-                    cycle.name,
+                    f"Cycle {phase_number or cycle.order}",
                     cycle.order,
                     display_phase,
                     phase_names[display_phase],
@@ -757,6 +781,7 @@ def _build_locked(campaign, user, *, page, preview, focus):
                     if manage and plan.mode == "fixed"
                     else "",
                     "",
+                    phaseNumber=phase_number,
                     occurrenceId=block_id,
                     editablePreview=plan.mode == "fixed",
                 )
@@ -845,7 +870,6 @@ def _build_locked(campaign, user, *, page, preview, focus):
         action = "advance" if has_following else "finish"
         actions["transition"] = editor_url(campaign, action)
         actions["transitionLabel"] = "End cycle" if has_following else "Finish campaign"
-    continuation = saved.count + (len(projected) if not selected.has_next() else 0)
     following_position = header.next_position + len(projected)
     has_continuation = not selected.has_next() and (
         plan.mode == "repeating" or following_position < plan.length
@@ -853,7 +877,7 @@ def _build_locked(campaign, user, *, page, preview, focus):
     return ScheduleDisplay(
         **common,
         configured=True,
-        currentName=current.name if current else "No current cycle",
+        currentName=current_name,
         currentPhase=current.phase.name if current else "",
         currentPhaseId=str(current.phase_id) if current else "",
         rows=tuple(rows),
@@ -867,7 +891,7 @@ def _build_locked(campaign, user, *, page, preview, focus):
                     s.PlanContinuation(plan, following_position)
                 )
             ],
-            "startsAfter": f"Cycle {continuation}",
+            "startsAfter": rows[-1].name,
             "nextPosition": header.next_position,
         }
         if has_continuation

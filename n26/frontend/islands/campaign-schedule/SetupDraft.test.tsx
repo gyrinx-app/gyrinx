@@ -654,6 +654,42 @@ test("an uncertain sparse setup retries its exact original definition", async ()
     expect(body.toString()).toBe(original.toString());
 });
 
+test("setup reviews the selected cycle within its phase and submits the numbering style", async () => {
+    const editor = setup();
+    editor.context.setupStage = 2;
+    Object.assign(editor.values, {
+        no_current: "",
+        mode: "repeating",
+        current_number: "4",
+        number_cycles_by_phase: "campaign",
+    });
+    const draft = definition();
+    draft.steps[0].count = 2;
+    editor.values.setup_definition = JSON.stringify(draft);
+    const fetch = vi.fn().mockResolvedValue({
+        status: 200,
+        headers: new Headers({ "content-type": "application/json" }),
+        json: async () => ({ nextUrl: "/cycles/" }),
+    });
+    vi.stubGlobal("fetch", fetch);
+    render(<ScheduleEditor editor={editor} phases={[]} onNavigate={vi.fn()} />);
+    await userEvent.selectOptions(
+        screen.getByLabelText("Cycle numbering"),
+        "phase",
+    );
+    expect(screen.getByText("Position 4 starts Cycle 2.2.")).toBeTruthy();
+    await userEvent.click(
+        screen.getByRole("button", { name: "Review schedule" }),
+    );
+    expect(screen.getByText("Cycle 2.2")).toBeTruthy();
+    await userEvent.click(
+        screen.getByRole("button", { name: "Set up phases & cycles" }),
+    );
+    expect(fetch.mock.calls[0][1].body.get("number_cycles_by_phase")).toBe(
+        "phase",
+    );
+});
+
 test("invalid typed rewards must be corrected or removed before leaving phase details or reviewing", async () => {
     const editor = setup();
     editor.context.setupStage = 2;

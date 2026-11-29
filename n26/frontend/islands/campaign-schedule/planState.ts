@@ -2,6 +2,7 @@ import type { Editor, Phase, Step } from "./types";
 
 const fields = [
     "mode",
+    "number_cycles_by_phase",
     "steps",
     "date_mode",
     "date_start",

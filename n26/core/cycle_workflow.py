@@ -39,6 +39,7 @@ FIELDS = {
         "setup_definition",
         "mode",
         "current_number",
+        "number_cycles_by_phase",
         "no_current",
         *DATE_FIELDS,
     ),
@@ -69,7 +70,7 @@ FIELDS = {
     "duplicate-phase": ("phase_id", "name", "after_occurrence_id", "clear_dates"),
     "delete-phase": ("phase_id", "current_choice"),
     "delete-cycle": ("target", "current_choice"),
-    "plan": ("mode", "steps", *DATE_FIELDS),
+    "plan": ("mode", "steps", "number_cycles_by_phase", *DATE_FIELDS),
     "pattern": ("steps",),
     "plan-cycles": ("pattern_count",),
     "start": ("expected_current", "start_target"),
@@ -107,6 +108,10 @@ class CycleEditorForm(forms.Form):
     mode = forms.ChoiceField(choices=[("fixed", "Fixed"), ("repeating", "Repeating")])
     current_number = forms.IntegerField(min_value=1, max_value=1000, required=False)
     no_current = forms.BooleanField(required=False)
+    number_cycles_by_phase = forms.ChoiceField(
+        choices=[("campaign", "Across the campaign"), ("phase", "Within each phase")],
+        required=False,
+    )
     target = StructuredJSONField()
     phase_id = forms.CharField(max_length=26)
     occurrence_id = forms.CharField(max_length=26)
@@ -237,7 +242,16 @@ def _timeline_context(state):
             "number": occurrence.position,
             "name": s._phase(state, occurrence.phase_id).details.name,
             "cycles": [
-                {"id": c.id, "name": c.name, "order": c.order}
+                {
+                    "id": c.id,
+                    "name": state.cycle_name(c),
+                    "order": c.order,
+                    **(
+                        {"phaseNumber": state.phase_cycle_numbers.number(c.order)}
+                        if state.number_cycles_by_phase
+                        else {}
+                    ),
+                }
                 for c in state.cycles
                 if not c.archived and c.occurrence_id == occurrence.id
             ],
@@ -253,10 +267,10 @@ def _used_cycle(state, cycle):
     )
 
 
-def _selected_cycle_context(cycle):
+def _selected_cycle_context(state, cycle):
     return {
         "id": cycle.id,
-        "name": cycle.name,
+        "name": state.cycle_name(cycle),
         "order": cycle.order,
         "occurrenceId": cycle.occurrence_id,
     }
@@ -292,7 +306,7 @@ def prepare(campaign, action, query):
             if not phase.archived
         ]
         context["currentName"] = (
-            state.current.name if state.current else "No current cycle"
+            state.cycle_name(state.current) if state.current else "No current cycle"
         )
     if action == "setup":
         initial.update(
@@ -309,6 +323,7 @@ def prepare(campaign, action, query):
         context["customDefinition"] = initial["setup_definition"]
         initial["current_number"] = "1"
         initial["no_current"] = False
+        initial["number_cycles_by_phase"] = "campaign"
         initial.update(
             date_start=timezone.localdate().isoformat(),
             cycle_interval=1,
@@ -328,7 +343,7 @@ def prepare(campaign, action, query):
             cycles.MAX_PREFIX, step.count - upcoming.source.offset
         )
         context["firstUpcoming"] = {
-            "name": f"Cycle {sum(not c.archived for c in state.cycles) + 1}",
+            "name": state.cycle_name(upcoming),
             "phase": s._phase(state, upcoming.phase_id).details.name,
         }
         lead = "Add upcoming cycles from the repeating pattern to your timeline."
@@ -359,7 +374,7 @@ def prepare(campaign, action, query):
         if selected is None:
             raise Http404("No such cycle")
         canonical = {"cycle": selected.id}
-        context["selectedCycle"] = _selected_cycle_context(selected)
+        context["selectedCycle"] = _selected_cycle_context(state, selected)
         siblings = [
             c
             for c in state.cycles
@@ -377,9 +392,9 @@ def prepare(campaign, action, query):
         )
         if action == "duplicate-cycle":
             initial["clear_dates"] = True
-            lead = f"Copy {selected.name}. You can change the copy separately."
+            lead = f"Copy {state.cycle_name(selected)}. You can change the copy separately."
         else:
-            lead = f"Move {selected.name}. Its dates and other settings are kept."
+            lead = f"Move {state.cycle_name(selected)}. Its dates and other settings are kept."
     elif action == "move-phase":
         occurrence = _occurrence(state, query.get("phase"))
         canonical = {"phase": occurrence.id}
@@ -424,7 +439,7 @@ def prepare(campaign, action, query):
             )
         )
         if isinstance(selected, s.Cycle):
-            context["selectedCycle"] = _selected_cycle_context(selected)
+            context["selectedCycle"] = _selected_cycle_context(state, selected)
         initial["shift_later"] = False
         initial.update(asdict(details), target=ref_data(target))
         initial["custom_name"] = details.custom_name or ""
@@ -436,13 +451,13 @@ def prepare(campaign, action, query):
                 "endsOn": details.ends_on.isoformat() if details.ends_on else "",
                 "followingOn": preview.following_on.isoformat(),
             }
-        lead = f"Edit the dates and details for {selected.name}."
+        lead = f"Edit the dates and details for {state.cycle_name(selected)}."
         if action == "delete-cycle":
             victims = [selected.id] if isinstance(selected, s.Cycle) else []
             _prepare_deletion(campaign, state, initial, context, victims)
             context["savedCount"] = 1
             context["projectedPrefix"] = len(preview.creates)
-            lead = f"Delete {selected.name}."
+            lead = f"Delete {state.cycle_name(selected)}."
     elif action == "add-phase":
         initial.update(asdict(s.PhaseDetails("New phase")))
         ordered = [o for o in state.occurrences if not o.archived]
@@ -491,6 +506,9 @@ def prepare(campaign, action, query):
         frontier = s.calendar_boundary(state)
         initial.update(
             mode=state.plan.mode,
+            number_cycles_by_phase="phase"
+            if state.number_cycles_by_phase
+            else "campaign",
             steps=[asdict(step) for step in s.editable_steps(state)],
         )
         calendar = state.calendar
@@ -532,16 +550,19 @@ def prepare(campaign, action, query):
                 raise Http404("This schedule action is not available") from None
             if preview.finishes:
                 raise Http404("Finish the campaign after its final cycle")
-            context["ending"] = state.current.name
-            context["starting"] = preview.following.name
-            lead = f"End {state.current.name} and start {preview.following.name}. This will send notifications to players participating in the campaign."
+            context["ending"] = state.cycle_name(state.current)
+            context["starting"] = state.cycle_name(preview.following)
+            lead = f"End {state.cycle_name(state.current)} and start {state.cycle_name(preview.following)}. This will send notifications to players participating in the campaign."
         elif action == "start":
             if state.status == "in_progress" and state.current is None:
                 heading = "Start first cycle"
             first = state.current or next(
                 (c for c in state.cycles if not c.archived), None
             )
-            lead = f"Start {first.name if first else 'Cycle 1'}. This will send notifications to players participating in the campaign."
+            if first is None:
+                first = next(iter(s.project(state, limit=1)), None)
+            starting = state.cycle_name(first) if first else "Cycle 1"
+            lead = f"Start {starting}. This will send notifications to players participating in the campaign."
             if state.current is None and (
                 any(c.archived for c in state.cycles)
                 or any(p.archived for p in state.phases)
@@ -552,7 +573,7 @@ def prepare(campaign, action, query):
                 lead = "Choose the cycle to start. This will send notifications to players participating in the campaign."
         else:
             lead = (
-                f"End {state.current.name} and finish the campaign. Its final cycle will remain recorded."
+                f"End {state.cycle_name(state.current)} and finish the campaign. Its final cycle will remain recorded."
                 if state.current
                 else "Finish the campaign without starting a cycle."
             )
@@ -594,7 +615,7 @@ def _available_cycle_choices(state, victims=(), *, phase_id=None):
                 "value": json.dumps(
                     ref_data(s.SavedCycleRef(cycle.id) if saved else cycle.ref)
                 ),
-                "label": f"{cycle.name} · {s._phase(state, cycle_phase).details.name}",
+                "label": f"{state.cycle_name(cycle)} · {s._phase(state, cycle_phase).details.name}",
             }
         )
     return choices
@@ -690,6 +711,7 @@ def perform(campaign, actor, action, data, query):
                 mode=values["mode"],
                 calendar=calendar,
                 definition=values["setup_definition"],
+                number_cycles_by_phase=values["number_cycles_by_phase"] == "phase",
             )
         elif action == "cycle":
             target = ref_from_data(values["target"])
@@ -873,6 +895,9 @@ def perform(campaign, actor, action, data, query):
                 mode=values["mode"],
                 calendar=calendar,
                 clear_calendar=values.get("date_mode") == "manual",
+                number_cycles_by_phase=(values["number_cycles_by_phase"] == "phase")
+                if values["number_cycles_by_phase"]
+                else None,
             )
         else:
             command = {
@@ -899,7 +924,7 @@ def perform(campaign, actor, action, data, query):
         state = cycles.load(campaign)
         submitted.current = {
             "revision": state.revision if state else None,
-            "cycle": state.current.name
+            "cycle": state.cycle_name(state.current)
             if state and state.current
             else "No current cycle"
             if state

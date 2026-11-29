@@ -37,7 +37,9 @@ def battle_or_404(campaign, pk):
             Battle.objects.prefetch_related(
                 Prefetch("gangs", queryset=Gang.objects.select_related("gang_type")),
                 "winners",
-            ).select_related("cycle__phase"),
+            ).select_related(
+                "cycle__phase", "cycle__phase_occurrence", "campaign__cycle_schedule"
+            ),
             campaign=campaign,
             pk=pk,
         )
@@ -72,8 +74,21 @@ def battle(request, pk, battle_pk):
 
     cycle_attribution = None
     if found.cycle_id and flags.enabled(flags.CYCLE_TRACKING, request.user):
+        cycle = found.cycle
+        name = cycle.name
+        schedule = getattr(found.campaign, "cycle_schedule", None)
+        if (
+            schedule
+            and schedule.number_cycles_by_phase
+            and not cycle.custom_name
+            and cycle.phase_occurrence_id
+        ):
+            local = cycle.phase_occurrence.cycles.filter(
+                archived=False, order__lte=cycle.order
+            ).count()
+            name = f"Cycle {cycle.phase_occurrence.position}.{local}"
         cycle_attribution = {
-            "name": found.cycle.name,
+            "name": name,
             "phase": found.cycle.phase.name,
             "href": found.cycle.get_absolute_url(),
         }

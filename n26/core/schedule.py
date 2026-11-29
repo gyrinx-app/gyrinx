@@ -7,11 +7,14 @@ Callers persist a change under the campaign lock and deliver any transition
 only after commit. This module performs no database writes or reward execution.
 """
 
+from bisect import bisect_left
 from calendar import monthrange
+from collections import Counter
 from collections.abc import Callable
 from dataclasses import dataclass, replace
 from datetime import date, datetime, timedelta
-from itertools import combinations
+from functools import cached_property
+from itertools import accumulate, combinations
 from typing import Literal
 from uuid import uuid4
 
@@ -342,6 +345,39 @@ class ProjectedCycle:
         return f"Cycle {self.order}"
 
 
+class PhaseCycleNumbers:
+    """Map campaign-wide positions to the visible phase block and local cycle."""
+
+    def __init__(self, block_sizes, plan, next_position, continues):
+        self.ends = tuple(accumulate(block_sizes))
+        self.saved = self.ends[-1] if self.ends else 0
+        self.plan = plan
+        self.next_position = next_position
+        self.continues = continues
+
+    def number(self, order):
+        if order <= self.saved:
+            block = bisect_left(self.ends, order)
+            before = self.ends[block - 1] if block else 0
+            return f"{block + 1}.{order - before}"
+        # A repeating projection can start partway through a previously edited step.
+        first = _at(self.plan, self.next_position).source
+        source = _at(self.plan, self.next_position + order - self.saved - 1).source
+        steps = [step.id for step in self.plan.steps]
+        distance = (
+            (source.repetition - first.repetition) * len(steps)
+            + steps.index(source.step_id)
+            - steps.index(first.step_id)
+        )
+        phase = len(self.ends) + (0 if self.continues else 1) + distance
+        local = source.offset + 1
+        if distance == 0:
+            local -= first.offset
+            if self.continues:
+                local += self.saved - (self.ends[-2] if len(self.ends) > 1 else 0)
+        return f"{phase}.{local}"
+
+
 @dataclass(frozen=True)
 class Schedule:
     campaign_id: str
@@ -356,6 +392,7 @@ class Schedule:
     occurrences: tuple[PhaseOccurrence, ...] = ()
     protected_cycle_ids: frozenset[str] = frozenset()
     continuation_occurrence_id: str | None = None
+    number_cycles_by_phase: bool = False
 
     def __post_init__(self):
         if self.status not in ("pre_campaign", "in_progress", "post_campaign"):
@@ -411,6 +448,32 @@ class Schedule:
     @property
     def current(self):
         return next((c for c in self.cycles if c.id == self.current_cycle_id), None)
+
+    @cached_property
+    def phase_cycle_numbers(self):
+        if not self.number_cycles_by_phase:
+            return None
+        counts = Counter(c.occurrence_id for c in self.cycles if not c.archived)
+        upcoming = (
+            self.plan.mode == "repeating" or self.next_position < self.plan.length
+        )
+        continues = (
+            upcoming
+            and _continuing_occurrence(self, _at(self.plan, self.next_position).source)
+            is not None
+        )
+        return PhaseCycleNumbers(
+            (counts[o.id] for o in self.occurrences if not o.archived),
+            self.plan,
+            self.next_position,
+            continues,
+        )
+
+    def cycle_name(self, cycle):
+        if self.phase_cycle_numbers is None:
+            return cycle.name
+        custom_name = cycle.details.custom_name if isinstance(cycle, Cycle) else None
+        return custom_name or f"Cycle {self.phase_cycle_numbers.number(cycle.order)}"
 
     @property
     def current_phase(self):
@@ -1013,6 +1076,7 @@ def configure(
     status: Status = "pre_campaign",
     now: datetime | None = None,
     calendar: CycleCalendar | None = None,
+    number_cycles_by_phase: bool = False,
     new_id: NewId = _id,
 ) -> ScheduleChange:
     """Copy a template and explicitly select the initial current cycle.
@@ -1034,7 +1098,17 @@ def configure(
     cycles = tuple(
         _save(_dated(_at(plan, i), calendar), new_id) for i in range(initial_count)
     )
-    empty = Schedule(campaign_id, phases, plan, 0, (), None, status, calendar=calendar)
+    empty = Schedule(
+        campaign_id,
+        phases,
+        plan,
+        0,
+        (),
+        None,
+        status,
+        calendar=calendar,
+        number_cycles_by_phase=number_cycles_by_phase,
+    )
     occurrences, cycles = _attach_occurrences(empty, cycles, new_id)
     schedule = replace(
         empty,
@@ -1542,10 +1616,13 @@ def timeline_settings(
     steps: tuple[PlanStep, ...],
     calendar: CycleCalendar | None = None,
     clear_calendar=False,
+    number_cycles_by_phase: bool | None = None,
     new_id: NewId = _id,
 ) -> ScheduleChange:
     """Set defaults, materialising a finite endpoint without rewriting authored entries."""
     state = schedule
+    if number_cycles_by_phase is not None:
+        state = replace(state, number_cycles_by_phase=number_cycles_by_phase)
     if mode == "fixed":
         remaining = (
             (state.plan.length - state.next_position % state.plan.length)
