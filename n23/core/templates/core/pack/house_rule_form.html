@@ -46,7 +46,9 @@
                     </tr>
                     {% if trait_view.entries %}
                         <tr>
-                            <td colspan="8">{% include "core/pack/includes/pack_mod_view_line.html" with view=trait_view %}</td>
+                            <td colspan="8">
+                                {% include "core/pack/includes/pack_mod_view_line.html" with view=trait_view %}
+                            </td>
                         </tr>
                     {% endif %}
                 </tbody>

@@ -14,7 +14,9 @@ Keep nested content forms outside the part form: HTML does not support nested fo
                     <span class="font-medium">{{ part.label }}</span>
                     <span class="text-sm text-muted">{{ part.notes|join:" · " }}</span>
                 </div>
-                <div class="mt-4 grid gap-4 sm:grid-cols-2">{% include "authoring/_form.html" with form=part.edit_form %}</div>
+                <div class="mt-4 grid gap-4 sm:grid-cols-2">
+                    {% include "authoring/_form.html" with form=part.edit_form %}
+                </div>
                 <c-n26.form-actions submit_label="Save" size="sm" class="mt-4">
                     {% if part.remove_url %}
                         <c-ui.button href="{{ part.remove_url }}" size="sm" variant="ghost">
