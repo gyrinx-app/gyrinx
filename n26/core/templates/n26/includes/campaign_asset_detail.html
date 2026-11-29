@@ -17,9 +17,9 @@
         {% if actions %}
             <c-slot name="actions">
                 {% for action in actions %}<c-ui.button size="sm"
-             variant="{{ action.variant }}"
-             href="{{ action.href }}"
-             :attrs="action.attrs">{{ action.label }}</c-ui.button>{% endfor %}
+                                                        variant="{{ action.variant }}"
+                                                        href="{{ action.href }}"
+                                                        :attrs="action.attrs">{{ action.label }}</c-ui.button>{% endfor %}
             </c-slot>
         {% endif %}
     </c-n26.page-header>

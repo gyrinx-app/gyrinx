@@ -37,13 +37,13 @@ columns; narrow screens render labelled cards.
                             for="battles-sort">
                     <c-ui.select.native id="battles-sort" name="sort" placeholder="">
                         {% for value, label in filters.fields.sort.choices %}<option value="{{ value }}"
-        {% if value == sort %}selected{% endif %}>{{ label }}</option>{% endfor %}
+                                                                                     {% if value == sort %}selected{% endif %}>{{ label }}</option>{% endfor %}
                     </c-ui.select.native>
                 </c-ui.field>
                 <c-ui.field label="Gang" :form="filters" name="gang" error="x" for="battles-gang">
                     <c-ui.select.native id="battles-gang" name="gang" placeholder="">
                         {% for value, label in filters.fields.gang.choices %}<option value="{{ value }}"
-        {% if value|stringformat:'s' == filters.gang.value|stringformat:'s' %}selected{% endif %}>{{ label }}</option>{% endfor %}
+                                                                                     {% if value|stringformat:'s' == filters.gang.value|stringformat:'s' %}selected{% endif %}>{{ label }}</option>{% endfor %}
                     </c-ui.select.native>
                 </c-ui.field>
             </div>
@@ -81,7 +81,7 @@ columns; narrow screens render labelled cards.
                                             class="n26-row-link font-medium">{{ line.battle.title }}</c-n26.link>
                                 <p class="text-xs text-muted">
                                     <span class="md:hidden"><time class="tabular-nums"
-      datetime="{{ line.battle.date|date:'Y-m-d' }}">{{ line.battle.date|date:"j M Y" }}</time> ·</span>
+                                                                  datetime="{{ line.battle.date|date:'Y-m-d' }}">{{ line.battle.date|date:"j M Y" }}</time> ·</span>
                                     {{ line.battle.result_label }}
                                 </p>
                             </div>

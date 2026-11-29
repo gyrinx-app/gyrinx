@@ -90,7 +90,9 @@ Context vars:
                                     </tr>
                                     {% if pe.trait_view.entries %}
                                         <tr>
-                                            <td colspan="8">{% include "core/pack/includes/pack_mod_view_line.html" with view=pe.trait_view %}</td>
+                                            <td colspan="8">
+                                                {% include "core/pack/includes/pack_mod_view_line.html" with view=pe.trait_view %}
+                                            </td>
                                         </tr>
                                     {% endif %}
                                 {% endfor %}

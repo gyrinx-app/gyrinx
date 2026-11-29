@@ -53,13 +53,13 @@ titles, while dice recording opens separately.
                             for="log-player">
                     <c-ui.select.native id="log-player" name="player" placeholder="">
                         {% for value, label in filters.fields.player.choices %}<option value="{{ value }}"
-        {% if value|stringformat:'s' == filters.player.value|stringformat:'s' %}selected{% endif %}>{{ label }}</option>{% endfor %}
+                                                                                       {% if value|stringformat:'s' == filters.player.value|stringformat:'s' %}selected{% endif %}>{{ label }}</option>{% endfor %}
                     </c-ui.select.native>
                 </c-ui.field>
                 <c-ui.field label="Gang" :form="filters" name="gang" error="x" for="log-gang">
                     <c-ui.select.native id="log-gang" name="gang" placeholder="">
                         {% for value, label in filters.fields.gang.choices %}<option value="{{ value }}"
-        {% if value|stringformat:'s' == filters.gang.value|stringformat:'s' %}selected{% endif %}>{{ label }}</option>{% endfor %}
+                                                                                     {% if value|stringformat:'s' == filters.gang.value|stringformat:'s' %}selected{% endif %}>{{ label }}</option>{% endfor %}
                     </c-ui.select.native>
                 </c-ui.field>
                 <c-ui.field label="Action type"
@@ -69,7 +69,7 @@ titles, while dice recording opens separately.
                             for="log-kind">
                     <c-ui.select.native id="log-kind" name="kind" placeholder="">
                         {% for value, label in filters.fields.kind.choices %}<option value="{{ value }}"
-        {% if value|stringformat:'s' == filters.kind.value|stringformat:'s' %}selected{% endif %}>{{ label }}</option>{% endfor %}
+                                                                                     {% if value|stringformat:'s' == filters.kind.value|stringformat:'s' %}selected{% endif %}>{{ label }}</option>{% endfor %}
                     </c-ui.select.native>
                 </c-ui.field>
                 <div class="grid grid-cols-2 gap-4">
@@ -100,7 +100,7 @@ titles, while dice recording opens separately.
                     Apply filters
                 </c-ui.button>
                 {% if narrowed %}<c-n26.link href="{% url 'n26-campaign-log' campaign.pk %}"
-            class="text-sm">Clear filters</c-n26.link>{% endif %}
+                                             class="text-sm">Clear filters</c-n26.link>{% endif %}
                 <p class="text-sm text-muted">{{ matched }} of {{ total }} entries</p>
             </div>
         </form>

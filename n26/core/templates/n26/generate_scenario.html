@@ -24,8 +24,12 @@ results and selections; connecting or recording opens a URL-selected campaign di
                   id="scenario-components"
                   action="{% url 'n26-generate-scenario' %}"
                   class="flex scroll-mt-24 flex-col gap-5 rounded-box border border-box-border p-4 sm:p-5">
-                {% if request.GET.campaign %}<input type="hidden" name="campaign" value="{{ request.GET.campaign }}">{% endif %}
-                {% if request.GET.battle %}<input type="hidden" name="battle" value="{{ request.GET.battle }}">{% endif %}
+                {% if request.GET.campaign %}
+                    <input type="hidden" name="campaign" value="{{ request.GET.campaign }}">
+                {% endif %}
+                {% if request.GET.battle %}
+                    <input type="hidden" name="battle" value="{{ request.GET.battle }}">
+                {% endif %}
                 <c-n26.form-section title="Scenario components"
                                     description="Leave a component out if you already have it covered.">
                     {% include "n26/includes/scenario_picks.html" %}

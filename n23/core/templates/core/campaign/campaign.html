@@ -375,7 +375,7 @@
                                                             <div class="fs-7 text-secondary">
                                                                 {% if asset.holder %}
                                                                     Held by <a href="{% url 'core:list' asset.holder.id %}"
-    class="link-secondary link-underline-opacity-25 link-underline-opacity-100-hover">{% list_with_theme asset.holder %}</a>
+                                                                               class="link-secondary link-underline-opacity-25 link-underline-opacity-100-hover">{% list_with_theme asset.holder %}</a>
                                                                 {% else %}
                                                                     Unowned
                                                                 {% endif %}
@@ -429,7 +429,7 @@
                                 <a href="{% url 'core:campaign-copy-in' campaign.id %}"
                                    class="linked">Copy from another Campaign</a>
                                 or <a href="{% url 'core:campaign-asset-type-new' campaign.id %}"
-    class="linked">add an asset type →</a>
+                                      class="linked">add an asset type →</a>
                             {% elif is_admin %}
                                 <a href="{% url 'core:campaign-assets' campaign.id %}"
                                    class="linked">Manage Assets →</a>

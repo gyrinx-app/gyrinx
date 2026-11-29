@@ -148,7 +148,9 @@ The switcher supplies the navigation heading; leave the separate heading block e
             {% endcomment %}
             {% react_host "print-picker" print_picker %}
                 <div class="space-y-4">
-                    {% if print_picker.marker %}<input type="hidden" name="{{ print_picker.marker }}" value="1">{% endif %}
+                    {% if print_picker.marker %}
+                        <input type="hidden" name="{{ print_picker.marker }}" value="1">
+                    {% endif %}
                     <div class="grid auto-rows-min grid-cols-1 gap-4 md:grid-cols-2">
                         {% for row in print_fallback.rows %}
                             <c-n26.checkbox-card :static="True"

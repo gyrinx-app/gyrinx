@@ -40,7 +40,9 @@
                     <div class="flex flex-wrap gap-4">
                         {% for group in dice_groups %}
                             <div class="flex gap-2">
-                                {% for face in group.faces %}<c-n26.die value="{{ face }}" class="text-4xl" />{% endfor %}
+                                {% for face in group.faces %}
+                                    <c-n26.die value="{{ face }}" class="text-4xl" />
+                                {% endfor %}
                             </div>
                         {% endfor %}
                     </div>

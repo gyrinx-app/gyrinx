@@ -29,7 +29,9 @@
                     {% endfor %}
                 </thead>
                 <tbody>
-                    <tr class="table-nowrap">{% include "core/includes/list_fighter_statline.html" with fighter=fighter %}</tr>
+                    <tr class="table-nowrap">
+                        {% include "core/includes/list_fighter_statline.html" with fighter=fighter %}
+                    </tr>
                 </tbody>
             {% endif %}
             <tbody class="table-group-divider">
@@ -45,7 +47,8 @@
                                             <th scope="row"
                                                 colspan="{% widthratio 33 100 fighter.statline|length %}">{{ line.category }}</th>
                                         {% else %}
-                                            <th scope="row" colspan="{% widthratio 33 100 fighter.statline|length %}"></th>
+                                            <th scope="row" colspan="{% widthratio 33 100 fighter.statline|length %}">
+                                            </th>
                                         {% endif %}
                                         <td colspan="{% widthratio 66 100 fighter.statline|length %}"
                                             class="{% flash assign.id %}">
@@ -56,7 +59,9 @@
                                                       title="This is assigned to the fighter by default.">
                                             {% endif %}
                                             {% include "core/includes/gear_assign_name.html" with assign=assign forloop=forloop %}
-                                            {% if assign.is_from_default_assignment or assign.kind == "default" %}</span>{% endif %}
+                                            {% if assign.is_from_default_assignment or assign.kind == "default" %}
+                                                </span>
+                                            {% endif %}
                                             {% if assign.cost_int != 0 %}({{ assign.cost_display }}){% endif %}
                                             {% include "core/debug/assignment_debug_inline.html" %}
                                             {% if list.owner_cached == user and not print and not compact %}
@@ -131,7 +136,8 @@
                                             <th scope="row"
                                                 colspan="{% widthratio 33 100 fighter.statline|length %}">{{ line.category }}</th>
                                         {% else %}
-                                            <th scope="row" colspan="{% widthratio 33 100 fighter.statline|length %}"></th>
+                                            <th scope="row" colspan="{% widthratio 33 100 fighter.statline|length %}">
+                                            </th>
                                         {% endif %}
                                         <td colspan="{% widthratio 66 100 fighter.statline|length %}"
                                             class="{% flash assign.id %}">
@@ -142,7 +148,9 @@
                                                       title="This is assigned to the fighter by default.">
                                             {% endif %}
                                             {% include "core/includes/gear_assign_name.html" with assign=assign forloop=forloop %}
-                                            {% if assign.is_from_default_assignment or assign.kind == "default" %}</span>{% endif %}
+                                            {% if assign.is_from_default_assignment or assign.kind == "default" %}
+                                                </span>
+                                            {% endif %}
                                             {% if assign.cost_int != 0 %}({{ assign.cost_display }}){% endif %}
                                             {% include "core/debug/assignment_debug_inline.html" %}
                                             {% if list.owner_cached == user and not print and not compact %}
@@ -232,7 +240,9 @@
                                               title="This gear is assigned via the {{ assign.linked_parent.name }} and cannot be removed directly.">
                                     {% endif %}
                                     {% include "core/includes/gear_assign_name.html" with assign=assign %}
-                                    {% if assign.is_from_default_assignment or assign.kind == "default" %}</span>{% endif %}
+                                    {% if assign.is_from_default_assignment or assign.kind == "default" %}
+                                        </span>
+                                    {% endif %}
                                     {% if assign.is_linked %}</span>{% endif %}
                                     {% if assign.cost_int != 0 %}({{ assign.cost_display }}){% endif %}
                                     {% include "core/debug/assignment_debug_inline.html" %}

@@ -68,7 +68,9 @@ Offer only paid profiles because free profiles already arrive with their weapon.
                                 <td class="text-right">
                                     <form method="post">
                                         {% csrf_token %}
-                                        {% if weapon %}<input type="hidden" name="weapon" value="{{ weapon.pk }}">{% endif %}
+                                        {% if weapon %}
+                                            <input type="hidden" name="weapon" value="{{ weapon.pk }}">
+                                        {% endif %}
                                         <input type="hidden" name="weapon_profile" value="{{ row.pk }}">
                                         <c-ui.button type="submit" size="sm" variant="success">
                                             Add this profile
