@@ -1,10 +1,13 @@
 """Security outcomes must be visible without copying request secrets to logs."""
 
+import asyncio
+from threading import Barrier
 from unittest.mock import Mock, patch
 
 import pytest
 from allauth.account.models import EmailAddress
 from allauth.mfa.totp.internal import auth as totp_auth
+from asgiref.sync import sync_to_async
 from django.contrib.auth import get_user_model
 from django.contrib.auth.models import AnonymousUser
 from django.contrib.messages.storage.fallback import FallbackStorage
@@ -16,6 +19,11 @@ from django.utils.functional import SimpleLazyObject
 
 from gyrinx.adapter import CustomAccountAdapter
 from gyrinx.middleware import EditionMiddleware, SecurityTelemetryMiddleware
+from gyrinx.request_context import (
+    bind_request_correlation,
+    current_request_correlation,
+    reset_request_correlation,
+)
 from gyrinx.security_events import (
     has_pool_timeout,
     login_target_fingerprint,
@@ -111,6 +119,81 @@ def test_permission_response_is_audited_without_user_input():
 
     assert audit.call_args.kwargs["action"] == "permission"
     assert "secret" not in str(audit.call_args)
+
+
+def test_request_correlation_is_restored_after_response():
+    outer_token = bind_request_correlation("a" * 32, "b" * 32)
+    request = RequestFactory().get("/private/")
+    request.user = AnonymousUser()
+
+    def downstream(current_request):
+        correlation = current_request_correlation()
+        assert correlation.request_id == current_request._security_request_id
+        assert correlation.trace_id is None
+        return HttpResponse()
+
+    try:
+        SecurityTelemetryMiddleware(downstream)(request)
+        restored = current_request_correlation()
+        assert restored.request_id == "a" * 32
+        assert restored.trace_id == "b" * 32
+    finally:
+        reset_request_correlation(outer_token)
+
+    assert current_request_correlation() is None
+
+
+def test_request_correlation_is_restored_after_exception():
+    outer_token = bind_request_correlation("a" * 32, "b" * 32)
+    request = RequestFactory().get("/private/")
+    request.user = AnonymousUser()
+
+    def downstream(current_request):
+        correlation = current_request_correlation()
+        assert correlation.request_id == current_request._security_request_id
+        raise RuntimeError("expected test failure")
+
+    try:
+        with pytest.raises(RuntimeError, match="expected test failure"):
+            SecurityTelemetryMiddleware(downstream)(request)
+        restored = current_request_correlation()
+        assert restored.request_id == "a" * 32
+        assert restored.trace_id == "b" * 32
+    finally:
+        reset_request_correlation(outer_token)
+
+    assert current_request_correlation() is None
+
+
+def test_overlapping_adapted_requests_keep_separate_correlation():
+    barrier = Barrier(2)
+    seen = {}
+
+    def downstream(request):
+        barrier.wait(timeout=5)
+        correlation = current_request_correlation()
+        seen[request.path] = correlation
+        return HttpResponse()
+
+    middleware = SecurityTelemetryMiddleware(downstream)
+    first = RequestFactory().get("/first/", HTTP_X_CLOUD_TRACE_CONTEXT="a" * 32 + "/1")
+    second = RequestFactory().get(
+        "/second/", HTTP_X_CLOUD_TRACE_CONTEXT="b" * 32 + "/1"
+    )
+    first.user = AnonymousUser()
+    second.user = AnonymousUser()
+
+    async def run_requests():
+        adapted = sync_to_async(middleware, thread_sensitive=False)
+        await asyncio.gather(adapted(first), adapted(second))
+
+    asyncio.run(run_requests())
+
+    assert seen["/first/"].request_id == first._security_request_id
+    assert seen["/first/"].trace_id == "a" * 32
+    assert seen["/second/"].request_id == second._security_request_id
+    assert seen["/second/"].trace_id == "b" * 32
+    assert current_request_correlation() is None
 
 
 @pytest.mark.parametrize(

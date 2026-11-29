@@ -326,6 +326,9 @@ class LedgerEvent(Base):
     batch = models.UUIDField(null=True, blank=True, editable=False)
     # Only the event that identifies a retriable command carries its key.
     request_key = models.UUIDField(null=True, blank=True, editable=False)
+    #: Link the durable write to the request and cloud trace that caused it.
+    request_id = models.CharField(max_length=32, null=True, blank=True, db_index=True)
+    trace_id = models.CharField(max_length=32, null=True, blank=True, db_index=True)
     actor = models.ForeignKey(
         "auth.User",
         on_delete=models.SET_NULL,

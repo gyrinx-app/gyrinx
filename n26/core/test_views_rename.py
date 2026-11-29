@@ -8,7 +8,7 @@ import pytest
 from django.contrib.auth.models import User
 from django.urls import reverse
 
-from n26.core.models import Gang, LedgerEntry
+from n26.core.models import Gang, LedgerEntry, LedgerEvent
 
 pytestmark = pytest.mark.django_db
 
@@ -92,6 +92,20 @@ class TestTheAct:
         before = LedgerEntry.objects.count()
         client.post(reverse("n26-rename-fighter", args=[vex.pk]), {"name": "Karn"})
         assert LedgerEntry.objects.count() == before
+
+    def test_a_rename_keeps_request_correlation(self, client, tester, gang, vex):
+        client.force_login(tester)
+        client.post(
+            reverse("n26-rename-fighter", args=[vex.pk]),
+            {"name": "Karn"},
+            HTTP_X_CLOUD_TRACE_CONTEXT="b" * 32 + "/123;o=1",
+        )
+
+        event = LedgerEvent.objects.filter(kind=LedgerEvent.Kind.RENAMED).latest(
+            "created"
+        )
+        assert len(event.request_id) == 32
+        assert event.trace_id == "b" * 32
 
     def test_a_stranger_gets_a_404_and_changes_nothing(self, client, gang, vex):
         """Which fighters exist is not something to probe for, so the

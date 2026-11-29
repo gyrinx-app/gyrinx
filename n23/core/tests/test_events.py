@@ -14,6 +14,7 @@ from gyrinx.analytics.models import (
     log_event,
 )
 from gyrinx.analytics.nouns import PlatformNoun
+from gyrinx.request_context import bind_request_correlation, reset_request_correlation
 from n23.content.models import ContentHouse
 from n23.core.events import EventNoun
 from n23.core.models import List
@@ -85,6 +86,18 @@ def test_log_event_utility():
     assert event.object_type == ContentType.objects.get_for_model(List)
     assert event.ip_address == "192.168.1.1"
     assert event.context == {"list_name": "Test List", "fighter_count": 5}
+
+
+@pytest.mark.django_db
+def test_log_event_persists_bound_request_correlation(user):
+    token = bind_request_correlation("a" * 32, "b" * 32)
+    try:
+        event = log_event(user=user, noun=EventNoun.LIST, verb=EventVerb.CREATE)
+    finally:
+        reset_request_correlation(token)
+
+    assert event.request_id == "a" * 32
+    assert event.trace_id == "b" * 32
 
 
 @pytest.mark.django_db
