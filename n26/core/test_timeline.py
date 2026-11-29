@@ -974,3 +974,49 @@ def test_current_phase_correction_keeps_archived_children_and_their_rules(ids):
     assert change.schedule.current.order == original.current.order
     assert change.transition is None
     assert len(blocks(change.schedule)) == len(blocks(original))
+
+
+def test_phase_numbers_follow_empty_blocks_and_preserve_named_cycles(ids):
+    original = replace(state(repeating=True), number_cycles_by_phase=True)
+    after = t.remove_cycle(original, "cycle-2").schedule
+    after = t.insert_occurrence(
+        after, "occupation", after_occurrence_id="block-1", new_id=ids
+    ).schedule
+    assert [after.cycle_name(c) for c in live(after)] == [
+        "Cycle 1.1",
+        "Market week",
+        "Cycle 3.2",
+        "Cycle 4.1",
+    ]
+    assert [after.cycle_name(c) for c in s.project(after, limit=3)] == [
+        "Cycle 5.1",
+        "Cycle 6.1",
+        "Cycle 6.2",
+    ]
+
+
+def test_phase_numbers_on_an_unsaved_repeating_timeline_match_later_saved_cycles(ids):
+    draft = s.configure(
+        s.DEFAULT_TEMPLATE,
+        campaign_id="campaign",
+        current_position=None,
+        mode="repeating",
+        number_cycles_by_phase=True,
+        new_id=ids,
+    ).schedule
+    projected = s.project(draft, limit=9)
+    assert [draft.cycle_name(c) for c in projected] == [
+        "Cycle 1.1",
+        "Cycle 1.2",
+        "Cycle 1.3",
+        "Cycle 2.1",
+        "Cycle 3.1",
+        "Cycle 3.2",
+        "Cycle 3.3",
+        "Cycle 4.1",
+        "Cycle 4.2",
+    ]
+    saved, _ = s._ensure_saved(draft, projected[-1].ref, new_id=ids)
+    assert [saved.schedule.cycle_name(c) for c in saved.schedule.cycles] == [
+        draft.cycle_name(c) for c in projected
+    ]

@@ -237,6 +237,7 @@ class CampaignSchedule(Base):
     next_position = models.PositiveIntegerField(default=0)
     revision = models.PositiveIntegerField(default=0)
     date_settings = models.JSONField(default=dict)
+    number_cycles_by_phase = models.BooleanField(default=False)
 
     def clean(self):
         super().clean()

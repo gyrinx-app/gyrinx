@@ -13,7 +13,12 @@ type TimelineOccurrence = {
     id: string;
     number: number;
     name: string;
-    cycles: Array<{ id: string; name: string; order: number }>;
+    cycles: Array<{
+        id: string;
+        name: string;
+        order: number;
+        phaseNumber?: string;
+    }>;
 };
 
 export const timelineFields: Record<string, string[]> = {
@@ -174,7 +179,11 @@ export function TimelineEditor({
                             )
                             .map((cycle) => (
                                 <option key={cycle.id} value={cycle.id}>
-                                    {String(cycle.order).padStart(2, "0")}{" "}
+                                    {cycle.phaseNumber ||
+                                        String(cycle.order).padStart(
+                                            2,
+                                            "0",
+                                        )}{" "}
                                     {cycle.name}
                                 </option>
                             ))}

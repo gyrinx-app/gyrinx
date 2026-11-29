@@ -19,6 +19,7 @@ import {
     FieldErrors,
     FormActions,
     FlowProgress,
+    Icon,
     Input,
     NativeSelect,
     RadioCard,
@@ -111,7 +112,14 @@ const visible: Record<string, string[]> = {
     "delete-phase": ["current_choice"],
     "delete-cycle": ["current_choice"],
     start: ["start_target"],
-    plan: ["mode", "date_mode", "date_start", "cycle_interval", "cycle_unit"],
+    plan: [
+        "mode",
+        "number_cycles_by_phase",
+        "date_mode",
+        "date_start",
+        "cycle_interval",
+        "cycle_unit",
+    ],
     pattern: ["steps"],
 };
 
@@ -204,6 +212,7 @@ export function ScheduleEditor({
         ...editor,
         values: initialValues,
         optionalRecoveryFields: [
+            "number_cycles_by_phase",
             "date_start",
             "cycle_interval",
             "cycle_unit",
@@ -264,6 +273,23 @@ export function ScheduleEditor({
     const noCurrent =
         values.no_current === "on" || values.no_current === "True";
     const currentNumber = values.current_number || "1";
+    const byPhase = values.number_cycles_by_phase === "phase";
+    const currentSetupNumber = () => {
+        if (!byPhase) return currentNumber;
+        const steps = setupDraft(values.setup_definition)?.steps ?? [];
+        const length = steps.reduce((total, step) => total + step.count, 0);
+        let offset = Number(currentNumber) - 1;
+        if (!length || !Number.isInteger(offset) || offset < 0)
+            return currentNumber;
+        const repeat = Math.floor(offset / length);
+        offset %= length;
+        for (const [index, step] of steps.entries()) {
+            if (offset < step.count)
+                return `${repeat * steps.length + index + 1}.${offset + 1}`;
+            offset -= step.count;
+        }
+        return currentNumber;
+    };
     const shiftContext = editor.context.shiftLater as
         { endsOn: string; followingOn: string } | undefined;
     const shiftDaysFor = (end: string) => {
@@ -380,6 +406,7 @@ export function ScheduleEditor({
                 : setupStage === 2
                   ? [
                         "mode",
+                        "number_cycles_by_phase",
                         ...(noCurrent ? [] : ["current_number"]),
                         "date_mode",
                         "date_start",
@@ -473,6 +500,27 @@ export function ScheduleEditor({
             />
         </RadioCards>
     );
+    const numbering = (
+        <Field
+            label="Cycle numbering"
+            htmlFor="cycle-numbering"
+            errors={errors.number_cycles_by_phase}
+        >
+            <NativeSelect
+                id="cycle-numbering"
+                name="number_cycles_by_phase"
+                value={values.number_cycles_by_phase || "campaign"}
+                onChange={(event) =>
+                    change("number_cycles_by_phase", event.target.value)
+                }
+            >
+                <option value="campaign">Across the campaign (1, 2, 3…)</option>
+                <option value="phase">
+                    Within each phase (1.1, 1.2, 2.1…)
+                </option>
+            </NativeSelect>
+        </Field>
+    );
     const plannedDates = values.date_mode !== "manual";
     const dates = "date_start" in editor.values && (
         <section className="space-y-3" aria-label="Cycle dates">
@@ -512,10 +560,14 @@ export function ScheduleEditor({
                             "date_start",
                             editor.kind === "setup" ||
                                 (!values.date_mode && editor.context.needsDates)
-                                ? "Cycle 1 starts"
-                                : values.date_mode
-                                  ? `Cycle ${editor.context.nextCycleNumber ?? 1} starts`
-                                  : "First projected cycle starts",
+                                ? byPhase
+                                    ? "Cycle 1.1 starts"
+                                    : "Cycle 1 starts"
+                                : byPhase
+                                  ? "Next cycle starts"
+                                  : values.date_mode
+                                    ? `Cycle ${editor.context.nextCycleNumber ?? 1} starts`
+                                    : "First projected cycle starts",
                             { type: "date", required: true },
                         )}
                         <div className="grid grid-cols-2 gap-3">
@@ -940,7 +992,12 @@ export function ScheduleEditor({
                                 draft={definition}
                                 review={setupStage !== 2}
                                 disabled={controlsDisabled}
-                                cyclesOptions={mode}
+                                cyclesOptions={
+                                    <>
+                                        {mode}
+                                        {numbering}
+                                    </>
+                                }
                                 mode={values.mode}
                                 onChange={(value) =>
                                     change("setup_definition", value)
@@ -973,10 +1030,14 @@ export function ScheduleEditor({
                                         {!noCurrent &&
                                             text(
                                                 "current_number",
-                                                "Current cycle number",
+                                                byPhase
+                                                    ? "Cycle position in the campaign"
+                                                    : "Current cycle number",
                                                 {
                                                     type: "number",
-                                                    help: "Starts at Cycle 1 if left blank.",
+                                                    help: byPhase
+                                                        ? `Position ${currentNumber} starts Cycle ${currentSetupNumber()}.`
+                                                        : "Starts at Cycle 1 if left blank.",
                                                     min: "1",
                                                     max: "1000",
                                                 },
@@ -1013,6 +1074,20 @@ export function ScheduleEditor({
                                                     scope="row"
                                                     className="w-1/2"
                                                 >
+                                                    Cycle numbering
+                                                </th>
+                                                <td className="text-right">
+                                                    {values.number_cycles_by_phase ===
+                                                    "phase"
+                                                        ? "Within each phase"
+                                                        : "Across the campaign"}
+                                                </td>
+                                            </tr>
+                                            <tr>
+                                                <th
+                                                    scope="row"
+                                                    className="w-1/2"
+                                                >
                                                     Cycle dates
                                                 </th>
                                                 <td className="text-right">
@@ -1028,7 +1103,9 @@ export function ScheduleEditor({
                                                             scope="row"
                                                             className="w-1/2"
                                                         >
-                                                            Cycle 1 starts
+                                                            {byPhase
+                                                                ? "Cycle 1.1 starts"
+                                                                : "Cycle 1 starts"}
                                                         </th>
                                                         <td className="text-right">
                                                             <time
@@ -1086,7 +1163,7 @@ export function ScheduleEditor({
                                                 <td className="text-right">
                                                     {noCurrent
                                                         ? "None"
-                                                        : `Cycle ${currentNumber}`}
+                                                        : `Cycle ${currentSetupNumber()}`}
                                                 </td>
                                             </tr>
                                         </tbody>
@@ -1102,8 +1179,8 @@ export function ScheduleEditor({
                                 !noCurrent && (
                                     <Alert tone="warning" dismissible={false}>
                                         Selecting “Set up phases &amp; cycles”
-                                        starts Cycle {currentNumber}. This will
-                                        send notifications to players
+                                        starts Cycle {currentSetupNumber()}.
+                                        This will send notifications to players
                                         participating in the campaign.
                                     </Alert>
                                 )}
@@ -1252,21 +1329,27 @@ export function ScheduleEditor({
                             editor.context.originalMode === "repeating" &&
                             typeof editor.context.fixedEndpoint === "number" ? (
                                 <Alert tone="info" dismissible={false}>
-                                    This plan ends at Cycle{" "}
-                                    {editor.context.fixedEndpoint}. The
-                                    remaining cycles complete the current
+                                    {byPhase
+                                        ? `This plan has ${editor.context.fixedEndpoint} cycles.`
+                                        : `This plan ends at Cycle ${editor.context.fixedEndpoint}.`}{" "}
+                                    The remaining cycles complete the current
                                     repeat. You can edit or remove unused future
                                     cycles on the timeline.
                                 </Alert>
                             ) : (
                                 <Card>
-                                    <p className="text-sm text-muted">
+                                    <p className="flex items-start gap-2 text-sm text-muted">
+                                        <Icon
+                                            name="circle-question-mark"
+                                            className="mt-0.5 size-4 shrink-0"
+                                        />
                                         {values.mode === "fixed"
                                             ? "Edit or remove unused future cycles on the timeline."
                                             : "Existing cycles stay in place. The repeating pattern follows the saved timeline."}
                                     </p>
                                 </Card>
                             )}
+                            {numbering}
                             {dates}
                         </>
                     )}
