@@ -82,8 +82,8 @@ test("each grant starts with its own cycle name and submits the edited reason", 
         />,
     );
     const [first, second] = screen.getAllByLabelText("Reason");
-    expect(first).toHaveProperty("value", "Cycle 4");
-    expect(second).toHaveProperty("value", "Market week");
+    expect(first).toHaveProperty("value", "Downtime credits for Cycle 4");
+    expect(second).toHaveProperty("value", "Downtime credits for Market week");
     await user.clear(first);
     await user.type(first, "Late claim for Cycle 4");
     await user.click(
@@ -127,3 +127,17 @@ test.each(["", "Reason saved earlier"])(
         expect(screen.getByRole("button", { name: "Retry save" })).toBeTruthy();
     },
 );
+
+test.each([
+    ["Downtime", "Cycle 2.1", "Downtime credits for Cycle 2.1"],
+    ["Takeover", "", "Takeover credits"],
+    ["A".repeat(200), "B".repeat(200), `Credits for ${"B".repeat(200)}`],
+])("prefills a valid grant reason for %s", (name, cycle, expected) => {
+    render(
+        <PhaseCredits
+            {...props}
+            awards={[{ ...props.awards[0], name, cycle }]}
+        />,
+    );
+    expect(screen.getByLabelText("Reason")).toHaveProperty("value", expected);
+});

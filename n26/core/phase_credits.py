@@ -5,7 +5,7 @@ from dataclasses import dataclass
 from random import SystemRandom
 
 from django.core.exceptions import ValidationError
-from django.db.models import Q
+from django.db.models import Count, OuterRef, Q
 
 from n26 import flags
 from n26.core.cycle_context import PhaseEntryContext
@@ -110,6 +110,38 @@ def _offers(windows, memberships):
             for joined, left in memberships
         )
     return [award for award in awards.values() if award.terms.fixed or award.terms.dice]
+
+
+def pending_cycle_names(campaign, cycle_ids):
+    """Number the offered cycles in the current timeline, excluding archived rows."""
+    if not cycle_ids or not (schedule := getattr(campaign, "cycle_schedule", None)):
+        return {}
+    active = campaign.cycles.filter(archived=False)
+    offered_cycles = active.filter(pk__in=cycle_ids)
+    through_cycle = active.filter(order__lte=OuterRef("order"))
+    if schedule.number_cycles_by_phase:
+        offered_cycles = offered_cycles.filter(phase_occurrence__archived=False)
+        through_cycle = through_cycle.filter(
+            phase_occurrence_id=OuterRef("phase_occurrence_id")
+        )
+    ordinal = (
+        through_cycle.order_by()
+        .values("campaign_id")
+        .annotate(n=Count("pk"))
+        .values("n")
+    )
+    rows = offered_cycles.annotate(ordinal=ordinal).values_list(
+        "pk", "custom_name", "phase_occurrence__position", "ordinal"
+    )
+    return {
+        pk: custom
+        or (
+            f"Cycle {block}.{ordinal}"
+            if schedule.number_cycles_by_phase
+            else f"Cycle {ordinal}"
+        )
+        for pk, custom, block, ordinal in rows
+    }
 
 
 def adjustments(campaign, gang):

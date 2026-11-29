@@ -1547,6 +1547,66 @@ class TestPhaseCredits:
         assert receipt.payment.cycle_id == award.entry.current_cycle_id
         assert_reconciled(gang)
 
+    def test_pending_grant_uses_current_timeline_and_paid_grant_keeps_history(
+        self, downtime, campaign, owner, player, gang_type, client
+    ):
+        from django.urls import reverse
+
+        advance(campaign, owner, downtime)
+        gang = found_gang("Late gang", gang_type, owner=player, budget=1000)
+        join_campaign(gang, campaign)
+        url = reverse("n26-phase-credits", args=[campaign.pk, gang.pk])
+        client.force_login(owner)
+
+        def award():
+            (row,) = client.get(url).context["props"]["awards"]
+            return row
+
+        row = award()
+        assert not row["eligible"] and row["cycle"] == "Cycle 4"
+        entry = campaign.cycle_transitions.get(pk=row["entry"])
+        # Archived cycles leave gaps in the stored order.
+        campaign.cycles.filter(order=2).update(archived=True)
+        assert award()["cycle"] == "Cycle 3"
+        CampaignSchedule.objects.filter(campaign=campaign).update(
+            number_cycles_by_phase=True
+        )
+        assert award()["cycle"] == "Cycle 2.1"
+        campaign.cycles.filter(pk=entry.current_cycle_id).update(
+            custom_name="Market week"
+        )
+        assert award()["cycle"] == "Market week"
+        assert (
+            client.post(
+                url, {"entry": row["entry"], "method": "grant", "note": "Late arrival"}
+            ).status_code
+            == 200
+        )
+        assert award()["cycle"] == entry.receipt["current_cycle"] == "Cycle 4"
+
+    def test_legacy_grant_uses_live_cycle_when_block_is_available(
+        self, downtime, campaign, owner, player, gang_type, client
+    ):
+        from django.urls import reverse
+
+        gang = found_gang("Late gang", gang_type, owner=player, budget=1000)
+        join_campaign(gang, campaign)
+        campaign.cycle_transitions.filter(
+            current_cycle_id=downtime.current_cycle_id
+        ).update(phase_occurrence_id=None)
+        CampaignSchedule.objects.filter(campaign=campaign).update(
+            number_cycles_by_phase=True
+        )
+        client.force_login(owner)
+        url = reverse("n26-phase-credits", args=[campaign.pk, gang.pk])
+        (row,) = client.get(url).context["props"]["awards"]
+        assert not row["eligible"] and row["cycle"] == "Cycle 2.1"
+        campaign.cycles.filter(pk=downtime.current_cycle_id).update(
+            phase_occurrence_id=None
+        )
+        (row,) = client.get(url).context["props"]["awards"]
+        assert row["cycle"] == "Cycle 4"
+
     def test_late_join_requires_noted_grant_or_matching_manual_payment(
         self, downtime, campaign, owner, player, gang_type, client
     ):
@@ -1728,7 +1788,7 @@ class TestPhaseCredits:
     def test_recurring_downtimes_keep_distinct_awards_with_constant_read_queries(
         self, downtime, campaign, owner, player, gang_type
     ):
-        from n26.core.phase_credits import offers
+        from n26.core.phase_credits import offers, pending_cycle_names
 
         gang = found_gang("Ash choir", gang_type, owner=player, budget=1000)
         join_campaign(gang, campaign)
@@ -1743,6 +1803,19 @@ class TestPhaseCredits:
         assert earlier.entry == original.entry and later.entry != original.entry
         assert earlier.eligible and later.eligible
         assert len(first) == len(repeated)
+
+        CampaignSchedule.objects.filter(campaign=campaign).update(
+            number_cycles_by_phase=True
+        )
+        state = cycles.load(campaign)
+        expected = {c.id: state.cycle_name(c) for c in state.cycles if not c.archived}
+        for awards in [(earlier,), (earlier, later)]:
+            ids = {award.entry.current_cycle_id for award in awards}
+            fresh = Campaign.objects.get(pk=campaign.pk)
+            with CaptureQueriesContext(connection) as queries:
+                names = pending_cycle_names(fresh, ids)
+            assert len(queries) == 2
+            assert names == {pk: expected[str(pk)] for pk in ids}
 
     def test_campaign_table_shows_collection_receipts_and_arbitrator_grants(
         self, downtime, campaign, owner, player, gang_type
