@@ -9,8 +9,9 @@ from django.contrib.auth import get_user_model
 from django.contrib.auth.models import AnonymousUser
 from django.contrib.messages.storage.fallback import FallbackStorage
 from django.db import OperationalError
-from django.http import HttpResponseForbidden, HttpResponseRedirect
+from django.http import HttpResponse, HttpResponseForbidden, HttpResponseRedirect
 from django.test import Client, RequestFactory, override_settings
+from django.urls import resolve
 from django.utils.functional import SimpleLazyObject
 
 from gyrinx.adapter import CustomAccountAdapter
@@ -110,6 +111,48 @@ def test_permission_response_is_audited_without_user_input():
 
     assert audit.call_args.kwargs["action"] == "permission"
     assert "secret" not in str(audit.call_args)
+
+
+@pytest.mark.parametrize(
+    ("url_name", "action"),
+    [
+        ("account_change_password", "password"),
+        ("account_reset_password", "credential_reset"),
+        ("account_email", "email"),
+        ("mfa_activate_totp", "mfa_management"),
+        ("usersessions_list", "session_management"),
+    ],
+)
+def test_sensitive_account_forms_use_specific_taxonomy(url_name, action):
+    request = RequestFactory().post("/accounts/sensitive/")
+    request.user = AnonymousUser()
+    request.resolver_match = Mock(url_name=url_name)
+    middleware = SecurityTelemetryMiddleware(lambda request: HttpResponse(status=400))
+
+    with patch("gyrinx.security_events.track") as audit:
+        middleware(request)
+
+    assert audit.call_args.kwargs["action"] == action
+    assert audit.call_args.kwargs["reason"] == "form_rejected"
+
+
+@pytest.mark.parametrize(
+    ("path", "action"),
+    [
+        ("/accounts/settings/", "email"),
+        ("/accounts/email/", "email"),
+        ("/accounts/password/change/", "password"),
+        ("/accounts/password/set/", "password"),
+        ("/accounts/sessions/", "session_management"),
+    ],
+)
+def test_live_account_wrapper_routes_use_specific_taxonomy(path, action):
+    match = resolve(path)
+    resolved = SecurityTelemetryMiddleware._ACCOUNT_ROUTES.get(
+        match.url_name
+    ) or SecurityTelemetryMiddleware._ACCOUNT_ROUTES_BY_PATTERN.get(match.route)
+
+    assert resolved == action
 
 
 def test_login_required_redirect_is_audited_without_next_url():

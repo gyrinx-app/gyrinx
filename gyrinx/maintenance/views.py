@@ -25,6 +25,7 @@ from django.utils import timezone
 
 from gyrinx.maintenance.models import Backfill
 from gyrinx.maintenance.registry import operations, resolve_operation
+from gyrinx.security_events import record_security_rejection
 from gyrinx.site.models import WritePause
 from gyrinx.site.write_pause import WritesPaused, pause_scope, resume_scope
 
@@ -50,6 +51,14 @@ def superuser_only(view):
 
     def wrapped(request, *args, **kwargs):
         if not (request.user.is_authenticated and request.user.is_superuser):
+            record_security_rejection(
+                request,
+                "maintenance",
+                "superuser_required",
+                response_status=403,
+                surface="admin",
+                principal_kind="user",
+            )
             return HttpResponseForbidden("Superuser required for maintenance views.")
         return view(request, *args, **kwargs)
 

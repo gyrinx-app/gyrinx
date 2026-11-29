@@ -17,6 +17,8 @@ from django.http import HttpResponseRedirect
 from django.urls import reverse
 from django.utils.http import url_has_allowed_host_and_scheme
 
+from gyrinx.security_events import record_security_rejection
+
 #: Message shown when a staff user has no second factor configured at all.
 MFA_SETUP_MESSAGE = (
     "Two-factor authentication is required to use the Gyrinx admin. "
@@ -159,8 +161,28 @@ class GyrinxAdminSite(AdminSite):
     def has_permission(self, request):
         """Staff-and-active, plus the second-factor requirement."""
         if not super().has_permission(request):
+            if request.user.is_authenticated:
+                self._record_access_rejection(request, "staff_required")
             return False
-        return mfa_gate_url(request) is None
+        if mfa_gate_url(request) is not None:
+            self._record_access_rejection(request, "second_factor_required")
+            return False
+        return True
+
+    @staticmethod
+    def _record_access_rejection(request, reason):
+        """Record one denial even when admin checks permission repeatedly."""
+        if getattr(request, "_admin_access_rejection_recorded", False):
+            return
+        request._admin_access_rejection_recorded = True
+        record_security_rejection(
+            request,
+            "admin_access",
+            reason,
+            response_status=302,
+            surface="admin",
+            principal_kind="user",
+        )
 
     def login(self, request, extra_context=None):
         """Redirect into allauth instead of rendering the admin's login form.
@@ -175,6 +197,14 @@ class GyrinxAdminSite(AdminSite):
             return self._redirect_with_next(settings.LOGIN_URL, next_url)
 
         if not (request.user.is_active and request.user.is_staff):
+            record_security_rejection(
+                request,
+                "admin_access",
+                "staff_required",
+                response_status=403,
+                surface="admin",
+                principal_kind="user",
+            )
             raise PermissionDenied
 
         gate_url = mfa_gate_url(request)
@@ -186,6 +216,14 @@ class GyrinxAdminSite(AdminSite):
                 MFA_CHALLENGE_MESSAGE
                 if is_mfa_enabled(request.user)
                 else MFA_SETUP_MESSAGE,
+            )
+            record_security_rejection(
+                request,
+                "admin_access",
+                "second_factor_required",
+                response_status=302,
+                surface="admin",
+                principal_kind="user",
             )
             return self._redirect_with_next(gate_url, next_url)
 
