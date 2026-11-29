@@ -55,8 +55,7 @@ export type Cycle = {
     effects: string;
     editHref: string;
     href: string;
-    startedAt: string;
-    endedAt: string;
+    battleCount: number | null;
     deleteHref?: string;
 };
 export type ReorderTarget = {

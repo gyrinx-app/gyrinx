@@ -150,11 +150,6 @@ function CycleRow({
                   duplicateHref: "",
                   moveHref: "",
               };
-    const hasHistory = Boolean(cycle.startedAt || cycle.endedAt);
-    let detailsLabel = "Cycle history";
-    if (cycle.effects) {
-        detailsLabel = hasHistory ? "Cycle notes and history" : "Cycle notes";
-    }
     const actions: ActionMenuItem[] = [
         {
             label: "Move",
@@ -233,42 +228,29 @@ function CycleRow({
                                 <div className="mt-1 sm:hidden">
                                     <CycleDates cycle={cycle} />
                                 </div>
-                                {(cycle.effects || hasHistory) && (
-                                    <div className="mt-1 text-xs text-muted">
-                                        <HelpPopover
-                                            label={`${detailsLabel} for ${cycle.name}`}
-                                            triggerContent={detailsLabel}
-                                            placement="top"
-                                            clampHeight
-                                        >
-                                            <div className="space-y-2 [overflow-wrap:anywhere]">
-                                                {cycle.effects && (
-                                                    <p className="whitespace-pre-wrap">
-                                                        {cycle.effects}
-                                                    </p>
-                                                )}
-                                                {cycle.startedAt && (
-                                                    <p>
-                                                        Started:{" "}
-                                                        {new Date(
-                                                            cycle.startedAt,
-                                                        ).toLocaleString(
-                                                            "en-GB",
-                                                        )}
-                                                    </p>
-                                                )}
-                                                {cycle.endedAt && (
-                                                    <p>
-                                                        Ended:{" "}
-                                                        {new Date(
-                                                            cycle.endedAt,
-                                                        ).toLocaleString(
-                                                            "en-GB",
-                                                        )}
-                                                    </p>
-                                                )}
-                                            </div>
-                                        </HelpPopover>
+                                {(cycle.battleCount != null ||
+                                    cycle.effects) && (
+                                    <div className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-muted">
+                                        {cycle.battleCount != null && (
+                                            <span>
+                                                {cycle.battleCount}{" "}
+                                                {cycle.battleCount === 1
+                                                    ? "battle"
+                                                    : "battles"}
+                                            </span>
+                                        )}
+                                        {cycle.effects && (
+                                            <HelpPopover
+                                                label={`Cycle notes for ${cycle.name}`}
+                                                triggerContent="Cycle notes"
+                                                placement="top"
+                                                clampHeight
+                                            >
+                                                <p className="whitespace-pre-wrap [overflow-wrap:anywhere]">
+                                                    {cycle.effects}
+                                                </p>
+                                            </HelpPopover>
+                                        )}
                                     </div>
                                 )}
                             </div>

@@ -282,8 +282,7 @@ function schedule(open: Editor | null = null): ScheduleProps {
                 editHref: "",
                 href: "/cycles/two/",
                 moveHref: "/cycles/edit/move-cycle/",
-                startedAt: "",
-                endedAt: "",
+                battleCount: 0,
             },
         ],
         phases: [

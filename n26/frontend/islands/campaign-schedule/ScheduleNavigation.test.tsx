@@ -66,8 +66,7 @@ function data(open: Editor | null = null): ScheduleProps {
                 effects: "",
                 editHref: edit,
                 href: base + "one/",
-                startedAt: "",
-                endedAt: "",
+                battleCount: 0,
             },
         ],
         phases: [
