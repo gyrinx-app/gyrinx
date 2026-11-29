@@ -31,12 +31,12 @@ POLICIES=(
 METRICS=("gyrinx_auth_rejections" "gyrinx_sensitive_rejections" "gyrinx_request_exceptions")
 FILTERS=(
     'resource.type="cloud_run_revision" AND resource.labels.service_name="gyrinx" AND jsonPayload.event="security_request" AND jsonPayload.labels.outcome="rejected" AND (jsonPayload.labels.action="login" OR jsonPayload.labels.action="signup" OR jsonPayload.labels.action="mfa")'
-    'resource.type="cloud_run_revision" AND resource.labels.service_name="gyrinx" AND jsonPayload.event="security_request" AND jsonPayload.labels.outcome="rejected" AND (jsonPayload.labels.action="permission" OR jsonPayload.labels.action="impersonation" OR jsonPayload.labels.action="admin_access" OR jsonPayload.labels.action="maintenance" OR jsonPayload.labels.action="service_auth" OR jsonPayload.labels.action="webhook_auth")'
+    'resource.type="cloud_run_revision" AND resource.labels.service_name="gyrinx" AND jsonPayload.event="security_request" AND jsonPayload.labels.outcome="rejected" AND (jsonPayload.labels.action="permission" OR jsonPayload.labels.action="impersonation" OR jsonPayload.labels.action="admin_access" OR jsonPayload.labels.action="maintenance" OR jsonPayload.labels.action="service_auth" OR jsonPayload.labels.action="webhook_auth" OR jsonPayload.labels.action="invalid_host")'
     'resource.type="cloud_run_revision" AND resource.labels.service_name="gyrinx" AND jsonPayload.event="http_request_exception"'
 )
 DESCRIPTIONS=(
     "Rejected Gyrinx login, signup, and MFA submissions"
-    "Rejected Gyrinx privileged, service, and webhook requests"
+    "Rejected Gyrinx privileged, service, webhook, and invalid-host requests"
     "Unexpected exceptions raised while serving Gyrinx requests"
 )
 

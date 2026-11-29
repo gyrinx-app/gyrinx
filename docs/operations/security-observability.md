@@ -128,6 +128,8 @@ Monitoring and that the configured channel receives a test notification. The
 counters start when created and do not backfill earlier logs. Review thresholds
 after a week of normal traffic. A request spike shorter than a Cloud Monitoring
 alignment interval can still be visible in logs without firing a rate alert.
+The sensitive-request policy includes invalid-host rejections as well as
+privileged, internal-service, and webhook failures.
 The pool-timeout log alert limits notifications to one every five minutes.
 
 ## Clear historical database values after deployment

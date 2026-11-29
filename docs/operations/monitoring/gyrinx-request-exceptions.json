@@ -18,8 +18,8 @@
             "crossSeriesReducer": "REDUCE_SUM"
           }
         ],
-        "comparison": "COMPARISON_GE",
-        "thresholdValue": 5,
+        "comparison": "COMPARISON_GT",
+        "thresholdValue": 4,
         "duration": "0s",
         "trigger": { "count": 1 }
       }
