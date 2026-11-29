@@ -1,4 +1,4 @@
-import { useId, useState } from "react";
+import { useId, useRef, useState } from "react";
 import { Button, Field, FieldErrors, Input, NativeSelect } from "../../ui";
 import type { Credits, Rewards } from "./types";
 import { creditExpression, normalizeRewards, parseRewards } from "./rewardData";
@@ -15,6 +15,7 @@ function RewardNumber({
     onChange: (value: number) => void;
 }) {
     const errorId = useId();
+    const amountBeforeEdit = useRef(value);
     const [draft, setDraft] = useState<string | null>(null);
     const error = positive
         ? "Enter a whole number of 1 or more."
@@ -28,6 +29,9 @@ function RewardNumber({
                 aria-describedby={invalid ? errorId : undefined}
                 inputMode={positive ? "numeric" : "text"}
                 required
+                onFocus={() => {
+                    amountBeforeEdit.current = value;
+                }}
                 value={draft ?? value}
                 onChange={({ target }) => {
                     // A minus typed on either side of an existing zero starts a negative value.
@@ -48,6 +52,9 @@ function RewardNumber({
                         onChange(amount);
                         setDraft(Object.is(amount, -0) ? "-0" : null);
                     } else {
+                        // A fractional edit must not leave its integer prefix in a retained draft.
+                        if (value !== amountBeforeEdit.current)
+                            onChange(amountBeforeEdit.current);
                         setDraft(text);
                     }
                 }}

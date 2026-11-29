@@ -199,8 +199,8 @@ test("adds each draw reward independently and rejects fractional dice amounts", 
     expect((multiplier as HTMLInputElement).checkValidity()).toBe(false);
     expect(saved().draw.credits.dice?.multiplier).toBe(1);
     await user.clear(multiplier);
-    await user.type(multiplier, "1.5");
-    expect(multiplier).toHaveProperty("value", "1.5");
+    await user.type(multiplier, "12.5");
+    expect(multiplier).toHaveProperty("value", "12.5");
     expect(saved().draw.credits.dice?.multiplier).toBe(1);
     await user.clear(multiplier);
     await user.type(multiplier, "05");

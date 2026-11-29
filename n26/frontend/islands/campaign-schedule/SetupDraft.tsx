@@ -1,4 +1,4 @@
-import { useRef, useState, type ReactNode } from "react";
+import { useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { Button, Card, Field, Icon, Input, Table, Textarea } from "../../ui";
 import { PhaseSummary } from "./PhaseSummary";
 import { RewardSettings } from "./RewardSettings";
@@ -50,6 +50,7 @@ export function SetupDraft({
     cyclesOptions,
     mode,
     disabled = false,
+    onDetailsValidityChange,
 }: {
     value: string;
     onChange: (value: string) => void;
@@ -57,10 +58,20 @@ export function SetupDraft({
     cyclesOptions?: ReactNode;
     mode?: string;
     disabled?: boolean;
+    onDetailsValidityChange?: (valid: boolean) => void;
 }) {
     const draft = setupDraft(value);
     const [editing, setEditing] = useState<string | null>(null);
     const details = useRef<HTMLDivElement>(null);
+    function publishDetailsValidity() {
+        onDetailsValidityChange?.(
+            !details.current?.querySelector("input:invalid"),
+        );
+    }
+    // Removing a reward can remove an invalid field without an input change.
+    useLayoutEffect(() => {
+        publishDetailsValidity();
+    }, [editing, value, review, onDetailsValidityChange]);
     function canCloseDetails() {
         const invalid =
             details.current?.querySelector<HTMLInputElement>("input:invalid");
@@ -193,6 +204,7 @@ export function SetupDraft({
                                     </Button>
                                     {editing === phase.id && (
                                         <div
+                                            onChange={publishDetailsValidity}
                                             ref={details}
                                             id={`setup-details-${phase.id}`}
                                             className="space-y-4"

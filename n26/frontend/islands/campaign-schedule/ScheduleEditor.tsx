@@ -282,6 +282,7 @@ export function ScheduleEditor({
     const shiftDays = shiftDaysFor(values.ends_on);
     const shiftLater =
         values.shift_later === "on" || values.shift_later === "True";
+    const [validPhaseDetails, setValidPhaseDetails] = useState(true);
     const routeStage = Number(editor.context.setupStage ?? 1);
     const [setupNavigation, setSetupNavigation] = useState({
         routeStage,
@@ -330,9 +331,11 @@ export function ScheduleEditor({
     }, [editor, values, form.frozen]);
     const setGuard = navigation?.setGuard;
     useEffect(() => {
-        setGuard?.(form.pending || form.uncertain || confirmed);
+        setGuard?.(
+            form.pending || form.uncertain || confirmed || !validPhaseDetails,
+        );
         return () => setGuard?.(false);
-    }, [form.pending, form.uncertain, confirmed, setGuard]);
+    }, [form.pending, form.uncertain, confirmed, validPhaseDetails, setGuard]);
     const unavailable = editor.context.unavailable === true;
     const controlsDisabled =
         form.frozen || unavailable || confirmed || !!navigation?.pending;
@@ -541,7 +544,7 @@ export function ScheduleEditor({
         <FormActions>
             {editor.kind === "setup" && setupStage > 1 && (
                 <Button
-                    disabled={form.frozen || confirmed}
+                    disabled={form.frozen || confirmed || !validPhaseDetails}
                     onClick={() => goToStage(setupStage - 1)}
                 >
                     Back
@@ -839,7 +842,9 @@ export function ScheduleEditor({
                                     current: index + 1 === setupStage,
                                     complete: index + 1 < setupStage,
                                     href:
-                                        !form.frozen && index + 1 < setupStage
+                                        !form.frozen &&
+                                        validPhaseDetails &&
+                                        index + 1 < setupStage
                                             ? stageHref(index + 1)
                                             : "",
                                 }))}
@@ -904,6 +909,7 @@ export function ScheduleEditor({
                                 </Field>
                             )}
                             <SetupDraft
+                                onDetailsValidityChange={setValidPhaseDetails}
                                 value={values.setup_definition ?? ""}
                                 review={setupStage !== 2}
                                 disabled={controlsDisabled}

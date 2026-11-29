@@ -672,6 +672,14 @@ test("invalid typed rewards must be corrected or removed before leaving phase de
     await user.click(
         screen.getByRole("button", { name: "Hide phase 1 details" }),
     );
+    expect(screen.getByRole("button", { name: "Back" })).toHaveProperty(
+        "disabled",
+        true,
+    );
+    expect(
+        screen.queryByRole("link", { name: "Starting schedule" }),
+    ).toBeNull();
+    await user.click(screen.getByRole("button", { name: "Back" }));
     await user.click(screen.getByRole("button", { name: "Review schedule" }));
     expect(win.getByLabelText("Win fixed credits")).toHaveProperty(
         "value",
@@ -679,6 +687,13 @@ test("invalid typed rewards must be corrected or removed before leaving phase de
     );
     expect(navigate).not.toHaveBeenCalled();
     await user.click(win.getByRole("button", { name: "Remove fixed reward" }));
+    expect(screen.getByRole("button", { name: "Back" })).toHaveProperty(
+        "disabled",
+        false,
+    );
+    expect(
+        screen.getByRole("link", { name: "Starting schedule" }),
+    ).toBeTruthy();
     await user.click(screen.getByRole("button", { name: "Review schedule" }));
     expect(navigate).toHaveBeenCalledWith("/cycles/edit/setup/?step=3");
 });
