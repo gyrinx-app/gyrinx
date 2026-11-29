@@ -1,4 +1,4 @@
-import { useState, type ReactNode } from "react";
+import { useRef, useState, type ReactNode } from "react";
 import { Button, Card, Field, Icon, Input, Table, Textarea } from "../../ui";
 import { PhaseSummary } from "./PhaseSummary";
 import { RewardSettings } from "./RewardSettings";
@@ -60,6 +60,12 @@ export function SetupDraft({
 }) {
     const draft = setupDraft(value);
     const [editing, setEditing] = useState<string | null>(null);
+    const details = useRef<HTMLDivElement>(null);
+    function canCloseDetails() {
+        const invalid =
+            details.current?.querySelector<HTMLInputElement>("input:invalid");
+        return !invalid || invalid.reportValidity();
+    }
     if (!draft) return <p>Add phases and steps to your schedule.</p>;
     const save = (next: SetupDefinition) => {
         if (!disabled) onChange(JSON.stringify(next));
@@ -167,13 +173,14 @@ export function SetupDraft({
                                         aria-label={`${editing === phase.id ? "Hide" : "Edit"} phase ${index + 1} details`}
                                         aria-expanded={editing === phase.id}
                                         aria-controls={`setup-details-${phase.id}`}
-                                        onClick={() =>
+                                        onClick={() => {
+                                            if (!canCloseDetails()) return;
                                             setEditing(
                                                 editing === phase.id
                                                     ? null
                                                     : phase.id,
-                                            )
-                                        }
+                                            );
+                                        }}
                                     >
                                         <Icon name="pencil" />
                                         {editing === phase.id
@@ -186,6 +193,7 @@ export function SetupDraft({
                                     </Button>
                                     {editing === phase.id && (
                                         <div
+                                            ref={details}
                                             id={`setup-details-${phase.id}`}
                                             className="space-y-4"
                                         >
@@ -251,6 +259,7 @@ export function SetupDraft({
                             variant="ghost"
                             className="inline-flex items-center gap-2 whitespace-nowrap"
                             onClick={() => {
+                                if (!canCloseDetails()) return;
                                 const id = crypto
                                     .randomUUID()
                                     .replaceAll("-", "")

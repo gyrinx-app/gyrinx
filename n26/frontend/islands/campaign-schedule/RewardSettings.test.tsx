@@ -195,7 +195,14 @@ test("adds each draw reward independently and rejects fractional dice amounts", 
     await user.clear(multiplier);
     expect(multiplier).toHaveProperty("value", "");
     await user.paste("0.5");
-    expect(multiplier).toHaveProperty("value", "");
+    expect(multiplier).toHaveProperty("value", "0.5");
+    expect((multiplier as HTMLInputElement).checkValidity()).toBe(false);
+    expect(saved().draw.credits.dice?.multiplier).toBe(1);
+    await user.clear(multiplier);
+    await user.type(multiplier, "1.5");
+    expect(multiplier).toHaveProperty("value", "1.5");
+    expect(saved().draw.credits.dice?.multiplier).toBe(1);
+    await user.clear(multiplier);
     await user.type(multiplier, "05");
     expect(multiplier).toHaveProperty("value", "5");
     expect(controls.getByLabelText("Draw credit expression").textContent).toBe(
@@ -212,7 +219,6 @@ test("adds each draw reward independently and rejects fractional dice amounts", 
         dice: { count: 1, sides: 6, multiplier: 5 },
     });
     const reputation = screen.getByLabelText("Draw reputation");
-    await user.clear(reputation);
     await user.type(reputation, "-2");
     expect(saved().draw.reputation).toBe(-2);
 });

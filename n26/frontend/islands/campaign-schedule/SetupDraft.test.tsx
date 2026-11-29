@@ -653,3 +653,32 @@ test("an uncertain sparse setup retries its exact original definition", async ()
     body.delete("csrfmiddlewaretoken");
     expect(body.toString()).toBe(original.toString());
 });
+
+test("invalid typed rewards must be corrected or removed before leaving phase details or reviewing", async () => {
+    const editor = setup();
+    editor.context.setupStage = 2;
+    const navigate = vi.fn();
+    const user = userEvent.setup();
+    render(
+        <ScheduleEditor editor={editor} phases={[]} onNavigate={navigate} />,
+    );
+    await user.click(
+        screen.getByRole("button", { name: "Edit phase 1 details" }),
+    );
+    const win = within(screen.getByLabelText("Win credits"));
+    await user.click(win.getByRole("button", { name: "Add fixed reward" }));
+    await user.clear(win.getByLabelText("Win fixed credits"));
+    await user.type(win.getByLabelText("Win fixed credits"), "2.5");
+    await user.click(
+        screen.getByRole("button", { name: "Hide phase 1 details" }),
+    );
+    await user.click(screen.getByRole("button", { name: "Review schedule" }));
+    expect(win.getByLabelText("Win fixed credits")).toHaveProperty(
+        "value",
+        "2.5",
+    );
+    expect(navigate).not.toHaveBeenCalled();
+    await user.click(win.getByRole("button", { name: "Remove fixed reward" }));
+    await user.click(screen.getByRole("button", { name: "Review schedule" }));
+    expect(navigate).toHaveBeenCalledWith("/cycles/edit/setup/?step=3");
+});

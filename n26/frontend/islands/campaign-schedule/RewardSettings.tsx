@@ -1,5 +1,5 @@
 import { useId, useState } from "react";
-import { Button, Field, Input, NativeSelect } from "../../ui";
+import { Button, Field, FieldErrors, Input, NativeSelect } from "../../ui";
 import type { Credits, Rewards } from "./types";
 import { creditExpression, normalizeRewards, parseRewards } from "./rewardData";
 
@@ -14,29 +14,41 @@ function RewardNumber({
     positive?: boolean;
     onChange: (value: number) => void;
 }) {
-    // A cleared field or a minus sign is an unfinished edit, not a reward amount.
-    const [partial, setPartial] = useState<string | null>(null);
+    const errorId = useId();
+    const [draft, setDraft] = useState<string | null>(null);
+    const error = positive
+        ? "Enter a whole number of 1 or more."
+        : "Enter a whole number.";
+    const invalid = draft !== null && (positive || draft !== "-0");
     return (
-        <Input
-            aria-label={label}
-            inputMode={positive ? "numeric" : "text"}
-            value={partial ?? value}
-            onBlur={() => setPartial(null)}
-            onChange={({ target }) => {
-                const text = target.value;
-                if (text === "" || (!positive && text === "-")) {
-                    setPartial(text);
-                    if (!positive && text === "") onChange(0);
-                    return;
-                }
-                if (!(positive ? /^[1-9]\d*$/ : /^-?\d+$/).test(text)) return;
-                const amount = Number(text);
-                if (Number.isSafeInteger(amount)) {
-                    setPartial(null);
-                    onChange(amount);
-                }
-            }}
-        />
+        <>
+            <Input
+                aria-label={label}
+                aria-invalid={invalid || undefined}
+                aria-describedby={invalid ? errorId : undefined}
+                inputMode={positive ? "numeric" : "text"}
+                required
+                value={draft ?? value}
+                onChange={({ target }) => {
+                    // A minus typed after the initial reputation zero starts a negative value.
+                    const text =
+                        !positive && target.value === "0-" ? "-" : target.value;
+                    const amount = Number(text);
+                    const valid =
+                        /^-?\d+$/.test(text) &&
+                        Number.isSafeInteger(amount) &&
+                        (!positive || amount > 0);
+                    target.setCustomValidity(valid ? "" : error);
+                    if (valid) {
+                        onChange(amount);
+                        setDraft(Object.is(amount, -0) ? "-0" : null);
+                    } else {
+                        setDraft(text);
+                    }
+                }}
+            />
+            {invalid && <FieldErrors id={errorId} errors={[error]} />}
+        </>
     );
 }
 
