@@ -12,12 +12,21 @@ from django.core import signals
 from django.core.exceptions import PermissionDenied, SuspiciousOperation
 from django.dispatch import receiver
 from django.http import Http404
+from django.utils.functional import SimpleLazyObject
 from psycopg_pool import PoolTimeout
 
 from gyrinx.client_ip import get_client_ip
 from gyrinx.tracker import track
 
 _TRACE_ID = re.compile(r"^[0-9a-fA-F]{32}$")
+
+
+def resolved_actor_id(request):
+    """Return an actor only when authentication already resolved successfully."""
+    user = request.__dict__.get("_cached_user", request.__dict__.get("user"))
+    if user is None or isinstance(user, SimpleLazyObject):
+        return None
+    return str(user.pk) if user.is_authenticated else None
 
 
 def request_route(request):
@@ -127,12 +136,7 @@ def record_request_exception(sender, request, **kwargs):
         error_type=type(exception).__name__,
         route=request_route(request),
         method=request.method,
-        actor_id=(
-            str(request.user.pk)
-            if getattr(request, "user", None) is not None
-            and request.user.is_authenticated
-            else None
-        ),
+        actor_id=resolved_actor_id(request),
         client_ip=get_client_ip(request),
         duration_ms=(
             round((monotonic() - started) * 1000, 1) if started is not None else None
