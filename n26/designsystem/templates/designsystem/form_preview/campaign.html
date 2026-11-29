@@ -1,6 +1,4 @@
-<c-n26.form-page title="Edit The Sump Road"
-                 :form="form_preview_campaign"
-                 class="[&_label]:text-sm [&_label]:font-medium">
+<c-n26.form-page title="Edit The Sump Road" :form="form_preview_campaign">
     {% include "n26/includes/campaign_form_fields.html" with form=form_preview_campaign %}
     <c-slot name="actions">
         <c-ui.button type="button" variant="success" disabled>
