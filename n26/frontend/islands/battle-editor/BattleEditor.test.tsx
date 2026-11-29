@@ -693,3 +693,48 @@ test("a reloaded rejected draft offers its matching cycle before the date is edi
     await userEvent.click(reset);
     expect(screen.getByText("Cycle 2")).toBeTruthy();
 });
+
+test.each(["automatic", "manual", "undated"])(
+    "an uncovered date clears only an automatic date match (%s)",
+    async (selection) => {
+        const initial =
+            selection === "undated"
+                ? { ...props.cycles!, matchingValue: null }
+                : props.cycles!;
+        const fetch = vi
+            .fn()
+            .mockResolvedValueOnce(json({ ...initial, matchingValue: null }))
+            .mockResolvedValueOnce(json({ nextUrl: "/battle/" }));
+        vi.stubGlobal("fetch", fetch);
+        render(
+            <BattleEditor {...props} cycles={initial} onNavigate={vi.fn()} />,
+        );
+        if (selection === "manual")
+            await userEvent.click(
+                screen.getByRole("button", { name: "Next cycle" }),
+            );
+        fireEvent.change(screen.getByLabelText("Date *"), {
+            target: { value: "2026-10-01" },
+        });
+        await screen.findByText("No cycle matches this date.");
+        const expected =
+            selection === "automatic"
+                ? null
+                : { cycle_id: selection === "manual" ? "two" : "one" };
+        expect(
+            screen.getByText(
+                expected
+                    ? selection === "manual"
+                        ? "Cycle 2"
+                        : "Cycle 1"
+                    : "No cycle selected",
+            ),
+        ).toBeTruthy();
+        await userEvent.click(
+            screen.getByRole("button", { name: "Record battle" }),
+        );
+        expect(JSON.parse(fetch.mock.calls[1][1].body.get("cycle"))).toEqual(
+            expected,
+        );
+    },
+);

@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { fieldErrors } from "../../http/command";
 import {
     CycleNavigator,
@@ -107,6 +107,9 @@ export function BattleEditor(props: BattleEditorProps) {
         values.date === props.values.date ? props.cycles : null,
     );
     const dateMatch = matchedOptions?.matchingValue;
+    const cycleMatchedDate = useRef(
+        !!dateMatch && values.cycle === JSON.stringify(dateMatch),
+    );
     const [manualCycle, setManualCycle] = useState(
         (props.editing || form.recovered || form.hasErrors) &&
             (!dateMatch || values.cycle !== JSON.stringify(dateMatch)),
@@ -137,9 +140,14 @@ export function BattleEditor(props: BattleEditorProps) {
                 setMatchedOptions(options);
                 if (!options.matchingValue) {
                     setMatchNotice("No cycle matches this date.");
+                    if (lookup.follow && cycleMatchedDate.current) {
+                        setValues((current) => ({ ...current, cycle: "null" }));
+                        cycleMatchedDate.current = false;
+                    }
                 } else if (lookup.follow) {
                     setNavigatorOptions(options);
                     const cycle = JSON.stringify(options.matchingValue);
+                    cycleMatchedDate.current = true;
                     setValues((current) => ({ ...current, cycle }));
                 }
             })
@@ -172,7 +180,9 @@ export function BattleEditor(props: BattleEditorProps) {
         if (!dateMatch) return;
         setManualCycle(false);
         setNavigatorOptions(matchedOptions);
-        change("cycle", JSON.stringify(dateMatch));
+        const cycle = JSON.stringify(dateMatch);
+        cycleMatchedDate.current = true;
+        change("cycle", cycle);
     }
     const navigate = (url: string) =>
         (props.onNavigate ?? ((href) => window.location.assign(href)))(url);
