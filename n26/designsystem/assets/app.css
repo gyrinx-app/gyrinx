@@ -56,6 +56,10 @@
  */
 @source inline("inline-block size-2 rounded-full bg-accent align-middle");
 
+@utility n26-form-section-card {
+    @apply rounded-box border border-box-border bg-white p-4 sm:p-6 dark:bg-surface;
+}
+
 /*
  * Overlay the loading indicator without changing result-list height during htmx
  * requests.

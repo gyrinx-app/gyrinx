@@ -2,13 +2,14 @@
 <c-n26.form-section> — A labelled group of fields inside a form page.
 
 title renders as an h2 so a run of sections is a real outline.
+boxed adds a card surface around the heading and fields.
 help_text adds an optional explanation beside the heading. help_label names its button.
 space-y, not flex gap: a missing field must not leave an empty box collecting space.
 {% endcomment %}
 
-<c-vars title="" description="" help_text="" help_label="More about this section" class="" />
+<c-vars title="" description="" help_text="" help_label="More about this section" :boxed="False" class="" />
 
-<section {{ attrs }} class="space-y-4 {{ class }}">
+<section {{ attrs }} class="space-y-4 {% if boxed %}n26-form-section-card{% endif %} {{ class }}">
     {% if title or description %}
         <div class="space-y-1">
             {% if title %}
