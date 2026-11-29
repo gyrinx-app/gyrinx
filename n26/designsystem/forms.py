@@ -64,9 +64,6 @@ class CreateGangForm(forms.Form):
     gang_type = forms.ChoiceField(
         choices=GANG_TYPES,
         label="Gang type",
-        help_text=(
-            "What the gang is. It decides who you can hire and what they can carry."
-        ),
     )
     starting_credits = forms.IntegerField(
         required=False,
