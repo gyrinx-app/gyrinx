@@ -44,7 +44,7 @@ export function setupDraft(value: string): SetupDefinition | null {
     }
 }
 export function SetupDraft({
-    value,
+    draft,
     onChange,
     review,
     cyclesOptions,
@@ -52,7 +52,7 @@ export function SetupDraft({
     disabled = false,
     onDetailsValidityChange,
 }: {
-    value: string;
+    draft: SetupDefinition | null;
     onChange: (value: string) => void;
     review: boolean;
     cyclesOptions?: ReactNode;
@@ -60,7 +60,6 @@ export function SetupDraft({
     disabled?: boolean;
     onDetailsValidityChange?: (valid: boolean) => void;
 }) {
-    const draft = setupDraft(value);
     const [editing, setEditing] = useState<string | null>(null);
     const details = useRef<HTMLDivElement>(null);
     function publishDetailsValidity() {
@@ -71,7 +70,7 @@ export function SetupDraft({
     // Removing a reward can remove an invalid field without an input change.
     useLayoutEffect(() => {
         publishDetailsValidity();
-    }, [editing, value, review, onDetailsValidityChange]);
+    }, [editing, draft, review, onDetailsValidityChange]);
     function canCloseDetails() {
         const invalid =
             details.current?.querySelector<HTMLInputElement>("input:invalid");

@@ -1,5 +1,6 @@
 import {
     useEffect,
+    useMemo,
     useRef,
     useState,
     type ComponentProps,
@@ -36,9 +37,9 @@ import {
 } from "./planState";
 import { PlanSteps } from "./PlanSteps";
 import { TimelineEditor, timelineFields } from "./TimelineEditor";
-import { SetupDraft } from "./SetupDraft";
+import { SetupDraft, setupDraft } from "./SetupDraft";
 import { RewardSettings } from "./RewardSettings";
-import { normalizeRewards } from "./rewardData";
+import { normalizeRewards, validRewardAmounts } from "./rewardData";
 import {
     restoreSetupDraft,
     retainSetupDraft,
@@ -296,6 +297,19 @@ export function ScheduleEditor({
     if (setupNavigation.routeStage !== routeStage)
         setSetupNavigation({ routeStage, step: routeStage });
     const setupStage = form.frozen ? 3 : setupStep;
+    const definition = useMemo(
+        () =>
+            editor.kind === "setup"
+                ? setupDraft(values.setup_definition ?? "")
+                : null,
+        [editor.kind, values.setup_definition],
+    );
+    const invalidRewardPhase =
+        !form.uncertain && setupStage > 1
+            ? definition?.phases.find(
+                  (phase) => !validRewardAmounts(phase.details.rewards),
+              )
+            : undefined;
     const stageHref = (stage: number) => setupStageHref(editor.action, stage);
     const goToStage = (stage: number) => {
         setSetupNavigation({ routeStage, step: stage });
@@ -572,7 +586,12 @@ export function ScheduleEditor({
                               ? "danger"
                               : "success"
                     }
-                    disabled={form.pending || confirmed || navigation?.pending}
+                    disabled={
+                        form.pending ||
+                        confirmed ||
+                        navigation?.pending ||
+                        !!invalidRewardPhase
+                    }
                 >
                     {form.uncertain
                         ? "Retry save"
@@ -638,7 +657,8 @@ export function ScheduleEditor({
                 navigation?.pending
             }
             onSubmit={(event) => {
-                if (unavailable && !form.uncertain) event.preventDefault();
+                if ((unavailable && !form.uncertain) || invalidRewardPhase)
+                    event.preventDefault();
                 else if (editor.kind === "setup" && setupStage < 3) {
                     event.preventDefault();
                     goToStage(setupStage + 1);
@@ -908,9 +928,16 @@ export function ScheduleEditor({
                                     </NativeSelect>
                                 </Field>
                             )}
+                            {invalidRewardPhase && (
+                                <Alert tone="error" dismissible={false}>
+                                    Edit the reward amounts in{" "}
+                                    {invalidRewardPhase.details.name} before
+                                    continuing.
+                                </Alert>
+                            )}
                             <SetupDraft
                                 onDetailsValidityChange={setValidPhaseDetails}
-                                value={values.setup_definition ?? ""}
+                                draft={definition}
                                 review={setupStage !== 2}
                                 disabled={controlsDisabled}
                                 cyclesOptions={mode}

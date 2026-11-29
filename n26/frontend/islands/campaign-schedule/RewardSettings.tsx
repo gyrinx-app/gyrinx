@@ -1,7 +1,12 @@
-import { useId, useRef, useState } from "react";
+import { useId, useLayoutEffect, useRef, useState } from "react";
 import { Button, Field, FieldErrors, Input, NativeSelect } from "../../ui";
 import type { Credits, Rewards } from "./types";
-import { creditExpression, normalizeRewards, parseRewards } from "./rewardData";
+import {
+    creditExpression,
+    normalizeRewards,
+    parseRewards,
+    validRewardAmount,
+} from "./rewardData";
 
 function RewardNumber({
     label,
@@ -20,10 +25,19 @@ function RewardNumber({
     const error = positive
         ? "Enter a whole number of 1 or more."
         : "Enter a whole number.";
-    const invalid = draft !== null && (positive || draft !== "-0");
+    const input = useRef<HTMLInputElement>(null);
+    const minimum = positive ? 1 : -Infinity;
+    const invalid =
+        draft === null
+            ? !validRewardAmount(value, minimum)
+            : positive || draft !== "-0";
+    useLayoutEffect(() => {
+        input.current?.setCustomValidity(invalid ? error : "");
+    }, [invalid, error]);
     return (
         <>
             <Input
+                ref={input}
                 aria-label={label}
                 aria-invalid={invalid || undefined}
                 aria-describedby={invalid ? errorId : undefined}
@@ -45,8 +59,7 @@ function RewardNumber({
                     const amount = Number(text);
                     const valid =
                         /^-?\d+$/.test(text) &&
-                        Number.isSafeInteger(amount) &&
-                        (!positive || amount > 0);
+                        validRewardAmount(amount, minimum);
                     target.setCustomValidity(valid ? "" : error);
                     if (valid) {
                         onChange(amount);
@@ -78,7 +91,7 @@ function CreditFields({
     return (
         <fieldset className="space-y-2" aria-label={`${label} credits`}>
             <legend className="mb-2 text-sm font-medium">Credits</legend>
-            {fixed > 0 && (
+            {fixed !== 0 && (
                 <div className="flex flex-wrap items-end gap-2">
                     <div className="w-24">
                         <Field

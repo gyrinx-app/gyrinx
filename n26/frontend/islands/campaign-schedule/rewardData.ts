@@ -54,3 +54,26 @@ export function creditExpression(amount: Credits): string {
     const roll = `${dice.count}D${dice.sides} × ${dice.multiplier}`;
     return fixed ? `${fixed} + (${roll})¢` : `${roll}¢`;
 }
+
+export function validRewardAmount(value: number, minimum = -Infinity) {
+    return Number.isSafeInteger(value) && value >= minimum;
+}
+
+export function validRewardAmounts(rewards: Rewards) {
+    function validCredits({ fixed, dice }: Credits) {
+        return (
+            validRewardAmount(fixed, 0) &&
+            (!dice ||
+                (validRewardAmount(dice.count, 1) &&
+                    validRewardAmount(dice.multiplier, 1)))
+        );
+    }
+    return (
+        validCredits(rewards.entry_credits) &&
+        [rewards.win, rewards.draw, rewards.loss].every(
+            (outcome) =>
+                validCredits(outcome.credits) &&
+                validRewardAmount(outcome.reputation),
+        )
+    );
+}

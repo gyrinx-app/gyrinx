@@ -697,3 +697,36 @@ test("invalid typed rewards must be corrected or removed before leaving phase de
     await user.click(screen.getByRole("button", { name: "Review schedule" }));
     expect(navigate).toHaveBeenCalledWith("/cycles/edit/setup/?step=3");
 });
+
+test("a restored fractional multiplier blocks review even while the phase details are closed", async () => {
+    const editor = setup();
+    editor.context.setupStage = 2;
+    const restored = definition();
+    restored.phases[0].details.rewards.win = {
+        credits: { fixed: 0, dice: { count: 1, sides: 6, multiplier: 0.5 } },
+        reputation: 0,
+    };
+    sessionStorage.setItem(
+        `${editor.recoveryKey}:setup-draft`,
+        JSON.stringify({ setup_definition: JSON.stringify(restored) }),
+    );
+    const user = userEvent.setup();
+    render(<ScheduleEditor editor={editor} phases={[]} />);
+    expect(
+        screen.getByRole("button", { name: "Review schedule" }),
+    ).toHaveProperty("disabled", true);
+    await user.click(
+        screen.getByRole("button", { name: "Edit phase 1 details" }),
+    );
+    const multiplier = screen.getByLabelText(
+        "Win multiplier",
+    ) as HTMLInputElement;
+    expect(multiplier.value).toBe("0.5");
+    expect(multiplier.checkValidity()).toBe(false);
+    await user.clear(multiplier);
+    await user.type(multiplier, "10");
+    expect(multiplier.checkValidity()).toBe(true);
+    expect(
+        screen.getByRole("button", { name: "Review schedule" }),
+    ).toHaveProperty("disabled", false);
+});
