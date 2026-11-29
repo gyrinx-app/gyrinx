@@ -894,3 +894,21 @@ def test_battle_date_matches_saved_days_and_distant_projection_without_writes(
     CampaignCycle.objects.filter(pk=saved.pk).update(ends_on=None)
     assert matching("2026-11-01") == {"cycle_id": str(saved.pk)}
     assert matching("2026-11-02") is None
+
+
+def test_battle_date_at_end_of_calendar_stops_navigation_at_last_representable_cycle(
+    table,
+):
+    from n26.core.cycle_data import calendar_data
+    from n26.core.cycle_selection import options
+    from n26.core.models import CampaignSchedule
+
+    calendar = s.CycleCalendar(date(9990, 1, 1), unit="months")
+    CampaignSchedule.objects.filter(campaign=table.campaign).update(
+        date_settings=calendar_data(calendar)
+    )
+    choices = options(table.campaign, battle_date="9999-11-15")
+    assert choices["matchingValue"] == {"plan_id": table.state.plan.id, "index": 118}
+    assert choices["lastOrder"] == 119
+    assert choices["adjacent"] == {"anchor": 119, "previous": 118, "next": None}
+    assert choices["choices"][-1]["endsOn"] == "9999-11-30"

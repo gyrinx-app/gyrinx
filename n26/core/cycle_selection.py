@@ -1,5 +1,6 @@
 """Bounded cycle choices, dates and adjacent-cycle navigation for battle forms."""
 
+from bisect import bisect_left
 from datetime import date
 
 from django.core.paginator import Paginator
@@ -37,17 +38,29 @@ def _choice(
     }
 
 
+def _last_selectable_order(calendar, saved_count, last_order):
+    if calendar is None or saved_count >= last_order:
+        return last_order
+
+    def outside_calendar(order):
+        try:
+            calendar.dates_for(order)
+        except s.ScheduleError:
+            return True
+        return False
+
+    if not outside_calendar(last_order):
+        return last_order
+    orders = range(saved_count + 1, last_order + 1)
+    return saved_count + bisect_left(orders, True, key=outside_calendar)
+
+
 def _match_date(day, active, calendar, saved_count, last_order, plan, next_position):
     if calendar:
         low, high = saved_count + 1, last_order
         while low <= high:
             order = (low + high) // 2
-            try:
-                start, end = calendar.dates_for(order)
-            except s.ScheduleError:
-                # A far-future probe can fall beyond the supported calendar.
-                high = order - 1
-                continue
+            start, end = calendar.dates_for(order)
             if day < start:
                 high = order - 1
             elif day > end:
@@ -123,6 +136,8 @@ def options(campaign, *, page=None, selected=None, battle_date=None):
         calendar = calendar_for_timeline(
             campaign, header.date_settings, saved_count=saved_count
         )
+        last_order = _last_selectable_order(calendar, saved_count, last_order)
+        last_position = header.next_position + last_order - saved_count
         matching = None
         if battle_date:
             try:
