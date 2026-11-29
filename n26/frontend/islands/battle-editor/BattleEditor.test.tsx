@@ -35,6 +35,7 @@ const props: BattleEditorProps = {
         configured: true,
         current: "Cycle 1",
         currentValue: { cycle_id: "one" },
+        matchingValue: { cycle_id: "one" },
         lastOrder: 4,
         previous: null,
         next: null,
@@ -550,5 +551,190 @@ test.each([false, true])(
         body.delete("csrfmiddlewaretoken");
         expect(body.toString()).toBe(original.toString());
         expect(navigate).toHaveBeenCalledWith("/battle/");
+    },
+);
+
+test("dates select their cycle until a manual selection, and resetting follows dates again", async () => {
+    const cycles = props.cycles!;
+    const reply = (index: number) =>
+        json({ ...cycles, matchingValue: cycles.choices[index].value });
+    const fetch = vi
+        .fn()
+        .mockResolvedValueOnce(reply(1))
+        .mockResolvedValueOnce(reply(3))
+        .mockResolvedValueOnce(reply(0));
+    vi.stubGlobal("fetch", fetch);
+    render(<BattleEditor {...props} />);
+    const date = screen.getByLabelText("Date *");
+    fireEvent.change(date, { target: { value: "2026-11-10" } });
+    expect(await screen.findByText("Cycle 2")).toBeTruthy();
+    expect(fetch.mock.calls[0][0]).toContain("date=2026-11-10");
+    await userEvent.click(
+        screen.getByRole("button", { name: "Leave unassigned" }),
+    );
+    fireEvent.change(date, { target: { value: "2026-11-24" } });
+    const reset = await screen.findByRole("button", {
+        name: "Reset to matching cycle",
+    });
+    expect(screen.getByText("No cycle selected")).toBeTruthy();
+    await userEvent.click(reset);
+    expect(screen.getByText("Cycle 4")).toBeTruthy();
+    fireEvent.change(date, { target: { value: "2026-11-02" } });
+    expect(await screen.findByText("Cycle 1")).toBeTruthy();
+});
+
+test("editing a saved override preserves it across date changes even if an older request completes last", async () => {
+    let resolveOld!: (value: unknown) => void;
+    const fetch = vi
+        .fn()
+        .mockImplementationOnce(
+            () =>
+                new Promise((resolve) => {
+                    resolveOld = resolve;
+                }),
+        )
+        .mockResolvedValueOnce(
+            json({ ...props.cycles!, matchingValue: { cycle_id: "two" } }),
+        );
+    vi.stubGlobal("fetch", fetch);
+    render(
+        <BattleEditor
+            {...props}
+            editing
+            values={{ ...props.values, cycle: '{"cycle_id":"three"}' }}
+        />,
+    );
+    const date = screen.getByLabelText("Date *");
+    fireEvent.change(date, { target: { value: "2026-11-23" } });
+    fireEvent.change(date, { target: { value: "2026-11-09" } });
+    const reset = await screen.findByRole("button", {
+        name: "Reset to matching cycle",
+    });
+    await act(async () =>
+        resolveOld(
+            json({
+                ...props.cycles!,
+                matchingValue: { plan_id: "plan", index: 3 },
+            }),
+        ),
+    );
+    expect(screen.getByText("Cycle 3")).toBeTruthy();
+    await userEvent.click(reset);
+    expect(screen.getByText("Cycle 2")).toBeTruthy();
+});
+
+test.each(["saved", "recovered"])(
+    "a %s unassigned battle stays unassigned when the new date matches a cycle",
+    async (mode) => {
+        const values = { ...props.values, cycle: "null", date: "2026-10-01" };
+        if (mode === "recovered") {
+            sessionStorage.setItem(
+                props.recoveryKey,
+                new URLSearchParams({
+                    ...values,
+                    __workflow_rejected: "1",
+                }).toString(),
+            );
+        }
+        vi.stubGlobal(
+            "fetch",
+            vi.fn().mockResolvedValue(
+                json({
+                    ...props.cycles!,
+                    matchingValue: { cycle_id: "two" },
+                }),
+            ),
+        );
+        render(
+            <BattleEditor
+                {...props}
+                values={values}
+                editing={mode === "saved"}
+                cycles={{ ...props.cycles!, matchingValue: null }}
+            />,
+        );
+        fireEvent.change(screen.getByLabelText("Date *"), {
+            target: { value: "2026-11-09" },
+        });
+        const reset = await screen.findByRole("button", {
+            name: "Reset to matching cycle",
+        });
+        expect(screen.getByText("No cycle selected")).toBeTruthy();
+        await userEvent.click(reset);
+        expect(screen.getByText("Cycle 2")).toBeTruthy();
+    },
+);
+
+test("a reloaded rejected draft offers its matching cycle before the date is edited", async () => {
+    const draft = new URLSearchParams({
+        ...props.values,
+        cycle: "null",
+        date: "2026-11-09",
+        __workflow_rejected: "1",
+    });
+    sessionStorage.setItem(props.recoveryKey, draft.toString());
+    const fetch = vi.fn().mockResolvedValue(
+        json({
+            ...props.cycles!,
+            matchingValue: { cycle_id: "two" },
+        }),
+    );
+    vi.stubGlobal("fetch", fetch);
+    render(<BattleEditor {...props} />);
+    expect(screen.getByLabelText("Date *")).toHaveProperty(
+        "value",
+        "2026-11-09",
+    );
+    expect(screen.getByText("No cycle selected")).toBeTruthy();
+    const reset = await screen.findByRole("button", {
+        name: "Reset to matching cycle",
+    });
+    expect(fetch.mock.calls[0][0]).toContain("date=2026-11-09");
+    await userEvent.click(reset);
+    expect(screen.getByText("Cycle 2")).toBeTruthy();
+});
+
+test.each(["automatic", "manual", "undated"])(
+    "an uncovered date clears only an automatic date match (%s)",
+    async (selection) => {
+        const initial =
+            selection === "undated"
+                ? { ...props.cycles!, matchingValue: null }
+                : props.cycles!;
+        const fetch = vi
+            .fn()
+            .mockResolvedValueOnce(json({ ...initial, matchingValue: null }))
+            .mockResolvedValueOnce(json({ nextUrl: "/battle/" }));
+        vi.stubGlobal("fetch", fetch);
+        render(
+            <BattleEditor {...props} cycles={initial} onNavigate={vi.fn()} />,
+        );
+        if (selection === "manual")
+            await userEvent.click(
+                screen.getByRole("button", { name: "Next cycle" }),
+            );
+        fireEvent.change(screen.getByLabelText("Date *"), {
+            target: { value: "2026-10-01" },
+        });
+        await screen.findByText("No cycle matches this date.");
+        const expected =
+            selection === "automatic"
+                ? null
+                : { cycle_id: selection === "manual" ? "two" : "one" };
+        expect(
+            screen.getByText(
+                expected
+                    ? selection === "manual"
+                        ? "Cycle 2"
+                        : "Cycle 1"
+                    : "No cycle selected",
+            ),
+        ).toBeTruthy();
+        await userEvent.click(
+            screen.getByRole("button", { name: "Record battle" }),
+        );
+        expect(JSON.parse(fetch.mock.calls[1][1].body.get("cycle"))).toEqual(
+            expected,
+        );
     },
 );

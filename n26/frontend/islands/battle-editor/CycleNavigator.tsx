@@ -16,6 +16,7 @@ export type CycleOptions = {
     configured: boolean;
     current: string;
     currentValue: CycleChoice["value"] | null;
+    matchingValue?: CycleChoice["value"] | null;
     lastOrder: number;
     adjacent?: { anchor: number; previous: number | null; next: number | null };
     choices: CycleChoice[];
@@ -31,19 +32,16 @@ const dateLabel = (value: string) =>
         timeZone: "UTC",
     }).format(new Date(`${value}T00:00:00Z`));
 
-async function read(
+export async function readCycleOptions(
     href: string,
-    value: string,
+    query: Record<string, string>,
     signal?: AbortSignal,
 ): Promise<CycleOptions> {
-    const response = await fetch(
-        `${href}?${new URLSearchParams({ selected: value })}`,
-        {
-            credentials: "same-origin",
-            headers: { Accept: "application/json" },
-            signal,
-        },
-    );
+    const response = await fetch(`${href}?${new URLSearchParams(query)}`, {
+        credentials: "same-origin",
+        headers: { Accept: "application/json" },
+        signal,
+    });
     if (
         !response.ok ||
         !response.headers.get("content-type")?.includes("application/json")
@@ -66,6 +64,9 @@ export function CycleNavigator({
     readUrl,
     errors = [],
     onBusyChange,
+    onResetToMatch,
+    matching = false,
+    matchNotice,
 }: {
     initial: CycleOptions;
     value: string;
@@ -73,6 +74,9 @@ export function CycleNavigator({
     readUrl: string;
     errors?: string[];
     onBusyChange?: (busy: boolean) => void;
+    onResetToMatch?: () => void;
+    matching?: boolean;
+    matchNotice?: string;
 }) {
     const [options, setOptions] = useState(initial);
     const [moving, setMoving] = useState<number | null>(null);
@@ -91,7 +95,7 @@ export function CycleNavigator({
             return;
         const controller = new AbortController();
         setError("");
-        void read(readUrl, value, controller.signal)
+        void readCycleOptions(readUrl, { selected: value }, controller.signal)
             .then((data) => {
                 if (!controller.signal.aborted) setOptions(data);
             })
@@ -130,7 +134,9 @@ export function CycleNavigator({
         setMoving(direction);
         setError("");
         try {
-            const updated = await read(readUrl, value);
+            const updated = await readCycleOptions(readUrl, {
+                selected: value,
+            });
             const nextOrder = neighbour(updated, direction);
             setOptions(updated);
             if (nextOrder === null) return;
@@ -146,7 +152,12 @@ export function CycleNavigator({
         }
     }
     return (
-        <fieldset className="space-y-2" aria-label="Campaign cycle">
+        <fieldset
+            className="min-w-0 space-y-2"
+            aria-label="Campaign cycle"
+            aria-busy={matching}
+            disabled={matching}
+        >
             <legend className="mb-2 font-medium">Campaign cycle</legend>
             <div className="flex h-48 flex-col gap-2">
                 <div className="flex min-h-0 flex-1 items-center gap-3">
@@ -275,13 +286,23 @@ export function CycleNavigator({
                         <Icon name="chevron-right" />
                     </Button>
                 </div>
-                <div className="flex h-11 shrink-0 items-center justify-end gap-2">
+                <div className="grid min-h-11 shrink-0 grid-flow-col auto-cols-fr items-center gap-2 sm:flex sm:justify-end">
+                    {onResetToMatch && (
+                        <Button
+                            size="sm"
+                            disabled={moving !== null}
+                            className="min-w-0 whitespace-normal leading-tight"
+                            onClick={onResetToMatch}
+                        >
+                            Reset to matching cycle
+                        </Button>
+                    )}
                     {!selected?.isCurrent && options.currentValue && (
                         <Button
                             size="sm"
                             variant="default"
                             disabled={moving !== null}
-                            className="whitespace-normal leading-tight"
+                            className="min-w-0 whitespace-normal leading-tight"
                             onClick={() =>
                                 onChange(JSON.stringify(options.currentValue))
                             }
@@ -294,7 +315,7 @@ export function CycleNavigator({
                             size="sm"
                             variant="ghost"
                             disabled={moving !== null}
-                            className="whitespace-normal leading-tight"
+                            className="min-w-0 whitespace-normal leading-tight"
                             onClick={() => onChange("null")}
                         >
                             Leave unassigned
@@ -307,6 +328,11 @@ export function CycleNavigator({
                 aria-live="polite"
             >
                 <FieldErrors errors={errors} />
+                {matching ? (
+                    <p>Checking the battle date…</p>
+                ) : (
+                    matchNotice && <p>{matchNotice}</p>
+                )}
                 {selected?.hint && <p>{selected.hint}</p>}
                 {error && (
                     <Alert tone="error" dismissible={false}>

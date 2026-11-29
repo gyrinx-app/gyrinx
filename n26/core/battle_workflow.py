@@ -255,6 +255,16 @@ def editor_props(
         if battle
         else reverse("n26-battle-create", args=[campaign.pk])
     )
+    cycle_options = None
+    if "cycle" in form.fields:
+        new_battle = battle is None and not form.is_bound
+        cycle_options = options(
+            campaign,
+            selected=None if new_battle else selected,
+            battle_date=values["date"],
+        )
+        if new_battle and (match := cycle_options.get("matchingValue")):
+            values["cycle"] = json.dumps(match, separators=(",", ":"))
     return {
         "campaignName": campaign.name,
         "campaignHref": reverse("n26-campaign", args=[campaign.pk]),
@@ -272,9 +282,7 @@ def editor_props(
         "initialConflict": conflict,
         "current": current,
         "recoveryKey": f"battle:{actor.pk}:{campaign.pk}:{battle.pk if battle else 'new'}",
-        "cycles": options(campaign, selected=selected)
-        if "cycle" in form.fields
-        else None,
+        "cycles": cycle_options,
         "cycleOptionsHref": reverse("n26-battle-cycle-options", args=[campaign.pk])
         if "cycle" in form.fields
         else "",

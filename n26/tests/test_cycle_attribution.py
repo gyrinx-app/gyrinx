@@ -863,3 +863,52 @@ def test_legacy_saved_gaps_use_consecutive_selector_positions_without_writes(tab
         )
         == before
     )
+
+
+def test_battle_date_matches_saved_days_and_distant_projection_without_writes(
+    table, client
+):
+    from django.urls import reverse
+
+    client.force_login(table.owner)
+    url = reverse("n26-battle-cycle-options", args=[table.campaign.pk])
+    saved = CampaignCycle.objects.get(campaign=table.campaign)
+    count = CampaignCycle.objects.filter(campaign=table.campaign).count()
+
+    def matching(day):
+        response = client.get(url, {"date": day})
+        assert response.status_code == 200
+        return response.json()["matchingValue"]
+
+    assert matching("2026-11-01") == {"cycle_id": str(saved.pk)}
+    assert matching("2026-11-07") == {"cycle_id": str(saved.pk)}
+    future = s.project(table.state, limit=42)[-1]
+    assert matching(future.ends_on.isoformat()) == ref_data(future.ref)
+    assert matching("2026-10-31") is None
+    assert matching("9999-12-31") is None
+    assert CampaignCycle.objects.filter(campaign=table.campaign).count() == count
+
+    CampaignCycle.objects.filter(pk=saved.pk).update(ends_on=date(2026, 11, 8))
+    assert matching("2026-11-08") == ref_data(s.project(table.state)[0].ref)
+
+    CampaignCycle.objects.filter(pk=saved.pk).update(ends_on=None)
+    assert matching("2026-11-01") == {"cycle_id": str(saved.pk)}
+    assert matching("2026-11-02") is None
+
+
+def test_battle_date_at_end_of_calendar_stops_navigation_at_last_representable_cycle(
+    table,
+):
+    from n26.core.cycle_data import calendar_data
+    from n26.core.cycle_selection import options
+    from n26.core.models import CampaignSchedule
+
+    calendar = s.CycleCalendar(date(9990, 1, 1), unit="months")
+    CampaignSchedule.objects.filter(campaign=table.campaign).update(
+        date_settings=calendar_data(calendar)
+    )
+    choices = options(table.campaign, battle_date="9999-11-15")
+    assert choices["matchingValue"] == {"plan_id": table.state.plan.id, "index": 118}
+    assert choices["lastOrder"] == 119
+    assert choices["adjacent"] == {"anchor": 119, "previous": 118, "next": None}
+    assert choices["choices"][-1]["endsOn"] == "9999-11-30"

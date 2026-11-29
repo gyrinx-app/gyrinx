@@ -1,5 +1,8 @@
 """Bounded cycle choices, dates and adjacent-cycle navigation for battle forms."""
 
+from bisect import bisect_left
+from datetime import date
+
 from django.core.paginator import Paginator
 from django.db import transaction
 from django.db.models import Count, Q
@@ -35,7 +38,56 @@ def _choice(
     }
 
 
-def options(campaign, *, page=None, selected=None):
+def _last_selectable_order(calendar, saved_count, last_order):
+    if calendar is None or saved_count >= last_order:
+        return last_order
+
+    def outside_calendar(order):
+        try:
+            calendar.dates_for(order)
+        except s.ScheduleError:
+            return True
+        return False
+
+    if not outside_calendar(last_order):
+        return last_order
+    orders = range(saved_count + 1, last_order + 1)
+    return saved_count + bisect_left(orders, True, key=outside_calendar)
+
+
+def _match_date(day, active, calendar, saved_count, last_order, plan, next_position):
+    if calendar:
+        low, high = saved_count + 1, last_order
+        while low <= high:
+            order = (low + high) // 2
+            start, end = calendar.dates_for(order)
+            if day < start:
+                high = order - 1
+            elif day > end:
+                low = order + 1
+            else:
+                position = s.PlannedPosition(
+                    plan.id, next_position + order - saved_count - 1
+                )
+                return ref_data(s.ProjectedCycleRef(position))
+    # A missing bound asserts only the known day. At a shared transition day
+    # the later cycle has begun.
+    saved_id = (
+        active.filter(
+            Q(starts_on__lte=day, ends_on__gte=day)
+            | Q(starts_on=day, ends_on__isnull=True)
+            | Q(starts_on__isnull=True, ends_on=day)
+        )
+        .order_by("-order")
+        .values_list("pk", flat=True)
+        .first()
+    )
+    if saved_id:
+        return ref_data(s.SavedCycleRef(str(saved_id)))
+    return None
+
+
+def options(campaign, *, page=None, selected=None, battle_date=None):
     with transaction.atomic():
         Campaign.objects.select_for_update(no_key=True).get(pk=campaign.pk)
         header = (
@@ -81,6 +133,29 @@ def options(campaign, *, page=None, selected=None):
         if plan.mode == "fixed":
             last_position = min(last_position, plan.length)
         last_order = saved_count + last_position - header.next_position
+        calendar = calendar_for_timeline(
+            campaign, header.date_settings, saved_count=saved_count
+        )
+        last_order = _last_selectable_order(calendar, saved_count, last_order)
+        last_position = header.next_position + last_order - saved_count
+        matching = None
+        if battle_date:
+            try:
+                day = date.fromisoformat(battle_date)
+            except ValueError:
+                pass
+            else:
+                matching = _match_date(
+                    day,
+                    active,
+                    calendar,
+                    saved_count,
+                    last_order,
+                    plan,
+                    header.next_position,
+                )
+        if selected is None:
+            selected = matching
         anchor = current_order
         anchor_raw_order = current_raw_order
         retained = selected_saved = None
@@ -213,9 +288,7 @@ def options(campaign, *, page=None, selected=None):
                 s.PlanContinuation(
                     plan,
                     start,
-                    calendar_for_timeline(
-                        campaign, header.date_settings, saved_count=saved_count
-                    ),
+                    calendar,
                     saved_count + start - header.next_position,
                 ),
                 limit=limit,
@@ -274,6 +347,7 @@ def options(campaign, *, page=None, selected=None):
             if current
             else None,
             "lastOrder": last_order,
+            "matchingValue": matching,
             "adjacent": {
                 "anchor": anchor,
                 "previous": previous_order,
