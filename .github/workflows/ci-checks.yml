@@ -5,6 +5,7 @@ on:
   # `branches: [main]` filter would skip them — but ci-checks is a required
   # status check once the PR retargets to main, so it must run on every PR.
   pull_request:
+  workflow_dispatch:
   push:
     branches: [main]
   merge_group:

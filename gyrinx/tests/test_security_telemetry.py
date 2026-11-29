@@ -11,6 +11,7 @@ from django.contrib.messages.storage.fallback import FallbackStorage
 from django.db import OperationalError
 from django.http import HttpResponseForbidden, HttpResponseRedirect
 from django.test import Client, RequestFactory, override_settings
+from django.utils.functional import SimpleLazyObject
 
 from gyrinx.adapter import CustomAccountAdapter
 from gyrinx.middleware import EditionMiddleware, SecurityTelemetryMiddleware
@@ -282,6 +283,42 @@ def test_pool_timeout_in_middleware_has_explicit_event():
     ]
     assert len(timeout_calls) == 1
     assert timeout_calls[0].kwargs["request_id"]
+
+
+@pytest.mark.django_db
+@override_settings(DEBUG=False)
+def test_unhandled_exception_has_correlated_bounded_event():
+    def fail_user_lookup():
+        raise OperationalError("session unavailable")
+
+    def fail_after_authentication(request):
+        request.user = SimpleLazyObject(fail_user_lookup)
+        raise ValueError("secret")
+
+    with (
+        patch.object(
+            EditionMiddleware, "__call__", side_effect=fail_after_authentication
+        ),
+        patch("gyrinx.security_events.track") as telemetry,
+    ):
+        response = Client(raise_request_exception=False).get(
+            "/", HTTP_X_CLOUD_TRACE_CONTEXT="0123456789abcdef0123456789abcdef/1"
+        )
+
+    assert response.status_code == 500
+    exception_calls = [
+        call
+        for call in telemetry.call_args_list
+        if call.args == ("http_request_exception",)
+    ]
+    assert len(exception_calls) == 1
+    labels = exception_calls[0].kwargs
+    assert labels["error_type"] == "ValueError"
+    assert labels["request_id"]
+    assert labels["trace_id"] == "0123456789abcdef0123456789abcdef"
+    assert labels["error_id"].encode() in response.content
+    assert "secret" not in str(labels)
+    assert labels["actor_id"] is None
 
 
 def test_pool_stats_use_existing_pool_without_opening_connection(monkeypatch):

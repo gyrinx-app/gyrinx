@@ -114,20 +114,9 @@ def error_404(request, exception=None):
 
 
 def error_500(request):
-
-    import uuid
-
-    error_id = str(uuid.uuid4())
-
-    # Log the displayed ID so a user report can be matched to server logs.
-    import logging
-
-    logger = logging.getLogger("django.request")
-    logger.error(
-        f"Error ID: {error_id} - User can reference this when reporting issues"
-    )
+    from gyrinx.security_events import error_id
 
     context = {
-        "error_id": error_id,
+        "error_id": error_id(request),
     }
     return render(request, "500.html", context, status=500)

@@ -110,6 +110,17 @@ def test_500_handler_shows_error_id_consistently():
 
 
 @pytest.mark.django_db
+def test_500_handler_reuses_correlated_error_id():
+    factory = RequestFactory()
+    request = factory.get("/")
+    request._security_error_id = "11111111-2222-4333-8444-555555555555"
+
+    response = error_500(request)
+
+    assert request._security_error_id.encode() in response.content
+
+
+@pytest.mark.django_db
 @override_settings(DEBUG=False)
 def test_error_handlers_with_debug_false():
     client = Client()
