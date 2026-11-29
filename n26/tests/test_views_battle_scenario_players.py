@@ -248,13 +248,22 @@ class TestTheLog:
                 custom, roll, f"Custom result {roll}", "Play this side job."
             )
         authoring.put_live(custom)
-        old = {key: f"{custom.key}-{roll}" for roll, key in enumerate(SIDE_JOB_KEYS, 1)}
-        new = dict(zip(SIDE_JOB_KEYS, reversed(old.values()), strict=True))
+        side_jobs = {
+            key: f"{custom.key}-{roll}" for roll, key in enumerate(SIDE_JOB_KEYS, 1)
+        }
+        old = {"deployment": "1", "objective": "1", "crew": "1", **side_jobs}
+        new = {
+            "deployment": "2",
+            "objective": "2",
+            "crew": "2",
+            **dict(zip(SIDE_JOB_KEYS, reversed(side_jobs.values()), strict=True)),
+        }
         client.force_login(player)
         assert change(client, upcoming, **old).status_code == 200
         upcoming.refresh_from_db()
         assert change(client, upcoming, **new).status_code == 200
         event = changes(upcoming).latest("created")
+        assert len(event.note) > 512
         assert read_change_note(event.note) == (old, new)
 
     def test_the_log_names_who_changed_what_from_old_to_new(
