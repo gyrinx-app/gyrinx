@@ -13,7 +13,7 @@ links application records when a trace header is unavailable.
 | --- | --- | --- |
 | `security_request` | Rejected login, signup, MFA, CSRF, permission (403 or login redirect), or invalid-host request | `action`, `outcome`, `reason`, `route`, `actor_id`, `target_fingerprint`, `client_ip`, `request_id`, `trace_id` |
 | `http_route_response` | All 4xx/5xx and a 10% sample of successful responses | `route`, `status`, `duration_ms`, `request_id`, `trace_id`, `sampled` |
-| `http_request_exception` | An unexpected exception escaped request handling | `route`, `exception_type`, `error_id`, `duration_ms`, `request_id`, `trace_id` |
+| `http_request_exception` | An unexpected exception escaped request handling | `route`, `error_type`, `error_id`, `duration_ms`, `request_id`, `trace_id` |
 | `db_pool_stats` | Once per minute per worker with an active psycopg pool | `pool_size`, `pool_available`, `requests_waiting`, `requests_queued`, `requests_errors` |
 | `db_pool_timeout` | A request failed to acquire a database connection | `route`, `request_id`, `trace_id` |
 | `event_*` | Persisted user action, also sent to Cloud Logging | `user_id`, `session_fingerprint`, `noun`, `verb`, `request_id`, `trace_id` |
@@ -86,13 +86,15 @@ compare a known account identifier against those fingerprints locally.
 
 ## Reconstruct one request
 
-1. Start from the alert or 5xx response and copy its `trace_id`. Search all
-   Cloud Run request and application logs with `trace="projects/PROJECT_ID/traces/TRACE_ID"`.
-2. If no valid cloud trace was supplied, search application logs for the exact
+1. Start from an alert by filtering `http_request_exception` or
+   `security_request` events to its time window. Start from a generic 500 page
+   by searching application logs for its exact `jsonPayload.labels.error_id`.
+2. Once the application event is identified, copy its `trace_id` and search
+   Cloud Run request and application logs with
+   `trace="projects/PROJECT_ID/traces/TRACE_ID"`.
+3. If no valid cloud trace was supplied, search application logs for the exact
    `jsonPayload.labels.request_id`. This ID is generated independently for
-   every request.
-3. Match `error_id` between `http_request_exception` and the generic 500 page
-   report. Group repeated failures by `exception_type` and route; exception
+   every request. Group repeated failures by `error_type` and route; exception
    messages and request bodies are deliberately omitted.
 4. For a successful write, query the N23 analytics `Event` or N26
    `LedgerEvent` by `trace_id`, then by `request_id`. Review the actor, object,
