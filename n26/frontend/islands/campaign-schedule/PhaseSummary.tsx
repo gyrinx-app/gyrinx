@@ -108,8 +108,8 @@ export function PhaseSummary({
                         <div className="flex min-h-7 shrink-0 items-center gap-2 text-xs text-muted">
                             {effects && (
                                 <HelpPopover
-                                    label={`Effects for ${name}`}
-                                    triggerContent="Effects"
+                                    label={`Phase notes for ${name}`}
+                                    triggerContent="Phase notes"
                                     clampHeight
                                     placement="top"
                                 >

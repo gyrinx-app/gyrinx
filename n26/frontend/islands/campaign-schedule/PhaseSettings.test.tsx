@@ -50,11 +50,11 @@ test("settings shows authored phase summaries and server phase numbers", async (
     ).toBeTruthy();
     expect(screen.getByText(/3 saved cycles/)).toBeTruthy();
     await userEvent.click(
-        screen.getByRole("button", { name: "Effects for Occupation" }),
+        screen.getByRole("button", { name: "Phase notes for Occupation" }),
     );
     expect(
         within(
-            screen.getByRole("dialog", { name: "Effects for Occupation" }),
+            screen.getByRole("dialog", { name: "Phase notes for Occupation" }),
         ).getByText("Gangs can claim a territory."),
     ).toBeTruthy();
     for (const [action, path] of [
@@ -103,7 +103,9 @@ test("older phase data falls back to the provided order and keeps empty summarie
     ).toBeTruthy();
     expect(screen.getByText("1 saved cycle")).toBeTruthy();
     expect(screen.getByText("0 saved cycles")).toBeTruthy();
-    expect(screen.queryByRole("button", { name: /Effects for/ })).toBeNull();
+    expect(
+        screen.queryByRole("button", { name: /Phase notes for/ }),
+    ).toBeNull();
     expect(screen.queryByText(/Win:|Phase entry:/)).toBeNull();
     expect(screen.queryByRole("link", { name: "Add phase" })).toBeNull();
 });

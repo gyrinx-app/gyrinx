@@ -139,7 +139,7 @@ export function SetupDraft({
                     Phases
                 </h2>
                 <p className="text-sm text-muted">
-                    Edit each phase’s name, description, effects and rewards.
+                    Edit each phase’s name, description, notes and rewards.
                     These changes belong to your campaign.
                 </p>
                 <div className="flex flex-col gap-3">
@@ -230,12 +230,12 @@ export function SetupDraft({
                                                 />
                                             </Field>
                                             <Field
-                                                label="Effects"
+                                                label="Notes"
                                                 htmlFor={`setup-effects-${phase.id}`}
                                             >
                                                 <Textarea
                                                     id={`setup-effects-${phase.id}`}
-                                                    aria-label={`Phase ${index + 1} effects`}
+                                                    aria-label={`Phase ${index + 1} notes`}
                                                     maxLength={32000}
                                                     value={
                                                         phase.details.effects

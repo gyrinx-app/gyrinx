@@ -105,7 +105,7 @@ test("Custom is immediately usable and phase details survive review, Back and re
         "The gates open.",
     );
     await userEvent.type(
-        screen.getByLabelText("Phase 1 effects"),
+        screen.getByLabelText("Phase 1 notes"),
         "Use the opening missions.",
     );
     await userEvent.click(
@@ -156,7 +156,7 @@ test("Custom is immediately usable and phase details survive review, Back and re
         (screen.getByLabelText("Win fixed credits") as HTMLInputElement).value,
     ).toBe("25");
     expect(
-        (screen.getByLabelText("Phase 1 effects") as HTMLTextAreaElement).value,
+        (screen.getByLabelText("Phase 1 notes") as HTMLTextAreaElement).value,
     ).toBe("Use the opening missions.");
     await userEvent.click(
         screen.getByRole("button", { name: "Review schedule" }),
@@ -445,7 +445,7 @@ test("phase overview remains available while its details expand and collapse", a
     expect(edit.querySelectorAll("svg")).toHaveLength(2);
     expect(screen.queryByLabelText("Phase 1 description")).toBeNull();
     await userEvent.click(
-        screen.getByRole("button", { name: "Effects for Phase 1" }),
+        screen.getByRole("button", { name: "Phase notes for Phase 1" }),
     );
     expect(screen.getByRole("dialog").textContent).toContain(
         "Choose opening missions.",
