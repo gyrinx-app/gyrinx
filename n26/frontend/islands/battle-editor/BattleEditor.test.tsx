@@ -664,3 +664,32 @@ test.each(["saved", "recovered"])(
         expect(screen.getByText("Cycle 2")).toBeTruthy();
     },
 );
+
+test("a reloaded rejected draft offers its matching cycle before the date is edited", async () => {
+    const draft = new URLSearchParams({
+        ...props.values,
+        cycle: "null",
+        date: "2026-11-09",
+        __workflow_rejected: "1",
+    });
+    sessionStorage.setItem(props.recoveryKey, draft.toString());
+    const fetch = vi.fn().mockResolvedValue(
+        json({
+            ...props.cycles!,
+            matchingValue: { cycle_id: "two" },
+        }),
+    );
+    vi.stubGlobal("fetch", fetch);
+    render(<BattleEditor {...props} />);
+    expect(screen.getByLabelText("Date *")).toHaveProperty(
+        "value",
+        "2026-11-09",
+    );
+    expect(screen.getByText("No cycle selected")).toBeTruthy();
+    const reset = await screen.findByRole("button", {
+        name: "Reset to matching cycle",
+    });
+    expect(fetch.mock.calls[0][0]).toContain("date=2026-11-09");
+    await userEvent.click(reset);
+    expect(screen.getByText("Cycle 2")).toBeTruthy();
+});

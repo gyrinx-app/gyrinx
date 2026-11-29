@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useState } from "react";
 import { fieldErrors } from "../../http/command";
 import {
     CycleNavigator,
@@ -101,7 +101,7 @@ export function BattleEditor(props: BattleEditorProps) {
             return null;
         },
     });
-    const { values, errors } = form;
+    const { values, errors, setValues } = form;
     const [navigatorOptions, setNavigatorOptions] = useState(props.cycles);
     const [matchedOptions, setMatchedOptions] = useState(
         values.date === props.values.date ? props.cycles : null,
@@ -111,47 +111,63 @@ export function BattleEditor(props: BattleEditorProps) {
         (props.editing || form.recovered || form.hasErrors) &&
             (!dateMatch || values.cycle !== JSON.stringify(dateMatch)),
     );
-    const [matching, setMatching] = useState(false);
+    const [lookup, setLookup] = useState<{
+        date: string;
+        follow: boolean;
+    } | null>(() =>
+        form.recovered &&
+        props.cycles?.configured &&
+        values.date &&
+        values.date !== props.values.date
+            ? { date: values.date, follow: false }
+            : null,
+    );
     const [matchNotice, setMatchNotice] = useState("");
-    const request = useRef<AbortController | null>(null);
-    useEffect(() => () => request.current?.abort(), []);
+    const matching = lookup !== null && !form.frozen;
+    useEffect(() => {
+        if (!lookup || form.frozen) return;
+        const controller = new AbortController();
+        void readCycleOptions(
+            props.cycleOptionsHref,
+            { date: lookup.date },
+            controller.signal,
+        )
+            .then((options) => {
+                if (controller.signal.aborted) return;
+                setMatchedOptions(options);
+                if (!options.matchingValue) {
+                    setMatchNotice("No cycle matches this date.");
+                } else if (lookup.follow) {
+                    setNavigatorOptions(options);
+                    const cycle = JSON.stringify(options.matchingValue);
+                    setValues((current) => ({ ...current, cycle }));
+                }
+            })
+            .catch(() => {
+                if (!controller.signal.aborted)
+                    setMatchNotice(
+                        "Could not check the cycle for this date. Choose a cycle or change the date to try again.",
+                    );
+            })
+            .finally(() => {
+                if (!controller.signal.aborted) setLookup(null);
+            });
+        return () => controller.abort();
+    }, [lookup, form.frozen, props.cycleOptionsHref, setValues]);
 
-    async function changeDate(date: string) {
-        request.current?.abort();
+    const change = (name: string, value: string) =>
+        setValues((current) => ({ ...current, [name]: value }));
+
+    function changeDate(date: string) {
         change("date", date);
         setMatchedOptions(null);
         setMatchNotice("");
-        setMatching(false);
-        if (!props.cycles?.configured || !date) return;
-
-        const controller = new AbortController();
-        request.current = controller;
-        setMatching(true);
-        try {
-            const options = await readCycleOptions(
-                props.cycleOptionsHref,
-                { date },
-                controller.signal,
-            );
-            if (controller.signal.aborted) return;
-            setMatchedOptions(options);
-            if (!options.matchingValue) {
-                setMatchNotice("No cycle matches this date.");
-            } else if (!manualCycle) {
-                setNavigatorOptions(options);
-                change("cycle", JSON.stringify(options.matchingValue));
-            }
-        } catch {
-            if (!controller.signal.aborted)
-                setMatchNotice(
-                    "Could not check the cycle for this date. Choose a cycle or change the date to try again.",
-                );
-        } finally {
-            if (!controller.signal.aborted) setMatching(false);
-        }
+        setLookup(
+            props.cycles?.configured && date
+                ? { date, follow: !manualCycle }
+                : null,
+        );
     }
-    const change = (name: string, value: string) =>
-        form.setValues((current) => ({ ...current, [name]: value }));
     function resetToMatch() {
         if (!dateMatch) return;
         setManualCycle(false);
@@ -388,9 +404,7 @@ export function BattleEditor(props: BattleEditorProps) {
                             disabled={cycleBusy}
                             required
                             value={values.date}
-                            onChange={(event) =>
-                                void changeDate(event.target.value)
-                            }
+                            onChange={(event) => changeDate(event.target.value)}
                         />
                     </Field>
                     {navigatorOptions?.configured && (
