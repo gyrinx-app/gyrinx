@@ -3,12 +3,12 @@
   "combiner": "OR",
   "enabled": true,
   "documentation": {
-    "content": "At least 5 rejected privileged, internal-service, webhook, or invalid-host requests in a minute. Inspect action, reason, route, request ID, trace ID, and client IP as described in docs/operations/security-observability.md.",
+    "content": "More than 5 higher-confidence privileged, internal-service, or webhook rejections per minute for 5 minutes. Routine login-required and invalid-host traffic is excluded. Inspect action, reason, route, request ID, trace ID, and client IP as described in docs/operations/security-observability.md.",
     "mimeType": "text/markdown"
   },
   "conditions": [
     {
-      "displayName": "At least 5 sensitive request rejections per minute",
+      "displayName": "More than 5 sensitive request rejections per minute for 5 minutes",
       "conditionThreshold": {
         "filter": "resource.type=\"cloud_run_revision\" AND resource.labels.service_name=\"gyrinx\" AND metric.type=\"logging.googleapis.com/user/gyrinx_sensitive_rejections\"",
         "aggregations": [
@@ -20,7 +20,7 @@
         ],
         "comparison": "COMPARISON_GT",
         "thresholdValue": 0.083333,
-        "duration": "0s",
+        "duration": "300s",
         "trigger": { "count": 1 }
       }
     }
