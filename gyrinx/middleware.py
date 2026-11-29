@@ -35,6 +35,7 @@ from gyrinx.impersonation import (
     IMPERSONATE_STARTED_KEY,
     can_impersonate,
 )
+from gyrinx.request_context import bind_request_correlation, reset_request_correlation
 from gyrinx.security_events import (
     record_security_event,
     request_id,
@@ -105,7 +106,15 @@ class SecurityTelemetryMiddleware:
     def __call__(self, request):
         started = monotonic()
         request._security_started_at = started
-        request_id(request)
+        correlation_token = bind_request_correlation(
+            request_id(request), trace_id(request)
+        )
+        try:
+            return self._handle(request, started)
+        finally:
+            reset_request_correlation(correlation_token)
+
+    def _handle(self, request, started):
         response = self.get_response(request)
         status = response.status_code
         match = getattr(request, "resolver_match", None)

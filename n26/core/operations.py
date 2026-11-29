@@ -716,6 +716,9 @@ class Operation:
             from n26.core.fields import to_ulid
 
             deltas["cycle_id"] = to_ulid(context.cycle_id)
+        from n26.request_context import current_request_correlation
+
+        correlation = current_request_correlation()
         return LedgerEvent.objects.create(
             assignment=assignment,
             miniature=about if isinstance(about, Miniature) else None,
@@ -731,6 +734,8 @@ class Operation:
             kind=kind,
             batch=self.batch,
             actor=self.actor,
+            request_id=correlation.request_id if correlation else None,
+            trace_id=correlation.trace_id if correlation else None,
             **deltas,
         )
 

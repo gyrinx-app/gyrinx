@@ -13,6 +13,7 @@ from django.db import models
 from gyrinx.analytics.nouns import Edition, edition_for_noun, noun_choices
 from gyrinx.base_models import AppBase
 from gyrinx.client_ip import get_client_ip
+from gyrinx.request_context import current_request_correlation
 from gyrinx.tracker import track
 
 logger = logging.getLogger(__name__)
@@ -154,6 +155,8 @@ class Event(AppBase):
         blank=True,
         help_text="One-way identifier used to link events from the same session.",
     )
+    request_id = models.CharField(max_length=32, null=True, blank=True, db_index=True)
+    trace_id = models.CharField(max_length=32, null=True, blank=True, db_index=True)
 
     # Field being modified (for UPDATE events)
     field = models.CharField(
@@ -211,6 +214,8 @@ class Event(AppBase):
                 object_type=self.object_type.model if self.object_type else None,
                 ip_address=self.ip_address,
                 session_fingerprint=self.session_fingerprint,
+                request_id=self.request_id,
+                trace_id=self.trace_id,
                 field=self.field,
                 context=self.context,
             )
@@ -293,12 +298,15 @@ def log_event(
         if not ip_address and request:
             ip_address = get_client_ip(request)
 
+        correlation = current_request_correlation()
         event_data = {
             "owner": user,
             "noun": noun,
             "verb": verb,
             "ip_address": ip_address,
             "session_fingerprint": session_fingerprint,
+            "request_id": correlation.request_id if correlation else None,
+            "trace_id": correlation.trace_id if correlation else None,
             "field": field,
             "context": ensure_json_serializable(context),
         }
