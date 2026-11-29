@@ -159,5 +159,10 @@ def cycle_options(request, pk):
     except ValueError:
         selected = None
     return JsonResponse(
-        options(campaign, page=request.GET.get("page"), selected=selected)
+        options(
+            campaign,
+            page=request.GET.get("page"),
+            selected=selected,
+            battle_date=request.GET.get("date"),
+        )
     )

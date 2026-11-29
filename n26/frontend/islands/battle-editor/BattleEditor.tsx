@@ -1,6 +1,10 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { fieldErrors } from "../../http/command";
-import { CycleNavigator, type CycleOptions } from "./CycleNavigator";
+import {
+    CycleNavigator,
+    readCycleOptions,
+    type CycleOptions,
+} from "./CycleNavigator";
 import {
     BattleScenario,
     type BattleScenarioProps,
@@ -98,8 +102,64 @@ export function BattleEditor(props: BattleEditorProps) {
         },
     });
     const { values, errors } = form;
+    const [navigatorOptions, setNavigatorOptions] = useState(props.cycles);
+    const [matchedOptions, setMatchedOptions] = useState(
+        values.date === props.values.date ? props.cycles : null,
+    );
+    const dateMatch = matchedOptions?.matchingValue;
+    const [manualCycle, setManualCycle] = useState(
+        (props.editing ||
+            form.hasErrors ||
+            values.cycle !== props.values.cycle) &&
+            values.cycle !== JSON.stringify(dateMatch ?? null),
+    );
+    const [matching, setMatching] = useState(false);
+    const [matchNotice, setMatchNotice] = useState("");
+    const request = useRef<AbortController | null>(null);
+    useEffect(() => () => request.current?.abort(), []);
+
+    async function changeDate(date: string) {
+        request.current?.abort();
+        change("date", date);
+        setMatchedOptions(null);
+        setMatchNotice("");
+        setMatching(false);
+        if (!props.cycles?.configured || !date) return;
+
+        const controller = new AbortController();
+        request.current = controller;
+        setMatching(true);
+        try {
+            const options = await readCycleOptions(
+                props.cycleOptionsHref,
+                { date },
+                controller.signal,
+            );
+            if (controller.signal.aborted) return;
+            setMatchedOptions(options);
+            if (!options.matchingValue) {
+                setMatchNotice("No cycle matches this date.");
+            } else if (!manualCycle) {
+                setNavigatorOptions(options);
+                change("cycle", JSON.stringify(options.matchingValue));
+            }
+        } catch {
+            if (!controller.signal.aborted)
+                setMatchNotice(
+                    "Could not check the cycle for this date. Choose a cycle or change the date to try again.",
+                );
+        } finally {
+            if (!controller.signal.aborted) setMatching(false);
+        }
+    }
     const change = (name: string, value: string) =>
         form.setValues((current) => ({ ...current, [name]: value }));
+    function resetToMatch() {
+        if (!dateMatch) return;
+        setManualCycle(false);
+        setNavigatorOptions(matchedOptions);
+        change("cycle", JSON.stringify(dateMatch));
+    }
     const navigate = (url: string) =>
         (props.onNavigate ?? ((href) => window.location.assign(href)))(url);
     const scenarioKeys = props.scenario
@@ -200,6 +260,7 @@ export function BattleEditor(props: BattleEditorProps) {
                 if (
                     scenarioBusy ||
                     cycleBusy ||
+                    matching ||
                     (props.archived && !form.uncertain)
                 ) {
                     event.preventDefault();
@@ -226,6 +287,7 @@ export function BattleEditor(props: BattleEditorProps) {
                                 form.pending ||
                                 scenarioBusy ||
                                 cycleBusy ||
+                                matching ||
                                 (props.archived && !form.uncertain)
                             }
                         >
@@ -299,7 +361,7 @@ export function BattleEditor(props: BattleEditorProps) {
             )}
             <fieldset
                 disabled={form.frozen || props.archived}
-                className="space-y-6"
+                className="min-w-0 space-y-6"
             >
                 <FormSection title="Battle">
                     <Field
@@ -325,18 +387,33 @@ export function BattleEditor(props: BattleEditorProps) {
                         <Input
                             name="date"
                             type="date"
+                            disabled={cycleBusy}
                             required
                             value={values.date}
                             onChange={(event) =>
-                                change("date", event.target.value)
+                                void changeDate(event.target.value)
                             }
                         />
                     </Field>
-                    {props.cycles?.configured && (
+                    {navigatorOptions?.configured && (
                         <CycleNavigator
-                            initial={props.cycles}
+                            key={JSON.stringify(
+                                navigatorOptions.adjacent?.anchor ??
+                                    navigatorOptions.matchingValue,
+                            )}
+                            initial={navigatorOptions}
                             value={values.cycle ?? "null"}
-                            onChange={(value) => change("cycle", value)}
+                            onChange={(value) => {
+                                setManualCycle(true);
+                                change("cycle", value);
+                            }}
+                            onResetToMatch={
+                                manualCycle && dateMatch
+                                    ? resetToMatch
+                                    : undefined
+                            }
+                            matching={matching}
+                            matchNotice={matchNotice}
                             readUrl={props.cycleOptionsHref}
                             errors={errors.cycle}
                             onBusyChange={setCycleBusy}
