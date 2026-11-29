@@ -341,9 +341,11 @@ def _form_preview_context(request, demo):
             }
         )
         # Show the production toolbar without allowing uploads from this example.
-        config = gallery_form.fields["summary"].widget.mce_attrs
+        widget = gallery_form.fields["summary"].widget
+        config = widget.mce_attrs.copy()
         config.pop("images_upload_handler", None)
         config.update(automatic_uploads=False, paste_data_images=False)
+        widget.mce_attrs = config
         editor_media = gallery_form.media
     if example != "reference":
         demo = f"designsystem/form_preview/{example}.html"

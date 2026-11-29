@@ -11,6 +11,7 @@ from bs4 import BeautifulSoup
 from django.contrib.auth import get_user_model
 
 from n26.core import icons
+from n26.core.forms import EditCampaignForm
 
 #: CSS class identifying the shared c-n26.founding-mark rendering.
 MARK = "text-violet-600"
@@ -45,6 +46,10 @@ def test_campaign_form_preview_keeps_campaign_editor_controls(reader):
     assert {"image", "table"} <= set(config["toolbar"].split())
     assert config["automatic_uploads"] is False
     assert "images_upload_handler" not in config
+
+    campaign_widget = EditCampaignForm().fields["summary"].widget
+    assert campaign_widget.mce_attrs["automatic_uploads"] is True
+    assert campaign_widget.mce_attrs["images_upload_handler"]
 
 
 class TestTheReactMarks:
