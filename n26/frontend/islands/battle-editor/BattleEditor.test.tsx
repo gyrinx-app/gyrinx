@@ -638,14 +638,12 @@ test.each(["saved", "recovered"])(
         }
         vi.stubGlobal(
             "fetch",
-            vi
-                .fn()
-                .mockResolvedValue(
-                    json({
-                        ...props.cycles!,
-                        matchingValue: { cycle_id: "two" },
-                    }),
-                ),
+            vi.fn().mockResolvedValue(
+                json({
+                    ...props.cycles!,
+                    matchingValue: { cycle_id: "two" },
+                }),
+            ),
         );
         render(
             <BattleEditor
