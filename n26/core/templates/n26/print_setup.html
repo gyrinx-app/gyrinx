@@ -81,7 +81,7 @@ The switcher supplies the navigation heading; leave the separate heading block e
             </section>
             <c-n26.divider label="or set up a new print" icon="printer" />
         {% endif %}
-        <c-n26.form-section title="{{ setup_title }}">
+        <c-n26.form-section title="{{ setup_title }}" :boxed="True">
             {% if yours %}
                 <c-ui.field label="Setup name"
                             description="Optional — a named setup is saved and listed here for next time."
@@ -140,6 +140,7 @@ The switcher supplies the navigation heading; leave the separate heading block e
             </fieldset>
         </c-n26.form-section>
         <c-n26.form-section title="Models"
+                            :boxed="True"
                             description="Tick who gets a card, and which of their weapons show on it.">
             {% comment %}
             Keep native checkbox fallbacks and the selection marker until React mounts.
