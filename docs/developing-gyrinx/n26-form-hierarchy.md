@@ -1,7 +1,7 @@
 # N26 form hierarchy
 
 Use the [campaign settings preview](/n26/design/view/form-page/) to review the
-proposed type scale in a complete form. The [form-page gallery](/n26/design/c/form-page/)
+default type scale in a complete form. The [form-page gallery](/n26/design/c/form-page/)
 shows the same example alongside its source. The example has editable controls and
 a disabled save button. It also includes a rich text editor, an image picker,
 repeatable side jobs, and checkbox cards with dependent weapon options.
@@ -39,9 +39,9 @@ Related short fields can sit side by side on wider screens. Stack them on narrow
 screens and keep their labels and help close to their controls. Keep the
 instructions at their own level in the hierarchy when a label or a legend wraps.
 
-The gallery applies the proposed label style within the examples. The shared
-Cotton and React label recipes retain their current styling while this scale is
-under review.
+Cotton labels and React field labels share the same recipe. Default inputs,
+textareas and native selects use the control size in the table. Explicit size
+variants remain available for controls with a different layout role.
 
 Use a question-mark help button for optional context, such as an example or
 background someone may want to read. Keep constraints and instructions needed

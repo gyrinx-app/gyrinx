@@ -1492,6 +1492,14 @@ a[data-busy="on"] {
 }
 
 /*
+ * The kit's medium textarea uses text-base. Match medium inputs and selects
+ * without replacing the kit's autoresize behaviour or its other size variants.
+ */
+textarea.rounded-control.text-base {
+    @apply text-sm;
+}
+
+/*
  * Colour single-select options and optgroup labels explicitly because grouped options
  * are not direct children. Multiple selects use the separate rules below.
  */
