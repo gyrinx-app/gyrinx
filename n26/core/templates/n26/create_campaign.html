@@ -40,12 +40,12 @@ initialisation.
         Keep the radio group legend as its accessible name. Use block spans inside each
         label because a label cannot contain a list.
         {% endcomment %}
-        <c-n26.form-section>
+        <c-n26.form-section :boxed="True">
             <c-n26.radio-cards label="Campaign type *"
                                description="Use pre-built campaign setups to get started quickly."
                                :form="form"
                                name="campaign_type"
-                               min="24rem">
+                               min="min(24rem, 100%)">
                 {% for type in campaign_types %}
                     <c-n26.radio-cards.card name="campaign_type"
                                             value="{{ type.pk }}"
@@ -60,6 +60,6 @@ initialisation.
                 {% endfor %}
             </c-n26.radio-cards>
         </c-n26.form-section>
-        {% include "n26/includes/campaign_form_fields.html" %}
+        {% include "n26/includes/campaign_form_fields.html" with campaign_sections_boxed=True %}
     </c-n26.form-page>
 {% endblock content %}
