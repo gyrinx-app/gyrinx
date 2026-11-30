@@ -47,14 +47,15 @@ remains allowed; the badge marks over-budget gangs only during Pre-campaign.
 </c-n26.form-section>
 {% if form.starting_from_pool %}
     <c-n26.form-section title="Starting territories" :boxed="campaign_sections_boxed">
-        <label class="flex items-start gap-2">
+        <label class="flex items-start gap-2 text-sm leading-5">
             <input type="checkbox"
                    name="starting_from_pool"
-                   class="mt-1 accent-accent"
+                   aria-describedby="starting-territories-help"
+                   class="mt-0.5 size-4 shrink-0 accent-accent"
                    {% if form.starting_from_pool.value %}checked{% endif %}>
             <span>{{ form.starting_from_pool.label }}</span>
         </label>
-        <p class="text-sm text-muted">{{ form.starting_from_pool.help_text }}</p>
+        <p id="starting-territories-help" class="text-sm text-muted">{{ form.starting_from_pool.help_text }}</p>
         <c-ui.error :form="form" name="starting_from_pool" />
     </c-n26.form-section>
 {% endif %}

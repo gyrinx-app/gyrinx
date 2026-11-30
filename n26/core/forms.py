@@ -45,9 +45,6 @@ class CreateGangForm(forms.Form):
         .unarchived()
         .exclude(name__regex=r"^\s*$"),
         label="Gang type",
-        help_text=(
-            "What the gang is. It decides who you can hire and what they can carry."
-        ),
         error_messages={
             "invalid_choice": "That is not a gang type you can found. Select one of the types shown."
         },
