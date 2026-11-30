@@ -18,7 +18,7 @@
             {% endfor %}
         </div>
     </nav>
-    <div class="{% if form_preview_surface == 'form' %}[&>form]:rounded-box [&>form]:border [&>form]:border-box-border [&>form]:bg-white dark:[&>form]:bg-surface [&>form]:p-4 sm:[&>form]:p-6{% elif form_preview_surface == 'sections' %}[&>form>section]:rounded-box [&>form>section]:border [&>form>section]:border-box-border [&>form>section]:bg-white dark:[&>form>section]:bg-surface [&>form>section]:p-4 sm:[&>form>section]:p-6{% endif %}">
+    <div class="{% if form_preview_surface == 'form' %}[&>form]:rounded-box [&>form]:border [&>form]:border-box-border [&>form]:bg-white dark:[&>form]:bg-surface [&>form]:p-4 sm:[&>form]:p-6{% elif form_preview_surface == 'sections' %}[&>form>section]:n26-form-section-card{% endif %}">
         {% include demo_template %}
     </div>
 </div>

@@ -192,7 +192,7 @@ initialisation.
             </c-slot>
             <c-n26.tab-links label="What to edit" :tabs="edit_tabs" />
             {% csrf_token %}
-            {% include "n26/includes/campaign_form_fields.html" %}
+            {% include "n26/includes/campaign_form_fields.html" with campaign_sections_boxed=True %}
         </c-n26.form-page>
     {% endif %}
 {% endblock content %}
