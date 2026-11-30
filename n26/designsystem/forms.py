@@ -175,6 +175,12 @@ class RichTextForm(forms.Form):
         ),
     )
 
+    campaign_rules = forms.CharField(
+        widget=RichText(height=NOTES_EDITOR_HEIGHT),
+        required=False,
+        initial="<p>Agree on table boundaries before the opening battle.</p>",
+    )
+
     # Match the model page's separate notes and lore editors, including the notes height
     # limit.
     notes = forms.CharField(widget=RichText(height=NOTES_EDITOR_HEIGHT), required=False)

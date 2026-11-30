@@ -1653,13 +1653,22 @@ GROUPS: list[Group] = [
                 slug="form-section",
                 tag="c-n26.form-section",
                 template="n26/form_section.html",
-                summary="A titled group of fields inside a form.",
+                summary="A form section with an optional heading and introduction.",
                 notes=(
-                    "title renders as an h2, so a run of sections gives the "
-                    "form a real document outline. Sections are not boxed; use "
-                    "c-ui.card where a section needs a container. Spacing is "
-                    "space-y, not flex gap, so a field the view left out leaves "
-                    "no empty gap."
+                    "Use a section for each major topic on the page. Its title "
+                    "renders as an h2. Within a section, use c-n26.form-fieldset "
+                    "to give controls that share a purpose a common legend."
+                ),
+            ),
+            Component(
+                slug="form-fieldset",
+                tag="c-n26.form-fieldset",
+                template="n26/form_fieldset.html",
+                summary="A native fieldset with a legend and optional group instructions.",
+                notes=(
+                    "Use it for controls users need to understand together, such as "
+                    "start and end dates. Give each control a label. Pass a unique "
+                    "id with description to associate the instructions with the set."
                 ),
             ),
             Component(

@@ -18,6 +18,7 @@ export function SideJobFields({
     prefix,
     errors = {},
     submitNames = false,
+    boxed = false,
 }: {
     picks: string[];
     sets: SideJobSet[];
@@ -29,6 +30,7 @@ export function SideJobFields({
     prefix: string;
     errors?: Record<string, string[]>;
     submitNames?: boolean;
+    boxed?: boolean;
 }) {
     return (
         <div className="space-y-4">
@@ -47,11 +49,19 @@ export function SideJobFields({
                 const key = keys[index];
                 const id = `${prefix}-${key}`;
                 return (
-                    <fieldset key={key} className="space-y-3">
+                    <fieldset
+                        key={key}
+                        className={
+                            boxed
+                                ? "min-w-0 space-y-3 rounded-box border border-box-border px-4 pt-2 pb-4"
+                                : "space-y-3"
+                        }
+                    >
                         <PickLegend
                             name={`Side job ${index + 1}`}
                             caption=""
                             tone="muted"
+                            className={boxed ? "px-2" : undefined}
                         />
                         <Field
                             label="Side job set"

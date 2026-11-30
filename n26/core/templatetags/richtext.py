@@ -179,3 +179,11 @@ def safe_rich_text(value):
             strip_comments=True,
         )
     )
+
+
+@register.simple_tag
+def rich_text_widget(field, description):
+    """Connect the editor to the help text rendered by the Cotton component."""
+    if description and field.auto_id:
+        return field.as_widget(attrs={"aria-describedby": f"{field.auto_id}_helptext"})
+    return field.as_widget()

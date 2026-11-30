@@ -28,34 +28,49 @@ Keep the editor on x-show, not x-if. Hiding must not rebuild TinyMCE and drop un
 {% load richtext %}
 
 {% if field %}
-    <c-ui.field label="{{ label }}"
-                description="{{ description }}"
+    {# The editor header owns the label and description. #}
+    <c-ui.field label=""
+                description=""
                 error="{{ error }}"
                 :form="form"
                 name="{{ name }}"
                 class="{{ class }}">
         {# json_dumps makes a JS literal. HTML-escaping this string would break the Alpine data. #}
-        <div x-data="richText({{ value|safe_rich_text|json_dumps }})">
-            {% if toggle %}
-
-                <div class="mb-2 inline-flex rounded-control border border-box-border p-0.5 text-sm">
-                    <button type="button" @click="show('edit')"
-                            :class="mode === 'edit' ? 'bg-accent text-accent-foreground' : 'text-muted hover:text-accent'"
-                            class="rounded-[calc(var(--radius-control)*0.66)] px-3 py-1 font-medium transition-colors focus-ring">
-                        Edit
-                    </button>
-                    <button type="button" @click="show('preview')"
-                            :class="mode === 'preview' ? 'bg-accent text-accent-foreground' : 'text-muted hover:text-accent'"
-                            class="rounded-[calc(var(--radius-control)*0.66)] px-3 py-1 font-medium transition-colors focus-ring">
-                        Preview
-                    </button>
+        <div class="space-y-1.5" x-data="richText({{ value|safe_rich_text|json_dumps }})">
+            {% if label or toggle %}
+                <div class="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1 [&_label]:mb-0">
+                    {% if label %}
+                        <c-ui.label :for="field.id_for_label">{{ label }}</c-ui.label>
+                    {% endif %}
+                    {% if toggle %}
+                        <div class="ml-auto inline-flex shrink-0 items-baseline gap-1.5 text-sm">
+                            <button type="button"
+                                    aria-pressed="true"
+                                    :aria-pressed="mode === 'edit'"
+                                    @click="show('edit')"
+                                    class="rounded focus-ring aria-pressed:font-bold aria-pressed:text-ink-900 dark:aria-pressed:text-ink-100 aria-[pressed=false]:text-accent-text aria-[pressed=false]:underline">
+                                Edit
+                            </button>
+                            <span aria-hidden="true" class="text-muted">·</span>
+                            <button type="button"
+                                    aria-pressed="false"
+                                    :aria-pressed="mode === 'preview'"
+                                    @click="show('preview')"
+                                    class="rounded focus-ring aria-pressed:font-bold aria-pressed:text-ink-900 dark:aria-pressed:text-ink-100 aria-[pressed=false]:text-accent-text aria-[pressed=false]:underline">
+                                Preview
+                            </button>
+                        </div>
+                    {% endif %}
                 </div>
             {% endif %}
+            {% if description %}
+                <c-ui.description id="{{ field.auto_id }}_helptext">{{ description }}</c-ui.description>
+            {% endif %}
 
-            <div x-show="mode === 'edit'">{{ field }}</div>
+            <div data-rich-editor x-show="mode === 'edit'">{% rich_text_widget field description %}</div>
 
-            <div x-show="mode === 'preview'" x-cloak
-                 class="rich-text min-h-[200px] rounded-control border border-box-border p-4">
+            <div data-rich-preview x-show="mode === 'preview'" x-cloak
+                 class="rich-text overflow-auto rounded-control border border-box-border p-4">
                 <template x-if="!html.trim()">
                     <p class="text-muted">Nothing to preview yet.</p>
                 </template>

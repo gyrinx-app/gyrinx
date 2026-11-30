@@ -1417,19 +1417,18 @@ export function PickLegend({
     name,
     caption,
     tone = "default",
+    className,
 }: {
     name: string;
     caption: string;
     tone?: "default" | "muted";
+    className?: string;
 }) {
+    const recipe =
+        tone === "muted" ? cotton.pickList.mutedLegend : cotton.pickList.legend;
+
     return (
-        <legend
-            className={
-                tone === "muted"
-                    ? cotton.pickList.mutedLegend
-                    : cotton.pickList.legend
-            }
-        >
+        <legend className={className ? `${recipe} ${className}` : recipe}>
             {name}
             {caption && (
                 <>

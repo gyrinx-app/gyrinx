@@ -1,0 +1,122 @@
+{# title: Campaign settings #}
+{# note: A complete form for reviewing the type scale, including section introductions, fieldset legends, individual labels and help. The save button is disabled in this preview. #}
+{# layout: full #}
+{% load react %}
+<c-n26.form-page title="Edit campaign settings"
+                 lead="Update how gangs join and when battles count towards the Sump Road campaign."
+                 class="[&_label]:text-sm [&_label]:font-medium">
+    <c-n26.form-section title="Campaign details"
+                        help_label="About campaign details"
+                        help_text="Use a distinctive campaign name so players can find it in their list of campaigns.">
+        <c-ui.field label="Campaign name" for="demo-campaign-name">
+            <c-ui.input id="demo-campaign-name"
+                        name="campaign-name"
+                        value="The Sump Road"
+                        required />
+        </c-ui.field>
+        <c-ui.field label="Player briefing"
+                    for="demo-briefing"
+                    class="[&_textarea]:text-sm">
+            {# djlint:off #}
+            <c-ui.textarea id="demo-briefing"
+                           name="briefing"
+                           height="xs"
+                           aria-describedby="demo-briefing-help">Meet at the east gate before the first round.</c-ui.textarea>
+            {# djlint:on #}
+            <c-ui.description id="demo-briefing-help">
+                Players see this on the campaign page.
+            </c-ui.description>
+        </c-ui.field>
+    </c-n26.form-section>
+    <c-n26.form-section title="Campaign page">
+        <c-n26.rich-text :field="rich_text_form.campaign_rules" label="Campaign rules" />
+        <c-ui.field label="Campaign image" for="demo-campaign-image">
+            {% react_island "file-input" campaign_image_input %}
+        </c-ui.field>
+    </c-n26.form-section>
+    <c-n26.form-section title="Schedule"
+                        description="Battles within these dates count towards the campaign.">
+        <c-n26.form-fieldset legend="Campaign dates"
+                             id="demo-campaign-dates"
+                             description="Leave the end date blank if the campaign is open-ended."
+                             help_label="About campaign dates"
+                             help_text="For example, set the end date to the day of your last scheduled battle.">
+            <div class="grid gap-4 sm:grid-cols-2">
+                <c-ui.field label="Start date" for="demo-start-date">
+                    <c-ui.input id="demo-start-date"
+                                name="start-date"
+                                type="date"
+                                value="2027-01-12"
+                                required />
+                </c-ui.field>
+                <c-ui.field label="End date" for="demo-end-date">
+                    <c-ui.input id="demo-end-date" name="end-date" type="date" />
+                </c-ui.field>
+            </div>
+        </c-n26.form-fieldset>
+    </c-n26.form-section>
+    <c-n26.form-section title="Joining the campaign"
+                        description="Choose how players can add their gangs.">
+        <c-n26.form-fieldset legend="Who can join" :single_field="True">
+            <div class="space-y-2">
+                <label class="flex w-fit items-center gap-2">
+                    <input class="size-4 accent-accent"
+                           type="radio"
+                           name="access"
+                           value="invited"
+                           checked>
+                    <span class="font-normal">Invited players</span>
+                </label>
+                <label class="flex w-fit items-center gap-2">
+                    <input class="size-4 accent-accent" type="radio" name="access" value="link">
+                    <span class="font-normal">Anyone with the campaign link</span>
+                </label>
+            </div>
+        </c-n26.form-fieldset>
+        <c-ui.field>
+            <div class="flex items-center gap-2 [&_label]:mb-0">
+                <c-ui.label for="demo-gang-limit">
+                    Maximum gangs
+                </c-ui.label>
+                <c-n26.help-popover label="About the gang limit"
+                                    text="Use a limit if your venue has space for a fixed number of players." />
+            </div>
+            <c-ui.input id="demo-gang-limit"
+                        name="gang-limit"
+                        type="number"
+                        min="1"
+                        value="8"
+                        aria-describedby="demo-gang-limit-help" />
+            <c-ui.description id="demo-gang-limit-help">
+                Leave blank to allow any number of gangs.
+            </c-ui.description>
+        </c-ui.field>
+    </c-n26.form-section>
+    <c-n26.form-section title="Opening battle">
+        <c-n26.form-fieldset legend="Side jobs">
+            {% react_island "side-job-demo" None %}
+        </c-n26.form-fieldset>
+        <c-n26.form-fieldset legend="Loan fighters"
+                             id="demo-loan-fighters"
+                             description="Select the fighters you can lend players and the weapons each one brings.">
+            <div class="grid gap-4 sm:grid-cols-2">
+                <c-n26.checkbox-card name="demo-loan-fighters"
+                                     value="vex"
+                                     label="Vex"
+                                     description="Escher Ganger"
+                                     :items="checkbox_card_weapons"
+                                     :checked="True" />
+                <c-n26.checkbox-card name="demo-loan-fighters"
+                                     value="sull"
+                                     label="Sull"
+                                     description="Escher Ganger"
+                                     :items="checkbox_card_sull_weapons" />
+            </div>
+        </c-n26.form-fieldset>
+    </c-n26.form-section>
+    <c-slot name="actions">
+        <c-ui.button type="button" variant="success" disabled>
+            Save
+        </c-ui.button>
+    </c-slot>
+</c-n26.form-page>

@@ -2,6 +2,7 @@
 fallback pages without raising errors.
 """
 
+import json
 import re
 from html import unescape
 
@@ -10,6 +11,7 @@ from bs4 import BeautifulSoup
 from django.contrib.auth import get_user_model
 
 from n26.core import icons
+from n26.core.forms import EditCampaignForm
 
 #: CSS class identifying the shared c-n26.founding-mark rendering.
 MARK = "text-violet-600"
@@ -23,6 +25,31 @@ def reader(client, db):
     )
     client.force_login(user)
     return client
+
+
+def test_rich_text_demo_links_widget_to_help(reader):
+    response = reader.get("/n26/design/c/rich-text/")
+    assert response.status_code == 200
+    page = BeautifulSoup(response.content, "html.parser")
+    widget = page.select_one("textarea[aria-describedby]")
+    assert widget is not None
+    help_id = widget["aria-describedby"]
+    assert page.find(id=help_id).get_text(strip=True)
+
+
+def test_campaign_form_preview_keeps_campaign_editor_controls(reader):
+    response = reader.get("/n26/design/view/form-page/?form=campaign")
+    assert response.status_code == 200
+    page = BeautifulSoup(response.content, "html.parser")
+    config = json.loads(page.select_one('textarea[name="summary"]')["data-mce-conf"])
+    assert {"image", "table"} <= set(config["plugins"].split())
+    assert {"image", "table"} <= set(config["toolbar"].split())
+    assert config["automatic_uploads"] is False
+    assert "images_upload_handler" not in config
+
+    campaign_widget = EditCampaignForm().fields["summary"].widget
+    assert campaign_widget.mce_attrs["automatic_uploads"] is True
+    assert campaign_widget.mce_attrs["images_upload_handler"]
 
 
 class TestTheReactMarks:

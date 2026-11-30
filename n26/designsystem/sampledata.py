@@ -769,6 +769,15 @@ def context():
                 "demo-weapons", "stiletto", "Stiletto knife", False, "20¢"
             ),
         ),
+        "checkbox_card_sull_weapons": (
+            CheckboxCardItem("demo-sull-weapons", "autogun", "Autogun", True, "15¢"),
+            CheckboxCardItem("demo-sull-weapons", "stub-gun", "Stub gun", False, "5¢"),
+        ),
+        "campaign_image_input": {
+            "htmlName": "campaign-image",
+            "id": "demo-campaign-image",
+            "accept": "image/*",
+        },
         "rating_receipt_demo": RatingReceipt(
             100,
             30,
