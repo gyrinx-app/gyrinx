@@ -32,7 +32,7 @@ definition. Native ownership radios preserve selection after validation errors.
             </c-ui.breadcrumbs>
         </c-slot>
         {% csrf_token %}
-        <c-n26.form-section title="The asset type">
+        <c-n26.form-section title="The asset type" :boxed="True">
             <c-ui.field label="Label *"
                         description='What one of these is called, e.g. "Territory".'
                         error="x"
@@ -67,8 +67,11 @@ definition. Native ownership radios preserve selection after validation errors.
                             value="{{ form.display_group.value|default:'' }}" />
             </c-ui.field>
         </c-n26.form-section>
-        <c-n26.form-section title="Ownership">
-            <c-n26.radio-cards label="Ownership *" :form="form" name="ownership">
+        <c-n26.form-section title="Ownership" :boxed="True">
+            <c-n26.radio-cards label="Ownership *"
+                               :form="form"
+                               name="ownership"
+                               min="min(14rem, 100%)">
                 {% for ownership in ownerships %}
                     <c-n26.radio-cards.card name="ownership"
                                             value="{{ ownership.value }}"
