@@ -97,12 +97,14 @@ it("posts one cropped file, keeps the dialog during an uncertain save and checks
         name: "Check saved picture",
     });
     fireEvent.click(check);
-    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    await waitFor(() => {
+        expect(screen.queryByRole("dialog")).toBeNull();
+        expect(revokeObjectURL).toHaveBeenCalledWith("blob:crop-source");
+        expect(destroy).toHaveBeenCalledOnce();
+        expect(document.activeElement).toBe(input);
+    });
     expect(onSave).toHaveBeenCalledOnce();
     expect(onCheck).toHaveBeenCalledOnce();
-    expect(revokeObjectURL).toHaveBeenCalledWith("blob:crop-source");
-    expect(destroy).toHaveBeenCalledOnce();
-    expect(document.activeElement).toBe(input);
 });
 
 it("uses the original upload when the browser cannot crop it", async () => {
