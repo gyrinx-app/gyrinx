@@ -15,6 +15,7 @@ from n26.core.rating import read_rating_receipt
 from n26.core.reconcile import assert_reconciled
 from n26.core.render import build_model_card
 from n26.core.status import Status
+from n26.tests.fixtures import island_props
 from n26.tests.sandbox.actions import (
     buy,
     create_default_set,
@@ -54,18 +55,16 @@ def edit_url(miniature):
 
 
 class TestTheRatingPencil:
-    def test_the_pencil_is_immediately_right_of_the_rating_on_edit(
+    def test_edit_provides_the_base_rating_control_and_the_total(
         self, client, gang, vex
     ):
         client.force_login(gang.owner)
         response = client.get(edit_url(vex))
         assert response.status_code == 200
-        soup = BeautifulSoup(response.content, "html.parser")
-        pencil = soup.find("a", attrs={"aria-label": "Override Vex's base rating"})
-        assert pencil["href"] == rating_url(vex)
-        assert pencil["hx-get"] == rating_url(vex)
-        assert pencil["hx-swap"] == "none"
-        assert "120¢" in pencil.find_previous_sibling("div").get_text()
+        card = island_props(response.content, "fighter-edit")["card"]
+        assert card["stored"]["baseRatingHref"] == rating_url(vex)
+        assert card["name"] == "Vex"
+        assert card["rating"] == 120
 
     @pytest.mark.parametrize("route", ["n26-gang", "n26-equip", "n26-fighter-options"])
     def test_other_screens_do_not_offer_the_pencil(self, client, gang, vex, route):
@@ -602,7 +601,7 @@ class TestRatingOverrideMarker:
 
 class TestTheRatingReceipt:
     @pytest.mark.parametrize("override", [None, 150, 70])
-    def test_edit_always_marks_the_rating_and_provides_a_breakdown_popover(
+    def test_edit_provides_the_rating_breakdown_with_or_without_an_override(
         self, client, gang, vex, override
     ):
         if override is not None:
@@ -610,19 +609,14 @@ class TestTheRatingReceipt:
                 op.set_base_rating(vex, override)
         client.force_login(gang.owner)
         response = client.get(edit_url(vex))
-        soup = BeautifulSoup(response.content, "html.parser")
-        assert soup.find(id=f"n26-rating-receipt-{vex.pk}") is None
-        assert "Rating receipt" not in response.content.decode()
-        rating = soup.find(id=f"n26-model-rating-{vex.pk}")
-        assert rating.find(class_="decoration-dashed")
-        props = json.loads(rating.find("script", type="application/json").string)
-        assert props["receipt"] == {
+        card = island_props(response.content, "fighter-edit")["card"]
+        assert card["stored"]["ratingReceipt"] == {
             "defaultRating": 100,
             "overrideDelta": (override - 100) if override is not None else 0,
             "contributions": [{"label": "Gear", "rating": 20}],
             "total": (override if override is not None else 100) + 20,
         }
-        assert "rating-tooltip" in response.content.decode()
+        assert card["rating"] == card["stored"]["ratingReceipt"]["total"]
         assert_reconciled(gang)
 
     def test_contributions_are_grouped_and_add_to_the_total(self, gang, vex):
@@ -720,39 +714,42 @@ class TestDialogPageState:
     ):
         client.force_login(gang.owner)
         back = f"{edit_url(vex)}?skills=all-sets&dismissed=show"
-        page = client.get(back)
-        soup = BeautifulSoup(page.content, "html.parser")
-        label = "Override Vex's base rating" if dialog == "rating" else "Rename Vex"
-        pencil = soup.find("a", attrs={"aria-label": label})
-        endpoint = pencil["hx-get"]
+        prop = "baseRatingHref" if dialog == "rating" else "renameHref"
+        initial = island_props(client.get(back).content, "fighter-edit")
+        endpoint = initial["card"]["stored"][prop]
         assert parse_qs(urlsplit(endpoint).query)["at"] == [back]
-        opened = client.get(endpoint, HTTP_HX_REQUEST="true")
-        props = opened.context[f"{dialog}_dialog"]
-        assert props["cancelUrl"] == back
-        assert props["actionUrl"] == endpoint
-        opened_url = opened["HX-Replace-Url"]
+
+        opened_url = f"{back}&{dialog}={'1' if dialog == 'rating' else vex.pk}"
+        headers = {"HTTP_ACCEPT": "application/json"}
+        opened = client.get(opened_url, **headers).json()["page"]
+        info = opened[f"{dialog}Dialog"]
+        assert info["cancelUrl"] == back
+        assert info["actionUrl"] == endpoint
         if dialog == "rename":
-            assert client.get(pencil["href"]).url == opened_url
-        assert parse_qs(urlsplit(opened_url).query) == {
-            "skills": ["all-sets"],
-            "dismissed": ["show"],
-            dialog: ["1" if dialog == "rating" else str(vex.pk)],
-        }
-        reloaded = client.get(opened_url)
-        assert reloaded.context[f"{dialog}_dialog"]["cancelUrl"] == back
+            assert client.get(endpoint).url == opened_url
+
+        reloaded = island_props(client.get(opened_url).content, "fighter-edit")
+        assert reloaded[f"{dialog}Dialog"]["cancelUrl"] == back
+        assert reloaded[f"{dialog}Dialog"]["actionUrl"] == endpoint
         invalid = {"rating": "1.5"} if dialog == "rating" else {"name": " "}
-        refused = client.post(endpoint, invalid, HTTP_HX_REQUEST="true")
-        assert refused.context[f"{dialog}_dialog"]["cancelUrl"] == back
-        assert refused["HX-Replace-Url"] == opened_url
+        refused = client.post(endpoint, invalid, **headers)
+        assert refused.status_code == 422
+        assert refused.json()["errors"][next(iter(invalid))]
+
         values = {"rating": 150} if dialog == "rating" else {"name": "Karn"}
-        saved = client.post(endpoint, values, HTTP_HX_REQUEST="true")
-        assert saved["HX-Replace-Url"] == back
-        updated = BeautifulSoup(saved.content, "html.parser")
-        pencil = updated.find(id=f"n26-rating-pencil-{vex.pk}")
-        assert parse_qs(urlsplit(pencil["hx-get"]).query)["at"] == [back]
-        if dialog == "rename":
-            pencil = updated.find(id=f"n26-name-pencil-{vex.pk}")
-            assert parse_qs(urlsplit(pencil["hx-get"]).query)["at"] == [back]
+        saved = client.post(endpoint, values, **headers)
+        assert saved.status_code == 200
+        assert saved.json()["outcome"] == "completed"
+        refreshed = client.get(back, **headers).json()["page"]
+        assert refreshed["here"] == back
+        assert refreshed[f"{dialog}Dialog"] is None
+        for link in ("baseRatingHref", "renameHref"):
+            address = refreshed["card"]["stored"][link]
+            assert parse_qs(urlsplit(address).query)["at"] == [back]
+        if dialog == "rating":
+            assert refreshed["card"]["rating"] == 170
+        else:
+            assert refreshed["card"]["name"] == "Karn"
         gang.refresh_from_db()
         assert_reconciled(gang)
 
@@ -781,11 +778,9 @@ class TestDialogPageState:
     ):
         client.force_login(gang.owner)
         page = client.get(edit_url(vex), {"skills": "their-sets"})
-        label = "Override Vex's base rating" if dialog == "rating" else "Rename Vex"
-        pencil = BeautifulSoup(page.content, "html.parser").find(
-            "a", attrs={"aria-label": label}
-        )
-        endpoint = pencil["hx-get"]
+        card = island_props(page.content, "fighter-edit")["card"]
+        prop = "baseRatingHref" if dialog == "rating" else "renameHref"
+        endpoint = card["stored"][prop]
         back = f"{edit_url(vex)}?skills=all-sets"
         switched = client.get(back, HTTP_HX_REQUEST="true")
         assert switched["HX-Replace-Url"] == back

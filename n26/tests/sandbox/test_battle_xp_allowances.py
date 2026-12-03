@@ -31,6 +31,7 @@ from n26.core.reconcile import assert_reconciled
 from n26.library import authoring as a
 from n26.tests.fixtures import island_props, library_setup
 from n26.tests.sandbox.actions import found_gang, hire
+from n26.tests.test_react_helpers import fighter_edit_props
 
 pytestmark = [pytest.mark.django_db, pytest.mark.usefixtures("counter_tracking")]
 
@@ -565,8 +566,6 @@ def test_a_held_rolled_flow_keeps_its_history_without_blocking_a_later_battle(
 
 
 def test_the_model_cards_direct_picker_cannot_bypass_a_held_action(setup, client):
-    from bs4 import BeautifulSoup
-
     s = setup
     apply(s, 5)
     with operation(s.gang, actor=s.owner) as op:
@@ -575,8 +574,14 @@ def test_the_model_cards_direct_picker_cannot_bypass_a_held_action(setup, client
     apply(s, 4, correction=True)
     client.force_login(s.owner)
     edit = client.get(reverse("n26-edit-fighter", args=[s.fighter.pk]))
-    links = BeautifulSoup(edit.content, "html.parser").find_all("a", href=True)
-    picker = next(link["href"] for link in links if "/choose/" in link["href"])
+    from n26.tests.sandbox.test_choosing import card_choices
+
+    page = fighter_edit_props(edit)
+    picker = next(
+        control["href"]
+        for control in card_choices(page["card"])
+        if "/choose/" in control["href"]
+    )
     target = reverse("n26-action-flow", args=[s.fighter.pk, record.pk, "resume"])
     assert client.get(picker).url == target
     assert client.post(picker, {"pick": str(s.pick.pk)}).url == target

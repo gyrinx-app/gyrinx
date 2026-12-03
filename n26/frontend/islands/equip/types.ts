@@ -1,3 +1,4 @@
+import type { EquipmentReplacementPreview } from "../../ui/equipmentPrice";
 import type { ComponentProps } from "react";
 import type {
     EquipmentModelData,
@@ -27,18 +28,7 @@ export type EquipDialog = {
     weapons?: Array<{ pk: string; label: string }>;
     accessories?: Array<{ pk: string; name: string; price: number }>;
     choices: EquipmentChoice[];
-    pricePreview: {
-        before: number;
-        held: string[];
-        refunds: Array<{
-            setKey: string;
-            entries: Array<{ key: string; paid: number }>;
-        }>;
-        resolution: Array<{
-            choose: string;
-            options: Array<{ setKey: string; price: number }>;
-        }>;
-    } | null;
+    pricePreview: EquipmentReplacementPreview | null;
 };
 export type EquipQuestion = {
     title: string;

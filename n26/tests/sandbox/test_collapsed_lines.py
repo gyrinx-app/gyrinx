@@ -29,6 +29,7 @@ from n26.tests.sandbox.actions import (
     select,
     targets_model,
 )
+from n26.tests.test_react_helpers import fighter_edit_props
 
 pytestmark = pytest.mark.django_db
 
@@ -97,10 +98,18 @@ class TestGearOnTheCard:
     def test_the_models_own_page_keeps_one_line_per_piece(self, client, gang, doubled):
         client.force_login(gang.owner)
         url = reverse("n26-edit-fighter", args=[doubled.pk])
-        body = client.get(url).content.decode()
-
-        assert "(x2)" not in body
-        assert body.count('aria-label="More for Respirator"') == 2
+        response = client.get(url)
+        card = fighter_edit_props(response)["card"]
+        copies = [
+            line
+            for row in card["details"]
+            for part in row["parts"]
+            for line in part.get("lines", [])
+            if line["text"] == "Respirator"
+        ]
+        assert len(copies) == 2
+        assert all(copy["actions"] for copy in copies)
+        assert copies[0]["key"] != copies[1]["key"]
 
     def test_the_print_page_writes_the_count(self, client, gang, doubled):
         client.force_login(gang.owner)
@@ -335,12 +344,18 @@ class TestPowersAndCategoryGearOnTheCard:
         assign(iron_flesh, miniature=fighter, paid=30)
         assign(iron_flesh, miniature=fighter, paid=30)
         client.force_login(gang.owner)
-        body = client.get(
-            reverse("n26-edit-fighter", args=[fighter.pk])
-        ).content.decode()
-
-        assert "(x2)" not in body
-        assert body.count('aria-label="More for Iron flesh"') == 2
+        response = client.get(reverse("n26-edit-fighter", args=[fighter.pk]))
+        card = fighter_edit_props(response)["card"]
+        copies = [
+            line
+            for row in card["details"]
+            for part in row["parts"]
+            for line in part.get("lines", [])
+            if line["text"] == "Iron flesh"
+        ]
+        assert len(copies) == 2
+        assert all(copy["actions"] for copy in copies)
+        assert copies[0]["key"] != copies[1]["key"]
 
 
 class TestTheCapture:

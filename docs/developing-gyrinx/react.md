@@ -13,16 +13,19 @@ For a code walkthrough of the Django boundary, command endpoints, shared form
 lifecycle and design adapters, read [How React workflows fit into N26](react-workflow-anatomy.md).
 
 Manage credits, Edit holding and Edit asset type establish the form pattern.
-Hire, Equip, Post-battle, Fighter Options and standalone Skills are implemented.
-The next batch is the [choices, action flows and crew plan](react-choices-actions-crew-plan.md).
-The [post-battle and model-choice plan](react-results-choices-plan.md) records the previous batch.
-The [Hire and Equip plan](react-hire-equip-plan.md) records their delivery contracts.
+Hire, Equip, Post-battle, Fighter Options, standalone Skills, computed choices,
+action and advancement flows, and Choose crew use that pattern. Campaign Setup,
+General campaign settings, Edit Gang and Fighter Edit share the editor
+components. The delivery plans record the contracts for
+[Hire and Equip](react-hire-equip-plan.md),
+[post-battle and model choices](react-results-choices-plan.md), and
+[choices, actions and crew](react-choices-actions-crew-plan.md).
 
-The migration unit is a complete workflow with explicit display data and
-command endpoints. Continue with generic choices, action and advancement flows, and crew selection
-using the plan above. Keep small
-islands for interactions that already have an independent owner. Build each
-workflow's endpoints with its React consumer; do not start a separate API rewrite.
+The migration unit is a complete workflow with explicit display data and a
+write path. Keep small islands for interactions with an independent owner.
+Use the existing form submission when it takes the player to another page.
+Add a typed response where the player stays in the workflow and needs fresh
+facts, validation errors or confirmation without losing unsaved changes.
 
 ## Page navigation and scrolling
 
@@ -301,7 +304,7 @@ The migration's hard part is shared ownership, not installing React:
 | Minimise bootstrap cost? | One shared cached React chunk, small per-component entries, modulepreload, embedded initial props. | No initial data-fetch waterfall, duplicate runtime or framework/router dependency. |
 | Pass initial state? | A plain JSON-safe view model through `react_island` and Django `json_script`. | Safe escaping, no executable inline state, no ORM objects or hidden permission assumptions. |
 | Reuse the design system? | Generate presentation recipes from real rendered Cotton primitives at build time; implement their behaviour in typed React adapters. | The actual Cotton classes and app tokens stay authoritative. Only supported variants cross the bridge. |
-| What migrates next? | Post-battle results, with Fighter Options then skill selection in a parallel stream. | Use one owner per workflow; coordinate shared changes and keep each cutover independently reviewable. |
+| How do editor migrations fit together? | Share field and picture controls across the campaign, gang and fighter editors. | Each PR delivers a usable workflow. The owning view still validates and writes using its own forms and operations. |
 
 ### DOM and state ownership
 
@@ -638,9 +641,10 @@ PR; the job must not merge or deploy.
 
 > Read repository instructions, `docs/developing-gyrinx/react.md` and the
 > `n26-react` and microcopy skills. Check for an open automated migration PR and
-> overlapping active work before choosing a task. Take the next ready workflow
-> from the documented sequence, starting with Manage credits if it has not
-> migrated. Use the Alpine inventory to find callers, not as the only queue.
+> overlapping active work before choosing a task. Check which workflows already
+> have a React owner on the current base. Use the migration and deferral criteria
+> above to select a complete remaining task. Use the Alpine inventory to find
+> callers, alongside the page, view and existing island inventory.
 >
 > Define the complete task: permitted users, inputs, defaults, confirmations, writes,
 > errors and navigation. Add or reuse tests that describe those behaviours.

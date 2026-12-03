@@ -39,6 +39,7 @@ from n26.tests.sandbox.actions import (
     remove,
     targets_model,
 )
+from n26.tests.test_react_helpers import fighter_edit_props
 
 pytestmark = pytest.mark.django_db
 
@@ -470,8 +471,8 @@ class TestRemovingThroughThePetsCard:
         edit = client.get(reverse("n26-edit-fighter", args=[pet.pk]))
         assert edit.status_code == 200
         assert edit.context["may_refund"] is bool(points)
-        refund_link = f'href="{url}?refund={pet.pk}"'
-        assert (refund_link in edit.content.decode()) is bool(points)
+        links = {item["href"] for item in fighter_edit_props(edit)["menu"]}
+        assert (f"{url}?refund={pet.pk}" in links) is bool(points)
         leaving = client.get(f"{url}?refund={pet.pk}").context["leaving"]
         assert leaving["kind"] == ("refund" if points else "delete")
         if points:
@@ -827,9 +828,15 @@ class TestTheWargearLineNamesThePet:
         rename(gang, pet_of(gang), "Fang")
         client.force_login(gang.owner)
         url = reverse("n26-edit-fighter", args=[yolanda.pk])
-        body = client.get(url).content.decode()
-        assert "Cyber-mastiff (pet) (Fang)" in body
-        assert 'aria-label="More for Cyber-mastiff (pet) (Fang)"' in body
+        card = fighter_edit_props(client.get(url))["card"]
+        line = next(
+            line
+            for row in card["details"]
+            for part in row["parts"]
+            for line in part.get("lines", [])
+            if line["text"] == "Cyber-mastiff (pet) (Fang)"
+        )
+        assert line["actions"]
 
     def test_a_card_built_alone_looks_the_pet_up_once(self, gang, bought, yolanda):
         """An explicit brought_in mapping avoids the standalone card’s pet lookup."""
@@ -1160,10 +1167,14 @@ class TestAnAccessoryThatBringsAModel:
         assert "Leash mount (Fang)" in body
         paper = client.get(reverse("n26-print", args=[gang.pk])).content.decode()
         assert "+ Leash mount (Fang)" in paper
-        page = client.get(
-            reverse("n26-edit-fighter", args=[yolanda.pk])
-        ).content.decode()
-        assert 'aria-label="More for Leash mount (Fang)"' in page
+        card = fighter_edit_props(
+            client.get(reverse("n26-edit-fighter", args=[yolanda.pk]))
+        )["card"]
+        entries = [
+            entry for weapon in card["weapons"] for entry in weapon["accessories"]
+        ]
+        line = next(entry for entry in entries if entry["text"] == "Leash mount (Fang)")
+        assert line["actions"]
 
 
 class TestAWeaponThatBringsAModel:
@@ -1208,10 +1219,12 @@ class TestAWeaponThatBringsAModel:
         assert "Beast lash* (Fang)" in paper
         setup = client.get(reverse("n26-print-setup", args=[gang.pk])).content.decode()
         assert "Beast lash* (Fang)" in setup
-        page = client.get(
-            reverse("n26-edit-fighter", args=[yolanda.pk])
-        ).content.decode()
-        assert 'aria-label="More for Beast lash* (Fang)"' in page
+        card = fighter_edit_props(
+            client.get(reverse("n26-edit-fighter", args=[yolanda.pk]))
+        )["card"]
+        entries = card["weapons"]
+        line = next(entry for entry in entries if entry["name"] == "Beast lash* (Fang)")
+        assert line["actions"]
 
     def test_the_line_reads_bare_until_the_pet_is_named(self, gang, yolanda, lash):
         give_weapon(yolanda, lash, paid=60)
@@ -1334,11 +1347,15 @@ class TestANamedProfileThatBringsAModel:
         paper = client.get(reverse("n26-print", args=[gang.pk])).content.decode()
         assert "Beast rounds (Fang)" in paper
         assert "Autogun (Fang)" not in paper
-        page = client.get(
-            reverse("n26-edit-fighter", args=[yolanda.pk])
-        ).content.decode()
-        assert 'aria-label="More for Beast rounds (Fang)"' in page
-        assert 'aria-label="More for Autogun (Fang)"' not in page
+        card = fighter_edit_props(
+            client.get(reverse("n26-edit-fighter", args=[yolanda.pk]))
+        )["card"]
+        entries = [entry for weapon in card["weapons"] for entry in weapon["profiles"]]
+        line = next(
+            entry for entry in entries if entry["name"] == "Beast rounds (Fang)"
+        )
+        assert line["actions"]
+        assert "Autogun (Fang)" not in {weapon["name"] for weapon in card["weapons"]}
         # The print picker selects the whole weapon assignment, including profiles, so
         # its label combines pet names displayed on separate card lines.
         setup = client.get(reverse("n26-print-setup", args=[gang.pk])).content.decode()

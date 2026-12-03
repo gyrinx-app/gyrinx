@@ -19,6 +19,7 @@ from n26.core.progression import progression_for
 from n26.core.render import build_model_card, render_gang
 from n26.library import authoring as a
 from n26.tests.sandbox.actions import found_gang, hire
+from n26.tests.test_react_helpers import fighter_edit_props
 
 pytestmark = pytest.mark.django_db
 
@@ -246,10 +247,15 @@ class TestRankedCardSurfaces:
         assert edit.status_code == equip.status_code == 200
         for response in (edit, equip):
             assert "Rookie" in response.content.decode()
-        assert "Next rank at 4 XP" in edit.content.decode()
-        assert "Next rank at" not in equip.content.decode()
-        assert 'id="n26-progression-status"' in edit.content.decode()
-        assert 'id="n26-progression-status"' not in equip.content.decode()
+        editable = fighter_edit_props(edit)
+        summary = editable["activity"]["rankSummaries"][0]
+        assert (summary["title"], summary["nextThreshold"], summary["counter"]) == (
+            "Rookie",
+            4,
+            "XP",
+        )
+        assert editable["card"]["stored"]["rankTitles"] == ["Rookie"]
+        assert "rankSummaries" not in equip.content.decode()
 
     def test_a_live_counter_change_replaces_edit_status_history_and_equip_card(
         self, client, fighter_with_ranks

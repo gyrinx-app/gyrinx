@@ -38,6 +38,7 @@ from n26.tests.sandbox.actions import (
     targets_every_model,
     targets_model,
 )
+from n26.tests.test_react_helpers import fighter_edit_props
 
 pytestmark = pytest.mark.django_db
 
@@ -344,6 +345,16 @@ class TestMovingACounterByHand:
         assert xp_row(yolanda).counter_value.value == 61
 
 
+def edit_counters(response):
+    card = fighter_edit_props(response)["card"]
+    return {
+        part["control"]["name"]: part
+        for row in card["details"]
+        for part in row["parts"]
+        if part["kind"] == "counter" and part["control"]["href"]
+    }
+
+
 class TestMovingOneWithoutReloading:
     """HTMX tally requests replace the model card out of band. Ordinary form submissions
     redirect back to the page.
@@ -471,11 +482,9 @@ class TestMovingOneWithoutReloading:
         page = reverse("n26-edit-fighter", args=[yolanda.pk])
         client.force_login(gang.owner)
 
-        pencil = BeautifulSoup(client.get(page).content, "html.parser").find(
-            "a", attrs={"aria-label": "Edit XP"}
-        )
+        href = edit_counters(client.get(page))["XP"]["control"]["adjustHref"]
 
-        assert parse_qs(urlsplit(pencil["href"]).query)["back"] == [page]
+        assert parse_qs(urlsplit(href).query)["back"] == [page]
 
     def test_a_refusal_redraws_nothing_and_says_why(self, client, gang, queen):
         """A refused tally returns no replacement card and reports its reason through
@@ -522,14 +531,12 @@ class TestMovingOneWithoutReloading:
         assert page.status_code == 302
         assert "/accounts/login/" in page["Location"]
 
-    def test_the_page_holds_the_host_the_update_addresses(self, client, gang, queen):
-        """Out-of-band swaps require a matching host on the page."""
+    def test_the_page_mounts_one_owner_for_the_card(self, client, gang, queen):
         yolanda = hire_with_option(gang, queen, "Yolanda")
         client.force_login(gang.owner)
-
-        page = client.get(reverse("n26-edit-fighter", args=[yolanda.pk]))
-
-        assert 'id="n26-model-card-host"' in page.content.decode()
+        response = client.get(reverse("n26-edit-fighter", args=[yolanda.pk]))
+        assert "n26-model-card-host" not in response.content.decode()
+        assert edit_counters(response)["XP"]["value"] == 61
 
     def test_every_counter_opens_the_amount_dialog_from_a_pencil(
         self, client, gang, queen, kills
@@ -544,24 +551,14 @@ class TestMovingOneWithoutReloading:
         client.force_login(gang.owner)
         page = reverse("n26-edit-fighter", args=[yolanda.pk])
 
-        soup = BeautifulSoup(client.get(page).content, "html.parser")
-
-        for label, start in (
-            ("Edit XP", self.address(yolanda)),
-            ("Edit Kill Count", reverse("n26-tally", args=[kill_row(yolanda).pk])),
+        controls = edit_counters(client.get(page))
+        for label, address in (
+            ("XP", self.address(yolanda)),
+            ("Kill Count", reverse("n26-tally", args=[kill_row(yolanda).pk])),
         ):
-            pencil = soup.find("a", attrs={"aria-label": label})
-            assert pencil["hx-get"] == pencil["href"]
-            assert pencil["hx-swap"] == "none"
-            assert pencil["href"].startswith(start)
-            assert "text-accent-text" in pencil["class"]
-            assert "inline-block" not in pencil["class"]
-            assert pencil.select_one(".n26-icon-inline") is not None
-        assert soup.find("button", attrs={"aria-label": "Add one to XP"}) is None
-        assert (
-            soup.find("button", attrs={"aria-label": "Add one to Kill Count"}) is None
-        )
-        assert soup.find(id="n26-campaign-state-dialog-host") is not None
+            href = controls[label]["control"]["adjustHref"]
+            assert urlsplit(href).path == address
+            assert parse_qs(urlsplit(href).query)["back"] == [page]
 
     def test_the_pencil_saves_one_amount_and_closes_the_dialog(
         self, client, gang, queen
@@ -569,11 +566,9 @@ class TestMovingOneWithoutReloading:
         yolanda = hire_with_option(gang, queen, "Yolanda")
         client.force_login(gang.owner)
         page = reverse("n26-edit-fighter", args=[yolanda.pk])
-        pencil = BeautifulSoup(client.get(page).content, "html.parser").find(
-            "a", attrs={"aria-label": "Edit XP"}
-        )
+        href = edit_counters(client.get(page))["XP"]["control"]["adjustHref"]
 
-        opened = client.get(pencil["href"], **self.HTMX)
+        opened = client.get(href, **self.HTMX)
 
         dialog = BeautifulSoup(opened.content, "html.parser").find(
             id="n26-campaign-state-dialog"
@@ -597,6 +592,32 @@ class TestMovingOneWithoutReloading:
             == "XP is now 76."
         )
         assert xp_row(yolanda).counter_value.value == 76
+
+    def test_json_amount_commands_use_the_same_counter_and_replay_once(
+        self, client, gang, queen
+    ):
+        from uuid import uuid4
+
+        yolanda = hire_with_option(gang, queen, "Yolanda")
+        client.force_login(gang.owner)
+        page = reverse("n26-edit-fighter", args=[yolanda.pk])
+        assignment = xp_row(yolanda)
+        headers = {"Accept": "application/json"}
+        opened = client.get(f"{page}?counter={assignment.pk}", headers=headers)
+        dialog = opened.json()["page"]["counterDialog"]
+        assert dialog["value"] == dialog["recorded"] == 61
+        body = {
+            "act": "counter-amount",
+            "assignment": str(assignment.pk),
+            "change": "15",
+            "request_key": str(uuid4()),
+        }
+        for _ in range(2):
+            saved = client.post(page, body, headers=headers)
+            assert saved.status_code == 200
+            assert saved.json()["requestKey"] == body["request_key"]
+        assert xp_row(yolanda).counter_value.value == 76
+        assert edit_counters(client.get(page))["XP"]["value"] == 76
 
     def test_an_empty_amount_redraws_the_dialog_without_a_change(
         self, client, gang, queen
@@ -634,11 +655,9 @@ class TestMovingOneWithoutReloading:
         assign(blooded, miniature=yolanda)
         client.force_login(gang.owner)
         page = reverse("n26-edit-fighter", args=[yolanda.pk])
-        pencil = BeautifulSoup(client.get(page).content, "html.parser").find(
-            "a", attrs={"aria-label": "Edit XP"}
-        )
+        href = edit_counters(client.get(page))["XP"]["control"]["adjustHref"]
 
-        opened = client.get(pencil["href"], **self.HTMX)
+        opened = client.get(href, **self.HTMX)
 
         assert (
             opened.context["counter_preview"]["value"],
@@ -681,11 +700,9 @@ class TestMovingOneWithoutReloading:
         yolanda = hire_with_option(gang, queen, "Yolanda")
         client.force_login(gang.owner)
         page = reverse("n26-edit-fighter", args=[yolanda.pk])
-        pencil = BeautifulSoup(client.get(page).content, "html.parser").find(
-            "a", attrs={"aria-label": "Edit XP"}
-        )
+        href = edit_counters(client.get(page))["XP"]["control"]["adjustHref"]
 
-        opened = client.get(pencil["href"])
+        opened = client.get(href)
 
         assert opened.status_code == 200
         assert "Edit XP" in opened.content.decode()
@@ -1077,12 +1094,10 @@ class TestWhatAModifierContributes:
         assign(self.carrier_adding(kills, 4, "Chosen"), miniature=vex)
         client.force_login(gang.owner)
         page = reverse("n26-edit-fighter", args=[vex.pk])
-        pencil = BeautifulSoup(client.get(page).content, "html.parser").find(
-            "a", attrs={"aria-label": "Edit Kill Count"}
-        )
+        href = edit_counters(client.get(page))["Kill Count"]["control"]["adjustHref"]
 
         response = client.post(
-            pencil["href"],
+            href,
             {"adjust": "1", "change": "-1", "back": page},
             HTTP_HX_REQUEST="true",
         )

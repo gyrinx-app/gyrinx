@@ -19,6 +19,7 @@ from n26.library.authoring import (
     revise,
 )
 from n26.tests.sandbox.actions import assign, found_gang, hire
+from n26.tests.test_react_helpers import fighter_edit_props
 
 pytestmark = pytest.mark.django_db
 
@@ -176,22 +177,26 @@ def test_an_earlier_dismissal_cannot_hide_a_protected_injury_control(
     assign(slot, miniature=miniature)
     edit_url = reverse("n26-edit-fighter", args=[miniature.pk])
     client.force_login(owner)
-    from bs4 import BeautifulSoup
 
-    page = BeautifulSoup(client.get(edit_url).content, "html.parser")
-    dismiss = page.find(
-        "form", action=lambda url: url and url.split("?", 1)[0].endswith("/dismiss/")
-    )
-    assert dismiss is not None
-    client.post(dismiss["action"])
+    def injury_control():
+        props = fighter_edit_props(client.get(edit_url))
+        return next(
+            part["control"]
+            for row in props["card"]["details"]
+            for part in row["parts"]
+            if part["kind"] == "choice"
+            and part["control"]["label"] == "Record injuries"
+        )
+
+    dismiss = injury_control()["dismissHref"]
+    assert dismiss
+    client.post(dismiss)
     assert DismissedOffer.objects.filter(gang=gang).exists()
     revise(slot, allow_dismissal=False)
 
-    page = BeautifulSoup(client.get(edit_url).content, "html.parser")
-    link = page.find("a", href=lambda url: url and "/choose/" in url)
-    assert link is not None
-    assert "Record injuries" in page.get_text()
-    assert page.find("form", action=dismiss["action"]) is None
+    control = injury_control()
+    assert "/choose/" in control["href"]
+    assert not control["dismissHref"]
     assert (
         "Record injuries"
         not in client.get(reverse("n26-gang", args=[gang.pk])).content.decode()

@@ -48,6 +48,7 @@ from n26.library.models import (
 from n26.tests.fixtures import library_setup
 from n26.tests.sandbox.actions import found_gang, give_weapon, hire
 from n26.tests.sandbox.test_action_client import post_action
+from n26.tests.test_react_helpers import island_props
 
 pytestmark = pytest.mark.django_db
 
@@ -367,14 +368,18 @@ class TestFoundationSetup:
         assert not actions_for(guest)
         client.force_login(progression.owner)
         address = reverse("n26-edit-fighter", args=[leader.pk])
-        assert "Track XP" in client.get(address).content.decode()
         xp = Counter.objects.get(name="XP")
-        assert (
-            post_action(
-                client, address, {"act": "track-progression", "counter": str(xp.pk)}
-            ).status_code
-            == 302
+        page = island_props(client.get(address), "fighter-edit")
+        assert page["activity"]["missingCounters"] == [{"id": str(xp.pk), "name": "XP"}]
+        started = client.post(
+            address,
+            {"act": "track-progression", "counter": str(xp.pk)},
+            HTTP_ACCEPT="application/json",
         )
+        assert started.status_code == 200
+        assert started.json()["outcome"] == "completed"
+        refreshed = client.get(address, HTTP_ACCEPT="application/json").json()["page"]
+        assert not refreshed["activity"]["missingCounters"]
         counter = Assignment.objects.get(miniature_root=leader, counter=xp)
         assert counter.counter_value.value == 0
         assert (
@@ -385,7 +390,9 @@ class TestFoundationSetup:
         )
         assert Assignment.objects.filter(miniature_root=leader, counter=xp).count() == 1
         guest_address = reverse("n26-edit-fighter", args=[guest.pk])
-        assert "Track XP" not in client.get(guest_address).content.decode()
+        assert not island_props(client.get(guest_address), "fighter-edit")["activity"][
+            "missingCounters"
+        ]
         post_action(
             client, guest_address, {"act": "track-progression", "counter": str(xp.pk)}
         )
@@ -474,7 +481,7 @@ class TestFoundationSetup:
             page = client.get(
                 reverse("n26-edit-fighter", args=[progression.fighter.pk])
             )
-            assert page.context["missing_progression_counters"] == []
+            assert not island_props(page, "fighter-edit")["activity"]["missingCounters"]
         else:
             counter_id = "not-a-counter"
         before = Assignment.objects.count(), LedgerEvent.objects.count()
@@ -518,7 +525,10 @@ class TestFoundationSetup:
             with CaptureQueriesContext(connection) as captured:
                 page = client.get(url)
             assert page.status_code == 200
-            assert len(page.context["missing_progression_counters"]) == expected
+            assert (
+                len(island_props(page, "fighter-edit")["activity"]["missingCounters"])
+                == expected
+            )
             return len(captured)
 
         add_rank_action(0)

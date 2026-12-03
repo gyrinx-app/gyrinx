@@ -41,6 +41,7 @@ export type CardControls = {
     countersFrozen?: boolean;
     pendingTally?: string;
     onTally?: (assignment: string, change: number, name: string) => void;
+    onChoiceVisibility?: (choice: CardChoiceControl) => void;
 };
 export const CardControlsContext = createContext<CardControls | null>(null);
 type Line = {
@@ -62,6 +63,7 @@ type Part = { key?: string } & (
               back: string;
               tallied: number;
               assignment: string;
+              adjustHref?: string;
           };
       }
     | {
@@ -243,6 +245,14 @@ export function ChoiceDismiss({ choice }: { choice: CardChoiceControl }) {
     return (
         <form
             action={href}
+            onSubmit={
+                controls.onChoiceVisibility
+                    ? (event) => {
+                          event.preventDefault();
+                          controls.onChoiceVisibility?.(choice);
+                      }
+                    : undefined
+            }
             method="post"
             className="inline-flex shrink-0 items-center"
             data-busy="off"
@@ -395,7 +405,19 @@ function DetailPart({ part }: { part: Part }) {
         return (
             <>
                 <span className={recipe.counter}>{part.value}</span>
-                {controls && part.control?.href && (
+                {controls && part.control?.adjustHref && (
+                    <ButtonLink
+                        href={part.control.adjustHref}
+                        size="xs"
+                        variant="text"
+                        aria-label={`Edit ${part.control.name}`}
+                    >
+                        <span className="n26-icon-inline">
+                            <Icon name="pencil" className="" />
+                        </span>
+                    </ButtonLink>
+                )}
+                {controls && part.control?.href && !part.control.adjustHref && (
                     <span className="ms-1 inline-flex items-center gap-1 align-middle">
                         {([-1, 1] as const).map((change) => {
                             const counter = part.control!;

@@ -18,6 +18,7 @@ from n26.library.models import Slot
 from n26.tests.fixtures import library_setup
 from n26.tests.sandbox.actions import buy, found_gang, hire
 from n26.tests.sandbox.test_action_client import post_action
+from n26.tests.test_react_helpers import equip_props, fighter_edit_props
 
 pytestmark = pytest.mark.django_db
 
@@ -165,8 +166,6 @@ class TestSuitEvolutionForms:
     def test_more_action_panels_do_not_add_queries_per_action(
         self, client, hunt, screen
     ):
-        from bs4 import BeautifulSoup
-
         client.force_login(hunt.owner)
         url = reverse(screen, args=[hunt.fighter.pk])
 
@@ -174,57 +173,48 @@ class TestSuitEvolutionForms:
             client.get(url)
             with CaptureQueriesContext(connection) as queries:
                 response = client.get(url)
-            assert response.status_code == 200
             if screen == "n26-equip":
-                from n26.tests.test_react_helpers import equip_props
-
                 panels = equip_props(response)["model"]["panels"]
-                assert len(panels) == expected_panels
-                panel = next(
-                    panel for panel in panels if panel["key"] == str(hunt.action.pk)
+            else:
+                props = fighter_edit_props(response)
+                panels = props["activity"]["panels"]
+                rig = next(
+                    line
+                    for row in props["card"]["details"]
+                    for part in row["parts"]
+                    if part["kind"] == "gear"
+                    for line in part["lines"]
+                    if line["key"] == str(hunt.item.pk)
                 )
-                assert panel["name"] == "Suit Evolution"
-                assert panel["timing"] == "After a cycle"
-                assert panel["prices"] == [
-                    {
-                        "label": "Kill Count",
-                        "available": "6",
-                        "price": "4",
-                        "remaining": "2",
-                    }
-                ]
-                assert panel["startHref"].startswith(
-                    reverse("n26-action-start", args=[hunt.fighter.pk, hunt.action.pk])
-                )
-                return len(queries)
-            assert len(response.context["action_panels"]) == expected_panels
-            panel = next(
-                panel
-                for panel in response.context["action_panels"]
-                if panel.action_id == str(hunt.action.pk)
-            )
-            assert panel.name == "Suit Evolution"
-            assert panel.timing == "after a cycle"
-            assert [(price.label, price.price) for price in panel.prices] == [
-                ("Kill Count", "4")
-            ]
-            actions = BeautifulSoup(response.content, "html.parser").find(
-                id="n26-action-panels"
-            )
-            link = actions.find("a", attrs={"aria-label": "Start Suit Evolution flow"})
-            assert link["href"] == panel.start_href
-            assert link.get_text(" ", strip=True) == "Start →"
-            if screen == "n26-edit-fighter":
-                page = BeautifulSoup(response.content, "html.parser")
-                assert page.find(attrs={"aria-label": "More for Hunting rig"})
+                assert rig["text"].startswith("Hunting rig")
+                assert rig["actions"]
                 tier_slot = hunt.item.caused.get(slot__mode=Slot.Mode.TIER_LADDER)
                 tier_key = f"{hunt.fighter.pk}:{tier_slot.pk}:{tier_slot.slot_id}"
                 tier_href = with_query(
                     reverse("n26-choose", args=[hunt.gang.pk, tier_key]),
                     **{"return": url},
                 )
-                tier_link = page.find("a", href=tier_href)
-                assert tier_link.get_text(" ", strip=True) == "Choose tier"
+                assert len(rig["tiers"]) == 1
+                assert rig["tiers"][0]["href"] == tier_href
+                assert not rig["tiers"][0]["resolved"]
+
+            assert len(panels) == expected_panels
+            panel = next(
+                panel for panel in panels if panel["key"] == str(hunt.action.pk)
+            )
+            assert panel["name"] == "Suit Evolution"
+            assert panel["timing"] == "After a cycle"
+            assert panel["prices"] == [
+                {
+                    "label": "Kill Count",
+                    "available": "6",
+                    "price": "4",
+                    "remaining": "2",
+                }
+            ]
+            assert panel["startHref"].startswith(
+                reverse("n26-action-start", args=[hunt.fighter.pk, hunt.action.pk])
+            )
             return len(queries)
 
         one = measure(1)
@@ -242,8 +232,6 @@ class TestSuitEvolutionForms:
     def test_the_edit_page_keeps_only_three_recent_results_per_action(
         self, client, hunt
     ):
-        from bs4 import BeautifulSoup
-
         records = [
             ActionRecord.objects.create(
                 gang=hunt.gang,
@@ -270,34 +258,37 @@ class TestSuitEvolutionForms:
 
         response = client.get(reverse("n26-edit-fighter", args=[hunt.fighter.pk]))
 
-        panel = next(
+        activity = fighter_edit_props(response)["activity"]
+        history = next(
             panel
-            for panel in response.context["action_history_panels"]
-            if panel.action_id == str(hunt.action.pk)
+            for panel in activity["actionHistory"]
+            if panel["id"] == str(hunt.action.pk)
         )
-        assert [result.key for result in panel.completed] == [
+        results = history["results"]
+        assert [result["id"] for result in results] == [
             str(record.pk) for record in reversed(records[-3:])
         ]
-        assert [result.label for result in panel.completed] == [
+        assert [result["label"] for result in results] == [
             "Augment a carried item",
             "Clear all glitches",
             "Clear all glitches",
         ]
-        assert panel.completed[0].detail == "Hunting rig: Tier 2. Improve S by 2"
-        page = BeautifulSoup(response.content, "html.parser")
-        actions = page.find(id="n26-action-panels")
-        history = page.find(id="n26-action-history")
-        for result, record in zip(panel.completed, reversed(records[-3:]), strict=True):
-            assert result.href == reverse(
+        assert results[0]["detail"] == "Hunting rig: Tier 2. Improve S by 2"
+        active_hrefs = {
+            href
+            for panel in activity["panels"]
+            for href in [
+                panel["startHref"],
+                *(draft["href"] for draft in panel["drafts"]),
+            ]
+        }
+        for result, record in zip(results, reversed(records[-3:]), strict=True):
+            assert result["href"] == reverse(
                 "n26-action-flow", args=[hunt.fighter.pk, record.pk, "done"]
             )
-            assert result.when is not None
-            assert actions.find("a", href=result.href) is None
-            link = history.find("a", href=result.href)
-            assert link.get_text(" ", strip=True) == result.label
-            timestamp = link.find_next("time")
-            assert timestamp.get("datetime")
-            assert timestamp.get("title")
+            assert result["href"] not in active_hrefs
+            assert result["time"]["iso"]
+            assert result["time"]["absolute"]
 
     def test_an_action_with_no_available_use_is_not_actionable(self):
         from n26.core.action_flow import ActionPanel
@@ -320,8 +311,6 @@ class TestSuitEvolutionForms:
     def test_existing_duplicate_drafts_remain_resumable_without_another_start(
         self, client, hunt
     ):
-        from bs4 import BeautifulSoup
-
         records = [
             ActionRecord.objects.create(
                 gang=hunt.gang,
@@ -333,48 +322,56 @@ class TestSuitEvolutionForms:
         ]
         client.force_login(hunt.owner)
         response = client.get(reverse("n26-edit-fighter", args=[hunt.fighter.pk]))
-        actions = BeautifulSoup(response.content, "html.parser").find(
-            id="n26-action-panels"
-        )
+        [panel] = fighter_edit_props(response)["activity"]["panels"]
+        assert panel["key"] == str(hunt.action.pk)
+        assert not panel["startHref"]
+        assert {draft["href"] for draft in panel["drafts"]} == {
+            reverse("n26-action-flow", args=[hunt.fighter.pk, record.pk, "resume"])
+            for record in records
+        }
+        assert all(draft["when"] and draft["whenLabel"] for draft in panel["drafts"])
 
-        assert not actions.find("a", attrs={"aria-label": "Start Suit Evolution flow"})
-        for record in records:
-            assert actions.find(
-                "a",
-                href=reverse(
-                    "n26-action-flow", args=[hunt.fighter.pk, record.pk, "resume"]
-                ),
+    def _tally_and_read_panels(self, client, fighter, screen, assignment, change):
+        at = reverse(screen, args=[fighter.pk])
+        payload = {
+            "assignment": str(assignment.pk),
+            "change": change,
+            "request_key": str(uuid4()),
+        }
+        if screen == "n26-equip":
+            response = client.post(
+                reverse("n26-equip-fighter-command", args=[fighter.pk]),
+                {**payload, "action": "tally"},
             )
-        assert len(actions.find_all("time")) == 2
+            assert response.status_code == 200
+            return response.json()["page"]["model"]["panels"]
+
+        response = client.post(
+            at, {**payload, "act": "counter-amount"}, HTTP_ACCEPT="application/json"
+        )
+        assert response.status_code == 200, response.json()
+        assert response.json()["outcome"] == "completed"
+        assert response.json()["requestKey"] == payload["request_key"]
+        refreshed = client.get(at, HTTP_ACCEPT="application/json")
+        assert refreshed.status_code == 200
+        return refreshed.json()["page"]["activity"]["panels"]
 
     @pytest.mark.parametrize("screen", ["n26-edit-fighter", "n26-equip"])
     def test_counter_updates_refresh_available_flows_on_both_model_pages(
         self, client, hunt, screen
     ):
-        from bs4 import BeautifulSoup
-
         client.force_login(hunt.owner)
-        back = reverse(screen, args=[hunt.fighter.pk])
-        response = post_action(
-            client,
-            reverse("n26-tally", args=[hunt.kills.pk]),
-            {"change": "-3", "back": back},
-            HTTP_HX_REQUEST="true",
+        panels = self._tally_and_read_panels(
+            client, hunt.fighter, screen, hunt.kills, "-3"
         )
-        assert response.status_code == 200
-        actions = BeautifulSoup(response.content, "html.parser").find(
-            id="n26-action-panels"
-        )
-        assert actions["hx-swap-oob"] == "outerHTML"
-        assert "This flow needs 1 more Kill Count." not in response.content.decode()
-        assert "Start Suit Evolution flow" not in str(actions)
+        assert all(panel["key"] != str(hunt.action.pk) for panel in panels)
+        hunt.kills.refresh_from_db()
+        assert hunt.kills.counter_value.value == 3
 
     @pytest.mark.parametrize("screen", ["n26-edit-fighter", "n26-equip"])
     def test_the_first_earned_advancement_populates_an_initially_empty_panel(
         self, client, hunt, screen
     ):
-        from bs4 import BeautifulSoup
-
         from n26.core.models import ActionAllowance
 
         xp = a.create_counter("XP")
@@ -409,51 +406,22 @@ class TestSuitEvolutionForms:
         client.force_login(hunt.owner)
         back = reverse(screen, args=[hunt.fighter.pk])
         page = client.get(back)
-        if screen == "n26-equip":
-            from n26.tests.test_react_helpers import equip_props
-
-            assert equip_props(page)["model"]["panels"] == []
-        else:
-            assert page.context["action_panels"] == []
-            host = BeautifulSoup(page.content, "html.parser").find(
-                id="n26-action-panels"
-            )
-            assert host is not None
-            assert not host.find("a")
+        panels = (
+            equip_props(page)["model"]["panels"]
+            if screen == "n26-equip"
+            else fighter_edit_props(page)["activity"]["panels"]
+        )
+        assert panels == []
         assert not ActionAllowance.objects.filter(fighter=hunt.fighter).exists()
 
-        if screen == "n26-equip":
-            update = post_action(
-                client,
-                reverse("n26-equip-fighter-command", args=[hunt.fighter.pk]),
-                {
-                    "action": "tally",
-                    "assignment": str(counted.pk),
-                    "change": "1",
-                    "request_key": str(uuid4()),
-                },
-            )
-            assert update.status_code == 200
-            panels = update.json()["page"]["model"]["panels"]
-            assert len(panels) == 1
-            assert panels[0]["name"] == "Advancement"
-            assert panels[0]["availableUses"] == 1
-            assert panels[0]["startHref"]
-        else:
-            update = post_action(
-                client,
-                reverse("n26-tally", args=[counted.pk]),
-                {"change": "1", "back": back},
-                HTTP_HX_REQUEST="true",
-            )
-            assert update.status_code == 200
-            actions = BeautifulSoup(update.content, "html.parser").find(
-                id="n26-action-panels"
-            )
-            assert actions["hx-swap-oob"] == "outerHTML"
-            assert actions.find("a", attrs={"aria-label": "Start Advancement flow"})
-            assert "1 use available" in actions.get_text(" ", strip=True)
-            assert not actions.find("a", attrs={"aria-label": "Start Maintenance flow"})
+        [panel] = self._tally_and_read_panels(
+            client, hunt.fighter, screen, counted, "1"
+        )
+        assert panel["name"] == "Advancement"
+        assert panel["availableUses"] == 1
+        assert panel["startHref"].startswith(
+            reverse("n26-action-start", args=[hunt.fighter.pk, advancement.pk])
+        )
         assert (
             ActionAllowance.objects.filter(
                 fighter=hunt.fighter, action=advancement, threshold=4
@@ -493,13 +461,14 @@ class TestSuitEvolutionForms:
         edit = reverse("n26-edit-fighter", args=[hunt.fighter.pk])
 
         def edit_mark():
-            page = client.get(edit)
-            panels = BeautifulSoup(page.content, "html.parser").find(
-                id="n26-action-panels"
+            panels = fighter_edit_props(client.get(edit))["activity"]["panels"]
+            return any(
+                panel["flagged"]
+                for panel in panels
+                if panel["key"] == str(hunt.action.pk)
             )
-            return panels.find("svg", attrs={"aria-label": "Waiting"})
 
-        assert edit_mark() is not None
+        assert edit_mark()
 
         with operation(hunt.gang, actor=hunt.owner) as op:
             op.tally(hunt.kills, -3)
@@ -508,11 +477,11 @@ class TestSuitEvolutionForms:
         assert not BeautifulSoup(roster.content, "html.parser").find(
             "a", class_="bg-blue-50"
         )
-        assert edit_mark() is None
+        assert not edit_mark()
 
         with operation(hunt.gang, actor=hunt.owner) as op:
             op.tally(hunt.kills, 3)
-        assert edit_mark() is not None
+        assert edit_mark()
         client.logout()
         roster = client.get(url)
         assert roster.context["sheet"].models[0].action_names == ()
@@ -522,8 +491,6 @@ class TestSuitEvolutionForms:
 
     def test_a_credits_only_action_is_never_marked(self, client, hunt):
         """Offer affordable credit-priced maintenance on Edit without marking it as an available action on the roster."""
-        from bs4 import BeautifulSoup
-
         maintenance = a.create_action(
             "Suit Maintenance",
             "post_cycle",
@@ -538,22 +505,21 @@ class TestSuitEvolutionForms:
         roster = client.get(reverse("n26-gang", args=[hunt.gang.pk]))
         assert roster.context["sheet"].models[0].action_names == ()
         page = client.get(reverse("n26-edit-fighter", args=[hunt.fighter.pk]))
-        panels = BeautifulSoup(page.content, "html.parser").find(id="n26-action-panels")
-        assert panels.find("a", attrs={"aria-label": "Start Suit Maintenance flow"})
-        assert panels.find("svg", attrs={"aria-label": "Waiting"}) is None
-        assert panels.find(class_="bg-blue-50") is None
-
-        panel = next(
-            panel
-            for panel in page.context["action_panels"]
-            if panel.action_id == str(maintenance.pk)
+        [panel] = fighter_edit_props(page)["activity"]["panels"]
+        assert panel["key"] == str(maintenance.pk)
+        assert panel["startHref"].startswith(
+            reverse("n26-action-start", args=[hunt.fighter.pk, maintenance.pk])
         )
         available = hunt.gang.recompute_credits()
-        assert panel.flagged is False
-        assert panel.prices[0].label == ""
-        assert panel.prices[0].available == f"{available}¢"
-        assert panel.prices[0].price == "20¢"
-        assert panel.prices[0].remaining == f"{available - 20}¢"
+        assert not panel["flagged"]
+        assert panel["prices"] == [
+            {
+                "label": "",
+                "available": f"{available}¢",
+                "price": "20¢",
+                "remaining": f"{available - 20}¢",
+            }
+        ]
 
     def test_available_actions_share_a_blue_mark_independent_of_gang_colour(
         self, client, hunt
@@ -570,12 +536,9 @@ class TestSuitEvolutionForms:
         strip = card.parent.find("a", class_="bg-blue-50")
         assert "text-blue-600" in strip.find("svg")["class"]
         page = client.get(reverse("n26-edit-fighter", args=[hunt.fighter.pk]))
-        panels = BeautifulSoup(page.content, "html.parser").find(id="n26-action-panels")
-        mark = panels.find("svg", attrs={"aria-label": "Waiting"})
-        assert mark is not None
-        assert "text-blue-600" in mark.parent["class"]
-        assert panels.find(class_="bg-blue-50") is not None
-        assert [panel.flagged for panel in page.context["action_panels"]] == [True]
+        [panel] = fighter_edit_props(page)["activity"]["panels"]
+        assert panel["key"] == str(hunt.action.pk)
+        assert panel["flagged"]
 
         extra = a.create_action(
             "Advancement",
@@ -676,10 +639,7 @@ class TestSuitEvolutionForms:
         counter_tracking.delete()
         client.force_login(hunt.owner)
         edit = client.get(reverse("n26-edit-fighter", args=[hunt.fighter.pk]))
-        html = edit.content.decode()
-        assert edit.status_code == 200
-        assert "This flow is temporarily unavailable." not in html
-        assert "Start Suit Evolution flow" not in html
+        assert fighter_edit_props(edit)["activity"]["panels"] == []
 
         url = reverse("n26-action-start", args=[hunt.fighter.pk, hunt.action.pk])
         start_page = client.get(url)
@@ -704,8 +664,13 @@ class TestSuitEvolutionForms:
         counter_tracking.delete()
 
         edit = client.get(reverse("n26-edit-fighter", args=[hunt.fighter.pk]))
-        assert edit.status_code == 200
-        assert "Resume Suit Evolution flow" in edit.content.decode()
+        [panel] = fighter_edit_props(edit)["activity"]["panels"]
+        [draft] = panel["drafts"]
+        assert not panel["startHref"]
+        assert draft["label"] == "Resume Suit Evolution flow"
+        assert draft["href"] == reverse(
+            "n26-action-flow", args=[hunt.fighter.pk, record.pk, "resume"]
+        )
 
         cancel_url = reverse(
             "n26-action-flow", args=[hunt.fighter.pk, record.pk, "cancel"]
@@ -1142,10 +1107,10 @@ class TestSuitEvolutionForms:
             page = client.get(reverse("n26-edit-fighter", args=[hunt.fighter.pk]))
             panel = next(
                 panel
-                for panel in page.context["action_history_panels"]
-                if panel.action_id == str(hunt.action.pk)
+                for panel in fighter_edit_props(page)["activity"]["actionHistory"]
+                if panel["id"] == str(hunt.action.pk)
             )
-            return panel.completed[0].detail
+            return panel["results"][0]["detail"]
 
         assert history_detail().startswith("Hunting rig: Tier 1. ")
         correction_url = post_action(

@@ -7,12 +7,12 @@ writes rather than earns: their notes, saved here and nowhere else.
 """
 
 import pytest
-from bs4 import BeautifulSoup
 from django.contrib.auth.models import User
 from django.urls import reverse
 
 from n26.core.models import Gang, LedgerEntry, LedgerEvent
 from n26.core.operations import operation
+from n26.tests.test_react_helpers import island_props
 
 pytestmark = pytest.mark.django_db
 
@@ -48,6 +48,13 @@ def edit_url(miniature):
     return reverse("n26-edit-fighter", args=[miniature.pk])
 
 
+JSON = {"Accept": "application/json"}
+
+
+def edit_props(response):
+    return island_props(response, "fighter-edit")
+
+
 class TestTheModelsOwnPage:
     """The Edit face: the card with its controls out, and the notes box."""
 
@@ -55,15 +62,20 @@ class TestTheModelsOwnPage:
         """Name plain in the heading — the tabs say which face is open —
         and both faces addressed as tabs of one place."""
         client.force_login(tester)
-        body = client.get(edit_url(vex)).content.decode()
-        assert "Vex" in body
-        assert ">Edit<" in body
-        assert reverse("n26-equip", args=[vex.pk]) in body
-        assert "Save notes" in body
-        # The gang's figures and the roster tally ride the header's far
-        # corner, the same corner the sheet keeps its wealth strip in.
-        assert "Models in the gang" in body
-        assert "Roster breakdown" in body
+        props = edit_props(client.get(edit_url(vex)))
+        assert props["name"] == props["card"]["name"] == "Vex"
+        assert props["tabs"][:2] == [
+            {"label": "Edit", "href": edit_url(vex), "current": True},
+            {
+                "label": "Equip",
+                "href": reverse("n26-equip", args=[vex.pk]),
+                "current": False,
+            },
+        ]
+        assert props["notes"]["label"] == "Notes"
+        assert props["lore"]["label"] == "Lore"
+        assert props["stats"]
+        assert props["figures"]["roster"]["count"] == 1
 
     def test_the_equip_face_wears_it_too(self, client, tester, gang, vex):
         """The equip screen offers the way back to the Edit face, so the
@@ -90,28 +102,14 @@ class TestTheModelsOwnPage:
         client.force_login(User.objects.create_user("someone-else"))
         assert client.get(edit_url(vex)).status_code == 404
 
-    def test_the_card_sits_above_the_tabs_and_lore_last(
-        self, client, tester, gang, vex
-    ):
-        """The card is the first thing under the heading on every one of
-        the model's screens, the tab strip under it; then the boxes,
-        short and often changed first, the story alone on the bottom
-        row."""
+    def test_display_requests_use_the_page_contract(self, client, tester, vex):
         client.force_login(tester)
-        body = client.get(edit_url(vex)).content.decode()
-
-        card = body.index('id="n26-model-card-host"')
-        assert body.index("<h1") < card < body.index("This model")
-
-        def heading(name):
-            return body.index(f'<span class="font-semibold">{name}</span>')
-
-        assert (
-            heading("Picture")
-            < heading("Notes")
-            < heading("Characteristics")
-            < heading("Lore")
-        )
+        url = f"{edit_url(vex)}?skills=all-sets&dismissed=show"
+        initial = edit_props(client.get(url))
+        fetched = client.get(url, headers=JSON).json()["page"]
+        assert fetched["here"] == initial["here"] == url
+        for name in ("stats", "activity", "picture", "owner", "tabs"):
+            assert fetched[name] == initial[name]
 
     def test_the_notes_editor_is_short_and_what_is_written_is_not(
         self, client, tester, gang, vex
@@ -121,8 +119,8 @@ class TestTheModelsOwnPage:
         from n26.core.forms import NOTES_EDITOR_HEIGHT
 
         client.force_login(tester)
-        body = client.get(edit_url(vex)).content.decode()
-        assert f"&quot;height&quot;: {NOTES_EDITOR_HEIGHT}," in body
+        props = edit_props(client.get(edit_url(vex)))
+        assert props["notes"]["config"]["height"] == NOTES_EDITOR_HEIGHT
 
         long = "<p>" + ("Owes Kaine a favour. " * 400) + "</p>"
         client.post(edit_url(vex), {"act": "notes", "notes": long})
@@ -270,21 +268,29 @@ class TestSavingWithoutRebuildingThePage:
         assert vex.notes == "<p>Owes Kaine a favour.</p>"
         assert vex.lore == "<p>Third dome, third life.</p>"
 
-    def test_the_boxes_post_in_place(self, client, tester, gang, vex):
-        """Each box is its own form, posting to this page, swapping
-        nothing — so the other editor is not rebuilt."""
+    def test_json_save_updates_one_editor_and_repeats_without_a_second_event(
+        self, client, tester, vex
+    ):
         client.force_login(tester)
-        body = client.get(edit_url(vex)).content.decode()
-        # The two boxes are the only forms posting in place; the menu's
-        # status items fetch a dialog the same way and are not counted.
-        assert body.count(f'hx-post="{edit_url(vex)}"') == 2
-        assert body.count('hx-swap="none"') >= 2
-        assert 'name="act" value="notes"' in body
-        assert 'name="act" value="lore"' in body
-        # Skills and the rest still rebuild the page: they are ticks, not
-        # a live editor sitting next to another one.
-        assert "Save notes" in body
-        assert "Save lore" in body
+        client.post(edit_url(vex), {"act": "lore", "lore": "<p>Third dome.</p>"})
+        client.get(edit_url(vex))
+        notes = {"act": "notes", "notes": "<p>New line.</p>"}
+        for _ in range(2):
+            response = client.post(edit_url(vex), notes, headers=JSON)
+            assert response.status_code == 200
+            assert response.json() == {
+                "outcome": "completed",
+                "messages": [{"tone": "success", "text": "Notes saved."}],
+            }
+        assert (
+            LedgerEvent.objects.filter(
+                miniature=vex, kind=LedgerEvent.Kind.NOTED
+            ).count()
+            == 1
+        )
+        props = client.get(edit_url(vex), headers=JSON).json()["page"]
+        assert props["notes"]["initialValue"] == notes["notes"]
+        assert props["lore"]["initialValue"] == "<p>Third dome.</p>"
 
     def test_the_editor_copies_live_content_before_htmx_reads_the_form(self):
         """TinyMCE keeps what you type in an iframe. htmx serialises the
@@ -399,17 +405,33 @@ class TestThePicture:
         assert 'data-message="success"' in body
         assert "Picture saved." in body
 
-    def test_the_dialog_carries_the_place_a_refusal_is_drawn(
-        self, client, tester, gang, vex
+    def test_json_carries_refusal_and_authoritative_picture(
+        self, client, tester, vex, own_storage
     ):
-        """Drawn empty and hidden by the component, filled by the script.
-        Missing, a refused save would leave the dialog open saying
-        nothing."""
-        client.force_login(tester)
-        body = client.get(edit_url(vex)).content.decode()
+        from django.core.files.uploadedfile import SimpleUploadedFile
 
-        assert "data-crop-error" in body
-        assert "data-crop-error-text" in body
+        client.force_login(tester)
+        bad = client.post(
+            edit_url(vex),
+            {
+                "act": "picture",
+                "image": SimpleUploadedFile("notes.txt", b"not an image"),
+            },
+            headers=JSON,
+        )
+        assert bad.status_code == 422
+        assert "valid image" in bad.json()["errors"]["image"][0]
+        saved = client.post(
+            edit_url(vex), {"act": "picture", "image": png_upload()}, headers=JSON
+        )
+        url = saved.json()["imageUrl"]
+        assert url
+        refresh = client.get(edit_url(vex), headers=JSON).json()["page"]
+        assert (
+            refresh["picture"]["imageUrl"]
+            == refresh["card"]["stored"]["imageHref"]
+            == url
+        )
 
     def test_the_crop_dialog_is_told_the_servers_own_shape(
         self, client, tester, gang, vex
@@ -420,9 +442,12 @@ class TestThePicture:
         from n26.core.images import MAX_PX, PORTRAIT
 
         client.force_login(tester)
-        body = client.get(edit_url(vex)).content.decode()
-        assert f'data-crop="{PORTRAIT}"' in body
-        assert f'data-crop-max="{MAX_PX}"' in body
+        props = edit_props(client.get(edit_url(vex)))
+        assert props["picture"] == {
+            "imageUrl": "",
+            "ratio": str(PORTRAIT),
+            "maxPx": MAX_PX,
+        }
 
 
 class TestRenamingFromHere:
@@ -431,20 +456,24 @@ class TestRenamingFromHere:
 
     def test_the_card_offers_the_rename(self, client, tester, gang, vex):
         client.force_login(tester)
-        body = client.get(edit_url(vex)).content.decode()
-        pencil = BeautifulSoup(body, "html.parser").find(
-            "a", attrs={"aria-label": "Rename Vex"}
-        )
-        assert pencil is not None
-        opened = client.get(pencil["href"])
+        props = edit_props(client.get(edit_url(vex)))
+        opened = client.get(props["card"]["stored"]["renameHref"])
         assert opened.status_code == 302
         assert opened.url == f"{edit_url(vex)}?rename={vex.pk}"
 
-    def test_the_url_opens_the_dialog_on_this_page(self, client, tester, gang, vex):
+    def test_the_url_opens_the_dialog_on_this_page(self, client, tester, vex):
         client.force_login(tester)
-        body = client.get(f"{edit_url(vex)}?rename={vex.pk}").content.decode()
-        assert "Rename Vex" in body
-        assert "?back=edit" in body
+        props = edit_props(client.get(f"{edit_url(vex)}?rename={vex.pk}"))
+        dialog = props["renameDialog"]
+        assert dialog["name"] == dialog["value"] == "Vex"
+        assert dialog["actionUrl"].endswith("?back=edit")
+        rejected = client.post(dialog["actionUrl"], {"name": ""}, headers=JSON)
+        assert rejected.status_code == 422
+        assert rejected.json()["errors"]["name"]
+        saved = client.post(dialog["actionUrl"], {"name": "Karn"}, headers=JSON)
+        assert saved.json()["outcome"] == "completed"
+        refreshed = client.get(edit_url(vex), headers=JSON).json()["page"]
+        assert refreshed["card"]["name"] == refreshed["name"] == "Karn"
 
     def test_the_act_lands_back_on_the_edit_page(self, client, tester, gang, vex):
         client.force_login(tester)
@@ -497,7 +526,6 @@ class TestKitActionsOnTheCard:
         assert f"{at}?refund={sword.pk}" in body
         assert f"{at}?remove={sword.pk}" in body
         assert f"{at}?reassign={sword.pk}" in body
-        assert "More for Sword" in body
 
     def test_a_weapon_offers_add_accessory(self, client, tester, vex, gun):
         client.force_login(tester)
@@ -505,16 +533,16 @@ class TestKitActionsOnTheCard:
         at = edit_url(vex)
         assert f"{at}?sell={gun.pk}" in body
         assert f"{at}?accessorise={gun.pk}" in body
-        assert "Add accessory" in body
 
     def test_the_url_opens_the_sell_dialog_on_this_page(
         self, client, tester, vex, sword
     ):
         client.force_login(tester)
-        body = client.get(f"{edit_url(vex)}?sell={sword.pk}").content.decode()
-        assert "Sell Sword?" in body
-        assert "<dialog" in body
-        assert reverse("n26-sell", args=[sword.pk]) in body
+        props = edit_props(client.get(f"{edit_url(vex)}?sell={sword.pk}"))
+        dialog = props["equipmentDialog"]
+        assert dialog["assignment"] == str(sword.pk)
+        assert dialog["title"] == "Sell Sword?"
+        assert dialog["action"] == reverse("n26-sell", args=[sword.pk])
 
     def test_a_bolted_accessory_offers_detach_and_not_fit_alone(
         self, client, tester, gang, vex, gun
@@ -533,7 +561,6 @@ class TestKitActionsOnTheCard:
         assert f"{at}?detach={bolted.pk}" in body
         assert f"{at}?remove={bolted.pk}" in body
         assert f"{at}?fit={bolted.pk}" not in body
-        assert "More for Telescopic sight" in body
 
     def test_a_second_gun_lets_the_accessory_be_fitted_to_it(
         self, client, tester, gang, vex, gun
@@ -564,12 +591,12 @@ class TestKitActionsOnTheCard:
             bolted = op.buy(gun, thing=sight)
 
         client.force_login(tester)
-        body = client.get(f"{edit_url(vex)}?detach={bolted.pk}").content.decode()
-
-        assert "Take Telescopic sight off Lasgun?" in body
-        assert "The model keeps it." in body
-        assert reverse("n26-reassign", args=[bolted.pk]) in body
-        assert 'name="to" value="held"' in body
+        props = edit_props(client.get(f"{edit_url(vex)}?detach={bolted.pk}"))
+        dialog = props["equipmentDialog"]
+        assert dialog["title"] == "Take Telescopic sight off Lasgun?"
+        assert "The model keeps it." in dialog["lead"]
+        assert dialog["action"] == reverse("n26-reassign", args=[bolted.pk])
+        assert dialog["kind"] == "detach"
 
     def test_the_url_opens_the_accessory_dialog_on_this_page(
         self, client, tester, vex, gun
@@ -582,24 +609,29 @@ class TestKitActionsOnTheCard:
         assert "Add an accessory to Lasgun" in body
         assert "Telescopic sight" in body
 
-    def test_a_kit_menu_item_fetches_its_panel(self, client, tester, vex, sword):
-        """The card's menu items ask for the confirmation alone, and the
-        page holds the host the answer lands in. Without script they are
-        still links, and the server draws the page with the panel open."""
+    def test_card_menu_opens_typed_dialogs(self, client, tester, vex, sword):
         client.force_login(tester)
-        body = client.get(edit_url(vex)).content.decode()
+        response = client.get(edit_url(vex))
+        assert 'id="n26-dialog-host"' not in response.content.decode()
+        href = f"{edit_url(vex)}?sell={sword.pk}"
+        assert f'hx-get="{href}"' not in response.content.decode()
+        typed = client.get(href, headers=JSON).json()["page"]["equipmentDialog"]
+        assert typed["assignment"] == str(sword.pk)
+        assert typed["submit_label"] == "Sell"
 
-        assert f'hx-get="{edit_url(vex)}?sell={sword.pk}"' in body
-        assert 'id="n26-dialog-host"' in body
+    def test_equipment_command_replays_without_a_second_sale(
+        self, client, tester, vex, sword
+    ):
+        from uuid import uuid4
 
-    def test_the_weapon_menu_fetches_its_panel_too(self, client, tester, vex, gun):
-        """A gun's name draws its own menu, through a different route
-        from the rest of the kit; it carries the same acts the same way."""
         client.force_login(tester)
-        body = client.get(edit_url(vex)).content.decode()
-
-        assert f'hx-get="{edit_url(vex)}?accessorise={gun.pk}"' in body
-        assert f'hx-get="{edit_url(vex)}?sell={gun.pk}"' in body
+        body = {"act": "sell", "assignment": str(sword.pk), "request_key": str(uuid4())}
+        for _ in range(2):
+            saved = client.post(edit_url(vex), body, headers=JSON)
+            assert saved.status_code == 200
+            assert saved.json()["requestKey"] == body["request_key"]
+        sword.refresh_from_db()
+        assert sword.archived
 
     def test_the_page_asked_for_whole_is_drawn_whole(self, client, tester, vex, sword):
         """Only a click that named a panel gets the panel."""
@@ -609,7 +641,7 @@ class TestKitActionsOnTheCard:
         ).content.decode()
 
         assert "<html" in body
-        assert "Characteristics" in body
+        assert 'data-react-name="fighter-edit"' in body
 
     def test_a_click_with_script_is_answered_with_the_panel_alone(
         self, client, tester, vex, sword

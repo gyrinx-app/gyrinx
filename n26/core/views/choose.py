@@ -367,6 +367,7 @@ def choose_command(request, pk, slot):
 
 def _dismissal(request, pk, slot, intent):
     from n26.core import choice_workflow
+    from n26.core.fighter_edit_commands import completed, wants_fighter_json
 
     gang = _own_gang_or_404(request, pk)
     fallback = (
@@ -389,6 +390,10 @@ def _dismissal(request, pk, slot, intent):
     )
     if result.saved:
         _choice_feedback(request, gang, result)
+        if wants_fighter_json(request):
+            return completed(request, requestKey=data.get("request_key", ""))
+    elif wants_fighter_json(request):
+        return JsonResponse({"errors": dict(result.form.errors)}, status=422)
     else:
         for errors in result.form.errors.values():
             for message in errors:

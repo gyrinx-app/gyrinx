@@ -58,6 +58,7 @@ def change(
     *,
     include_staged=False,
     require_key=False,
+    model_key="",
 ):
     """Recheck access and the current possession under the gang's write lock."""
     from n26.core.models import Assignment, EquipReceipt
@@ -71,6 +72,8 @@ def change(
     if key is None and require_key:
         return OwnedResult(refused="Reload this page before changing equipment.")
     payload = owned_payload(action, assignment_key, data)
+    if model_key:
+        payload["model"] = model_key
     try:
         with operation(gang, actor=user) as op:
             gang.refresh_from_db()
@@ -97,6 +100,12 @@ def change(
                 ).get(pk=assignment_key, gang_root=gang, archived=False)
             except Assignment.DoesNotExist, ValidationError:
                 raise UnavailableEquipment("No such possession") from None
+            if model_key and (
+                str(assignment.miniature_root_id) != model_key
+                or assignment.miniature_root is None
+                or assignment.miniature_root.membership.archived
+            ):
+                raise UnavailableEquipment("That equipment is not on this model.")
             if not is_possession(assignment.assignable):
                 raise UnavailableEquipment("Not something the gang owns")
             result = OwnedResult(

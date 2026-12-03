@@ -21,7 +21,9 @@ class CounterResult:
     conflict: bool = False
 
 
-def tally_step(gang, actor, assignment_key, data, *, require_key=False, model_key=""):
+def tally_step(
+    gang, actor, assignment_key, data, *, require_key=False, model_key="", amount=False
+):
     """Apply a bounded recorded-counter delta once, rechecking access under the gang lock."""
     from n26.core.models import Assignment, EquipReceipt
     from n26.core.operations import Refusal, operation
@@ -47,6 +49,8 @@ def tally_step(gang, actor, assignment_key, data, *, require_key=False, model_ke
         "change": change,
         "model": model_key,
     }
+    if amount:
+        payload["amount"] = True
     try:
         with operation(gang, actor=actor) as op:
             gang.refresh_from_db()
@@ -86,6 +90,15 @@ def tally_step(gang, actor, assignment_key, data, *, require_key=False, model_ke
                 raise UnavailableEquipment("That counter is not on an active model.")
             if model_key and str(assignment.miniature_root_id) != model_key:
                 raise UnavailableEquipment("That counter is not on this model.")
+            if amount and change < 0 and assignment.counter.minimum == 0:
+                from n26.core.models import CounterValue
+
+                if not CounterValue.objects.filter(
+                    assignment=assignment, value__gt=0
+                ).exists():
+                    raise Refusal(
+                        "This counter is already 0. Enter a positive amount to increase it."
+                    )
             name = str(assignment.assignable)
             value = op.tally(assignment, change)
             if key:

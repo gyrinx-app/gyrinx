@@ -59,6 +59,7 @@ from n26.tests.sandbox.actions import (
     targets_gang,
     targets_model,
 )
+from n26.tests.test_react_helpers import fighter_edit_props
 
 pytestmark = [pytest.mark.django_db, pytest.mark.core]
 
@@ -958,6 +959,29 @@ def edit_body(client, miniature, **query):
     return client.get(url, query).content.decode()
 
 
+def edit_props(client, miniature, **query):
+    url = reverse("n26-edit-fighter", args=[miniature.pk])
+    return fighter_edit_props(client.get(url, query))
+
+
+def card_choices(card):
+    def item_choices(item):
+        yield from item.get("tiers", [])
+        for group in item.get("choices", []):
+            yield from group.get("controls", [])
+
+    for row in card["details"]:
+        for part in row["parts"]:
+            if part["kind"] == "choice":
+                yield part["control"]
+            for line in part.get("lines", []):
+                yield from item_choices(line)
+    for weapon in card["weapons"]:
+        yield from item_choices(weapon)
+        for accessory in weapon["accessories"]:
+            yield from item_choices(accessory)
+
+
 def dismissed_tab(gang):
     return reverse("n26-edit-gang", args=[gang.pk]) + "?tab=dismissed"
 
@@ -1194,26 +1218,17 @@ class TestTheXBesideAnOpenOffer:
     def test_each_open_model_choice_has_its_dismiss_form_and_picker_link(
         self, client, owner, gang, crew, model_choices
     ):
-        from bs4 import BeautifulSoup
+        from urllib.parse import parse_qs, urlsplit
 
         client.force_login(owner)
-        page = BeautifulSoup(edit_body(client, crew["leader"]), "html.parser")
+        page = edit_props(client, crew["leader"])
+        controls = {choice["key"]: choice for choice in card_choices(page["card"])}
         for line in model_choices.values():
-            form = page.find(
-                "form",
-                action=lambda url, line=line: (
-                    url and url.split("?", 1)[0] == dismiss_url(gang, line)
-                ),
-            )
-            from urllib.parse import parse_qs, urlsplit
-
-            assert parse_qs(urlsplit(form["action"]).query)["request_key"]
-            group = form.parent
-            link = group.find(
-                "a",
-                href=lambda href, prefix=line.href: href and href.startswith(prefix),
-            )
-            assert link is not None
+            control = controls[line.key]
+            dismiss = urlsplit(control["dismissHref"])
+            assert dismiss.path == dismiss_url(gang, line)
+            assert parse_qs(dismiss.query)["request_key"]
+            assert control["href"].startswith(line.href)
 
     def test_the_owner_sees_the_x_on_the_sheet_and_the_models_page(
         self, client, owner, gang, crew
@@ -1531,29 +1546,20 @@ class TestShowingDismissedOffers:
     def test_every_kind_of_model_choice_is_restored_only_from_the_edit_grid(
         self, client, owner, gang, crew, model_choices
     ):
-        from bs4 import BeautifulSoup
-
         client.force_login(owner)
         for line in model_choices.values():
             client.post(dismiss_url(gang, line), {"request_key": str(uuid4())})
         for query in ({}, {"dismissed": "show"}):
-            page = BeautifulSoup(
-                edit_body(client, crew["leader"], **query), "html.parser"
-            )
-            box = page.find(id="n26-dismissed-choices")
-            card = page.find(id="n26-model-card-host")
-            assert box.find_parent(attrs={"role": "menu"}) is None
-            assert box.find_parent(id="n26-model-card-host") is None
-            assert "Dismissed choices" in box.get_text()
-            assert len(box.find_all("form")) == len(model_choices)
+            page = edit_props(client, crew["leader"], **query)
+            restores = {
+                choice["key"]: choice["restoreHref"].split("?")[0]
+                for choice in page["dismissed"]
+            }
+            shown = {choice["key"] for choice in card_choices(page["card"])}
+            assert len(restores) == len(model_choices)
             for line in model_choices.values():
-                assert box.find(
-                    "form",
-                    action=lambda url, line=line: (
-                        url and url.split("?", 1)[0] == restore_url(gang, line)
-                    ),
-                )
-                assert line.kind_label not in card.get_text()
+                assert restores[line.key] == restore_url(gang, line)
+                assert line.key not in shown
                 assert restore_url(gang, line) not in sheet_body(client, gang, **query)
             for route in ("n26-equip", "n26-fighter-options"):
                 body = client.get(
@@ -1604,10 +1610,8 @@ class TestShowingDismissedOffers:
             assert "contents" in box["class"]
             assert bool(box.find("form")) == (state == "dismissed")
             assert bool(box.find(recursive=False)) == (state == "dismissed")
-            full_page_box = BeautifulSoup(
-                edit_body(client, crew["leader"]), "html.parser"
-            ).find(id="n26-dismissed-choices")
-            assert bool(full_page_box.find(recursive=False)) == (state == "dismissed")
+            page = edit_props(client, crew["leader"])
+            assert bool(page["dismissed"]) == (state == "dismissed")
 
     def test_the_sheet_never_shows_dismissed_choices_or_restore_controls(
         self, client, owner, gang, crew
@@ -1648,31 +1652,29 @@ class TestShowingDismissedOffers:
         assert dismiss_url(gang, slots["Affiliation"]) not in body
 
     def test_the_models_own_page_shows_and_restores(self, client, owner, gang, crew):
-        from bs4 import BeautifulSoup
+        from urllib.parse import parse_qs, urlsplit
 
         client.force_login(owner)
         line = sheet_slots(gang)["Sorrow: Archetype"]
         client.post(dismiss_url(gang, line), {"request_key": str(uuid4())})
-        page = edit_body(client, crew["leader"])
-        assert "Dismissed choices" in page
-        assert line.href not in page
-        box = BeautifulSoup(page, "html.parser").find(id="n26-dismissed-choices")
-        form = box.find(
-            "form",
-            action=lambda url: url and url.split("?", 1)[0] == restore_url(gang, line),
-        )
-        assert form["method"] == "post"
-        assert form.find("button").get_text(strip=True) == "Restore"
-        assert form.find("button")["aria-label"] == "Restore Archetype"
-        data = {
-            field["name"]: field.get("value", "") for field in form.find_all("input")
-        }
+        page = edit_props(client, crew["leader"])
+        [choice] = page["dismissed"]
+        assert choice["label"] == "Archetype"
+        assert not choice["href"]
+        href = choice["restoreHref"]
+        assert urlsplit(href).path == restore_url(gang, line)
         back = reverse("n26-edit-fighter", args=[crew["leader"].pk])
-        assert data["back"] == back
-        response = client.post(form["action"], data)
-        assert response["Location"] == back
+        request_key = parse_qs(urlsplit(href).query)["request_key"][0]
+        response = client.post(
+            href,
+            {"back": back, "request_key": request_key},
+            headers={"Accept": "application/json"},
+        )
+        assert response.json()["requestKey"] == request_key
         assert dismissed_keys(gang) == set()
-        assert line.href in edit_body(client, crew["leader"])
+        fresh = edit_props(client, crew["leader"])
+        assert not fresh["dismissed"]
+        assert any(choice["key"] == line.key for choice in card_choices(fresh["card"]))
 
     def test_restoring_without_a_return_address_keeps_the_tab_open(
         self, client, owner, gang, crew
@@ -1988,6 +1990,15 @@ class TestShowingDismissedOffers:
                 "items"
             ]
         ]
+        if screen == "edit":
+            props = fighter_edit_props(client.get(shown))
+            hrefs += [
+                action["target"]
+                for row in props["card"]["details"]
+                for part in row["parts"]
+                for item in part.get("lines", [])
+                for action in item.get("actions", [])
+            ]
         sell = next(
             href
             for href in hrefs
@@ -2005,6 +2016,11 @@ class TestShowingDismissedOffers:
                 assert (restore_url(gang, line) in response.content.decode()) == (
                     screen == "edit"
                 )
+                if screen == "edit":
+                    dialog = fighter_edit_props(response)["equipmentDialog"]
+                    assert dialog["cancel_url"] == shown
+                    assert dialog["dismissed"] == "show"
+                    continue
             page = BeautifulSoup(response.content, "html.parser")
             form = page.find("form", action=reverse("n26-sell", args=[bought.pk]))
             assert form is not None

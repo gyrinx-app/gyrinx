@@ -31,6 +31,7 @@ from n26.tests.sandbox.actions import (
     open_founding,
     targets_every_model,
 )
+from n26.tests.test_react_helpers import island_props
 
 pytestmark = pytest.mark.django_db
 
@@ -348,9 +349,44 @@ class TestThePage:
         with operation(gang, actor=owner) as op:
             op.set_status(krago, Status.RECOVERY)
         client.force_login(owner)
-        page = client.get(reverse("n26-edit-fighter", args=[krago.pk])).content.decode()
-        assert f'hx-get="{sheet}?status={krago.pk}&amp;back=edit"' in page
-        assert 'id="n26-status-dialog-host"' in page
+        edit = reverse("n26-edit-fighter", args=[krago.pk])
+        page = island_props(client.get(edit), "fighter-edit")
+        assert page["card"]["stored"]["statusHref"] == (
+            f"{sheet}?status={krago.pk}&back=edit"
+        )
+        assert page["statusDialog"] is None
+
+        opened = client.get(
+            f"{edit}?status={krago.pk}", HTTP_ACCEPT="application/json"
+        ).json()["page"]["statusDialog"]
+        assert opened["current"] == Status.RECOVERY
+        assert opened["action"] == (
+            reverse("n26-mark-fighter", args=[krago.pk]) + "?back=edit"
+        )
+        assert {choice["value"] for choice in opened["statuses"]} == set(Status.values)
+
+    def test_edit_ransom_checks_the_model_id_and_current_status(
+        self, client, owner, gang, krago, nix
+    ):
+        client.force_login(owner)
+        edit = reverse("n26-edit-fighter", args=[krago.pk])
+
+        def dialog(key):
+            return client.get(
+                f"{edit}?ransom={key}", HTTP_ACCEPT="application/json"
+            ).json()["page"]["statusDialog"]
+
+        assert dialog(krago.pk) is None
+        with operation(gang, actor=owner) as op:
+            op.set_status(krago, Status.RANSOMED)
+        assert dialog(nix.pk) is None
+
+        offered = dialog(krago.pk)
+        assert offered["kind"] == "ransom"
+        assert offered["amounts"] == [10, 20, 30, 40, 50, 60]
+        assert offered["action"] == (
+            reverse("n26-pay-ransom", args=[krago.pk]) + "?back=edit"
+        )
 
     def test_asked_over_htmx_the_dialog_comes_alone(
         self, client, owner, gang, krago, sheet

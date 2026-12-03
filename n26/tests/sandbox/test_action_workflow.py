@@ -12,6 +12,7 @@ from n26.core.models import ActionRecord, Assignment, LedgerEvent, ModelChoiceRe
 from n26.core.operations import Refusal
 from n26.tests.sandbox import test_advancement_action_flows as earned_flows
 from n26.tests.sandbox import test_fighter_action_flows as priced_flows
+from n26.tests.test_react_helpers import island_props
 
 hunt = priced_flows.hunt
 advancement = earned_flows.advancement
@@ -318,8 +319,6 @@ def test_missing_record_refusal_stays_consumed_if_its_identity_returns(client, h
 
 
 def test_history_undo_posts_its_rendered_key_and_revision_once(client, advancement):
-    from bs4 import BeautifulSoup
-
     data = advancement
     client.force_login(data.owner)
     props, body = issued(
@@ -328,22 +327,16 @@ def test_history_undo_posts_its_rendered_key_and_revision_once(client, advanceme
         + f"?allowance={data.allowance.pk}",
     )
     assert client.post(props["commandHref"], body).status_code == 200
-    edit = client.get(reverse("n26-edit-fighter", args=[data.fighter.pk]))
-    native = BeautifulSoup(edit.content, "html.parser").select_one(
-        "#n26-action-history form"
-    )
-    assert native
-    body = {
-        field["name"]: field.get("value", "") for field in native.select("input[name]")
-    }
-    assert body["command_key"]
-    assert body["revision"]
-    response = client.post(native["action"], body)
-    assert response.status_code == 302
+    action, body = _history_undo(client, data)
     record = ActionRecord.objects.get(fighter=data.fighter)
+    assert body["command_key"]
+    assert body["revision"] == record.revision
+    response = client.post(action, body)
+    assert response.status_code == 302
+    record.refresh_from_db()
     assert record.state == ActionRecord.State.CANCELLED
     before = counts()
-    assert client.post(native["action"], body).status_code == 302
+    assert client.post(action, body).status_code == 302
     assert counts() == before
 
 
@@ -1224,17 +1217,20 @@ def test_concurrent_removed_item_confirmation_retries_record_one_durable_refusal
 
 
 def _history_undo(client, data):
-    from bs4 import BeautifulSoup
-
     edit = client.get(reverse("n26-edit-fighter", args=[data.fighter.pk]))
-    form = BeautifulSoup(edit.content, "html.parser").select_one(
-        "#n26-action-history form"
-    )
-    assert form is not None
-    body = {
-        field["name"]: field.get("value", "") for field in form.select("input[name]")
+    page = island_props(edit, "fighter-edit")
+    [result] = [
+        result
+        for panel in page["activity"]["actionHistory"]
+        for result in panel["results"]
+        if result["appliedByHand"]
+    ]
+    return result["reopenHref"], {
+        "csrfmiddlewaretoken": page["csrfToken"],
+        "command_key": result["commandKey"],
+        "gang_id": page["activity"]["gangId"],
+        "revision": result["revision"],
     }
-    return form["action"], body
 
 
 @pytest.mark.parametrize("transport", ["native", "json"])

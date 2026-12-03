@@ -1,0 +1,621 @@
+import { useEffect, useState, type FormEvent, type MouseEvent } from "react";
+import {
+    Alert,
+    Breadcrumbs,
+    BusyControlScope,
+    Button,
+    ButtonLink,
+    Card,
+    FieldErrors,
+    GangFigures,
+    ModelHeader,
+    QuickSwitcher,
+    UserLink,
+} from "../../ui";
+import { ActionMenu } from "../../ui/ActionMenu";
+import { ModelCard } from "../../ui/ModelCard";
+import type { CardChoiceControl } from "../../ui/ModelPreview";
+import { ModelScreenTabs } from "../../ui/ModelScreenTabs";
+import { PictureEditor, type PictureEditorProps } from "../../ui/PictureEditor";
+import { FighterActivity, FighterHistory } from "./Activity";
+import {
+    CounterEditor,
+    EquipmentEditor,
+    RatingEditor,
+    RenameEditor,
+} from "./CardDialogs";
+import {
+    Characteristics,
+    FighterTextField,
+    RulePicker,
+    SkillPicker,
+} from "./Fields";
+import { StatusDialog } from "./StatusDialog";
+import type { FighterEditProps } from "./types";
+import { useFighterEdit } from "./useFighterEdit";
+
+const equipmentKinds = [
+    "sell",
+    "reassign",
+    "fit",
+    "detach",
+    "refund",
+    "remove",
+    "accessorise",
+    "rechoose",
+];
+const dialogKeys = [
+    "rename",
+    "rating",
+    "counter",
+    "status",
+    "ransom",
+    ...equipmentKinds,
+];
+const labelByAct: Record<string, string> = {
+    notes: "Notes",
+    lore: "Lore",
+    statline: "Characteristics",
+    skills: "Skills and powers",
+    subtypes: "Subtypes",
+    rules: "Special rules",
+    "reset-edits": "Reset",
+    "track-progression": "Progression counter",
+};
+
+function plainParams(form: HTMLFormElement, event: FormEvent<HTMLFormElement>) {
+    const submitter = (event.nativeEvent as SubmitEvent).submitter;
+    const data = new FormData(form, submitter);
+    const payload = new URLSearchParams();
+    for (const [name, value] of data) {
+        if (name !== "csrfmiddlewaretoken" && typeof value === "string")
+            payload.append(name, value);
+    }
+    return payload;
+}
+
+function withoutDialog(href: string) {
+    const url = new URL(href, location.href);
+    for (const name of dialogKeys) url.searchParams.delete(name);
+    return url.pathname + url.search + url.hash;
+}
+
+export function FighterEdit(initial: FighterEditProps) {
+    const editor = useFighterEdit(initial);
+    const { page, pending, recovery, loading, errors, failed } = editor;
+    const [versions, setVersions] = useState<Record<string, number>>({});
+    const [returnFocusId, setReturnFocusId] = useState<string>();
+    const [pendingCounter, setPendingCounter] = useState("");
+    const blocked =
+        !!pending || !!loading || !!recovery || editor.refreshFailed;
+
+    useEffect(() => {
+        document.title = `${page.name} | Gyrinx`;
+    }, [page.name]);
+
+    useEffect(() => {
+        if (recovery) {
+            history.replaceState(
+                history.state,
+                "",
+                withoutDialog(location.href),
+            );
+            editor.discardDialogs();
+        }
+    }, [recovery, editor.discardDialogs]);
+
+    useEffect(() => {
+        const target = location.hash.slice(1);
+        if (
+            !target ||
+            (target === "actions" && !matchMedia("(width < 64rem)").matches)
+        )
+            return;
+        document.getElementById(target)?.scrollIntoView?.({ block: "start" });
+    }, []);
+
+    function dismiss() {
+        history.replaceState(history.state, "", withoutDialog(location.href));
+        editor.discardDialogs();
+    }
+
+    async function navigate(href: string, source: HTMLElement) {
+        if (pending || recovery || editor.refreshFailed) return;
+        const busyId = source.dataset.busyId || href;
+        setReturnFocusId(
+            source.id ||
+                source
+                    .closest('[role="menu"]')
+                    ?.getAttribute("aria-labelledby") ||
+                undefined,
+        );
+        if (await editor.readPage(href, busyId)) {
+            history.replaceState(history.state, "", href);
+            const anchor = new URL(href, location.href).hash.slice(1);
+            if (anchor)
+                requestAnimationFrame(() =>
+                    document
+                        .getElementById(anchor)
+                        ?.scrollIntoView?.({ block: "start" }),
+                );
+        }
+    }
+
+    function open(event: MouseEvent<HTMLDivElement>) {
+        if (
+            event.defaultPrevented ||
+            event.button !== 0 ||
+            event.metaKey ||
+            event.ctrlKey ||
+            event.altKey ||
+            event.shiftKey ||
+            !(event.target instanceof Element)
+        )
+            return;
+        const link = event.target.closest<HTMLAnchorElement>("a[href]");
+        if (!link || link.target || link.download) return;
+        const url = new URL(link.href, location.href);
+        if (url.origin !== location.origin) return;
+        const here = new URL(page.here, location.href);
+        const ownHref = (candidate: string | undefined) =>
+            !!candidate && new URL(candidate, location.href).href === url.href;
+        let href = "";
+        if (ownHref(page.card.stored.renameHref)) {
+            here.searchParams.set("rename", page.id);
+            href = here.pathname + here.search;
+        } else if (ownHref(page.card.stored.baseRatingHref)) {
+            here.searchParams.set("rating", "1");
+            href = here.pathname + here.search;
+        } else if (
+            url.pathname === page.gangHref &&
+            (url.searchParams.get("status") === page.id ||
+                url.searchParams.get("ransom") === page.id)
+        ) {
+            const kind = url.searchParams.has("status") ? "status" : "ransom";
+            here.searchParams.set(kind, page.id);
+            href = here.pathname + here.search;
+        } else {
+            const counter = page.card.details
+                .flatMap((row) => row.parts)
+                .find(
+                    (part) =>
+                        part.kind === "counter" &&
+                        ownHref(part.control?.adjustHref),
+                );
+            if (counter?.kind === "counter" && counter.control) {
+                here.searchParams.set("counter", counter.control.assignment);
+                href = here.pathname + here.search;
+            } else if (
+                url.pathname === here.pathname &&
+                (dialogKeys.some((name) => url.searchParams.has(name)) ||
+                    url.searchParams.has("skills"))
+            ) {
+                href = url.pathname + url.search + url.hash;
+            }
+        }
+        if (!href) return;
+        event.preventDefault();
+        void navigate(href, link);
+    }
+
+    async function apply(
+        act: string,
+        body: URLSearchParams,
+        {
+            url = page.here,
+            label = labelByAct[act] ?? act,
+            key,
+            close = false,
+            pendingAs = act,
+            version = act,
+        }: {
+            url?: string;
+            label?: string;
+            key?: string;
+            close?: boolean;
+            pendingAs?: string;
+            version?: string;
+        } = {},
+    ) {
+        const result = await editor.run({
+            url,
+            body,
+            label,
+            pending: pendingAs,
+            key,
+        });
+        if (result.kind === "saved") {
+            if (close) dismiss();
+            const refreshed = await editor.readCurrent();
+            if (refreshed) {
+                setVersions((previous) => ({
+                    ...previous,
+                    [version]: (previous[version] ?? 0) + 1,
+                }));
+            }
+            return result;
+        }
+        if (result.kind === "unknown" && close) dismiss();
+        return result;
+    }
+
+    function save(event: FormEvent<HTMLFormElement>) {
+        event.preventDefault();
+        if (blocked) return;
+        const data = plainParams(event.currentTarget, event);
+        const act = data.get("act") ?? "";
+        void apply(act, data, {
+            version: act === "reset-edits" ? `${data.get("kind")}s` : act,
+        });
+    }
+
+    function dialogSave(event: FormEvent<HTMLFormElement>) {
+        event.preventDefault();
+        if (blocked) return;
+        const data = plainParams(event.currentTarget, event);
+        if (page.renameDialog) {
+            void apply("rename", data, {
+                url: page.renameDialog.actionUrl,
+                label: "Model name",
+                close: true,
+            });
+        } else if (page.ratingDialog) {
+            void apply(data.get("act") ?? "rating", data, {
+                url: page.ratingDialog.actionUrl,
+                label: "Base rating",
+                close: true,
+            });
+        } else {
+            const selected = page.equipmentDialog ?? page.counterDialog;
+            if (!selected) return;
+            const act = "kind" in selected ? selected.kind : "counter-amount";
+            const key = crypto.randomUUID();
+            data.set("act", act);
+            data.set("assignment", selected.assignment);
+            data.set("request_key", key);
+            void apply(act, data, {
+                label: selected.name,
+                key,
+                close: true,
+                pendingAs: data.get("to") === "stash" ? "stash" : act,
+            });
+        }
+    }
+
+    function choiceVisibility(choice: CardChoiceControl) {
+        if (blocked) return;
+        const url = new URL(
+            choice.restoreHref || choice.dismissHref,
+            location.href,
+        );
+        const key = url.searchParams.get("request_key") || crypto.randomUUID();
+        const body = new URLSearchParams({ back: page.here, request_key: key });
+        void apply("choice", body, {
+            url: url.pathname + url.search,
+            label: choice.label,
+            key,
+        });
+    }
+
+    async function track(counter: string) {
+        if (blocked) return;
+        setPendingCounter(counter);
+        try {
+            await apply(
+                "track-progression",
+                new URLSearchParams({
+                    act: "track-progression",
+                    counter,
+                }),
+            );
+        } finally {
+            setPendingCounter("");
+        }
+    }
+
+    const savePicture: PictureEditorProps["onSave"] = async (picture) => {
+        const body = new FormData();
+        body.set("act", "picture");
+        if ("image" in picture) body.set("image", picture.image);
+        else body.set("remove_image", "on");
+        const result = await editor.run({
+            url: page.here,
+            body,
+            label: "Picture",
+            pending: "picture",
+            picture: true,
+        });
+        if (result.kind !== "saved") return result;
+        const imageUrl = result.imageUrl ?? "";
+        editor.updatePicture(imageUrl);
+        await editor.readCurrent();
+        return { ...result, imageUrl };
+    };
+
+    const field = (name: string) => ({
+        here: page.here,
+        csrfToken: page.csrfToken,
+        pending,
+        blocked,
+        errors: failed === name ? errors : {},
+        onSave: save,
+    });
+    const modal = {
+        blocked: blocked || !!loading,
+        pending,
+        errors,
+        onDismiss: dismiss,
+        onSave: dialogSave,
+        returnFocusId,
+    };
+    const activity = page.activity;
+    return (
+        <BusyControlScope value={loading || null}>
+            <div data-busy="off" onClickCapture={open}>
+                <ModelHeader
+                    title={page.name}
+                    lead={page.role}
+                    trailing={<QuickSwitcher {...page.switcher} />}
+                    breadcrumb={
+                        <Breadcrumbs
+                            items={[
+                                { label: <UserLink {...page.owner} /> },
+                                { label: page.gangName, href: page.gangHref },
+                                {
+                                    label: (
+                                        <span
+                                            id={`n26-model-breadcrumb-${page.id}`}
+                                        >
+                                            {page.name}
+                                        </span>
+                                    ),
+                                },
+                            ]}
+                        />
+                    }
+                    actions={<GangFigures data={page.figures} />}
+                >
+                    <div className="grid items-start gap-4 lg:grid-cols-2">
+                        <div className="min-w-0" id="n26-model-card-host">
+                            <ModelCard
+                                card={page.card}
+                                csrfToken={page.csrfToken}
+                                frozen={blocked}
+                                onChoiceVisibility={choiceVisibility}
+                            />
+                        </div>
+                        <div className="min-w-0">
+                            <FighterActivity
+                                activity={activity}
+                                csrfToken={page.csrfToken}
+                                actionUrl={page.here}
+                                pendingCounter={pendingCounter}
+                                onTrackProgression={(id) => void track(id)}
+                            />
+                        </div>
+                    </div>
+                    <div className="flex items-stretch">
+                        <div className="min-w-0 flex-1">
+                            <ModelScreenTabs tabs={page.tabs} className="" />
+                        </div>
+                        <div className="flex shrink-0 items-end pl-2">
+                            <ActionMenu
+                                items={page.menu}
+                                label="More actions"
+                                align="end"
+                            />
+                        </div>
+                    </div>
+                </ModelHeader>
+
+                {editor.messages.map((notice, index) => (
+                    <Alert key={index} tone={notice.tone}>
+                        {notice.text}
+                    </Alert>
+                ))}
+                {failed &&
+                    !page.renameDialog &&
+                    !page.ratingDialog &&
+                    !page.equipmentDialog &&
+                    !page.counterDialog && (
+                        <FieldErrors errors={errors.__all__ ?? []} />
+                    )}
+                {recovery && (
+                    <Alert tone="warning">
+                        <p>
+                            Could not confirm the save for {recovery.label}.
+                            Check the saved model before making another change.
+                        </p>
+                        <FieldErrors errors={errors.__all__ ?? []} />
+                        <div className="mt-2 flex flex-wrap gap-2">
+                            {recovery.retry ? (
+                                <Button
+                                    size="sm"
+                                    busy={pending === "retry"}
+                                    disabled={!!pending}
+                                    onClick={async () => {
+                                        if (await editor.retry())
+                                            await editor.readCurrent();
+                                    }}
+                                >
+                                    Retry the same change
+                                </Button>
+                            ) : (
+                                <Button
+                                    size="sm"
+                                    busy={!!loading}
+                                    disabled={!!loading}
+                                    onClick={() => void editor.review()}
+                                >
+                                    Check saved model
+                                </Button>
+                            )}
+                            <ButtonLink size="sm" href={page.signInHref}>
+                                Sign in again
+                            </ButtonLink>
+                        </div>
+                    </Alert>
+                )}
+                {editor.refreshFailed && (
+                    <Alert tone="warning">
+                        <p>Could not load the model’s current details.</p>
+                        <Button
+                            size="sm"
+                            busy={!!loading}
+                            disabled={!!loading}
+                            onClick={() => void editor.readCurrent()}
+                        >
+                            Refresh details
+                        </Button>
+                    </Alert>
+                )}
+                <div className="mt-4 grid grid-cols-1 gap-4 md:grid-cols-2">
+                    <Card header={<h2 className="font-semibold">Picture</h2>}>
+                        <PictureEditor
+                            {...page.picture}
+                            id="model-image"
+                            alt={`Picture of ${page.name}`}
+                            imageClassName="w-40"
+                            description="Shown on the model’s card and printed in its corner."
+                            onSave={savePicture}
+                            onCheck={async () =>
+                                (await editor.readCurrent())
+                                    ? { kind: "checked" }
+                                    : {
+                                          kind: "rejected",
+                                          message:
+                                              "Could not load the current picture.",
+                                      }
+                            }
+                        />
+                    </Card>
+                    <FighterTextField {...field("notes")} field={page.notes} />
+                    {page.skills && (
+                        <SkillPicker
+                            {...field("skills")}
+                            skills={page.skills}
+                            key={`${page.skills.tab}:${versions.skills ?? 0}`}
+                        />
+                    )}
+                    {(!!page.stats.length || page.subtypes || page.rules) && (
+                        <div className="flex flex-col gap-4">
+                            {!!page.stats.length && (
+                                <Characteristics
+                                    {...field("statline")}
+                                    stats={page.stats}
+                                    key={versions.statline ?? 0}
+                                />
+                            )}
+                            {(page.subtypes || page.rules) && (
+                                <Card
+                                    header={
+                                        <h2 className="font-semibold">
+                                            Subtypes &amp; Rules
+                                        </h2>
+                                    }
+                                >
+                                    <div className="space-y-5">
+                                        {page.subtypes && (
+                                            <RulePicker
+                                                {...field("subtypes")}
+                                                list={page.subtypes}
+                                                title="Subtypes"
+                                                kind="subtype"
+                                                key={`subtypes:${versions.subtypes ?? 0}`}
+                                            />
+                                        )}
+                                        {page.rules && (
+                                            <RulePicker
+                                                {...field("rules")}
+                                                list={page.rules}
+                                                title="Special rules"
+                                                kind="rule"
+                                                key={`rules:${versions.rules ?? 0}`}
+                                            />
+                                        )}
+                                    </div>
+                                </Card>
+                            )}
+                        </div>
+                    )}
+                    <FighterTextField {...field("lore")} field={page.lore} />
+                    <FighterHistory
+                        activity={activity}
+                        csrfToken={page.csrfToken}
+                    />
+                    {!!page.dismissed.length && (
+                        <div id="n26-dismissed-choices">
+                            <Card
+                                header={
+                                    <h2 className="font-semibold">
+                                        Dismissed choices
+                                    </h2>
+                                }
+                            >
+                                <ul className="space-y-1">
+                                    {page.dismissed.map((choice) => (
+                                        <li
+                                            key={choice.key}
+                                            className="flex items-center justify-between gap-2"
+                                        >
+                                            <span className="text-sm">
+                                                {choice.label}
+                                            </span>
+                                            <Button
+                                                size="xs"
+                                                variant="ghost"
+                                                disabled={blocked}
+                                                aria-label={`Restore ${choice.label}`}
+                                                onClick={() =>
+                                                    choiceVisibility(choice)
+                                                }
+                                            >
+                                                Restore
+                                            </Button>
+                                        </li>
+                                    ))}
+                                </ul>
+                            </Card>
+                        </div>
+                    )}
+                </div>
+                {page.renameDialog ? (
+                    <RenameEditor
+                        data={page.renameDialog}
+                        {...modal}
+                        returnFocusId={
+                            returnFocusId ?? `n26-name-pencil-${page.id}`
+                        }
+                    />
+                ) : page.ratingDialog ? (
+                    <RatingEditor
+                        data={page.ratingDialog}
+                        {...modal}
+                        returnFocusId={
+                            returnFocusId ?? `n26-rating-pencil-${page.id}`
+                        }
+                    />
+                ) : page.statusDialog ? (
+                    <StatusDialog
+                        data={page.statusDialog}
+                        csrfToken={page.csrfToken}
+                        onDismiss={dismiss}
+                        returnFocusId={returnFocusId}
+                    />
+                ) : page.counterDialog ? (
+                    <CounterEditor
+                        data={page.counterDialog}
+                        {...modal}
+                        key={page.counterDialog.assignment}
+                    />
+                ) : page.equipmentDialog ? (
+                    <EquipmentEditor
+                        data={page.equipmentDialog}
+                        {...modal}
+                        key={`${page.equipmentDialog.kind}:${page.equipmentDialog.assignment}`}
+                    />
+                ) : null}
+            </div>
+        </BusyControlScope>
+    );
+}

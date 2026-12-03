@@ -7,6 +7,7 @@ from django.urls import reverse
 
 from n26.core.models import Gang, Miniature
 from n26.core.operations import Refusal, operation
+from n26.tests.test_react_helpers import island_props
 
 pytestmark = pytest.mark.django_db
 
@@ -173,12 +174,13 @@ class TestNamingAModelClone:
         client.force_login(tester)
         url = fighter_clone_url(vex)
 
-        edit = client.get(reverse("n26-edit-fighter", args=[vex.pk])).content.decode()
+        edit = island_props(
+            client.get(reverse("n26-edit-fighter", args=[vex.pk])), "fighter-edit"
+        )
         response = client.get(url)
 
-        assert url in edit
-        assert "Clone model" in edit
-        assert "data-dropdown-scriptless" in edit
+        [clone] = [entry for entry in edit["menu"] if entry["label"] == "Clone model"]
+        assert clone["href"] == url
         assert response.status_code == 200
         assert f'action="{url}"' in response.content.decode()
         assert response.context["form"]["name"].value() == "Vex (Clone)"
