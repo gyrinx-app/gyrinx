@@ -22,6 +22,7 @@ from n26.core.models import (
 )
 from n26.core.views.campaigns import BATTLES_ON_THE_PAGE, LOG_ON_THE_PAGE
 from n26.library.authoring import create_wargear
+from n26.tests.fixtures import island_props
 from n26.tests.sandbox.actions import assign, found_campaign, found_gang, hire
 
 pytestmark = pytest.mark.django_db
@@ -200,9 +201,13 @@ class TestSettingOneUp:
         self, client, arbitrator, campaign_type, campaign
     ):
         """Exclude campaign additions from the system campaign-type picker."""
-        body = client.get("/n26/campaigns/new/").content.decode()
-        assert f'value="{campaign_type.pk}"' in body
-        assert f'value="{campaign.additions.pk}"' not in body
+        response = client.get("/n26/campaigns/new/")
+        options = island_props(response.content, "campaign-form")["campaignType"][
+            "options"
+        ]
+        available = {option["pk"] for option in options}
+        assert str(campaign_type.pk) in available
+        assert str(campaign.additions_id) not in available
 
     def test_each_card_says_what_founding_on_the_type_gives(
         self, client, arbitrator, default_pack
@@ -268,13 +273,14 @@ class TestSettingOneUp:
     def test_the_form_opens_with_a_thousand_credit_budget(self, client, arbitrator):
         response = client.get("/n26/campaigns/new/")
         assert response.context["form"]["budget"].value() == 1000
-        body = response.content.decode()
-        assert 'value="1000"' in body
-        assert "Available credits for hiring and equipping the gang." in body
-        assert not response.context["form"].fields["summary"].help_text
+        props = island_props(response.content, "campaign-form")
+        assert props["budget"]["value"] == "1000"
         assert (
-            "What this campaign is, and anything the players have agreed." not in body
+            props["budget"]["description"]
+            == "Available credits for hiring and equipping the gang."
         )
+        assert not response.context["form"].fields["summary"].help_text
+        assert not props["summary"]["description"]
 
     def test_a_blank_budget_means_no_limit_rather_than_zero(
         self, client, arbitrator, campaign_type
@@ -400,7 +406,7 @@ class TestEditing:
         assert page.context["sheet"].status == campaign.get_status_display()
         edit = client.get(f"/n26/campaigns/{campaign.pk}/edit/")
         assert edit.context["form"]["status"].value() == status
-        assert 'id="campaign-status"' in edit.content.decode()
+        assert island_props(edit.content, "campaign-form")["status"]["value"] == status
 
     def test_an_unknown_status_is_refused_and_a_missing_status_preserves_it(
         self, client, campaign
@@ -453,8 +459,7 @@ class TestEditing:
         )
         response = client.get(f"/n26/campaigns/{campaign.pk}/edit/")
         assert response.context["form"]["budget"].value() is None
-        assert 'id="campaign-budget"' in response.content.decode()
-        assert 'value="1000"' not in response.content.decode()
+        assert island_props(response.content, "campaign-form")["budget"]["value"] == ""
 
     def test_a_zero_budget_stays_zero_on_the_edit_form(
         self, client, arbitrator, campaign_type
@@ -465,7 +470,7 @@ class TestEditing:
         )
         response = client.get(f"/n26/campaigns/{campaign.pk}/edit/")
         assert response.context["form"]["budget"].value() == 0
-        assert 'value="0"' in response.content.decode()
+        assert island_props(response.content, "campaign-form")["budget"]["value"] == "0"
 
 
 class TestArchiving:
@@ -559,8 +564,6 @@ class TestCampaignDashboardLayout:
         assign(create_wargear("Spare kit", price=75), stash=gang.stash, paid=75)
         join_campaign(gang, campaign)
         drawn = client.get(f"/n26/campaigns/{campaign.pk}/").content.decode()
-        from n26.tests.fixtures import island_props
-
         row = island_props(drawn, "campaign-gangs")["gangs"][0]
         assert (row["rating"], row["credits"], row["wealth"]) == (125, 800, 1000)
         assert_reconciled(gang)
@@ -575,8 +578,6 @@ class TestCampaignDashboardLayout:
         for name in ["Alignment", "Campaign objective"]:
             add_campaign_label(campaign, name, ["Unset", "Selected"], actor=arbitrator)
         response = client.get(f"/n26/campaigns/{campaign.pk}/")
-        from n26.tests.fixtures import island_props
-
         props = island_props(response.content, "campaign-gangs")
         assert [label["label"] for label in props["labels"]] == [
             "Alignment",
@@ -855,8 +856,6 @@ class TestTheRollOfGangs:
         table = BeautifulSoup(response.content, "html.parser").find(
             id="n26-campaign-gangs"
         )
-        from n26.tests.fixtures import island_props
-
         props = island_props(response.content, "campaign-gangs")
         assert props["gangs"][0]["type"] == gang.gang_type.name
         assert (
@@ -1718,8 +1717,6 @@ class TestTheArbitratorsOwnAddGangScreen:
 
         response = client.get(f"/n26/campaigns/{campaign.pk}/")
         assert [line.over_budget for line in response.context["sheet"].gangs] == [True]
-        from n26.tests.fixtures import island_props
-
         assert island_props(response.content, "campaign-gangs")["gangs"][0][
             "overBudget"
         ]

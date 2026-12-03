@@ -1658,15 +1658,17 @@ export function WorkflowPage({
 export function FormSection({
     title,
     description,
+    boxed = false,
     children,
 }: {
     title?: string;
     description?: ReactNode;
+    boxed?: boolean;
     children: ReactNode;
 }) {
     const s = cotton.workflowPage.section;
     return (
-        <section className={s[0]}>
+        <section className={boxed ? `${s[0]} n26-form-section-card` : s[0]}>
             {(title || description) && (
                 <div className={s[1]}>
                     {title && <h2 className={s[2]}>{title}</h2>}
