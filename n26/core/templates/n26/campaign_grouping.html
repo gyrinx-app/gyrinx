@@ -8,7 +8,7 @@
                      submit_label="Save"
                      cancel_url="{{ back }}">
         {% csrf_token %}
-        <c-n26.form-section title="Default grouping">
+        <c-n26.form-section title="Default grouping" :boxed="True">
             <c-ui.field label="Group gangs by"
                         for="campaign-grouping"
                         error="x"
@@ -21,7 +21,7 @@
             </c-ui.field>
         </c-n26.form-section>
         {% for group in groups %}
-            <c-n26.form-section title="{{ group.label }} colours">
+            <c-n26.form-section title="{{ group.label }} colours" :boxed="True">
                 {% for row in group.rows %}
                     <c-n26.colour-picker name="{{ row.field.name }}"
                                          label="{{ row.field.label }}"
