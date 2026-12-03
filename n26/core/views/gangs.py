@@ -1215,6 +1215,7 @@ def edit_gang(request, pk):
     from django.middleware.csrf import get_token
 
     from n26.analytics import EventVerb, N26Noun, record
+    from n26.core.edit_revisions import edit_snapshot
     from n26.core.forms import EditGangForm, GangLoreForm, GangNotesForm
     from n26.core.images import LANDSCAPE, MAX_PX
     from n26.core.operations import NotEnoughCredits, operation
@@ -1242,11 +1243,13 @@ def edit_gang(request, pk):
         return _save_gang_detail(request, gang, action, notes_at, json_requested)
     if json_requested:
         if request.method == "GET" and tab == "notes":
+            saved = edit_snapshot(gang)
             return JsonResponse(
                 {
-                    "notes": gang.notes,
-                    "lore": gang.lore,
-                    "imageUrl": _gang_image_url(gang),
+                    "notes": saved.subject.notes,
+                    "lore": saved.subject.lore,
+                    "imageUrl": _gang_image_url(saved.subject),
+                    "revisions": saved.revisions,
                 }
             )
         return JsonResponse(
@@ -1306,13 +1309,15 @@ def edit_gang(request, pk):
             "errors": _gang_form_errors(form),
         }
     elif tab == "notes":
-        notes_form = GangNotesForm(initial={"notes": gang.notes})
-        lore_form = GangLoreForm(initial={"lore": gang.lore})
+        saved = edit_snapshot(gang)
+        notes_form = GangNotesForm(initial={"notes": saved.subject.notes})
+        lore_form = GangLoreForm(initial={"lore": saved.subject.lore})
         props = {
             "tab": tab,
             "action": at,
             "readUrl": notes_at,
             "csrfToken": get_token(request),
+            "revisions": saved.revisions,
             "notes": rich_text_field_props(
                 notes_form["notes"], description=notes_form.fields["notes"].help_text
             ),
@@ -1324,7 +1329,7 @@ def edit_gang(request, pk):
                 "alt": f"A picture of {gang.name}",
                 "ratio": str(LANDSCAPE),
                 "maxPx": MAX_PX,
-                "imageUrl": _gang_image_url(gang),
+                "imageUrl": _gang_image_url(saved.subject),
             },
         }
 
@@ -1365,9 +1370,21 @@ def _check_gang_edit_owner(gang, actor, *fields):
         raise Http404("No such gang")
 
 
+def _gang_detail_state(snapshot, field):
+    return {
+        "revision": snapshot.revisions[field],
+        **(
+            {"imageUrl": _gang_image_url(snapshot.subject)}
+            if field == "picture"
+            else {field: getattr(snapshot.subject, field)}
+        ),
+    }
+
+
 def _save_gang_detail(request, gang, action, notes_at, json_requested):
     """Run one independent edit for the HTML and JSON transports."""
     from n26.analytics import EventVerb, N26Noun, record
+    from n26.core.edit_revisions import edit_snapshot
     from n26.core.forms import GangLoreForm, GangNotesForm, PictureForm
     from n26.core.images import LANDSCAPE
     from n26.core.operations import operation
@@ -1389,6 +1406,23 @@ def _save_gang_detail(request, gang, action, notes_at, json_requested):
         _check_gang_edit_owner(
             gang, request.user, "image" if action == "picture" else action
         )
+        if json_requested:
+            saved = edit_snapshot(gang)
+            if request.POST.get("revision") != saved.revisions[action]:
+                label = {"notes": "Notes", "lore": "Lore", "picture": "The picture"}[
+                    action
+                ]
+                return JsonResponse(
+                    {
+                        "errors": {
+                            "__all__": [
+                                f"{label} changed. Review your draft before saving again."
+                            ]
+                        },
+                        **_gang_detail_state(saved, action),
+                    },
+                    status=409,
+                )
         if action == "picture":
             image = form.cleaned_data["image"]
             clear = form.cleaned_data["remove_image"]
@@ -1409,11 +1443,13 @@ def _save_gang_detail(request, gang, action, notes_at, json_requested):
                 op.edit_gang_lore(form.cleaned_data["lore"])
                 message = "Lore saved."
             tracked = {action: True}
+        if json_requested:
+            result = {
+                "message": message,
+                **_gang_detail_state(edit_snapshot(gang), action),
+            }
     record(request, N26Noun.GANG, EventVerb.UPDATE, gang, **tracked)
     if json_requested:
-        result = {"message": message}
-        if action == "picture":
-            result["imageUrl"] = _gang_image_url(gang)
         return JsonResponse(result)
     messages.success(request, message)
     if action == "picture":

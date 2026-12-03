@@ -24,6 +24,8 @@ import {
 import { RichTextField, type RichTextFieldProps } from "../../ui/RichTextField";
 
 type EditBase = { action: string; csrfToken: string };
+type WritingField = "notes" | "lore";
+type EditRevisions = Record<WritingField | "picture", string>;
 
 type GeneralEdit = EditBase & {
     tab: "general";
@@ -40,6 +42,7 @@ type GeneralEdit = EditBase & {
 type NotesEdit = EditBase & {
     tab: "notes";
     readUrl: string;
+    revisions: EditRevisions;
     notes: RichTextFieldProps;
     lore: RichTextFieldProps;
     picture: Pick<
@@ -142,7 +145,12 @@ function General({
     );
 }
 
-type SavedWriting = { notes: string; lore: string; imageUrl: string };
+type SavedWriting = {
+    notes: string;
+    lore: string;
+    imageUrl: string;
+    revisions: EditRevisions;
+};
 
 async function readWriting(url: string): Promise<SavedWriting | null> {
     try {
@@ -157,8 +165,16 @@ async function readWriting(url: string): Promise<SavedWriting | null> {
         return data &&
             typeof data.notes === "string" &&
             typeof data.lore === "string" &&
-            typeof data.imageUrl === "string"
-            ? { notes: data.notes, lore: data.lore, imageUrl: data.imageUrl }
+            typeof data.imageUrl === "string" &&
+            typeof data.revisions?.notes === "string" &&
+            typeof data.revisions.lore === "string" &&
+            typeof data.revisions.picture === "string"
+            ? {
+                  notes: data.notes,
+                  lore: data.lore,
+                  imageUrl: data.imageUrl,
+                  revisions: data.revisions,
+              }
             : null;
     } catch {
         return null;
@@ -178,33 +194,44 @@ function Writing({
     notes,
     lore,
     picture,
+    revisions,
 }: NotesEdit) {
     const [imageUrl, setImageUrl] = useState(picture.imageUrl);
+    const [pictureRevision, setPictureRevision] = useState(revisions.picture);
 
     async function savePicture(
         change: PictureChange,
     ): Promise<PictureSaveResult> {
         const body = new FormData();
         body.set("act", "picture");
+        body.set("revision", pictureRevision);
         if ("image" in change) body.set("image", change.image);
         else body.set("remove_image", "on");
         try {
             const { status, data } = await postForm(action, body, csrfToken);
             if (
-                status === 200 &&
+                (status === 200 || status === 409) &&
                 typeof data.imageUrl === "string" &&
-                typeof data.message === "string"
+                typeof data.revision === "string"
             ) {
                 setImageUrl(data.imageUrl);
+                setPictureRevision(data.revision);
+                if (status === 200 && typeof data.message === "string") {
+                    return {
+                        kind: "saved",
+                        imageUrl: data.imageUrl,
+                        message: data.message,
+                    };
+                }
+            }
+            if (status === 409 || status === 422) {
                 return {
-                    kind: "saved",
-                    imageUrl: data.imageUrl,
-                    message: data.message,
+                    kind: "rejected",
+                    message:
+                        resultErrors(data).join(" ") ||
+                        "The picture could not be saved. Reload the page and try again.",
                 };
             }
-            const errors = status === 422 ? resultErrors(data) : [];
-            if (errors.length)
-                return { kind: "rejected", message: errors.join(" ") };
         } catch (error) {
             if (error instanceof CommandError && error.outcome === "rejected") {
                 return { kind: "rejected", message: error.message };
@@ -225,6 +252,7 @@ function Writing({
                 message: "The saved picture could not be loaded. Try again.",
             };
         setImageUrl(saved.imageUrl);
+        setPictureRevision(saved.revisions.picture);
         return { kind: "checked" as const };
     }
 
@@ -236,6 +264,7 @@ function Writing({
                 csrfToken={csrfToken}
                 field={notes}
                 name="notes"
+                initialRevision={revisions.notes}
             />
             <WritingForm
                 action={action}
@@ -243,6 +272,7 @@ function Writing({
                 csrfToken={csrfToken}
                 field={lore}
                 name="lore"
+                initialRevision={revisions.lore}
             />
             <FormSection title="Picture">
                 <PictureEditor
@@ -263,12 +293,15 @@ function WritingForm({
     csrfToken,
     field,
     name,
+    initialRevision,
 }: EditBase & {
     readUrl: string;
     field: RichTextFieldProps;
-    name: "notes" | "lore";
+    name: WritingField;
+    initialRevision: string;
 }) {
     const label = name === "notes" ? "Notes" : "Lore";
+    const [revision, setRevision] = useState(initialRevision);
     const [pending, setPending] = useState(false);
     const [reading, setReading] = useState(false);
     const [errors, setErrors] = useState<string[]>([]);
@@ -284,6 +317,7 @@ function WritingForm({
         fields.forEach((value, key) => {
             if (typeof value === "string") body.append(key, value);
         });
+        body.set("revision", revision);
         const sent = body.get(name) ?? "";
         busy.current = true;
         setPending(true);
@@ -291,17 +325,26 @@ function WritingForm({
         setMessage("");
         try {
             const result = await postForm(action, body, csrfToken);
+            const { status, data } = result;
             if (
-                result.status === 200 &&
-                typeof result.data.message === "string"
+                (status === 200 || status === 409) &&
+                typeof data.revision === "string"
             ) {
-                setMessage(result.data.message);
-                return;
+                setRevision(data.revision);
+                if (status === 200 && typeof data.message === "string") {
+                    setMessage(data.message);
+                    return;
+                }
             }
-            const validation =
-                result.status === 422 ? resultErrors(result.data) : [];
-            if (validation.length) {
-                setErrors(validation);
+            if (status === 409 || status === 422) {
+                const validation = resultErrors(data);
+                setErrors(
+                    validation.length
+                        ? validation
+                        : [
+                              `The ${name} could not be saved. Reload the page and try again.`,
+                          ],
+                );
                 return;
             }
         } catch (error) {
@@ -332,6 +375,7 @@ function WritingForm({
                 return;
             }
             setErrors([]);
+            setRevision(saved.revisions[name]);
             setMessage(
                 saved[name] === earlier.trim()
                     ? `${label} saved.`

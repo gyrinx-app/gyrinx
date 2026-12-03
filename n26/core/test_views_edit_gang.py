@@ -397,17 +397,28 @@ class TestEditGangJSON:
         Gang.objects.filter(pk=gang.pk).update(**{other: "<p>Keep this.</p>"})
         text = "<p>Meet at the sump gate.</p>"
 
+        notes_at = edit_url(gang) + "?tab=notes"
+        initial = island_props(client.get(notes_at).content, "gang-edit")["revisions"]
         response = client.post(
-            edit_url(gang), {"act": action, action: text}, headers=self.headers
+            edit_url(gang),
+            {"act": action, action: text, "revision": initial[action]},
+            headers=self.headers,
         )
         assert response.status_code == 200
-        assert response.json() == {"message": f"{action.title()} saved."}
+        revision = response.json()["revision"]
+        assert revision != initial[action]
+        assert response.json() == {
+            "message": f"{action.title()} saved.",
+            "revision": revision,
+            action: text,
+        }
         assert LedgerEvent.objects.filter(gang=gang, kind=kind).count() == 1
-        current = client.get(edit_url(gang) + "?tab=notes", headers=self.headers)
+        current = client.get(notes_at, headers=self.headers)
         assert current.json() == {
             action: text,
             other: "<p>Keep this.</p>",
             "imageUrl": "",
+            "revisions": {**initial, action: revision},
         }
         assert "no-store" in current["Cache-Control"]
         assert "Accept" in current["Vary"]
@@ -418,23 +429,30 @@ class TestEditGangJSON:
         from django.core.files.uploadedfile import SimpleUploadedFile
 
         client.force_login(tester)
+        notes_at = edit_url(gang) + "?tab=notes"
+        initial = client.get(notes_at, headers=self.headers).json()["revisions"]
         uploaded = client.post(
             edit_url(gang),
-            {"act": "picture", "image": png_upload()},
+            {"act": "picture", "image": png_upload(), "revision": initial["picture"]},
             headers=self.headers,
         )
         gang.refresh_from_db()
         assert uploaded.status_code == 200
+        uploaded_revision = uploaded.json()["revision"]
+        assert uploaded_revision != initial["picture"]
         assert uploaded.json() == {
             "imageUrl": gang.image.url,
             "message": "Picture saved.",
+            "revision": uploaded_revision,
         }
 
         invalid = SimpleUploadedFile(
             "fake.png", b"not a picture", content_type="image/png"
         )
         rejected = client.post(
-            edit_url(gang), {"act": "picture", "image": invalid}, headers=self.headers
+            edit_url(gang),
+            {"act": "picture", "image": invalid, "revision": uploaded_revision},
+            headers=self.headers,
         )
         assert rejected.status_code == 422
         assert rejected.json()["errors"]["image"]
@@ -449,10 +467,13 @@ class TestEditGangJSON:
 
         removed = client.post(
             edit_url(gang),
-            {"act": "picture", "remove_image": "on"},
+            {"act": "picture", "remove_image": "on", "revision": uploaded_revision},
             headers=self.headers,
         )
-        assert removed.json() == {"imageUrl": "", "message": "Picture removed."}
+        assert removed.status_code == 200
+        assert removed.json()["message"] == "Picture removed."
+        assert removed.json()["imageUrl"] == ""
+        assert removed.json()["revision"] != uploaded_revision
         gang.refresh_from_db()
         assert not gang.image
         assert (
@@ -490,3 +511,124 @@ class TestEditGangJSON:
         assert response.status_code == 422
         gang.refresh_from_db()
         assert gang.name == "The Ashen Choir"
+
+    def test_a_delayed_notes_save_cannot_overwrite_a_newer_save_after_recovery(
+        self, client, tester, gang
+    ):
+        client.force_login(tester)
+        at = edit_url(gang)
+        notes_at = at + "?tab=notes"
+
+        def snapshot():
+            response = client.get(notes_at, headers=self.headers)
+            assert response.status_code == 200
+            return response.json()
+
+        initial = snapshot()
+        delayed = {
+            "act": "notes",
+            "notes": "A disconnected draft",
+            "revision": initial["revisions"]["notes"],
+        }
+        recovery = snapshot()
+        assert recovery == initial
+
+        newer = client.post(
+            at,
+            {
+                **delayed,
+                "notes": "A deliberate later edit",
+                "revision": recovery["revisions"]["notes"],
+            },
+            headers=self.headers,
+        )
+        assert newer.status_code == 200
+        rejected = client.post(at, delayed, headers=self.headers)
+        assert rejected.status_code == 409
+        assert rejected.json()["revision"] == newer.json()["revision"]
+        assert rejected.json()["notes"] == "A deliberate later edit"
+        assert rejected.json()["errors"]["__all__"]
+        assert snapshot()["notes"] == "A deliberate later edit"
+
+        # Clearing the newer notes does not make the disconnected revision current.
+        cleared = client.post(
+            at,
+            {**delayed, "notes": "", "revision": rejected.json()["revision"]},
+            headers=self.headers,
+        )
+        assert cleared.status_code == 200
+        assert client.post(at, delayed, headers=self.headers).status_code == 409
+        fresh = snapshot()
+        assert fresh["notes"] == initial["notes"]
+        assert fresh["revisions"]["notes"] != initial["revisions"]["notes"]
+        assert fresh["revisions"]["lore"] == initial["revisions"]["lore"]
+        assert fresh["revisions"]["picture"] == initial["revisions"]["picture"]
+        assert (
+            LedgerEvent.objects.filter(gang=gang, kind=LedgerEvent.Kind.NOTED).count()
+            == 2
+        )
+
+    def test_a_delayed_upload_cannot_restore_a_picture_after_a_later_removal(
+        self, client, tester, gang, own_storage
+    ):
+        client.force_login(tester)
+        at = edit_url(gang)
+        start = client.get(at + "?tab=notes", headers=self.headers).json()
+        uploaded = client.post(
+            at,
+            {
+                "act": "picture",
+                "image": png_upload(),
+                "revision": start["revisions"]["picture"],
+            },
+            headers=self.headers,
+        )
+        assert uploaded.status_code == 200
+        removed = client.post(
+            at,
+            {
+                "act": "picture",
+                "remove_image": "on",
+                "revision": uploaded.json()["revision"],
+            },
+            headers=self.headers,
+        )
+        assert removed.status_code == 200
+        rejected = client.post(
+            at,
+            {
+                "act": "picture",
+                "image": png_upload(),
+                "revision": start["revisions"]["picture"],
+            },
+            headers=self.headers,
+        )
+        assert rejected.status_code == 409
+        assert rejected.json()["imageUrl"] == ""
+        assert rejected.json()["revision"] == removed.json()["revision"]
+        gang.refresh_from_db()
+        assert not gang.image
+        assert (
+            LedgerEvent.objects.filter(
+                gang=gang, kind=LedgerEvent.Kind.IMAGE_SET
+            ).count()
+            == 1
+        )
+
+
+def test_edit_snapshot_keeps_model_and_gang_versions_independent(tester, worth_eighty):
+    from n26.core.edit_revisions import edit_snapshot
+    from n26.core.models import Miniature
+
+    gang = worth_eighty
+    miniature = Miniature.objects.get(membership__gang=gang)
+    original_gang = edit_snapshot(gang)
+    original_model = edit_snapshot(gang, miniature=miniature)
+    with operation(gang, actor=tester) as op:
+        op.edit_notes(miniature, "Model notes")
+
+    model = edit_snapshot(gang, miniature=miniature)
+    assert model.subject.notes == "Model notes"
+    assert model.revisions["notes"] != original_model.revisions["notes"]
+    assert model.revisions["lore"] == original_model.revisions["lore"]
+    assert edit_snapshot(gang).revisions == original_gang.revisions
