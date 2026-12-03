@@ -38,8 +38,11 @@ its name, annotation and income.
         {% if unified and asset_types|length == 1 %}
             <input type="hidden" name="asset_type" value="{{ asset_types.0.value }}">
         {% else %}
-            <c-n26.form-section>
-                <c-n26.radio-cards label="Asset type *" :form="form" name="asset_type">
+            <c-n26.form-section :boxed="True">
+                <c-n26.radio-cards label="Asset type *"
+                                   :form="form"
+                                   name="asset_type"
+                                   min="min(14rem, 100%)">
                     {% for asset_type in asset_types %}
                         <c-n26.radio-cards.card name="asset_type"
                                                 value="{{ asset_type.value }}"
@@ -51,7 +54,7 @@ its name, annotation and income.
                 </c-n26.radio-cards>
             </c-n26.form-section>
         {% endif %}
-        <c-n26.form-section title="Details">
+        <c-n26.form-section title="Details" :boxed="True">
             <c-ui.field label="Name *" error="x" :form="form" name="name" for="asset-name">
                 <c-ui.input id="asset-name"
                             name="name"
