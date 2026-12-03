@@ -2263,6 +2263,22 @@ def recipes():
         "table": classes("<c-ui.table />", "div", "table"),
         "tableStatic": classes('<c-ui.table :hover="False" />', "div", "table"),
         "sortableGroup": sortable_group_recipe(),
+        "typography": {
+            "heading": {
+                variant: classes(
+                    f'<c-n26.typography element="h2" variant="{variant}">Title</c-n26.typography>',
+                    "h2",
+                )[0]
+                for variant in ("section", "compact")
+            },
+            "text": {
+                variant: classes(
+                    f'<c-n26.typography variant="{variant}">Copy</c-n26.typography>',
+                    "p",
+                )[0]
+                for variant in ("small", "supporting")
+            },
+        },
         "link": classes('<c-n26.link href="/">Name</c-n26.link>', "a", "span"),
         "linkCurrent": classes(
             '<c-n26.link href="/" tone="current">Name</c-n26.link>', "a", "span"

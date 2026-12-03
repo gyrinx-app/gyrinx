@@ -119,6 +119,8 @@ def test_dashboard_groups_cycle_information_and_management_menu(
     ] == editor_url(campaign, "plan")
     host = page.select_one('#campaign-overview [data-react-name="campaign-setup"]')
     assert "md:col-span-2" in host["class"]
+    assert host.select_one("h2").get_text(strip=True) == "Set up your campaign"
+    assert host.select_one("h3").get_text(strip=True) == "Manage your campaign"
     actions = response.context["more_actions"]
     assert [(item.label, item.separator_before) for item in actions] == [
         ("Campaign settings", False),

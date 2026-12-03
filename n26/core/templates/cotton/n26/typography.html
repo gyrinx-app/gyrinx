@@ -1,0 +1,14 @@
+{% comment %}
+<c-n26.typography> — Shared section headings and supporting text.
+
+    <c-n26.typography element="h2" variant="section">Campaign setup</c-n26.typography>
+
+Choose element for the document outline and variant for the visual treatment.
+Page titles use c-n26.page-header.
+{% endcomment %}
+<c-vars element="p"
+        variant="supporting"
+        class=""
+        :elements="{'h2': 'h2', 'h3': 'h3', 'h4': 'h4', 'h5': 'h5', 'h6': 'h6', 'p': 'p', 'span': 'span', 'div': 'div'}"
+        :variants="{'section': 'text-lg font-semibold', 'compact': 'text-sm font-semibold text-ink-900 dark:text-ink-100', 'small': 'text-sm', 'supporting': 'text-sm text-muted'}" />
+{% with tag=elements|get_item:element|default:"p" %}<{{ tag }} {{ attrs }} class="{{ variants|get_item:variant }} {{ class }}">{{ slot }}</{{ tag }}>{% endwith %}

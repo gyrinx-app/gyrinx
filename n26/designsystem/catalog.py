@@ -1578,6 +1578,13 @@ GROUPS: list[Group] = [
                 ),
             ),
             Component(
+                slug="typography",
+                tag="c-n26.typography",
+                template="n26/typography.html",
+                summary="Section headings and supporting text.",
+                notes="Choose the element for the document outline and the variant for its size and emphasis.",
+            ),
+            Component(
                 slug="prose",
                 tag="c-n26.prose",
                 template="n26/prose.html",

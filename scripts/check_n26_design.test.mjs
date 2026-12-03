@@ -17,6 +17,7 @@ test("recognizes shared components, layout utilities and hidden form fields", ()
             <div className="grid gap-4 md:text-left text-balance">
                 <Button type="submit">Save</Button>
                 <input type="hidden" name="csrfmiddlewaretoken" />
+                <input type={"hidden"} name="intent" />
             </div>
         </FormSection>;
     `,
@@ -69,6 +70,47 @@ test("respects lexical scope and inventories unresolved style expressions", () =
     assert.deepEqual(
         review.map(({ attribute }) => attribute),
         ["className", "style"],
+    );
+});
+
+test("retains typography utilities after bracketed variants", () => {
+    const { findings, review } = scan(
+        path,
+        `
+        <p className="data-[state=open]:text-lg aria-[checked=true]:font-bold min-[480px]:text-sm [&:has([open])]:leading-[1.2] dark:[color:var(--ink)] data-[state=open]:text-left [padding:2px]" />;
+    `,
+    );
+    assert.deepEqual(
+        findings.map(({ details }) => details),
+        [
+            [
+                "[&:has([open])]:leading-[1.2]",
+                "aria-[checked=true]:font-bold",
+                "dark:[color:var(--ink)]",
+                "data-[state=open]:text-lg",
+                "min-[480px]:text-sm",
+            ],
+        ],
+    );
+    assert.deepEqual(review, []);
+});
+
+test("loop-local declarations leave outer class bindings available", () => {
+    const { findings } = scan(
+        path,
+        `
+        function Page(items) {
+            const classes = "text-lg";
+            for (const classes of items) consume(classes);
+            for (const classes in items) consume(classes);
+            for (const classes = "grid"; check(classes); ) break;
+            return <p className={classes} />;
+        }
+    `,
+    );
+    assert.deepEqual(
+        findings.map(({ details }) => details),
+        [["text-lg"]],
     );
 });
 

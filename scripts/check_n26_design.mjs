@@ -22,6 +22,21 @@ const typographyUtility =
 const typographyProperty =
     /^(?:font(?:[A-Z].*)?|lineHeight|letterSpacing|color)$/;
 
+// Tailwind variants end at top-level colons. Brackets can contain nested
+// selectors, arbitrary property values and their own colons.
+function utilityName(token) {
+    let depth = 0;
+    let start = 0;
+    for (let index = 0; index < token.length; index += 1) {
+        const char = token[index];
+        if (char === "\\") index += 1;
+        else if (char === "[") depth += 1;
+        else if (char === "]") depth -= 1;
+        else if (char === ":" && depth === 0) start = index + 1;
+    }
+    return token.slice(start);
+}
+
 export function scan(path, content) {
     const { program, errors } = parseSync(path, content);
     if (errors.length)
@@ -57,7 +72,7 @@ export function scan(path, content) {
             parent = parents.get(parent)
         ) {
             if (
-                /^(?:Program|BlockStatement|FunctionDeclaration|FunctionExpression|ArrowFunctionExpression)$/.test(
+                /^(?:Program|BlockStatement|FunctionDeclaration|FunctionExpression|ArrowFunctionExpression|ForStatement|ForInStatement|ForOfStatement|SwitchStatement)$/.test(
                     parent.type,
                 )
             ) {
@@ -200,11 +215,16 @@ export function scan(path, content) {
                     roles.has("heading") ? "role=heading" : tag,
                 ]);
             }
+            const type = attrs.get("type");
+            const inputType =
+                type?.type === "JSXExpressionContainer"
+                    ? type.expression.value
+                    : type?.value;
             if (
                 /^(button|input|select|textarea)$/.test(tag) &&
-                !(tag === "input" && attrs.get("type")?.value === "hidden")
+                !(tag === "input" && inputType === "hidden")
             ) {
-                add("control", node, [tag, attrs.get("type")?.value ?? ""]);
+                add("control", node, [tag, inputType ?? ""]);
             }
             if (
                 tag === "dialog" ||
@@ -226,11 +246,7 @@ export function scan(path, content) {
                 attrs.get("className"),
                 (value) => {
                     for (const token of value.split(/\s+/)) {
-                        const utility = token.replace(
-                            /^(?:(?:[^:[\]]+|\[[^\]]+\]):)+/,
-                            "",
-                        );
-                        if (typographyUtility.test(utility))
+                        if (typographyUtility.test(utilityName(token)))
                             overrides.add(token);
                     }
                 },

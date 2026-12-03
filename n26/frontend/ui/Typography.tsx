@@ -1,9 +1,8 @@
 import type { ReactNode } from "react";
 
-const headingStyle = {
-    section: "text-lg font-semibold",
-    compact: "text-sm font-semibold text-ink-900 dark:text-ink-100",
-};
+import cotton from "../generated/cotton.json";
+
+const { heading, text } = cotton.typography;
 
 export function SectionHeading({
     level,
@@ -11,17 +10,12 @@ export function SectionHeading({
     children,
 }: {
     level: 2 | 3 | 4 | 5 | 6;
-    variant?: keyof typeof headingStyle;
+    variant?: keyof typeof heading;
     children: ReactNode;
 }) {
     const Heading = `h${level}` as const;
-    return <Heading className={headingStyle[variant]}>{children}</Heading>;
+    return <Heading className={heading[variant]}>{children}</Heading>;
 }
-
-const textStyle = {
-    small: "text-sm",
-    supporting: "text-sm text-muted",
-};
 
 export function Text({
     as: Element = "p",
@@ -29,8 +23,8 @@ export function Text({
     children,
 }: {
     as?: "p" | "span" | "div";
-    variant: keyof typeof textStyle;
+    variant: keyof typeof text;
     children: ReactNode;
 }) {
-    return <Element className={textStyle[variant]}>{children}</Element>;
+    return <Element className={text[variant]}>{children}</Element>;
 }
