@@ -114,6 +114,74 @@ test("loop-local declarations leave outer class bindings available", () => {
     );
 });
 
+test("retains typed CSS variable shorthands", () => {
+    const { findings, review } = scan(
+        path,
+        `
+        <p className="text-(length:--size) hover:text-(color:--tone) dark:[color:var(--surface)] gap-(length:--gap)" />;
+    `,
+    );
+    assert.deepEqual(
+        findings.map(({ details }) => details),
+        [
+            [
+                "dark:[color:var(--surface)]",
+                "hover:text-(color:--tone)",
+                "text-(length:--size)",
+            ],
+        ],
+    );
+    assert.deepEqual(review, []);
+});
+
+test("destructured parameters and declarations shadow outer constants", () => {
+    const { findings, review } = scan(
+        path,
+        `
+        const classes = "text-lg";
+        const ObjectParameter = ({ classes = "" }) => <p className={classes} />;
+        const ArrayParameter = ([classes]) => <p className={classes} />;
+        const RestParameter = (...classes) => <p className={classes} />;
+        function LocalDeclaration(props) {
+            const { nested: [classes] } = props;
+            return <p className={classes} />;
+        }
+        const Outer = () => <p className={classes} />;
+    `,
+    );
+    assert.deepEqual(
+        findings.map(({ details }) => details),
+        [["text-lg"]],
+    );
+    assert.equal(review.length, 4);
+});
+
+test("examines known JSX spreads in order and inventories unresolved spreads", () => {
+    const { findings, review } = scan(
+        path,
+        `
+        const shared = { className: "text-lg" };
+        const Page = (unknown) => <>
+            <p {...shared} />
+            <p {...shared} className="text-left" />
+            <p className="font-bold" {...unknown} />
+            <p {...unknown} className="font-semibold" />
+            <input {...{ type: "hidden" }} />
+            <p {...{ style: { fontSize: 12 } }} />
+            <p {...{ ...shared, className: "font-bold" }} />
+        </>;
+    `,
+    );
+    assert.deepEqual(
+        findings.map(({ details }) => details),
+        [["text-lg"], ["font-semibold"], ["style.fontSize"], ["font-bold"]],
+    );
+    assert.deepEqual(
+        review.map(({ attribute }) => attribute),
+        ["spread", "spread"],
+    );
+});
+
 test("finds controls, overlays and feedback with shared replacements", () => {
     const { findings } = scan(
         path,

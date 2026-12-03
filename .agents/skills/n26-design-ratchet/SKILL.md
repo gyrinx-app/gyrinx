@@ -15,7 +15,7 @@ Use the assigned worktree. Read `n26/frontend/AGENTS.md` and load the project de
 - Run `npm run lint:n26-design` to check the tree. After verifying a batch, run `npm run lint:n26-design -- --prune` to remove stale entries, then rerun the check. Prune refuses new violations. CI also compares the edited baseline against the PR target to reject new entries and increased counts.
 - Keep dynamic class expressions visible in the report. If a false positive needs correction, add a fixture. Keep new intentional exceptions narrow and record the concrete reason.
 
-The first measured scan found 512 findings across 155 files. Its rule counts were 389 typography, 46 headings, 22 controls, 55 feedback and zero overlays. There were 86 dynamic expressions for review. Use fresh report counts as the starting score for each migration. Record new rule inventories separately so they do not obscure reductions in existing rules.
+The first measured scan found 512 findings across 155 files. Its rule counts were 389 typography, 46 headings, 22 controls, 55 feedback and zero overlays. There were 129 dynamic expressions and unresolved JSX spreads for review. Use fresh report counts as the starting score for each migration. Record new rule inventories separately so they do not obscure reductions in existing rules.
 
 ## Advance the baseline
 

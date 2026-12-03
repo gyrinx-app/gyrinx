@@ -22,19 +22,48 @@ const typographyUtility =
 const typographyProperty =
     /^(?:font(?:[A-Z].*)?|lineHeight|letterSpacing|color)$/;
 
-// Tailwind variants end at top-level colons. Brackets can contain nested
-// selectors, arbitrary property values and their own colons.
+// Tailwind variants end at top-level colons. Selectors and arbitrary values
+// can contain their own colons.
 function utilityName(token) {
     let depth = 0;
     let start = 0;
     for (let index = 0; index < token.length; index += 1) {
         const char = token[index];
         if (char === "\\") index += 1;
-        else if (char === "[") depth += 1;
-        else if (char === "]") depth -= 1;
+        else if (char === "[" || char === "(") depth += 1;
+        else if (char === "]" || char === ")") depth -= 1;
         else if (char === ":" && depth === 0) start = index + 1;
     }
     return token.slice(start);
+}
+
+const functionScope =
+    /^(?:Program|FunctionDeclaration|FunctionExpression|ArrowFunctionExpression)$/;
+const lexicalScope =
+    /^(?:Program|BlockStatement|FunctionDeclaration|FunctionExpression|ArrowFunctionExpression|ForStatement|ForInStatement|ForOfStatement|SwitchStatement|CatchClause)$/;
+
+function* bindingNames(pattern) {
+    if (!pattern) return;
+    switch (pattern.type) {
+        case "Identifier":
+            yield pattern.name;
+            break;
+        case "AssignmentPattern":
+            yield* bindingNames(pattern.left);
+            break;
+        case "RestElement":
+            yield* bindingNames(pattern.argument);
+            break;
+        case "ObjectPattern":
+            for (const property of pattern.properties) {
+                yield* bindingNames(property.value ?? property);
+            }
+            break;
+        case "ArrayPattern":
+            for (const element of pattern.elements)
+                yield* bindingNames(element);
+            break;
+    }
 }
 
 export function scan(path, content) {
@@ -65,47 +94,101 @@ export function scan(path, content) {
         }
     }
 
-    function scope(node) {
+    function scope(node, kinds = lexicalScope) {
         for (
             let parent = parents.get(node);
             parent;
             parent = parents.get(parent)
         ) {
-            if (
-                /^(?:Program|BlockStatement|FunctionDeclaration|FunctionExpression|ArrowFunctionExpression|ForStatement|ForInStatement|ForOfStatement|SwitchStatement)$/.test(
-                    parent.type,
-                )
-            ) {
-                return parent;
-            }
+            if (kinds.test(parent.type)) return parent;
+        }
+    }
+
+    function bind(owner, pattern, value) {
+        for (const name of bindingNames(pattern)) {
+            if (!scopes.has(owner)) scopes.set(owner, new Map());
+            scopes.get(owner).set(name, value);
         }
     }
 
     walk(program, (node) => {
-        if (node.type !== "VariableDeclarator" || node.id.type !== "Identifier")
-            return;
-        const owner = scope(node);
-        if (!scopes.has(owner)) scopes.set(owner, new Map());
-        scopes
-            .get(owner)
-            .set(
-                node.id.name,
-                parents.get(node).kind === "const" ? node.init : undefined,
+        if (node.type === "VariableDeclarator") {
+            const { kind } = parents.get(node);
+            const owner = scope(
+                node,
+                kind === "var" ? functionScope : lexicalScope,
             );
+            const value =
+                kind === "const" && node.id.type === "Identifier"
+                    ? node.init
+                    : undefined;
+            bind(owner, node.id, value);
+        }
+        for (const param of node.params ?? []) bind(node, param);
+        if (node.type === "CatchClause") bind(node, node.param);
     });
 
     function lookup(node) {
         for (let owner = scope(node); owner; owner = scope(owner)) {
-            if (
-                owner.params?.some(
-                    (param) =>
-                        param.type === "Identifier" && param.name === node.name,
-                )
-            )
-                return;
             const bindings = scopes.get(owner);
             if (bindings?.has(node.name)) return bindings.get(node.name);
         }
+    }
+
+    function localValue(node) {
+        const seen = new Set();
+        while (node && !seen.has(node)) {
+            seen.add(node);
+            if (node.type === "Identifier") node = lookup(node);
+            else if (
+                node.type === "JSXExpressionContainer" ||
+                node.type === "TSAsExpression" ||
+                node.type === "TSSatisfiesExpression"
+            )
+                node = node.expression;
+            else return node;
+        }
+    }
+
+    function attributes(node) {
+        const attrs = new Map();
+        function unresolved() {
+            // A spread may replace any earlier prop. Later explicit props are still known.
+            attrs.clear();
+            flagReview(node, "spread");
+        }
+
+        function spread(expression, seen = new Set()) {
+            const object = localValue(expression);
+            if (
+                !object ||
+                object.type !== "ObjectExpression" ||
+                seen.has(object)
+            ) {
+                unresolved();
+                return;
+            }
+            const parents = new Set([...seen, object]);
+            for (const property of object.properties) {
+                if (property.type === "SpreadElement") {
+                    spread(property.argument, parents);
+                } else {
+                    const name = property.computed
+                        ? localValue(property.key)?.value
+                        : (property.key.name ?? property.key.value);
+                    if (typeof name === "string")
+                        attrs.set(name, property.value);
+                    else unresolved();
+                }
+            }
+        }
+
+        for (const attr of node.attributes) {
+            if (attr.type === "JSXAttribute")
+                attrs.set(attr.name.name, attr.value);
+            else spread(attr.argument);
+        }
+        return attrs;
     }
 
     // Visit strings in class-producing positions, excluding condition expressions.
@@ -199,11 +282,7 @@ export function scan(path, content) {
         if (node.type === "JSXOpeningElement") {
             const tag =
                 node.name.name ?? content.slice(node.name.start, node.name.end);
-            const attrs = new Map(
-                node.attributes
-                    .filter((attr) => attr.type === "JSXAttribute")
-                    .map((attr) => [attr.name.name, attr.value]),
-            );
+            const attrs = attributes(node);
             const roles = new Set();
             strings(
                 attrs.get("role"),
@@ -215,11 +294,7 @@ export function scan(path, content) {
                     roles.has("heading") ? "role=heading" : tag,
                 ]);
             }
-            const type = attrs.get("type");
-            const inputType =
-                type?.type === "JSXExpressionContainer"
-                    ? type.expression.value
-                    : type?.value;
+            const inputType = localValue(attrs.get("type"))?.value;
             if (
                 /^(button|input|select|textarea)$/.test(tag) &&
                 !(tag === "input" && inputType === "hidden")
@@ -253,16 +328,9 @@ export function scan(path, content) {
                 () => flagReview(node, "className"),
             );
             const style = attrs.get("style");
-            if (
-                style &&
-                style.type === "JSXExpressionContainer" &&
-                style.expression
-            ) {
-                const value =
-                    style.expression.type === "Identifier"
-                        ? lookup(style.expression)
-                        : style.expression;
-                if (value && value.type === "ObjectExpression") {
+            if (style) {
+                const value = localValue(style);
+                if (value?.type === "ObjectExpression") {
                     for (const property of value.properties) {
                         const name = property.key?.name ?? property.key?.value;
                         if (typographyProperty.test(name ?? ""))
@@ -270,9 +338,8 @@ export function scan(path, content) {
                         if (
                             property.type === "SpreadElement" ||
                             property.computed
-                        ) {
+                        )
                             flagReview(node, "style");
-                        }
                     }
                 } else flagReview(node, "style");
             }
