@@ -6,8 +6,7 @@
 | Scope | N23 and N26 Django requests, identity, content authoring, media, background tasks, integrations, and deployment |
 | Method | Data flows and trust boundaries → assets and adversaries → STRIDE threats → residual risk ratings |
 | Evidence | Repository code and linked operational documentation; the live GCS overwrite setting and held-sheet reference counts were checked read-only, while bucket IAM and other runtime controls remain unverified |
-| Maintenance | [Review process](process.md): at least quarterly and when a boundary, privilege, storage destination, task handler, incident or deployment path changes |
-| Next scheduled review | 2027-02-07 |
+| Maintenance | [Review process](process.md): as often as practicable and when a boundary, privilege, storage destination, task handler, incident or deployment path changes |
 
 ## Summary
 
@@ -15,6 +14,7 @@ Gyrinx's highest-priority open concerns are the MFA boundary around N26 staff au
 
 ## Read the model
 
+- [Post-quantum cryptography in Gyrinx](post-quantum-cryptography.md) — what the current post-quantum guidance means for this application.
 - [Data flows and trust boundaries](data-flows/index.md) — eight Mermaid sequence diagrams.
 - [Assets](assets/index.md) — data and authority worth protecting.
 - [Adversaries](adversaries/index.md) — plausible starting access and capabilities.

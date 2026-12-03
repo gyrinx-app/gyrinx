@@ -3,16 +3,15 @@
 | Metadata | Value |
 | --- | --- |
 | Owner | Repository maintainers, with the component owner named in each risk record |
-| Review cadence | At least quarterly and when a trigger below occurs |
+| Review cadence | As often as practicable and when a trigger below occurs |
 | Baseline review | 2026-11-07 |
-| Next scheduled review | 2027-02-07 |
 | Records | [Flows](data-flows/index.md), [assets](assets/index.md), [adversaries](adversaries/index.md), [threats](threats/index.md), and [risks](risk-assessment/index.md) |
 
 The model records code-supported controls and remaining risk, with deployment uncertainty stated separately. A merged fix is evidence of progress, not proof that a production threat is closed. Keep a record active while deployment, configuration, historical data, or residual exposure still needs checking.
 
 ## When to review
 
-Review the affected flows whenever an entry point, privilege, data store, external integration, task handler, or deployment boundary changes. Also review after a relevant incident, new vulnerability, control failure, or material change in production configuration. The quarterly review checks the full [STRIDE coverage table](threats/index.md) and the status of every open or accepted risk, even if no code changed.
+Review the affected flows whenever an entry point, privilege, data store, external integration, task handler, or deployment boundary changes. Also review after a relevant incident, new vulnerability, control failure, or material change in production configuration. As often as practicable, review the full [STRIDE coverage table](threats/index.md) and the status of every open or accepted risk, even if no code changed.
 
 ## Update a record
 
