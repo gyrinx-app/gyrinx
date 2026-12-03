@@ -312,8 +312,13 @@ handling.
 On Edit Gang and Fighter Edit, Notes, Lore and Picture have separate submits.
 An acknowledgement updates only the related display data. It leaves sibling
 editor instances and their unsaved text in place. Picture commands use multipart
-form data and the existing server image checks. A lost response calls for
-checking the saved picture before submitting another upload.
+form data and the existing server image checks.
+
+Each command carries the version of its own field. Django checks it under the
+existing write lock, using the edit journal to recognise a change even when a
+field returns to its previous value. A saved-state read can refresh the version
+after a disconnect. If a newer write wins the race, the delayed command is
+rejected. A conflict keeps the draft and requires another explicit save.
 
 The Fighter Edit card and activity panels reuse the React renderers from Equip.
 The same server facts link to independent tasks, including the action pages and

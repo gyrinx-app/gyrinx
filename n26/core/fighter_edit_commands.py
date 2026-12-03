@@ -26,6 +26,22 @@ def completed(request, **facts):
     return JsonResponse({"outcome": "completed", "messages": feedback, **facts})
 
 
+def stale_detail(snapshot, action):
+    label = action if action == "picture" else f"saved {action}"
+    fields = {
+        "errors": {
+            "__all__": [
+                f"The {label} changed while you were editing. Save again to replace it."
+            ]
+        },
+        "revision": snapshot.revisions[action],
+    }
+    if action == "picture":
+        image = snapshot.subject.image
+        fields["imageUrl"] = image.url if image else ""
+    return JsonResponse(fields, status=409)
+
+
 def card_command(request, miniature, action):
     """Use equipment and counter receipts scoped to this model."""
     gang = miniature.gang

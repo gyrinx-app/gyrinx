@@ -16,6 +16,8 @@ import type { RichTextFieldProps } from "../../ui/RichTextField";
 import type { FighterActivityData } from "./Activity";
 import type { StatusDialogData } from "./StatusDialog";
 
+export type EditSection = "notes" | "lore" | "picture";
+
 export type Notice = { text: string; tone: AlertTone };
 
 export type StatInput = {
@@ -90,6 +92,7 @@ export type FighterEditProps = {
     figures: GangFiguresData;
     notes: RichTextFieldProps;
     lore: RichTextFieldProps;
+    editRevisions: Record<EditSection, string>;
     picture: { imageUrl: string; ratio: string; maxPx: number };
     stats: StatInput[];
     skills:

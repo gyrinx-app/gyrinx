@@ -6,7 +6,7 @@ import {
     type FormErrors,
 } from "../../http/command";
 import { isModelCard } from "../../ui/ModelCard";
-import type { FighterEditProps, Notice } from "./types";
+import type { EditSection, FighterEditProps, Notice } from "./types";
 
 type Request = {
     url: string;
@@ -14,10 +14,11 @@ type Request = {
     pending: string;
     body: URLSearchParams | FormData;
     key?: string;
-    picture?: boolean;
+    section?: EditSection;
 };
 type Recovery = {
     label: string;
+    section?: EditSection;
     retry?: { url: string; body: string; key: string };
 };
 type Outcome =
@@ -48,7 +49,16 @@ function readRecovery(key: string): Recovery | null {
             sessionStorage.getItem(key) ?? "null",
         );
         if (!object(value) || typeof value.label !== "string") return null;
-        if (value.retry === undefined) return { label: value.label };
+        if (value.retry === undefined) {
+            const section = value.section;
+            return {
+                label: value.label,
+                section:
+                    section === "notes" || section === "lore"
+                        ? section
+                        : undefined,
+            };
+        }
         const retry = value.retry;
         if (
             !object(retry) ||
@@ -80,6 +90,7 @@ export function useFighterEdit(initial: FighterEditProps) {
         readRecovery(initial.recoveryKey),
     );
     const recoveryRef = useRef(recovery);
+    const revisions = useRef({ ...initial.editRevisions });
     const writing = useRef(false);
     const reading = useRef<AbortController | null>(null);
 
@@ -103,7 +114,7 @@ export function useFighterEdit(initial: FighterEditProps) {
     }
 
     const readPage = useCallback(
-        async (href: string, busyId = href) => {
+        async (href: string, busyId = href, section?: EditSection) => {
             reading.current?.abort();
             const controller = new AbortController();
             reading.current = controller;
@@ -128,11 +139,17 @@ export function useFighterEdit(initial: FighterEditProps) {
                     payload.page.id !== initial.id ||
                     !isModelCard(payload.page.card) ||
                     !object(payload.page.activity) ||
-                    !object(payload.page.picture)
+                    !object(payload.page.picture) ||
+                    !object(payload.page.editRevisions) ||
+                    (section &&
+                        typeof payload.page.editRevisions[section] !== "string")
                 )
                     throw new Error();
                 if (controller.signal.aborted) return false;
-                setPage(payload.page as FighterEditProps);
+                const next = payload.page as FighterEditProps;
+                if (section)
+                    revisions.current[section] = next.editRevisions[section];
+                setPage(next);
                 setRefreshFailed(false);
                 return true;
             } catch {
@@ -148,7 +165,8 @@ export function useFighterEdit(initial: FighterEditProps) {
         [initial.id],
     );
 
-    const readCurrent = () => readPage(location.pathname + location.search);
+    const readCurrent = (section?: EditSection) =>
+        readPage(location.pathname + location.search, undefined, section);
     const discardDialogs = useCallback(() => {
         setPage((previous) => ({
             ...previous,
@@ -197,8 +215,12 @@ export function useFighterEdit(initial: FighterEditProps) {
                 message: "Check the earlier save before making another change.",
             };
         }
+        const section = request.section;
+        const picture = section === "picture";
+        if (section) request.body.set("revision", revisions.current[section]);
         const retained = {
             label: request.label,
+            section,
             retry:
                 request.key && request.body instanceof URLSearchParams
                     ? {
@@ -209,7 +231,7 @@ export function useFighterEdit(initial: FighterEditProps) {
                     : undefined,
         };
         // Keep the exact key and fields even if the document unloads mid-request.
-        if (!request.picture) remember(retained);
+        if (!picture) remember(retained);
         writing.current = true;
         setPending(request.pending);
         setErrors({});
@@ -221,6 +243,15 @@ export function useFighterEdit(initial: FighterEditProps) {
                 page.csrfToken,
             );
             if (status >= 400 && fieldErrors(data.errors)) {
+                if (
+                    status === 409 &&
+                    section &&
+                    typeof data.revision === "string"
+                ) {
+                    revisions.current[section] = data.revision;
+                    if (picture && typeof data.imageUrl === "string")
+                        updatePicture(data.imageUrl);
+                }
                 if (!retry) remember(null);
                 setErrors(data.errors);
                 setFailed(request.pending);
@@ -235,7 +266,8 @@ export function useFighterEdit(initial: FighterEditProps) {
                 status !== 200 ||
                 data.outcome !== "completed" ||
                 (request.key && data.requestKey !== request.key) ||
-                (request.picture && typeof data.imageUrl !== "string") ||
+                (picture && typeof data.imageUrl !== "string") ||
+                (section && typeof data.revision !== "string") ||
                 !notices(data.messages)
             ) {
                 throw new CommandError(
@@ -243,6 +275,8 @@ export function useFighterEdit(initial: FighterEditProps) {
                     "unknown",
                 );
             }
+            if (section && typeof data.revision === "string")
+                revisions.current[section] = data.revision;
             setRetained(null);
             setMessages(data.messages);
             return {
@@ -261,7 +295,7 @@ export function useFighterEdit(initial: FighterEditProps) {
                 return { kind: "rejected", message: error.message };
             }
             // The picture control retains the staged crop and offers a read check.
-            if (!request.picture) setRetained(retained);
+            if (!picture) setRetained(retained);
             return {
                 kind: "unknown",
                 message:
@@ -292,7 +326,7 @@ export function useFighterEdit(initial: FighterEditProps) {
 
     async function review() {
         if (writing.current || recoveryRef.current?.retry) return false;
-        if (!(await readCurrent())) return false;
+        if (!(await readCurrent(recoveryRef.current?.section))) return false;
         setRetained(null);
         return true;
     }

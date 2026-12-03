@@ -621,11 +621,13 @@ def edit_fighter(request, pk):
     from n26.core.access import model_collections
     from n26.core.card import build_card, build_modifier_index, carriers
     from n26.core.departure import departure_for
+    from n26.core.edit_revisions import edit_snapshot
     from n26.core.effects import compute
     from n26.core.fighter_edit_commands import (
         card_command,
         completed,
         refused,
+        stale_detail,
         wants_fighter_json,
     )
     from n26.core.forms import (
@@ -837,6 +839,10 @@ def edit_fighter(request, pk):
 
         with operation(gang, actor=request.user) as op:
             miniature = _own_miniature_or_404(request, pk)
+            if as_json:
+                snapshot = edit_snapshot(gang, miniature=miniature)
+                if request.POST.get("revision") != snapshot.revisions[act]:
+                    return stale_detail(snapshot, act)
             current = getattr(miniature, act)
             value = form.cleaned_data[act]
             if value != current:
@@ -844,16 +850,24 @@ def edit_fighter(request, pk):
                     op.edit_notes(miniature, value)
                 else:
                     op.edit_lore(miniature, value)
+            if as_json:
+                revision = edit_snapshot(gang, miniature=miniature).revisions[act]
         if value != current:
             record(request, N26Noun.MODEL, EventVerb.UPDATE, miniature, **{act: True})
         messages.success(request, "Notes saved." if act == "notes" else "Lore saved.")
-        return completed(request) if as_json else stay_or_redirect(request, here)
+        if as_json:
+            return completed(request, revision=revision)
+        return stay_or_redirect(request, here)
     elif request.method == "POST" and act == "picture":
         form = PictureForm(request.POST, request.FILES, ratio=PORTRAIT)
         if form.is_valid():
             new_picture = bool(form.cleaned_data["image"])
             with operation(gang, actor=request.user) as op:
                 miniature = _own_miniature_or_404(request, pk)
+                if as_json:
+                    snapshot = edit_snapshot(gang, miniature=miniature)
+                    if request.POST.get("revision") != snapshot.revisions[act]:
+                        return stale_detail(snapshot, act)
                 dropped_picture = (
                     form.cleaned_data["remove_image"]
                     and bool(miniature.image)
@@ -864,6 +878,8 @@ def edit_fighter(request, pk):
                     form.cleaned_data["image"],
                     clear=form.cleaned_data["remove_image"],
                 )
+                if as_json:
+                    revision = edit_snapshot(gang, miniature=miniature).revisions[act]
             record(
                 request,
                 N26Noun.MODEL,
@@ -885,7 +901,9 @@ def edit_fighter(request, pk):
                 messages.error(request, wrong)
         if as_json:
             return completed(
-                request, imageUrl=miniature.image.url if miniature.image else ""
+                request,
+                imageUrl=miniature.image.url if miniature.image else "",
+                revision=revision,
             )
         return redirect(here)
     elif request.method == "POST":
@@ -896,6 +914,11 @@ def edit_fighter(request, pk):
 
     if statline_edit is None and statline_class is not None:
         statline_edit = statline_class.opened_on(miniature)
+
+    writing = edit_snapshot(gang, miniature=miniature)
+    miniature.notes = writing.subject.notes
+    miniature.lore = writing.subject.lore
+    miniature.image = writing.subject.image.name
 
     # Reuse one model card with option provenance for the page's facts, skills and owned-copy controls.
     own = build_card(miniature, with_statlines=True, with_options=True)
@@ -1040,6 +1063,7 @@ def edit_fighter(request, pk):
         "role": profile.category.name if profile and profile.category else "",
         "form": FighterNotesForm(initial={"notes": miniature.notes}),
         "lore_form": FighterLoreForm(initial={"lore": miniature.lore}),
+        "edit_revisions": writing.revisions,
         # Pass prepared characteristic cells rather than form internals to the display component.
         "statline_cells": statline_edit.cells() if statline_edit else None,
         # Share skill-box props between full pages and tab partials.

@@ -216,6 +216,7 @@ def fighter_edit_props(request, context, host):
             label="Lore",
             description="The model’s story is public on its card and the gang’s lore page.",
         ),
+        "editRevisions": context["edit_revisions"],
         "picture": {
             "imageUrl": context["picture_url"],
             "ratio": str(context["picture_shape"]),

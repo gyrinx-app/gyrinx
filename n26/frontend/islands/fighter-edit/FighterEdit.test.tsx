@@ -51,6 +51,7 @@ function props(): FighterEditProps {
             initialValue: "",
             config: {},
         },
+        editRevisions: { notes: "0", lore: "0", picture: "0" },
         picture: { imageUrl: "", ratio: "4:5", maxPx: 1600 },
         stats: [
             {
@@ -120,6 +121,7 @@ test("saving Notes keeps the model editor and the unsaved Lore draft mounted", a
             return Promise.resolve(
                 json({
                     outcome: "completed",
+                    revision: "1",
                     messages: [{ tone: "success", text: "Notes saved." }],
                 }),
             );
@@ -154,6 +156,7 @@ test("saving Notes keeps the model editor and the unsaved Lore draft mounted", a
     expect(Object.fromEntries(sent)).toEqual({
         act: "notes",
         notes: "New notes",
+        revision: "0",
     });
     expect(screen.getByRole("textbox", { name: "Lore" })).toBe(lore);
     expect((lore as HTMLTextAreaElement).value).toBe("Unsaved lore");
@@ -214,4 +217,49 @@ test("a lost counter response retains the exact request for retry after remount"
         "X-CSRFToken": "rotated",
     });
     expect(sessionStorage.getItem(recoveryKey)).toBeNull();
+});
+
+test("a conflicting Notes save keeps the draft and requires another click", async () => {
+    history.replaceState({}, "", here);
+    const initial = props();
+    const sent: Record<string, string>[] = [];
+    const fetcher = vi.fn((_url: string, request?: RequestInit) => {
+        if (request?.method !== "POST")
+            return Promise.resolve(json({ page: initial }));
+        sent.push(Object.fromEntries(request.body as URLSearchParams));
+        if (sent.length === 1)
+            return Promise.resolve(
+                new Response(
+                    JSON.stringify({
+                        errors: { __all__: ["The saved notes changed."] },
+                        revision: "2",
+                    }),
+                    {
+                        status: 409,
+                        headers: { "Content-Type": "application/json" },
+                    },
+                ),
+            );
+        return Promise.resolve(
+            json({
+                outcome: "completed",
+                revision: "3",
+                messages: [{ tone: "success", text: "Notes saved." }],
+            }),
+        );
+    });
+    vi.stubGlobal("fetch", fetcher);
+    render(<FighterEdit {...initial} />);
+    const user = userEvent.setup();
+    const notes = screen.getByRole<HTMLTextAreaElement>("textbox", {
+        name: "Notes",
+    });
+    await user.type(notes, "My draft");
+    await user.click(screen.getByRole("button", { name: "Save notes" }));
+    await screen.findByText("The saved notes changed.");
+    expect(notes.value).toBe("My draft");
+    expect(sent).toEqual([{ act: "notes", notes: "My draft", revision: "0" }]);
+    await user.click(screen.getByRole("button", { name: "Save notes" }));
+    await screen.findByText("Notes saved.");
+    expect(sent[1]).toEqual({ act: "notes", notes: "My draft", revision: "2" });
 });

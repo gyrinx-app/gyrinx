@@ -223,6 +223,7 @@ export function FighterEdit(initial: FighterEditProps) {
             label,
             pending: pendingAs,
             key,
+            section: act === "notes" || act === "lore" ? act : undefined,
         });
         if (result.kind === "saved") {
             if (close) dismiss();
@@ -323,7 +324,7 @@ export function FighterEdit(initial: FighterEditProps) {
             body,
             label: "Picture",
             pending: "picture",
-            picture: true,
+            section: "picture",
         });
         if (result.kind !== "saved") return result;
         const imageUrl = result.imageUrl ?? "";
@@ -479,7 +480,7 @@ export function FighterEdit(initial: FighterEditProps) {
                             description="Shown on the model’s card and printed in its corner."
                             onSave={savePicture}
                             onCheck={async () =>
-                                (await editor.readCurrent())
+                                (await editor.readCurrent("picture"))
                                     ? { kind: "checked" }
                                     : {
                                           kind: "rejected",

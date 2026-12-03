@@ -273,15 +273,19 @@ class TestSavingWithoutRebuildingThePage:
     ):
         client.force_login(tester)
         client.post(edit_url(vex), {"act": "lore", "lore": "<p>Third dome.</p>"})
-        client.get(edit_url(vex))
-        notes = {"act": "notes", "notes": "<p>New line.</p>"}
+        start = edit_props(client.get(edit_url(vex)))
+        notes = {
+            "act": "notes",
+            "notes": "<p>New line.</p>",
+            "revision": start["editRevisions"]["notes"],
+        }
         for _ in range(2):
             response = client.post(edit_url(vex), notes, headers=JSON)
             assert response.status_code == 200
-            assert response.json() == {
-                "outcome": "completed",
-                "messages": [{"tone": "success", "text": "Notes saved."}],
-            }
+            payload = response.json()
+            assert payload["outcome"] == "completed"
+            assert payload["messages"] == [{"tone": "success", "text": "Notes saved."}]
+            notes["revision"] = payload["revision"]
         assert (
             LedgerEvent.objects.filter(
                 miniature=vex, kind=LedgerEvent.Kind.NOTED
@@ -291,6 +295,28 @@ class TestSavingWithoutRebuildingThePage:
         props = client.get(edit_url(vex), headers=JSON).json()["page"]
         assert props["notes"]["initialValue"] == notes["notes"]
         assert props["lore"]["initialValue"] == "<p>Third dome.</p>"
+
+    def test_delayed_notes_cannot_overwrite_a_newer_save(self, client, tester, vex):
+        client.force_login(tester)
+        url = edit_url(vex)
+        delayed = client.get(url, headers=JSON).json()["page"]["editRevisions"]["notes"]
+
+        # The recovery read arrives before the disconnected POST does.
+        snapshot = client.get(url, headers=JSON).json()["page"]
+        assert snapshot["editRevisions"]["notes"] == delayed
+        new_notes = {
+            "act": "notes",
+            "notes": "<p>Newer notes.</p>",
+            "revision": delayed,
+        }
+        assert client.post(url, new_notes, headers=JSON).status_code == 200
+        late = client.post(
+            url, {**new_notes, "notes": "<p>Older notes.</p>"}, headers=JSON
+        )
+        assert late.status_code == 409
+        assert late.json()["revision"] != delayed
+        vex.refresh_from_db()
+        assert vex.notes == new_notes["notes"]
 
     def test_the_editor_copies_live_content_before_htmx_reads_the_form(self):
         """TinyMCE keeps what you type in an iframe. htmx serialises the
@@ -421,9 +447,17 @@ class TestThePicture:
         )
         assert bad.status_code == 422
         assert "valid image" in bad.json()["errors"]["image"][0]
+        initial = client.get(edit_url(vex), headers=JSON).json()["page"]
         saved = client.post(
-            edit_url(vex), {"act": "picture", "image": png_upload()}, headers=JSON
+            edit_url(vex),
+            {
+                "act": "picture",
+                "image": png_upload(),
+                "revision": initial["editRevisions"]["picture"],
+            },
+            headers=JSON,
         )
+        assert saved.status_code == 200
         url = saved.json()["imageUrl"]
         assert url
         refresh = client.get(edit_url(vex), headers=JSON).json()["page"]
@@ -432,6 +466,35 @@ class TestThePicture:
             == refresh["card"]["stored"]["imageHref"]
             == url
         )
+
+    def test_delayed_removal_leaves_the_new_picture_intact(
+        self, client, tester, vex, own_storage
+    ):
+        client.force_login(tester)
+        url = edit_url(vex)
+        assert (
+            client.post(
+                url, {"act": "picture", "image": png_upload("old.png")}
+            ).status_code
+            == 302
+        )
+        initial = client.get(url, headers=JSON).json()["page"]
+        revision = initial["editRevisions"]["picture"]
+        saved = client.post(
+            url,
+            {"act": "picture", "image": png_upload("new.png"), "revision": revision},
+            headers=JSON,
+        )
+        assert saved.status_code == 200
+        late = client.post(
+            url,
+            {"act": "picture", "remove_image": "on", "revision": revision},
+            headers=JSON,
+        )
+        assert late.status_code == 409
+        assert late.json()["imageUrl"] == saved.json()["imageUrl"]
+        vex.refresh_from_db()
+        assert vex.image.url == saved.json()["imageUrl"]
 
     def test_the_crop_dialog_is_told_the_servers_own_shape(
         self, client, tester, gang, vex
@@ -781,7 +844,8 @@ class TestTheQueryBudget:
         # Rank history reads the fighter's earned rank allowances once.
         # Historical table results are one additional bounded read.
         # One read checks the built-in visit's default visibility.
-        assert self.measure(client, edit_url(vex)) == 51
+        # Notes, lore, picture and their revisions share one bounded snapshot.
+        assert self.measure(client, edit_url(vex)) == 52
 
     def test_the_rest_of_the_gang_costs_nothing(
         self, client, tester, gang, vex, make_profile, make_statline
