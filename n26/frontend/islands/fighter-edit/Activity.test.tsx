@@ -96,3 +96,25 @@ it("retains the original action identity and report address in history", () => {
             .getAttribute("href"),
     ).toBe("/n26/report/");
 });
+
+it("shows a result with no timestamp", () => {
+    const { container } = render(
+        <FighterHistory
+            activity={{
+                ...activity,
+                results: [
+                    {
+                        name: "Old injury",
+                        kind: "Injury",
+                        removed: true,
+                        time: null,
+                    },
+                ],
+            }}
+            csrfToken="csrf"
+        />,
+    );
+    expect(screen.getByText("Old injury")).toBeTruthy();
+    expect(screen.getByText("Injury · Removed")).toBeTruthy();
+    expect(container.querySelector("#n26-result-history time")).toBeNull();
+});

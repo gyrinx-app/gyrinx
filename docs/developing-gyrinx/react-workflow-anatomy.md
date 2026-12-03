@@ -319,6 +319,10 @@ existing write lock, using the edit journal to recognise a change even when a
 field returns to its previous value. A saved-state read can refresh the version
 after a disconnect. If a newer write wins the race, the delayed command is
 rejected. A conflict keeps the draft and requires another explicit save.
+Fighter Edit retains unconfirmed prose and its revision across reloads. After
+checking the saved value, the player can review the retained text and save it
+again. When a keyed card command has an unknown outcome, retry uses its original
+key and fields so Django can return the command’s recorded result.
 
 The Fighter Edit card and activity panels reuse the React renderers from Equip.
 The same server facts link to independent tasks, including the action pages and

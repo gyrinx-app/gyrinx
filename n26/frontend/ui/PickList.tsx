@@ -31,12 +31,8 @@ export type PickListProps = {
     disabled?: boolean;
 };
 
-function initiallyPicked(groups: PickGroup[], addable: PickOption[]) {
-    return new Set(
-        [...groups.flatMap((group) => group.options), ...addable]
-            .filter((option) => option.picked)
-            .map((option) => option.key),
-    );
+function isFixed(option: PickOption) {
+    return Boolean(option.grantedBy || option.fixedBecause);
 }
 
 /**
@@ -56,33 +52,48 @@ export function PickList({
     busy,
     disabled,
 }: PickListProps) {
-    const [opened] = useState(() => initiallyPicked(groups, addable));
-    const [picked, setPicked] = useState(() => new Set(opened));
-    const dirty =
-        picked.size !== opened.size ||
-        [...picked].some((key) => !opened.has(key));
+    const [edits, setEdits] = useState(() => new Map<string, boolean>());
+    const offeredByKey = new Map(
+        [...addable, ...groups.flatMap((group) => group.options)].map(
+            (option) => [option.key, option],
+        ),
+    );
+
+    // A draft holds only changes to editable options. Forget satisfied or
+    // unavailable changes so an earlier selection cannot return with a later refresh.
+    const currentEdits = new Map(
+        [...edits].filter(([key, checked]) => {
+            const option = offeredByKey.get(key);
+            return option && !isFixed(option) && option.picked !== checked;
+        }),
+    );
+    if (currentEdits.size !== edits.size) setEdits(currentEdits);
 
     function tick(key: string, on: boolean) {
-        setPicked((previous) => {
-            const next = new Set(previous);
-            if (on) next.add(key);
-            else next.delete(key);
+        const option = offeredByKey.get(key);
+        if (!option || isFixed(option) || disabled) return;
+        setEdits((previous) => {
+            const next = new Map(previous);
+            if (on === option.picked) next.delete(key);
+            else next.set(key, on);
             return next;
         });
     }
 
+    const picked = (option: PickOption) =>
+        currentEdits.get(option.key) ?? option.picked;
     const box = (option: PickOption) => (
         <PickBox
             key={option.key}
             option={option}
             name={name}
-            checked={picked.has(option.key)}
+            checked={picked(option)}
             onChange={(on) => tick(option.key, on)}
         />
     );
-    const added = addable.filter((option) => picked.has(option.key));
+    const added = addable.filter(picked);
     const offered = addable
-        .filter((option) => !picked.has(option.key))
+        .filter((option) => !isFixed(option) && !picked(option))
         .map((option) => ({ label: option.name, value: option.key }));
 
     return (
@@ -143,7 +154,7 @@ export function PickList({
                         type="submit"
                         variant="success"
                         size="sm"
-                        disabled={!dirty || busy}
+                        disabled={currentEdits.size === 0 || busy}
                         busy={busy}
                     >
                         {save}

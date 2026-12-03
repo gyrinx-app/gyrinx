@@ -16,10 +16,16 @@ type Request = {
     key?: string;
     section?: EditSection;
 };
+type TextSection = Exclude<EditSection, "picture">;
+type SubmittedText = { section: TextSection; value: string; revision: string };
+type RestoredText = Partial<
+    Record<TextSection, { value: string; version: number }>
+>;
 type Recovery = {
     label: string;
-    section?: EditSection;
+    draft?: SubmittedText;
     retry?: { url: string; body: string; key: string };
+    refusal?: string;
 };
 type Outcome =
     | { kind: "saved"; imageUrl?: string; message: string }
@@ -43,19 +49,34 @@ function notices(value: unknown): value is Notice[] {
     );
 }
 
-function readRecovery(key: string): Recovery | null {
+function readRecovery(key: string): Recovery | null | undefined {
+    let stored: string | null;
     try {
-        const value: unknown = JSON.parse(
-            sessionStorage.getItem(key) ?? "null",
-        );
+        stored = sessionStorage.getItem(key);
+    } catch {
+        return undefined;
+    }
+    try {
+        const value: unknown = JSON.parse(stored ?? "null");
         if (!object(value) || typeof value.label !== "string") return null;
         if (value.retry === undefined) {
-            const section = value.section;
+            const draft = value.draft;
             return {
                 label: value.label,
-                section:
-                    section === "notes" || section === "lore"
-                        ? section
+                draft:
+                    object(draft) &&
+                    (draft.section === "notes" || draft.section === "lore") &&
+                    typeof draft.value === "string" &&
+                    typeof draft.revision === "string"
+                        ? {
+                              section: draft.section,
+                              value: draft.value,
+                              revision: draft.revision,
+                          }
+                        : undefined,
+                refusal:
+                    typeof value.refusal === "string"
+                        ? value.refusal
                         : undefined,
             };
         }
@@ -78,6 +99,17 @@ function readRecovery(key: string): Recovery | null {
     }
 }
 
+function withoutDialogs(page: FighterEditProps): FighterEditProps {
+    return {
+        ...page,
+        equipmentDialog: null,
+        counterDialog: null,
+        renameDialog: null,
+        ratingDialog: null,
+        statusDialog: null,
+    };
+}
+
 export function useFighterEdit(initial: FighterEditProps) {
     const [page, setPage] = useState(initial);
     const [pending, setPending] = useState("");
@@ -86,11 +118,20 @@ export function useFighterEdit(initial: FighterEditProps) {
     const [errors, setErrors] = useState<FormErrors>({});
     const [failed, setFailed] = useState("");
     const [refreshFailed, setRefreshFailed] = useState(false);
-    const [recovery, setRecovery] = useState<Recovery | null>(() =>
-        readRecovery(initial.recoveryKey),
+    const [recovery, setRecovery] = useState<Recovery | null>(
+        () => readRecovery(initial.recoveryKey) ?? null,
     );
     const recoveryRef = useRef(recovery);
-    const revisions = useRef({ ...initial.editRevisions });
+    const [restoredText, setRestoredText] = useState<RestoredText>(() => {
+        const draft = recovery?.draft;
+        return draft
+            ? { [draft.section]: { value: draft.value, version: 0 } }
+            : {};
+    });
+    const initialRevisions = { ...initial.editRevisions };
+    if (recovery?.draft)
+        initialRevisions[recovery.draft.section] = recovery.draft.revision;
+    const revisions = useRef(initialRevisions);
     const writing = useRef(false);
     const reading = useRef<AbortController | null>(null);
 
@@ -149,9 +190,9 @@ export function useFighterEdit(initial: FighterEditProps) {
                 const next = payload.page as FighterEditProps;
                 if (section)
                     revisions.current[section] = next.editRevisions[section];
-                setPage(next);
+                setPage(recoveryRef.current ? withoutDialogs(next) : next);
                 setRefreshFailed(false);
-                return true;
+                return next;
             } catch {
                 if (!controller.signal.aborted) setRefreshFailed(true);
                 return false;
@@ -168,14 +209,7 @@ export function useFighterEdit(initial: FighterEditProps) {
     const readCurrent = (section?: EditSection) =>
         readPage(location.pathname + location.search, undefined, section);
     const discardDialogs = useCallback(() => {
-        setPage((previous) => ({
-            ...previous,
-            equipmentDialog: null,
-            counterDialog: null,
-            renameDialog: null,
-            ratingDialog: null,
-            statusDialog: null,
-        }));
+        setPage(withoutDialogs);
         setErrors({});
         setFailed("");
     }, []);
@@ -191,7 +225,31 @@ export function useFighterEdit(initial: FighterEditProps) {
             void readPage(location.pathname + location.search);
         }
         function restored(event: PageTransitionEvent) {
-            if (event.persisted && !writing.current) restore();
+            if (!event.persisted || writing.current) return;
+            const current = readRecovery(initial.recoveryKey);
+            if (current !== undefined) {
+                const previousDraft = recoveryRef.current?.draft;
+                recoveryRef.current = current;
+                setRecovery(current);
+                const draft = current?.draft;
+                if (
+                    draft &&
+                    (draft.section !== previousDraft?.section ||
+                        draft.value !== previousDraft.value ||
+                        draft.revision !== previousDraft.revision)
+                ) {
+                    revisions.current[draft.section] = draft.revision;
+                    setRestoredText((previous) => ({
+                        ...previous,
+                        [draft.section]: {
+                            value: draft.value,
+                            version:
+                                (previous[draft.section]?.version ?? 0) + 1,
+                        },
+                    }));
+                }
+            }
+            restore();
         }
         window.addEventListener("beforeunload", warn);
         window.addEventListener("popstate", restore);
@@ -202,7 +260,7 @@ export function useFighterEdit(initial: FighterEditProps) {
             window.removeEventListener("popstate", restore);
             window.removeEventListener("pageshow", restored);
         };
-    }, [readPage]);
+    }, [initial.recoveryKey, readPage]);
 
     async function run(request: Request, retry = false): Promise<Outcome> {
         if (
@@ -218,9 +276,17 @@ export function useFighterEdit(initial: FighterEditProps) {
         const section = request.section;
         const picture = section === "picture";
         if (section) request.body.set("revision", revisions.current[section]);
+        const draft =
+            section === "notes" || section === "lore"
+                ? {
+                      section,
+                      value: String(request.body.get(section) ?? ""),
+                      revision: String(request.body.get("revision") ?? ""),
+                  }
+                : undefined;
         const retained = {
             label: request.label,
-            section,
+            draft,
             retry:
                 request.key && request.body instanceof URLSearchParams
                     ? {
@@ -252,15 +318,23 @@ export function useFighterEdit(initial: FighterEditProps) {
                     if (picture && typeof data.imageUrl === "string")
                         updatePicture(data.imageUrl);
                 }
-                if (!retry) remember(null);
-                setErrors(data.errors);
-                setFailed(request.pending);
-                return {
-                    kind: "rejected",
-                    message:
-                        Object.values(data.errors).flat()[0] ??
-                        "The change could not be saved.",
-                };
+                const message =
+                    Object.values(data.errors).flat()[0] ??
+                    "The change could not be saved.";
+                if (
+                    status === 409 &&
+                    data.code === "choice_unavailable" &&
+                    data.terminal === true &&
+                    request.key &&
+                    data.requestKey === request.key
+                ) {
+                    setRetained({ label: request.label, refusal: message });
+                } else {
+                    if (!retry) remember(null);
+                    setErrors(data.errors);
+                    setFailed(request.pending);
+                }
+                return { kind: "rejected", message };
             }
             if (
                 status !== 200 ||
@@ -325,8 +399,19 @@ export function useFighterEdit(initial: FighterEditProps) {
     }
 
     async function review() {
-        if (writing.current || recoveryRef.current?.retry) return false;
-        if (!(await readCurrent(recoveryRef.current?.section))) return false;
+        const held = recoveryRef.current;
+        if (writing.current || held?.retry) return false;
+        const saved = await readCurrent();
+        if (!saved || held !== recoveryRef.current) return false;
+        const draft = held?.draft;
+        if (
+            draft &&
+            saved[draft.section]?.initialValue === draft.value &&
+            typeof saved.editRevisions[draft.section] === "string"
+        ) {
+            revisions.current[draft.section] =
+                saved.editRevisions[draft.section];
+        }
         setRetained(null);
         return true;
     }
@@ -355,6 +440,7 @@ export function useFighterEdit(initial: FighterEditProps) {
         readPage,
         recovery,
         refreshFailed,
+        restoredText,
         retry,
         review,
         run,

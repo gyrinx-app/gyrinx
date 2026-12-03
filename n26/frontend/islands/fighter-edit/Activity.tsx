@@ -66,7 +66,7 @@ export type FighterActivityData = {
         name: string;
         kind: string;
         removed: boolean;
-        time: DateLabel;
+        time: DateLabel | null;
     }[];
 };
 
@@ -415,14 +415,16 @@ export function FighterHistory({
                         <ul className="divide-y divide-box-border text-sm">
                             {activity.results.map((result, index) => (
                                 <li
-                                    key={`${result.time.iso}-${index}`}
+                                    key={`${result.time?.iso ?? result.name}-${index}`}
                                     className="py-3 first:pt-0 last:pb-0"
                                 >
                                     <div className="flex items-baseline justify-between gap-3">
                                         <span className="font-medium">
                                             {result.name}
                                         </span>
-                                        <HistoryDate time={result.time} />
+                                        {result.time && (
+                                            <HistoryDate time={result.time} />
+                                        )}
                                     </div>
                                     <p className="mt-0.5 text-muted">
                                         {result.kind}

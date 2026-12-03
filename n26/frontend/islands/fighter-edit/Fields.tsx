@@ -152,7 +152,7 @@ export function SkillPicker({
     ...form
 }: EditFormProps & { skills: NonNullable<FighterEditProps["skills"]> }) {
     return (
-        <Card header={<h2 className="font-semibold">Skills &amp; Powers</h2>}>
+        <Card header={<h2 className="font-semibold">Skills &amp; powers</h2>}>
             <div id="n26-skills-box" className="scroll-mt-32">
                 <TabLinks
                     label="Which sets"

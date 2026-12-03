@@ -34,6 +34,7 @@ type DialogProps = {
     children: ReactNode;
     actions: ReactNode;
     defaultButton?: string;
+    disableDefault?: boolean;
 };
 
 function EditDialog({
@@ -43,6 +44,7 @@ function EditDialog({
     pending,
     errors,
     defaultButton,
+    disableDefault = false,
     ...dialog
 }: DialogProps) {
     return (
@@ -71,7 +73,7 @@ function EditDialog({
                         type="submit"
                         variant="success"
                         busy={!!pending}
-                        disabled={blocked}
+                        disabled={blocked || disableDefault}
                     >
                         {defaultButton}
                     </Button>
@@ -84,7 +86,12 @@ function EditDialog({
 
 type State = Omit<
     DialogProps,
-    "title" | "lead" | "children" | "actions" | "defaultButton"
+    | "title"
+    | "lead"
+    | "children"
+    | "actions"
+    | "defaultButton"
+    | "disableDefault"
 >;
 
 export function RenameEditor({
@@ -136,6 +143,14 @@ export function RatingEditor({
                 <>
                     <Button
                         type="submit"
+                        variant="success"
+                        disabled={state.blocked}
+                        busy={state.pending === "rating"}
+                    >
+                        Save
+                    </Button>
+                    <Button
+                        type="submit"
                         name="act"
                         value="remove-override"
                         disabled={state.blocked || !data.hasOverride}
@@ -143,14 +158,6 @@ export function RatingEditor({
                         formNoValidate
                     >
                         Remove override
-                    </Button>
-                    <Button
-                        type="submit"
-                        variant="success"
-                        disabled={state.blocked}
-                        busy={state.pending === "rating"}
-                    >
-                        Save
                     </Button>
                 </>
             }
@@ -185,13 +192,21 @@ export function CounterEditor({
     const [change, setChange] = useState("");
     const amount = Number(change);
     const valid = Number.isInteger(amount) && Math.abs(amount) <= data.maximum;
-    const delta = valid ? Math.max(data.minimum - data.recorded, amount) : 0;
+    const cannotReduce = amount < 0 && data.minimum === 0 && data.recorded <= 0;
+    const delta =
+        valid && !cannotReduce
+            ? Math.max(data.minimum - data.recorded, amount)
+            : 0;
     const value = data.value + delta;
+    const errors = cannotReduce
+        ? ["This counter is already 0. Enter a positive amount to increase it."]
+        : state.errors.change;
     return (
         <EditDialog
             title={`Edit ${data.name}`}
             {...state}
             defaultButton="Save"
+            disableDefault={cannotReduce}
             actions={null}
         >
             <p className="text-sm text-muted">Value</p>
@@ -202,13 +217,12 @@ export function CounterEditor({
                 {value}
             </p>
             <p className="text-sm tabular-nums text-muted">
-                {delta >= 0 ? "+" : ""}
-                {delta}
+                {cannotReduce ? "—" : `${delta >= 0 ? "+" : ""}${delta}`}
             </p>
             <Field
                 label="Change *"
                 htmlFor={id}
-                errors={state.errors.change}
+                errors={errors}
                 description="Use a positive number to add or a negative number to remove."
             >
                 <Input
@@ -253,17 +267,6 @@ export function EquipmentEditor({
             {...state}
             actions={
                 <>
-                    {reassign && (
-                        <Button
-                            type="submit"
-                            name="to"
-                            value="stash"
-                            disabled={state.blocked}
-                            busy={state.pending === "stash"}
-                        >
-                            To the stash
-                        </Button>
-                    )}
                     {data.submit_label && (!reassign || moveToModel) && (
                         <Button
                             type="submit"
@@ -278,6 +281,17 @@ export function EquipmentEditor({
                             busy={!!state.pending && state.pending !== "stash"}
                         >
                             {data.submit_label}
+                        </Button>
+                    )}
+                    {reassign && (
+                        <Button
+                            type="submit"
+                            name="to"
+                            value="stash"
+                            disabled={state.blocked}
+                            busy={state.pending === "stash"}
+                        >
+                            To the stash
                         </Button>
                     )}
                 </>

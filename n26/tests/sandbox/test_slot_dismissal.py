@@ -8,7 +8,7 @@ from django.db import connection
 from django.test.utils import CaptureQueriesContext
 from django.urls import reverse
 
-from n26.core.models import DismissedOffer
+from n26.core.models import DismissedOffer, ModelChoiceReceipt
 from n26.core.render import render_gang
 from n26.core.views.choose import find_slot, link_slots, settle_dismissed
 from n26.library.authoring import (
@@ -18,7 +18,7 @@ from n26.library.authoring import (
     create_slot_type,
     revise,
 )
-from n26.tests.sandbox.actions import assign, found_gang, hire
+from n26.tests.sandbox.actions import assign, found_gang, hire, remove
 from n26.tests.test_react_helpers import fighter_edit_props
 
 pytestmark = pytest.mark.django_db
@@ -38,17 +38,23 @@ def choice(request, gang, make_profile):
     miniature = None
     if request.param == "model":
         miniature = hire(gang, make_profile("Ganger"), "Rook")
-        assign(slot, miniature=miniature)
+        assignment = assign(slot, miniature=miniature)
         edit = reverse("n26-edit-fighter", args=[miniature.pk])
     else:
-        assign(slot, gang=gang)
+        assignment = assign(slot, gang=gang)
         edit = reverse("n26-edit-gang", args=[gang.pk]) + "?tab=dismissed"
     sheet = render_gang(gang)
     holder = sheet.models[0] if miniature else sheet
     link_slots(gang, holder)
     line = next(line for line in holder.questions if line.kind_label == slot.name)
     return SimpleNamespace(
-        slot=slot, kind=kind, pick=pick, line=line, miniature=miniature, edit=edit
+        slot=slot,
+        kind=kind,
+        pick=pick,
+        line=line,
+        miniature=miniature,
+        assignment=assignment,
+        edit=edit,
     )
 
 
@@ -84,6 +90,34 @@ class TestChoicesThatStayAvailable:
         )
         assert response.status_code == 200
         assert "This choice must stay available." in response.content.decode()
+        assert not DismissedOffer.objects.filter(gang=gang).exists()
+
+    def test_a_removed_choice_dismissal_replays_its_terminal_result(
+        self, client, owner, gang, choice
+    ):
+        client.force_login(owner)
+        remove(choice.assignment)
+        payload = {"request_key": str(uuid4()), "back": choice.edit}
+        url = dismiss_url(gang, choice)
+        first = client.post(url, payload, HTTP_ACCEPT="application/json")
+        assert first.status_code == 409
+        assert first.json() == {
+            "code": "choice_unavailable",
+            "terminal": True,
+            "requestKey": payload["request_key"],
+            "errors": {
+                "__all__": [
+                    "This choice was removed before the save was applied. This save was not applied."
+                ]
+            },
+        }
+        receipt = ModelChoiceReceipt.objects.get(
+            gang=gang, request_key=payload["request_key"]
+        )
+        assert receipt.result["outcome"] == "unavailable"
+        retry = client.post(url, payload, HTTP_ACCEPT="application/json")
+        assert retry.status_code == 409
+        assert retry.json() == first.json()
         assert not DismissedOffer.objects.filter(gang=gang).exists()
 
     def test_a_previously_dismissed_choice_becomes_available_again(

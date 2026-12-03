@@ -341,6 +341,20 @@ export function FighterEdit(initial: FighterEditProps) {
         errors: failed === name ? errors : {},
         onSave: save,
     });
+    function textField(name: "notes" | "lore") {
+        const restored = editor.restoredText[name];
+        return (
+            <FighterTextField
+                {...field(name)}
+                key={`${name}:${restored?.version ?? 0}`}
+                field={
+                    restored
+                        ? { ...page[name], initialValue: restored.value }
+                        : page[name]
+                }
+            />
+        );
+    }
     const modal = {
         blocked: blocked || !!loading,
         pending,
@@ -415,6 +429,7 @@ export function FighterEdit(initial: FighterEditProps) {
                     </Alert>
                 ))}
                 {failed &&
+                    !recovery &&
                     !page.renameDialog &&
                     !page.ratingDialog &&
                     !page.equipmentDialog &&
@@ -424,8 +439,15 @@ export function FighterEdit(initial: FighterEditProps) {
                 {recovery && (
                     <Alert tone="warning">
                         <p>
-                            Could not confirm the save for {recovery.label}.
-                            Check the saved model before making another change.
+                            {recovery.refusal ? (
+                                recovery.refusal
+                            ) : (
+                                <>
+                                    Could not confirm the save for{" "}
+                                    {recovery.label}. Check the saved model
+                                    before making another change.
+                                </>
+                            )}
                         </p>
                         <FieldErrors errors={errors.__all__ ?? []} />
                         <div className="mt-2 flex flex-wrap gap-2">
@@ -433,7 +455,7 @@ export function FighterEdit(initial: FighterEditProps) {
                                 <Button
                                     size="sm"
                                     busy={pending === "retry"}
-                                    disabled={!!pending}
+                                    disabled={!!pending || !!loading}
                                     onClick={async () => {
                                         if (await editor.retry())
                                             await editor.readCurrent();
@@ -490,7 +512,7 @@ export function FighterEdit(initial: FighterEditProps) {
                             }
                         />
                     </Card>
-                    <FighterTextField {...field("notes")} field={page.notes} />
+                    {textField("notes")}
                     {page.skills && (
                         <SkillPicker
                             {...field("skills")}
@@ -539,7 +561,7 @@ export function FighterEdit(initial: FighterEditProps) {
                             )}
                         </div>
                     )}
-                    <FighterTextField {...field("lore")} field={page.lore} />
+                    {textField("lore")}
                     <FighterHistory
                         activity={activity}
                         csrfToken={page.csrfToken}

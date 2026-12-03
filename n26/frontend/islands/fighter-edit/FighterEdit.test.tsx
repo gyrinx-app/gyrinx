@@ -1,4 +1,10 @@
-import { cleanup, render, screen, waitFor } from "@testing-library/react";
+import {
+    cleanup,
+    fireEvent,
+    render,
+    screen,
+    waitFor,
+} from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { card } from "../../test/modelCard";
@@ -91,8 +97,9 @@ function props(): FighterEditProps {
     };
 }
 
-function json(value: unknown) {
+function json(value: unknown, status = 200) {
     return new Response(JSON.stringify(value), {
+        status,
         headers: { "Content-Type": "application/json" },
     });
 }
@@ -263,3 +270,226 @@ test("a conflicting Notes save keeps the draft and requires another click", asyn
     await screen.findByText("Notes saved.");
     expect(sent[1]).toEqual({ act: "notes", notes: "My draft", revision: "2" });
 });
+
+test("a terminal dismissal receipt can be checked without resubmitting it", async () => {
+    history.replaceState({}, "", here);
+    const initial = props();
+    const key = "abd31bd4-55b4-4e3f-bcb8-377fad7a0b9e";
+    const url = "/n26/gangs/gang/choices/choice/dismiss/";
+    const body = new URLSearchParams({
+        request_key: key,
+        back: here,
+    }).toString();
+    sessionStorage.setItem(
+        recoveryKey,
+        JSON.stringify({ label: "Choice", retry: { url, body, key } }),
+    );
+    const terminal = "This choice was removed before the save was applied.";
+    let tries = 0;
+    const fetcher = vi.fn((_url: string, request?: RequestInit) =>
+        Promise.resolve(
+            request?.method === "POST"
+                ? json(
+                      {
+                          code: "choice_unavailable",
+                          terminal: true,
+                          requestKey: ++tries === 1 ? "unrelated-key" : key,
+                          errors: { __all__: [terminal] },
+                      },
+                      409,
+                  )
+                : json({ page: initial }),
+        ),
+    );
+    vi.stubGlobal("fetch", fetcher);
+    render(<FighterEdit {...initial} />);
+    const user = userEvent.setup();
+    const retry = screen.getByRole("button", { name: "Retry the same change" });
+    await user.click(retry);
+    await screen.findByText(terminal);
+    expect(document.contains(retry)).toBe(true);
+    expect(
+        screen.queryByRole("button", { name: "Check saved model" }),
+    ).toBeNull();
+    await user.click(retry);
+    const check = await screen.findByRole("button", {
+        name: "Check saved model",
+    });
+    expect(
+        screen.queryByRole("button", { name: "Retry the same change" }),
+    ).toBeNull();
+    expect(screen.getByText(terminal)).toBeTruthy();
+    expect(
+        JSON.parse(sessionStorage.getItem(recoveryKey) ?? "{}").retry,
+    ).toBeUndefined();
+    await user.click(check);
+    await waitFor(() => expect(document.contains(check)).toBe(false));
+    expect(
+        fetcher.mock.calls.map(([path, request]) => [path, request?.method]),
+    ).toEqual([
+        [url, "POST"],
+        [url, "POST"],
+        [here, undefined],
+    ]);
+    expect(
+        screen.getByRole<HTMLButtonElement>("button", { name: "Save notes" })
+            .disabled,
+    ).toBe(false);
+    expect(sessionStorage.getItem(recoveryKey)).toBeNull();
+});
+
+test("a restored history entry takes recovery from the newer visit", async () => {
+    history.replaceState({}, "", here);
+    const initial = props();
+    const key = "newer-command";
+    const body = new URLSearchParams({
+        request_key: key,
+        change: "4",
+    }).toString();
+    const fetcher = vi.fn((_url: string, request?: RequestInit) =>
+        Promise.resolve(
+            request?.method === "POST"
+                ? json({ outcome: "completed", requestKey: key, messages: [] })
+                : json({ page: { ...initial, csrfToken: "newer-csrf" } }),
+        ),
+    );
+    vi.stubGlobal("fetch", fetcher);
+    render(<FighterEdit {...initial} />);
+    expect(
+        screen.getByRole<HTMLButtonElement>("button", { name: "Save notes" })
+            .disabled,
+    ).toBe(false);
+    sessionStorage.setItem(
+        recoveryKey,
+        JSON.stringify({ label: "Ammo", retry: { url: here, body, key } }),
+    );
+    fireEvent(window, new PageTransitionEvent("pageshow", { persisted: true }));
+    const retry = await screen.findByRole("button", {
+        name: "Retry the same change",
+    });
+    expect(
+        screen.getByRole<HTMLButtonElement>("button", { name: "Save notes" })
+            .disabled,
+    ).toBe(true);
+    await waitFor(() => expect(fetcher).toHaveBeenCalledTimes(1));
+    await userEvent.click(retry);
+    await waitFor(() => expect(document.contains(retry)).toBe(false));
+    expect(String(fetcher.mock.calls[1][1]?.body)).toBe(body);
+    expect(fetcher.mock.calls[1][1]?.headers).toMatchObject({
+        "X-CSRFToken": "newer-csrf",
+    });
+    expect(sessionStorage.getItem(recoveryKey)).toBeNull();
+});
+
+test.each([
+    {
+        section: "notes",
+        currentValue: "<p>Someone else's edit</p>",
+        revision: "7",
+    },
+    {
+        section: "lore",
+        currentValue: "<p>My submitted draft</p>",
+        revision: "8",
+    },
+] as const)(
+    "a lost $section save restores its submitted text and uses revision $revision after review",
+    async ({ section, currentValue, revision }) => {
+        history.replaceState({}, "", here);
+        const initial = props();
+        const label = initial[section].label;
+        initial.editRevisions[section] = "7";
+        const first = vi.fn((_url: string, request?: RequestInit) => {
+            const body = request?.body as URLSearchParams;
+            expect(body.get("revision")).toBe("7");
+            expect(
+                JSON.parse(sessionStorage.getItem(recoveryKey) ?? "{}").draft,
+            ).toEqual({
+                section,
+                value: "<p>My submitted draft</p>",
+                revision: "7",
+            });
+            return Promise.reject(new TypeError("disconnected"));
+        });
+        vi.stubGlobal("fetch", first);
+        const mounted = render(<FighterEdit {...initial} />);
+        const user = userEvent.setup();
+        await user.type(
+            screen.getByRole("textbox", { name: label }),
+            "<p>My submitted draft</p>",
+        );
+        await user.click(
+            screen.getByRole("button", { name: `Save ${section}` }),
+        );
+        await screen.findByRole("button", { name: "Check saved model" });
+        mounted.unmount();
+
+        const current = {
+            ...initial,
+            [section]: {
+                ...initial[section],
+                initialValue: currentValue,
+            },
+            editRevisions: { ...initial.editRevisions, [section]: "8" },
+            csrfToken: "after-sign-in",
+        };
+        const fetcher = vi.fn((_url: string, request?: RequestInit) =>
+            Promise.resolve(
+                request?.method !== "POST"
+                    ? json({ page: current })
+                    : revision === "8"
+                      ? json({
+                            outcome: "completed",
+                            revision: "8",
+                            messages: [
+                                { tone: "success", text: "Lore saved." },
+                            ],
+                        })
+                      : json(
+                            {
+                                errors: {
+                                    __all__: ["The saved text changed."],
+                                },
+                                revision: "8",
+                            },
+                            409,
+                        ),
+            ),
+        );
+        vi.stubGlobal("fetch", fetcher);
+        render(<FighterEdit {...current} />);
+        const draft = screen.getByRole<HTMLTextAreaElement>("textbox", {
+            name: label,
+        });
+        expect(draft.value).toBe("<p>My submitted draft</p>");
+        expect(
+            screen.queryByRole("button", { name: "Retry the same change" }),
+        ).toBeNull();
+        const check = screen.getByRole("button", { name: "Check saved model" });
+        await user.click(check);
+        await waitFor(() => expect(document.contains(check)).toBe(false));
+        expect(
+            fetcher.mock.calls.map(([, request]) => request?.method),
+        ).toEqual([undefined]);
+        expect(screen.getByRole("textbox", { name: label })).toBe(draft);
+        expect(draft.value).toBe("<p>My submitted draft</p>");
+        await user.click(
+            screen.getByRole("button", { name: `Save ${section}` }),
+        );
+        await screen.findByText(
+            revision === "8" ? "Lore saved." : "The saved text changed.",
+        );
+        expect(
+            Object.fromEntries(
+                fetcher.mock.calls[1][1]?.body as URLSearchParams,
+            ),
+        ).toEqual({
+            act: section,
+            [section]: "<p>My submitted draft</p>",
+            revision,
+        });
+        expect(fetcher.mock.calls[1][1]?.headers).toMatchObject({
+            "X-CSRFToken": "after-sign-in",
+        });
+    },
+);

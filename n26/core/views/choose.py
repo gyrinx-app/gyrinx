@@ -393,7 +393,18 @@ def _dismissal(request, pk, slot, intent):
         if wants_fighter_json(request):
             return completed(request, requestKey=data.get("request_key", ""))
     elif wants_fighter_json(request):
-        return JsonResponse({"errors": dict(result.form.errors)}, status=422)
+        errors = dict(result.form.errors)
+        if result.terminal:
+            return JsonResponse(
+                {
+                    "code": "choice_unavailable",
+                    "terminal": True,
+                    "requestKey": str(result.form.cleaned_data["request_key"]),
+                    "errors": errors,
+                },
+                status=409,
+            )
+        return JsonResponse({"errors": errors}, status=422)
     else:
         for errors in result.form.errors.values():
             for message in errors:
