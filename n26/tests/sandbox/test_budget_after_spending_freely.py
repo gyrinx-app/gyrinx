@@ -19,6 +19,7 @@ from n26.tests.sandbox.actions import (
     give_weapon,
     hire,
 )
+from n26.tests.test_react_helpers import island_props
 
 pytestmark = pytest.mark.django_db
 
@@ -143,7 +144,9 @@ class TestWhatTheGangStillHoldsCounts:
         client.post(reverse("n26-delete-fighter", args=[vex.pk]), {"kit": "stash"})
         response = set_budget(client, gang, GUN_PRICE - 1)
         assert response.status_code == 200
-        assert f"worth {GUN_PRICE}¢" in response.content.decode()
+        props = island_props(response, "gang-edit")
+        assert props["wealth"] == GUN_PRICE
+        assert f"worth {GUN_PRICE}¢" in props["errors"]["starting_credits"][0]
         gang.refresh_from_db()
         assert gang.starting_credits is None
         assert_reconciled(gang)
