@@ -2267,6 +2267,9 @@ def recipes():
         "linkCurrent": classes(
             '<c-n26.link href="/" tone="current">Name</c-n26.link>', "a", "span"
         ),
+        "linkMuted": classes(
+            '<c-n26.link href="/" tone="muted">Name</c-n26.link>', "a", "span"
+        ),
         "linkDanger": classes(
             '<c-n26.link href="/" tone="danger">Delete</c-n26.link>', "a", "span"
         ),

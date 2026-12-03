@@ -1028,12 +1028,13 @@ export function Link({
 }: ComponentProps<"a"> & {
     busy?: boolean;
     /** Tones use the corresponding `<c-n26.link>` recipe. */
-    tone?: "accent" | "current" | "danger";
+    tone?: "accent" | "current" | "muted" | "danger";
 }) {
     const busyProps = useBusyControl(busy);
     const recipe = {
         accent: cotton.link,
         current: cotton.linkCurrent,
+        muted: cotton.linkMuted,
         danger: cotton.linkDanger,
     }[tone];
     return (
@@ -1093,17 +1094,22 @@ export function ActionBar({
 export function Icon({
     name,
     className = "size-4",
+    tone = "current",
     strokeWidth,
     label,
 }: {
     name: keyof typeof cotton.icons;
     className?: string;
+    tone?: "current" | "accent" | "muted";
     strokeWidth?: number;
     label?: string;
 }) {
+    const color = { current: "", accent: "text-accent", muted: "text-muted" }[
+        tone
+    ];
     return (
         <svg
-            className={className}
+            className={color ? `${className} ${color}` : className}
             viewBox="0 0 24 24"
             fill="none"
             stroke="currentColor"
@@ -1773,3 +1779,5 @@ export {
     ActionAttempts,
     ActionRollSummary,
 } from "./ActionFacts";
+
+export { SectionHeading, Text } from "./Typography";

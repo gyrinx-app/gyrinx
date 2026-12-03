@@ -24,6 +24,8 @@
     "fmt": "prettier --write \"**/*.{js,mjs,mts,ts,tsx,css,scss,json,yaml,yml}\"",
     "fmt-check": "prettier --check \"**/*.{js,mjs,mts,ts,tsx,css,scss,json,yaml,yml}\" && npm run lint:mermaid",
     "lint:markdown": "markdownlint-cli2 \"**/*.md\"",
+    "lint:n26-design": "node scripts/check_n26_design.mjs",
+    "test:n26-design": "node --test scripts/check_n26_design.test.mjs",
     "lint:mermaid": "node scripts/check_security_mermaid.mjs"
   },
   "license": "ISC",
@@ -67,6 +69,7 @@
     "postcss": "^8.5.32",
     "postcss-cli": "^12.0.0",
     "prettier": "^3.9.10",
+    "rolldown": "1.2.19",
     "sass": "^1.108.2",
     "sirv-cli": "^3.0.1",
     "stylelint": "^16.26.1",

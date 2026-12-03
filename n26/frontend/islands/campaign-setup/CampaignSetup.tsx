@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { Button, Card, Icon, Link } from "../../ui";
+import { Button, Card, Icon, Link, SectionHeading, Text } from "../../ui";
 
 export type CampaignSetupProps = {
     storageKey: string;
@@ -21,15 +21,15 @@ export function CampaignSetup({ storageKey, items }: CampaignSetupProps) {
                 aria-label="Set up your campaign"
                 className="relative grid gap-6 md:grid-cols-2"
             >
-                <div>
-                    <h2 className="mb-3 text-lg font-semibold">
+                <div className="space-y-3">
+                    <SectionHeading level={2}>
                         Set up your campaign
-                    </h2>
+                    </SectionHeading>
                     <ul className="space-y-2">
                         {items.map((item) => (
                             <li
                                 key={item.label}
-                                className="flex items-center gap-2 text-sm"
+                                className="flex items-center gap-2"
                             >
                                 <Icon
                                     name={
@@ -37,40 +37,38 @@ export function CampaignSetup({ storageKey, items }: CampaignSetupProps) {
                                             ? "circle-check"
                                             : "circle"
                                     }
-                                    className={
-                                        item.complete
-                                            ? "size-4 shrink-0 text-accent"
-                                            : "size-4 shrink-0 text-muted"
-                                    }
+                                    className="size-4 shrink-0"
+                                    tone={item.complete ? "accent" : "muted"}
                                     label={item.complete ? "Complete" : "To do"}
                                 />
-                                <Link
-                                    href={item.href}
-                                    tone={item.complete ? "current" : "accent"}
-                                    className={
-                                        item.complete ? "text-muted" : ""
-                                    }
-                                >
-                                    {item.label}
-                                </Link>
+                                <Text as="span" variant="small">
+                                    <Link
+                                        href={item.href}
+                                        tone={
+                                            item.complete ? "muted" : "accent"
+                                        }
+                                    >
+                                        {item.label}
+                                    </Link>
+                                </Text>
                             </li>
                         ))}
                     </ul>
                 </div>
-                <div className="space-y-2 pr-7 text-sm text-muted md:border-l md:border-box-border md:pl-6">
-                    <h3 className="font-semibold text-ink-900 dark:text-ink-100">
+                <div className="space-y-2 pr-7 md:border-l md:border-box-border md:pl-6">
+                    <SectionHeading level={3} variant="compact">
                         Manage your campaign
-                    </h3>
-                    <p>
+                    </SectionHeading>
+                    <Text variant="supporting">
                         As arbitrator, you set the campaign rules and keep play
                         moving. Invite players to bring their gangs, organise
                         the schedule and prepare territories before play begins.
-                    </p>
-                    <p>
+                    </Text>
+                    <Text variant="supporting">
                         Use the campaign menu to change settings and open its
                         pages. Battles, territory changes and dice rolls appear
                         in the activity log.
-                    </p>
+                    </Text>
                 </div>
                 <Button
                     size="xs"
