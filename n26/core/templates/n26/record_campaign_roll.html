@@ -30,7 +30,7 @@
         </c-slot>
         {% csrf_token %}
         <c-ui.error :form="form" name="request_key" />
-        <c-n26.form-section title="The roll">
+        <c-n26.form-section title="The roll" :boxed="True">
             <c-ui.field label="Reason *"
                         :form="form"
                         name="reason"
@@ -55,6 +55,7 @@
             {% react_island "campaign-roll-source" roll_source %}
         </c-n26.form-section>
         <c-n26.form-section title="Related to"
+                            :boxed="True"
                             description="Optionally link this roll to a gang, model or battle in this campaign.">
             {% react_island "campaign-roll-attribution" roll_attribution %}
             <c-ui.field label="Battle" :form="form" name="battle" error="x" for="roll-battle">
