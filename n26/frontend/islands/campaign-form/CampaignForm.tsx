@@ -93,23 +93,29 @@ export function CampaignForm({
                         errors={campaignType.errors}
                     >
                         {campaignType.options.map(
-                            ({ pk, name, description, details }) => (
-                                <RadioCard
-                                    key={pk}
-                                    name="campaign_type"
-                                    value={pk}
-                                    label={name}
-                                    description={description}
-                                    checked={picked === pk}
-                                    onChange={() => setPicked(pk)}
-                                >
-                                    {details.filter(Boolean).map((line, i) => (
+                            ({ pk, name, description, details }) => {
+                                const lines = details
+                                    .filter(Boolean)
+                                    .map((line, i) => (
                                         <span key={i} className="block">
                                             {line}
                                         </span>
-                                    ))}
-                                </RadioCard>
-                            ),
+                                    ));
+                                return (
+                                    <RadioCard
+                                        key={pk}
+                                        name="campaign_type"
+                                        value={pk}
+                                        label={name}
+                                        description={description}
+                                        details={
+                                            lines.length ? lines : undefined
+                                        }
+                                        checked={picked === pk}
+                                        onChange={() => setPicked(pk)}
+                                    />
+                                );
+                            },
                         )}
                     </RadioCards>
                 </FormSection>

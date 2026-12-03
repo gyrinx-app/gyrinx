@@ -58,6 +58,18 @@ it("posts the chosen campaign type, a deliberate zero and the summary directly",
     expect(data.get("csrfmiddlewaretoken")).toBe("csrf");
 });
 
+it("selects a campaign type when its grant details are clicked", () => {
+    render(<CampaignForm {...props} />);
+    fireEvent.click(screen.getByText("Each gang starts with reputation."));
+    const selected = screen.getByRole<HTMLInputElement>("radio", {
+        name: /Reputation.*Each gang starts with reputation/,
+    });
+    expect(selected.checked).toBe(true);
+    expect(new FormData(selected.form!).get("campaign_type")).toBe(
+        "reputation",
+    );
+});
+
 it("posts the settings fields with an empty budget and unchecked territories", () => {
     render(
         <CampaignForm
