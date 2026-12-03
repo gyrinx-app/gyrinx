@@ -33,11 +33,12 @@ type. The next page edits its entries.
             </c-ui.breadcrumbs>
         </c-slot>
         {% csrf_token %}
-        <c-n26.form-section title="What it contains">
+        <c-n26.form-section title="What it contains" :boxed="True">
             <c-n26.radio-cards label="Asset type"
                                description="What the table contains."
                                :form="form"
-                               name="asset_type">
+                               name="asset_type"
+                               min="min(14rem, 100%)">
                 {% for asset_type in asset_types %}
                     <c-n26.radio-cards.card name="asset_type"
                                             value="{{ asset_type.value }}"
@@ -47,7 +48,7 @@ type. The next page edits its entries.
                 {% endfor %}
             </c-n26.radio-cards>
         </c-n26.form-section>
-        <c-n26.form-section title="Name and die">
+        <c-n26.form-section title="Name and die" :boxed="True">
             <c-ui.field label="Name *" error="x" :form="form" name="name" for="table-name">
                 <c-ui.input id="table-name"
                             name="name"
