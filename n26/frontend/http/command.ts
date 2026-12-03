@@ -10,7 +10,7 @@ export class CommandError extends Error {
 
 export async function postForm(
     url: string,
-    body: URLSearchParams,
+    body: URLSearchParams | FormData,
     csrfToken: string,
 ): Promise<{ status: number; data: Record<string, unknown> }> {
     let response: Response;

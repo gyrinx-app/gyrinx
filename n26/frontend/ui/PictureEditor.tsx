@@ -1,0 +1,370 @@
+import { type FormEvent, useEffect, useRef, useState } from "react";
+import { Button, Dialog, Field, FieldErrors, FormActions, Input } from ".";
+
+export type PictureChange = { image: File } | { remove: true };
+
+export type PictureSaveResult =
+    | { kind: "saved"; imageUrl: string; message: string }
+    | { kind: "rejected" | "unknown"; message: string };
+
+export type PictureEditorProps = {
+    id: string;
+    imageUrl: string;
+    alt: string;
+    ratio: string;
+    maxPx: number;
+    description?: string;
+    imageClassName?: string;
+    onSave: (change: PictureChange) => Promise<PictureSaveResult>;
+    onCheck?: () => Promise<
+        { kind: "checked" } | { kind: "rejected"; message: string }
+    >;
+};
+
+type Cropper = {
+    getCroppedCanvas(options: {
+        maxWidth: number;
+        maxHeight: number;
+        imageSmoothingQuality: "high";
+    }): HTMLCanvasElement | undefined;
+    destroy(): void;
+};
+
+type CropperOptions = {
+    aspectRatio: number;
+    viewMode: number;
+    autoCropArea: number;
+    dragMode: "none";
+    zoomable: false;
+    rotatable: false;
+    scalable: false;
+    movable: false;
+    toggleDragModeOnDblclick: false;
+    ready: () => void;
+};
+
+function cropperConstructor() {
+    return (
+        window as Window & {
+            Cropper?: new (
+                element: HTMLImageElement,
+                options: CropperOptions,
+            ) => Cropper;
+        }
+    ).Cropper;
+}
+
+async function encodeCrop(cropper: Cropper, file: File, maxPx: number) {
+    const canvas = cropper.getCroppedCanvas({
+        maxWidth: maxPx,
+        maxHeight: maxPx,
+        imageSmoothingQuality: "high",
+    });
+    if (!canvas) return null;
+    const blob = await new Promise<Blob | null>((resolve) =>
+        canvas.toBlob(resolve, "image/jpeg", 0.9),
+    );
+    return blob
+        ? new File([blob], file.name.replace(/\.[^.]+$/, "") + ".jpg", {
+              type: "image/jpeg",
+          })
+        : null;
+}
+
+export function PictureEditor({
+    id,
+    imageUrl,
+    alt,
+    ratio,
+    maxPx,
+    description,
+    imageClassName = "w-full max-w-md",
+    onSave,
+    onCheck,
+}: PictureEditorProps) {
+    const [file, setFile] = useState<File | null>(null);
+    const [notice, setNotice] = useState<PictureSaveResult | null>(null);
+    const [reading, setReading] = useState(false);
+    const [readError, setReadError] = useState("");
+    const [pending, setPending] = useState(false);
+    const busy = useRef(false);
+    const uncertain = notice?.kind === "unknown";
+    const locked = pending || reading || uncertain;
+
+    async function save(change: () => Promise<PictureChange | null>) {
+        if (busy.current || uncertain) return;
+        busy.current = true;
+        setPending(true);
+        setNotice(null);
+        try {
+            const picture = await change();
+            if (!picture) {
+                setNotice({
+                    kind: "rejected",
+                    message:
+                        "This crop could not be prepared. Adjust it or choose another picture.",
+                });
+                return;
+            }
+            let result: PictureSaveResult;
+            try {
+                result = await onSave(picture);
+            } catch {
+                result = {
+                    kind: "unknown",
+                    message:
+                        "The picture save could not be confirmed. Check the saved picture before trying again.",
+                };
+            }
+            setNotice(result);
+            if (result.kind === "saved") setFile(null);
+        } finally {
+            busy.current = false;
+            setPending(false);
+        }
+    }
+
+    async function checkPicture() {
+        if (!onCheck || busy.current) return;
+        busy.current = true;
+        setReading(true);
+        setReadError("");
+        try {
+            const checked = await onCheck();
+            if (checked.kind === "rejected") {
+                setReadError(checked.message);
+                return;
+            }
+            setNotice(null);
+            setFile(null);
+        } catch {
+            setReadError("The saved picture could not be loaded. Try again.");
+        } finally {
+            busy.current = false;
+            setReading(false);
+        }
+    }
+
+    function dismiss() {
+        setFile(null);
+        if (!uncertain) setNotice(null);
+    }
+
+    const feedback = (
+        <>
+            {notice?.kind === "saved" && (
+                <p role="status" className="text-sm text-muted">
+                    {notice.message}
+                </p>
+            )}
+            {notice && notice.kind !== "saved" && (
+                <FieldErrors errors={[notice.message]} />
+            )}
+            {readError && <FieldErrors errors={[readError]} />}
+        </>
+    );
+
+    const check = uncertain && onCheck && (
+        <Button
+            size="sm"
+            busy={reading}
+            disabled={reading}
+            onClick={() => void checkPicture()}
+        >
+            Check saved picture
+        </Button>
+    );
+
+    return (
+        <div className="space-y-3">
+            {imageUrl && (
+                <>
+                    <img
+                        src={imageUrl}
+                        alt={alt}
+                        className={`rounded-control ${imageClassName}`}
+                    />
+                    <Button
+                        size="sm"
+                        busy={pending && !file}
+                        disabled={locked}
+                        onClick={() =>
+                            void save(async () => ({ remove: true }))
+                        }
+                    >
+                        Remove picture
+                    </Button>
+                </>
+            )}
+            <Field
+                label="Choose picture"
+                htmlFor={id}
+                description={description}
+                descriptionPlacement="before"
+            >
+                <Input
+                    id={id}
+                    type="file"
+                    accept="image/*"
+                    disabled={locked}
+                    className="file:mr-3 file:rounded-control file:border-0 file:bg-ink-100 file:px-3 file:py-1 file:text-sm file:font-medium dark:file:bg-ink-800"
+                    onChange={(event) => {
+                        const picked = event.currentTarget.files?.[0];
+                        event.currentTarget.value = "";
+                        if (picked) {
+                            setNotice(null);
+                            setFile(picked);
+                        }
+                    }}
+                />
+            </Field>
+            {file ? (
+                <CropDialog
+                    file={file}
+                    ratio={ratio}
+                    maxPx={maxPx}
+                    pending={pending || reading}
+                    uncertain={uncertain}
+                    returnFocusId={id}
+                    feedback={feedback}
+                    check={check}
+                    onDismiss={dismiss}
+                    onSave={save}
+                />
+            ) : (
+                <>
+                    {feedback}
+                    {check}
+                </>
+            )}
+        </div>
+    );
+}
+
+function CropDialog({
+    file,
+    ratio,
+    maxPx,
+    pending,
+    uncertain,
+    returnFocusId,
+    feedback,
+    check,
+    onDismiss,
+    onSave,
+}: {
+    file: File;
+    ratio: string;
+    maxPx: number;
+    pending: boolean;
+    uncertain: boolean;
+    returnFocusId: string;
+    feedback: React.ReactNode;
+    check: React.ReactNode;
+    onDismiss: () => void;
+    onSave: (change: () => Promise<PictureChange | null>) => Promise<void>;
+}) {
+    const image = useRef<HTMLImageElement>(null);
+    const cropper = useRef<Cropper | null>(null);
+    const [mode, setMode] = useState<"loading" | "crop" | "original">(
+        "loading",
+    );
+
+    useEffect(() => {
+        const Cropper = cropperConstructor();
+        if (!image.current || !Cropper || !file.type.startsWith("image/")) {
+            setMode("original");
+            return;
+        }
+        const target = image.current;
+        const source = URL.createObjectURL(file);
+        const [width, height] = ratio.split(":").map(Number);
+        const aspectRatio = width / height;
+        function cannotLoad() {
+            setMode("original");
+        }
+        target.addEventListener("error", cannotLoad);
+        target.src = source;
+        cropper.current = new Cropper(target, {
+            aspectRatio:
+                Number.isFinite(aspectRatio) && aspectRatio > 0
+                    ? aspectRatio
+                    : 1,
+            viewMode: 1,
+            autoCropArea: 1,
+            dragMode: "none",
+            zoomable: false,
+            rotatable: false,
+            scalable: false,
+            movable: false,
+            toggleDragModeOnDblclick: false,
+            ready: () => setMode("crop"),
+        });
+        return () => {
+            cropper.current?.destroy();
+            cropper.current = null;
+            target.removeEventListener("error", cannotLoad);
+            URL.revokeObjectURL(source);
+        };
+    }, [file, ratio]);
+
+    function submit(event: FormEvent<HTMLFormElement>) {
+        event.preventDefault();
+        if (mode === "loading" || uncertain) return;
+        void onSave(async () => {
+            if (mode === "original") return { image: file };
+            try {
+                const image =
+                    cropper.current &&
+                    (await encodeCrop(cropper.current, file, maxPx));
+                return image ? { image } : null;
+            } catch {
+                return null;
+            }
+        });
+    }
+
+    return (
+        <Dialog
+            title="Crop the picture"
+            lead="Drag the rectangle or its corners to choose what shows."
+            pending={pending}
+            onDismiss={onDismiss}
+            onSubmit={submit}
+            returnFocusId={returnFocusId}
+        >
+            <div className="space-y-4">
+                <div className="n26-crop-stage" hidden={mode === "original"}>
+                    <img ref={image} alt="" />
+                </div>
+                {mode === "original" && (
+                    <p className="text-sm text-muted">
+                        The crop preview is unavailable. Saving will crop the
+                        picture around its centre.
+                    </p>
+                )}
+                {feedback}
+                <FormActions>
+                    <Button size="sm" disabled={pending} onClick={onDismiss}>
+                        {uncertain ? "Close" : "Cancel"}
+                    </Button>
+                    {uncertain ? (
+                        check
+                    ) : (
+                        <Button
+                            size="sm"
+                            type="submit"
+                            variant="success"
+                            busy={pending}
+                            disabled={pending || mode === "loading"}
+                        >
+                            {mode === "original"
+                                ? "Save picture"
+                                : "Use this crop"}
+                        </Button>
+                    )}
+                </FormActions>
+            </div>
+        </Dialog>
+    );
+}

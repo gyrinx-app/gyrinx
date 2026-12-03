@@ -8,6 +8,7 @@ import json
 import os
 import re
 from html.parser import HTMLParser
+from itertools import batched
 from pathlib import Path
 
 import django
@@ -1927,6 +1928,43 @@ def dropdown_group_recipe():
     return {"root": root, "label": label}
 
 
+def colour_picker_recipe():
+    from n26.core.colours import GANG_COLOURS
+
+    values = ("", *GANG_COLOURS)
+    control_tags = ("label", "input", "span", "span")
+    _, legend, description, grid, *controls = attributes(
+        '<c-n26.colour-picker label="Colour" description="Help" />',
+        "fieldset",
+        "legend",
+        "p",
+        "div",
+        *(control_tags * len(values)),
+    )
+    choices = []
+    for value, (label, field, tile, text) in zip(
+        values, batched(controls, len(control_tags), strict=True), strict=True
+    ):
+        if field.get("value") != value or field.get("type") != "radio":
+            raise ValueError(f"Cotton gang colour picker does not offer {value!r}")
+        choices.append(
+            {
+                "value": value,
+                "label": label["title"],
+                "labelClass": class_name(label),
+                "inputClass": class_name(field),
+                "tileClass": class_name(tile),
+                "textClass": class_name(text),
+            }
+        )
+    return {
+        "legend": class_name(legend),
+        "description": class_name(description),
+        "grid": class_name(grid),
+        "choices": choices,
+    }
+
+
 def count_badge_recipe():
     """The red count pill, with its visible face and its spoken words."""
     root, face, spoken = attributes(
@@ -2313,6 +2351,7 @@ def recipes():
         "svgProps": svg_props(),
         "rangeMenu": range_menu_recipe(),
         "userLink": user_link_recipe(),
+        "colourPicker": colour_picker_recipe(),
         "colorSwatch": classes('<c-n26.color-swatch color="red" />', "span")[0],
         "toggle": toggle_recipe(),
         "popover": {

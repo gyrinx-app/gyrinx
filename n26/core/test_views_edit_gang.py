@@ -12,6 +12,7 @@ from django.urls import reverse
 from n26.core.models import Gang, LedgerEvent
 from n26.core.operations import operation
 from n26.core.reconcile import assert_reconciled
+from n26.tests.fixtures import island_props
 
 pytestmark = pytest.mark.django_db
 
@@ -62,14 +63,14 @@ class TestThePage:
         gang.save()
         client.force_login(tester)
         body = client.get(edit_url(gang)).content.decode()
-        assert 'value="The Ashen Choir"' in body
-        assert 'value="1000"' in body
-        # Gang type is fixed at founding and must not become an editable field.
-        assert "Fixed at founding." in body
-        assert 'name="gang_type"' not in body
-        assert "Required fields are marked" not in body
-        assert "Gang name (required)" in body
-        assert "Gang name *" not in body
+        props = island_props(body, "gang-edit")
+        assert props["tab"] == "general"
+        assert props["name"] == "The Ashen Choir"
+        assert props["budget"] == "1000"
+        assert props["colour"] == "amber"
+        assert props["gangType"] == str(gang.gang_type)
+        assert props["action"] == edit_url(gang)
+        assert props["cancelUrl"] == reverse("n26-gang", args=[gang.pk])
 
     def test_a_stranger_gets_a_404(self, client, gang):
         client.force_login(User.objects.create_user("someone-else"))
@@ -145,7 +146,8 @@ class TestTheBudget:
         # Reject the entire form when budget validation fails, including unrelated name
         # changes.
         assert response.status_code == 200
-        assert "worth 80¢" in response.content.decode()
+        errors = island_props(response.content, "gang-edit")["errors"]
+        assert "worth 80¢" in errors["starting_credits"][0]
         gang.refresh_from_db()
         assert gang.name == "The Ashen Choir"
         assert gang.starting_credits is None
@@ -210,7 +212,8 @@ class TestTheBudget:
             edit_url(gang), {"name": gang.name, "starting_credits": "90"}
         )
         assert response.status_code == 200
-        assert "worth 100¢" in response.content.decode()
+        errors = island_props(response.content, "gang-edit")["errors"]
+        assert "worth 100¢" in errors["starting_credits"][0]
         gang.refresh_from_db()
         assert gang.starting_credits == 100
         assert_reconciled(gang)
@@ -302,16 +305,14 @@ class TestNotesLoreAndPicture:
         general = client.get(edit_url(gang)).content.decode()
         notes_tab = client.get(edit_url(gang) + "?tab=notes").content.decode()
         assert "Meet at the sump gate" not in general
-        assert "Meet at the sump gate" in notes_tab
-        assert "What the gang says about itself." not in notes_tab
-        assert "Required fields are marked" not in notes_tab
+        props = island_props(notes_tab, "gang-edit")
+        assert props["notes"]["initialValue"] == "<p>Meet at the sump gate.</p>"
+        assert props["lore"]["initialValue"] == ""
+        assert props["readUrl"] == edit_url(gang) + "?tab=notes"
         assert "?tab=notes" in general
         assert 'aria-current="page"' in notes_tab
-        assert "Save notes" in notes_tab
-        assert "Save lore" in notes_tab
-        assert "Save notes and lore" not in notes_tab
-        assert notes_tab.count('hx-swap="none"') == 2
-        assert "hx-post" not in general
+        assert "hx-post" not in notes_tab
+        assert "imagecrop.js" not in notes_tab
 
     def test_saving_notes_answers_with_a_toast_and_not_a_page(
         self, client, tester, gang
@@ -376,5 +377,116 @@ class TestNotesLoreAndPicture:
 
         client.force_login(tester)
         body = client.get(edit_url(gang) + "?tab=notes").content.decode()
-        assert f'data-crop="{LANDSCAPE}"' in body
-        assert f'data-crop-max="{MAX_PX}"' in body
+        picture = island_props(body, "gang-edit")["picture"]
+        assert picture["ratio"] == str(LANDSCAPE)
+        assert picture["maxPx"] == MAX_PX
+
+
+class TestEditGangJSON:
+    headers = {"Accept": "application/json"}
+
+    @pytest.mark.parametrize(
+        "action, kind",
+        [("notes", LedgerEvent.Kind.NOTED), ("lore", LedgerEvent.Kind.LORE_EDITED)],
+    )
+    def test_saved_writing_round_trips_without_touching_the_other_field(
+        self, client, tester, gang, action, kind
+    ):
+        client.force_login(tester)
+        other = "lore" if action == "notes" else "notes"
+        Gang.objects.filter(pk=gang.pk).update(**{other: "<p>Keep this.</p>"})
+        text = "<p>Meet at the sump gate.</p>"
+
+        response = client.post(
+            edit_url(gang), {"act": action, action: text}, headers=self.headers
+        )
+        assert response.status_code == 200
+        assert response.json() == {"message": f"{action.title()} saved."}
+        assert LedgerEvent.objects.filter(gang=gang, kind=kind).count() == 1
+        current = client.get(edit_url(gang) + "?tab=notes", headers=self.headers)
+        assert current.json() == {
+            action: text,
+            other: "<p>Keep this.</p>",
+            "imageUrl": "",
+        }
+        assert "no-store" in current["Cache-Control"]
+        assert "Accept" in current["Vary"]
+
+    def test_a_rejected_json_upload_changes_nothing(
+        self, client, tester, gang, own_storage
+    ):
+        from django.core.files.uploadedfile import SimpleUploadedFile
+
+        client.force_login(tester)
+        uploaded = client.post(
+            edit_url(gang),
+            {"act": "picture", "image": png_upload()},
+            headers=self.headers,
+        )
+        gang.refresh_from_db()
+        assert uploaded.status_code == 200
+        assert uploaded.json() == {
+            "imageUrl": gang.image.url,
+            "message": "Picture saved.",
+        }
+
+        invalid = SimpleUploadedFile(
+            "fake.png", b"not a picture", content_type="image/png"
+        )
+        rejected = client.post(
+            edit_url(gang), {"act": "picture", "image": invalid}, headers=self.headers
+        )
+        assert rejected.status_code == 422
+        assert rejected.json()["errors"]["image"]
+        gang.refresh_from_db()
+        assert gang.image.url == uploaded.json()["imageUrl"]
+        assert (
+            LedgerEvent.objects.filter(
+                gang=gang, kind=LedgerEvent.Kind.IMAGE_SET
+            ).count()
+            == 1
+        )
+
+        removed = client.post(
+            edit_url(gang),
+            {"act": "picture", "remove_image": "on"},
+            headers=self.headers,
+        )
+        assert removed.json() == {"imageUrl": "", "message": "Picture removed."}
+        gang.refresh_from_db()
+        assert not gang.image
+        assert (
+            LedgerEvent.objects.filter(
+                gang=gang, kind=LedgerEvent.Kind.IMAGE_CLEARED
+            ).count()
+            == 1
+        )
+
+    def test_only_the_owner_can_read_and_save_the_editor(self, client, gang):
+        read_url = edit_url(gang) + "?tab=notes"
+        update = {"act": "notes", "notes": "<p>Keep out.</p>"}
+        assert client.get(read_url, headers=self.headers).status_code == 401
+        assert (
+            client.post(edit_url(gang), update, headers=self.headers).status_code == 401
+        )
+
+        client.force_login(User.objects.create_user("someone-else"))
+        assert client.get(read_url, headers=self.headers).status_code == 404
+        assert (
+            client.post(edit_url(gang), update, headers=self.headers).status_code == 404
+        )
+        gang.refresh_from_db()
+        assert gang.notes == ""
+
+    def test_unknown_json_action_cannot_clear_writing_or_change_general(
+        self, client, tester, gang
+    ):
+        client.force_login(tester)
+        response = client.post(
+            edit_url(gang),
+            {"act": "unexpected", "name": "Must not save"},
+            headers=self.headers,
+        )
+        assert response.status_code == 422
+        gang.refresh_from_db()
+        assert gang.name == "The Ashen Choir"
