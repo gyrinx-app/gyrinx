@@ -9,6 +9,7 @@ from django.urls import reverse
 from n26.core.campaigns import campaign_operation
 from n26.library.authoring import add_built_in, create_counter
 from n26.tests.sandbox.actions import found_campaign
+from n26.tests.test_react_helpers import island_props
 
 pytestmark = pytest.mark.django_db
 
@@ -33,7 +34,7 @@ def test_general_settings_and_definitions_have_separate_url_tabs(client, campaig
     edit = reverse("n26-edit-campaign", args=[campaign.pk])
     general = client.get(edit)
     assert general.context["tab"] == "general"
-    assert 'name="summary"' in general.content.decode()
+    assert island_props(general, "campaign-form")["summary"]["name"] == "summary"
     assert settings_url(campaign) in general.content.decode()
     definitions = client.get(settings_url(campaign))
     assert definitions.status_code == 200
@@ -43,7 +44,7 @@ def test_general_settings_and_definitions_have_separate_url_tabs(client, campaig
         item["name"]: item["opening"] for item in definitions.context["counters"]
     } == {"Reputation": 2, "Meat": 3}
     assert [label["name"] for label in definitions.context["labels"]] == ["Faction"]
-    assert 'name="summary"' not in definitions.content.decode()
+    assert 'data-react-name="campaign-form"' not in definitions.content.decode()
     assert "tinymce.min.js" not in definitions.content.decode()
     assert "Save campaign" not in definitions.content.decode()
     assert client.get(edit + "?tab=unknown").context["tab"] == "general"
