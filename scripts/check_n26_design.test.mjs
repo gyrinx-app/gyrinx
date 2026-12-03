@@ -134,6 +134,29 @@ test("retains typed CSS variable shorthands", () => {
     assert.deepEqual(review, []);
 });
 
+test("finds emphasis, case and signed tracking utilities", () => {
+    const { findings } = scan(
+        path,
+        `
+        <p className="italic md:not-italic dark:uppercase! !lowercase group-hover:-tracking-[0.05em] text-left! inline-grid"
+           style={{ textTransform: "capitalize" }} />;
+    `,
+    );
+    assert.deepEqual(
+        findings.map(({ details }) => details),
+        [
+            [
+                "!lowercase",
+                "dark:uppercase!",
+                "group-hover:-tracking-[0.05em]",
+                "italic",
+                "md:not-italic",
+                "style.textTransform",
+            ],
+        ],
+    );
+});
+
 test("destructured parameters and declarations shadow outer constants", () => {
     const { findings, review } = scan(
         path,

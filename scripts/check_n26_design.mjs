@@ -18,9 +18,9 @@ const guidance = {
 };
 
 const typographyUtility =
-    /^(?:!?)(?:font-|leading-|tracking-|text-(?!(?:left|right|center|justify|start|end|wrap|nowrap|balance|pretty|ellipsis|clip)!?$)|\[(?:font(?:-[\w-]+)?|line-height|letter-spacing|color):)/;
+    /^(?:font-|leading-|-?tracking-|text-(?!(?:left|right|center|justify|start|end|wrap|nowrap|balance|pretty|ellipsis|clip)$)|\[(?:font(?:-[\w-]+)?|line-height|letter-spacing|color|text-transform):|(?:italic|not-italic|uppercase|lowercase|capitalize|normal-case)$)/;
 const typographyProperty =
-    /^(?:font(?:[A-Z].*)?|lineHeight|letterSpacing|color)$/;
+    /^(?:font(?:[A-Z].*)?|lineHeight|letterSpacing|color|textTransform)$/;
 
 // Tailwind variants end at top-level colons. Selectors and arbitrary values
 // can contain their own colons.
@@ -321,7 +321,11 @@ export function scan(path, content) {
                 attrs.get("className"),
                 (value) => {
                     for (const token of value.split(/\s+/)) {
-                        if (typographyUtility.test(utilityName(token)))
+                        const utility = utilityName(token).replace(
+                            /^!|!$/g,
+                            "",
+                        );
+                        if (typographyUtility.test(utility))
                             overrides.add(token);
                     }
                 },
