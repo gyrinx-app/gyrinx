@@ -4,8 +4,11 @@ import re
 import zoneinfo
 from collections.abc import Callable
 from dataclasses import dataclass
+from typing import Protocol, TypeIs, Unpack
 
 from django.conf import settings
+from django.tasks import Task
+from typing_extensions import TypedDict
 
 # Five numeric cron fields support wildcards, ranges, lists and steps.
 CRON_FIELD_PATTERN = r"(\*|[0-9]+(-[0-9]+)?(,[0-9]+(-[0-9]+)?)*)(\/[0-9]+)?"
@@ -44,6 +47,64 @@ class PausedTaskConsumer:
     generation_kwarg: str = "pause_generation"
 
 
+class _TaskRouteOptionFields(TypedDict, total=False):
+    """Delivery fields shared by the closed route-option dictionaries.
+
+    Open, so this is not a constructor contract. Callers unpack
+    ScopedTaskRouteOptions or PausedTaskRouteOptions, which close the set.
+    """
+
+    ack_deadline: int
+    min_retry_delay: int
+    max_retry_delay: int
+    schedule: str | None
+    schedule_timezone: str
+    exclusive_write: bool
+    confirm_publish: bool
+
+
+class ScopedTaskRouteOptions(_TaskRouteOptionFields, total=False, closed=True):
+    """Keywords a wrapper accepts when that wrapper sets write_scope."""
+
+    paused_consumer: PausedTaskConsumer | None
+
+
+class PausedTaskRouteOptions(_TaskRouteOptionFields, total=False, closed=True):
+    """Keywords a wrapper accepts when that wrapper sets the paused consumer."""
+
+
+type TaskRouteFunction = Task | Callable[..., object]
+
+
+class _TaskFunction(Protocol):
+    """A function addressed by its module and name."""
+
+    __name__: str
+    __module__: str
+
+
+def _has_module_name(func: object) -> TypeIs[_TaskFunction]:
+    name = getattr(func, "__name__", None)
+    module = getattr(func, "__module__", None)
+    return isinstance(name, str) and isinstance(module, str)
+
+
+def _named_function(func: object) -> _TaskFunction:
+    """Return func when its module and name are strings.
+
+    A missing attribute raises AttributeError, as reading it would.
+    """
+    if _has_module_name(func):
+        return func
+    for attr in ("__name__", "__module__"):
+        value = getattr(func, attr)
+        if not isinstance(value, str):
+            raise TypeError(
+                f"task function {attr} must be a string, got {type(value).__name__}"
+            )
+    raise TypeError("task function name and module must be strings")
+
+
 @dataclass
 class TaskRoute:
     """Routing and delivery configuration for a task.
@@ -55,7 +116,7 @@ class TaskRoute:
     their next delivery before the current one is acknowledged.
     """
 
-    func: Callable
+    func: TaskRouteFunction
     ack_deadline: int = 300
     min_retry_delay: int = 10
     max_retry_delay: int = 600
@@ -77,11 +138,12 @@ class TaskRoute:
             raise ValueError("exclusive_write requires write_scope")
 
     @property
-    def _underlying_func(self) -> Callable:
+    def _underlying_func(self) -> _TaskFunction:
         """Unwrap a Django Task to its function, or return a raw function unchanged."""
-        if hasattr(self.func, "func"):
-            return self.func.func
-        return self.func
+        func = self.func
+        if isinstance(func, Task):
+            func = func.func
+        return _named_function(func)
 
     @property
     def name(self) -> str:
@@ -122,3 +184,12 @@ class TaskRoute:
         if self.schedule:
             parts.append(f"schedule={self.schedule!r}")
         return ", ".join(parts) + ")"
+
+
+def route_with_scope(
+    func: TaskRouteFunction,
+    write_scope: str,
+    **options: Unpack[ScopedTaskRouteOptions],
+) -> TaskRoute:
+    """Build a route for one write scope from the closed keyword contract."""
+    return TaskRoute(func, write_scope=write_scope, **options)

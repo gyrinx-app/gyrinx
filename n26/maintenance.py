@@ -17,6 +17,7 @@ import traceback
 from contextlib import contextmanager
 from dataclasses import replace
 from datetime import date, timedelta
+from typing import Unpack
 
 from django.contrib import messages
 from django.core.exceptions import (
@@ -39,7 +40,14 @@ from gyrinx.maintenance.registry import (
     register_operation as register_platform_operation,
 )
 from gyrinx.maintenance.views import page_context, running_guard
-from gyrinx.tasks import PausedTaskConsumer, TaskRoute
+from gyrinx.tasks import (
+    PausedTaskConsumer,
+    PausedTaskRouteOptions,
+    ScopedTaskRouteOptions,
+    TaskRoute,
+    TaskRouteFunction,
+    route_with_scope,
+)
 from n26.core.propagation import propagate_built_ins, sweep_built_in_propagations
 from n26.write_pause import WritesPaused
 
@@ -2910,12 +2918,16 @@ register_operation(
 )
 
 
-def N26TaskRoute(task_function, **kwargs):
+def N26TaskRoute(
+    task_function: TaskRouteFunction, **kwargs: Unpack[ScopedTaskRouteOptions]
+) -> TaskRoute:
     """Declare one task as an n26 writer."""
-    return TaskRoute(task_function, write_scope="n26", **kwargs)
+    return route_with_scope(task_function, "n26", **kwargs)
 
 
-def N26PausedTaskRoute(task_function, **kwargs):
+def N26PausedTaskRoute(
+    task_function: TaskRouteFunction, **kwargs: Unpack[PausedTaskRouteOptions]
+) -> TaskRoute:
     """Declare a maintenance task admitted only for the run and pause generation recorded
     in its delivery.
     """
