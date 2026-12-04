@@ -134,6 +134,12 @@ informational preview prompt becomes a ghost button only when a picker URL exist
 Check numeric zero targets as well as missing values. When the workflow draws
 queued messages, empty the Django layout's messages block so each appears once.
 
+**Required for inline saves:** Every successful save that stays on the current
+page must show a toast through the N26 shell's existing `toast` event. Use the
+server's confirmation text and emit it once per result. Keep actionable
+validation and recovery feedback visible where the player can resolve it.
+After a full-page navigation, use Django's normal messages on the destination.
+
 Keep loading feedback in the initiating control. Use `Button`'s `busy` prop or
 `BusyControlScope` with the shared `data-busy` styling; keep the label and control
 dimensions stable. Reserve inline space for counter progress and price differences.

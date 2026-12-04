@@ -14,6 +14,17 @@ import type { FighterEditProps } from "./types";
 
 const here = "/n26/fighters/vex/edit/";
 const recoveryKey = "fighter-edit:player:vex";
+const onToast = vi.fn();
+
+function expectToast(message: string) {
+    return waitFor(() =>
+        expect(onToast).toHaveBeenCalledExactlyOnceWith(
+            expect.objectContaining({
+                detail: { message, variant: "success", duration: 4000 },
+            }),
+        ),
+    );
+}
 
 function props(): FighterEditProps {
     return {
@@ -106,6 +117,7 @@ function json(value: unknown, status = 200) {
 }
 
 beforeEach(() => {
+    window.addEventListener("toast", onToast);
     HTMLDialogElement.prototype.showModal = function () {
         this.open = true;
     };
@@ -116,59 +128,78 @@ beforeEach(() => {
 
 afterEach(() => {
     cleanup();
+    window.removeEventListener("toast", onToast);
+    onToast.mockClear();
     sessionStorage.clear();
     history.replaceState({}, "", "/");
     vi.unstubAllGlobals();
 });
 
-test("saving Notes keeps the model editor and the unsaved Lore draft mounted", async () => {
-    history.replaceState({}, "", here);
-    const initial = props();
-    const submit = vi.fn((_url: string, request?: RequestInit) => {
-        if (request?.method === "POST")
+test.each([
+    ["Notes", "notes", "Lore"],
+    ["Lore", "lore", "Notes"],
+] as const)(
+    "saving %s toasts once and keeps the other draft mounted",
+    async (title, section, other) => {
+        const label = `Save ${section}`;
+        const savedText = `New ${section}`;
+        const confirmation = `${title} saved.`;
+        history.replaceState({}, "", here);
+        const initial = props();
+        const submit = vi.fn((_url: string, request?: RequestInit) => {
+            if (request?.method === "POST")
+                return Promise.resolve(
+                    json({
+                        outcome: "completed",
+                        revision: "1",
+                        messages: [{ tone: "success", text: confirmation }],
+                    }),
+                );
             return Promise.resolve(
                 json({
-                    outcome: "completed",
-                    revision: "1",
-                    messages: [{ tone: "success", text: "Notes saved." }],
+                    page: {
+                        ...initial,
+                        [section]: {
+                            ...initial[section],
+                            initialValue: savedText,
+                        },
+                    },
                 }),
             );
-        return Promise.resolve(
-            json({
-                page: {
-                    ...initial,
-                    notes: { ...initial.notes, initialValue: "New notes" },
-                },
-            }),
-        );
-    });
-    vi.stubGlobal("fetch", submit);
-    render(<FighterEdit {...initial} />);
-    const user = userEvent.setup();
-    const modelCard = screen.getByRole("region", { name: "Vex model card" });
-    const tabs = screen.getByRole("navigation", {
-        name: "This model's screens",
-    });
-    expect(
-        modelCard.compareDocumentPosition(tabs) &
-            Node.DOCUMENT_POSITION_FOLLOWING,
-    ).toBeTruthy();
-    const notes = screen.getByRole("textbox", { name: "Notes" });
-    const lore = screen.getByRole("textbox", { name: "Lore" });
-    await user.type(notes, "New notes");
-    await user.type(lore, "Unsaved lore");
-    await user.click(screen.getByRole("button", { name: "Save notes" }));
-    await screen.findByText("Notes saved.");
-    await waitFor(() => expect(submit).toHaveBeenCalledTimes(2));
-    const sent = submit.mock.calls[0][1]?.body as URLSearchParams;
-    expect(Object.fromEntries(sent)).toEqual({
-        act: "notes",
-        notes: "New notes",
-        revision: "0",
-    });
-    expect(screen.getByRole("textbox", { name: "Lore" })).toBe(lore);
-    expect((lore as HTMLTextAreaElement).value).toBe("Unsaved lore");
-});
+        });
+        vi.stubGlobal("fetch", submit);
+        render(<FighterEdit {...initial} />);
+        const user = userEvent.setup();
+        const modelCard = screen.getByRole("region", {
+            name: "Vex model card",
+        });
+        const tabs = screen.getByRole("navigation", {
+            name: "This model's screens",
+        });
+        expect(
+            modelCard.compareDocumentPosition(tabs) &
+                Node.DOCUMENT_POSITION_FOLLOWING,
+        ).toBeTruthy();
+        const field = screen.getByRole("textbox", { name: title });
+        const draft = screen.getByRole<HTMLTextAreaElement>("textbox", {
+            name: other,
+        });
+        await user.type(field, savedText);
+        await user.type(draft, "Unsaved draft");
+        await user.click(screen.getByRole("button", { name: label }));
+        await expectToast(confirmation);
+        expect(screen.queryByText(confirmation)).toBeNull();
+        await waitFor(() => expect(submit).toHaveBeenCalledTimes(2));
+        const sent = submit.mock.calls[0][1]?.body as URLSearchParams;
+        expect(Object.fromEntries(sent)).toEqual({
+            act: section,
+            [section]: savedText,
+            revision: "0",
+        });
+        expect(screen.getByRole("textbox", { name: other })).toBe(draft);
+        expect(draft.value).toBe("Unsaved draft");
+    },
+);
 
 test("a lost counter response retains the exact request for retry after remount", async () => {
     history.replaceState({}, "", here);
@@ -228,7 +259,7 @@ test("a lost counter response retains the exact request for retry after remount"
     await userEvent.click(
         screen.getByRole("button", { name: "Retry the same change" }),
     );
-    await screen.findByText("Ammo is now 4.");
+    await expectToast("Ammo is now 4.");
     expect(String(replay.mock.calls[0][1]?.body)).toBe(body);
     expect(replay.mock.calls[0][1]?.headers).toMatchObject({
         "X-CSRFToken": "rotated",
@@ -278,7 +309,7 @@ test("a conflicting Notes save keeps the draft and requires another click", asyn
     expect(notes.value).toBe("My draft");
     expect(sent).toEqual([{ act: "notes", notes: "My draft", revision: "0" }]);
     await user.click(screen.getByRole("button", { name: "Save notes" }));
-    await screen.findByText("Notes saved.");
+    await expectToast("Notes saved.");
     expect(sent[1]).toEqual({ act: "notes", notes: "My draft", revision: "2" });
 });
 
@@ -507,9 +538,12 @@ test.each([
         await user.click(
             screen.getByRole("button", { name: `Save ${section}` }),
         );
-        await screen.findByText(
-            revision === "8" ? "Draft saved." : "The saved text changed.",
-        );
+        if (revision === "8") {
+            await expectToast("Draft saved.");
+        } else {
+            await screen.findByText("The saved text changed.");
+            expect(onToast).not.toHaveBeenCalled();
+        }
         expect(
             Object.fromEntries(
                 fetcher.mock.calls[2][1]?.body as URLSearchParams,

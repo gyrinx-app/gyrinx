@@ -439,11 +439,6 @@ export function FighterEdit(initial: FighterEditProps) {
                     </div>
                 </ModelHeader>
 
-                {editor.messages.map((notice, index) => (
-                    <Alert key={index} tone={notice.tone}>
-                        {notice.text}
-                    </Alert>
-                ))}
                 {failed &&
                     !recovery &&
                     !page.renameDialog &&

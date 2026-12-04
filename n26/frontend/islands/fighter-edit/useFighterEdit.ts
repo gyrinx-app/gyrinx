@@ -33,7 +33,7 @@ type Recovery = {
     refusal?: string;
 };
 type Outcome =
-    | { kind: "saved"; imageUrl?: string; reviewHref?: string; message: string }
+    | { kind: "saved"; imageUrl?: string; reviewHref?: string }
     | { kind: "rejected" | "unknown"; message: string };
 
 function object(value: unknown): value is Record<string, unknown> {
@@ -150,7 +150,6 @@ export function useFighterEdit(initial: FighterEditProps) {
     const [page, setPage] = useState(initial);
     const [pending, setPending] = useState("");
     const [loading, setLoading] = useState("");
-    const [messages, setMessages] = useState<Notice[]>([]);
     const [errors, setErrors] = useState<FormErrors>({});
     const [failed, setFailed] = useState("");
     const [refreshFailed, setRefreshFailed] = useState(false);
@@ -415,11 +414,23 @@ export function useFighterEdit(initial: FighterEditProps) {
             if (section && typeof data.revision === "string")
                 revisions.current[section] = data.revision;
             setRetained(null);
-            setMessages(data.messages);
+            const reviewHref = gangReviewHref(data.reviewHref);
+            if (!reviewHref) {
+                for (const notice of data.messages) {
+                    window.dispatchEvent(
+                        new CustomEvent("toast", {
+                            detail: {
+                                message: notice.text,
+                                variant: notice.tone,
+                                duration: notice.tone === "error" ? 0 : 4000,
+                            },
+                        }),
+                    );
+                }
+            }
             return {
                 kind: "saved",
-                message: data.messages[0]?.text ?? "",
-                reviewHref: gangReviewHref(data.reviewHref),
+                reviewHref,
                 imageUrl:
                     typeof data.imageUrl === "string"
                         ? data.imageUrl
@@ -572,7 +583,6 @@ export function useFighterEdit(initial: FighterEditProps) {
         errors,
         failed,
         loading,
-        messages,
         page,
         pending,
         readCurrent,
@@ -583,6 +593,5 @@ export function useFighterEdit(initial: FighterEditProps) {
         retry,
         review,
         run,
-        setMessages,
     };
 }
