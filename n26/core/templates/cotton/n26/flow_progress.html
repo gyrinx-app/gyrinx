@@ -1,10 +1,5 @@
 {% comment %}
-<c-n26.flow-progress> — the ordered steps in a workflow.
-
-Pass FlowStep values with at most one current step. A skipped step keeps its
-place and number. The server supplies links to stages the player can revisit.
-Use layout="sidebar" inside flow-layout for a vertical list at wide widths
-and a compact sequence around the current step at narrow widths.
+<c-n26.flow-progress> — show progress through a workflow.
 {% endcomment %}
 <c-vars :steps="[]" label="Progress" layout="inline" class="" />
 {% if steps %}

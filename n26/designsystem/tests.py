@@ -586,8 +586,6 @@ class TestTheHeaderBandSpecimens:
 
 
 class TestTheActionFactsPage:
-    """The gallery supplies the action summary demos without library data."""
-
     def test_action_facts_examples_mount_with_their_stage_options(self, reader):
         page = reader.get("/n26/design/c/action-facts/")
         assert page.status_code == 200

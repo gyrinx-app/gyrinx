@@ -22,7 +22,6 @@ function Die({ value }: { value: number }) {
     );
 }
 
-/** The Cotton Roll Result panel, with any actions supplied by the workflow. */
 export function RollResult({
     total,
     dice,

@@ -218,7 +218,6 @@ function ActionSummary({ facts: f }: { facts: ActionFactsData }) {
     );
 }
 
-/** Shared summary for a proposed, completed, or reversible action. */
 export function ActionFacts({
     facts: f,
     modelName,

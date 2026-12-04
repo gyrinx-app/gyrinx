@@ -744,7 +744,7 @@ def record_action_roll(
 
 def advancement_effect_text(pickable, index=None, seen=None, *, legacy_card=False):
     """Describe fixed hidden choices by their effects, not their container slot."""
-    from n26.library.prose import CARD, sentence_for
+    from n26.library.prose import Carriage, legacy_card_sentence_for, sentence_for
 
     seen = set() if seen is None else seen
     if pickable.pk in seen:
@@ -761,17 +761,14 @@ def advancement_effect_text(pickable, index=None, seen=None, *, legacy_card=Fals
                     grant.with_pick, index, seen, legacy_card=legacy_card
                 )
             )
+        elif legacy_card:
+            sentences.append(legacy_card_sentence_for(modifier, pickable).text)
         else:
-            sentences.append(
-                sentence_for(
-                    modifier, carriage=CARD, thing=pickable, legacy_card=legacy_card
-                ).text
-            )
+            sentences.append(sentence_for(modifier, Carriage.CARD, thing=pickable).text)
     return " ".join(dict.fromkeys(filter(None, sentences)))
 
 
 def reviewed_advancement_effect(target):
-    """Update an earlier description when it still describes the same effect."""
     from n26.library.models import Pickable
 
     effect = target["effect"]
@@ -971,7 +968,6 @@ def recorded_skill(record, configured, pickable_id, *, offer=None):
 
 
 def recorded_skill_result(record, configured, pickable_id, *, offer=None):
-    """Return the recorded skill or power together with the D6 that gave it."""
     pickable = (
         result_slot(record, configured)
         .picklist.members.get(pickable_id=pickable_id)

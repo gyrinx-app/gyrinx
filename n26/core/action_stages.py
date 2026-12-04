@@ -188,10 +188,6 @@ def _steps(
     promotion=None,
     links=None,
 ):
-    """Number the steps the player can take, including conditional steps.
-
-    Cancellation and unavailable pages have no current step.
-    """
     if stage in {"undo", "on-hold", "reopen"}:
         return []
     configured = record.outcome.operation if record and record.outcome_id else None
@@ -593,7 +589,6 @@ def _review_choice(record, *, include_roll=True):
 
 
 def _applied_facts(record):
-    """Show the result already applied, even when a correction is in review."""
     from n26.core.advancements import advancement_effect_text
 
     receipt = receipt_lines(record)
@@ -616,7 +611,6 @@ def _applied_facts(record):
         selected = skill.selected if skill and skill.skill_assignment_id else None
         roll = None
         if selected and skill.mode == skill.Mode.RANDOM:
-            # Match the actual applied assignment, including after a correction.
             roll = _saved_skill_roll(
                 record,
                 pickable_id=str(pick.pk),

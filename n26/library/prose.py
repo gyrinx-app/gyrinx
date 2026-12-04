@@ -13,6 +13,7 @@ Hints explain arrival, removal and other player-visible mechanics.
 """
 
 from dataclasses import dataclass, field, replace
+from enum import StrEnum
 
 from django.utils.text import capfirst
 
@@ -23,17 +24,13 @@ from n26.library.references import (
     references_to,
 )
 
-#: How a thing comes to be held, which is what decides who its modifiers
-#: speak of. Not a property of the thing: a rule reaches every fighter
-#: when the gang holds it and one fighter when they do, and the same row
-#: is read both ways.
-GANG = "gang"
-SUBTYPE = "subtype"
-KIT = "kit"
-CARD = "card"
-#: Nothing carries it yet — the composer's case, where a modifier is
-#: being written before there is anything to hang it on.
-UNATTACHED = "unattached"
+
+class Carriage(StrEnum):
+    GANG = "gang"
+    SUBTYPE = "subtype"
+    KIT = "kit"
+    CARD = "card"
+    UNATTACHED = "unattached"
 
 
 @dataclass(frozen=True)
@@ -114,29 +111,29 @@ def _a(name):
     return f"{article} {name}"
 
 
-def _who(carriage, thing=None):
-    if carriage is GANG:
+def _who(carriage: Carriage | None, thing=None):
+    if carriage is Carriage.GANG:
         return _Who(
             subject="every fighter",
             possessive="every fighter's",
             weapons="every fighter's weapons",
             plural=False,
         )
-    if carriage is SUBTYPE:
+    if carriage is Carriage.SUBTYPE:
         return _Who(
             subject=f"{_a(thing)} fighter",
             possessive=f"{_a(thing)} fighter's",
             weapons=f"{_a(thing)} fighter's weapons",
             plural=False,
         )
-    if carriage is KIT:
+    if carriage is Carriage.KIT:
         return _Who(
             subject="its bearer",
             possessive="its bearer's",
             weapons="its bearer's weapons",
             plural=False,
         )
-    if carriage is UNATTACHED:
+    if carriage is Carriage.UNATTACHED:
         # Nothing is carrying it, so the sentence names the carrier
         # instead of pointing at one.
         return _Who(
@@ -161,7 +158,7 @@ def _who(carriage, thing=None):
 _CARRIED = ("weapon", "wargear", "weaponaccessory", "weaponprofile")
 
 
-def carriage_of(thing, edges):
+def carriage_of(thing, edges) -> Carriage:
     """Determine how content is held for sentence subject selection.
 
     Gang-reaching references take precedence. Otherwise distinguish subtype
@@ -172,14 +169,14 @@ def carriage_of(thing, edges):
     # Both types are assigned to the gang itself: a gang is founded on
     # one and joins a campaign on the other.
     if isinstance(thing, (CampaignType, GangType)):
-        return GANG
+        return Carriage.GANG
     if _reaches_the_gang(edges):
-        return GANG
+        return Carriage.GANG
     if isinstance(thing, Subtype):
-        return SUBTYPE
+        return Carriage.SUBTYPE
     if type(thing)._meta.model_name in _CARRIED:
-        return KIT
-    return CARD
+        return Carriage.KIT
+    return Carriage.CARD
 
 
 # --- Downstream: what it does ---------------------------------------------
@@ -582,13 +579,33 @@ def _and_then(names, joiner="and"):
 
 
 def sentence_for(
-    modifier, carriage=UNATTACHED, thing=None, chain=None, *, legacy_card=False
+    modifier, carriage: Carriage | None = Carriage.UNATTACHED, thing=None, chain=None
 ):
-    """Describe one modifier using its carriage context and optional carrier.
+    return _sentence_for(modifier, carriage, thing, chain, legacy_card=False)
 
-    ``carriage`` is KIT, CARD, SUBTYPE, GANG or UNATTACHED.
-    ``legacy_card`` reproduces the effect text in older signed advancement reviews.
-    """
+
+def legacy_card_sentence_for(modifier, thing):
+    return _sentence_for(modifier, Carriage.CARD, thing, None, legacy_card=True)
+
+
+def _subject_for_scope(scope, target, carriage, thing):
+    from n26.library.models.modifier import GANG as GANG_TARGET
+
+    if target == GANG_TARGET:
+        return _Who(
+            subject="the gang",
+            possessive="the gang's",
+            weapons="the gang's weapons",
+            plural=False,
+            asked="the gang",
+        )
+    who = _who(carriage, thing)
+    if getattr(scope, "reach", None) == "every_model":
+        return replace(_who(Carriage.GANG), asked=who.asked)
+    return who
+
+
+def _sentence_for(modifier, carriage, thing, chain, *, legacy_card):
     from n26.library.models.modifier import GANG as GANG_TARGET
     from n26.library.models.modifier import _possible_kinds
 
@@ -597,28 +614,7 @@ def sentence_for(
     # rather than restated here: a sentence that disagreed with the
     # constraint would describe a modifier the database refuses.
     target = _possible_kinds(scope)[0].kind
-    who = _who(carriage, thing)
-    if getattr(scope, "reach", None) == "every_model" and carriage is not GANG:
-        # A modifier can reach every fighter even when one fighter carries it.
-        spoken = _who(GANG)
-        who = _Who(
-            subject=spoken.subject,
-            possessive=spoken.possessive,
-            weapons=spoken.weapons,
-            plural=spoken.plural,
-            asked=who.asked,
-        )
-    if target == GANG_TARGET:
-        # The gang is the one thing every carrier reaches the same way,
-        # so who holds the carrier stops mattering here.
-        who = _Who(
-            subject="the gang",
-            possessive="the gang's",
-            weapons="the gang's weapons",
-            plural=False,
-            asked="the gang",
-        )
-    who, lead = _narrowed(who, scope)
+    who, lead = _narrowed(_subject_for_scope(scope, target, carriage, thing), scope)
     renderer = DOWNSTREAM[_effect_field(modifier)]
     said, hint = renderer(
         effect,
@@ -634,7 +630,7 @@ def sentence_for(
     )
     if lead:
         said = f"{lead}, {said}"
-    if getattr(scope, "reach", None) == "bearer" and carriage is GANG:
+    if getattr(scope, "reach", None) == "bearer" and carriage is Carriage.GANG:
         # A bearer-reach modifier on something the gang holds: the
         # broadcast copy reaches nobody, and only saying so stops the
         # sentence promising everyone.
@@ -782,7 +778,6 @@ def _narrowed(who, scope):
             subject = f"{subject} except {_and_then(found.left_out)}"
         qualified = bool(found.picks or found.left_out)
     else:
-        # Conditions on a pronoun go before the subject.
         clauses.extend(
             f"while {'not holding' if left_out else 'holding'} {held}"
             for left_out, held in found.picks
@@ -1528,7 +1523,7 @@ def _prose_for_modifier(modifier):
     carriage = (
         carriage_of(carrier, _edges_into(carrier))
         if carrier is not None
-        else UNATTACHED
+        else Carriage.UNATTACHED
     )
     return Prose(
         referenced_by=tuple(
