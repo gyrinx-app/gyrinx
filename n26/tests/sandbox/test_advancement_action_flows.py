@@ -533,15 +533,17 @@ class TestEarnedThresholdLabels:
         links = {
             step.label: step.href for step in reviewed.context["steps"] if step.href
         }
-        for label, step in (
-            ("Roll", "roll"),
-            ("Advancement", "choose"),
-            ("Skill or power", "skill"),
-        ):
-            assert links.pop(label) == reverse(
+        expected_links = {
+            label: reverse(
                 "n26-action-flow", args=[advancement.fighter.pk, record.pk, step]
             )
-        assert not links
+            for label, step in (
+                ("Roll", "roll"),
+                ("Advancement", "choose"),
+                ("Skill or power", "skill"),
+            )
+        }
+        assert links == expected_links
         done = post_action(
             client, review.url, {"review": reviewed.context["form"]["review"].value()}
         )
