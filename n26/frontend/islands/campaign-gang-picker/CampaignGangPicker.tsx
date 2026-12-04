@@ -104,16 +104,16 @@ export function CampaignGangPicker(props: CampaignGangPickerProps) {
                         key={gang.pk}
                         className="flex items-center gap-3 border-b border-box-border/50 py-2 last:border-b-0"
                     >
-                        <div className="min-w-0 flex-1 space-y-1">
-                            <div className="flex flex-col gap-1 sm:flex-row sm:flex-wrap sm:items-baseline">
-                                <Link
-                                    href={gang.href}
-                                    tone="current"
-                                    className="text-base font-semibold"
-                                >
-                                    {gang.name}
-                                </Link>
-                                {gang.ownerLink && (
+                        <div className="min-w-0 flex-1">
+                            <Link
+                                href={gang.href}
+                                tone="current"
+                                className="text-base font-semibold"
+                            >
+                                {gang.name}
+                            </Link>
+                            {gang.ownerLink && (
+                                <span className="ml-1">
                                     <Text as="span" variant="supporting">
                                         <UserLink
                                             name={gang.ownerLink.name}
@@ -127,16 +127,18 @@ export function CampaignGangPicker(props: CampaignGangPickerProps) {
                                             }
                                         />
                                     </Text>
-                                )}
-                            </div>
+                                </span>
+                            )}
                             {gang.unlimited && (
                                 <>
-                                    <Text variant="supporting">
-                                        Unlimited credits: credit balances are
-                                        not tracked.
-                                    </Text>
+                                    <div className="mt-1">
+                                        <Text variant="supporting">
+                                            Unlimited credits: credit balances
+                                            are not tracked.
+                                        </Text>
+                                    </div>
                                     {gang.budgetHref && (
-                                        <Text as="div" variant="small">
+                                        <Text as="span" variant="small">
                                             <Link href={gang.budgetHref}>
                                                 Review credits budget
                                             </Link>
