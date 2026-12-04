@@ -1610,6 +1610,17 @@ GROUPS: list[Group] = [
                 ),
             ),
             Component(
+                slug="flow-layout",
+                tag="c-n26.flow-layout",
+                template="n26/flow_layout.html",
+                summary="Places workflow progress beside the form when space allows.",
+                notes=(
+                    "Pass Flow Progress in the progress slot. Put the fields and "
+                    "footer actions in the default slot. Narrow containers place "
+                    "the steps above the form."
+                ),
+            ),
+            Component(
                 slug="flow-progress",
                 tag="c-n26.flow-progress",
                 template="n26/flow_progress.html",
