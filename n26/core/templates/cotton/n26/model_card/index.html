@@ -15,12 +15,13 @@ card.rename_href lets the name pencil fetch a dialog on the owner's Edit page.
 status_hx needs the host in n26/includes/status_dialogs.html.
 {% endcomment %}
 
-{% load richtext theme %}
+{% load model_card_panels react richtext theme %}
 <c-vars
     :card="None"
     mode="gang"
     :htmx="False"
     :tabs="True"
+    :react_panels="False"
     notes_href=""
     lore_href=""
     status_href=""
@@ -177,7 +178,44 @@ status_hx needs the host in n26/includes/status_dialogs.html.
         </a>
     {% endif %}
 
-    {% if card.id and tabs %}
+    {% if card.id and tabs and react_panels %}
+        {% model_card_panel_props card notes_href lore_href as panels %}
+        {% react_host "model-card-tabs" panels %}
+            <div class="n26-model-card-fallback">
+                <div class="grid grid-cols-3 gap-0 border-b border-box-border bg-ink-100 p-1 dark:bg-ink-800">
+                    {% model_card_fallback_labels card as fallback_labels %}
+                    {% for panel in fallback_labels %}
+                        <input id="model-{{ card.id }}-panel-{{ panel.id }}" name="model-{{ card.id }}-panel"
+                               type="radio" value="{{ panel.id }}" class="sr-only" {% if forloop.first %}checked{% endif %}>
+                        <label for="model-{{ card.id }}-panel-{{ panel.id }}"
+                               class="inline-flex cursor-pointer items-center justify-center whitespace-nowrap rounded-control px-2.5 py-1 text-xs font-medium text-ink-500 dark:text-ink-400">
+                            {% if panel.written %}
+                                <svg viewBox="0 0 24 24" fill="currentColor" class="mr-2 size-4" aria-hidden="true">
+                                    <circle cx="12" cy="12" r="4" />
+                                </svg>
+                            {% endif %}
+                            {{ panel.label }}
+                        </label>
+                    {% endfor %}
+                </div>
+                <div data-panel="card">
+                    {% static_card_body %}
+                        <c-n26.model-card.body :card="card" mode="{{ mode }}" :htmx="htmx" />
+                    {% endstatic_card_body %}
+                </div>
+                <div data-panel="lore">
+                    <c-n26.model-card.prose href="{{ lore_href }}" empty="Nothing written yet.">
+                        {% if card.lore %}{{ card.lore|safe_rich_text }}{% endif %}
+                    </c-n26.model-card.prose>
+                </div>
+                <div data-panel="notes">
+                    <c-n26.model-card.prose href="{{ notes_href }}" empty="No notes yet.">
+                        {% if card.notes %}{{ card.notes|safe_rich_text }}{% endif %}
+                    </c-n26.model-card.prose>
+                </div>
+            </div>
+        {% endreact_host %}
+    {% elif card.id and tabs %}
         <div class="n26-card-tabs">
             <c-ui.tabs variant="segmented" size="sm" :fill="True">
                 <c-ui.tabs.tab name="Card">

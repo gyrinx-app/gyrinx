@@ -48,7 +48,7 @@ def owned_actions(source):
 
 def model_card_props(card, *, rename_href, status_href):
     """Project linked card structures without resolving permissions or loading records."""
-    data = model_card_facts(card)
+    data = model_card_body_props(card)
     data["stored"] = {
         "id": card.id,
         "renameHref": rename_href,
@@ -68,6 +68,12 @@ def model_card_props(card, *, rename_href, status_href):
         "personalAction": card.personal_tp_action,
         "ratingOverride": card.rating_override,
     }
+    return data
+
+
+def model_card_body_props(card):
+    """Project the card body and the action links prepared by its view."""
+    data = model_card_facts(card)
     for original, row in zip(card.detail_rows, data["details"], strict=True):
         row["key"] = original.label + (
             ":" + original.separation.key if original.separation else ""

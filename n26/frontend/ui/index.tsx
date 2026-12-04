@@ -1582,6 +1582,8 @@ export { NameList, type CountedName } from "./NameList";
 export {
     ModelPreview,
     isModelPreview,
+    ModelCardBody,
+    CardControlsContext,
     type ModelPreviewProps,
 } from "./ModelPreview";
 export {
@@ -1820,6 +1822,7 @@ export {
 export { TabLinks, type TabLink } from "./TabLinks";
 export { Tabs, type PanelTab } from "./Tabs";
 export { InlineGroup, SplitRow, Stack } from "./Layout";
+export { RichText, type RichTextNode } from "./RichText";
 
 export { choiceRecipes, type ChoiceRecipes } from "./ChoiceRecipes";
 

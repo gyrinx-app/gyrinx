@@ -1321,15 +1321,38 @@ dialog:modal {
  * Keep card-tab overrides unlayered to beat kit spacing utilities. Match the strip-then-
  * panels structure without targeting deeper component internals.
  */
-.n26-card-tabs > div > div:first-child {
+.n26-card-tabs > div > div:first-child,
+.n26-model-card-panel-tabs > [role="tablist"] {
     margin: 0;
     border-bottom: 1px solid var(--color-box-border);
     border-radius: 0;
 }
 
 .n26-card-tabs > div > div:last-child,
-.n26-card-tabs [role="tabpanel"] {
+.n26-card-tabs [role="tabpanel"],
+.n26-model-card-panel-tabs > [role="tabpanel"] {
     margin-top: 0;
+}
+
+.n26-model-card-fallback [data-panel] {
+    display: none;
+}
+
+.n26-model-card-fallback:has(> div:first-child > [value="card"]:checked)
+    > [data-panel="card"],
+.n26-model-card-fallback:has(> div:first-child > [value="lore"]:checked)
+    > [data-panel="lore"],
+.n26-model-card-fallback:has(> div:first-child > [value="notes"]:checked)
+    > [data-panel="notes"] {
+    display: block;
+}
+
+.n26-model-card-fallback > div:first-child > input:checked + label {
+    @apply bg-white text-ink-950 shadow-sm dark:bg-ink-950 dark:text-ink-50;
+}
+
+.n26-model-card-fallback > div:first-child > input:focus-visible + label {
+    @apply outline-2 outline-offset-2 outline-accent;
 }
 
 /*

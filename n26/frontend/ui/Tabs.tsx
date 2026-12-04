@@ -5,6 +5,7 @@ export type PanelTab = {
     id: string;
     label: string;
     content: ReactNode;
+    icon?: ReactNode;
 };
 
 const recipe = cotton.panelTabs;
@@ -15,13 +16,18 @@ export function Tabs({
     value,
     onChange,
     size = "md",
+    variant = "default",
+    fill = false,
 }: {
     label: string;
     tabs: readonly PanelTab[];
     value: string;
     onChange: (value: string) => void;
-    size?: keyof typeof recipe.button;
+    size?: keyof (typeof recipe.variants)["default"]["button"];
+    variant?: keyof typeof recipe.variants;
+    fill?: boolean;
 }) {
+    const style = recipe.variants[variant];
     const id = useId();
     const buttons = useRef<Array<HTMLButtonElement | null>>([]);
     const selected = tabs.find((tab) => tab.id === value) ?? tabs[0];
@@ -55,7 +61,7 @@ export function Tabs({
 
     return (
         <>
-            <div className={recipe.list} role="tablist" aria-label={label}>
+            <div className={style.list} role="tablist" aria-label={label}>
                 {tabs.map((tab, index) => (
                     <button
                         key={tab.id}
@@ -68,14 +74,21 @@ export function Tabs({
                         aria-controls={`${id}-panel-${index}`}
                         aria-selected={tab === selected}
                         tabIndex={tab === selected ? 0 : -1}
-                        className={`${recipe.button[size]} ${tab === selected ? recipe.active : recipe.inactive}`}
+                        className={`${style.button[size]} ${tab === selected ? style.active : style.inactive} ${fill ? "flex-1" : ""}`}
                         onClick={() => onChange(tab.id)}
                         onKeyDown={(event) => move(event, index)}
                     >
+                        {tab.icon && (
+                            <span aria-hidden="true" className={style.icon}>
+                                {tab.icon}
+                            </span>
+                        )}
                         {tab.label}
                     </button>
                 ))}
-                <span aria-hidden="true" className={recipe.end} />
+                {variant === "default" && (
+                    <span aria-hidden="true" className={recipe.end} />
+                )}
             </div>
             {tabs.map((tab, index) => (
                 <div

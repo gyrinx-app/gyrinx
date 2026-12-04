@@ -7,7 +7,9 @@ protects existing content when sanitisation rules change.
 import re
 
 import bleach
+import tinycss2
 from bleach.css_sanitizer import CSSSanitizer
+from bs4 import BeautifulSoup, NavigableString
 from django import template
 from django.utils.safestring import mark_safe
 
@@ -179,6 +181,60 @@ def safe_rich_text(value):
             strip_comments=True,
         )
     )
+
+
+_REACT_ATTRIBUTES = {
+    "class": "className",
+    "colspan": "colSpan",
+    "rowspan": "rowSpan",
+    "cellpadding": "cellPadding",
+    "cellspacing": "cellSpacing",
+    "valign": "vAlign",
+}
+
+
+def _rich_text_style(value):
+    result = {}
+    for declaration in tinycss2.parse_declaration_list(
+        value, skip_comments=True, skip_whitespace=True
+    ):
+        if (
+            declaration.type == "declaration"
+            and declaration.lower_name in ALLOWED_STYLES
+        ):
+            first, *rest = declaration.lower_name.split("-")
+            result[first + "".join(word.capitalize() for word in rest)] = (
+                tinycss2.serialize(declaration.value).strip()
+            )
+    return result
+
+
+def _rich_text_node(node):
+    if isinstance(node, NavigableString):
+        return str(node)
+    attributes = {
+        _REACT_ATTRIBUTES.get(name, name): (
+            " ".join(value) if isinstance(value, list) else value
+        )
+        for name, value in node.attrs.items()
+        if name != "style"
+    }
+    if "style" in node.attrs:
+        attributes["style"] = _rich_text_style(node["style"])
+    return {
+        "tag": node.name,
+        "attributes": attributes,
+        "children": [_rich_text_node(child) for child in node.children],
+    }
+
+
+def rich_text_nodes(value):
+    """Project sanitised editor content as React elements and text."""
+    html = str(safe_rich_text(value)).strip()
+    if not html:
+        return []
+    soup = BeautifulSoup(html, "html.parser")
+    return [_rich_text_node(node) for node in soup.children]
 
 
 @register.simple_tag

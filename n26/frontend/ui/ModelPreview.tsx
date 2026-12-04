@@ -872,6 +872,14 @@ export function ModelPreview(
                     {props.presentation?.actions}
                 </div>
             </div>
+            <ModelCardBody {...props} />
+        </div>
+    );
+}
+
+export function ModelCardBody(props: ModelPreviewProps) {
+    return (
+        <>
             <div className={recipe.statRoot}>
                 <table className={recipe.table} aria-label="Characteristics">
                     <tbody>
@@ -1014,6 +1022,6 @@ export function ModelPreview(
                 ))}
             </dl>
             <Weapons weapons={props.weapons} columns={props.weaponColumns} />
-        </div>
+        </>
     );
 }
