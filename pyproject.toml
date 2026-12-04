@@ -240,7 +240,7 @@ python-version = "3.14"
 [tool.ty.src]
 # `uv run ty check` checks this list, locally and in the ci-checks job.
 # Add a path here to enrol it. Rule severities stay at ty's defaults.
-include = ["n26/core/printing.py", "n26/core/rows.py"]
+include = ["n26/core/printing.py", "n26/core/rows.py", "n26/core/tasks.py"]
 
 [tool.bandit]
 exclude_dirs = [

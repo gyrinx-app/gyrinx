@@ -339,9 +339,10 @@ Tests are automatically run in GitHub Actions on every pull request and push to 
 `pyproject.toml`. The `ci-checks` job runs that command on every pull request,
 across the whole list, with no changed-file filter.
 
-The enrolled paths are `n26/core/printing.py` and `n26/core/rows.py`. ty keeps
-its default rule severities. Enrol another path by adding it to that list, and
-fix any diagnostic in the enrolled file. The config has no suppression list.
+The enrolled paths are `n26/core/printing.py`, `n26/core/rows.py`, and
+`n26/core/tasks.py`. ty keeps its default rule severities. Enrol another path
+by adding it to that list, and fix any diagnostic in the enrolled file. The
+config has no suppression list.
 
 ### Reading a failed job while the run is still going
 
