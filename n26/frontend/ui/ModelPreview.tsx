@@ -46,6 +46,7 @@ export type CardControls = {
 export const CardControlsContext = createContext<CardControls | null>(null);
 type Line = {
     key?: string;
+    sourceName?: string;
     text: string;
     explanation: string;
     choices: ItemChoice[];
@@ -361,9 +362,11 @@ function Names({ lines }: { lines: Line[] }) {
 function ItemChoices({
     choices,
     weapon = false,
+    sourceName,
 }: {
     choices: ItemChoice[];
     weapon?: boolean;
+    sourceName?: string;
 }) {
     const Tag = weapon ? "li" : "span";
     return choices.map((choice, index) => (
@@ -373,7 +376,10 @@ function ItemChoices({
                 weapon ? "flex flex-wrap items-center gap-2" : recipe.itemChoice
             }
         >
-            <span className="min-w-0">{choice.label}:</span>{" "}
+            <span className="min-w-0">
+                {sourceName && `${sourceName} — `}
+                {choice.label}:
+            </span>{" "}
             {choice.values.map((value, i) => (
                 <Fragment key={i}>
                     {i > 0 && ", "}
@@ -583,8 +589,11 @@ function DetailPart({ part }: { part: Part }) {
             {part.kind === "gear" &&
                 part.lines.map((line, index) =>
                     controls ? (
-                        <span key={index}>
-                            <ItemChoices choices={line.choices} />
+                        <span key={line.key || index}>
+                            <ItemChoices
+                                choices={line.choices}
+                                sourceName={line.sourceName}
+                            />
                         </span>
                     ) : (
                         line.choices.map((choice, i) => (
@@ -872,6 +881,14 @@ export function ModelPreview(
                     {props.presentation?.actions}
                 </div>
             </div>
+            <ModelCardBody {...props} />
+        </div>
+    );
+}
+
+export function ModelCardBody(props: ModelPreviewProps) {
+    return (
+        <>
             <div className={recipe.statRoot}>
                 <table className={recipe.table} aria-label="Characteristics">
                     <tbody>
@@ -1014,6 +1031,6 @@ export function ModelPreview(
                 ))}
             </dl>
             <Weapons weapons={props.weapons} columns={props.weaponColumns} />
-        </div>
+        </>
     );
 }

@@ -181,44 +181,62 @@ def gang_figures_recipe():
 
 
 def panel_tabs_recipe():
-    buttons = {}
-    for size in ("sm", "md", "lg"):
-        source = f'<c-ui.tabs size="{size}"><c-ui.tabs.tab name="Panel">Content</c-ui.tabs.tab></c-ui.tabs>'
-        elements = Elements(
-            Template(CottonCompiler().process(source)).render(Context())
-        ).elements
-        tab = next(
-            attrs
-            for tag, attrs in elements
-            if tag == "button" and "isActive(tab.name)" in attrs.get(":class", "")
-        )
-        buttons[size] = class_name(tab)
+    variants = {}
+    for variant in ("default", "segmented"):
+        buttons = {}
+        for size in ("sm", "md", "lg"):
+            elements = Elements(
+                Template(
+                    CottonCompiler().process(
+                        f'<c-ui.tabs variant="{variant}" size="{size}">'
+                        '<c-ui.tabs.tab name="Panel">Content</c-ui.tabs.tab>'
+                        "</c-ui.tabs>"
+                    )
+                ).render(Context())
+            ).elements
+            tab = next(
+                attrs
+                for tag, attrs in elements
+                if tag == "button" and "isActive(tab.name)" in attrs.get(":class", "")
+            )
+            buttons[size] = class_name(tab)
 
-    active = re.search(r"'([^']+)'\s*:\s*isActive", tab[":class"])
-    inactive = re.search(r"'([^']+)'\s*:\s*!isActive", tab[":class"])
-    if active is None or inactive is None:
-        raise ValueError("Panel tab states changed")
-    strip = next(
+        active = re.search(r"'([^']+)'\s*:\s*isActive", tab[":class"])
+        inactive = re.search(r"'([^']+)'\s*:\s*!isActive", tab[":class"])
+        if active is None or inactive is None:
+            raise ValueError(f"{variant} panel tab states changed")
+        strip_token = "no-scrollbar" if variant == "segmented" else "sm:flex"
+        strip = next(
+            class_name(attrs)
+            for tag, attrs in elements
+            if tag == "div" and strip_token in attrs.get("class", "").split()
+        )
+        variants[variant] = {
+            "list": strip
+            if variant == "segmented"
+            else f"{_without(strip, 'hidden', 'sm:flex')} flex",
+            "button": buttons,
+            "active": active[1],
+            "inactive": inactive[1],
+            "icon": next(
+                class_name(attrs)
+                for tag, attrs in elements
+                if tag == "span" and attrs.get("x-html") == "tab.icon"
+            ),
+        }
+        if variant == "default":
+            end = next(
+                class_name(attrs)
+                for tag, attrs in elements
+                if tag == "span"
+                and "min-w-0 flex-1 border-b-2" in attrs.get("class", "")
+            )
+    panel = next(
         class_name(attrs)
         for tag, attrs in elements
-        if tag == "div" and "sm:flex" in attrs.get("class", "").split()
+        if tag == "div" and attrs.get("role") == "tabpanel"
     )
-    return {
-        "list": f"{_without(strip, 'hidden', 'sm:flex')} flex",
-        "button": buttons,
-        "end": next(
-            class_name(attrs)
-            for tag, attrs in elements
-            if tag == "span" and "min-w-0 flex-1 border-b-2" in attrs.get("class", "")
-        ),
-        "active": active[1],
-        "inactive": inactive[1],
-        "panel": next(
-            class_name(attrs)
-            for tag, attrs in elements
-            if tag == "div" and attrs.get("role") == "tabpanel"
-        ),
-    }
+    return {"variants": variants, "end": end, "panel": panel}
 
 
 def hire_catalogue_recipe():

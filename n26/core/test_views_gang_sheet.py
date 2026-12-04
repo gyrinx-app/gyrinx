@@ -111,6 +111,39 @@ def test_the_figures_carry_the_roster_count_and_its_breakdown(
     assert "Model ratings" in body
 
 
+def test_model_panels_keep_rich_text_and_owner_links(
+    client, tester, gang, make_profile, make_statline
+):
+    profile = make_profile("Ganger", price=55)
+    make_statline(profile)
+    with operation(gang, actor=tester) as op:
+        model = op.hire(profile, "Vex")
+        op.edit_lore(model, "<p>From the <strong>underhive</strong>.</p>")
+        op.edit_notes(model, '<p style="text-align: center">Patrol at dawn.</p>')
+
+    path = reverse("n26-gang", args=[gang.pk])
+    client.force_login(tester)
+    response = client.get(path)
+    props = island_props(response, "model-card-tabs")
+    assert props["card"]["name"] == "Vex"
+    assert props["lore"]["editHref"] == reverse("n26-edit-fighter", args=[model.pk])
+    (paragraph,) = props["lore"]["content"]
+    assert paragraph["children"][1] == {
+        "tag": "strong",
+        "attributes": {},
+        "children": ["underhive"],
+    }
+    assert props["notes"]["content"][0]["attributes"] == {
+        "style": {"textAlign": "center"}
+    }
+
+    client.logout()
+    read_only = island_props(client.get(path), "model-card-tabs")
+    assert read_only["lore"]["content"] == props["lore"]["content"]
+    assert read_only["lore"]["editHref"] == ""
+    assert read_only["csrfToken"] == ""
+
+
 def test_draws_the_gangs_standing_facts(client, tester, gang):
     """A counter the gang keeps reaches the details list, name and value."""
     from n26.library.authoring import create_counter
