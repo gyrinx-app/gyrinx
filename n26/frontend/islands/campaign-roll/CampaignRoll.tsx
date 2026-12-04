@@ -9,6 +9,7 @@ import {
     Input,
     RadioCard,
     RadioCards,
+    Text,
 } from "../../ui";
 
 export type CampaignRollProps = {
@@ -100,11 +101,11 @@ export function CampaignRoll(props: CampaignRollProps) {
                 </RadioCards>
             )}
             {props.allocating && selected && (
-                <p className="text-sm text-muted">
+                <Text variant="supporting">
                     {selected.availableCount
                         ? `${selected.availableCount} matching territories available in the pool.`
                         : "No unclaimed territories from this table in the pool."}
-                </p>
+                </Text>
             )}
             <Field
                 label={props.rolled.label}
@@ -112,7 +113,7 @@ export function CampaignRoll(props: CampaignRollProps) {
                 errors={props.rolled.errors}
                 descriptionPlacement="before"
                 description={
-                    <div className="text-sm text-muted">
+                    <>
                         {props.rolled.helpText}{" "}
                         {selected && (
                             <span className="block">
@@ -120,7 +121,7 @@ export function CampaignRoll(props: CampaignRollProps) {
                                 {selected.highest}.
                             </span>
                         )}
-                    </div>
+                    </>
                 }
             >
                 <Input
