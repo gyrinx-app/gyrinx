@@ -4,7 +4,7 @@
 
 Before any non-trivial template work, load the `design-system` skill — it is the canonical
 reference for components, colours, typography, spacing, buttons, tables, forms, page shells,
-and inline action menus.
+and inline action menus. The checks named in this file are catalogued in [docs/technical-design/lintern.md](../../../docs/technical-design/lintern.md).
 
 - Spec: [docs/DESIGN-SYSTEM.md](../../../docs/DESIGN-SYSTEM.md)
 - Live HTML reference: [core/debug/design_system.html](core/debug/design_system.html) — render at `/_debug/design-system/` to see real components in context
