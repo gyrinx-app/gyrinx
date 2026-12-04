@@ -185,8 +185,8 @@ function Sequence(p: Props) {
                     {error}
                 </Alert>
             )}
-            <div className="grid min-w-0 items-start gap-4 lg:grid-cols-3">
-                <div className="grid min-w-0 gap-4 lg:col-span-2">
+            <div className="grid min-w-0 grid-cols-1 items-start gap-4 lg:grid-cols-3">
+                <div className="grid min-w-0 grid-cols-1 gap-4 lg:col-span-2">
                     <Card
                         flush
                         header={
@@ -287,7 +287,10 @@ function Sequence(p: Props) {
                                 </div>
                             )
                         ) : hasWork ? (
-                            <Table hover={false} className="relative">
+                            <Table
+                                hover={false}
+                                className="relative table-fixed"
+                            >
                                 <caption className="sr-only">
                                     Available fighter actions
                                 </caption>
@@ -341,6 +344,7 @@ function Sequence(p: Props) {
                                                     <Text
                                                         as="div"
                                                         variant="supporting"
+                                                        className="whitespace-normal"
                                                     >
                                                         {fighter.completedCount}{" "}
                                                         {fighter.completedCount ===
@@ -358,6 +362,7 @@ function Sequence(p: Props) {
                                                             <Button
                                                                 key={action.key}
                                                                 size="sm"
+                                                                className="max-w-full"
                                                                 variant={
                                                                     action.earned ||
                                                                     !fighter.completedCount
@@ -387,7 +392,11 @@ function Sequence(p: Props) {
                                                                     )
                                                                 }
                                                             >
-                                                                {action.name}
+                                                                <span className="whitespace-normal wrap-anywhere">
+                                                                    {
+                                                                        action.name
+                                                                    }
+                                                                </span>
                                                             </Button>
                                                         ),
                                                     )}
