@@ -1,4 +1,4 @@
-import { Button, Field, Icon, Input } from "../../ui";
+import { SectionHeading, Text, Button, Field, Icon, Input } from "../../ui";
 import { Counters } from "./Counters";
 import { value } from "./types";
 import type { Draft } from "./useReportDraft";
@@ -12,31 +12,32 @@ export function MissionResults({ form }: { form: Draft }) {
         <fieldset className="min-w-0 scroll-mt-24 space-y-6 border border-box-border bg-surface p-4 sm:p-5">
             <legend className="sr-only">Mission results</legend>
             <div>
-                <h2 className="text-lg font-semibold">Mission results</h2>
-                <p className="mt-1 text-sm text-muted">
+                <SectionHeading level={2}>Mission results</SectionHeading>
+                <Text variant="supporting" className="mt-1">
                     Enter the credits the gang gained and any change to its
                     counters.
-                </p>
+                </Text>
             </div>
             {d.territory && (
                 <section
                     className="space-y-2 border border-box-border bg-ink-100 p-4 dark:bg-ink-900"
                     aria-labelledby="territory-result-heading"
                 >
-                    <h3
+                    <SectionHeading
+                        level={3}
+                        variant="supporting-label"
                         id="territory-result-heading"
-                        className="text-sm font-medium text-muted"
                     >
                         {d.territory.heading}
-                    </h3>
-                    <p className="text-xl font-semibold">{d.territory.name}</p>
-                    <p className="text-sm">{d.territory.outcome}</p>
+                    </SectionHeading>
+                    <Text variant="prominent">{d.territory.name}</Text>
+                    <Text variant="small">{d.territory.outcome}</Text>
                     {d.territory.currentHolder && (
-                        <p className="text-sm text-muted">
+                        <Text variant="supporting">
                             {d.territory.currentHolder}
-                        </p>
+                        </Text>
                     )}
-                    <p className="flex items-center gap-2 text-xs text-muted">
+                    <Text variant="caption" className="flex items-center gap-2">
                         {d.territory.applied && (
                             <Icon
                                 name="check-check"
@@ -44,20 +45,20 @@ export function MissionResults({ form }: { form: Draft }) {
                             />
                         )}
                         {d.territory.note}
-                    </p>
+                    </Text>
                 </section>
             )}
             <div className="space-y-3">
-                <h3 id="credits-heading" className="text-lg font-semibold">
+                <SectionHeading level={3} id="credits-heading">
                     Credits
-                </h3>
+                </SectionHeading>
                 <ul className="space-y-3" aria-labelledby="credits-heading">
                     {d.mission.creditLines.map((line) => (
                         <li
                             key={line.id}
                             className="grid grid-cols-[minmax(0,1fr)_auto] items-start gap-3 border-b border-box-border pb-3 last:border-0 last:pb-0 sm:grid-cols-[8rem_minmax(0,1fr)_auto]"
                         >
-                            <div className="text-sm">
+                            <Text as="div" variant="small">
                                 <Field
                                     label="Amount"
                                     htmlFor={`credit-${line.id}-amount`}
@@ -82,8 +83,12 @@ export function MissionResults({ form }: { form: Draft }) {
                                         }
                                     />
                                 </Field>
-                            </div>
-                            <div className="col-span-2 text-sm sm:col-span-1">
+                            </Text>
+                            <Text
+                                as="div"
+                                variant="small"
+                                className="col-span-2 sm:col-span-1"
+                            >
                                 <Field
                                     label="Reason"
                                     htmlFor={`credit-${line.id}-reason`}
@@ -107,7 +112,7 @@ export function MissionResults({ form }: { form: Draft }) {
                                         }
                                     />
                                 </Field>
-                            </div>
+                            </Text>
                             <Button
                                 size="sm"
                                 aria-label={line.removeLabel}
@@ -141,17 +146,21 @@ export function MissionResults({ form }: { form: Draft }) {
                         </span>
                     </Button>
                 )}
-                <div className="flex items-baseline justify-between gap-3 border-t border-box-border pt-3 text-sm">
-                    <p className="text-muted">Credits from this battle</p>
-                    <p className="text-lg font-semibold tabular-nums">
+                <Text
+                    as="div"
+                    variant="small"
+                    className="flex items-baseline justify-between gap-3 border-t border-box-border pt-3"
+                >
+                    <Text variant="muted">Credits from this battle</Text>
+                    <Text variant="section" className="tabular-nums">
                         {credits > 0 ? "+" : ""}
                         {credits}¢
-                    </p>
-                </div>
+                    </Text>
+                </Text>
             </div>
             {d.mission.counters.length > 0 && (
                 <div className="space-y-3">
-                    <h3 className="text-lg font-semibold">Gang counters</h3>
+                    <SectionHeading level={3}>Gang counters</SectionHeading>
                     <Counters
                         rows={d.mission.counters}
                         effects={d.mission.counterEffects}

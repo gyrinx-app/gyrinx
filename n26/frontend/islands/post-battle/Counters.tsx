@@ -1,4 +1,4 @@
-import { Button, Input } from "../../ui";
+import { Text, Button, Input } from "../../ui";
 import type { Counter } from "./types";
 import { value } from "./types";
 import type { Draft } from "./useReportDraft";
@@ -141,7 +141,9 @@ export function Counters({
                                             )}
                                         </div>
                                     ) : (
-                                        <span className="text-muted">New</span>
+                                        <Text as="span" variant="muted">
+                                            New
+                                        </Text>
                                     )}
                                 </td>
                                 <td className="hidden py-2 pr-4 text-right tabular-nums sm:table-cell">
