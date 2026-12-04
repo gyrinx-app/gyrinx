@@ -145,3 +145,37 @@ def test_counters_keep_recorded_and_displayed_values_and_choices_keep_dismissal_
     assert choice["prompt"] == "Choose skills"
     assert choice["control"]["dismissHref"] == "/dismiss/"
     assert choice["control"]["back"] == "/equip/"
+
+
+def test_roster_card_keeps_gear_sources_and_only_the_actions_available_on_sheet():
+    from n26.core.model_card_display import model_card_body_props
+
+    channel = ChoiceLine(
+        "Channel", None, key="channel", href="/channel/", dismiss_href="/dismiss/"
+    )
+    tier = ChoiceLine("Tier", "One", key="tier", href="/tier/", is_tier_ladder=True)
+    card = ModelCard(
+        "Vex",
+        75,
+        Statline(),
+        equipment=[
+            AssignableLine(
+                "Harness", id="gear", sell=sale("gear"), choices=[tier, channel]
+            )
+        ],
+    )
+
+    def gear(mode):
+        return next(
+            row
+            for row in model_card_body_props(card, mode=mode)["details"]
+            if row["label"] == "Gear"
+        )["parts"][0]["lines"][0]
+
+    roster = gear("gang")
+    assert roster["sourceName"] == "Harness"
+    assert roster["actions"] == roster["tiers"] == []
+    (control,) = roster["choices"][0]["controls"]
+    assert control["href"] == ""
+    assert control["dismissHref"] == "/dismiss/"
+    assert gear("view")["choices"][0]["controls"] == []

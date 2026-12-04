@@ -12,9 +12,9 @@ register = template.Library()
 
 
 @register.simple_tag(takes_context=True)
-def model_card_panel_props(context, card, notes_href, lore_href):
+def model_card_panel_props(context, card, mode, notes_href, lore_href):
     return {
-        "card": model_card_body_props(card),
+        "card": model_card_body_props(card, mode=mode),
         "notes": {
             "written": bool(card.notes),
             "content": rich_text_nodes(card.notes),

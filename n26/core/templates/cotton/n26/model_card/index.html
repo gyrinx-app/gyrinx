@@ -179,7 +179,7 @@ status_hx needs the host in n26/includes/status_dialogs.html.
     {% endif %}
 
     {% if card.id and tabs and react_panels %}
-        {% model_card_panel_props card notes_href lore_href as panels %}
+        {% model_card_panel_props card mode notes_href lore_href as panels %}
         {% react_host "model-card-tabs" panels %}
             <div class="n26-model-card-fallback">
                 <div class="grid grid-cols-3 gap-0 border-b border-box-border bg-ink-100 p-1 dark:bg-ink-800">

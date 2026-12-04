@@ -21,6 +21,7 @@ export type ModelCardTabsProps = {
     lore: Prose;
     notes: Prose;
     csrfToken: string;
+    initialPanel?: "card" | "lore" | "notes";
 };
 
 function WrittenMark() {
@@ -59,8 +60,9 @@ export function ModelCardTabs({
     lore,
     notes,
     csrfToken,
+    initialPanel = "card",
 }: ModelCardTabsProps) {
-    const [selected, setSelected] = useState("card");
+    const [selected, setSelected] = useState<string>(initialPanel);
 
     return (
         <div className="n26-model-card-panel-tabs">
