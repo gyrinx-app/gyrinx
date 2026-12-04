@@ -90,6 +90,8 @@ dev = [
     "ipython==9.18.1",
     # Only the scripts/ browser tools and the opt-in browser tests use it.
     "playwright==1.65.0",
+    # `uv run ty check` type-checks the paths in [tool.ty.src].
+    "ty==1.1.0",
 ]
 
 [tool.uv]
@@ -230,6 +232,15 @@ custom_html = "c-[\\w.-]+"
 # `djlint --reformat .`, which would rewrite an HTTP capture saved as
 # logs/*.html and then fail the lint check on it.
 extend_exclude = "gyrinx/templates/cotton,n26/core/templates/cotton,design/exploration,logs"
+
+[tool.ty.environment]
+# The runtime in requires-python. ty's own default is a newer version.
+python-version = "3.14"
+
+[tool.ty.src]
+# `uv run ty check` checks this list, locally and in the ci-checks job.
+# Add a path here to enrol it. Rule severities stay at ty's defaults.
+include = ["n26/core/printing.py", "n26/core/rows.py"]
 
 [tool.bandit]
 exclude_dirs = [
