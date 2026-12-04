@@ -977,7 +977,15 @@ export function RadioCard({
                         }
                     >
                         {label}
-                        {flair && <span className={recipe.flair}>{flair}</span>}
+                        {flair && (
+                            <span
+                                className={
+                                    wrap ? recipe.flair : recipe.flairUnwrapped
+                                }
+                            >
+                                {flair}
+                            </span>
+                        )}
                     </span>
                 </span>
                 {disabled && reason ? (
@@ -1203,7 +1211,7 @@ function svgProps(props: Record<string, string>) {
     );
 }
 
-function SvgArt({ node }: { node: SvgNode }): ReactNode {
+export function SvgArt({ node }: { node: SvgNode }): ReactNode {
     if (!SVG_TAGS.has(node.tag)) return null;
     const props: Record<string, string> = svgProps(node.props);
     // The wrapper supplies the badge's accessible name; hide its SVG from
