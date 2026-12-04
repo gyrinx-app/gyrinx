@@ -673,11 +673,10 @@ def _at(plan, index):
         raise ScheduleError("There are no more cycles in this fixed plan.")
     for step in plan.steps:
         if offset < step.count:
-            source = CycleSource(
-                PlannedPosition(plan.id, index), step.id, repetition, offset
-            )
+            position = PlannedPosition(plan.id, index)
+            source = CycleSource(position, step.id, repetition, offset)
             return ProjectedCycle(
-                ProjectedCycleRef(source.position),
+                ProjectedCycleRef(position),
                 plan.order_for(index),
                 step.phase_id,
                 source,
@@ -1126,13 +1125,16 @@ def configure(
     )
     schedule.validate_dates()
     _validate_projection_dates(schedule)
-    transition = None
     if status == "in_progress" and schedule.current is not None:
         if now is None:
             raise ScheduleError("Supply the time the initial cycle started.")
-        transition = Transition("started", None, schedule.current, now)
-    change = ScheduleChange(schedule, created=cycles, transition=transition)
-    return record_transition_dates(change, on=now.date()) if transition else change
+        change = ScheduleChange(
+            schedule,
+            created=cycles,
+            transition=Transition("started", None, schedule.current, now),
+        )
+        return record_transition_dates(change, on=now.date())
+    return ScheduleChange(schedule, created=cycles)
 
 
 def preview_cycle_edit(
@@ -1844,12 +1846,11 @@ def advance(
     schedule: Schedule, *, now: datetime, new_id: NewId = _id
 ) -> ScheduleChange:
     preview = preview_advance(schedule)
-    if preview.finishes:
+    following = preview.following
+    if following is None:
         raise ScheduleError("The final cycle has been reached. Finish the campaign.")
     target = (
-        SavedCycleRef(preview.following.id)
-        if isinstance(preview.following, Cycle)
-        else preview.following.ref
+        SavedCycleRef(following.id) if isinstance(following, Cycle) else following.ref
     )
     change, selected = _ensure_saved(
         schedule, target, new_id=new_id, validate_dates=False
