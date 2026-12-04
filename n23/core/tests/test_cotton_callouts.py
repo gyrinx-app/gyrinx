@@ -167,6 +167,7 @@ def test_dismissible_alert(render):
     )
     button = alert.find("button")
     assert button is not None
+    assert button.get("type") == "button"
     assert button.get("data-bs-dismiss") == "alert"
     label = (button.get("aria-label") or "").strip() or button.get_text(strip=True)
     assert label
