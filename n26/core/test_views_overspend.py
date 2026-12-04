@@ -169,7 +169,7 @@ class TestWhenItDoesNot:
         post is the first one with a yes attached."""
         answer = client.post(equip_url(fighter, post), buying)
         props = island_props(answer, "confirm-action")
-        carried = {(field["name"], field["value"]) for field in props["hidden"]}
+        carried = [tuple(field) for field in props["hidden"]]
 
         assert ("thing", buying["thing"]) in carried
         assert ("confirmed", "tp-overspend") in carried
@@ -183,7 +183,6 @@ class TestWhenItDoesNot:
         props = island_props(answer, "confirm-action")
 
         assert props["csrfToken"]
-        # The shell does not add a second token beside the one the island posts.
         assert answer.content.decode().count('name="csrfmiddlewaretoken"') == 0
 
 

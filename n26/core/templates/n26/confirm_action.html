@@ -1,10 +1,5 @@
 {% extends "n26/layouts/base.html" %}
 {% load react navigation %}
-{% comment %}
-Confirm or refuse a destructive action. The island posts the existing Django
-form. Gang pages pass gang; campaign pages pass campaign. The switcher is the
-page chrome, not a second way off the question.
-{% endcomment %}
 {% block head_title %}{{ head_title }}{% endblock head_title %}
 {% block nav_switcher %}
     {% if gang %}

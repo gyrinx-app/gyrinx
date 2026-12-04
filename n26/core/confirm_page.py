@@ -1,18 +1,14 @@
-"""Display props for the confirm-action island.
-
-The island posts a normal form. Views keep the permission check and the write.
-Repeated hidden names stay repeated: a confirmation that collapsed them would
-submit a different selection from the one it described.
-"""
+from collections.abc import Iterable
 
 from django.middleware.csrf import get_token
 from django.urls import reverse
 
 from n26.core.people import person_link
 
+HiddenFields = list[tuple[str, str]]
+
 
 def page_owner(user):
-    """A gang or campaign owner as the breadcrumb's user link."""
     badges = {}
     person = person_link(user, badges)
     key = person.get("badge")
@@ -29,6 +25,10 @@ def _blank():
         "sections": [],
         "empty": "",
     }
+
+
+def hidden_fields(pairs: Iterable[tuple[str, str]]) -> HiddenFields:
+    return [(name, value) for name, value in pairs]
 
 
 def _lines(rows):
@@ -79,7 +79,6 @@ def _owner_trail(owner, *crumbs):
 
 
 def confirmation_page(request, gang, confirmation):
-    """The shared equipment confirmation, including its carried fields."""
     aside = None
     if confirmation.aside is not None:
         aside = {"lead": confirmation.aside.lead, "rest": confirmation.aside.rest}
@@ -127,20 +126,16 @@ def confirmation_page(request, gang, confirmation):
         for fact in confirmation.facts
     ]
     page["checkbox"] = checkbox
-    page["hidden"] = [
-        {"name": name, "value": value} for name, value in confirmation.carry
-    ]
-    page["hidden"].append(
-        {
-            "name": confirmation.confirm_field,
-            "value": confirmation.confirm_value,
-        }
+    page["hidden"] = hidden_fields(
+        (
+            *confirmation.carry,
+            (confirmation.confirm_field, confirmation.confirm_value),
+        )
     )
     return page
 
 
 def delete_gang_page(request, gang, roster, campaign):
-    """Ask before archiving a gang, naming the roster and any live campaign."""
     noun = "fighter" if roster == 1 else "fighters"
     alerts = [
         {
@@ -188,7 +183,6 @@ def delete_gang_page(request, gang, roster, campaign):
 
 
 def archive_campaign_page(request, campaign):
-    """Ask before archiving a campaign. Opening the page writes nothing."""
     page = _base(
         request,
         title=f"Archive {campaign.name}?",
@@ -237,7 +231,6 @@ def archive_addition_page(
     gangs,
     refusal,
 ):
-    """Ask before archiving a campaign counter or label, or explain a refusal."""
     page = _base(
         request,
         title=f"Archive the {kind} {name}?",
@@ -284,7 +277,6 @@ def unarchive_addition_page(
     new,
     new_heading,
 ):
-    """Preview what each gang gets back before restoring a counter or label."""
     page = _base(
         request,
         title=f"Unarchive the {kind} {name}?",

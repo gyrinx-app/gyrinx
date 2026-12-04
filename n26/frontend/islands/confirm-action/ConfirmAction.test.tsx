@@ -99,10 +99,10 @@ it("keeps repeated fields and an unticked rating box", () => {
                     checked: false,
                 },
                 hidden: [
-                    { name: "thing", value: "mesh" },
-                    { name: "part", value: "a" },
-                    { name: "part", value: "b" },
-                    { name: "confirmed", value: "tp-overspend" },
+                    ["thing", "mesh"],
+                    ["part", "a"],
+                    ["part", "b"],
+                    ["confirmed", "tp-overspend"],
                 ],
             })}
         />,

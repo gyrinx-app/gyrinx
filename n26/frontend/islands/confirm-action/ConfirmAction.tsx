@@ -51,7 +51,7 @@ export type ConfirmActionProps = {
         description: string;
         checked: boolean;
     } | null;
-    hidden: Array<{ name: string; value: string }>;
+    hidden: Array<[string, string]>;
     notes: string[];
     sections: Array<{
         title: string;
@@ -123,12 +123,12 @@ export function ConfirmAction(props: ConfirmActionProps) {
                 name="csrfmiddlewaretoken"
                 value={props.csrfToken}
             />
-            {props.hidden.map((field, index) => (
+            {props.hidden.map(([name, value], index) => (
                 <input
-                    key={`${field.name}-${index}`}
+                    key={`${name}-${index}`}
                     type="hidden"
-                    name={field.name}
-                    value={field.value}
+                    name={name}
+                    value={value}
                 />
             ))}
             {props.alerts.map((alert, index) => (

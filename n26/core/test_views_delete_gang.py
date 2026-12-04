@@ -62,8 +62,6 @@ class TestBeingAsked:
         body = response.content.decode()
         props = island_props(response, "confirm-action")
         assert "Delete The Ashen Choir?" in body
-        # The island posts back here. A page with no submit label would
-        # draw a question the player cannot answer.
         assert props["action"] == delete_url
         assert props["submitLabel"] == "Delete gang"
         assert props["submitVariant"] == "danger"
@@ -98,16 +96,12 @@ class TestBeingAsked:
         assert "2 fighters" in response.content.decode()
 
     def test_the_footer_controls_are_drawn_once(self, client, tester, gang, delete_url):
-        """One submit and one cancel. A second control would look like a
-        spacing accident rather than two Delete buttons.
-        """
         client.force_login(tester)
         response = client.get(delete_url)
         props = island_props(response, "confirm-action")
 
         assert props["cancelLabel"] == "Cancel"
         assert props["submitLabel"] == "Delete gang"
-        # The shell does not draw a second submit beside the island.
         assert response.content.decode().count('type="submit"') == 0
 
     def test_the_heading_offers_nowhere_else_to_go(
