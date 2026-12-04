@@ -2307,14 +2307,26 @@ def recipes():
                     f'<c-n26.typography element="h2" variant="{variant}">Title</c-n26.typography>',
                     "h2",
                 )[0]
-                for variant in ("section", "compact")
+                for variant in ("section", "compact", "card")
             },
             "text": {
                 variant: classes(
                     f'<c-n26.typography variant="{variant}">Copy</c-n26.typography>',
                     "p",
                 )[0]
-                for variant in ("small", "supporting")
+                for variant in (
+                    "body",
+                    "small",
+                    "supporting",
+                    "muted",
+                    "caption",
+                    "fine",
+                    "compactLabel",
+                    "emphasis",
+                    "strong",
+                    "eyebrow",
+                    "figure",
+                )
             },
         },
         "link": classes('<c-n26.link href="/">Name</c-n26.link>', "a", "span"),

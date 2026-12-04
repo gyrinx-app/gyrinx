@@ -1,5 +1,13 @@
 import { useState, type FormEvent } from "react";
-import { Button, Card, FieldErrors, TabLinks } from "../../ui";
+import {
+    Button,
+    Card,
+    FieldErrors,
+    Input,
+    SectionHeading,
+    TabLinks,
+    Text,
+} from "../../ui";
 import { PickList, type PickListProps } from "../../ui/PickList";
 import { RichTextField, type RichTextFieldProps } from "../../ui/RichTextField";
 import type { FormErrors } from "../../http/command";
@@ -20,7 +28,13 @@ export function FighterTextField({
 }: EditFormProps & { field: RichTextFieldProps }) {
     const editing = form.pending === field.name;
     return (
-        <Card header={<h2 className="font-semibold">{field.label}</h2>}>
+        <Card
+            header={
+                <SectionHeading level={2} variant="card">
+                    {field.label}
+                </SectionHeading>
+            }
+        >
             <form method="post" action={form.here} onSubmit={form.onSave}>
                 <input
                     type="hidden"
@@ -67,7 +81,13 @@ export function Characteristics({
         setDraft(values);
     }
     return (
-        <Card header={<h2 className="font-semibold">Characteristics</h2>}>
+        <Card
+            header={
+                <SectionHeading level={2} variant="card">
+                    Characteristics
+                </SectionHeading>
+            }
+        >
             <form method="post" action={form.here} onSubmit={form.onSave}>
                 <input
                     type="hidden"
@@ -75,10 +95,10 @@ export function Characteristics({
                     value={form.csrfToken}
                 />
                 <input type="hidden" name="act" value="statline" />
-                <p className="mb-3 text-sm text-muted">
+                <Text variant="supporting" className="mb-3">
                     Leave a field blank to use the model’s default. Rules apply
                     to the value you enter.
-                </p>
+                </Text>
                 <div className="flex flex-wrap gap-x-1 gap-y-2">
                     {stats.map((cell, index) => {
                         const id = `id_${cell.name}`;
@@ -93,14 +113,15 @@ export function Characteristics({
                                 key={cell.name}
                                 className={`flex flex-col items-center gap-1 rounded-control px-1 py-0.5 ${cell.firstOfGroup && index ? "ml-1 border-l border-box-border pl-2" : ""} ${cell.highlighted ? "bg-ink-500/10" : ""}`}
                             >
-                                <label
+                                <Text
+                                    as="label"
+                                    variant="compactLabel"
                                     htmlFor={id}
                                     title={cell.description}
-                                    className="text-xs font-semibold text-ink-900 dark:text-ink-100"
                                 >
                                     {cell.label}
-                                </label>
-                                <input
+                                </Text>
+                                <Input
                                     id={id}
                                     name={cell.name}
                                     value={values[cell.name] ?? cell.value}
@@ -121,7 +142,7 @@ export function Characteristics({
                                             : undefined
                                     }
                                     placeholder={cell.placeholder}
-                                    className={`w-12 rounded-control border bg-[var(--color-input-bg)] px-1 py-1.5 text-center text-sm tabular-nums text-ink-900 shadow-[var(--shadow-input)] focus-ring placeholder:text-ink-400 dark:text-ink-100 dark:placeholder:text-ink-500 ${errors.length ? "border-red-500 ring-2 ring-red-500" : "border-ink-300 dark:border-ink-700"}`}
+                                    className="w-12! px-1! py-1.5! text-center tabular-nums aria-invalid:border-red-500 aria-invalid:ring-2 aria-invalid:ring-red-500 dark:aria-invalid:border-red-500"
                                 />
                             </div>
                         );
@@ -160,7 +181,13 @@ export function SkillPicker({
     ...form
 }: EditFormProps & { skills: NonNullable<FighterEditProps["skills"]> }) {
     return (
-        <Card header={<h2 className="font-semibold">Skills &amp; powers</h2>}>
+        <Card
+            header={
+                <SectionHeading level={2} variant="card">
+                    Skills &amp; powers
+                </SectionHeading>
+            }
+        >
             <div id="n26-skills-box" className="scroll-mt-32">
                 <TabLinks
                     label="Which sets"
@@ -176,10 +203,10 @@ export function SkillPicker({
                     <input type="hidden" name="act" value="skills" />
                     <input type="hidden" name="tab" value={skills.tab} />
                     {skills.empty && (
-                        <p className="mb-3 text-sm text-muted">
+                        <Text variant="supporting" className="mb-3">
                             This model has no skill sets in a tier. Browse All
                             sets or search by name.
-                        </p>
+                        </Text>
                     )}
                     <PickList
                         {...skills}
@@ -200,7 +227,9 @@ export function RulePicker({
 }: EditFormProps & { list: PickListProps; title: string; kind: string }) {
     return (
         <div>
-            <h3 className="mb-1 text-base font-semibold">{title}</h3>
+            <SectionHeading level={3} variant="card" className="mb-1">
+                {title}
+            </SectionHeading>
             <form method="post" action={form.here} onSubmit={form.onSave}>
                 <input
                     type="hidden"

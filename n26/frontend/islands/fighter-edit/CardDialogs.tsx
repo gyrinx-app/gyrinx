@@ -11,6 +11,8 @@ import {
     RadioCard,
     RadioCards,
     RatingBaseline,
+    StatusText,
+    Text,
 } from "../../ui";
 import { equipmentDefaults } from "../../ui/Equipment";
 import { replacementPrice } from "../../ui/equipmentPrice";
@@ -210,16 +212,11 @@ export function CounterEditor({
             disableDefault={cannotReduce}
             actions={null}
         >
-            <p className="text-sm text-muted">Value</p>
-            <p
-                className="text-4xl font-semibold tabular-nums"
-                aria-live="polite"
-            >
-                {value}
-            </p>
-            <p className="text-sm tabular-nums text-muted">
+            <Text variant="supporting">Value</Text>
+            <StatusText variant="figure">{value}</StatusText>
+            <Text variant="supporting" className="tabular-nums">
                 {cannotReduce ? "—" : `${delta >= 0 ? "+" : ""}${delta}`}
-            </p>
+            </Text>
             <Field
                 label="Change *"
                 htmlFor={id}
@@ -311,7 +308,7 @@ export function EquipmentEditor({
                         label={data.name}
                         onChange={setSelection}
                     />
-                    <p role="status">
+                    <StatusText variant="body">
                         {difference === null
                             ? "Price preview unavailable."
                             : difference > 0
@@ -319,7 +316,7 @@ export function EquipmentEditor({
                               : difference < 0
                                 ? `Options refund ${-difference}¢`
                                 : "No price change"}
-                    </p>
+                    </StatusText>
                 </>
             )}
             {data.kind === "sell" && data.keepable && (

@@ -1,5 +1,14 @@
 import type { ComponentProps } from "react";
-import { Button, ButtonLink, Card, Icon, Link, Tally } from "../../ui";
+import {
+    Button,
+    ButtonLink,
+    Card,
+    Icon,
+    Link,
+    SectionHeading,
+    Tally,
+    Text,
+} from "../../ui";
 import { ActionPanels, type ActionPanelData } from "../../ui/ActionPanels";
 import { FoundingMark } from "../../ui/ModelCard";
 
@@ -72,13 +81,15 @@ export type FighterActivityData = {
 
 function HistoryDate({ time }: { time: DateLabel }) {
     return (
-        <time
+        <Text
+            as="time"
+            variant="caption"
             dateTime={time.iso}
             title={time.absolute}
-            className="shrink-0 text-xs text-muted"
+            className="shrink-0"
         >
             {time.relative}
-        </time>
+        </Text>
     );
 }
 
@@ -107,7 +118,7 @@ function HireTimeCard({
                     </span>
                 </Button>
                 {card.help && !card.equipHref && (
-                    <p className="text-sm text-muted">{card.help}</p>
+                    <Text variant="supporting">{card.help}</Text>
                 )}
             </div>
         </form>
@@ -115,7 +126,9 @@ function HireTimeCard({
     if (!open) {
         return (
             <Card header={card.title}>
-                <p className="mb-3 text-sm text-muted">{card.about}</p>
+                <Text variant="supporting" className="mb-3">
+                    {card.about}
+                </Text>
                 {form}
             </Card>
         );
@@ -124,15 +137,18 @@ function HireTimeCard({
         <Card
             header={
                 <>
-                    <p className="text-xs font-semibold uppercase tracking-wide text-muted">
-                        Action
-                    </p>
-                    <h2 className="flex items-center gap-2 text-lg font-semibold text-ink-900 dark:text-ink-100">
+                    <Text variant="eyebrow">Action</Text>
+                    <SectionHeading
+                        level={2}
+                        className="flex items-center gap-2"
+                    >
                         {card.marked && <FoundingMark className="size-5" />}
                         {card.title}
-                    </h2>
+                    </SectionHeading>
                     {card.about && (
-                        <p className="mt-1 text-sm text-muted">{card.about}</p>
+                        <Text variant="supporting" className="mt-1">
+                            {card.about}
+                        </Text>
                     )}
                 </>
             }
@@ -140,7 +156,7 @@ function HireTimeCard({
             <div className="space-y-4">
                 {!!card.facts.length && <Tally facts={card.facts} />}
                 {card.equipHref && card.help && (
-                    <p className="text-sm text-muted">{card.help}</p>
+                    <Text variant="supporting">{card.help}</Text>
                 )}
                 <div className="flex flex-wrap items-center gap-3">
                     {card.equipHref && (
@@ -164,37 +180,37 @@ function RankProgress({ rank }: { rank: RankSummary }) {
         <section className="py-3 first:pt-0 last:pb-0">
             <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
                 <div>
-                    <p className="font-semibold text-ink-900 dark:text-ink-100">
-                        {rank.title || rank.table}
-                    </p>
+                    <Text variant="emphasis">{rank.title || rank.table}</Text>
                     {rank.title && (
-                        <p className="text-sm text-muted">{rank.table}</p>
+                        <Text variant="supporting">{rank.table}</Text>
                     )}
                 </div>
                 {rank.value !== null && (
-                    <p className="text-sm tabular-nums">
+                    <Text variant="small" className="tabular-nums">
                         {rank.value} {rank.counter}
-                    </p>
+                    </Text>
                 )}
             </div>
             {rank.value === null && (
-                <p className="mt-2 text-sm text-muted">
+                <Text variant="supporting" className="mt-2">
                     {rank.counter} is not being tracked yet.
-                </p>
+                </Text>
             )}
             {rank.value !== null && rank.nextThreshold === null && (
-                <p className="mt-2 text-sm text-muted">Highest rank reached.</p>
+                <Text variant="supporting" className="mt-2">
+                    Highest rank reached.
+                </Text>
             )}
             {rank.value !== null && rank.nextThreshold !== null && (
                 <>
-                    <p className="mt-2 text-sm text-muted">
+                    <Text variant="supporting" className="mt-2">
                         Next rank at {rank.nextThreshold} {rank.counter} (
                         {rank.remaining} to go).
-                    </p>
+                    </Text>
                     {rank.nextTitle && rank.nextTitle !== rank.title && (
-                        <p className="text-xs text-muted">
+                        <Text variant="caption">
                             Next title is {rank.nextTitle}.
-                        </p>
+                        </Text>
                     )}
                 </>
             )}
@@ -238,10 +254,10 @@ export function FighterActivity({
             )}
             {!!activity.missingCounters.length && (
                 <Card header="Track progression">
-                    <p className="mb-3 text-sm text-muted">
+                    <Text variant="supporting" className="mb-3">
                         Start a counter at 0, then record increases as this
                         model earns them.
-                    </p>
+                    </Text>
                     {activity.missingCounters.map((counter) => (
                         <form
                             key={counter.id}
@@ -304,22 +320,28 @@ function ActionHistoryRow({
         <li>
             <div className="flex items-baseline justify-between gap-3">
                 {result.appliedByHand ? (
-                    <span className="font-medium">{result.label}</span>
-                ) : (
-                    <Link href={result.href} className="font-medium">
+                    <Text as="span" variant="emphasis">
                         {result.label}
+                    </Text>
+                ) : (
+                    <Link href={result.href}>
+                        <Text as="span" variant="emphasis">
+                            {result.label}
+                        </Text>
                     </Link>
                 )}
                 {result.time && <HistoryDate time={result.time} />}
             </div>
             {result.threshold && (
-                <p className="mt-0.5 text-muted">
+                <Text variant="muted" className="mt-0.5">
                     Earned at {result.threshold}.
-                </p>
+                </Text>
             )}
             {result.reportHref && (
-                <Link href={result.reportHref} className="text-xs">
-                    Originating battle report
+                <Link href={result.reportHref}>
+                    <Text as="span" variant="fine">
+                        Originating battle report
+                    </Text>
                 </Link>
             )}
             {result.appliedByHand ? (
@@ -355,15 +377,16 @@ function ActionHistoryRow({
                 </form>
             ) : (
                 result.detail && (
-                    <p className="mt-0.5 text-muted">{result.detail}</p>
+                    <Text variant="muted" className="mt-0.5">
+                        {result.detail}
+                    </Text>
                 )
             )}
             {result.undoHref && (
-                <Link
-                    href={result.undoHref}
-                    className="mt-0.5 inline-block text-xs"
-                >
-                    Undo
+                <Link href={result.undoHref} className="mt-0.5 inline-block">
+                    <Text as="span" variant="fine">
+                        Undo
+                    </Text>
                 </Link>
             )}
         </li>
@@ -389,10 +412,14 @@ export function FighterHistory({
                                     className="py-4 first:pt-0 last:pb-0"
                                     aria-label={panel.name}
                                 >
-                                    <h3 className="font-semibold text-ink-900 dark:text-ink-100">
+                                    <SectionHeading level={3} variant="card">
                                         {panel.name}
-                                    </h3>
-                                    <ul className="mt-2 space-y-2 text-sm">
+                                    </SectionHeading>
+                                    <Text
+                                        as="ul"
+                                        variant="small"
+                                        className="mt-2 space-y-2"
+                                    >
                                         {panel.results.map((result) => (
                                             <ActionHistoryRow
                                                 key={result.id}
@@ -402,7 +429,7 @@ export function FighterHistory({
                                                 csrfToken={csrfToken}
                                             />
                                         ))}
-                                    </ul>
+                                    </Text>
                                 </section>
                             ))}
                         </div>
@@ -412,27 +439,31 @@ export function FighterHistory({
             {!!activity.results.length && (
                 <div id="n26-result-history">
                     <Card header="Result history">
-                        <ul className="divide-y divide-box-border text-sm">
+                        <Text
+                            as="ul"
+                            variant="small"
+                            className="divide-y divide-box-border"
+                        >
                             {activity.results.map((result, index) => (
                                 <li
                                     key={`${result.time?.iso ?? result.name}-${index}`}
                                     className="py-3 first:pt-0 last:pb-0"
                                 >
                                     <div className="flex items-baseline justify-between gap-3">
-                                        <span className="font-medium">
+                                        <Text as="span" variant="emphasis">
                                             {result.name}
-                                        </span>
+                                        </Text>
                                         {result.time && (
                                             <HistoryDate time={result.time} />
                                         )}
                                     </div>
-                                    <p className="mt-0.5 text-muted">
+                                    <Text variant="muted" className="mt-0.5">
                                         {result.kind}
                                         {result.removed && " · Removed"}
-                                    </p>
+                                    </Text>
                                 </li>
                             ))}
-                        </ul>
+                        </Text>
                     </Card>
                 </div>
             )}
@@ -441,24 +472,30 @@ export function FighterHistory({
                     <Card
                         header={
                             <>
-                                <span className="font-semibold">
+                                <Text as="span" variant="strong">
                                     Rank history
-                                </span>
+                                </Text>
                                 {activity.rankSummaries.map(
                                     (rank) =>
                                         rank.title && (
-                                            <span
+                                            <Text
+                                                as="span"
                                                 key={rank.id}
-                                                className="ml-2 text-sm text-muted"
+                                                variant="supporting"
+                                                className="ml-2"
                                             >
                                                 {rank.title}
-                                            </span>
+                                            </Text>
                                         ),
                                 )}
                             </>
                         }
                     >
-                        <ol className="divide-y divide-box-border text-sm">
+                        <Text
+                            as="ol"
+                            variant="small"
+                            className="divide-y divide-box-border"
+                        >
                             {activity.rankHistory.map(
                                 (rank, index, history) => (
                                     <li
@@ -467,24 +504,27 @@ export function FighterHistory({
                                     >
                                         {rank.tableId !==
                                             history[index - 1]?.tableId && (
-                                            <p className="mb-1 text-xs text-muted">
+                                            <Text
+                                                variant="caption"
+                                                className="mb-1"
+                                            >
                                                 {rank.table}
-                                            </p>
+                                            </Text>
                                         )}
                                         <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
-                                            <p className="font-medium text-ink-900 dark:text-ink-100">
+                                            <Text variant="emphasis">
                                                 {rank.threshold} {rank.counter}
                                                 {rank.title &&
                                                     ` · ${rank.title}`}
-                                            </p>
-                                            <span className="text-muted">
+                                            </Text>
+                                            <Text as="span" variant="muted">
                                                 {rank.state}
-                                            </span>
+                                            </Text>
                                         </div>
-                                        <p className="text-muted">
+                                        <Text variant="muted">
                                             {rank.action}
                                             {rank.result && ` · ${rank.result}`}
-                                        </p>
+                                        </Text>
                                         {rank.receiptHref && (
                                             <Link href={rank.receiptHref}>
                                                 View receipt
@@ -493,7 +533,7 @@ export function FighterHistory({
                                     </li>
                                 ),
                             )}
-                        </ol>
+                        </Text>
                     </Card>
                 </div>
             )}

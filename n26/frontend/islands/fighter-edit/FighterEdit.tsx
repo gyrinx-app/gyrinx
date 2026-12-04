@@ -10,6 +10,8 @@ import {
     GangFigures,
     ModelHeader,
     QuickSwitcher,
+    SectionHeading,
+    Text,
     UserLink,
 } from "../../ui";
 import { ActionMenu } from "../../ui/ActionMenu";
@@ -512,7 +514,13 @@ export function FighterEdit(initial: FighterEditProps) {
                     </Alert>
                 )}
                 <div className="mt-4 grid grid-cols-1 gap-4 md:grid-cols-2">
-                    <Card header={<h2 className="font-semibold">Picture</h2>}>
+                    <Card
+                        header={
+                            <SectionHeading level={2} variant="card">
+                                Picture
+                            </SectionHeading>
+                        }
+                    >
                         <PictureEditor
                             {...page.picture}
                             id="model-image"
@@ -543,9 +551,12 @@ export function FighterEdit(initial: FighterEditProps) {
                             {(page.subtypes || page.rules) && (
                                 <Card
                                     header={
-                                        <h2 className="font-semibold">
+                                        <SectionHeading
+                                            level={2}
+                                            variant="card"
+                                        >
                                             Subtypes &amp; Rules
-                                        </h2>
+                                        </SectionHeading>
                                     }
                                 >
                                     <div className="space-y-5">
@@ -581,9 +592,9 @@ export function FighterEdit(initial: FighterEditProps) {
                         <div id="n26-dismissed-choices">
                             <Card
                                 header={
-                                    <h2 className="font-semibold">
+                                    <SectionHeading level={2} variant="card">
                                         Dismissed choices
-                                    </h2>
+                                    </SectionHeading>
                                 }
                             >
                                 <ul className="space-y-1">
@@ -592,9 +603,9 @@ export function FighterEdit(initial: FighterEditProps) {
                                             key={choice.key}
                                             className="flex items-center justify-between gap-2"
                                         >
-                                            <span className="text-sm">
+                                            <Text as="span" variant="small">
                                                 {choice.label}
-                                            </span>
+                                            </Text>
                                             <Button
                                                 size="xs"
                                                 variant="ghost"

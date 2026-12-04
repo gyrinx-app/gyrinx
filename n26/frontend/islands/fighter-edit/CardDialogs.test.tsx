@@ -142,7 +142,7 @@ it("explains why a counter with contributions cannot be reduced below its zero r
             "This counter is already 0. Enter a positive amount to increase it.",
         ),
     ).toBeDefined();
-    expect(screen.getByText("4")).toBeDefined();
+    expect(screen.getByRole("status").textContent).toBe("4");
     expect(screen.getByText("—")).toBeDefined();
     expect(save.disabled).toBe(true);
     expect(posted).not.toHaveBeenCalled();
@@ -170,7 +170,7 @@ it("still submits a reduction from a positive recorded value when the minimum cl
     );
     const input = screen.getByRole("spinbutton", { name: "Change *" });
     await user.type(input, "-5");
-    expect(screen.getByText("4")).toBeDefined();
+    expect(screen.getByRole("status").textContent).toBe("4");
     expect(screen.getByText("-3")).toBeDefined();
     await user.keyboard("{Enter}");
     expect(posted).toHaveBeenCalledExactlyOnceWith({ change: "-5" });
