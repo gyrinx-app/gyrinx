@@ -1,36 +1,15 @@
-{% extends "n26/layouts/base.html" %}
-{% load navigation react %}
+{% extends "n26/layouts/edit_gang.html" %}
+{% load react %}
 {% comment %}
 React owns the start form's selection and manual amount. Keep spacing inside
 its host: mounting replaces the fallback children. Founding controls post to
 their own endpoint and return to this tab through a validated return URL.
 {% endcomment %}
 {% block head_title %}Trade Points — {{ gang.name }}{% endblock head_title %}
-{% block nav_switcher %}
-    {% gang_switcher gang as gang_switcher_ %}
-    <c-n26.quick-switcher.of :switcher="gang_switcher_" hotkey="f" />
-{% endblock nav_switcher %}
-{% block nav_items %}
-    {% include "n26/_nav.html" with here="gangs" %}
-{% endblock %}
 {% block messages %}
 {% endblock messages %}
-{% block content %}
-    <div class="max-w-3xl space-y-6">
-        <c-n26.page-header title="Edit {{ gang.name }}">
-            <c-slot name="breadcrumb">
-                <c-ui.breadcrumbs>
-                    <c-ui.breadcrumbs.item>
-                        <c-n26.user-link :user="gang.owner" tone="current" />
-                    </c-ui.breadcrumbs.item>
-                    <c-ui.breadcrumbs.item href="{% url 'n26-gang' gang.pk %}">{{ gang.name }}</c-ui.breadcrumbs.item>
-                    <c-ui.breadcrumbs.item :current="True">
-                        Edit
-                    </c-ui.breadcrumbs.item>
-                </c-ui.breadcrumbs>
-            </c-slot>
-        </c-n26.page-header>
-        <c-n26.tab-links label="What to edit" :tabs="edit_tabs" />
+{% block edit_panel %}
+    <div class="space-y-6">
         {% include "n26/includes/messages.html" %}
         {% if visit_excluded %}
             <c-ui.alert variant="info" title="Other action">
@@ -127,4 +106,4 @@ their own endpoint and return to this tab through a validated return URL.
             </c-ui.card>
         {% endif %}
     </div>
-{% endblock content %}
+{% endblock edit_panel %}

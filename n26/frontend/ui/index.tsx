@@ -794,6 +794,21 @@ export function Callout({
     );
 }
 
+export function RadioGroup({
+    legend,
+    children,
+}: {
+    legend: string;
+    children: ReactNode;
+}) {
+    return (
+        <fieldset className="min-w-0">
+            <legend className={cotton.field.label}>{legend}</legend>
+            <div className="space-y-3">{children}</div>
+        </fieldset>
+    );
+}
+
 export function RadioOption({
     name,
     value,
@@ -801,6 +816,7 @@ export function RadioOption({
     description = "",
     checked,
     disabled = false,
+    grouped = false,
     onChange,
 }: {
     name: string;
@@ -809,10 +825,11 @@ export function RadioOption({
     description?: string;
     checked: boolean;
     disabled?: boolean;
+    grouped?: boolean;
     onChange: () => void;
 }) {
     const id = useId();
-    const recipe = cotton.radioOption;
+    const recipe = grouped ? cotton.groupedRadioOption : cotton.radioOption;
     return (
         <label className={recipe.root}>
             <input

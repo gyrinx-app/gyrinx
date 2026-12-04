@@ -817,6 +817,40 @@ def context():
             CheckboxCardItem("demo-sull-weapons", "autogun", "Autogun", True, "15¢"),
             CheckboxCardItem("demo-sull-weapons", "stub-gun", "Stub gun", False, "5¢"),
         ),
+        "basic_radio_demo": {
+            "name": "demo-fighter-class",
+            "legend": "Fighter class",
+            "initialValue": "ganger",
+            "variant": "basic",
+            "options": [
+                {
+                    "value": "leader",
+                    "label": "Leader",
+                    "description": "One per gang.",
+                },
+                {"value": "champion", "label": "Champion"},
+                {"value": "ganger", "label": "Ganger"},
+                {"value": "juve", "label": "Juve"},
+            ],
+        },
+        "card_radio_demo": {
+            "name": "demo-campaign-access",
+            "legend": "Cards",
+            "initialValue": "open",
+            "variant": "cards",
+            "options": [
+                {
+                    "value": "open",
+                    "label": "Open campaign",
+                    "description": "Anyone with the link can join.",
+                },
+                {
+                    "value": "invite",
+                    "label": "Invite only",
+                    "description": "You approve each member.",
+                },
+            ],
+        },
         "campaign_image_input": {
             "htmlName": "campaign-image",
             "id": "demo-campaign-image",

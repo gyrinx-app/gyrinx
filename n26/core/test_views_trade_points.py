@@ -115,11 +115,16 @@ def unrendered(body):
 class TestTheWayIn:
     def test_it_is_a_tab_on_the_gangs_edit_screen(self, client, tester, gang):
         client.force_login(tester)
-        body = client.get(reverse("n26-edit-gang", args=[gang.pk])).content.decode()
-        assert page(gang) in body
+        general = client.get(reverse("n26-edit-gang", args=[gang.pk]))
+        trade_points = client.get(page(gang))
+        assert page(gang) in general.content.decode()
+        for response in (general, trade_points):
+            assert "n26/layouts/edit_gang.html" in {
+                template.name for template in response.templates
+            }
         # Same heading as the other edit tabs, with no lead restating
         # what the tab already says.
-        here = client.get(page(gang)).content.decode()
+        here = trade_points.content.decode()
         assert "may spend at the Trading Post" not in here
         assert "Required fields are marked" not in here
 

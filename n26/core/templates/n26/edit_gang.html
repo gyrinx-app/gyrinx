@@ -1,6 +1,5 @@
-{% extends "n26/layouts/base.html" %}
-{% load navigation react static %}
-{% block head_title %}Edit {{ gang.name }}{% endblock head_title %}
+{% extends "n26/layouts/edit_gang.html" %}
+{% load react static %}
 {% block extra_head %}
     {% if tab == "notes" %}
         <script src="{% static 'n26/richtext.js' %}"></script>
@@ -10,55 +9,32 @@
         <script defer src="{% static 'designsystem/vendor/cropper.min.js' %}"></script>
     {% endif %}
 {% endblock extra_head %}
-{% block nav_switcher %}
-    {% gang_switcher gang as gang_switcher_ %}
-    <c-n26.quick-switcher.of :switcher="gang_switcher_" hotkey="f" />
-{% endblock nav_switcher %}
-{% block nav_items %}
-    {% include "n26/_nav.html" with here="gangs" %}
-{% endblock nav_items %}
-{% block content %}
-    <div class="max-w-3xl space-y-8">
-        <c-n26.page-header title="Edit {{ gang.name }}">
-            <c-slot name="breadcrumb">
-                <c-ui.breadcrumbs>
-                    <c-ui.breadcrumbs.item>
-                        <c-n26.user-link :user="gang.owner" tone="current" />
-                    </c-ui.breadcrumbs.item>
-                    <c-ui.breadcrumbs.item href="{% url 'n26-gang' gang.pk %}">{{ gang.name }}</c-ui.breadcrumbs.item>
-                    <c-ui.breadcrumbs.item :current="True">
-                        Edit
-                    </c-ui.breadcrumbs.item>
-                </c-ui.breadcrumbs>
-            </c-slot>
-        </c-n26.page-header>
-        <c-n26.tab-links label="What to edit" :tabs="edit_tabs" />
-        {% if edit_props %}
-            {% react_island "gang-edit" edit_props %}
-        {% else %}
-            <c-n26.form-section title="Dismissed choices">
-                {% if dismissed_choices %}
-                    <ul class="space-y-1">
-                        {% for choice in dismissed_choices %}
-                            <li class="flex items-center justify-between gap-2 py-2">
-                                <span class="text-sm">{{ choice.kind_label }}</span>
-                                <form method="post" action="{{ choice.restore_href }}" class="shrink-0">
-                                    {% csrf_token %}
-                                    <input type="hidden" name="back" value="{{ edit_url }}?tab=dismissed">
-                                    <c-ui.button type="submit"
-                                                 variant="ghost"
-                                                 size="xs"
-                                                 aria-label="Restore {{ choice.kind_label }}">
-                                        Restore
-                                    </c-ui.button>
-                                </form>
-                            </li>
-                        {% endfor %}
-                    </ul>
-                {% else %}
-                    <p class="text-sm text-muted">No dismissed gang choices.</p>
-                {% endif %}
-            </c-n26.form-section>
-        {% endif %}
-    </div>
-{% endblock content %}
+{% block edit_panel %}
+    {% if edit_props %}
+        {% react_island "gang-edit" edit_props %}
+    {% else %}
+        <c-n26.form-section title="Dismissed choices">
+            {% if dismissed_choices %}
+                <ul class="space-y-1">
+                    {% for choice in dismissed_choices %}
+                        <li class="flex items-center justify-between gap-2 py-2">
+                            <span class="text-sm">{{ choice.kind_label }}</span>
+                            <form method="post" action="{{ choice.restore_href }}" class="shrink-0">
+                                {% csrf_token %}
+                                <input type="hidden" name="back" value="{{ edit_url }}?tab=dismissed">
+                                <c-ui.button type="submit"
+                                             variant="ghost"
+                                             size="xs"
+                                             aria-label="Restore {{ choice.kind_label }}">
+                                    Restore
+                                </c-ui.button>
+                            </form>
+                        </li>
+                    {% endfor %}
+                </ul>
+            {% else %}
+                <p class="text-sm text-muted">No dismissed gang choices.</p>
+            {% endif %}
+        </c-n26.form-section>
+    {% endif %}
+{% endblock edit_panel %}

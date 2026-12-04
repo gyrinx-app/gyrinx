@@ -780,9 +780,10 @@ def native_select_recipe(size="", *, multiple=False):
     }
 
 
-def radio_option_recipe():
+def radio_option_recipe(grouped=False):
+    variant = ' :grouped="True"' if grouped else ""
     root, control, content, label, description = classes(
-        '<c-n26.radio-option label="Income" description="Income contribution." />',
+        f'<c-n26.radio-option label="Income" description="Income contribution."{variant} />',
         "label",
         "input",
         "span",
@@ -2246,6 +2247,7 @@ def recipes():
         "alert": alert_recipe(),
         "radioCards": radio_cards_recipe(),
         "radioOption": radio_option_recipe(),
+        "groupedRadioOption": radio_option_recipe(grouped=True),
         "input": input_recipe(),
         "inputLarge": input_recipe("lg"),
         "textarea": classes("<c-ui.textarea />", "textarea")[0],
