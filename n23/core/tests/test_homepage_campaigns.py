@@ -166,22 +166,25 @@ def test_homepage_hides_campaigns_from_anonymous(
 def test_homepage_shows_five_newest_campaigns(client, user, make_campaign, make_list):
     """The campaign column is the five most recently edited campaigns, newest first.
 
-    Two gangs in the newest campaign must not consume two of those five slots.
+    Edit order is the reverse of creation order. Campaign.Meta.ordering is
+    `-created`, so dropping `order_by("-modified")` returns a different five.
+    Two gangs on the most recently edited campaign must not take two slots.
     """
     now = timezone.now()
     campaigns = []
     for index in range(6):
         campaign = make_campaign(f"Season {index}", status=Campaign.IN_PROGRESS)
+        # index 0 is created first and edited most recently.
         Campaign.objects.filter(pk=campaign.pk).update(
-            modified=now - timedelta(days=6 - index)
+            modified=now - timedelta(days=index + 1)
         )
         campaigns.append(campaign)
-    newest = campaigns[-1]
-    make_list("First gang", status=List.CAMPAIGN_MODE, campaign=newest)
-    make_list("Second gang", status=List.CAMPAIGN_MODE, campaign=newest)
+    newest_edited = campaigns[0]
+    make_list("First gang", status=List.CAMPAIGN_MODE, campaign=newest_edited)
+    make_list("Second gang", status=List.CAMPAIGN_MODE, campaign=newest_edited)
 
     client.force_login(user)
     shown = list(_home(client).context["campaigns"])
     assert [campaign.id for campaign in shown] == [
-        campaign.id for campaign in reversed(campaigns[1:])
+        campaign.id for campaign in campaigns[:5]
     ]
