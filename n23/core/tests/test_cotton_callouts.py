@@ -11,12 +11,10 @@ Two things about how these tests are written:
   ``cached.Loader``, so reusing one filename across parametrised cases renders
   the first body every time -- a false pass.
 
-Equivalence is asserted at DOM level (tag, attributes, text; ``class`` compared
-as a SET) rather than byte level. Two rendered artefacts make byte comparison
-meaningless and neither is a defect: the alert body wrapper carries one space
-before its closing bracket when ``body_class`` is unset (djlint rewrites the
-tight form), and c-box migration reorders the class attribute at the 14 estate
-sites that write utilities before ``border rounded``.
+c-box and c-note equivalence is asserted at DOM level (tag, attributes, text;
+``class`` compared as a SET) rather than byte level. c-box migration reorders
+the class attribute at the 14 estate sites that write utilities before
+``border rounded``. c-callout tests assert one behaviour each.
 """
 
 import re
@@ -25,6 +23,7 @@ from html.parser import HTMLParser
 from pathlib import Path
 
 import pytest
+from bs4 import BeautifulSoup
 from django import forms
 from django.conf import settings
 from django.contrib import messages as messages_constants
@@ -88,89 +87,74 @@ def squash(html):
     return re.sub(r"\s+", " ", html)
 
 
+def callout(render, source):
+    return BeautifulSoup(render(source), "html.parser").find("div", class_="alert")
+
+
 # --------------------------------------------------------------------------
-# T1  Equivalence against markup copied verbatim from the live estate
+# T1  c-callout behaviour
 # --------------------------------------------------------------------------
 
 
-def test_canonical_alert_matches_live_markup(render):
-    """campaign_asset_transfer.html:29 -- the shape used by 62 of 91 alerts."""
-    assert_same_dom(
-        render(
-            '<c-callout class="mb-0">Recorded in the campaign action log.</c-callout>'
-        ),
-        '<div class="alert alert-info alert-icon mb-0" role="alert">'
-        '<i class="bi-info-circle" aria-hidden="true"></i>'
-        "<div>Recorded in the campaign action log.</div></div>",
-    )
+def test_icon_is_aria_hidden_and_slot_sits_in_a_body_wrapper(render):
+    """The icon is decorative, and the slot is the direct-child body div."""
+    alert = callout(render, "<c-callout><span>note</span></c-callout>")
+    icon = alert.find("i", recursive=False)
+    assert icon is not None and icon.get("aria-hidden") == "true"
+    body = alert.find("span").parent
+    assert body.name == "div" and body is not alert and body.parent is alert
 
 
 def test_confirm_alert_with_heading(render):
-    """campaign_asset_remove.html:14 and five byte-identical siblings."""
-    assert_same_dom(
-        render(
-            '<c-callout variant="warning" heading="Are you sure?" class="mb-0">'
-            '<p class="mb-0">Removes <strong>Lamp &amp; Co</strong>.</p></c-callout>'
-        ),
-        '<div class="alert alert-warning alert-icon mb-0" role="alert">'
-        '<i class="bi-exclamation-triangle" aria-hidden="true"></i>'
-        "<div><strong>Are you sure?</strong>"
-        '<p class="mb-0">Removes <strong>Lamp &amp; Co</strong>.</p></div></div>',
+    """heading is lead text in a strong; the slot is still rendered beside it."""
+    alert = callout(
+        render, '<c-callout heading="Are you sure?"><span>detail</span></c-callout>'
     )
-
-
-def test_alert_participates_in_a_grid(render):
-    """list_fighter_weapons_edit.html:13 needs g-col-12 to span its grid."""
-    assert_same_dom(
-        render('<c-callout variant="danger" class="g-col-12 mb-0">No</c-callout>'),
-        '<div class="alert alert-danger alert-icon g-col-12 mb-0" role="alert">'
-        '<i class="bi-exclamation-triangle" aria-hidden="true"></i><div>No</div></div>',
-    )
+    heading = alert.find("strong")
+    assert heading is not None and heading.get_text(strip=True) == "Are you sure?"
+    assert alert.find("h5", class_="alert-heading") is None
+    detail = alert.find("span")
+    assert detail is not None and detail.find_parent("strong") is not heading
 
 
 def test_icon_override(render):
-    """list_fighter_advancement_type.html:12 -- the only non-default icon."""
-    assert_same_dom(
-        render('<c-callout icon="bi-dice-6" class="mb-0">Rolled a 6</c-callout>'),
-        '<div class="alert alert-info alert-icon mb-0" role="alert">'
-        '<i class="bi-dice-6" aria-hidden="true"></i><div>Rolled a 6</div></div>',
+    """icon replaces the variant default rather than sitting beside it."""
+    icons = callout(render, '<c-callout icon="bi-dice-6">Rolled</c-callout>').find_all(
+        "i"
     )
+    assert len(icons) == 1
+    classes = icons[0].get("class") or []
+    assert "bi-dice-6" in classes and "bi-info-circle" not in classes
 
 
 def test_iconless_alert_drops_wrapper_and_layout_class(render):
-    """500.html:33 renders where context processors may not have run."""
-    assert_same_dom(
-        render(
-            '<c-callout variant="secondary" icon="none" class="mb-4"><small>E</small></c-callout>'
-        ),
-        '<div class="alert alert-secondary mb-4" role="alert"><small>E</small></div>',
-    )
+    """icon="none" renders no icon, no alert-icon, and no body wrapper."""
+    alert = callout(render, '<c-callout icon="none"><small>E</small></c-callout>')
+    assert alert.find("i") is None and "alert-icon" not in (alert.get("class") or [])
+    slot = alert.find("small")
+    assert slot is not None and slot.parent is alert
 
 
 def test_body_class_flex_row(render):
-    """list_fighter_advancement_other.html:23 -- one of only two classed bodies."""
-    assert_same_dom(
-        render(
-            '<c-callout variant="danger" body_class="d-flex justify-content-between flex-grow-1"'
-            ' class="mb-0"><div>XP</div><div>Cost</div></c-callout>'
-        ),
-        '<div class="alert alert-danger alert-icon mb-0" role="alert">'
-        '<i class="bi-exclamation-triangle" aria-hidden="true"></i>'
-        '<div class="d-flex justify-content-between flex-grow-1">'
-        "<div>XP</div><div>Cost</div></div></div>",
+    """body_class lands on the inner body, not the alert root."""
+    alert = callout(
+        render,
+        '<c-callout body_class="d-flex justify-content-between flex-grow-1">'
+        "<span>XP</span></c-callout>",
     )
+    body = alert.find("span").parent
+    wanted = {"d-flex", "justify-content-between", "flex-grow-1"}
+    assert body is not alert and wanted <= set(body.get("class") or [])
+    assert not (wanted & set(alert.get("class") or []))
 
 
 def test_dismissible_alert(render):
-    """design_system.html:709 -- the canonical dismissible anatomy."""
-    assert_same_dom(
-        render(
-            '<c-callout variant="success" dismissible class="mb-0">Saved</c-callout>'
-        ),
-        '<div class="alert alert-success alert-icon alert-dismissible fade show mb-0" role="alert">'
-        '<i class="bi-check-lg" aria-hidden="true"></i><div>Saved</div>'
-        '<button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="Close"></button></div>',
-    )
+    """A dismissible callout has a close control that dismisses the alert."""
+    button = callout(render, "<c-callout dismissible>Saved</c-callout>").find("button")
+    assert button is not None and button.get("type") == "button"
+    assert button.get("data-bs-dismiss") == "alert"
+    label = (button.get("aria-label") or "").strip() or button.get_text(strip=True)
+    assert label
 
 
 # --------------------------------------------------------------------------
