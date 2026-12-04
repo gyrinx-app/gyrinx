@@ -16,6 +16,7 @@ class FlowStep:
     complete: bool = False
     href: str = ""
     skipped: bool = False
+    skip_reason: str = ""
 
 
 @dataclass(frozen=True)

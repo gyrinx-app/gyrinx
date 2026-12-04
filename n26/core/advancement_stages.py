@@ -4,6 +4,8 @@ from contextlib import nullcontext
 from urllib.parse import urlencode
 from uuid import uuid4
 
+from django import forms
+
 from n26.core.action_forms import (
     ActionRollForm,
     AdvancementForm,
@@ -16,7 +18,24 @@ from n26.core.action_stages import navigate
 from n26.core.operations import Refusal
 
 
-def advancement_step(command, fighter, record, *, step="choose", correction=False):
+def _with_start_fields(form, start_form):
+    if start_form is not None:
+        form.fields.update(start_form.fields)
+        form.fields["outcome"].widget = forms.HiddenInput()
+        form.initial.update(start_form.initial)
+    return form
+
+
+def advancement_step(
+    command,
+    fighter,
+    record,
+    *,
+    step="choose",
+    correction=False,
+    start_form=None,
+    start=None,
+):
     from n26.core.action_stages import _page, flow_url
     from n26.core.advancements import _advancement_read, _skill_options
     from n26.core.promotions import (
@@ -28,13 +47,14 @@ def advancement_step(command, fighter, record, *, step="choose", correction=Fals
 
     configured = record.outcome.operation
     selection = getattr(record, "advancement_selection", None)
-    promotion = promotion_for(record, configured)
     replacement = replaces_roll(record, configured)
     if replacement and command.submitted and command.data.get("decline_promotion"):
-        form = ActionRollForm(command.data)
+        form = _with_start_fields(ActionRollForm(command.data), start_form)
         if form.is_valid():
             try:
                 with nullcontext(command.op) as op:
+                    if start is not None:
+                        record = start(form.cleaned_data)
                     op.record_action_roll(
                         record,
                         configured,
@@ -45,7 +65,11 @@ def advancement_step(command, fighter, record, *, step="choose", correction=Fals
                 from n26.core.action_stages import _refusal_page
 
                 return _refusal_page(
-                    command, fighter, record.action, refusal, record=record
+                    command,
+                    fighter,
+                    record.action,
+                    refusal,
+                    record=record if start is None else None,
                 )
             return navigate(flow_url(fighter, record, "choose"))
     if (
@@ -63,18 +87,23 @@ def advancement_step(command, fighter, record, *, step="choose", correction=Fals
         previous_roll = (
             selection.roll_event if selection and selection.roll_event_id else None
         )
-        form = AdvancementRollForm(
-            command.data or None,
-            initial={
-                "request_key": uuid4(),
-                "roll_mode": "record" if previous_roll else "roll",
-                "rolled": previous_roll.roll if previous_roll else None,
-                "previous_roll": previous_roll.pk if previous_roll else None,
-            },
+        form = _with_start_fields(
+            AdvancementRollForm(
+                command.data or None,
+                initial={
+                    "request_key": uuid4(),
+                    "roll_mode": "record" if previous_roll else "roll",
+                    "rolled": previous_roll.roll if previous_roll else None,
+                    "previous_roll": previous_roll.pk if previous_roll else None,
+                },
+            ),
+            start_form,
         )
         if command.submitted and form.is_valid():
             try:
                 with nullcontext(command.op) as op:
+                    if start is not None:
+                        record = start(form.cleaned_data)
                     op.record_action_roll(
                         record,
                         configured,
@@ -91,8 +120,11 @@ def advancement_step(command, fighter, record, *, step="choose", correction=Fals
             command,
             fighter,
             record.action,
-            record=record,
+            record=record if start is None else None,
+            preview=record if start is not None else None,
+            allowance=record.allowance,
             stage="roll",
+            promotion=replacement,
             form=form,
             advancement_roll=_roll_props(
                 form,
@@ -134,14 +166,17 @@ def advancement_step(command, fighter, record, *, step="choose", correction=Fals
         )
 
     previous = record.review.get("terms", record.terms) if correction else record.terms
-    form = AdvancementForm(
-        command.data or None,
-        options=options,
-        initial={
-            "pickable_id": command.query.get("pick", previous.get("pickable_id"))
-            if correction
-            else previous.get("pickable_id")
-        },
+    form = _with_start_fields(
+        AdvancementForm(
+            command.data or None,
+            options=options,
+            initial={
+                "pickable_id": command.query.get("pick", previous.get("pickable_id"))
+                if correction
+                else previous.get("pickable_id")
+            },
+        ),
+        start_form,
     )
     if command.submitted and form.is_valid():
         chosen = next(
@@ -151,6 +186,8 @@ def advancement_step(command, fighter, record, *, step="choose", correction=Fals
         )
         terms = {"pickable_id": chosen.id}
         try:
+            if start is not None:
+                record = start(form.cleaned_data)
             if chosen.needs_skill:
                 if not correction:
                     with nullcontext(command.op) as op:
@@ -180,8 +217,11 @@ def advancement_step(command, fighter, record, *, step="choose", correction=Fals
         command,
         fighter,
         record.action,
-        record=record,
+        record=record if start is None else None,
+        preview=record if start is not None else None,
+        allowance=record.allowance,
         stage="advancement",
+        promotion=replacement,
         correction=correction,
         form=form,
         roll_value=selection.roll_event.roll
@@ -199,8 +239,10 @@ def advancement_step(command, fighter, record, *, step="choose", correction=Fals
         ),
         decline_promotion=not correction
         and replacement
-        and may_decline(record, promotion),
-        promotion_request_key=uuid4(),
+        and may_decline(record, promotion_for(record, configured)),
+        promotion_request_key=form["request_key"].value()
+        if start is not None
+        else uuid4(),
         advancement_options=[
             {"option": option, "checked": str(form["pickable_id"].value()) == option.id}
             for option in options
@@ -262,13 +304,18 @@ def _skill_roll_props(form, groups, carried, *, legend, set_noun):
 
 def _skill_step(command, fighter, record, configured, chosen, groups, *, correction):
     from n26.core.action_stages import _page, flow_url
-    from n26.core.advancements import carried_skill_rolls, recorded_skill
+    from n26.core.advancements import carried_skill_rolls, recorded_skill_result
 
     selection = getattr(record, "skill_selection", None)
     attempts = selection.random_attempts if selection else []
     random = chosen.skill_mode == "random"
-    selected = recorded_skill(record, configured, chosen.id) if random else None
-    resolved = selected is not None
+    result = recorded_skill_result(record, configured, chosen.id) if random else None
+    resolved = result is not None
+    selected, shown_attempt = result or (None, None)
+    if random and not resolved and attempts:
+        recent = attempts[-1]
+        if recent.get("pickable_id") == chosen.id and not recent.get("is_available"):
+            shown_attempt = recent
     if random and resolved and command.submitted and "request_key" in command.data:
         return navigate(flow_url(fighter, record, "skill"))
     if random and not resolved and not correction:
@@ -365,10 +412,17 @@ def _skill_step(command, fighter, record, configured, chosen, groups, *, correct
         skill_selected_group=(
             str(selected.category) if selected.category_id else "Other skills"
         )
-        if resolved
+        if selected is not None
         else "",
         skill_empty=f"No {chosen.choice_noun} is available for this result.",
         skill_attempts=attempts,
+        skill_result_roll={
+            "total": shown_attempt["roll"],
+            "resultName": shown_attempt.get("result_name"),
+            "unavailableReason": shown_attempt.get("unavailable_reason"),
+        }
+        if shown_attempt is not None
+        else None,
         skill_roll=_skill_roll_props(
             form,
             groups,

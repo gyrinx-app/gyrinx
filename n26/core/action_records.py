@@ -880,6 +880,18 @@ def _pay(op, record, quote):
     record.payment_id = payment_id
 
 
+def _review_target_matches(record, configured, terms, reviewed, *, quote=None):
+    from n26.library.models import ResolveAdvancement
+
+    current = _target_snapshot(record, configured, terms, quote=quote)
+    if isinstance(configured, ResolveAdvancement) and isinstance(reviewed, dict):
+        # Modifier descriptions can change independently of the recorded effects.
+        return {key: value for key, value in current.items() if key != "effect"} == {
+            key: value for key, value in reviewed.items() if key != "effect"
+        }
+    return current == reviewed
+
+
 def complete_action(op, record, *, revision, review, outcome):
     from n26.library.models import ApplyChanges
 
@@ -922,8 +934,8 @@ def complete_action(op, record, *, revision, review, outcome):
     configured = outcome.operation
     if configured is None:
         raise LibraryError(f"{outcome} has no operation.")
-    if _target_snapshot(record, configured, record.terms, quote=quote) != review.get(
-        "target"
+    if not _review_target_matches(
+        record, configured, record.terms, review.get("target"), quote=quote
     ):
         raise Refusal("The fighter changed. Review this action again.")
     apply_outcome = _prepare_outcome(op, record, configured, quote)
@@ -1231,7 +1243,9 @@ def correct_action(op, record, *, revision, review, terms):
     configured = record.outcome.operation
     if _content_snapshot(record.action) != record.review.get("content"):
         raise Refusal("The action changed. Review this correction again.")
-    if _target_snapshot(record, configured, proposed) != record.review.get("target"):
+    if not _review_target_matches(
+        record, configured, proposed, record.review.get("target")
+    ):
         raise Refusal("The fighter changed. Review this correction again.")
     from n26.library.models import AugmentCarriedItem, ResolveAdvancement
 

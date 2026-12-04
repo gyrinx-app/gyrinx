@@ -5524,7 +5524,7 @@ class TestAModifiersOwnPage:
         body = client.get(f"/n26/authoring/modifiers/{made.pk}/").content.decode()
 
         assert "What it does" in body
-        assert "They gain the Mounted subtype, while they have it." in body
+        assert "They gain the Mounted subtype." in body
 
     def test_it_does_not_say_the_carriers_a_second_time(self, shared, client):
         made, _ = shared

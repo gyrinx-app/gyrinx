@@ -1,0 +1,68 @@
+import type { ReactNode } from "react";
+import { choiceRecipes } from "./ChoiceRecipes";
+
+const recipe = choiceRecipes.rollResult;
+
+function Die({ value }: { value: number }) {
+    const die = choiceRecipes.die;
+    const faces = die.faces as Record<string, readonly boolean[]>;
+    return (
+        <span
+            className={recipe.face}
+            role="img"
+            aria-label={`A die showing ${value}`}
+        >
+            {(faces[String(value)] ?? []).map((filled, index) => (
+                <span
+                    key={index}
+                    className={filled ? die.filledPip : die.pip}
+                />
+            ))}
+        </span>
+    );
+}
+
+/** The Cotton Roll Result panel, with any actions supplied by the workflow. */
+export function RollResult({
+    total,
+    dice,
+    faces,
+    description,
+    actions,
+}: {
+    total: number;
+    dice: string;
+    faces?: readonly number[];
+    description?: ReactNode;
+    actions?: ReactNode;
+}) {
+    return (
+        <section className={recipe.root}>
+            <span className={recipe.result}>
+                {faces?.length ? (
+                    <span className={recipe.faces}>
+                        {faces.map((face, index) => (
+                            <Die key={index} value={face} />
+                        ))}
+                    </span>
+                ) : (
+                    <span className={recipe.numeric} aria-hidden="true">
+                        {total}
+                    </span>
+                )}
+                <span className={recipe.body}>
+                    <span className={recipe.heading}>
+                        Rolled {total}{" "}
+                        <span className={recipe.diceLabel}>on a {dice}</span>
+                    </span>
+                    {description && (
+                        <span className={recipe.description}>
+                            {description}
+                        </span>
+                    )}
+                </span>
+            </span>
+            {actions && <span className={recipe.actions}>{actions}</span>}
+        </section>
+    );
+}

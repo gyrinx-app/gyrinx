@@ -1634,6 +1634,7 @@ type WorkflowContentsProps = {
     breadcrumb: ReactNode;
     actions?: ReactNode;
     trailing?: ReactNode;
+    progress?: ReactNode;
     children: ReactNode;
     footer: ReactNode;
     headingRef?: Ref<HTMLHeadingElement>;
@@ -1644,12 +1645,19 @@ function WorkflowContents({
     breadcrumb,
     actions,
     trailing,
+    progress,
     children,
     footer,
     headingRef,
 }: WorkflowContentsProps) {
     const recipe = cotton.workflowPage;
     const h = recipe.header;
+    const body = (
+        <>
+            {children}
+            {footer && <div className={recipe.footer}>{footer}</div>}
+        </>
+    );
     return (
         <>
             <div className={h[0]}>
@@ -1673,8 +1681,16 @@ function WorkflowContents({
                     {actions && <div className={h[7]}>{actions}</div>}
                 </div>
             </div>
-            {children}
-            {footer && <div className={recipe.footer}>{footer}</div>}
+            {progress ? (
+                <div className={recipe.flowLayout.root}>
+                    <div className={recipe.flowLayout.columns}>
+                        {progress}
+                        <div className={recipe.flowLayout.body}>{body}</div>
+                    </div>
+                </div>
+            ) : (
+                body
+            )}
         </>
     );
 }
@@ -1709,13 +1725,22 @@ export function WorkflowPage({
     breadcrumb,
     actions,
     trailing,
+    progress,
     children,
     footer,
     headingRef,
     ...form
 }: ComponentProps<"form"> & WorkflowContentsProps) {
     return (
-        <form {...form} data-busy="off" className={cotton.workflowPage.root}>
+        <form
+            {...form}
+            data-busy="off"
+            className={
+                progress
+                    ? cotton.workflowPage.wideRoot
+                    : cotton.workflowPage.root
+            }
+        >
             <WorkflowContents
                 {...{
                     title,
@@ -1723,6 +1748,7 @@ export function WorkflowPage({
                     breadcrumb,
                     actions,
                     trailing,
+                    progress,
                     children,
                     footer,
                     headingRef,
@@ -1738,7 +1764,7 @@ export function FormSection({
     boxed = false,
     children,
 }: {
-    title?: string;
+    title?: ReactNode;
     description?: ReactNode;
     boxed?: boolean;
     children: ReactNode;
@@ -1844,16 +1870,17 @@ export { InlineGroup, SplitRow, Stack } from "./Layout";
 export { RichText, type RichTextNode } from "./RichText";
 
 export { choiceRecipes, type ChoiceRecipes } from "./ChoiceRecipes";
+export { RollResult } from "./RollResult";
 
 export { PaymentFigures, type PaymentFiguresData } from "./PaymentFigures";
 
 export {
     ActionFacts,
+    type ActionFactsData,
     ActionText,
     ActionDetail,
     ActionFooterLink,
     ActionAttempts,
-    ActionRollSummary,
 } from "./ActionFacts";
 
 export {

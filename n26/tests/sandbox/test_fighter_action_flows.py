@@ -754,6 +754,13 @@ class TestSuitEvolutionForms:
         )
         assert receipt.context["stage"] == "done"
         rendered = receipt.context["action_props"]["facts"]
+        assert (
+            rendered["reviewChoice"]
+            == review.context["action_props"]["facts"]["reviewChoice"]
+        )
+        assert (
+            rendered["payments"] == review.context["action_props"]["facts"]["payments"]
+        )
         assert rendered["back_href"] == receipt.context["back_href"]
         assert rendered["done_href"] == receipt.context["done_href"]
         assert (
@@ -789,7 +796,13 @@ class TestSuitEvolutionForms:
         )
         review = client.get(review_url)
         token = review.context["form"]["review"].value()
-        assert post_action(client, review_url, {"review": token}).status_code == 302
+        confirmed = post_action(client, review_url, {"review": token})
+        assert confirmed.status_code == 302
+        done = client.get(confirmed.url).context["action_props"]["facts"]
+        assert {"kind": "counter", "label": "Glitch Count", "value": "2 → 0"} in done[
+            "receipt"
+        ]
+        assert done["payments"] == review.context["action_props"]["facts"]["payments"]
         assert post_action(client, review_url, {"review": token}).status_code == 302
         assert post_action(client, start_url, payload).status_code == 302
         hunt.kills.counter_value.refresh_from_db()

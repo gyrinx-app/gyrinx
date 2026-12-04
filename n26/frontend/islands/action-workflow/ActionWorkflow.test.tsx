@@ -14,7 +14,6 @@ const props: ActionWorkflowProps = {
         submit_label: "Continue",
         submit_variant: "primary",
         outcome: "Gain advancement",
-        allowanceThreshold: true,
         steps: [{ label: "Roll", current: true }],
         prices: [],
         payments: [],
@@ -122,6 +121,63 @@ test("the default rolled radio is selected and the disabled entered total is omi
     expect(document.querySelector("form form")).toBeNull();
 });
 
+test("a skipped step explains why when opened from the progress indicator", async () => {
+    render(
+        <ActionWorkflow
+            {...props}
+            facts={{
+                ...props.facts,
+                steps: [
+                    { label: "Roll", complete: true },
+                    {
+                        label: "Skill or power",
+                        skipped: true,
+                        skip_reason:
+                            "This result does not grant a skill or power.",
+                    },
+                    { label: "Review", current: true },
+                ],
+            }}
+        />,
+    );
+    const trigger = screen.getByRole("button", {
+        name: "Skill or power: not required",
+    });
+    expect(trigger.querySelector(".line-through")).toBeTruthy();
+    trigger.focus();
+    await userEvent.keyboard("{Enter}");
+    expect(screen.getByRole("dialog")).toBeTruthy();
+    expect(screen.getByText("Not required", { exact: true })).toBeTruthy();
+    expect(
+        screen.getByText("This result does not grant a skill or power."),
+    ).toBeTruthy();
+    await userEvent.keyboard("{Escape}");
+    expect(screen.queryByRole("dialog")).toBeNull();
+    expect(document.activeElement).toBe(trigger);
+});
+
+test("the advancement roll result shows the recorded total without individual dice", () => {
+    render(
+        <ActionWorkflow
+            {...props}
+            facts={{
+                ...props.facts,
+                stage: "advancement",
+                roll_value: 7,
+                roll_explanation: "Choose any result at or below your roll.",
+            }}
+        />,
+    );
+    expect(screen.getByText("Rolled 7")).toBeTruthy();
+    expect(screen.getByText("on a 2D6")).toBeTruthy();
+    expect(screen.getByText("7").getAttribute("aria-hidden")).toBe("true");
+    expect(
+        screen.getByText("Choose any result at or below your roll."),
+    ).toBeTruthy();
+    expect(screen.queryByRole("img", { name: /A die showing/ })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Roll again" })).toBeNull();
+});
+
 test("lost responses retain readable entered rolls immediately and exact retry values", async () => {
     const fetch = vi
         .fn()
@@ -134,12 +190,22 @@ test("lost responses retain readable entered rolls immediately and exact retry v
     await userEvent.click(
         screen.getByRole("radio", { name: "Record my roll" }),
     );
+    expect(
+        screen
+            .getByRole("radio", { name: "Record my roll" })
+            .closest("label")
+            ?.parentElement?.contains(screen.getByRole("spinbutton")),
+    ).toBe(true);
+    expect((screen.getByRole("spinbutton") as HTMLInputElement).disabled).toBe(
+        false,
+    );
     await userEvent.type(screen.getByRole("spinbutton"), "10");
     await userEvent.click(screen.getByRole("button", { name: "Continue" }));
-    expect(screen.getByText(/Record 10 on 2D6/)).toBeTruthy();
-    expect((screen.getByRole("spinbutton") as HTMLInputElement).disabled).toBe(
-        true,
-    );
+    expect(
+        screen.getByRole("heading", { name: "Save unconfirmed" }),
+    ).toBeTruthy();
+    expect(screen.getByText("Record 10 on 2D6")).toBeTruthy();
+    expect(screen.queryByRole("spinbutton")).toBeNull();
     const stored = new URLSearchParams(
         sessionStorage.getItem(props.recoveryKey)!,
     );
@@ -188,11 +254,12 @@ test("reload at a different stage retries the earlier command with fresh CSRF", 
     expect(body.get("revision")).toBe("1");
     expect(body.get("rolled")).toBe("11");
     expect(body.get("csrfmiddlewaretoken")).toBe("rotated");
-    expect(screen.getByText("Earlier action confirmed")).toBeTruthy();
-    expect(screen.getByText("Recorded result: Dodge")).toBeTruthy();
+    expect(screen.getByText("Save confirmed")).toBeTruthy();
+    expect(screen.getByText("Recorded 2D6: 11")).toBeTruthy();
+    expect(screen.queryByText(/Saved revision/)).toBeNull();
     expect(
         screen
-            .getByRole("link", { name: "Review current flow" })
+            .getByRole("link", { name: "Open current action" })
             .getAttribute("href"),
     ).toBe("/current/");
 });
@@ -309,6 +376,22 @@ test("passive drafts remain scoped to the exact stage and correction pick", asyn
     );
 });
 
+test("the advancement header shows the fighter and earned threshold together", () => {
+    render(
+        <ActionWorkflow
+            {...props}
+            facts={{ ...props.facts, earned_threshold: "4 XP" }}
+        />,
+    );
+    const title = screen.getByRole("heading", {
+        name: "Advancement",
+        level: 1,
+    });
+    const lead = screen.getByText("Mara · Earned at 4 XP");
+    expect(lead.parentElement?.contains(title)).toBe(true);
+    expect(screen.queryByText("Earned at 4 XP.")).toBeNull();
+});
+
 test("authored review lines retain their line breaks", () => {
     render(
         <ActionWorkflow
@@ -357,19 +440,27 @@ test("an older passive draft requires explicit review before another write", asy
         JSON.stringify({
             revision: "0",
             values: { roll_mode: "record", rolled: "8" },
-            summary: "Mara: earlier total8",
+            summary: "Advancement\nMara\nWillpower\nContinue",
         }),
     );
     const navigate = vi.fn();
-    render(<ActionWorkflow {...props} onNavigate={navigate} />);
-    expect(screen.getByText("Mara: earlier total8")).toBeTruthy();
-    expect((screen.getByRole("spinbutton") as HTMLInputElement).disabled).toBe(
-        true,
+    render(
+        <ActionWorkflow
+            {...props}
+            facts={{ ...props.facts, resume_href: "/flow/resume/" }}
+            onNavigate={navigate}
+        />,
     );
+    expect(
+        screen.getByRole("heading", { name: "This action has changed" }),
+    ).toBeTruthy();
+    expect(screen.getByText("Willpower")).toBeTruthy();
+    expect(screen.queryByText("Earlier save")).toBeNull();
+    expect(screen.queryByRole("spinbutton")).toBeNull();
     await userEvent.click(
-        screen.getByRole("button", { name: "Review current flow" }),
+        screen.getByRole("button", { name: "Open current action" }),
     );
-    expect(navigate).toHaveBeenCalledWith(props.action);
+    expect(navigate).toHaveBeenCalledWith("/flow/resume/");
     expect(sessionStorage.getItem(props.draftKey)).toBeNull();
 });
 
@@ -437,17 +528,11 @@ test("a key refusal cannot discard an earlier uncertain command", async () => {
     const retained = sessionStorage.getItem(props.recoveryKey);
     await userEvent.click(screen.getByRole("button", { name: "Retry save" }));
     expect(
-        screen.queryByRole("button", { name: "Review current flow" }),
+        screen.queryByRole("button", { name: "Open current action" }),
     ).toBeNull();
     expect(screen.getByRole("button", { name: "Retry save" })).toBeTruthy();
     expect(sessionStorage.getItem(props.recoveryKey)).toBe(retained);
-    expect(
-        (
-            screen.getByRole("radio", {
-                name: "Roll in Gyrinx",
-            }) as HTMLInputElement
-        ).disabled,
-    ).toBe(true);
+    expect(screen.queryByRole("radio", { name: "Roll in Gyrinx" })).toBeNull();
 });
 
 test("confirming another stage's command preserves the current passive draft", async () => {
@@ -530,7 +615,7 @@ test("review of an earlier stage conflict preserves the current passive draft", 
     );
     await userEvent.click(screen.getByRole("button", { name: "Retry save" }));
     await userEvent.click(
-        screen.getByRole("button", { name: "Review current flow" }),
+        screen.getByRole("button", { name: "Open current action" }),
     );
     expect(navigate).toHaveBeenCalledWith("/earlier/current/");
     expect(sessionStorage.getItem(currentKey)).toBe(currentDraft);
@@ -677,12 +762,12 @@ test("an uncertain random power draw recalls gap attempts without remaining froz
     expect((fetch.mock.calls[0][1].body as URLSearchParams).toString()).toBe(
         expected.toString(),
     );
-    expect(screen.getByText("Earlier action confirmed")).toBeTruthy();
+    expect(screen.getByText("Save confirmed")).toBeTruthy();
     expect(screen.getByText("Recorded result: QA First whisper")).toBeTruthy();
     expect(screen.getAllByText(/^Recorded result:/)).toHaveLength(1);
     expect(
         screen
-            .getByRole("link", { name: "Review current flow" })
+            .getByRole("link", { name: "Open current action" })
             .getAttribute("href"),
     ).toBe("/flow/skill/");
     expect(screen.queryByRole("button", { name: "Retry save" })).toBeNull();
@@ -827,7 +912,7 @@ test("an unknown review reload preserves the exact original token and command id
     expect(retry.toString()).toBe(original.toString());
     expect(retry.get("review")).toBe(reviewProps.values.review);
     expect(retry.get("command_key")).toBe(reviewProps.values.command_key);
-    expect(screen.getByText("Earlier action confirmed")).toBeTruthy();
+    expect(screen.getByText("Save confirmed")).toBeTruthy();
 });
 
 test("a resolved random skill shows one result to review before its collapsed roll history", async () => {
@@ -844,6 +929,11 @@ test("a resolved random skill shows one result to review before its collapsed ro
                 skill_selected_group: "Agility",
                 skill_resolved: true,
                 skill_selected: "Dodge",
+                skillResultRoll: {
+                    total: 2,
+                    resultName: "Dodge",
+                    unavailableReason: null,
+                },
                 submit_label: "Review result",
                 skillRoll: null,
                 attempts: [
@@ -866,9 +956,11 @@ test("a resolved random skill shows one result to review before its collapsed ro
     expect(
         screen.getByRole("heading", { name: "Random skill result" }),
     ).toBeTruthy();
-    expect(screen.getByRole("heading", { name: "Dodge" })).toBeTruthy();
-    expect(screen.getByText("Current result")).toBeTruthy();
-    expect(screen.getByText("Agility")).toBeTruthy();
+    const face = screen.getByRole("img", { name: "A die showing 2" });
+    expect(face.classList.contains("text-5xl")).toBe(true);
+    expect(face.parentElement?.classList.contains("grid")).toBe(false);
+    expect(screen.getByText("Dodge")).toBeTruthy();
+    expect(screen.getByText(/Agility/)).toBeTruthy();
     expect(screen.getByText(/confirm it to add it to Mara/)).toBeTruthy();
     expect(screen.getByRole("button", { name: "Review result" })).toBeTruthy();
     const summary = screen.getByText("Roll history");
@@ -948,6 +1040,11 @@ test.each([
                 {...randomSkillProps}
                 facts={{
                     ...randomSkillProps.facts,
+                    skillResultRoll: {
+                        total: 3,
+                        resultName: result,
+                        unavailableReason: reason,
+                    },
                     attempts: [
                         {
                             roll: 3,
@@ -960,12 +1057,15 @@ test.each([
             />,
         );
         expect(screen.getByRole("button", { name: "Continue" })).toBeTruthy();
-        expect(screen.queryByText("Current result")).toBeNull();
+        expect(
+            screen.getByRole("img", { name: "A die showing 3" }),
+        ).toBeTruthy();
         const summary = screen.getByText("Roll history");
-        expect(summary.closest("details")!.open).toBe(true);
-        expect(screen.getByText(reason)).toBeTruthy();
-        await userEvent.click(summary);
         expect(summary.closest("details")!.open).toBe(false);
+        const panel = screen.getByText("Rolled 3").closest("section")!;
+        expect(panel.textContent).toContain(reason);
+        await userEvent.click(summary);
+        expect(summary.closest("details")!.open).toBe(true);
     },
 );
 
@@ -993,6 +1093,11 @@ test("roll history retains carried-roll evaluations without counting them as new
                 ...randomSkillProps.facts,
                 skill_resolved: true,
                 skill_selected: "Bull Charge",
+                skillResultRoll: {
+                    total: 1,
+                    resultName: "Bull Charge",
+                    unavailableReason: null,
+                },
                 skillRoll: null,
                 attempts,
             }}
@@ -1003,5 +1108,6 @@ test("roll history retains carried-roll evaluations without counting them as new
     await userEvent.click(summary);
     expect(screen.getAllByText("D6: 1")).toHaveLength(2);
     expect(screen.getByText(/Catfall/)).toBeTruthy();
-    expect(screen.getByRole("heading", { name: "Bull Charge" })).toBeTruthy();
+    expect(screen.getByRole("img", { name: "A die showing 1" })).toBeTruthy();
+    expect(screen.getByText("Bull Charge")).toBeTruthy();
 });

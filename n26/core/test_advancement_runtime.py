@@ -1414,7 +1414,10 @@ def test_completed_skill_is_available_to_its_own_correction(fighter):
     assert correction.review
 
 
-def test_completed_characteristic_advancement_only_changes_the_statline(fighter):
+@pytest.mark.parametrize("old_copy", [False, True])
+def test_completed_characteristic_advancement_only_changes_the_statline(
+    client, fighter, old_copy
+):
     action, outcome, allowance = _advancement(fighter)
     configured = outcome.resolve_advancement
     before = _rendered_card(fighter)
@@ -1433,6 +1436,18 @@ def test_completed_characteristic_advancement_only_changes_the_statline(fighter)
         reviewed = op.review_action(
             record, outcome=outcome, terms={"pickable_id": toughness.id}
         )
+    if old_copy:
+        reviewed.review["target"]["effect"] = (
+            "Their Toughness is 1 better, while they have it."
+        )
+        ActionRecord.objects.filter(pk=reviewed.pk).update(review=reviewed.review)
+    client.force_login(fighter.gang.owner)
+    review_url = reverse("n26-action-flow", args=[fighter.pk, record.pk, "review"])
+    review = client.get(review_url)
+    assert review.status_code == 200
+    assert review.context["review_choice"]["description"] == (
+        "Their Toughness is improved by one."
+    )
     with operation(fighter.gang) as op:
         op.complete_action(
             reviewed,

@@ -187,6 +187,59 @@ def _choose_result(client, advancement, record, result, *, stage="choose"):
 class TestAnEarnedAdvancementStartsAndResumes:
     """XP remains held while its earned use keeps one saved 2D6 result."""
 
+    @pytest.mark.parametrize("json_command", [False, True])
+    def test_one_outcome_opens_on_the_roll_and_starts_only_with_a_valid_roll(
+        self, client, advancement, json_command
+    ):
+        client.force_login(advancement.owner)
+        start_url = reverse(
+            "n26-action-start", args=[advancement.fighter.pk, advancement.action.pk]
+        )
+        page = client.get(f"{start_url}?allowance={advancement.allowance.pk}")
+        assert page.context["stage"] == "roll"
+        props = page.context["action_props"]
+        assert [step["label"] for step in props["facts"]["steps"]] == [
+            "Roll",
+            "Advancement",
+            "Skill or power",
+            "Review",
+            "Completed",
+        ]
+        assert props["facts"]["steps"][0]["current"]
+        assert not ActionRecord.objects.filter(fighter=advancement.fighter).exists()
+
+        url = props["commandHref"] if json_command else props["action"]
+        data = {**props["values"], "roll_mode": "record", "rolled": "1"}
+        response = client.post(url, data)
+        if json_command:
+            assert response.status_code == 422
+            assert response.json()["errors"]["rolled"]
+        else:
+            assert response.status_code == 200
+            assert response.context["form"].errors["rolled"]
+        assert not ActionRecord.objects.filter(fighter=advancement.fighter).exists()
+
+        data["rolled"] = "12"
+        first = client.post(url, data)
+        repeated = client.post(url, data)
+        if json_command:
+            assert first.status_code == repeated.status_code == 200
+            assert first.json()["nextUrl"] == repeated.json()["nextUrl"]
+            next_url = first.json()["nextUrl"]
+        else:
+            assert first.status_code == repeated.status_code == 302
+            assert first.url == repeated.url
+            next_url = first.url
+        choice = client.get(next_url)
+        assert choice.context["roll_value"] == 12
+        record = ActionRecord.objects.get(fighter=advancement.fighter)
+        assert record.allowance == advancement.allowance
+        assert list(
+            record.ledger_events.filter(kind=LedgerEvent.Kind.ROLLED).values_list(
+                "roll", flat=True
+            )
+        ) == [12]
+
     def test_one_earned_flow_confirms_then_rolls_resumes_and_refuses_cancellation(
         self, client, monkeypatch, advancement
     ):
@@ -477,11 +530,26 @@ class TestEarnedThresholdLabels:
         )
         reviewed = client.get(review.url)
         assert reviewed.context["earned_threshold"] == "4 XP"
+        links = {
+            step.label: step.href for step in reviewed.context["steps"] if step.href
+        }
+        expected_links = {
+            label: reverse(
+                "n26-action-flow", args=[advancement.fighter.pk, record.pk, step]
+            )
+            for label, step in (
+                ("Roll", "roll"),
+                ("Advancement", "choose"),
+                ("Skill or power", "skill"),
+            )
+        }
+        assert links == expected_links
         done = post_action(
             client, review.url, {"review": reviewed.context["form"]["review"].value()}
         )
         receipt = client.get(done.url, follow=True)
         assert receipt.context["action_props"]["facts"]["earned_threshold"] == "4 XP"
+        assert not any(step.href for step in receipt.context["steps"])
         edit = client.get(reverse("n26-edit-fighter", args=[advancement.fighter.pk]))
         [history] = island_props(edit, "fighter-edit")["activity"]["actionHistory"]
         assert history["results"][0]["threshold"] == "4 XP"
@@ -714,7 +782,10 @@ class TestSelectingSkills:
             review = client.get(response.url)
             assert review.context["back_href"] == skill_url
             assert review.context["show_outcome"] is False
-            assert review.context["review_choice"]["description"] == str(skill)
+            summary = review.context["review_choice"]
+            assert summary["title"] == str(skill)
+            assert summary["source"] == f"From {advancement.results[result_key]}"
+            assert summary["label"] == ""
 
         record.refresh_from_db()
         assert record.state == ActionRecord.State.STARTED
@@ -927,6 +998,16 @@ class TestRecordingASkillRoll:
         resolved = client.get(skill_url)
         assert resolved.context["skill_resolved"] is True
         assert resolved.context["skill_roll"] is None
+        assert resolved.context["skill_result_roll"] == {
+            "total": 2,
+            "resultName": str(advancement.skills["primary"]),
+            "unavailableReason": None,
+        }
+        response = post_action(client, skill_url)
+        assert response.status_code == 302
+        review = client.get(response.url).context["review_choice"]
+        assert review["roll"] == 2
+        assert review["title"] == str(advancement.skills["primary"])
 
     def test_gyrinx_still_rolls_when_asked(self, client, monkeypatch, advancement):
         record, skill_url, page = self._skill_page(client, monkeypatch, advancement, 2)
@@ -1088,6 +1169,8 @@ class TestCompletingAndCorrecting:
             {"skill_id": str(advancement.skills["secondary"].pk)},
         )
         correction_page = client.get(reviewed.url)
+        assert correction_page.context["review_choice"]["title"] == "Bull Charge"
+        assert client.get(completed.url).context["review_choice"]["title"] == "Dodge"
         assert history_detail() == "Select Primary skill: Dodge"
         skill_page = client.get(correction_page.context["back_href"])
         assert skill_page.context["form"]["skill_id"].value() == str(
@@ -1105,6 +1188,9 @@ class TestCompletingAndCorrecting:
             {"review": correction_page.context["form"]["review"].value()},
         )
         assert corrected.status_code == 302
+        assert (
+            client.get(corrected.url).context["review_choice"]["title"] == "Bull Charge"
+        )
         assert history_detail() == "Select Secondary skill: Bull Charge"
         record.refresh_from_db()
         assert record.payment_id == payment
@@ -1825,14 +1911,25 @@ class TestAdvancementHoldsAndUndo:
         )
         assert client.get(reviewed.url).context["skill_resolved"]
         reviewed = post_action(client, skill_url, {"review_skill": "1"})
-        token = client.get(reviewed.url).context["form"]["review"].value()
-        assert post_action(client, reviewed.url, {"review": token}).status_code == 302
+        review = client.get(reviewed.url)
+        reviewed_choice = review.context["action_props"]["facts"]["reviewChoice"]
+        assert reviewed_choice["roll"] == 2
+        token = review.context["form"]["review"].value()
+        completed = post_action(client, reviewed.url, {"review": token})
+        done = client.get(completed.url)
+        assert done.context["action_props"]["facts"]["reviewChoice"] == reviewed_choice
         record.refresh_from_db()
         attempts = record.skill_selection.random_attempts
         undo = reverse(
             "n26-action-flow", args=[advancement.fighter.pk, record.pk, "undo"]
         )
-        token = client.get(undo).context["form"]["review"].value()
+        undo_page = client.get(undo)
+        assert (
+            undo_page.context["action_props"]["facts"]["reviewChoice"]
+            == reviewed_choice
+        )
+        assert undo_page.context["back_href"] == completed.url
+        token = undo_page.context["form"]["review"].value()
         assert post_action(client, undo, {"review": token}).status_code == 302
         resumed = client.get(skill_url)
         assert resumed.context["skill_resolved"]
@@ -1978,6 +2075,10 @@ class TestAdvancementHoldsAndUndo:
             "n26-action-flow", args=[advancement.fighter.pk, record.pk, "undo"]
         )
         page = client.get(undo)
+        assert (
+            page.context["action_props"]["facts"]["hold_reason"]
+            == "On hold until 4 XP."
+        )
         assert (
             post_action(
                 client, undo, {"review": page.context["form"]["review"].value()}
@@ -2302,10 +2403,7 @@ class TestChancerAuthoring:
         url = reverse("authoring-modifier", args=[modifier.pk])
         page = client.get(url)
         assert page.status_code == 200
-        assert (
-            "must roll skill advancements from Primary randomly"
-            in page.content.decode()
-        )
+        assert "must roll for skill advancements from Primary" in page.content.decode()
         data["what-from_section"] = str(advancement.secondary.pk)
         response = post_action(client, url, data)
         assert response.status_code == 302
@@ -2331,7 +2429,7 @@ class TestChancerAuthoring:
         modifiers = list(reading_sentences(chancer.pickable.modifiers.all()))
         with django_assert_num_queries(0):
             assert all(
-                "must roll skill advancements" in sentence_for(m).text
+                "must roll for skill advancements" in sentence_for(m).text
                 for m in modifiers
             )
 
