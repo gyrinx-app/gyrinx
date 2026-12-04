@@ -22,10 +22,10 @@ required PRs merge before using the tick.
 
 Check the linked message for the previous status under the acting Slack
 account. Use the existing connector to add the new marker. To remove the
-previous one, run `~/.local/bin/slack-remove-reaction <message-link> <emoji>`.
-It calls Slack's `reactions.remove` using the configured user account. Verify
-the replacement. If the helper is unavailable or the accounts differ, report
-the blocker before adding a second status.
+previous one, run `slack-remove-reaction <message-link> <emoji>`. The helper
+must be on PATH and configured for the same Slack account as the connector.
+Verify the replacement. If the helper is unavailable or the accounts differ,
+report the blocker before adding a second status.
 
 Return the resulting status and PR link, when applicable, in the handoff.
 Post a Slack reply only when requested.
