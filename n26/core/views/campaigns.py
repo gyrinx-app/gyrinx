@@ -2995,6 +2995,7 @@ def add_player(request, pk):
     from django.contrib.auth.models import User
 
     from n26.core.campaigns import campaign_operation
+    from n26.core.invite_pages import add_player_page
     from n26.core.operations import Refusal
 
     found = _own_campaign_or_404(request, pk, with_owner_badge=request.method == "GET")
@@ -3035,11 +3036,15 @@ def add_player(request, pk):
         "n26/add_player.html",
         {
             "campaign": found,
-            "players": players,
-            "query": query,
-            "people": people,
-            "asked_already": asked_already,
-            "asking": asking,
+            "add_player": add_player_page(
+                request,
+                found,
+                players=players,
+                people=people,
+                asked=asked_already,
+                query=query,
+                asking=asking,
+            ),
         },
     )
 

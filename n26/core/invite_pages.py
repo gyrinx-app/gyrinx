@@ -1,0 +1,113 @@
+"""Props for the invite-user and add-player islands.
+
+Each island posts the fields the existing Django form already validates.
+"""
+
+from django.middleware.csrf import get_token
+from django.urls import reverse
+
+from n26.core.models import CampaignParticipant
+from n26.core.people import person_link
+
+
+def _text(form, name):
+    field = form[name]
+    value = field.value()
+    return {
+        "label": field.label,
+        "description": field.help_text,
+        "errors": list(field.errors),
+        "value": "" if value is None else str(value),
+    }
+
+
+def invite_page(request, person, form, options, existing):
+    """Campaign choice and message for inviting one person."""
+    return {
+        "action": reverse("n26-invite-user", args=[person.username]),
+        "cancelUrl": reverse("user-profile", args=[person.username]),
+        "csrfToken": get_token(request),
+        "submitLabel": "Invite" if options else "",
+        "errors": list(form.non_field_errors()),
+        "username": person.username,
+        "campaign": {
+            "label": form["campaign"].label,
+            "errors": list(form["campaign"].errors),
+            "value": str(form["campaign"].value() or ""),
+            "options": [
+                {"value": option["value"], "label": option["label"]}
+                for option in options
+            ],
+        },
+        "message": _text(form, "message"),
+        "existing": existing,
+        "emptyTitle": "" if options else "No campaigns available",
+        "emptyBody": (
+            ""
+            if options
+            else (
+                f"You have no active campaigns available to invite "
+                f"{person.username} to."
+            )
+        ),
+    }
+
+
+_PLAYER_STATE = {
+    CampaignParticipant.State.ACCEPTED: ("Accepted", "green"),
+    CampaignParticipant.State.DECLINED: ("Declined", "ink"),
+}
+
+
+def _state(state):
+    label, color = _PLAYER_STATE.get(state, ("Invited", "orange"))
+    return {"label": label, "color": color}
+
+
+def add_player_page(request, campaign, *, players, people, asked, query, asking):
+    """Players already in the campaign, and the accounts a search found."""
+    badges = {}
+    found = [
+        {
+            "id": str(person.pk),
+            "person": person_link(person, badges),
+            "note": "Already asked" if person.pk in asked else "",
+        }
+        for person in people
+    ]
+    return {
+        "action": reverse("n26-campaign-add-player", args=[campaign.pk]),
+        "csrfToken": get_token(request),
+        "query": query,
+        "badges": badges,
+        "players": [
+            {
+                "person": person_link(player.user, badges),
+                "state": _state(player.state),
+                "removeHref": reverse(
+                    "n26-campaign-remove-player",
+                    args=[campaign.pk, player.user_id],
+                ),
+            }
+            for player in players
+        ],
+        "people": found,
+        "empty": "" if players else "Nobody yet.",
+        "result": (
+            "Type a username to search."
+            if not query
+            else ""
+            if found
+            else "No users match that name."
+        ),
+        "asking": (
+            None
+            if asking is None
+            else {
+                "id": str(asking.pk),
+                "name": asking.username,
+                "title": f"Invite {asking.username}",
+                "lead": "This will send a notification. They can accept or decline.",
+            }
+        ),
+    }

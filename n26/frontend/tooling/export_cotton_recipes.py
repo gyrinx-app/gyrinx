@@ -2460,6 +2460,12 @@ def recipes():
         "badgeInk": classes(
             '<c-ui.badge color="ink" size="sm">In a campaign</c-ui.badge>', "span"
         )[0],
+        "badgeGreen": classes(
+            '<c-ui.badge color="green" size="sm">Accepted</c-ui.badge>', "span"
+        )[0],
+        "badgeOrange": classes(
+            '<c-ui.badge color="orange" size="sm">Invited</c-ui.badge>', "span"
+        )[0],
         "actionBar": classes(
             '<c-n26.action-bar :surface="True"><c-slot name="trailing">Action</c-slot></c-n26.action-bar>',
             "div",

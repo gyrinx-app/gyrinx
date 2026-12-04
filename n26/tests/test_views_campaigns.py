@@ -1196,11 +1196,12 @@ class TestInvitingSomebody:
         assert "No users match that name" in drawn
 
     def test_the_message_box_opens_from_the_address(self, client, campaign, player):
-        drawn = client.get(
-            f"{self.add_page(campaign, 'vex')}&invite={player.pk}"
-        ).content.decode()
-        assert "Invite vex_ordo" in drawn
-        assert f'value="{player.pk}"' in drawn
+        from n26.tests.test_react_helpers import island_props
+
+        response = client.get(f"{self.add_page(campaign, 'vex')}&invite={player.pk}")
+        props = island_props(response, "add-player")
+        assert props["asking"]["title"] == "Invite vex_ordo"
+        assert props["asking"]["id"] == str(player.pk)
 
     def test_inviting_records_it_and_says_so(
         self, client, campaign, player, arbitrator

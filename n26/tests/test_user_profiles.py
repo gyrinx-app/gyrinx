@@ -232,7 +232,9 @@ def test_the_campaign_choice_sends_the_invitation_and_message_in_one_submission(
     assert values == {str(first.pk), str(second.pk)}
     assert other.name not in response.content.decode()
     assert not CampaignParticipant.objects.filter(user=player).exists()
-    assert 'name="message"' in response.content.decode()
+    from n26.tests.test_react_helpers import island_props
+
+    assert island_props(response, "invite-user")["message"]["label"] == "Message"
     response = client.post(
         reverse("n26-invite-user", args=[player.username]),
         {"campaign": str(second.pk), "message": "Join the league."},
@@ -379,20 +381,15 @@ def test_the_invitation_message_starts_empty_and_keeps_only_the_submitted_text(
     found_campaign("Dust Falls", campaign_type, owner=arbitrator)
     client.force_login(arbitrator)
     url = reverse("n26-invite-user", args=[target.username])
+    from n26.tests.test_react_helpers import island_props
+
     response = client.get(url)
-    assert (
-        BeautifulSoup(response.content, "html.parser")
-        .find("textarea", {"name": "message"})
-        .get_text()
-        == ""
-    )
+    assert island_props(response, "invite-user")["message"]["value"] == ""
     response = client.post(
         url, {"campaign": "", "message": "  Test <message>\ncontinued  "}
     )
     assert (
-        BeautifulSoup(response.content, "html.parser")
-        .find("textarea", {"name": "message"})
-        .get_text()
+        island_props(response, "invite-user")["message"]["value"]
         == "  Test <message>\ncontinued  "
     )
 
