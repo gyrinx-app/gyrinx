@@ -160,12 +160,14 @@ export function ConfirmAction(props: ConfirmActionProps) {
                         value={props.checkbox.value}
                         defaultChecked={props.checkbox.checked}
                     />
-                    <span className="text-sm text-ink-900 dark:text-ink-100">
-                        {props.checkbox.label}
+                    <span>
+                        <Text as="span" variant="small">
+                            {props.checkbox.label}
+                        </Text>
                         {props.checkbox.description ? (
-                            <span className="block text-muted">
+                            <Text as="span" variant="muted" className="block">
                                 {props.checkbox.description}
-                            </span>
+                            </Text>
                         ) : null}
                     </span>
                 </label>
@@ -180,24 +182,30 @@ export function ConfirmAction(props: ConfirmActionProps) {
                     <SectionHeading level={2} variant="compact">
                         {section.title}
                     </SectionHeading>
-                    <dl className="mt-2 grid grid-cols-[minmax(0,1fr)_minmax(0,2fr)] gap-x-4 gap-y-1 text-sm">
+                    <Text
+                        as="dl"
+                        variant="small"
+                        className="mt-2 grid grid-cols-[minmax(0,1fr)_minmax(0,2fr)] gap-x-4 gap-y-1"
+                    >
                         {section.lines.map((line, index) => (
                             <Fragment key={index}>
-                                <dt className="text-muted [overflow-wrap:anywhere]">
+                                <Text
+                                    as="dt"
+                                    variant="muted"
+                                    className="[overflow-wrap:anywhere]"
+                                >
                                     {line.label}
-                                </dt>
-                                <dd
-                                    className={
-                                        line.muted
-                                            ? "text-muted [overflow-wrap:anywhere]"
-                                            : "[overflow-wrap:anywhere]"
-                                    }
+                                </Text>
+                                <Text
+                                    as="dd"
+                                    variant={line.muted ? "muted" : "small"}
+                                    className="[overflow-wrap:anywhere]"
                                 >
                                     {line.value}
-                                </dd>
+                                </Text>
                             </Fragment>
                         ))}
-                    </dl>
+                    </Text>
                 </section>
             ))}
             {props.empty ? (
