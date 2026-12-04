@@ -1,0 +1,13 @@
+{% comment %}
+<c-n26.flow-layout> — put workflow progress to the left of the form content when it fits.
+
+Pass a sidebar flow-progress in the progress slot. Fields and footer actions go in
+the default slot, inside the same column and form.
+{% endcomment %}
+<c-vars progress="" class="" />
+<div {{ attrs }} class="@container max-w-5xl {{ class }}">
+    <div class="grid items-start gap-6 @3xl:grid-cols-[12rem_minmax(0,1fr)] @3xl:gap-8">
+        {{ progress }}
+        <div class="min-w-0 space-y-8">{{ slot }}</div>
+    </div>
+</div>

@@ -96,16 +96,14 @@ class TestWhoTheSentenceIsAbout:
         attach_modifiers_to(mounted, [buffs_weapons])
 
         assert texts(prose_for(mounted).does) == [
-            "A Mounted fighter's weapons gain Backstab, while the subtype stands."
+            "A Mounted fighter's weapons gain Backstab."
         ]
 
     def test_wargear_speaks_of_whoever_carries_it(self, buffs_weapons, default_pack):
         cutter = create_wargear("Cutter")
         attach_modifiers_to(cutter, [buffs_weapons])
 
-        assert texts(prose_for(cutter).does) == [
-            "Its bearer's weapons gain Backstab, while they carry it."
-        ]
+        assert texts(prose_for(cutter).does) == ["Its bearer's weapons gain Backstab."]
 
     def test_a_rule_the_gang_holds_speaks_of_every_fighter(self, buffs_weapons, escher):
         house_rule = create_rule("Blade Honed")
@@ -113,13 +111,12 @@ class TestWhoTheSentenceIsAbout:
         add_built_in(escher, house_rule)
 
         assert texts(prose_for(house_rule).does) == [
-            "Every fighter's weapons gain Backstab, while the gang holds this."
+            "Every fighter's weapons gain Backstab."
         ]
 
     def test_a_modifier_nothing_carries_names_no_one(self, buffs_weapons):
         assert sentence_for(buffs_weapons).text == (
-            "The weapons of whoever ends up carrying this gain Backstab, "
-            "while they carry it."
+            "The weapons of whoever ends up carrying this gain Backstab."
         )
 
     def test_the_composer_reads_an_unattached_modifier_the_same_way(
@@ -128,8 +125,7 @@ class TestWhoTheSentenceIsAbout:
         said = prose_for(buffs_weapons)
 
         assert texts(said.does) == [
-            "The weapons of whoever ends up carrying this gain Backstab, "
-            "while they carry it."
+            "The weapons of whoever ends up carrying this gain Backstab."
         ]
         assert said.referenced_by == ()
         assert said.assigned_to is None
@@ -150,7 +146,7 @@ class TestTheArticleFollowsTheName:
         attach_modifiers_to(ambot, [buffs_weapons])
 
         assert texts(prose_for(ambot).does) == [
-            "An Ambot fighter's weapons gain Backstab, while the subtype stands."
+            "An Ambot fighter's weapons gain Backstab."
         ]
 
     def test_a_model_opening_with_a_vowel_joins_as_an(self, escher, person_type):
@@ -184,9 +180,7 @@ class TestOneRankNamed:
             ],
         )
 
-        assert texts(prose_for(escher).does) == [
-            "Champion gains Backstab, while the gang holds this."
-        ]
+        assert texts(prose_for(escher).does) == ["Champion gains Backstab."]
 
 
 class TestATypeAndARankLeftOut:
@@ -211,7 +205,7 @@ class TestATypeAndARankLeftOut:
         )
 
         assert texts(prose_for(escher).does) == [
-            "Every model except Champion and vehicles gains Backstab, while the gang holds this."
+            "Every model except Champion and vehicles gains Backstab."
         ]
 
 
@@ -232,7 +226,7 @@ class TestARankLeftOut:
         )
 
         assert texts(prose_for(escher).does) == [
-            "Every fighter except Champion gains Backstab, while the gang holds this."
+            "Every fighter except Champion gains Backstab."
         ]
 
 
@@ -259,14 +253,14 @@ class TestNarrowingsCompose:
             escher,
             targets_every_model(has_subtypes(champion), is_profile_type(vehicle_type)),
             ef_adds(backstab),
-        ) == ["Champion vehicles gain Backstab, while the gang holds this."]
+        ) == ["Champion vehicles gain Backstab."]
 
     def test_either_type_reads_or(self, escher, backstab, fighter_type, vehicle_type):
         assert self.carried(
             escher,
             targets_every_model(is_profile_type(fighter_type, vehicle_type)),
             ef_adds(backstab),
-        ) == ["Every fighter or vehicle gains Backstab, while the gang holds this."]
+        ) == ["Every fighter or vehicle gains Backstab."]
 
     def test_a_pick_qualifies_the_subject_not_what_is_left_out(
         self, escher, backstab, vehicle_type, cawdor
@@ -277,9 +271,7 @@ class TestNarrowingsCompose:
                 is_profile_type(vehicle_type, negate=True), has_pickable(cawdor)
             ),
             ef_adds(backstab),
-        ) == [
-            "Every model with Cawdor except vehicles gains Backstab, while the gang holds this."
-        ]
+        ) == ["Every model with Cawdor except vehicles gains Backstab."]
 
     def test_two_pick_rows_are_joined(self, escher, backstab, cawdor):
         delaque = create_pickable("Delaque", cawdor.slot_type)
@@ -289,9 +281,7 @@ class TestNarrowingsCompose:
                 has_pickable(cawdor), has_pickable(delaque, negate=True)
             ),
             ef_adds(backstab),
-        ) == [
-            "Every fighter with Cawdor and without Delaque gains Backstab, while the gang holds this."
-        ]
+        ) == ["Every fighter with Cawdor and without Delaque gains Backstab."]
 
     def test_what_a_qualified_subject_has_is_said_the_long_way_round(
         self, escher, cawdor, fighter_stats
@@ -300,9 +290,7 @@ class TestNarrowingsCompose:
             escher,
             targets_every_model(has_pickable(cawdor)),
             ef_changes_stat(fighter_stats["BS"], mode="worsen", amount=1),
-        ) == [
-            "The Ballistic Skill of every fighter with Cawdor is 1 worse, while the gang holds this."
-        ]
+        ) == ["The Ballistic Skill of every fighter with Cawdor is worsened by one."]
 
     def test_a_qualified_subject_owns_its_counter_reading_too(
         self, escher, cawdor, default_pack
@@ -315,7 +303,7 @@ class TestNarrowingsCompose:
             ef_contributes_to_counter(counter, 1),
         ) == [
             "1 is added to the Trading Post visit contribution reading of every "
-            "fighter with Cawdor, while the gang holds this."
+            "fighter with Cawdor."
         ]
 
     def test_a_type_left_out_owns_the_long_way_round_too(
@@ -325,9 +313,7 @@ class TestNarrowingsCompose:
             escher,
             targets_every_model(is_profile_type(vehicle_type, negate=True)),
             ef_changes_stat(fighter_stats["BS"], mode="worsen", amount=1),
-        ) == [
-            "The Ballistic Skill of every model except vehicles is 1 worse, while the gang holds this."
-        ]
+        ) == ["The Ballistic Skill of every model except vehicles is worsened by one."]
 
     def test_a_pronouns_narrowings_lead_the_sentence(
         self, backstab, cawdor, default_pack
@@ -374,7 +360,7 @@ class TestNarrowingsCompose:
                 has_subtypes(champion), is_profile_type(fighter_type, vehicle_type)
             ),
             ef_adds(backstab),
-        ) == ["Champion fighters or vehicles gain Backstab, while the gang holds this."]
+        ) == ["Champion fighters or vehicles gain Backstab."]
 
 
 class TestATypeNarrowsTheSubject:
@@ -398,9 +384,7 @@ class TestATypeNarrowsTheSubject:
             ],
         )
 
-        assert texts(prose_for(escher).does) == [
-            "Every vehicle gains Lasting Damage, while the gang holds this."
-        ]
+        assert texts(prose_for(escher).does) == ["Every vehicle gains Lasting Damage."]
 
     def test_negated_it_names_the_type_left_out(self, escher, vehicle_type, damage):
         attach_modifiers_to(
@@ -415,7 +399,7 @@ class TestATypeNarrowsTheSubject:
         )
 
         assert texts(prose_for(escher).does) == [
-            "Every model except vehicles gains Lasting Damage, while the gang holds this."
+            "Every model except vehicles gains Lasting Damage."
         ]
 
 
@@ -443,7 +427,7 @@ class TestAPickNarrowsTheSubject:
         )
 
         assert texts(prose_for(escher).does) == [
-            "Every fighter with Cawdor gains Backstab, while the gang holds this."
+            "Every fighter with Cawdor gains Backstab."
         ]
 
     def test_several_picks_read_as_any_of_them(self, escher, cawdor, backstab):
@@ -461,7 +445,7 @@ class TestAPickNarrowsTheSubject:
         )
 
         assert texts(prose_for(escher).does) == [
-            "Every fighter with Cawdor or Delaque gains Backstab, while the gang holds this."
+            "Every fighter with Cawdor or Delaque gains Backstab."
         ]
 
     def test_negated_it_says_without(self, escher, cawdor, backstab):
@@ -477,7 +461,7 @@ class TestAPickNarrowsTheSubject:
         )
 
         assert texts(prose_for(escher).does) == [
-            "Every fighter without Cawdor gains Backstab, while the gang holds this."
+            "Every fighter without Cawdor gains Backstab."
         ]
 
 
@@ -518,17 +502,18 @@ class TestTheMasterOfWhispers:
 
     def test_the_paragraph_reads_as_one_setup(self, master):
         assert texts(prose_for(master).does) == [
-            "They gain the Wyrd subtype, while they have it.",
+            "They gain the Wyrd subtype.",
             "Their Psychoteric Whispers set appears as Primary.",
-            "It asks them to choose one Primary power — the card says Choose "
-            "until they pick.",
+            "They can choose one Primary power.",
         ]
 
     def test_the_offer_says_what_narrows_it(self, master):
         offer = prose_for(master).does[2]
 
-        assert "Only what appears as Primary for that model is listed" in offer.hint
-        assert "has nothing on it" in offer.hint
+        assert (
+            "Only sets shown under Primary for that model are available." in offer.hint
+        )
+        assert "Add a placement to make a set appear there." in offer.hint
 
     def test_every_sentence_points_at_the_modifier_behind_it(self, master):
         keys = {sentence.key for sentence in prose_for(master).does}
@@ -603,7 +588,7 @@ class TestACorruptedGang:
         assert texts(prose_for(corruption).does) == [
             "The gang gains access to Corruption Armoury, and every member "
             "may buy from it.",
-            "The gang loses Escher gang rules, and everything it gave goes with it.",
+            "The gang loses Escher gang rules and any content it granted.",
             "The gang should hold at most 2 Aberrant — the gang page warns "
             "when it holds more; nothing is blocked.",
         ]
@@ -663,8 +648,7 @@ class TestChainsAndBundles:
         )
 
         assert texts(prose_for(cutter).does) == [
-            "Its bearer gains the Mounted subtype, while they carry it — "
-            "which itself gives Nerves of Steel."
+            "Its bearer gains the Mounted subtype — which itself gives Nerves of Steel."
         ]
 
     def test_a_bundle_names_everything_it_hands_over(self, escher):
@@ -709,7 +693,7 @@ class TestConditions:
         )
 
         assert texts(prose_for(rule).does) == [
-            "Champion and Leader gain the Nerves of Steel skill, while they have it."
+            "Champion and Leader gain the Nerves of Steel skill."
         ]
 
     def test_a_threshold_opens_the_sentence_and_says_while_only_once(
@@ -748,7 +732,7 @@ class TestConditions:
         )
 
         assert texts(prose_for(cutter).does) == [
-            "Its bearer's weapons with Melee gain Backstab, while they carry it."
+            "Its bearer's weapons with Melee gain Backstab."
         ]
 
 
@@ -1054,9 +1038,8 @@ class TestASlotTypeExplained:
         leaders = create_slot("Gang legacy", legacy, houses, assigned_to="gang")
 
         assert texts(prose_for(leaders).does) == [
-            "Asks for one Gang Legacy, chosen from House Legacies. What is "
-            "chosen belongs to the gang and is broadcast, not to whoever "
-            "was asked."
+            "Asks for one Gang Legacy, chosen from House Legacies. "
+            "The gang receives the selection."
         ]
 
     def test_a_hidden_choice_says_it_is_hidden(self, legacy, houses):
@@ -1120,7 +1103,7 @@ class TestASlotTypeExplained:
         )
 
         assert texts(prose_for(cawdor).does) == [
-            "They gain access to Cawdor Word-Keeper, while they have it."
+            "They gain access to Cawdor Word-Keeper."
         ]
 
 
@@ -1187,7 +1170,7 @@ class TestTheRemainingEffects:
         )
 
         assert texts(prose_for(rule).does) == [
-            "Their Ballistic Skill is 1 worse, while they have it."
+            "Their Ballistic Skill is worsened by one."
         ]
 
     def test_a_category_change_says_where_they_file(self, default_pack):
@@ -1205,7 +1188,7 @@ class TestTheRemainingEffects:
         )
 
         assert texts(prose_for(rule).does) == [
-            "They file under Leaders on the gang page, while they have it."
+            "They appear under Leaders on the gang page."
         ]
 
     def test_a_composition_ask_says_what_the_sheet_will_say(self, default_pack):
@@ -1265,8 +1248,7 @@ class TestTheRemainingEffects:
         )
 
         assert texts(prose_for(archetype).does) == [
-            "The card of every fighter except Champion lists this pick, "
-            "while they have it."
+            "The card of every fighter except Champion lists this pick."
         ]
 
 

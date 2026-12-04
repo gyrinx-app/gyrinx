@@ -885,10 +885,14 @@ def workflow_page_recipe():
         "div",
         "div",
     )
+    flow_root, flow_columns, flow_body = classes(
+        "<c-n26.flow-layout>Fields</c-n26.flow-layout>", "div", "div", "div"
+    )
     return {
         "root": class_name(form[0]),
         "wideRoot": _without(class_name(form[0]), "max-w-3xl"),
         "footer": class_name(form[-2]),
+        "flowLayout": {"root": flow_root, "columns": flow_columns, "body": flow_body},
         "header": header,
         "section": section,
         "breadcrumb": {
@@ -1676,8 +1680,8 @@ def flow_progress_recipe():
 
     from n26.core.flow import FlowStep
 
-    def draw(steps):
-        source = '<c-n26.flow-progress :steps="steps" />'
+    def draw(steps, layout="inline"):
+        source = f'<c-n26.flow-progress :steps="steps" layout="{layout}" />'
         return BeautifulSoup(
             Template(CottonCompiler().process(source)).render(
                 Context({"steps": steps})
@@ -1687,20 +1691,34 @@ def flow_progress_recipe():
 
     short = draw([FlowStep("First"), FlowStep("Next")])
     long = draw([FlowStep("Step") for _ in range(5)])
+    sidebar = draw(
+        [
+            FlowStep("First"),
+            FlowStep("Second"),
+            FlowStep("Current", current=True),
+            FlowStep("Next"),
+        ],
+        "sidebar",
+    )
     states = {}
+    sidebar_dots = {}
+
+    def classes(node):
+        return " ".join(node.get("class", []))
+
     for name in ("current", "complete", "skipped", "future"):
         options = {name: True} if name != "future" else {}
         plain = draw([FlowStep("Step", **options)])
         linked = draw([FlowStep("Step", href="/", **options)])
-
-        def classes(node):
-            return " ".join(node.get("class", []))
 
         states[name] = {
             "circle": classes(plain.select_one("li > span")),
             "label": classes(plain.select("li > span")[1]),
             "link": classes(linked.select_one("li > a")) if name != "skipped" else "",
         }
+        sidebar_dots[name] = classes(
+            draw([FlowStep("Step", **options)], "sidebar").select_one("[data-flow-dot]")
+        )
     return {
         "shortList": " ".join(short.ol["class"]),
         "longList": " ".join(long.ol["class"]),
@@ -1708,6 +1726,17 @@ def flow_progress_recipe():
         "longItem": " ".join(long.li["class"]),
         "separator": " ".join(short.select_one("li > span[aria-hidden]")["class"]),
         "states": states,
+        "sidebar": {
+            "root": classes(sidebar.nav),
+            "list": classes(sidebar.ol),
+            "item": classes(sidebar.li),
+            "currentItem": classes(sidebar.select_one('[aria-current="step"]')),
+            "pastMarker": classes(sidebar.select_one("[data-flow-past]")),
+            "currentMarker": classes(sidebar.select_one("[data-flow-current]")),
+            "nextMarker": classes(sidebar.select_one("[data-flow-next]")),
+            "connector": classes(sidebar.select_one("[data-flow-connector]")),
+            "dots": sidebar_dots,
+        },
     }
 
 
@@ -2068,8 +2097,7 @@ def button_link_by_size():
 
 def action_facts_recipe():
     context = {
-        "changes": [{"kind": "counter", "name": "XP", "before": 4, "after": 0}],
-        "receipt": [{"label": "XP", "value": "4 → 0"}],
+        "changes": [{"label": "XP", "value": "4 → 0"}],
         "attempts": [
             {
                 "roll": 2,
@@ -2079,7 +2107,7 @@ def action_facts_recipe():
             }
         ],
     }
-    source = '<c-n26.action-facts stage="{stage}" model_name="Mara" outcome="Advance" summary="Dodge" :show_outcome="True" description="Description" selection_label="Selection" selection_title="Dodge" selection_description="Effect" selection_meta="Rating +5¢" change_href="/" :changes="changes" :correction="True" :retained_payment="True" :retained_roll="True" :receipt="receipt" hold_reason="On hold" :threshold="True" :keeps_stashed_weapons="True" roll_value="12" roll_explanation="Choose a result" :attempts="attempts">Rating</c-n26.action-facts>'
+    source = '<c-n26.action-facts stage="{stage}" model_name="Mara" outcome="Advance" :show_outcome="True" description="Description" selection_title="Dodge" selection_description="Effect" selection_meta="Rating +5¢" change_href="/" :changes="changes" :correction="True" :retained_payment="True" :retained_roll="True" hold_reason="On hold" roll_value="12" roll_explanation="Choose a result" :attempts="attempts">Rating</c-n26.action-facts>'
     result = {}
     for stage in (
         "review",
@@ -2109,25 +2137,15 @@ def action_facts_recipe():
     for key in ("back", "danger"):
         result[key] = _without(result[key], *ghost.split())
     expected = {
-        "review",
+        "summary",
         "outcome",
         "caption",
-        "outcomeTitle",
         "muted",
         "selection",
-        "selectionRow",
-        "selectionContent",
         "title",
         "description",
         "changes",
-        "retainedPayment",
         "note",
-        "completed",
-        "completedRow",
-        "completedIcon",
-        "result",
-        "resultTitle",
-        "undoSummary",
         "cancel",
         "rollValue",
         "explanation",

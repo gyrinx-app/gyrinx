@@ -1606,9 +1606,12 @@ GROUPS: list[Group] = [
                 slug="flow-progress",
                 tag="c-n26.flow-progress",
                 template="n26/flow_progress.html",
-                summary=(
-                    "The ordered steps above a form: a row on wide screens for up "
-                    "to four steps, stacked for more."
+                summary="The ordered steps in a workflow.",
+                notes=(
+                    "Use the sidebar layout inside flow-layout to place steps "
+                    "beside the form. At narrow widths it groups steps before "
+                    "and after the current step. Supply links for stages that "
+                    "the player can revisit."
                 ),
             ),
             Component(
@@ -1616,6 +1619,13 @@ GROUPS: list[Group] = [
                 tag="c-n26.action-facts",
                 template="n26/action_facts.html",
                 summary="Prepared reviews, stored results and consequences in an action flow.",
+                notes=(
+                    "Use the same summary for review and completion. The section "
+                    "heading and footer show whether the result is proposed or "
+                    "applied. Carry a recorded random result through both states "
+                    "with Roll result. For undo, show the applied result and use "
+                    "a warning alert to explain what undoing will change."
+                ),
             ),
             Component(
                 slug="payment-figures",

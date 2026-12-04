@@ -804,6 +804,7 @@ def context():
 
     return {
         "post_cycle_examples": post_cycle_examples(),
+        "action_facts_undo": {"undo": True},
         "name_list_items": stacked_name_items(
             ["Ruins, North", "Shop", "Shop", "Settlement"]
         ),
@@ -873,10 +874,9 @@ def context():
             FlowStep("Completed"),
         ),
         "advancement_flow_steps": (
-            FlowStep("Choice", complete=True),
             FlowStep("Roll", complete=True),
             FlowStep("Advancement", current=True),
-            FlowStep("Skill"),
+            FlowStep("Skill or power"),
             FlowStep("Review"),
             FlowStep("Completed"),
         ),
@@ -1099,16 +1099,15 @@ def sample_about():
         ),
         does=(
             _Said(
-                text="Every fighter's weapons gain Backstab, while the gang holds this.",
+                text="Every fighter's weapons gain Backstab.",
                 hint=(
-                    "Applies while the item carrying this modifier is "
-                    "assigned, and goes with it. Free — adds nothing to any "
-                    "rating."
+                    "Removing the source also removes the grant. "
+                    "The grant adds nothing to rating."
                 ),
                 href="#",
             ),
             _Said(
-                text="It asks the gang to make the choice — the card says Choose until they pick.",
+                text="The gang can make this choice.",
             ),
         ),
         assigned_to=_AssignedSample(gangs=14, rows=23),

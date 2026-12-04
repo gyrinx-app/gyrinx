@@ -156,6 +156,11 @@ def test_a_power_only_advancement_uses_power_wording(client, monkeypatch, wyrd, 
         assert resolved["facts"]["skill_title"] == "Random power result"
         assert resolved["facts"]["skill_selected"] == str(wyrd.powers["primary"])
         assert resolved["facts"]["skill_selected_group"] == str(wyrd.family)
+        assert resolved["facts"]["skillResultRoll"] == {
+            "total": 2,
+            "resultName": str(wyrd.powers["primary"]),
+            "unavailableReason": None,
+        }
         assert resolved["facts"]["submit_label"] == "Review result"
         assert len(resolved["facts"]["attempts"]) == 2
         assert (
@@ -168,7 +173,12 @@ def test_a_power_only_advancement_uses_power_wording(client, monkeypatch, wyrd, 
         response = post_action(
             client, choice_url, {"skill_id": str(wyrd.powers["primary"].pk)}
         )
+    review = client.get(response.url).context["action_props"]["facts"]["reviewChoice"]
+    assert review["roll"] == (2 if random else None)
+    assert review["title"] == str(wyrd.powers["primary"])
     _confirm(client, response)
+    done = reverse("n26-action-flow", args=[data.fighter.pk, record.pk, "done"])
+    assert client.get(done).context["action_props"]["facts"]["reviewChoice"] == review
     record.refresh_from_db()
     assert record.skill_selection.selected_power == wyrd.powers["primary"]
 

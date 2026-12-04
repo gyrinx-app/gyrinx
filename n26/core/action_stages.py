@@ -177,8 +177,16 @@ def _description(outcome):
     return "Gain an advancement."
 
 
-def _steps(record=None, *, action=None, stage="start", correction=False):
-    """Keep step numbering stable by marking unused steps as skipped.
+def _steps(
+    record=None,
+    *,
+    action=None,
+    stage="start",
+    correction=False,
+    promotion=None,
+    links=None,
+):
+    """Number the steps the player can take, including conditional steps.
 
     Cancellation and unavailable pages have no current step.
     """
@@ -189,12 +197,17 @@ def _steps(record=None, *, action=None, stage="start", correction=False):
         outcomes = _outcomes(action)
         if len(outcomes) == 1:
             configured = outcomes[0].operation
-    skipped = set()
+    skipped = {}
     if isinstance(configured, ResolveAdvancement):
         from n26.core.promotions import replaces_roll
 
-        promotion = record is not None and replaces_roll(record, configured)
-        stages = [] if correction else [("start", "Choice"), ("roll", "Roll")]
+        if promotion is None:
+            promotion = record is not None and replaces_roll(record, configured)
+        stages = []
+        if not correction:
+            if stage == "start" or len(_outcomes(action or record.action)) != 1:
+                stages.append(("start", "Choice"))
+            stages.append(("roll", "Roll"))
         stages += [
             ("advancement", "Promotion" if promotion else "Advancement"),
             ("skill", "Skill or power"),
@@ -202,7 +215,7 @@ def _steps(record=None, *, action=None, stage="start", correction=False):
             ("done", "Completed"),
         ]
         if promotion:
-            skipped.add("roll")
+            skipped["roll"] = "This promotion replaces the 2D6 roll."
         target = record.review.get("target", {}) if record else {}
         skill = getattr(record, "skill_selection", None)
         takes_a_skill = (
@@ -216,7 +229,7 @@ def _steps(record=None, *, action=None, stage="start", correction=False):
             )
         )
         if stage in {"review", "done"} and not takes_a_skill:
-            skipped.add("skill")
+            skipped["skill"] = "This result does not grant a skill or power."
     else:
         middle = (
             [("choose", "Item and tier")]
@@ -237,6 +250,10 @@ def _steps(record=None, *, action=None, stage="start", correction=False):
             current=index == current,
             complete=current is not None and index < current and key not in skipped,
             skipped=key in skipped,
+            skip_reason=skipped.get(key, ""),
+            href=links.get(key, "")
+            if links and current is not None and index < current and key not in skipped
+            else "",
         )
         for index, (key, label) in enumerate(stages)
     ]
@@ -324,9 +341,11 @@ def _page(
     action,
     *,
     record=None,
+    preview=None,
     allowance=None,
     stage="start",
     correction=False,
+    promotion=None,
     **context,
 ):
     back = record_home(fighter, record, command.actor)
@@ -337,6 +356,11 @@ def _page(
         if _can_cancel(record)
         and not correction
         and stage not in {"start", "done", "cancel", "by-hand", "on-hold"}
+        and (
+            not record.outcome_id
+            or not isinstance(record.outcome.operation, ResolveAdvancement)
+            or len(_outcomes(action)) != 1
+        )
         else ""
     )
     done_href = ""
@@ -344,6 +368,9 @@ def _page(
         done_href = back
         back_href = context.get("correct_href", "")
         back_label = "Change result" if back_href else ""
+    elif stage == "undo":
+        back_href = flow_url(fighter, record, "done")
+        back_label = "← Back to result"
     elif stage == "cancel":
         back_href = flow_url(fighter, record, "resume")
         back_label = "Save and return later"
@@ -377,6 +404,25 @@ def _page(
     else:
         back_href = back
         back_label = "Back to post-cycle sequence" if sequence else "← Back to model"
+    links = {}
+    if record and stage in {
+        "roll",
+        "advancement",
+        "skill",
+        "choose",
+        "correct",
+        "review",
+    }:
+        choose = flow_url(fighter, record, "correct" if correction else "choose")
+        links = {
+            "start": outcome_href,
+            "choose": choose,
+            "correct": choose,
+            "advancement": back_href if stage == "skill" else choose,
+            "skill": back_href if stage == "review" else "",
+        }
+        if not correction and not record.completed_event_id:
+            links["roll"] = flow_url(fighter, record, "roll")
     return StagePage(
         {
             "miniature": fighter,
@@ -388,9 +434,17 @@ def _page(
             ),
             "stage": stage,
             "correction": correction,
-            "steps": _steps(record, action=action, stage=stage, correction=correction),
+            "steps": _steps(
+                record or preview,
+                action=action,
+                stage=stage,
+                correction=correction,
+                promotion=promotion,
+                links=links,
+            ),
             "back": back,
             "back_href": back_href,
+            "resume_href": flow_url(fighter, record, "resume") if record else "",
             "back_label": back_label,
             "done_href": done_href,
             "cancel_href": cancel_href,
@@ -461,7 +515,7 @@ def _selection_summary(record, stage):
     return ""
 
 
-def _review_choice(record):
+def _review_choice(record, *, include_roll=True):
     """Name the result selected inside a reviewed outcome."""
 
     target = record.review.get("target", {})
@@ -479,6 +533,25 @@ def _review_choice(record):
             ),
         }
     if target.get("result"):
+        from n26.core.advancements import advancement_effect_text, recorded_skill_result
+        from n26.library.models import Pickable
+
+        skill = target.get("skill")
+        roll = None
+        effect = ""
+        if include_roll and skill and target.get("skill_mode") == "random":
+            recorded = recorded_skill_result(
+                record, record.outcome.operation, target["pickable_id"]
+            )
+            if recorded:
+                selected, attempt = recorded
+                if str(selected.pk) == target.get(
+                    "skill_id"
+                ) and selected._meta.model_name == target.get("skill_kind"):
+                    roll = attempt["roll"]
+        if not skill and target.get("effect"):
+            pickable = Pickable.objects.filter(pk=target["pickable_id"]).first()
+            effect = advancement_effect_text(pickable) if pickable else target["effect"]
         stashed = target.get("promotion", {}) or {}
         equipment = stashed.get("stash", [])
         equipment_note = (
@@ -487,20 +560,96 @@ def _review_choice(record):
             else ""
         )
         return {
-            "label": "Advancement",
-            "title": target["result"],
-            "description": ". ".join(
-                text.rstrip(". ")
+            "label": "",
+            "title": skill or target["result"],
+            "roll": roll,
+            "source": f"From {target['result']}" if skill else "",
+            "description": " ".join(
+                text.rstrip(". ") + "."
                 for text in [
-                    target.get("skill"),
+                    effect,
                     target.get("promotion_result"),
                     equipment_note,
                 ]
                 if text
             ),
-            "meta": f"Rating +{target['rating']}¢" if target.get("rating") else "",
+            "meta": f"Rating {target['rating']:+}¢" if target.get("rating") else "",
         }
     return None
+
+
+def _applied_facts(record):
+    """Show the result already applied, even when a correction is in review."""
+    from n26.core.advancements import advancement_effect_text
+
+    receipt = receipt_lines(record)
+    rating = next((line.value for line in receipt if line.kind == "rating"), "")
+    configured = record.outcome.operation
+    applied_review = (
+        not record.review.get("correction")
+        and record.review.get("terms") == record.terms
+    )
+    choice = _review_choice(record, include_roll=False) if applied_review else None
+
+    advancement = (
+        getattr(record, "advancement_selection", None)
+        if isinstance(configured, ResolveAdvancement)
+        else None
+    )
+    if advancement and advancement.intended_pick_id:
+        pick = advancement.intended_pick
+        skill = getattr(record, "skill_selection", None)
+        selected = skill.selected if skill and skill.skill_assignment_id else None
+        roll = None
+        if selected and skill.mode == skill.Mode.RANDOM:
+            # Match the actual applied assignment, including after a correction.
+            roll = next(
+                (
+                    attempt["roll"]
+                    for attempt in reversed(skill.random_attempts)
+                    if attempt.get("is_available")
+                    and attempt.get("pickable_id") == str(pick.pk)
+                    and attempt.get("skill_id") == str(selected.pk)
+                    and attempt.get("skill_kind", "skill") == selected._meta.model_name
+                ),
+                None,
+            )
+        choice = {
+            "label": "",
+            "title": str(selected or pick),
+            "description": choice["description"]
+            if choice
+            else ("" if selected else advancement_effect_text(pick)),
+            "meta": f"Rating {rating}" if rating else "",
+            "source": f"From {pick}" if selected else "",
+            "roll": roll,
+        }
+    elif isinstance(configured, AugmentCarriedItem) and choice is None:
+        slot = getattr(record, "slot_selection", None)
+        if slot and slot.item_assignment_id and slot.intended_pick_id:
+            choice = {
+                "label": "Selection",
+                "title": f"{slot.item_assignment.assignable}: {slot.intended_pick}",
+                "description": advancement_effect_text(slot.intended_pick),
+                "meta": f"Rating {rating}" if rating else "",
+            }
+    return {
+        "review_choice": choice,
+        "receipt": receipt,
+        "payment_tallies": _review_payments(record)
+        if record.payment_id and applied_review
+        else (),
+        "change_preview": [
+            change
+            for change in record.review.get("target", [])
+            if change["kind"] != "counter"
+        ]
+        if applied_review and isinstance(configured, ApplyChanges)
+        else [],
+        "show_outcome": not isinstance(configured, ResolveAdvancement)
+        or choice is None,
+        "outcome_description": _description(record.outcome),
+    }
 
 
 def action_start(command, fighter, action_id):
@@ -578,6 +727,20 @@ def action_start(command, fighter, action_id):
     form = StartActionForm(
         command.data or None, initial=initial, outcomes=outcomes, allowances=allowances
     )
+    if (
+        len(outcomes) == 1
+        and isinstance(outcomes[0].operation, ResolveAdvancement)
+        and (
+            not command.submitted
+            or any(
+                field in command.data
+                for field in ("roll_mode", "pickable_id", "decline_promotion")
+            )
+        )
+    ):
+        return _start_advancement(
+            command, fighter, action, outcomes[0], allowances, form
+        )
     if command.submitted and form.is_valid():
         outcome = next(
             item for item in outcomes if str(item.pk) == form.cleaned_data["outcome"]
@@ -645,6 +808,44 @@ def action_start(command, fighter, action_id):
         submit_label="Continue",
         submit_variant="primary",
     )
+
+
+def _start_advancement(command, fighter, action, outcome, allowances, start_form):
+    from n26.core.advancement_stages import advancement_step
+
+    allowance = next(
+        (
+            row
+            for row in allowances
+            if str(row.pk) == str(start_form["allowance"].value())
+        ),
+        None,
+    )
+    preview = ActionRecord(
+        gang=fighter.gang,
+        fighter=fighter,
+        action=action,
+        outcome=outcome,
+        allowance=allowance,
+    )
+
+    def start(values):
+        record = command.op.start_action(
+            fighter, action, values["request_key"], allowance=allowance
+        )
+        return command.op.save_action_choices(record, outcome=outcome, terms={})
+
+    try:
+        response = advancement_step(
+            command, fighter, preview, start_form=start_form, start=start
+        )
+        if isinstance(response, StagePage):
+            response.context["prices"] = payment_figures(quote_for(fighter, action))
+    except Refusal as refusal:
+        if command.submitted:
+            raise
+        return _refusal_page(command, fighter, action, refusal)
+    return response
 
 
 def action_by_hand(command, fighter, action_id):
@@ -816,7 +1017,7 @@ def action_flow(command, fighter, record_id, step):
             record.action,
             record=record,
             stage="done",
-            receipt=receipt_lines(record),
+            **_applied_facts(record),
             correct_href=flow_url(fighter, record, "correct") if can_correct else "",
             undo_href=flow_url(fighter, record, "undo")
             if record.allowance_id
@@ -1051,41 +1252,32 @@ def _review(command, fighter, record, *, correction):
 
 def _undo(command, fighter, record):
     from n26.core.advancements import advancement_undo_snapshot
+    from n26.core.allowances import allowance_hold_reason
 
-    if command.submitted:
-        form = ConfirmActionForm(command.data)
-        if form.is_valid():
-            try:
-                try:
-                    expected = signing.loads(
-                        form.cleaned_data["review"], salt=UNDO_SALT
-                    )
-                except signing.BadSignature:
-                    raise Refusal(
-                        "Review this advancement again before undoing it."
-                    ) from None
-                if expected.get("record") != str(record.pk):
-                    raise Refusal("That confirmation belongs to another advancement.")
-                with nullcontext(command.op) as op:
-                    op.undo_action(record, expected=expected)
-                command.notice(
-                    "success", "Advancement undone. Its earned use is waiting again."
-                )
-                return navigate(record_home(fighter, record, command.actor))
-            except Refusal as refusal:
-                if command.submitted:
-                    raise
-                form.add_error(None, str(refusal))
-    else:
+    form = ConfirmActionForm(command.data if command.submitted else None)
+    if command.submitted and form.is_valid():
         try:
-            expected = advancement_undo_snapshot(record)
-        except Refusal as refusal:
-            return _refusal_page(
-                command, fighter, record.action, refusal, record=record
-            )
-        form = ConfirmActionForm(
-            initial={"review": signing.dumps(expected, salt=UNDO_SALT, compress=True)}
+            expected = signing.loads(form.cleaned_data["review"], salt=UNDO_SALT)
+        except signing.BadSignature:
+            raise Refusal("Review this advancement again before undoing it.") from None
+        if expected.get("record") != str(record.pk):
+            raise Refusal("That confirmation belongs to another advancement.")
+        with nullcontext(command.op) as op:
+            op.undo_action(record, expected=expected)
+        command.notice(
+            "success", "Advancement undone. Its earned use is waiting again."
         )
+        return navigate(record_home(fighter, record, command.actor))
+    try:
+        expected = advancement_undo_snapshot(record)
+    except Refusal as refusal:
+        return _refusal_page(command, fighter, record.action, refusal, record=record)
+    form.initial["review"] = signing.dumps(expected, salt=UNDO_SALT, compress=True)
+    allowance = (
+        ActionAllowance.objects.with_progression_value()
+        .select_related("rank_table__counter")
+        .get(pk=record.allowance_id)
+    )
     return _page(
         command,
         fighter,
@@ -1095,6 +1287,8 @@ def _undo(command, fighter, record):
         form=form,
         submit_label="Undo advancement",
         submit_variant="danger",
+        hold_reason=allowance_hold_reason(allowance),
+        **_applied_facts(record),
         keeps_stashed_weapons=record.ledger_events.filter(
             kind=LedgerEvent.Kind.MOVED, note="Promotion"
         ).exists(),

@@ -7,15 +7,21 @@ from django_cotton.compiler_regex import CottonCompiler
 
 from n26.core.flow import FlowStep
 from n26.core.views.action_flows import _steps
-from n26.library.models import ResolveAdvancement
+from n26.library.models import ApplyChanges, ResolveAdvancement
 
 pytestmark = pytest.mark.django_db
 
 
 def advancement_record(*, target=None):
+    outcome = SimpleNamespace(operation=ResolveAdvancement())
+    other = SimpleNamespace(operation=ApplyChanges())
+    members = [SimpleNamespace(outcome=choice) for choice in (outcome, other)]
     return SimpleNamespace(
+        action=SimpleNamespace(
+            outcomes=SimpleNamespace(select_related=lambda *_: members)
+        ),
         outcome_id="outcome",
-        outcome=SimpleNamespace(operation=ResolveAdvancement()),
+        outcome=outcome,
         review={"target": target or {}},
         skill_selection=None,
     )
@@ -40,7 +46,11 @@ def no_promotion(monkeypatch):
 
 
 def test_a_promotion_skips_the_roll_and_review_keeps_its_number(promotion):
-    steps = _steps(advancement_record(), stage="review")
+    steps = _steps(
+        advancement_record(),
+        stage="review",
+        links={"roll": "/roll/", "advancement": "/choose/", "done": "/done/"},
+    )
 
     assert shape(steps) == [
         ("Choice", False, True, False),
@@ -50,6 +60,7 @@ def test_a_promotion_skips_the_roll_and_review_keeps_its_number(promotion):
         ("Review", True, False, False),
         ("Completed", False, False, False),
     ]
+    assert [step.href for step in steps if step.href] == ["/choose/"]
 
 
 def test_a_result_that_grants_a_skill_takes_the_skill_step(no_promotion):

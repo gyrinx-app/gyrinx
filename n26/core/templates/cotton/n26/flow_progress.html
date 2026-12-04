@@ -1,33 +1,49 @@
 {% comment %}
-<c-n26.flow-progress> — the ordered steps above a form.
+<c-n26.flow-progress> — the ordered steps in a workflow.
 
-    <c-n26.flow-progress :steps="steps" />
-
-Pass FlowStep values with at most one current step. A page outside the steps,
-such as a cancel page, passes none.
-Up to four steps lie in a row from the md breakpoint. More than four always stack,
-because the row sits in a page column and long labels would run into each other.
-A skipped step keeps its place and number, with a dashed ring and struck through, so the
-steps after it do not renumber.
-Links may return to previous forms; the server decides which steps are available.
+Pass FlowStep values with at most one current step. A skipped step keeps its
+place and number. The server supplies links to stages the player can revisit.
+Use layout="sidebar" inside flow-layout for a vertical list at wide widths
+and a compact sequence around the current step at narrow widths.
 {% endcomment %}
-<c-vars :steps="[]" label="Progress" class="" />
-<nav {{ attrs }} aria-label="{{ label }}" class="{{ class }}">
-    <ol class="flex flex-col gap-3 {% if steps|length <= 4 %}md:flex-row md:gap-4{% endif %}">
-        {% for step in steps %}
-            <li class="flex min-w-0 items-center gap-3 {% if steps|length <= 4 %}md:flex-1{% endif %}"{% if step.current %} aria-current="step"{% endif %}>
-                <span class="flex size-7 shrink-0 items-center justify-center rounded-full border text-sm font-semibold {% if step.current %}border-accent bg-accent text-white{% elif step.complete %}border-accent text-accent{% elif step.skipped %}border-dashed border-box-border text-muted{% else %}border-box-border text-muted{% endif %}">
-                    {% if step.complete %}<c-n26.icon name="check" class="size-4" label="Completed" />{% else %}{{ forloop.counter }}{% endif %}
-                </span>
-                {% if step.skipped %}
-                    <span class="min-w-0 text-sm text-muted line-through">{{ step.label }}<span class="sr-only"> (skipped)</span></span>
-                {% elif step.href %}
-                    <a href="{{ step.href }}" class="min-w-0 text-sm underline underline-offset-2 {% if step.current %}font-semibold text-ink-900 dark:text-ink-100{% else %}text-muted{% endif %}">{{ step.label }}</a>
-                {% else %}
-                    <span class="min-w-0 text-sm {% if step.current %}font-semibold text-ink-900 dark:text-ink-100{% else %}text-muted{% endif %}">{{ step.label }}</span>
-                {% endif %}
-                {% if not forloop.last and steps|length <= 4 %}<span aria-hidden="true" class="hidden h-px min-w-3 flex-1 bg-box-border md:block"></span>{% endif %}
-            </li>
-        {% endfor %}
-    </ol>
-</nav>
+<c-vars :steps="[]" label="Progress" layout="inline" class="" />
+{% if steps %}
+    <nav {{ attrs }} aria-label="{{ label }}" class="{% if layout == 'sidebar' %}n26-form-section-card{% endif %} {{ class }}">
+        <ol role="list" class="{% if layout == 'sidebar' %}flex flex-wrap items-center gap-x-2 gap-y-2 ps-8 @3xl:flex-col @3xl:items-stretch @3xl:gap-3 @3xl:ps-0{% else %}flex flex-col gap-3 {% if steps|length <= 4 %}md:flex-row md:gap-4{% endif %}{% endif %}">
+            {% for step in steps %}
+                {% with remaining=forloop.counter|stringformat:"s"|add:":" %}
+                    {% with next_step=steps|slice:remaining previous_step=steps|slice:forloop.counter0|last %}
+                    <li class="flex min-w-0 {% if layout == 'sidebar' %}relative {% if step.current %}min-h-6 basis-full items-center gap-2 @3xl:basis-auto{% else %}items-baseline gap-1.5 @3xl:items-center @3xl:gap-2{% endif %}{% else %}items-center gap-3 {% if steps|length <= 4 %}md:flex-1{% endif %}{% endif %}"{% if step.current %} aria-current="step"{% endif %}>
+                        {% if layout == "sidebar" %}
+                            <span data-flow-dot {% if step.complete %}role="img" aria-label="Completed"{% else %}aria-hidden="true"{% endif %} class="hidden size-2 shrink-0 rounded-full @3xl:block {% if step.current %}bg-accent{% elif step.complete %}bg-current text-muted{% elif step.skipped %}border border-dashed border-current text-muted{% else %}border border-current text-muted{% endif %}"></span>
+                            {% if step.current %}
+                                <span data-flow-current aria-hidden="true" class="absolute -start-6 top-1/2 size-2 -translate-y-1/2 rounded-full bg-accent @3xl:hidden"></span>
+                            {% elif forloop.first %}
+                                <span data-flow-past aria-hidden="true" class="absolute -start-6 top-1/2 size-2 -translate-y-1/2 rounded-full bg-current text-muted @3xl:hidden"></span>
+                            {% elif previous_step.current %}
+                                <c-n26.icon name="arrow-right" data-flow-next stroke_width="2" class="absolute -start-7 top-1/2 size-4 -translate-y-1/2 text-muted @3xl:hidden" />
+                            {% endif %}
+                        {% else %}
+                            <span class="flex size-7 shrink-0 items-center justify-center rounded-full border text-sm font-semibold {% if step.current %}border-accent bg-accent text-white{% elif step.complete %}border-accent text-accent{% elif step.skipped %}border-dashed border-box-border text-muted{% else %}border-box-border text-muted{% endif %}">
+                                {% if step.complete %}<c-n26.icon name="check" class="size-4" label="Completed" />{% else %}{{ forloop.counter }}{% endif %}
+                            </span>
+                        {% endif %}
+                        {% if step.skipped %}
+                            <span class="min-w-0 text-sm text-muted line-through">{{ step.label }}<span class="sr-only"> (skipped)</span></span>
+                        {% elif step.href %}
+                            <a href="{{ step.href }}" class="min-w-0 text-sm underline underline-offset-2 {% if step.current %}font-semibold text-ink-900 dark:text-ink-100{% else %}text-muted{% endif %}">{{ step.label }}</a>
+                        {% else %}
+                            <span class="min-w-0 text-sm {% if step.current %}font-semibold text-ink-900 dark:text-ink-100{% else %}text-muted{% endif %}">{{ step.label }}</span>
+                        {% endif %}
+                        {% if layout == "sidebar" %}
+                            {% if not step.current and not next_step.0.current and not forloop.last %}<c-n26.icon name="chevron-right" data-flow-connector stroke_width="2" class="size-3 shrink-0 self-center text-muted @3xl:hidden" />{% endif %}
+                        {% elif not forloop.last and steps|length <= 4 %}
+                            <span aria-hidden="true" class="hidden h-px min-w-3 flex-1 bg-box-border md:block"></span>
+                        {% endif %}
+                    </li>
+                    {% endwith %}
+                {% endwith %}
+            {% endfor %}
+        </ol>
+    </nav>
+{% endif %}

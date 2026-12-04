@@ -13,7 +13,6 @@ from n26.core.effects import compute
 from n26.core.models import (
     ActionAllowance,
     ActionRecord,
-    AdvancementSelection,
     Assignment,
     LedgerEvent,
 )
@@ -955,19 +954,32 @@ class TestPromotions:
         self, client, progression
     ):
         allowance = _earned(progression, 13)
-        record, choose_url = _start(client, progression, allowance)
-        assert not AdvancementSelection.objects.filter(action_record=record).exists()
+        client.force_login(progression.owner)
+        start_url = reverse(
+            "n26-action-start", args=[progression.fighter.pk, progression.action.pk]
+        )
+        choose_url = f"{start_url}?allowance={allowance.pk}"
         page = client.get(choose_url)
         assert page.status_code == 200
         assert page.context["stage"] == "advancement"
+        assert not ActionRecord.objects.filter(allowance=allowance).exists()
+        steps = page.context["steps"]
+        assert steps[0].label == "Roll"
+        assert steps[0].skipped
+        assert steps[0].skip_reason == "This promotion replaces the 2D6 roll."
+        assert steps[1].label == "Promotion"
+        assert steps[1].current
         assert "Choose a promotion" in page.content.decode()
         assert len(page.context["advancement_options"]) == 8
         pick = Pickable.objects.get(name="Ganger specialist: Scout")
-        response = post_action(client, choose_url, {"pickable_id": str(pick.pk)})
+        response = client.post(
+            choose_url,
+            {**page.context["action_props"]["values"], "pickable_id": str(pick.pk)},
+        )
         assert response.status_code == 302, _errors(response)
         review = client.get(response.url)
         assert review.status_code == 200
-        record.refresh_from_db()
+        record = ActionRecord.objects.get(allowance=allowance)
         response = post_action(
             client, response.url, {"review": review.context["form"]["review"].value()}
         )

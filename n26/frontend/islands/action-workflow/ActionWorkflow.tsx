@@ -10,16 +10,15 @@ import { fieldErrors, type FormErrors } from "../../http/command";
 import {
     Alert,
     ActionFacts,
+    type ActionFactsData,
     ActionText,
     ActionDetail,
     ActionFooterLink,
     ActionAttempts,
-    ActionRollSummary,
     Breadcrumbs,
     BusyControlScope,
     Button,
     ButtonLink,
-    Card,
     Field,
     FieldErrors,
     FlowProgress,
@@ -27,29 +26,29 @@ import {
     FormActions,
     FormSection,
     Input,
+    LiveRegion,
     PaymentFigures,
     RadioCard,
     RadioCards,
+    RollResult,
+    SectionHeading,
     Tally,
     WorkflowPage,
+    choiceRecipes,
     useWorkflowForm,
 } from "../../ui";
 import type { AdvancementRollProps } from "./rollTypes";
 
-type TallyFact = ComponentProps<typeof Tally>["facts"][number];
 type Values = Record<string, string>;
 type Roll = AdvancementRollProps;
-type Facts = {
-    stage: string;
-    correction?: boolean;
+type Facts = ActionFactsData & {
     earned_threshold?: string;
     back_href?: string;
+    resume_href?: string;
     back_label?: string;
     done_href?: string;
     cancel_href?: string;
     undo_href?: string;
-    change_href?: string;
-    selection_summary?: string;
     tracking_unavailable?: boolean;
     submit_label?: string;
     submit_variant?: ComponentProps<typeof Button>["variant"];
@@ -67,15 +66,7 @@ type Facts = {
     skill_confirmation?: string;
     skill_selected_group?: string;
     skill_empty?: string;
-    show_outcome?: boolean;
-    outcome_description?: string;
-    retained_payment?: boolean;
-    retained_roll?: boolean;
-    hold_reason?: string;
-    keeps_stashed_weapons?: boolean;
     recovery_only?: boolean;
-    outcome: string;
-    allowanceThreshold: boolean;
     steps: FlowStep[];
     prices: {
         label: string;
@@ -83,8 +74,6 @@ type Facts = {
         price: string;
         remaining: string;
     }[];
-    payments: TallyFact[][];
-    receipt: { label: string; value: string }[];
     outcomes: { key: string; name: string; description: string }[];
     items: {
         key: string;
@@ -104,6 +93,11 @@ type Facts = {
     }[];
     roll: Roll | null;
     skillRoll: Roll | null;
+    skillResultRoll?: {
+        total: number;
+        resultName: string | null;
+        unavailableReason: string | null;
+    } | null;
     skillGroups: {
         key: string;
         name: string;
@@ -114,20 +108,6 @@ type Facts = {
         result_name: string | null;
         is_available: boolean;
         unavailable_reason: string | null;
-    }[];
-    reviewChoice: {
-        label: string;
-        title: string;
-        description: string;
-        meta: string;
-    } | null;
-    changes: {
-        kind: string;
-        name: string;
-        before: number;
-        after: number;
-        removed_count: number;
-        slot_type: string;
     }[];
 };
 export type ActionWorkflowProps = {
@@ -176,7 +156,7 @@ type SavedFacts = {
     outcome: string;
     selection: string;
     rolls: { roll: number; dice: string }[];
-    attempts?: { result_name?: string | null }[];
+    attempts?: { result_name?: string | null; is_available?: boolean }[];
 };
 function savedFacts(value: unknown): value is SavedFacts {
     if (!value || typeof value !== "object" || Array.isArray(value))
@@ -193,6 +173,8 @@ function savedFacts(value: unknown): value is SavedFacts {
                     (attempt) =>
                         attempt &&
                         typeof attempt === "object" &&
+                        (attempt.is_available === undefined ||
+                            typeof attempt.is_available === "boolean") &&
                         (attempt.result_name === undefined ||
                             attempt.result_name === null ||
                             typeof attempt.result_name === "string"),
@@ -349,29 +331,32 @@ function RollControls({
                             checked={values.roll_mode === "record"}
                             disabled={frozen}
                             onChange={() => change("roll_mode", "record")}
-                        />
+                        >
+                            <Field
+                                label={props.totalLabel}
+                                htmlFor={id}
+                                description={props.totalHelp}
+                                errors={errors.rolled || []}
+                            >
+                                <Input
+                                    id={id}
+                                    name="rolled"
+                                    type="number"
+                                    min={props.minimum}
+                                    max={props.maximum}
+                                    inputMode="numeric"
+                                    disabled={
+                                        frozen || values.roll_mode !== "record"
+                                    }
+                                    required={values.roll_mode === "record"}
+                                    value={values.rolled || ""}
+                                    onChange={(event) =>
+                                        change("rolled", event.target.value)
+                                    }
+                                />
+                            </Field>
+                        </RadioCard>
                     </RadioCards>
-                    <Field
-                        label={props.totalLabel}
-                        htmlFor={id}
-                        description={props.totalHelp}
-                        errors={errors.rolled || []}
-                    >
-                        <Input
-                            id={id}
-                            name="rolled"
-                            type="number"
-                            min={props.minimum}
-                            max={props.maximum}
-                            inputMode="numeric"
-                            disabled={frozen || values.roll_mode !== "record"}
-                            required={values.roll_mode === "record"}
-                            value={values.rolled || ""}
-                            onChange={(event) =>
-                                change("rolled", event.target.value)
-                            }
-                        />
-                    </Field>
                 </>
             )}
         </div>
@@ -384,7 +369,7 @@ function readable(
     decline: boolean,
 ) {
     const f = props.facts;
-    const parts = [props.title, props.modelName];
+    const parts: string[] = [];
     if (decline) parts.push("Keep current rank and roll 2D6");
     const outcome = f.outcomes.find((row) => row.key === values.outcome);
     const item = f.items.find((row) => row.key === values.selection);
@@ -402,6 +387,7 @@ function readable(
     if (item) parts.push(`${item.name}: ${item.tier}`);
     if (advancement) parts.push(advancement.name);
     if (skill) parts.push(skill.name);
+    if (f.skill_resolved && f.skill_selected) parts.push(f.skill_selected);
     if (category) parts.push(category.label);
     if (roll && !decline)
         parts.push(
@@ -413,7 +399,7 @@ function readable(
     if (f.reviewChoice)
         parts.push(f.reviewChoice.title, f.reviewChoice.description);
     if (f.selection_summary) parts.push(f.selection_summary);
-    parts.push(decline ? "" : f.submit_label || "");
+    if (!parts.length && f.submit_label) parts.push(f.submit_label);
     return parts.filter(Boolean).join("\n");
 }
 
@@ -422,7 +408,7 @@ export function ActionWorkflow(props: ActionWorkflowProps) {
     const formRef = useRef<HTMLFormElement>(null);
     const submittedDraft = useRef(props.draftKey);
     const [initial] = useState(() => draftValues(props));
-    const [reviewHref, setReviewHref] = useState(props.action);
+    const [reviewHref, setReviewHref] = useState(f.resume_href || props.action);
     const [busyControl, setBusyControl] = useState<string | null>(null);
     const [acknowledged, setAcknowledged] = useState<{
         nextUrl: string;
@@ -571,8 +557,31 @@ export function ActionWorkflow(props: ActionWorkflowProps) {
                 {label}
             </ActionFooterLink>
         );
-    const summary =
-        values.submitted_summary || "The earlier action is retained for retry.";
+    const summary = (values.submitted_summary || "")
+        .split("\n")
+        .filter(
+            (line) =>
+                line &&
+                line !== props.title &&
+                line !== props.modelName &&
+                ![
+                    "Continue",
+                    "Confirm",
+                    "Review result",
+                    "Review selection",
+                ].includes(line),
+        )
+        .join(" · ");
+    const recovering = workflow.uncertain || workflow.conflicted;
+    const recoveryErrors = Object.values(errors).flat();
+    const earlierSkillAttempt =
+        values.target_step === "skill" && values.skill_set_id
+            ? acknowledged?.facts.attempts?.at(-1)
+            : undefined;
+    const earlierRoll =
+        values.roll_mode || values.decline_promotion || earlierSkillAttempt
+            ? acknowledged?.facts.rolls.at(-1)
+            : undefined;
     const recovery = (
         <>
             {storageNotice && (
@@ -580,96 +589,128 @@ export function ActionWorkflow(props: ActionWorkflowProps) {
                     {storageNotice}
                 </Alert>
             )}
-            {workflow.hasErrors && (
-                <div ref={workflow.summary} tabIndex={-1} role="alert">
-                    <Alert tone="error" dismissible={false}>
-                        <h2>The action could not be confirmed</h2>
-                        {workflow.notice && <p>{workflow.notice}</p>}
-                        <FieldErrors errors={Object.values(errors).flat()} />
+            {!acknowledged && (recovering || workflow.hasErrors) && (
+                <div ref={workflow.summary} tabIndex={-1}>
+                    <Alert
+                        tone={recovering ? "warning" : "error"}
+                        dismissible={false}
+                    >
+                        <div className="space-y-2">
+                            <SectionHeading level={2} variant="strong">
+                                {workflow.conflicted
+                                    ? "This action has changed"
+                                    : workflow.uncertain
+                                      ? "Save unconfirmed"
+                                      : "The action could not be saved"}
+                            </SectionHeading>
+                            {workflow.notice ? (
+                                <p>{workflow.notice}</p>
+                            ) : workflow.conflicted &&
+                              !recoveryErrors.length ? (
+                                <p>
+                                    Your draft is older than the saved action.
+                                </p>
+                            ) : workflow.uncertain && !workflow.conflicted ? (
+                                <p>
+                                    The save may have completed. Retry to check.
+                                </p>
+                            ) : null}
+                            {recoveryErrors.length > 0 && (
+                                <FieldErrors errors={recoveryErrors} />
+                            )}
+                            {recovering && summary && (
+                                <Tally
+                                    facts={[
+                                        {
+                                            label: workflow.conflicted
+                                                ? "Your draft"
+                                                : "Your request",
+                                            value: summary,
+                                            sub: "",
+                                            ruled: false,
+                                            strong: false,
+                                        },
+                                    ]}
+                                />
+                            )}
+                        </div>
                     </Alert>
                 </div>
             )}
-            {workflow.hasErrors &&
-                !workflow.uncertain &&
-                !workflow.conflicted && (
-                    <FormActions>
-                        <Button
-                            disabled={workflow.pending}
-                            onClick={() =>
-                                formRef.current &&
-                                workflow.recoverAt(
-                                    props.recoveryHref,
-                                    formRef.current,
-                                )
-                            }
-                        >
-                            Reload
-                        </Button>
-                        <Button
-                            disabled={workflow.pending}
-                            onClick={() =>
-                                formRef.current &&
-                                workflow.recoverAt(
-                                    props.signInHref,
-                                    formRef.current,
-                                )
-                            }
-                        >
-                            Sign in again
-                        </Button>
-                    </FormActions>
-                )}
-            {(workflow.uncertain || workflow.conflicted) && (
-                <FormSection title="Earlier save">
-                    <p className="whitespace-pre-line">{summary}</p>
-                    <p>
-                        These are the selections sent earlier. The current flow
-                        may have changed.
-                    </p>
-                </FormSection>
+            {!acknowledged && workflow.hasErrors && !recovering && (
+                <FormActions>
+                    <Button
+                        disabled={workflow.pending}
+                        onClick={() =>
+                            formRef.current &&
+                            workflow.recoverAt(
+                                props.recoveryHref,
+                                formRef.current,
+                            )
+                        }
+                    >
+                        Reload
+                    </Button>
+                    <Button
+                        disabled={workflow.pending}
+                        onClick={() =>
+                            formRef.current &&
+                            workflow.recoverAt(
+                                props.signInHref,
+                                formRef.current,
+                            )
+                        }
+                    >
+                        Sign in again
+                    </Button>
+                </FormActions>
             )}
             {acknowledged && (
-                <Alert tone="success" dismissible={false}>
-                    <h2>Earlier action confirmed</h2>
-                    <p className="whitespace-pre-line">{summary}</p>
-                    <p>
-                        Saved revision{" "}
-                        {String(acknowledged.facts.revision ?? "")}. This
-                        confirms the original action.
-                    </p>
-                    {acknowledged.facts.selection && (
-                        <p>{acknowledged.facts.selection}</p>
-                    )}
-                    {(acknowledged.facts.attempts || []).map(
-                        (attempt, index) =>
-                            attempt.result_name && (
-                                <p key={`result-${index}`}>
-                                    Recorded result: {attempt.result_name}
+                <div ref={workflow.summary} tabIndex={-1}>
+                    <LiveRegion>
+                        <Alert tone="success" role="group" dismissible={false}>
+                            <SectionHeading level={2} variant="strong">
+                                Save confirmed
+                            </SectionHeading>
+                            {acknowledged.facts.selection && (
+                                <p>{acknowledged.facts.selection}</p>
+                            )}
+                            {earlierSkillAttempt?.result_name &&
+                                earlierSkillAttempt.is_available !== false && (
+                                    <p>
+                                        Recorded result:{" "}
+                                        {earlierSkillAttempt.result_name}
+                                    </p>
+                                )}
+                            {earlierRoll && (
+                                <p>
+                                    Recorded {earlierRoll.dice.toUpperCase()}:{" "}
+                                    {earlierRoll.roll}
                                 </p>
-                            ),
-                    )}
-                    {acknowledged.facts.rolls.map((roll, index) => (
-                        <p key={index}>
-                            Recorded {roll.dice}: {roll.roll}
-                        </p>
-                    ))}
-                    <ButtonLink
-                        href={acknowledged.nextUrl}
-                        onClick={(event) => {
-                            event.preventDefault();
-                            navigate(acknowledged.nextUrl);
-                        }}
-                    >
-                        Review current flow
-                    </ButtonLink>
-                </Alert>
+                            )}
+                        </Alert>
+                    </LiveRegion>
+                </div>
             )}
         </>
     );
     const footer = (
         <FormActions>
-            {workflow.conflicted ? (
-                <Button onClick={review}>Review current flow</Button>
+            {acknowledged ? (
+                <ButtonLink
+                    variant="primary"
+                    href={acknowledged.nextUrl}
+                    onClick={(event) => {
+                        event.preventDefault();
+                        navigate(acknowledged.nextUrl);
+                    }}
+                >
+                    Open current action
+                </ButtonLink>
+            ) : workflow.conflicted ? (
+                <Button variant="primary" onClick={review}>
+                    Open current action
+                </Button>
             ) : workflow.uncertain ? (
                 <>
                     <Button
@@ -705,30 +746,25 @@ export function ActionWorkflow(props: ActionWorkflowProps) {
                     </Button>
                 </>
             ) : (
-                !acknowledged && (
-                    <>
-                        {f.back_href &&
-                            link(
-                                f.back_href,
-                                f.back_label || "← Back to model",
-                            )}
-                        {f.cancel_href &&
-                            !["done", "cancel", "by-hand"].includes(f.stage) &&
-                            !f.correction &&
-                            link(f.cancel_href, "Cancel")}
-                        {link(f.undo_href, "Undo advancement")}
-                        {link(f.done_href, "Done", "primary")}
-                        {f.submit_label && !f.recovery_only && (
-                            <Button
-                                type="submit"
-                                variant={f.submit_variant || "primary"}
-                                disabled={frozen}
-                            >
-                                {f.submit_label}
-                            </Button>
-                        )}
-                    </>
-                )
+                <>
+                    {f.back_href &&
+                        link(f.back_href, f.back_label || "← Back to model")}
+                    {f.cancel_href &&
+                        !["done", "cancel", "by-hand"].includes(f.stage) &&
+                        !f.correction &&
+                        link(f.cancel_href, "Cancel")}
+                    {link(f.undo_href, "Undo advancement")}
+                    {link(f.done_href, "Done", "primary")}
+                    {f.submit_label && !f.recovery_only && (
+                        <Button
+                            type="submit"
+                            variant={f.submit_variant || "primary"}
+                            disabled={frozen}
+                        >
+                            {f.submit_label}
+                        </Button>
+                    )}
+                </>
             )}
         </FormActions>
     );
@@ -737,7 +773,11 @@ export function ActionWorkflow(props: ActionWorkflowProps) {
             <WorkflowPage
                 ref={formRef}
                 title={props.title}
-                lead={props.modelName}
+                lead={
+                    f.earned_threshold
+                        ? `${props.modelName} · Earned at ${f.earned_threshold}`
+                        : props.modelName
+                }
                 action={props.action}
                 method="post"
                 onSubmit={save}
@@ -758,6 +798,18 @@ export function ActionWorkflow(props: ActionWorkflowProps) {
                             { label: props.title },
                         ]}
                     />
+                }
+                progress={
+                    !acknowledged &&
+                    !recovering &&
+                    f.steps.some((step) => step.current) && (
+                        <FlowProgress
+                            steps={f.steps}
+                            layout="sidebar"
+                            onNavigate={leave}
+                            disabled={frozen}
+                        />
+                    )
                 }
                 footer={footer}
             >
@@ -801,14 +853,10 @@ export function ActionWorkflow(props: ActionWorkflowProps) {
                     value={props.csrfToken}
                 />
                 {recovery}
-                {!acknowledged && (
+                {!acknowledged && !recovering && (
                     <>
-                        {f.earned_threshold && (
-                            <p>Earned at {f.earned_threshold}.</p>
-                        )}
-                        <FlowProgress steps={f.steps} className="max-w-3xl" />
                         {f.prices.length > 0 && (
-                            <FormSection title="Price">
+                            <FormSection title="Price" boxed>
                                 {f.prices.map((price, index) => (
                                     <PaymentFigures
                                         key={index}
@@ -820,38 +868,40 @@ export function ActionWorkflow(props: ActionWorkflowProps) {
                         {!f.tracking_unavailable && !f.recovery_only && (
                             <>
                                 {f.stage === "start" && (
-                                    <RadioCards
-                                        legend="Choose a result"
-                                        min="min(100%, 18rem)"
-                                        errors={errors.outcome || []}
-                                    >
-                                        {f.outcomes.map((outcome) => (
-                                            <RadioCard
-                                                key={outcome.key}
-                                                name="outcome"
-                                                value={outcome.key}
-                                                label={outcome.name}
-                                                description={
-                                                    outcome.description
-                                                }
-                                                wrap
-                                                checked={
-                                                    values.outcome ===
-                                                    outcome.key
-                                                }
-                                                disabled={frozen}
-                                                onChange={() =>
-                                                    change(
-                                                        "outcome",
-                                                        outcome.key,
-                                                    )
-                                                }
-                                            />
-                                        ))}
-                                    </RadioCards>
+                                    <FormSection boxed>
+                                        <RadioCards
+                                            legend="Choose a result"
+                                            min="min(100%, 18rem)"
+                                            errors={errors.outcome || []}
+                                        >
+                                            {f.outcomes.map((outcome) => (
+                                                <RadioCard
+                                                    key={outcome.key}
+                                                    name="outcome"
+                                                    value={outcome.key}
+                                                    label={outcome.name}
+                                                    description={
+                                                        outcome.description
+                                                    }
+                                                    wrap
+                                                    checked={
+                                                        values.outcome ===
+                                                        outcome.key
+                                                    }
+                                                    disabled={frozen}
+                                                    onChange={() =>
+                                                        change(
+                                                            "outcome",
+                                                            outcome.key,
+                                                        )
+                                                    }
+                                                />
+                                            ))}
+                                        </RadioCards>
+                                    </FormSection>
                                 )}
                                 {["choose", "correct"].includes(f.stage) && (
-                                    <FormSection title="Choose tier">
+                                    <FormSection title="Choose tier" boxed>
                                         {!!errors.selection?.length && (
                                             <FieldErrors
                                                 errors={errors.selection}
@@ -903,23 +953,29 @@ export function ActionWorkflow(props: ActionWorkflowProps) {
                                     </FormSection>
                                 )}
                                 {f.stage === "roll" && f.roll && (
-                                    <RollControls
-                                        props={f.roll}
-                                        values={values}
-                                        errors={errors}
-                                        frozen={frozen}
-                                        change={change}
-                                    />
+                                    <FormSection boxed>
+                                        <RollControls
+                                            props={f.roll}
+                                            values={values}
+                                            errors={errors}
+                                            frozen={frozen}
+                                            change={change}
+                                        />
+                                    </FormSection>
                                 )}
                                 {f.stage === "advancement" && (
                                     <FormSection
+                                        boxed
                                         title={f.advancement_title}
                                         description={f.promotion_description}
                                     >
-                                        <ActionRollSummary
-                                            value={f.roll_value}
-                                            explanation={f.roll_explanation}
-                                        />
+                                        {f.roll_value != null && (
+                                            <RollResult
+                                                total={f.roll_value}
+                                                dice="2D6"
+                                                description={f.roll_explanation}
+                                            />
+                                        )}
                                         <RadioCards
                                             legend=""
                                             min="min(100%, 18rem)"
@@ -994,33 +1050,56 @@ export function ActionWorkflow(props: ActionWorkflowProps) {
                                 )}
                                 {f.stage === "skill" && (
                                     <FormSection
+                                        boxed
                                         title={f.skill_title}
-                                        description={f.skill_description}
+                                        description={
+                                            f.skill_random && f.skill_resolved
+                                                ? undefined
+                                                : f.skill_description
+                                        }
                                     >
+                                        {f.skillResultRoll && (
+                                            <RollResult
+                                                total={f.skillResultRoll.total}
+                                                dice="D6"
+                                                faces={[
+                                                    f.skillResultRoll.total,
+                                                ]}
+                                                description={
+                                                    <>
+                                                        <strong
+                                                            className={
+                                                                choiceRecipes
+                                                                    .rollResult
+                                                                    .landing
+                                                            }
+                                                        >
+                                                            {f.skill_selected ||
+                                                                f
+                                                                    .skillResultRoll
+                                                                    .resultName}
+                                                        </strong>
+                                                        {f.skill_selected_group &&
+                                                            ` · ${f.skill_selected_group}`}
+                                                        {f.skillResultRoll
+                                                            .unavailableReason && (
+                                                            <span className="block">
+                                                                {
+                                                                    f
+                                                                        .skillResultRoll
+                                                                        .unavailableReason
+                                                                }
+                                                            </span>
+                                                        )}
+                                                    </>
+                                                }
+                                            />
+                                        )}
                                         {f.skill_random ? (
                                             f.skill_resolved ? (
-                                                <Card>
-                                                    <div className="space-y-2">
-                                                        <p className="text-sm text-muted">
-                                                            Current result
-                                                        </p>
-                                                        <h3 className="text-lg font-semibold">
-                                                            {f.skill_selected}
-                                                        </h3>
-                                                        {f.skill_selected_group && (
-                                                            <ActionText>
-                                                                {
-                                                                    f.skill_selected_group
-                                                                }
-                                                            </ActionText>
-                                                        )}
-                                                        <p>
-                                                            {
-                                                                f.skill_confirmation
-                                                            }
-                                                        </p>
-                                                    </div>
-                                                </Card>
+                                                <ActionText>
+                                                    {f.skill_confirmation}
+                                                </ActionText>
                                             ) : f.correction ? (
                                                 <ActionText>
                                                     This result needs a recorded
@@ -1108,7 +1187,8 @@ export function ActionWorkflow(props: ActionWorkflowProps) {
                                                 className="text-sm"
                                                 open={
                                                     f.skill_random &&
-                                                    !f.skill_resolved
+                                                    !f.skill_resolved &&
+                                                    !f.skillResultRoll
                                                 }
                                             >
                                                 <summary className="cursor-pointer font-semibold text-muted">
@@ -1138,27 +1218,11 @@ export function ActionWorkflow(props: ActionWorkflowProps) {
                                         onNavigate={leave}
                                     />
                                 )}
-                                {f.stage === "review" &&
-                                    f.payments.length > 0 && (
-                                        <FormSection title="Payment">
-                                            <div className="space-y-5">
-                                                {f.payments.map(
-                                                    (facts, index) => (
-                                                        <div
-                                                            key={index}
-                                                            className="max-w-sm"
-                                                        >
-                                                            <Tally
-                                                                facts={facts}
-                                                            />
-                                                        </div>
-                                                    ),
-                                                )}
-                                            </div>
-                                        </FormSection>
-                                    )}
                                 {f.stage === "reopen" && (
-                                    <FormSection title="Undo marking as applied">
+                                    <FormSection
+                                        title="Undo marking as applied"
+                                        boxed
+                                    >
                                         <p>
                                             Make this earned use available again
                                             for {props.modelName}?

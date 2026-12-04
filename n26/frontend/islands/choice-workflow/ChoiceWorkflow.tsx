@@ -25,6 +25,7 @@ import {
     QuickSwitcher,
     RadioCard,
     RadioCards,
+    RollResult,
     UserLink,
     WorkflowPage,
     choiceRecipes as recipes,
@@ -110,24 +111,6 @@ export type ChoiceWorkflowProps = {
         tone: "success" | "error" | "warning" | "info";
     }[];
 };
-
-function Die({ value }: { value: number }) {
-    const faces = recipes.die.faces as Record<string, readonly boolean[]>;
-    return (
-        <span
-            className={recipes.die.root}
-            role="img"
-            aria-label={`A die showing ${value}`}
-        >
-            {(faces[String(value)] ?? []).map((filled, index) => (
-                <span
-                    key={index}
-                    className={filled ? recipes.die.filledPip : recipes.die.pip}
-                />
-            ))}
-        </span>
-    );
-}
 
 function Offer({
     offer,
@@ -652,6 +635,7 @@ export function ChoiceWorkflow(
         onNavigate: initial.onNavigate,
         onReload: initial.onReload,
     };
+    const { roll } = props;
     const [showFieldErrors, setShowFieldErrors] = useState(true);
     const completedPage = useRef<ChoiceWorkflowProps | null>(null);
     const formRef = useRef<HTMLFormElement>(null);
@@ -1189,108 +1173,73 @@ export function ChoiceWorkflow(
                 </div>
             ) : (
                 <>
-                    {props.roll && (
-                        <section className={recipes.rollResult.root}>
-                            <span className={recipes.rollResult.result}>
-                                {props.roll.faces.length ? (
-                                    <span className={recipes.rollResult.faces}>
-                                        {props.roll.faces.map((face, index) => (
-                                            <span
+                    {roll && (
+                        <RollResult
+                            total={roll.total}
+                            dice={roll.dice}
+                            faces={roll.faces}
+                            description={
+                                <>
+                                    {roll.applied ? (
+                                        `Already applied: ${roll.applied}. Roll again for another result.`
+                                    ) : roll.landed.length ? (
+                                        <>
+                                            {roll.threshold
+                                                ? "High enough for"
+                                                : "Landed on"}{" "}
+                                            {roll.landed.map((name, index) => (
+                                                <span key={index}>
+                                                    {index > 0 && ", "}
+                                                    <strong
+                                                        className={
+                                                            recipes.rollResult
+                                                                .landing
+                                                        }
+                                                    >
+                                                        {name}
+                                                    </strong>
+                                                </span>
+                                            ))}
+                                            .
+                                        </>
+                                    ) : (
+                                        `This table has no result for ${roll.total}.`
+                                    )}{" "}
+                                    {roll.entered && "Manual roll."}
+                                </>
+                            }
+                            actions={
+                                !roll.applied && (
+                                    <>
+                                        {roll.add && (
+                                            <Button
+                                                type="submit"
+                                                variant="primary"
                                                 className={
-                                                    recipes.rollResult.face
+                                                    recipes.rollResult.add
                                                 }
-                                                key={index}
+                                                disabled={frozen}
+                                                data-intent="choose"
+                                                data-thing={roll.add.key}
+                                                data-summary={`Add ${roll.add.name} from roll ${roll.total}.`}
                                             >
-                                                <Die value={face} />
-                                            </span>
-                                        ))}
-                                    </span>
-                                ) : (
-                                    <span
-                                        className={recipes.rollResult.numeric}
-                                        aria-hidden="true"
-                                    >
-                                        {props.roll.total}
-                                    </span>
-                                )}
-                                <span className={recipes.rollResult.body}>
-                                    <span
-                                        className={recipes.rollResult.heading}
-                                    >
-                                        Rolled {props.roll.total}{" "}
-                                        <span
-                                            className={
-                                                recipes.rollResult.diceLabel
-                                            }
-                                        >
-                                            on a {props.roll.dice}
-                                        </span>
-                                    </span>
-                                    <span
-                                        className={
-                                            recipes.rollResult.description
-                                        }
-                                    >
-                                        {props.roll.applied ? (
-                                            `Already applied: ${props.roll.applied}. Roll again for another result.`
-                                        ) : props.roll.landed.length ? (
-                                            <>
-                                                {props.roll.threshold
-                                                    ? "High enough for"
-                                                    : "Landed on"}{" "}
-                                                {props.roll.landed.map(
-                                                    (name, index) => (
-                                                        <span key={index}>
-                                                            {index > 0 && ", "}
-                                                            <strong
-                                                                className={
-                                                                    recipes
-                                                                        .rollResult
-                                                                        .landing
-                                                                }
-                                                            >
-                                                                {name}
-                                                            </strong>
-                                                        </span>
-                                                    ),
-                                                )}
-                                                .
-                                            </>
-                                        ) : (
-                                            `This table has no result for ${props.roll.total}.`
-                                        )}{" "}
-                                        {props.roll.entered && "Manual roll."}
-                                    </span>
-                                </span>
-                            </span>
-                            {!props.roll.applied && (
-                                <span className={recipes.rollResult.actions}>
-                                    {props.roll.add && (
+                                                Add {roll.add.name}
+                                            </Button>
+                                        )}
                                         <Button
                                             type="submit"
-                                            variant="primary"
-                                            className={recipes.rollResult.add}
+                                            variant="ghost"
+                                            size="sm"
                                             disabled={frozen}
-                                            data-intent="choose"
-                                            data-thing={props.roll.add.key}
-                                            data-summary={`Add ${props.roll.add.name} from roll ${props.roll.total}.`}
+                                            data-intent="roll"
+                                            data-summary={`Roll ${roll.dice} again.`}
                                         >
-                                            Add {props.roll.add.name}
+                                            Roll again
                                         </Button>
-                                    )}
-                                    <Button
-                                        type="submit"
-                                        variant="ghost"
-                                        size="sm"
-                                        disabled={frozen}
-                                        data-intent="roll"
-                                        data-summary={`Roll ${props.roll.dice} again.`}
-                                    >
-                                        Roll again
-                                    </Button>
-                                </span>
-                            )}
-                        </section>
+                                    </>
+                                )
+                            }
+                        />
                     )}
                     {props.rollTable && (
                         <FormSection
