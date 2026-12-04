@@ -612,10 +612,19 @@ class TestMovingOneWithoutReloading:
             "change": "15",
             "request_key": str(uuid4()),
         }
-        for _ in range(2):
-            saved = client.post(page, body, headers=headers)
-            assert saved.status_code == 200
-            assert saved.json()["requestKey"] == body["request_key"]
+        first = client.post(page, body, headers=headers)
+        assert first.status_code == 200
+        assert first.json()["requestKey"] == body["request_key"]
+        assert first.json()["messages"] == [
+            {"text": "Saved the change to XP.", "tone": "success"},
+        ]
+
+        replay = client.post(page, body, headers=headers)
+        assert replay.status_code == 200
+        assert replay.json()["requestKey"] == body["request_key"]
+        assert replay.json()["messages"] == [
+            {"text": "The earlier change to XP was already saved.", "tone": "success"},
+        ]
         assert xp_row(yolanda).counter_value.value == 76
         assert edit_counters(client.get(page))["XP"]["value"] == 76
 

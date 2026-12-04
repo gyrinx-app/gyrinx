@@ -249,7 +249,12 @@ test("a lost counter response retains the exact request for retry after remount"
                 ? json({
                       outcome: "completed",
                       requestKey: new URLSearchParams(body).get("request_key"),
-                      messages: [{ tone: "success", text: "Ammo is now 4." }],
+                      messages: [
+                          {
+                              tone: "success",
+                              text: "The earlier change to Ammo was already saved.",
+                          },
+                      ],
                   })
                 : json({ page: initial }),
         ),
@@ -259,7 +264,7 @@ test("a lost counter response retains the exact request for retry after remount"
     await userEvent.click(
         screen.getByRole("button", { name: "Retry the same change" }),
     );
-    await expectToast("Ammo is now 4.");
+    await expectToast("The earlier change to Ammo was already saved.");
     expect(String(replay.mock.calls[0][1]?.body)).toBe(body);
     expect(replay.mock.calls[0][1]?.headers).toMatchObject({
         "X-CSRFToken": "rotated",

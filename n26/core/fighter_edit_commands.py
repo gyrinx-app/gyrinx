@@ -116,6 +116,12 @@ def card_command(request, miniature, action):
         return refused(result.refused, status=409 if result.conflict else 422)
     if counter:
         counter_feedback(request, gang, result)
+        message = (
+            f"The earlier change to {result.name} was already saved."
+            if result.replayed
+            else f"Saved the change to {result.name}."
+        )
+        messages.success(request, message)
     else:
         owned_feedback(request, result)
     return completed(request, requestKey=data["request_key"])
