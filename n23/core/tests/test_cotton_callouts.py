@@ -87,8 +87,8 @@ def squash(html):
     return re.sub(r"\s+", " ", html)
 
 
-def parse(markup):
-    return BeautifulSoup(markup, "html.parser")
+def callout(render, source):
+    return BeautifulSoup(render(source), "html.parser").find("div", class_="alert")
 
 
 # --------------------------------------------------------------------------
@@ -98,26 +98,20 @@ def parse(markup):
 
 def test_icon_is_aria_hidden_and_slot_sits_in_a_body_wrapper(render):
     """The icon is decorative, and the slot is the direct-child body div."""
-    alert = parse(render("<c-callout><span>note</span></c-callout>")).find(
-        "div", class_="alert"
-    )
+    alert = callout(render, "<c-callout><span>note</span></c-callout>")
     icon = alert.find("i", recursive=False)
-    assert icon is not None
-    assert icon.get("aria-hidden") == "true"
-    slot = alert.find("span")
-    body = slot.parent
-    assert body.name == "div" and body is not alert
-    assert body.parent is alert
+    assert icon is not None and icon.get("aria-hidden") == "true"
+    body = alert.find("span").parent
+    assert body.name == "div" and body is not alert and body.parent is alert
 
 
 def test_confirm_alert_with_heading(render):
     """heading is lead text in a strong; the slot is still rendered beside it."""
-    alert = parse(
-        render('<c-callout heading="Are you sure?"><span>detail</span></c-callout>')
-    ).find("div", class_="alert")
+    alert = callout(
+        render, '<c-callout heading="Are you sure?"><span>detail</span></c-callout>'
+    )
     heading = alert.find("strong")
-    assert heading is not None
-    assert heading.get_text(strip=True) == "Are you sure?"
+    assert heading is not None and heading.get_text(strip=True) == "Are you sure?"
     assert alert.find("h5", class_="alert-heading") is None
     detail = alert.find("span")
     assert detail is not None and detail.find_parent("strong") is not heading
@@ -125,49 +119,39 @@ def test_confirm_alert_with_heading(render):
 
 def test_icon_override(render):
     """icon replaces the variant default rather than sitting beside it."""
-    icons = parse(render('<c-callout icon="bi-dice-6">Rolled</c-callout>')).find_all(
+    icons = callout(render, '<c-callout icon="bi-dice-6">Rolled</c-callout>').find_all(
         "i"
     )
     assert len(icons) == 1
     classes = icons[0].get("class") or []
-    assert "bi-dice-6" in classes
-    assert "bi-info-circle" not in classes
+    assert "bi-dice-6" in classes and "bi-info-circle" not in classes
 
 
 def test_iconless_alert_drops_wrapper_and_layout_class(render):
     """icon="none" renders no icon, no alert-icon, and no body wrapper."""
-    alert = parse(render('<c-callout icon="none"><small>E</small></c-callout>')).find(
-        "div", class_="alert"
-    )
-    assert alert.find("i") is None
-    assert "alert-icon" not in (alert.get("class") or [])
+    alert = callout(render, '<c-callout icon="none"><small>E</small></c-callout>')
+    assert alert.find("i") is None and "alert-icon" not in (alert.get("class") or [])
     slot = alert.find("small")
     assert slot is not None and slot.parent is alert
 
 
 def test_body_class_flex_row(render):
     """body_class lands on the inner body, not the alert root."""
-    alert = parse(
-        render(
-            '<c-callout body_class="d-flex justify-content-between flex-grow-1">'
-            "<span>XP</span></c-callout>"
-        )
-    ).find("div", class_="alert")
+    alert = callout(
+        render,
+        '<c-callout body_class="d-flex justify-content-between flex-grow-1">'
+        "<span>XP</span></c-callout>",
+    )
     body = alert.find("span").parent
     wanted = {"d-flex", "justify-content-between", "flex-grow-1"}
-    assert body is not alert
-    assert wanted <= set(body.get("class") or [])
+    assert body is not alert and wanted <= set(body.get("class") or [])
     assert not (wanted & set(alert.get("class") or []))
 
 
 def test_dismissible_alert(render):
     """A dismissible callout has a close control that dismisses the alert."""
-    alert = parse(render("<c-callout dismissible>Saved</c-callout>")).find(
-        "div", class_="alert"
-    )
-    button = alert.find("button")
-    assert button is not None
-    assert button.get("type") == "button"
+    button = callout(render, "<c-callout dismissible>Saved</c-callout>").find("button")
+    assert button is not None and button.get("type") == "button"
     assert button.get("data-bs-dismiss") == "alert"
     label = (button.get("aria-label") or "").strip() or button.get_text(strip=True)
     assert label
