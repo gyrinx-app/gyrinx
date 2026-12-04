@@ -7,6 +7,13 @@ export type PictureSaveResult =
     | { kind: "saved"; imageUrl: string; message: string }
     | { kind: "rejected" | "unknown"; message: string };
 
+export type PictureCheckResult =
+    | { kind: "changed" }
+    | { kind: "unchanged" }
+    | { kind: "rejected"; message: string };
+
+type PictureNotice = PictureSaveResult | { kind: "checked"; changed: boolean };
+
 export type PictureEditorProps = {
     id: string;
     imageUrl: string;
@@ -16,9 +23,8 @@ export type PictureEditorProps = {
     description?: string;
     imageClassName?: string;
     onSave: (change: PictureChange) => Promise<PictureSaveResult>;
-    onCheck?: () => Promise<
-        { kind: "checked" } | { kind: "rejected"; message: string }
-    >;
+    onCheck?: () => Promise<PictureCheckResult>;
+    onUnsettled?: (unsettled: boolean) => void;
 };
 
 type Cropper = {
@@ -81,15 +87,31 @@ export function PictureEditor({
     imageClassName = "w-full max-w-md",
     onSave,
     onCheck,
+    onUnsettled,
 }: PictureEditorProps) {
     const [file, setFile] = useState<File | null>(null);
-    const [notice, setNotice] = useState<PictureSaveResult | null>(null);
+    const [notice, setNotice] = useState<PictureNotice | null>(null);
     const [reading, setReading] = useState(false);
     const [readError, setReadError] = useState("");
     const [pending, setPending] = useState(false);
     const busy = useRef(false);
     const uncertain = notice?.kind === "unknown";
-    const locked = pending || reading || uncertain;
+    const unsettled = pending || uncertain;
+    const locked = unsettled || reading;
+
+    useEffect(() => {
+        if (!unsettled) return;
+        function warn(event: BeforeUnloadEvent) {
+            event.preventDefault();
+            event.returnValue = true;
+        }
+        window.addEventListener("beforeunload", warn);
+        onUnsettled?.(true);
+        return () => {
+            window.removeEventListener("beforeunload", warn);
+            onUnsettled?.(false);
+        };
+    }, [unsettled, onUnsettled]);
 
     async function save(change: () => Promise<PictureChange | null>) {
         if (busy.current || uncertain) return;
@@ -135,8 +157,8 @@ export function PictureEditor({
                 setReadError(checked.message);
                 return;
             }
-            setNotice(null);
-            setFile(null);
+            const changed = checked.kind === "changed";
+            setNotice(changed && !file ? null : { kind: "checked", changed });
         } catch {
             setReadError("The saved picture could not be loaded. Try again.");
         } finally {
@@ -150,16 +172,43 @@ export function PictureEditor({
         if (!uncertain) setNotice(null);
     }
 
+    const checked = notice?.kind === "checked";
+    let status: string | undefined;
+    if (checked) {
+        if (notice.changed) {
+            status = imageUrl
+                ? "The saved picture changed. Compare it with your crop before you retry or discard."
+                : "There is no saved picture now. You can retry or discard your crop.";
+        } else {
+            status = file
+                ? "The saved picture has not changed. You can retry or discard your crop."
+                : "The saved picture has not changed. You can try removing it again.";
+        }
+    } else if (notice?.kind === "saved") {
+        status = notice.message;
+    }
+
     const feedback = (
         <>
-            {notice?.kind === "saved" && (
+            {status && (
                 <p role="status" className="text-sm text-muted">
-                    {notice.message}
+                    {status}
                 </p>
             )}
-            {notice && notice.kind !== "saved" && (
-                <FieldErrors errors={[notice.message]} />
+            {checked && notice.changed && imageUrl && (
+                <figure className="flex items-center gap-2 text-sm text-muted">
+                    <img
+                        src={imageUrl}
+                        alt=""
+                        className="h-12 w-20 rounded-control object-contain"
+                    />
+                    <figcaption>Saved picture</figcaption>
+                </figure>
             )}
+            {notice &&
+                (notice.kind === "rejected" || notice.kind === "unknown") && (
+                    <FieldErrors errors={[notice.message]} />
+                )}
             {readError && <FieldErrors errors={[readError]} />}
         </>
     );
@@ -225,6 +274,7 @@ export function PictureEditor({
                     maxPx={maxPx}
                     pending={pending || reading}
                     uncertain={uncertain}
+                    retryable={checked}
                     returnFocusId={id}
                     feedback={feedback}
                     check={check}
@@ -247,6 +297,7 @@ function CropDialog({
     maxPx,
     pending,
     uncertain,
+    retryable,
     returnFocusId,
     feedback,
     check,
@@ -258,6 +309,7 @@ function CropDialog({
     maxPx: number;
     pending: boolean;
     uncertain: boolean;
+    retryable: boolean;
     returnFocusId: string;
     feedback: React.ReactNode;
     check: React.ReactNode;
@@ -346,7 +398,11 @@ function CropDialog({
                 {feedback}
                 <FormActions>
                     <Button size="sm" disabled={pending} onClick={onDismiss}>
-                        {uncertain ? "Close" : "Cancel"}
+                        {uncertain
+                            ? "Close"
+                            : retryable
+                              ? "Discard crop"
+                              : "Cancel"}
                     </Button>
                     {uncertain ? (
                         check
@@ -358,9 +414,11 @@ function CropDialog({
                             busy={pending}
                             disabled={pending || mode === "loading"}
                         >
-                            {mode === "original"
-                                ? "Save picture"
-                                : "Use this crop"}
+                            {retryable
+                                ? "Retry save"
+                                : mode === "original"
+                                  ? "Save picture"
+                                  : "Use this crop"}
                         </Button>
                     )}
                 </FormActions>

@@ -74,6 +74,8 @@ class Gang(Base, Owned, Archived, Rated):
     lore = models.TextField(blank=True, default="")
     #: Read the uploaded gang image through its media URL.
     image = models.ImageField(upload_to="gang-images/", blank=True, default="")
+    #: Per-field generations for explicit editor saves, including unchanged values.
+    edit_versions = models.JSONField(default=dict, db_default={}, editable=False)
 
     #: Cache for ``open_activities``; None until it runs.
     _open_activities = None

@@ -5,6 +5,7 @@ import {
     waitFor,
     within,
 } from "@testing-library/react";
+import { useState } from "react";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { PictureEditor, type PictureEditorProps } from "./PictureEditor";
 
@@ -26,86 +27,185 @@ beforeEach(() => {
 });
 afterEach(() => vi.unstubAllGlobals());
 
-it("posts one cropped file, keeps the dialog during an uncertain save and checks by reading", async () => {
-    const cropped = new Blob(["pixels"], { type: "image/jpeg" });
-    const destroy = vi.fn();
-    const getCroppedCanvas = vi.fn(() => ({
-        toBlob(callback: (blob: Blob) => void) {
-            callback(cropped);
-        },
-    }));
-    const createObjectURL = vi.fn(() => "blob:crop-source");
-    const revokeObjectURL = vi.fn();
-    vi.stubGlobal("URL", { createObjectURL, revokeObjectURL });
-    vi.stubGlobal(
-        "Cropper",
-        class {
-            destroy = destroy;
-            getCroppedCanvas = getCroppedCanvas;
-            constructor(
-                _image: HTMLImageElement,
-                options: { ready: () => void; aspectRatio: number },
-            ) {
-                expect(options.aspectRatio).toBe(16 / 9);
-                options.ready();
-            }
-        },
-    );
-    let acknowledge: (
-        value: Awaited<ReturnType<PictureEditorProps["onSave"]>>,
-    ) => void;
-    const onSave = vi.fn<PictureEditorProps["onSave"]>(
-        () =>
-            new Promise((resolve) => {
-                acknowledge = resolve;
+function unloading() {
+    const event = new Event("beforeunload", { cancelable: true });
+    window.dispatchEvent(event);
+    return event.defaultPrevented;
+}
+
+it.each([
+    { kind: "changed", next: "Discard crop", current: "/pictures/newer.jpg" },
+    { kind: "changed", next: "Retry save", current: "" },
+    { kind: "unchanged", next: "Retry save", current: picture.imageUrl },
+] as const)(
+    "checks an uncertain crop save ($kind, $next)",
+    async ({ kind, next, current }) => {
+        const cropped = new Blob(["pixels"], { type: "image/jpeg" });
+        const destroy = vi.fn();
+        const getCroppedCanvas = vi.fn(() => ({
+            toBlob(callback: (blob: Blob) => void) {
+                callback(cropped);
+            },
+        }));
+        const createObjectURL = vi.fn(() => "blob:crop-source");
+        const revokeObjectURL = vi.fn();
+        vi.stubGlobal("URL", { createObjectURL, revokeObjectURL });
+        vi.stubGlobal(
+            "Cropper",
+            class {
+                destroy = destroy;
+                getCroppedCanvas = getCroppedCanvas;
+                constructor(
+                    _image: HTMLImageElement,
+                    options: { ready: () => void; aspectRatio: number },
+                ) {
+                    expect(options.aspectRatio).toBe(16 / 9);
+                    options.ready();
+                }
+            },
+        );
+        let acknowledge: (
+            value: Awaited<ReturnType<PictureEditorProps["onSave"]>>,
+        ) => void;
+        const onSave = vi
+            .fn<PictureEditorProps["onSave"]>()
+            .mockImplementationOnce(
+                () =>
+                    new Promise((resolve) => {
+                        acknowledge = resolve;
+                    }),
+            )
+            .mockResolvedValue({
+                kind: "saved",
+                imageUrl: "/pictures/updated.jpg",
+                message: "Picture saved.",
+            });
+        const onUnsettled = vi.fn();
+        const onCheck = vi
+            .fn<NonNullable<PictureEditorProps["onCheck"]>>()
+            .mockResolvedValue({ kind });
+        if (kind === "unchanged") {
+            onCheck.mockResolvedValueOnce({
+                kind: "rejected",
+                message: "The saved picture could not be loaded. Try again.",
+            });
+        }
+        function Editor() {
+            const [imageUrl, setImageUrl] = useState(picture.imageUrl);
+            return (
+                <PictureEditor
+                    {...picture}
+                    imageUrl={imageUrl}
+                    onSave={onSave}
+                    onCheck={async () => {
+                        const result = await onCheck();
+                        if (result.kind !== "rejected") setImageUrl(current);
+                        return result;
+                    }}
+                    onUnsettled={onUnsettled}
+                />
+            );
+        }
+        render(<Editor />);
+
+        const input = screen.getByLabelText("Choose picture");
+        fireEvent.change(input, {
+            target: {
+                files: [
+                    new File(["source"], "picture.png", { type: "image/png" }),
+                ],
+            },
+        });
+        const dialog = screen.getByRole("dialog", { name: "Crop the picture" });
+        const apply = within(dialog).getByRole("button", {
+            name: "Use this crop",
+        });
+        fireEvent.click(apply);
+
+        await waitFor(() => expect(onSave).toHaveBeenCalledOnce());
+        expect(onSave.mock.calls[0][0]).toEqual({
+            image: expect.objectContaining({
+                name: "picture.jpg",
+                type: "image/jpeg",
             }),
-    );
-    const onCheck = vi
-        .fn<NonNullable<PictureEditorProps["onCheck"]>>()
-        .mockResolvedValue({ kind: "checked" });
-    render(<PictureEditor {...picture} onSave={onSave} onCheck={onCheck} />);
+        });
+        expect(getCroppedCanvas).toHaveBeenCalledWith({
+            maxWidth: 1600,
+            maxHeight: 1600,
+            imageSmoothingQuality: "high",
+        });
+        expect(apply.getAttribute("aria-busy")).toBe("true");
+        expect(onUnsettled).toHaveBeenLastCalledWith(true);
+        expect(unloading()).toBe(true);
+        acknowledge!({
+            kind: "unknown",
+            message: "Check the saved picture before trying again.",
+        });
 
-    const input = screen.getByLabelText("Choose picture");
-    fireEvent.change(input, {
-        target: {
-            files: [new File(["source"], "picture.png", { type: "image/png" })],
-        },
-    });
-    const dialog = screen.getByRole("dialog", { name: "Crop the picture" });
-    const apply = within(dialog).getByRole("button", { name: "Use this crop" });
-    fireEvent.click(apply);
-
-    await waitFor(() => expect(onSave).toHaveBeenCalledOnce());
-    expect(onSave.mock.calls[0][0]).toEqual({
-        image: expect.objectContaining({
-            name: "picture.jpg",
-            type: "image/jpeg",
-        }),
-    });
-    expect(getCroppedCanvas).toHaveBeenCalledWith({
-        maxWidth: 1600,
-        maxHeight: 1600,
-        imageSmoothingQuality: "high",
-    });
-    expect(apply.getAttribute("aria-busy")).toBe("true");
-    acknowledge!({
-        kind: "unknown",
-        message: "Check the saved picture before trying again.",
-    });
-
-    const check = await within(dialog).findByRole("button", {
-        name: "Check saved picture",
-    });
-    fireEvent.click(check);
-    await waitFor(() => {
-        expect(screen.queryByRole("dialog")).toBeNull();
-        expect(revokeObjectURL).toHaveBeenCalledWith("blob:crop-source");
-        expect(destroy).toHaveBeenCalledOnce();
-        expect(document.activeElement).toBe(input);
-    });
-    expect(onSave).toHaveBeenCalledOnce();
-    expect(onCheck).toHaveBeenCalledOnce();
-});
+        const check = await within(dialog).findByRole("button", {
+            name: "Check saved picture",
+        });
+        expect(unloading()).toBe(true);
+        fireEvent.click(check);
+        if (kind === "unchanged") {
+            await within(dialog).findByText(
+                "The saved picture could not be loaded. Try again.",
+            );
+            expect(onUnsettled).toHaveBeenLastCalledWith(true);
+            expect(unloading()).toBe(true);
+            expect(check.hasAttribute("disabled")).toBe(false);
+            expect(
+                within(dialog).queryByRole("button", { name: "Retry save" }),
+            ).toBeNull();
+            expect(destroy).not.toHaveBeenCalled();
+            fireEvent.click(check);
+        }
+        const action = await within(dialog).findByRole("button", {
+            name: next,
+        });
+        expect(within(dialog).getByRole("status").textContent).toContain(
+            kind === "unchanged"
+                ? "The saved picture has not changed"
+                : current
+                  ? "The saved picture changed"
+                  : "There is no saved picture now",
+        );
+        if (kind === "changed" && current) {
+            const caption = within(dialog).getByText("Saved picture");
+            expect(
+                caption.parentElement
+                    ?.querySelector("img")
+                    ?.getAttribute("src"),
+            ).toBe(current);
+        }
+        expect(destroy).not.toHaveBeenCalled();
+        expect(revokeObjectURL).not.toHaveBeenCalled();
+        expect(onSave).toHaveBeenCalledOnce();
+        expect(onUnsettled).toHaveBeenLastCalledWith(false);
+        expect(unloading()).toBe(false);
+        fireEvent.click(action);
+        await waitFor(() => {
+            expect(screen.queryByRole("dialog")).toBeNull();
+            expect(revokeObjectURL).toHaveBeenCalledWith("blob:crop-source");
+            expect(destroy).toHaveBeenCalledOnce();
+            expect(document.activeElement).toBe(input);
+        });
+        if (next === "Retry save") {
+            expect(onSave).toHaveBeenCalledTimes(2);
+            expect(onSave.mock.calls[1][0]).toEqual({
+                image: expect.objectContaining({
+                    name: "picture.jpg",
+                    type: "image/jpeg",
+                    size: cropped.size,
+                }),
+            });
+            expect(getCroppedCanvas).toHaveBeenCalledTimes(2);
+        } else {
+            expect(onSave).toHaveBeenCalledOnce();
+        }
+        expect(onCheck).toHaveBeenCalledTimes(kind === "unchanged" ? 2 : 1);
+    },
+);
 
 it("uses the original upload when the browser cannot crop it", async () => {
     vi.stubGlobal("Cropper", undefined);

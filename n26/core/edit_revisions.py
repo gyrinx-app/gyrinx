@@ -1,17 +1,10 @@
-"""Read editor values and versions together from the existing edit journal."""
+"""Read editor values and their save generations together."""
 
 from dataclasses import dataclass
 
-from django.db.models import Count, Subquery
-from django.db.models.functions import Coalesce
+from n26.core.models import Gang, Miniature
 
-from n26.core.models import Gang, LedgerEvent, Miniature
-
-_EDIT_KINDS = {
-    "notes": (LedgerEvent.Kind.NOTED,),
-    "lore": (LedgerEvent.Kind.LORE_EDITED,),
-    "picture": (LedgerEvent.Kind.IMAGE_SET, LedgerEvent.Kind.IMAGE_CLEARED),
-}
+_EDIT_FIELDS = {"notes": "notes", "lore": "lore", "picture": "image"}
 
 
 @dataclass(frozen=True)
@@ -20,33 +13,29 @@ class EditSnapshot:
     revisions: dict[str, str]
 
 
+def edit_version(subject, field):
+    """Return the opaque revision for one saved field or editor command."""
+    # Earlier tokens counted journal events. Keep those tokens distinct even
+    # when their count matches a generation assigned after this migration.
+    return f"v2:{subject.edit_versions.get(field, 0)}"
+
+
+def bump_edit_version(subject, field):
+    """Advance the loaded generation in memory and return the new revision."""
+    versions = subject.edit_versions
+    subject.edit_versions = {**versions, field: versions.get(field, 0) + 1}
+    return edit_version(subject, field)
+
+
 def edit_snapshot(gang, *, miniature=None):
-    """Read the saved values and their per-field journal versions in one statement."""
+    """Read saved values and matching per-field generations in one statement."""
     subject = miniature if miniature is not None else gang
-    events = LedgerEvent.objects.filter(
-        gang_id=gang.pk, miniature_id=miniature.pk if miniature is not None else None
-    )
-    # Counting append-only events distinguishes A→B→A without relying on clock
-    # ordering. Each edit field advances only its own version.
-    versions = {
-        f"_edit_{field}": Coalesce(
-            Subquery(
-                events.filter(kind__in=kinds)
-                .order_by()
-                .values("gang_id")
-                .annotate(total=Count("pk"))
-                .values("total")
-            ),
-            0,
-        )
-        for field, kinds in _EDIT_KINDS.items()
-    }
     saved = (
         type(subject)
-        ._base_manager.only("notes", "lore", "image")
-        .annotate(**versions)
+        ._base_manager.only(*_EDIT_FIELDS.values(), "edit_versions")
         .get(pk=subject.pk)
     )
-    return EditSnapshot(
-        saved, {field: str(getattr(saved, f"_edit_{field}")) for field in _EDIT_KINDS}
-    )
+    revisions = {
+        name: edit_version(saved, field) for name, field in _EDIT_FIELDS.items()
+    }
+    return EditSnapshot(saved, revisions)

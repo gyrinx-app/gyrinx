@@ -1,4 +1,10 @@
-import { type FormEvent, useEffect, useRef, useState } from "react";
+import {
+    type FormEvent,
+    useCallback,
+    useEffect,
+    useRef,
+    useState,
+} from "react";
 import {
     CommandError,
     fieldErrors,
@@ -18,6 +24,7 @@ import { ColourPicker } from "../../ui/ColourPicker";
 import {
     PictureEditor,
     type PictureChange,
+    type PictureCheckResult,
     type PictureEditorProps,
     type PictureSaveResult,
 } from "../../ui/PictureEditor";
@@ -25,7 +32,10 @@ import { RichTextField, type RichTextFieldProps } from "../../ui/RichTextField";
 
 type EditBase = { action: string; csrfToken: string };
 type WritingField = "notes" | "lore";
-type EditRevisions = Record<WritingField | "picture", string>;
+type EditSection = WritingField | "picture";
+type EditRevisions = Record<EditSection, string>;
+type TextRevision = { value: string; revision: string };
+type WritingDraft = TextRevision & { submitted: TextRevision | null };
 
 type GeneralEdit = EditBase & {
     tab: "general";
@@ -42,6 +52,7 @@ type GeneralEdit = EditBase & {
 type NotesEdit = EditBase & {
     tab: "notes";
     readUrl: string;
+    recoveryKey: string;
     revisions: EditRevisions;
     notes: RichTextFieldProps;
     lore: RichTextFieldProps;
@@ -187,6 +198,110 @@ function resultErrors(result: Record<string, unknown>) {
         : [];
 }
 
+function isTextRevision(value: unknown): value is TextRevision {
+    return (
+        !!value &&
+        typeof value === "object" &&
+        "value" in value &&
+        typeof value.value === "string" &&
+        "revision" in value &&
+        typeof value.revision === "string"
+    );
+}
+
+function readDraft(key: string): WritingDraft | null {
+    try {
+        const draft: unknown = JSON.parse(
+            sessionStorage.getItem(key) ?? "null",
+        );
+        if (!isTextRevision(draft)) return null;
+        const submitted = "submitted" in draft ? draft.submitted : null;
+        return {
+            value: draft.value,
+            revision: draft.revision,
+            submitted: isTextRevision(submitted) ? submitted : null,
+        };
+    } catch {
+        return null;
+    }
+}
+
+function useWritingNavigation() {
+    const unsettled = useRef(new Set<EditSection>());
+    const allowUnloadUntil = useRef(0);
+    const reportUnsettled = useCallback(
+        (field: EditSection, active: boolean) => {
+            if (active) unsettled.current.add(field);
+            else unsettled.current.delete(field);
+        },
+        [],
+    );
+
+    useEffect(() => {
+        function beforeUnload(event: BeforeUnloadEvent) {
+            if (
+                !unsettled.current.size ||
+                Date.now() < allowUnloadUntil.current
+            )
+                return;
+            event.preventDefault();
+            event.returnValue = "";
+        }
+        function guardLink(event: MouseEvent) {
+            if (
+                !unsettled.current.size ||
+                event.defaultPrevented ||
+                event.button !== 0 ||
+                event.ctrlKey ||
+                event.metaKey ||
+                event.shiftKey ||
+                event.altKey ||
+                !(event.target instanceof Element)
+            )
+                return;
+
+            const link = event.target.closest<HTMLAnchorElement>("a[href]");
+            if (
+                !link ||
+                (link.target && link.target !== "_self") ||
+                link.download
+            )
+                return;
+            const destination = new URL(link.href);
+            if (
+                destination.protocol !== "http:" &&
+                destination.protocol !== "https:"
+            )
+                return;
+            if (
+                destination.hash &&
+                destination.origin === location.origin &&
+                destination.pathname === location.pathname &&
+                destination.search === location.search
+            )
+                return;
+
+            if (
+                !link.hasAttribute("data-gang-edit-reload") &&
+                !window.confirm("A save still needs checking. Leave this page?")
+            ) {
+                event.preventDefault();
+                return;
+            }
+            // The link already asked the reader or is the explicit recovery route.
+            allowUnloadUntil.current = Date.now() + 1_000;
+        }
+        window.addEventListener("beforeunload", beforeUnload);
+        document.addEventListener("click", guardLink, true);
+        return () => {
+            window.removeEventListener("beforeunload", beforeUnload);
+            document.removeEventListener("click", guardLink, true);
+        };
+    }, []);
+
+    return reportUnsettled;
+}
+
 function Writing({
     action,
     readUrl,
@@ -195,9 +310,15 @@ function Writing({
     lore,
     picture,
     revisions,
+    recoveryKey,
 }: NotesEdit) {
+    const reportUnsettled = useWritingNavigation();
     const [imageUrl, setImageUrl] = useState(picture.imageUrl);
     const [pictureRevision, setPictureRevision] = useState(revisions.picture);
+    const reportPictureUnsettled = useCallback(
+        (active: boolean) => reportUnsettled("picture", active),
+        [reportUnsettled],
+    );
 
     async function savePicture(
         change: PictureChange,
@@ -210,18 +331,21 @@ function Writing({
         try {
             const { status, data } = await postForm(action, body, csrfToken);
             if (
-                (status === 200 || status === 409) &&
                 typeof data.imageUrl === "string" &&
                 typeof data.revision === "string"
             ) {
-                setImageUrl(data.imageUrl);
-                setPictureRevision(data.revision);
                 if (status === 200 && typeof data.message === "string") {
+                    setImageUrl(data.imageUrl);
+                    setPictureRevision(data.revision);
                     return {
                         kind: "saved",
                         imageUrl: data.imageUrl,
                         message: data.message,
                     };
+                }
+                if (status === 409) {
+                    setImageUrl(data.imageUrl);
+                    setPictureRevision(data.revision);
                 }
             }
             if (status === 409 || status === 422) {
@@ -244,16 +368,17 @@ function Writing({
         };
     }
 
-    async function checkPicture() {
+    async function checkPicture(): Promise<PictureCheckResult> {
         const saved = await readWriting(readUrl);
         if (!saved)
             return {
-                kind: "rejected" as const,
+                kind: "rejected",
                 message: "The saved picture could not be loaded. Try again.",
             };
+        const changed = saved.revisions.picture !== pictureRevision;
         setImageUrl(saved.imageUrl);
         setPictureRevision(saved.revisions.picture);
-        return { kind: "checked" as const };
+        return { kind: changed ? "changed" : "unchanged" };
     }
 
     return (
@@ -265,6 +390,8 @@ function Writing({
                 field={notes}
                 name="notes"
                 initialRevision={revisions.notes}
+                storageKey={`${recoveryKey}:notes`}
+                reportUnsettled={reportUnsettled}
             />
             <WritingForm
                 action={action}
@@ -273,6 +400,8 @@ function Writing({
                 field={lore}
                 name="lore"
                 initialRevision={revisions.lore}
+                storageKey={`${recoveryKey}:lore`}
+                reportUnsettled={reportUnsettled}
             />
             <FormSection title="Picture">
                 <PictureEditor
@@ -281,6 +410,7 @@ function Writing({
                     description="Shown on the gang’s notes and lore pages."
                     onSave={savePicture}
                     onCheck={checkPicture}
+                    onUnsettled={reportPictureUnsettled}
                 />
             </FormSection>
         </div>
@@ -294,20 +424,76 @@ function WritingForm({
     field,
     name,
     initialRevision,
+    storageKey,
+    reportUnsettled,
 }: EditBase & {
     readUrl: string;
     field: RichTextFieldProps;
     name: WritingField;
     initialRevision: string;
+    storageKey: string;
+    reportUnsettled: (field: EditSection, active: boolean) => void;
 }) {
     const label = name === "notes" ? "Notes" : "Lore";
-    const [revision, setRevision] = useState(initialRevision);
+    const uncertainMessage = `The save could not be confirmed. Check the saved ${name} before trying again.`;
+    const [restored] = useState(() => readDraft(storageKey));
+    const baseline = useRef(field.initialValue);
+    const text = useRef(restored?.value ?? field.initialValue);
+    const revision = useRef(restored?.revision ?? initialRevision);
+    const [earlier, setEarlier] = useState(restored?.submitted ?? null);
+    const submitted = useRef(earlier);
     const [pending, setPending] = useState(false);
     const [reading, setReading] = useState(false);
-    const [errors, setErrors] = useState<string[]>([]);
-    const [message, setMessage] = useState("");
-    const [earlier, setEarlier] = useState<string | null>(null);
+    const [errors, setErrors] = useState<string[]>(
+        earlier ? [uncertainMessage] : [],
+    );
+    const [message, setMessage] = useState(
+        restored && !earlier ? "Unsaved draft restored." : "",
+    );
+    const [reload, setReload] = useState(false);
     const busy = useRef(false);
+    const mounted = useRef(true);
+
+    useEffect(() => {
+        mounted.current = true;
+        reportUnsettled(name, submitted.current !== null);
+        return () => {
+            mounted.current = false;
+            reportUnsettled(name, false);
+        };
+    }, [name, reportUnsettled]);
+
+    function remember() {
+        try {
+            if (
+                !submitted.current &&
+                text.current.trim() === baseline.current.trim()
+            ) {
+                sessionStorage.removeItem(storageKey);
+                return;
+            }
+            const draft: WritingDraft = {
+                value: text.current,
+                revision: revision.current,
+                submitted: submitted.current,
+            };
+            sessionStorage.setItem(storageKey, JSON.stringify(draft));
+        } catch {
+            // In-page recovery remains available if browser storage is blocked.
+        }
+    }
+
+    function retain(value: TextRevision | null) {
+        submitted.current = value;
+        setEarlier(value);
+        reportUnsettled(name, value !== null);
+        remember();
+    }
+
+    function change(value: string) {
+        text.current = value;
+        remember();
+    }
 
     async function save(event: FormEvent<HTMLFormElement>) {
         event.preventDefault();
@@ -317,26 +503,40 @@ function WritingForm({
         fields.forEach((value, key) => {
             if (typeof value === "string") body.append(key, value);
         });
-        body.set("revision", revision);
+        body.set("revision", revision.current);
         const sent = body.get(name) ?? "";
+        text.current = sent;
         busy.current = true;
         setPending(true);
         setErrors([]);
         setMessage("");
+        setReload(false);
+        retain({ value: sent, revision: revision.current });
         try {
-            const result = await postForm(action, body, csrfToken);
-            const { status, data } = result;
+            const { status, data } = await postForm(action, body, csrfToken);
+            if (!mounted.current) return;
+            const savedValue = data[name];
             if (
-                (status === 200 || status === 409) &&
-                typeof data.revision === "string"
+                status === 200 &&
+                typeof data.revision === "string" &&
+                typeof data.message === "string"
             ) {
-                setRevision(data.revision);
-                if (status === 200 && typeof data.message === "string") {
-                    setMessage(data.message);
-                    return;
-                }
+                revision.current = data.revision;
+                baseline.current =
+                    typeof savedValue === "string" ? savedValue : sent;
+                setMessage(data.message);
+                retain(null);
+                return;
             }
             if (status === 409 || status === 422) {
+                if (
+                    status === 409 &&
+                    typeof data.revision === "string" &&
+                    typeof savedValue === "string"
+                ) {
+                    revision.current = data.revision;
+                    baseline.current = savedValue;
+                }
                 const validation = resultErrors(data);
                 setErrors(
                     validation.length
@@ -345,21 +545,24 @@ function WritingForm({
                               `The ${name} could not be saved. Reload the page and try again.`,
                           ],
                 );
+                setReload(!validation.length);
+                retain(null);
                 return;
             }
         } catch (error) {
+            if (!mounted.current) return;
             if (error instanceof CommandError && error.outcome === "rejected") {
                 setErrors([error.message]);
+                setReload(true);
+                retain(null);
                 return;
             }
         } finally {
             busy.current = false;
-            setPending(false);
+            if (mounted.current) setPending(false);
         }
-        setEarlier(sent);
-        setErrors([
-            `The save could not be confirmed. Check the saved ${name} before trying again.`,
-        ]);
+        setErrors([uncertainMessage]);
+        setReload(true);
     }
 
     async function check() {
@@ -368,23 +571,27 @@ function WritingForm({
         setReading(true);
         try {
             const saved = await readWriting(readUrl);
+            if (!mounted.current) return;
             if (!saved) {
                 setErrors([
                     `The saved ${name} could not be loaded. Try again.`,
                 ]);
+                setReload(true);
                 return;
             }
             setErrors([]);
-            setRevision(saved.revisions[name]);
+            setReload(false);
+            revision.current = saved.revisions[name];
+            baseline.current = saved[name];
             setMessage(
-                saved[name] === earlier.trim()
+                saved[name] === earlier.value.trim()
                     ? `${label} saved.`
                     : `The gang has different saved ${name}. Your draft is still here.`,
             );
-            setEarlier(null);
+            retain(null);
         } finally {
             busy.current = false;
-            setReading(false);
+            if (mounted.current) setReading(false);
         }
     }
 
@@ -398,31 +605,49 @@ function WritingForm({
             <input type="hidden" name="csrfmiddlewaretoken" value={csrfToken} />
             <input type="hidden" name="act" value={name} />
             <FormSection title={label}>
-                <RichTextField {...field} errors={errors} />
+                <RichTextField
+                    {...field}
+                    initialValue={restored?.value ?? field.initialValue}
+                    onChange={change}
+                    errors={errors}
+                />
                 <div className="flex flex-wrap items-center justify-between gap-2">
                     <p role="status" className="text-sm text-muted">
                         {message}
                     </p>
-                    {earlier === null ? (
-                        <Button
-                            size="sm"
-                            type="submit"
-                            variant="success"
-                            busy={pending}
-                            disabled={pending}
-                        >
-                            Save {name}
-                        </Button>
-                    ) : (
-                        <Button
-                            size="sm"
-                            busy={reading}
-                            disabled={reading}
-                            onClick={() => void check()}
-                        >
-                            Check saved {name}
-                        </Button>
-                    )}
+                    <div className="ml-auto flex flex-wrap items-center gap-2">
+                        {(reload || (earlier && !pending)) && (
+                            <ButtonLink
+                                href={readUrl}
+                                variant="ghost"
+                                size="sm"
+                                data-gang-edit-reload
+                            >
+                                Reload editor
+                            </ButtonLink>
+                        )}
+                        {!earlier || pending ? (
+                            <Button
+                                type="submit"
+                                variant="success"
+                                size="sm"
+                                busy={pending}
+                                disabled={pending}
+                            >
+                                Save {name}
+                            </Button>
+                        ) : (
+                            <Button
+                                type="button"
+                                size="sm"
+                                busy={reading}
+                                disabled={reading}
+                                onClick={() => void check()}
+                            >
+                                Check saved {name}
+                            </Button>
+                        )}
+                    </div>
                 </div>
             </FormSection>
         </form>

@@ -39,6 +39,8 @@ class Miniature(Base, Owned, Rated):
     lore = models.TextField(blank=True, default="")
     #: Read the uploaded model image through its URL.
     image = models.ImageField(upload_to="model-images/", blank=True, default="")
+    #: Per-field generations for explicit editor saves, including unchanged values.
+    edit_versions = models.JSONField(default=dict, db_default={}, editable=False)
     #: The gang-hosted membership assignment links the model to its gang. Deleting that
     #: assignment cascades to the model; roster removal archives it instead.
     #: A nullable membership also permits unhosted models. Hire and clone create

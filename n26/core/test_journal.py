@@ -81,7 +81,7 @@ class TestTheJournalKeepsTheStory:
         vex.refresh_from_db()
         assert "sump-croc" in vex.notes
 
-    def test_saving_unchanged_notes_writes_nothing(self, tester, gang, vex):
+    def test_saving_unchanged_notes_adds_no_journal_event(self, tester, gang, vex):
         vex.notes = "steady"
         vex.save(update_fields=["notes"])
         with operation(gang, actor=tester) as op:

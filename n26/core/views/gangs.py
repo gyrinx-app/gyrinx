@@ -1316,6 +1316,7 @@ def edit_gang(request, pk):
             "tab": tab,
             "action": at,
             "readUrl": notes_at,
+            "recoveryKey": f"gang-edit:{request.user.pk}:{gang.pk}",
             "csrfToken": get_token(request),
             "revisions": saved.revisions,
             "notes": rich_text_field_props(

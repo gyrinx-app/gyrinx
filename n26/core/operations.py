@@ -1222,11 +1222,14 @@ class Operation:
         The journal records ``note`` as the reason for the change without
         copying the paragraph.
         """
-        miniature.refresh_from_db(fields=["notes"])
-        miniature.notes = f"{miniature.notes}{paragraph}"
-        miniature.save(update_fields=["notes", "modified"])
-        self.event(miniature, LedgerEvent.Kind.NOTED, note=note)
-        return miniature
+        return self._write_prose(
+            miniature,
+            "notes",
+            paragraph,
+            LedgerEvent.Kind.NOTED,
+            append=True,
+            note=note,
+        )
 
     def edit_lore(self, miniature, lore):
         """Save the model's lore and journal the change without copying the prose."""
@@ -1253,33 +1256,41 @@ class Operation:
         """The gang's picture, handled as ``set_image`` handles a model's."""
         return self._write_picture(self.gang, upload, clear)
 
-    def _write_prose(self, subject, field, value, kind):
-        """Save a gang or model's prose field and record the change.
-
-        An unchanged value produces neither a save nor an event.
-        """
-        if getattr(subject, field) == value:
-            return subject
-        setattr(subject, field, value)
-        subject.save(update_fields=[field, "modified"])
-        about = subject if isinstance(subject, Miniature) else None
-        self.event(about, kind)
-        return subject
+    def _write_prose(self, subject, field, value, kind, *, append=False, note=""):
+        """Save one prose field under the gang lock and record content changes."""
+        subject.refresh_from_db(fields=[field, "edit_versions"])
+        previous = getattr(subject, field)
+        if append:
+            value = previous + value
+        return self._save_editor_field(
+            subject, field, value, kind if value != previous else None, note=note
+        )
 
     def _write_picture(self, subject, upload, clear):
-        """Replace or clear a gang or model's picture.
-
-        Keep the old file in storage so previously shared image URLs still work.
-        """
-        about = subject if isinstance(subject, Miniature) else None
+        """Save an explicit picture edit and keep old files for shared URLs."""
+        if not upload and not clear:
+            return subject
+        subject.refresh_from_db(fields=["image", "edit_versions"])
         if upload:
-            subject.image = upload
-            subject.save(update_fields=["image", "modified"])
-            self.event(about, LedgerEvent.Kind.IMAGE_SET)
-        elif clear and subject.image:
-            subject.image = ""
-            subject.save(update_fields=["image", "modified"])
-            self.event(about, LedgerEvent.Kind.IMAGE_CLEARED)
+            kind = LedgerEvent.Kind.IMAGE_SET
+        elif subject.image:
+            kind = LedgerEvent.Kind.IMAGE_CLEARED
+        else:
+            kind = None
+        return self._save_editor_field(subject, "image", upload or "", kind)
+
+    def _save_editor_field(self, subject, field, value, kind, *, note=""):
+        """Advance the save order even when the player's content stays the same."""
+        from n26.core.edit_revisions import bump_edit_version
+
+        bump_edit_version(subject, field)
+        if kind is None:
+            subject.save(update_fields=["edit_versions"])
+            return subject
+        setattr(subject, field, value)
+        subject.save(update_fields=[field, "edit_versions", "modified"])
+        about = subject if isinstance(subject, Miniature) else None
+        self.event(about, kind, note=note)
         return subject
 
     def set_stats(self, miniature, changes):

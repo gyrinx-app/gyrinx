@@ -14,6 +14,7 @@ const props: GangEditProps = {
     tab: "notes",
     action,
     readUrl: action + "?tab=notes",
+    recoveryKey: "gang-edit:7:one",
     csrfToken: "csrf",
     revisions: { notes: "1", lore: "2", picture: "3" },
     notes: {
@@ -39,7 +40,11 @@ const props: GangEditProps = {
     },
 };
 
-afterEach(() => vi.unstubAllGlobals());
+afterEach(() => {
+    vi.unstubAllGlobals();
+    vi.restoreAllMocks();
+    sessionStorage.clear();
+});
 
 it("checks a lost Notes response without posting again or replacing either live draft", async () => {
     let loseReply: (reason: Error) => void;
@@ -155,4 +160,152 @@ it("keeps both drafts and uses the fresh Notes revision only on an explicit new 
         ["notes", "2"],
         ["lore", "2"],
     ]);
+});
+
+it("restores both drafts after leaving during a save and checks the original submission", async () => {
+    const fetch = vi
+        .fn()
+        .mockImplementationOnce(() => new Promise(() => {}))
+        .mockResolvedValueOnce(
+            response({
+                notes: "Submitted notes",
+                lore: "Earlier lore",
+                imageUrl: "",
+                revisions: { ...props.revisions, notes: "8" },
+            }),
+        )
+        .mockResolvedValueOnce(
+            response({
+                message: "Notes saved.",
+                notes: "Latest notes",
+                revision: "9",
+            }),
+        );
+    vi.stubGlobal("fetch", fetch);
+    const confirm = vi.spyOn(window, "confirm").mockReturnValue(false);
+    const page = render(
+        <>
+            <a href={action}>General</a>
+            <GangEdit {...props} />
+        </>,
+    );
+    fireEvent.change(screen.getByRole("textbox", { name: "Notes" }), {
+        target: { value: "Submitted notes" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Save notes" }));
+    fireEvent.change(screen.getByRole("textbox", { name: "Notes" }), {
+        target: { value: "Latest notes" },
+    });
+    fireEvent.change(screen.getByRole("textbox", { name: "Lore" }), {
+        target: { value: "Unsaved lore" },
+    });
+
+    expect(
+        JSON.parse(sessionStorage.getItem(props.recoveryKey + ":notes")!),
+    ).toEqual({
+        value: "Latest notes",
+        revision: "1",
+        submitted: { value: "Submitted notes", revision: "1" },
+    });
+    expect(
+        window.dispatchEvent(new Event("beforeunload", { cancelable: true })),
+    ).toBe(false);
+    expect(fireEvent.click(screen.getByRole("link", { name: "General" }))).toBe(
+        false,
+    );
+    expect(confirm).toHaveBeenCalledOnce();
+    page.unmount();
+
+    render(<GangEdit {...props} csrfToken="fresh" />);
+    const notes = screen.getByRole<HTMLTextAreaElement>("textbox", {
+        name: "Notes",
+    });
+    const lore = screen.getByRole<HTMLTextAreaElement>("textbox", {
+        name: "Lore",
+    });
+    expect(notes.value).toBe("Latest notes");
+    expect(lore.value).toBe("Unsaved lore");
+    expect(fetch).toHaveBeenCalledTimes(1);
+    expect(
+        screen.getByRole<HTMLAnchorElement>("link", { name: "Reload editor" })
+            .pathname,
+    ).toBe(action);
+    fireEvent.click(screen.getByRole("button", { name: "Check saved notes" }));
+    await screen.findByText("Notes saved.");
+    expect(notes.value).toBe("Latest notes");
+    expect(lore.value).toBe("Unsaved lore");
+    expect(fetch.mock.calls.map(([url]) => url)).toEqual([
+        action,
+        props.readUrl,
+    ]);
+    expect(
+        window.dispatchEvent(new Event("beforeunload", { cancelable: true })),
+    ).toBe(true);
+
+    fireEvent.click(screen.getByRole("button", { name: "Save notes" }));
+    await waitFor(() =>
+        expect(sessionStorage.getItem(props.recoveryKey + ":notes")).toBeNull(),
+    );
+    const [, init] = fetch.mock.calls[2];
+    expect(init.body.get("notes")).toBe("Latest notes");
+    expect(init.body.get("revision")).toBe("8");
+    expect(init.headers["X-CSRFToken"]).toBe("fresh");
+    expect(lore.value).toBe("Unsaved lore");
+});
+
+it("restores drafts only for the same editor after a session rejection", async () => {
+    const fetch = vi
+        .fn()
+        .mockResolvedValueOnce(response({}, 401))
+        .mockResolvedValueOnce(
+            response({
+                notes: "Local notes",
+                message: "Notes saved.",
+                revision: "3",
+            }),
+        );
+    vi.stubGlobal("fetch", fetch);
+    const owner = render(<GangEdit {...props} />);
+    fireEvent.change(screen.getByRole("textbox", { name: "Notes" }), {
+        target: { value: "Local notes" },
+    });
+    fireEvent.change(screen.getByRole("textbox", { name: "Lore" }), {
+        target: { value: "Local lore" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Save notes" }));
+
+    await screen.findByText("Sign in again to save this change.");
+    expect(
+        screen.getByRole<HTMLAnchorElement>("link", { name: "Reload editor" })
+            .search,
+    ).toBe("?tab=notes");
+    expect(
+        window.dispatchEvent(new Event("beforeunload", { cancelable: true })),
+    ).toBe(true);
+    owner.unmount();
+
+    const other = render(<GangEdit {...props} recoveryKey="gang-edit:8:one" />);
+    expect(
+        screen.getByRole<HTMLTextAreaElement>("textbox", { name: "Notes" })
+            .value,
+    ).toBe("Earlier notes");
+    other.unmount();
+
+    render(<GangEdit {...props} csrfToken="fresh" />);
+    expect(
+        screen.getByRole<HTMLTextAreaElement>("textbox", { name: "Notes" })
+            .value,
+    ).toBe("Local notes");
+    expect(
+        screen.getByRole<HTMLTextAreaElement>("textbox", { name: "Lore" })
+            .value,
+    ).toBe("Local lore");
+    expect(
+        screen.queryByRole("button", { name: "Check saved notes" }),
+    ).toBeNull();
+    expect(fetch).toHaveBeenCalledTimes(1);
+    fireEvent.click(screen.getByRole("button", { name: "Save notes" }));
+    await screen.findByText("Notes saved.");
+    expect(fetch.mock.calls[1][1].headers["X-CSRFToken"]).toBe("fresh");
+    expect(fetch.mock.calls[1][1].body.get("notes")).toBe("Local notes");
 });

@@ -568,6 +568,77 @@ class TestEditGangJSON:
             == 2
         )
 
+    @pytest.mark.parametrize(
+        ("field", "kind"),
+        [("notes", LedgerEvent.Kind.NOTED), ("lore", LedgerEvent.Kind.LORE_EDITED)],
+    )
+    def test_saving_the_same_text_prevents_an_earlier_save(
+        self, client, tester, gang, field, kind
+    ):
+        client.force_login(tester)
+        at = edit_url(gang)
+        notes_at = at + "?tab=notes"
+        with operation(gang, actor=tester) as op:
+            getattr(op, f"edit_gang_{field}")("Keep this text")
+        original = client.get(notes_at, headers=self.headers).json()
+
+        # Start A, lose the connection, read the saved value, and submit B.
+        first = {
+            "act": field,
+            field: "Delayed edit",
+            "revision": original["revisions"][field],
+        }
+        kept = client.post(at, {**first, field: original[field]}, headers=self.headers)
+        assert kept.status_code == 200
+        generation = kept.json()["revision"]
+        assert generation != original["revisions"][field]
+
+        delayed = client.post(at, first, headers=self.headers)
+        assert delayed.status_code == 409
+        assert delayed.json()["revision"] == generation
+        assert delayed.json()[field] == original[field]
+        saved = client.get(notes_at, headers=self.headers).json()
+        assert saved == {
+            **original,
+            "revisions": {**original["revisions"], field: generation},
+        }
+        assert LedgerEvent.objects.filter(gang=gang, kind=kind).count() == 1
+
+    def test_removing_an_empty_picture_prevents_an_earlier_upload(
+        self, client, tester, gang, own_storage
+    ):
+        client.force_login(tester)
+        at = edit_url(gang)
+        notes_at = at + "?tab=notes"
+        initial = client.get(notes_at, headers=self.headers).json()
+        picture = {"act": "picture", "revision": initial["revisions"]["picture"]}
+
+        # A form submitted without a picture action does not reserve a save.
+        untouched = client.post(at, picture, headers=self.headers)
+        assert untouched.status_code == 200
+        assert untouched.json()["revision"] == picture["revision"]
+        removed = client.post(
+            at, {**picture, "remove_image": "on"}, headers=self.headers
+        )
+        assert removed.status_code == 200
+        generation = removed.json()["revision"]
+        assert generation != picture["revision"]
+
+        delayed = client.post(
+            at, {**picture, "image": png_upload()}, headers=self.headers
+        )
+        assert delayed.status_code == 409
+        assert delayed.json()["imageUrl"] == ""
+        assert delayed.json()["revision"] == generation
+        assert client.get(notes_at, headers=self.headers).json() == {
+            **initial,
+            "revisions": {**initial["revisions"], "picture": generation},
+        }
+        assert not LedgerEvent.objects.filter(
+            gang=gang,
+            kind__in=[LedgerEvent.Kind.IMAGE_SET, LedgerEvent.Kind.IMAGE_CLEARED],
+        ).exists()
+
     def test_a_delayed_upload_cannot_restore_a_picture_after_a_later_removal(
         self, client, tester, gang, own_storage
     ):
@@ -631,4 +702,19 @@ def test_edit_snapshot_keeps_model_and_gang_versions_independent(tester, worth_e
     assert model.subject.notes == "Model notes"
     assert model.revisions["notes"] != original_model.revisions["notes"]
     assert model.revisions["lore"] == original_model.revisions["lore"]
+
+    with operation(gang, actor=tester) as op:
+        op.append_note(miniature, "<p>After battle</p>", note="Battle note")
+    appended = edit_snapshot(gang, miniature=miniature)
+    assert appended.subject.notes == "Model notes<p>After battle</p>"
+    assert appended.revisions["notes"] != model.revisions["notes"]
+    assert appended.revisions["lore"] == model.revisions["lore"]
+    assert appended.revisions["picture"] == model.revisions["picture"]
     assert edit_snapshot(gang).revisions == original_gang.revisions
+    assert (
+        LedgerEvent.objects.filter(miniature=miniature, kind=LedgerEvent.Kind.NOTED)
+        .order_by("-created")
+        .first()
+        .note
+        == "Battle note"
+    )
