@@ -547,6 +547,11 @@ def prepare(campaign, action, query):
         if action == "advance":
             try:
                 preview = s.preview_advance(state)
+                change = (
+                    s.advance(state, now=timezone.now())
+                    if not preview.finishes and flags.post_cycle_enabled(campaign.owner)
+                    else None
+                )
             except s.ScheduleError:
                 raise Http404("This schedule action is not available") from None
             if preview.finishes:
@@ -554,10 +559,7 @@ def prepare(campaign, action, query):
             context["ending"] = state.cycle_name(state.current)
             context["starting"] = state.cycle_name(preview.following)
             lead = f"End {state.cycle_name(state.current)} and start {state.cycle_name(preview.following)}. This will send notifications to players participating in the campaign."
-            change = s.advance(state, now=timezone.now())
-            if change.transition.enters_phase and flags.post_cycle_enabled(
-                campaign.owner
-            ):
+            if change and change.transition.enters_phase:
                 phase = next(
                     p
                     for p in state.phases

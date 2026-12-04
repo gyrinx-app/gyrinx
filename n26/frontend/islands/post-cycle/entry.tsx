@@ -37,6 +37,13 @@ type Props = {
         outcome: string;
         href: string;
     }[];
+    otherDrafts: {
+        id: string;
+        name: string;
+        action: string;
+        state: string;
+        href: string;
+    }[];
     paid: boolean;
     collector: string;
     unlimited: boolean;
@@ -109,7 +116,12 @@ function Sequence(p: Props) {
     const records = [...p.records].sort(
         (a, b) => Number(!!b.href) - Number(!!a.href),
     );
-    const inProgress = records.filter((record) => record.href);
+    const inProgress = [
+        ...records
+            .filter((record) => record.href)
+            .map((record) => ({ ...record, state: "In progress" })),
+        ...p.otherDrafts,
+    ];
     const hasWork = available.length > 0 || inProgress.length > 0;
     const cycleSelect = p.history.length > 1;
     const context = [
@@ -144,9 +156,13 @@ function Sequence(p: Props) {
                             controlSize="sm"
                             value={location.pathname}
                             disabled={pending !== null}
-                            onChange={(event) =>
-                                location.assign(event.target.value)
-                            }
+                            onChange={(event) => {
+                                const cycle =
+                                    p.history[
+                                        event.currentTarget.selectedIndex
+                                    ];
+                                if (cycle) location.assign(cycle.href);
+                            }}
                         >
                             {p.history.map((cycle) => (
                                 <option key={cycle.href} value={cycle.href}>
@@ -290,7 +306,7 @@ function Sequence(p: Props) {
                                                     as="div"
                                                     variant="supporting"
                                                 >
-                                                    In progress
+                                                    {record.state}
                                                 </Text>
                                             </td>
                                             <td className="text-right">

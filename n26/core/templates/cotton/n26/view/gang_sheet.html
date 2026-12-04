@@ -11,7 +11,6 @@ Keep the header actions slot filled. Left empty, Cotton would draw this page's H
 The switcher goes in trailing, not leading. Leading sits inside the h1 and is read as the page name.
 Pass activities_square only for the owner.
 The budget_notice slot holds campaign budget guidance below the header.
-The post_cycle slot sits below Actions and above the stash.
 {% endcomment %}
 
 <c-vars
@@ -32,7 +31,6 @@ The post_cycle slot sits below Actions and above the stash.
     actions=""
     campaign_state=""
     activities_square=""
-    post_cycle=""
     secondary_actions=""
     members=""
     stash_empty=""
@@ -105,7 +103,6 @@ The post_cycle slot sits below Actions and above the stash.
         {% if campaign_state.strip %}{{ campaign_state }}{% endif %}
         <div class="flex min-h-0 flex-col gap-4">
             {% if activities_square %}{{ activities_square }}{% endif %}
-            {% if post_cycle.strip %}{{ post_cycle }}{% endif %}
             <c-n26.stash :lines="sheet.stash" :total="sheet.stash_rating" :credits="sheet.credits" :credits_unlimited="sheet.credits_unlimited">
                 {% if stash_actions %}<c-slot name="actions">{{ stash_actions }}</c-slot>{% endif %}
                 {% if stash_controls %}<c-slot name="controls">{{ stash_controls }}</c-slot>{% endif %}

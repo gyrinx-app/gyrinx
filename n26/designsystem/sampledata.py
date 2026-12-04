@@ -765,8 +765,8 @@ def post_cycle_examples():
             "available_count": None,
             "award": None,
             "receipt": {
-                "label": f"View receipt for {name}",
-                "triggerContent": "View receipt",
+                "label": f"{amount}¢ received. View receipt for {name}",
+                "triggerContent": f"{amount}¢ received",
                 "paragraphs": [
                     f"{amount}¢ in entry credits for Downtime.",
                     "Paid automatically.",

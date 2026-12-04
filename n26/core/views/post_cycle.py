@@ -2,7 +2,6 @@ from uuid import UUID
 
 from django.contrib.auth.decorators import login_required
 from django.core.exceptions import ValidationError
-from django.db.models import Q
 from django.http import Http404, JsonResponse
 from django.middleware.csrf import get_token
 from django.shortcuts import get_object_or_404, render
@@ -35,27 +34,13 @@ def sequence(request, pk, gang_pk, cycle_pk):
         raise Http404 from None
     campaign = get_object_or_404(Campaign, pk=pk, archived=False)
     gang = get_object_or_404(Gang, pk=gang_pk, archived=False)
-    entry = (
-        post_cycle.endings(campaign)
-        .filter(
-            Q(kind="advanced", previous_cycle_id=cycle_pk)
-            | Q(kind="finished", current_cycle_id=cycle_pk)
-        )
-        .first()
-    )
+    entry = post_cycle.ending_for(campaign, cycle_pk)
     if not entry:
         raise Http404
     cycle = post_cycle.ended_cycle(entry)
 
     def check_access():
-        if (
-            gang.archived
-            or campaign.archived
-            or actor.pk not in (gang.owner_id, campaign.owner_id)
-            or not campaign.memberships.filter(
-                gang=gang, left__isnull=True, created__lte=entry.occurred_at
-            ).exists()
-        ):
+        if not post_cycle.can_open(actor, campaign, gang, entry):
             raise Http404
 
     check_access()
@@ -83,7 +68,18 @@ def sequence(request, pk, gang_pk, cycle_pk):
                     pk=request.POST.get("action"),
                     timing=Action.Timing.POST_CYCLE,
                 )
-                record = op.start_action(fighter, action, UUID(request.POST["key"]))
+                key = UUID(request.POST["key"])
+                if (
+                    action.allowance_rule is None
+                    and post_cycle.settled_actions(gang, cycle.pk)
+                    .filter(fighter=fighter, action=action)
+                    .exclude(request_key=key)
+                    .exists()
+                ):
+                    raise Refusal(
+                        "This fighter has already resolved this action for the cycle."
+                    )
+                record = op.start_action(fighter, action, key)
                 return JsonResponse({"href": flow_url(fighter, record, "resume")})
         except Refusal as exc:
             return JsonResponse({"error": exc.public_message}, status=422)
@@ -112,8 +108,10 @@ def sequence(request, pk, gang_pk, cycle_pk):
             "started_event__actor",
         )
     )
-    active = {(r.fighter_id, r.action_id) for r in records if r.state == "started"}
-    fighters = post_cycle.fighter_rows(gang, card, index, active)
+    drafts = list(
+        post_cycle.drafts_for(gang).select_related("cycle", "fighter", "action")
+    )
+    fighters = post_cycle.fighter_rows(gang, card, index, cycle, drafts)
     joined = campaign.memberships.get(gang=gang, left__isnull=True).created
     history = []
     for past in post_cycle.endings(campaign).filter(occurred_at__gte=joined):
@@ -140,6 +138,21 @@ def sequence(request, pk, gang_pk, cycle_pk):
         or cycle.name,
         "arbitrator": actor.pk == campaign.owner_id,
         "fighters": fighters,
+        "otherDrafts": [
+            {
+                "id": str(draft.pk),
+                "name": str(draft.fighter),
+                "action": str(draft.action),
+                "href": flow_url(draft.fighter, draft, "resume"),
+                "state": "Started outside this cycle",
+            }
+            for draft in drafts
+            if draft.cycle_id != cycle.pk
+            and (
+                actor.pk == gang.owner_id
+                or (draft.cycle_id and draft.cycle.campaign_id == campaign.pk)
+            )
+        ],
         "records": [
             {
                 "id": str(r.pk),

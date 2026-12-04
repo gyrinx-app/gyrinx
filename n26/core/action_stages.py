@@ -306,10 +306,15 @@ def record_home(fighter, record, actor):
         and record.action.timing == Action.Timing.POST_CYCLE
         and flags.post_cycle_enabled(actor)
     ):
-        return reverse(
-            "n26-post-cycle",
-            args=[record.cycle.campaign_id, record.gang_id, record.cycle_id],
-        )
+        from n26.core.post_cycle import can_open, ending_for
+
+        campaign = record.cycle.campaign
+        entry = ending_for(campaign, record.cycle_id)
+        if entry and can_open(actor, campaign, record.gang, entry):
+            return reverse(
+                "n26-post-cycle",
+                args=[campaign.pk, record.gang_id, record.cycle_id],
+            )
     return reverse("n26-edit-fighter", args=[fighter.pk])
 
 

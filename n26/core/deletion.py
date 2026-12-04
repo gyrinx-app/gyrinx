@@ -44,7 +44,8 @@ def destroy_campaign(campaign):
     """
     from django.db import transaction
 
-    from n26.core.models import Campaign, LedgerEvent
+    from n26.core.models import ActionRecord, Campaign, LedgerEvent
+    from n26.core.models.cycle import CycleIncomeReceipt
     from n26.write_pause import write_guard
 
     with transaction.atomic(), write_guard():
@@ -54,4 +55,16 @@ def destroy_campaign(campaign):
             cycle__campaign=campaign,
             phasecreditreceipt__entry__campaign=campaign,
         ).update(cycle=None)
+        income = CycleIncomeReceipt.objects.filter(cycle__campaign=campaign)
+        LedgerEvent.objects.filter(pk__in=income.values("payment_id")).update(
+            cycle=None
+        )
+        income.delete()
+        post_cycle_actions = ActionRecord.objects.filter(
+            cycle__campaign=campaign, action__timing="post_cycle"
+        )
+        LedgerEvent.objects.filter(
+            cycle__campaign=campaign, action_record__in=post_cycle_actions
+        ).update(cycle=None)
+        post_cycle_actions.update(cycle=None)
         campaign.delete()

@@ -5,16 +5,18 @@ from dataclasses import asdict
 from uuid import uuid4
 
 from django.core import signing
-from django.db.models import Q
+from django.db.models import F, Q
 from django.urls import reverse
 
 from n26 import flags
 from n26.core.access import actions_for
 from n26.core.card import build_gang_card, build_modifier_index, carriers
+from n26.core.counter_tracking import is_active as counter_tracking_active
 from n26.core.cycle_data import credits_from_data
 from n26.core.effects import compute, compute_gang
 from n26.core.income import income_sources
 from n26.core.models import (
+    ActionAllowance,
     ActionRecord,
     CampaignCycleTransition,
     CampaignMembership,
@@ -49,28 +51,100 @@ def ended_name(entry):
     ]
 
 
-def fighter_rows(gang, card, index, active):
-    fighters = []
-    for fighter in Miniature.objects.filter(
-        membership__gang=gang, membership__archived=False
-    ):
+def ending_for(campaign, cycle_id):
+    return (
+        endings(campaign)
+        .filter(
+            Q(kind="advanced", previous_cycle_id=cycle_id)
+            | Q(kind="finished", current_cycle_id=cycle_id)
+        )
+        .first()
+    )
+
+
+def can_open(actor, campaign, gang, entry):
+    return (
+        not (gang.archived or campaign.archived)
+        and actor.pk in (gang.owner_id, campaign.owner_id)
+        and campaign.memberships.filter(
+            gang=gang, left__isnull=True, created__lte=entry.occurred_at
+        ).exists()
+    )
+
+
+def drafts_for(gang):
+    return ActionRecord.objects.filter(
+        gang=gang,
+        state=ActionRecord.State.STARTED,
+        action__timing=Action.Timing.POST_CYCLE,
+        fighter__membership__archived=False,
+        fighter__membership__gang=gang,
+    )
+
+
+def settled_actions(gang, cycle_id):
+    return ActionRecord.objects.filter(
+        gang=gang,
+        cycle_id=cycle_id,
+        state__in=(ActionRecord.State.COMPLETED, ActionRecord.State.APPLIED_BY_HAND),
+    )
+
+
+def fighter_rows(gang, card, index, cycle, drafts):
+    blocked = {(draft.fighter_id, draft.action_id) for draft in drafts}
+    settled = set(
+        settled_actions(gang, cycle.pk).values_list("fighter_id", "action_id")
+    )
+    fighters = list(
+        Miniature.objects.filter(membership__gang=gang, membership__archived=False)
+    )
+    tracking = counter_tracking_active()
+    earned = defaultdict(dict)
+    if tracking:
+        for fighter_id, action_id, name in (
+            ActionAllowance.objects.filter(
+                fighter__in=fighters,
+                source_id=F("fighter__membership_id"),
+                action__timing=Action.Timing.POST_CYCLE,
+            )
+            .unused()
+            .eligible()
+            .values_list("fighter_id", "action_id", "action__name")
+        ):
+            earned[fighter_id][action_id] = name
+    rows = []
+    for fighter in fighters:
         member = card.members.get(fighter.pk)
-        if not member:
+        if member is None:
             continue
-        offers = actions_for(fighter, card=member, computed=compute(member, index))
-        fighters.append(
+        options = {}
+        if tracking:
+            options = {
+                offer.action.pk: str(offer.action)
+                for offer in actions_for(
+                    fighter, card=member, computed=compute(member, index)
+                )
+                if offer.action.timing == Action.Timing.POST_CYCLE
+                and not (
+                    offer.action.recruitment_allowance_rule_id
+                    or offer.action.rank_allowance_rule_id
+                    or offer.action.battle_allowance_rule_id
+                )
+                and (fighter.pk, offer.action.pk) not in settled
+            }
+        options.update(earned[fighter.pk])
+        rows.append(
             {
                 "id": str(fighter.pk),
                 "name": fighter.name,
                 "actions": [
-                    {"id": str(a.action.pk), "name": str(a.action), "key": str(uuid4())}
-                    for a in offers
-                    if a.action.timing == Action.Timing.POST_CYCLE
-                    and (fighter.pk, a.action.pk) not in active
+                    {"id": str(action), "name": name, "key": str(uuid4())}
+                    for action, name in options.items()
+                    if (fighter.pk, action) not in blocked
                 ],
             }
         )
-    return fighters
+    return rows
 
 
 def _receipt_popover(receipt, *, gang, phase, amount, href):
@@ -93,9 +167,10 @@ def _receipt_popover(receipt, *, gang, phase, amount, href):
             paragraphs.append(f"Dice rolled {rolls}.")
     if receipt.note:
         paragraphs.append(receipt.note)
+    received = f"{amount}¢ received"
     return {
-        "label": f"View receipt for {gang.name}",
-        "triggerContent": "View receipt",
+        "label": f"{received}. View receipt for {gang.name}",
+        "triggerContent": received,
         "paragraphs": paragraphs,
         "cta": None
         if gang.credits_unlimited
@@ -103,7 +178,7 @@ def _receipt_popover(receipt, *, gang, phase, amount, href):
     }
 
 
-def links(actor, *, campaign=None, gang=None, cycle=None, card=None):
+def links(actor, *, campaign=None, gang=None, card=None):
     if not actor.is_authenticated or not flags.post_cycle_enabled(actor):
         return []
     members = CampaignMembership.objects.filter(
@@ -117,13 +192,7 @@ def links(actor, *, campaign=None, gang=None, cycle=None, card=None):
     if not members:
         return []
     campaign = members[0].campaign
-    ended = endings(campaign)
-    if cycle is not None:
-        ended = ended.filter(
-            Q(kind="advanced", previous_cycle=cycle)
-            | Q(kind="finished", current_cycle=cycle)
-        )
-    entry = ended.first()
+    entry = endings(campaign).first()
     if not entry:
         return []
     cycle = ended_cycle(entry)
@@ -152,14 +221,10 @@ def links(actor, *, campaign=None, gang=None, cycle=None, card=None):
     )
     available_count = None
     if card is not None:
-        active = set(
-            ActionRecord.objects.filter(
-                gang=gang, cycle=cycle, state="started"
-            ).values_list("fighter_id", "action_id")
-        )
         index = build_modifier_index(carriers(card, *card.members.values()))
         available_count = sum(
-            bool(row["actions"]) for row in fighter_rows(gang, card, index, active)
+            bool(row["actions"])
+            for row in fighter_rows(gang, card, index, cycle, drafts_for(gang))
         )
     rows = []
     phase = entry.receipt["current_phase"]["name"]
@@ -214,12 +279,15 @@ def income(gang, *, card=None, index=None):
     for counter in computed.counters:
         if is_income_counter(counter.thing):
             amount += counter.value
-            sources.extend(
-                asdict(source)
-                for source in income_sources(
-                    computed, counter.contributions, counter=counter.thing
-                )
+            breakdown = income_sources(
+                computed, counter.contributions, counter=counter.thing
             )
+            sources.extend(asdict(source) for source in breakdown)
+            adjustment = counter.value - sum(source.value for source in breakdown)
+            if adjustment:
+                sources.append(
+                    {"name": f"{counter.name} adjustment", "value": adjustment}
+                )
     return {"amount": amount, "sources": sources}
 
 

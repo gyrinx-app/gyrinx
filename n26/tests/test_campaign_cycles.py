@@ -1933,8 +1933,12 @@ def test_post_cycle_handoff(
     make_profile,
     counter_tracking,
 ):
+    from bs4 import BeautifulSoup
     from django.urls import reverse
 
+    from n26.core.action_stages import record_home
+    from n26.core.deletion import destroy_campaign
+    from n26.core.models import ActionRecord
     from n26.core.models.cycle import CycleIncomeReceipt, PhaseCreditReceipt
 
     phase = configured.phases[1]
@@ -1955,9 +1959,19 @@ def test_post_cycle_handoff(
     from n26.tests.sandbox.actions import hire
 
     fighter = hire(gang, make_profile("Hunter"), "Vesper")
-    offered = authoring.create_action("Suit evolution", "post_cycle")
+    glitches = authoring.create_counter("Glitches")
+    outcome = authoring.create_outcome(
+        "Evolve suit",
+        authoring.apply_changes(authoring.counter_change(glitches, "set", 0)),
+    )
+    offered = authoring.create_action(
+        "Suit evolution", "post_cycle", outcomes=[outcome]
+    )
+    income = authoring.create_counter("Income")
     with operation(gang, actor=player) as op:
         op.assign(offered, miniature=fighter)
+        op.tally(op.assign(glitches, miniature=fighter), 1)
+        op.tally(op.assign(income, gang=gang), 5)
     state = start_campaign(campaign, owner)
     for _ in range(3):
         state = cycles.load(campaign)
@@ -1965,6 +1979,17 @@ def test_post_cycle_handoff(
     receipt = PhaseCreditReceipt.objects.get(gang=gang)
     assert receipt.method == "automatic"
     assert receipt.payment.credits_delta == -250
+    client.force_login(player)
+    gang_page = client.get(reverse("n26-gang", args=[gang.pk]))
+    gang_html = BeautifulSoup(gang_page.content, "html.parser")
+    post_cycle = gang_html.select_one("#n26-campaign-state #post-cycle")
+    assert post_cycle is not None
+    assert [label.get_text(strip=True) for label in post_cycle.select("dt")] == [
+        "Cycle income",
+        "Fighter actions",
+        "Phase entry credits",
+    ]
+    assert "250¢ received" in post_cycle.get_text()
     late = found_gang("Sump Saints", gang_type, owner=player, budget=500)
     with campaign_operation(campaign, actor=owner) as act:
         act.add_gang(late)
@@ -1978,6 +2003,8 @@ def test_post_cycle_handoff(
     assert response.status_code == 200
     props = response.context["props"]
     assert props["arbitrator"]
+    assert props["income"]["amount"] == 5
+    assert sum(source["value"] for source in props["income"]["sources"]) == 5
     (row,) = props["fighters"]
     (option,) = row["actions"]
     start = {
@@ -1991,6 +2018,18 @@ def test_post_cycle_handoff(
     resume = result.json()["href"]
     assert client.get(resume, follow=True).status_code == 200
     assert client.post(url, start).json()["href"] == resume
+    older = client.get(props["history"][-1]["href"]).context["props"]
+    assert older["otherDrafts"][0]["href"] == resume
+    assert not older["fighters"][0]["actions"]
+    assert older["records"] == []
+    record = ActionRecord.objects.get(fighter=fighter, action=offered)
+    with operation(gang, actor=player) as op:
+        record = op.review_action(record, outcome=outcome)
+        record = op.complete_action(
+            record, revision=record.revision, review=record.review, outcome=outcome
+        )
+    assert not client.get(url).context["props"]["fighters"][0]["actions"]
+    assert client.post(url, {**start, "key": str(uuid4())}).status_code == 422
 
     data = {"command": "income", "quote": props["quote"]}
     assert client.post(url, data).status_code == 200
@@ -2013,3 +2052,17 @@ def test_post_cycle_handoff(
         ).status_code
         == 200
     )
+    post_cycle_flag.availability = Availability.EVERYONE
+    post_cycle_flag.save(force_insert=True)
+    payment = CycleIncomeReceipt.objects.get(gang=gang).payment
+    with operation(gang, actor=player) as op:
+        op.leave_campaign()
+    assert record_home(fighter, record, player) == reverse(
+        "n26-edit-fighter", args=[fighter.pk]
+    )
+    destroy_campaign(campaign)
+    payment.refresh_from_db()
+    assert payment.cycle_id is None
+    assert not CycleIncomeReceipt.objects.filter(gang=gang).exists()
+    gang.refresh_from_db()
+    assert_reconciled(gang)

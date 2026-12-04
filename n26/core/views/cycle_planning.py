@@ -19,9 +19,7 @@ from n26.core.models import CampaignCycle, CampaignCycleCommand
 from n26.core.views.permissions import _any_campaign_or_404, _own_campaign_or_404
 
 
-def _respond(request, campaign, display, *, focus=None):
-    from n26.core.post_cycle import links
-
+def _respond(request, campaign, display):
     notices = [
         {
             "message": str(message),
@@ -44,9 +42,6 @@ def _respond(request, campaign, display, *, focus=None):
         request,
         "n26/campaign_cycles.html",
         {
-            "post_cycle_links": links(request.user, campaign=campaign, cycle=focus)
-            if focus
-            else [],
             "campaign": campaign,
             "schedule_props": {**display, "notices": notices},
         },
@@ -106,7 +101,6 @@ def cycle_schedule(request, pk, cycle_pk=None):
         request,
         campaign,
         {**_display(request, campaign, focus=focus), "editor": None},
-        focus=focus,
     )
 
 

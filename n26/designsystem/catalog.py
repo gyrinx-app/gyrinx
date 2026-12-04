@@ -2309,7 +2309,8 @@ GROUPS: list[Group] = [
                     "and adds nothing to the gang's rating. Counter controls draw "
                     "only where the line carries an address, which "
                     "n26.core.views.owned.link_counters fills for the gang's owner "
-                    "alone. Do not build campaign links from a URL name here."
+                    "alone. Do not build campaign links from a URL name here. "
+                    "The post_cycle prop adds the gang's latest sequence below its campaign details."
                 ),
             ),
             Component(
@@ -2906,8 +2907,7 @@ GROUPS: list[Group] = [
                     "controls beside the title. Put the switcher in trailing, not "
                     "leading: leading sits inside the h1 and is read as part of "
                     "the page name. Pass activities_square only for the owner. "
-                    "The budget_notice slot holds campaign budget guidance below the header. "
-                    "The post_cycle slot sits below Actions and above the stash."
+                    "The budget_notice slot holds campaign budget guidance below the header."
                 ),
             ),
             Component(

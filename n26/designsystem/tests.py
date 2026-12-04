@@ -1235,8 +1235,6 @@ class TestRefinementNavigation:
 
 
 def test_post_cycle_gallery_distinguishes_unknown_empty_and_paid(reader):
-    import json
-
     page = reader.get("/n26/design/c/post-cycle-summary/")
     soup = BeautifulSoup(page.content, "html.parser")
     groups = [
@@ -1256,5 +1254,5 @@ def test_post_cycle_gallery_distinguishes_unknown_empty_and_paid(reader):
     assert zero is not None
     host = zero.find_parent(attrs={"data-react-name": "help"})
     receipt = json.loads(soup.find(id=host["data-react-props"]).string)
-    assert receipt["triggerContent"] == "View receipt"
+    assert receipt["triggerContent"] == "0¢ received"
     assert "0¢ in entry credits for Downtime." in receipt["paragraphs"]

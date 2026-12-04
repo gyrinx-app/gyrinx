@@ -12,7 +12,6 @@
     {% include "n26/_nav.html" with here="campaigns" %}
 {% endblock nav_items %}
 {% block content %}
-    <c-n26.post-cycle-summary id="post-cycle" :gangs="post_cycle_links" />
     {% react_island "campaign-schedule" schedule_props %}
 {% endblock content %}
 {% block messages %}

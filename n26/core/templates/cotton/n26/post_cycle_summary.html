@@ -3,8 +3,7 @@
 Pass gangs from a single ended cycle. An empty list hides the section.
 An unknown fighter count leaves the sequence available for review.
 {% endcomment %}
-{% load react %}
-<c-vars :gangs="None" :boxed="False" :subsection="False" id="" class="" />
+<c-vars :gangs="None" :boxed="False" :subsection="False" :id="None" class="" />
 {% if gangs %}
     <c-n26.section id="{{ id }}" title="Post-cycle sequence" count="{{ gangs.0.cycle }}"
                    help_label="About the post-cycle sequence"
@@ -29,26 +28,9 @@ An unknown fighter count leaves the sequence available for review.
                                 {% if gang.started %}Resume sequence{% else %}View sequence{% endif %}<span class="sr-only"> for {{ gang.name }}</span>
                             </c-n26.link>
                         </th>
-                        <td>{% if gang.collected %}Collected{% elif gang.unlimited %}Unlimited credits{% else %}Ready to collect{% endif %}</td>
-                        <td>
-                            {% if gang.started_count > 1 %}{{ gang.started_count }} actions in progress{% elif gang.started %}{{ gang.started }} in progress{% elif gang.available_count == None %}Check sequence{% elif not gang.available_count %}None available{% endif %}
-                            {% if gang.available_count %}<span class="block">{{ gang.available_count }} fighter{{ gang.available_count|pluralize }} with actions</span>{% endif %}
-                        </td>
-                        <td>
-                            {% if gang.award != None %}
-                                <span class="block tabular-nums">{{ gang.award }}¢ received</span>
-                                {% react_host "help" gang.receipt class="inline-block" %}
-                                    <c-n26.link href="{{ gang.receipt_href }}">View receipt<span class="sr-only"> for {{ gang.name }}</span></c-n26.link>
-                                {% endreact_host %}
-                            {% elif gang.pending %}
-                                <span class="block">Payment pending</span>
-                                <c-n26.link href="{{ gang.receipt_href }}">Collect phase credits<span class="sr-only"> for {{ gang.name }}</span></c-n26.link>
-                            {% elif gang.unlimited %}
-                                Unlimited credits
-                            {% else %}
-                                No automatic payment
-                            {% endif %}
-                        </td>
+                        <td>{% include "n26/includes/post_cycle_status.html" with status="income" %}</td>
+                        <td>{% include "n26/includes/post_cycle_status.html" with status="actions" %}</td>
+                        <td>{% include "n26/includes/post_cycle_status.html" with status="credits" %}</td>
                     </tr>
                 {% endfor %}
             </tbody>
