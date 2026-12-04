@@ -36,19 +36,10 @@ from gyrinx.tracker import track
 
 logger = logging.getLogger(__name__)
 
-# A task function as the executor runs it. Arguments are the JSON values the
-# queue stored; the return value is whatever the function produced.
 type TaskFunction = Callable[..., object]
 
 
 class TaskTrackLabels(TypedDict, total=False):
-    """Labels ``run_task`` adds on ``task_started``, ``task_failed`` and ``task_completed``.
-
-    ``attempt`` is the local queue attempt count. ``duplicate`` marks a second
-    run of a delivery that already succeeded. ``message_id`` is the Pub/Sub
-    message id.
-    """
-
     attempt: int
     duplicate: bool
     message_id: str
@@ -63,17 +54,28 @@ class TaskExecutionSender:
 
 @dataclass(frozen=True, slots=True, kw_only=True)
 class _SignalTask(Task):
-    """Task recorded on lifecycle signals when only the task name is known.
-
-    ``module_path`` stays that name, which is what signal logging reads.
-    ``__post_init__`` does not validate, so building the record does not look
-    up a backend. ``func`` is never called.
-    """
-
     signal_path: str
 
-    def __post_init__(self) -> None:
-        return
+    @classmethod
+    def skipping_backend_validation(
+        cls,
+        *,
+        priority: int,
+        func: Callable[..., object],
+        backend: str,
+        queue_name: str,
+        run_after: datetime | None,
+        signal_path: str,
+    ) -> _SignalTask:
+        task = object.__new__(cls)
+        object.__setattr__(task, "priority", priority)
+        object.__setattr__(task, "func", func)
+        object.__setattr__(task, "backend", backend)
+        object.__setattr__(task, "queue_name", queue_name)
+        object.__setattr__(task, "run_after", run_after)
+        object.__setattr__(task, "takes_context", False)
+        object.__setattr__(task, "signal_path", signal_path)
+        return task
 
     @property
     def module_path(self) -> str:
@@ -115,7 +117,7 @@ def build_task_result(
         )
 
     result = TaskResult(
-        task=_SignalTask(
+        task=_SignalTask.skipping_backend_validation(
             priority=DEFAULT_TASK_PRIORITY,
             func=_signal_task_not_called,
             backend="default",

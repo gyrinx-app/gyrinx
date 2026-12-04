@@ -30,6 +30,19 @@ django_task_logger = logging.getLogger("django.tasks")
 task_finished.disconnect(log_task_finished)
 
 
+def _task_name(task: object | None) -> str:
+    if task is None:
+        return "unknown"
+    func = getattr(task, "func", None)
+    function_name = getattr(func, "__name__", None)
+    if isinstance(function_name, str):
+        return function_name
+    name = getattr(task, "__name__", str(task))
+    if isinstance(name, str):
+        return name
+    return str(name)
+
+
 @receiver(task_finished)
 def log_task_finished_bounded(
     sender: type[object] | None, task_result: TaskResult, **kwargs: object
@@ -63,16 +76,7 @@ def handle_task_enqueued(
         sender: The backend class that enqueued the task
         task_result: TaskResult instance with task metadata
     """
-    # Callable does not declare __name__. Use it when the attribute is a string.
-    if task_result.task is not None:
-        func = getattr(task_result.task, "func", None)
-        function_name = getattr(func, "__name__", None)
-        if isinstance(function_name, str):
-            task_name = function_name
-        else:
-            task_name = getattr(task_result.task, "__name__", str(task_result.task))
-    else:
-        task_name = "unknown"
+    task_name = _task_name(task_result.task)
 
     TaskExecution.objects.create(
         task_id=task_result.id,

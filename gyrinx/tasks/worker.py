@@ -42,12 +42,6 @@ class InjectedFailure(Exception):
 
 
 class ClaimedQueuedTask(Protocol):
-    """A leased queue row, as ``deliver`` reads and settles it.
-
-    Field values are the Python values stored on the row. Django's field
-    classes are not those values, and this module has no Django stubs.
-    """
-
     task_id: str
     task_name: str
     args: list[object]

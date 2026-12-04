@@ -1,7 +1,7 @@
 """Execution results and durable delivery records for background tasks."""
 
 import logging
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, ClassVar
 
 from django.db import models, transaction
 from django.db.models import Q
@@ -12,58 +12,16 @@ from gyrinx.state_machine import StateMachine
 
 if TYPE_CHECKING:
     from collections.abc import Iterator
-    from typing import ClassVar
 
-    class TaskExecutionValues:
-        """Rows from ``values()`` on a task execution query."""
+    from n26.core.models.typed_manager import ModelObjects, ValueRows
 
+    class _TaskExecutionRows(ValueRows):
         def __iter__(self) -> Iterator[dict[str, object]]:
-            pass
+            raise NotImplementedError
 
-    class TaskExecutionQuery:
-        """Query methods delivery code uses on ``TaskExecution``.
-
-        Django adds ``objects`` in the model metaclass. These signatures are
-        the lookups that code calls; ``filter`` still takes Django's keyword
-        lookups, so the keywords stay open.
-        """
-
-        def filter(self, *args: object, **kwargs: object) -> TaskExecutionQuery:
-            pass
-
-        def exclude(self, *args: object, **kwargs: object) -> TaskExecutionQuery:
-            pass
-
-        def order_by(self, *fields: str) -> TaskExecutionQuery:
-            pass
-
-        def values(self, *fields: str) -> TaskExecutionValues:
-            pass
-
-        def update(self, **kwargs: object) -> int:
-            pass
-
-        def get(self, *args: object, **kwargs: object) -> TaskExecution:
-            pass
-
-        def first(self) -> TaskExecution | None:
-            pass
-
-        def select_for_update(self, **kwargs: object) -> TaskExecutionQuery:
-            pass
-
-    class TaskExecutionManager:
-        def filter(self, *args: object, **kwargs: object) -> TaskExecutionQuery:
-            pass
-
-        def get(self, *args: object, **kwargs: object) -> TaskExecution:
-            pass
-
-        def create(self, **kwargs: object) -> TaskExecution:
-            pass
-
-        def select_for_update(self, **kwargs: object) -> TaskExecutionQuery:
-            pass
+    class _TaskExecutionObjects(ModelObjects["TaskExecution"]):
+        def values(self, *fields: str, **expressions: object) -> _TaskExecutionRows:
+            raise NotImplementedError
 
 
 logger = logging.getLogger(__name__)
@@ -150,9 +108,7 @@ class TaskExecution(Base):
     finished_at = models.DateTimeField(null=True, blank=True)
 
     if TYPE_CHECKING:
-        # Added after class creation: the default manager, the state-machine
-        # status column, and the per-model DoesNotExist exception.
-        objects: ClassVar[TaskExecutionManager]
+        objects: ClassVar[_TaskExecutionObjects]
         status: str
         DoesNotExist: ClassVar[type[Exception]]
 
