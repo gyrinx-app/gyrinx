@@ -1922,6 +1922,46 @@ class TestPhaseCredits:
         assert_reconciled(gang)
 
 
+@pytest.mark.parametrize(
+    ("number_by_phase", "custom_name", "expected"),
+    [
+        (False, "", "Cycle 5"),
+        (True, "", "Cycle 3.1"),
+        (True, "Last stand", "Last stand"),
+    ],
+)
+def test_gang_sheet_cycle_name_matches_the_dashboard_after_an_archive(
+    campaign,
+    owner,
+    template,
+    opened,
+    post_cycle_flag,
+    number_by_phase,
+    custom_name,
+    expected,
+):
+    from n26.core.cycle_display import current_cycle_summary, dashboard_summary
+
+    cycles.configure(
+        campaign,
+        actor=owner,
+        template_id=template.pk,
+        current_position=5,
+        mode="fixed",
+        number_cycles_by_phase=number_by_phase,
+        request_key=uuid4(),
+    )
+    state = start_campaign(campaign, owner)
+    # Leave a gap in stored order within the current phase.
+    campaign.cycles.filter(order=5).update(archived=True)
+    campaign.cycles.filter(pk=state.current_cycle_id).update(custom_name=custom_name)
+    campaign.refresh_from_db()
+
+    summary = current_cycle_summary(campaign.pk, owner)
+    assert summary.name == dashboard_summary(campaign, owner).name == expected
+    assert summary.phase == "Takeover"
+
+
 def test_post_cycle_handoff(
     post_cycle_flag,
     configured,

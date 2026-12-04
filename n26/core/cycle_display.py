@@ -44,12 +44,32 @@ class CurrentCycleSummary:
     href: str
 
 
+def _cycle_name(cycle, *, ordinal, phase_ordinal, number_by_phase):
+    if cycle.custom_name:
+        return cycle.custom_name
+    if number_by_phase and cycle.phase_occurrence_id:
+        return f"Cycle {cycle.phase_occurrence.position}.{phase_ordinal}"
+    return f"Cycle {ordinal}"
+
+
+def _cycle_count(rows):
+    return Subquery(
+        rows.order_by()
+        .values("campaign_id")
+        .annotate(total=Count("pk"))
+        .values("total")
+    )
+
+
 def current_cycle_summary(campaign_id, user):
     """Show the running cycle on the gang sheet when post-cycle access is enabled."""
     from n26 import flags
 
     if not flags.post_cycle_enabled(user):
         return None
+    through_cycle = CampaignCycle.objects.filter(
+        campaign_id=campaign_id, archived=False, order__lte=OuterRef("order")
+    )
     cycle = (
         CampaignCycle.objects.filter(
             campaign_id=campaign_id,
@@ -58,14 +78,27 @@ def current_cycle_summary(campaign_id, user):
             current_in__campaign_id=campaign_id,
             archived=False,
         )
-        .select_related("phase")
+        .select_related("phase", "phase_occurrence")
+        .annotate(
+            number_by_phase=F("current_in__number_cycles_by_phase"),
+            ordinal=_cycle_count(through_cycle),
+            phase_ordinal=_cycle_count(
+                through_cycle.filter(
+                    phase_occurrence_id=OuterRef("phase_occurrence_id")
+                )
+            ),
+        )
         .first()
     )
-    if cycle is not None:
-        return CurrentCycleSummary(
-            cycle.phase.name, cycle.name, cycle.get_absolute_url()
-        )
-    return None
+    if cycle is None:
+        return None
+    name = _cycle_name(
+        cycle,
+        ordinal=cycle.ordinal,
+        phase_ordinal=cycle.phase_ordinal,
+        number_by_phase=cycle.number_by_phase,
+    )
+    return CurrentCycleSummary(cycle.phase.name, name, cycle.get_absolute_url())
 
 
 @dataclass(frozen=True)
@@ -284,11 +317,11 @@ def dashboard_summary(campaign, user):
             else boundary
         )
         summary.update(
-            name=current.custom_name
-            or (
-                f"Cycle {current.phase_occurrence.position}.{counts['current'] - counts['previous']}"
-                if header.number_cycles_by_phase and current.phase_occurrence_id
-                else f"Cycle {counts['current']}"
+            name=_cycle_name(
+                current,
+                ordinal=counts["current"],
+                phase_ordinal=counts["current"] - counts["previous"],
+                number_by_phase=header.number_cycles_by_phase,
             ),
             order=counts["current"],
             phase_position=counts["current"] - counts["previous"],
