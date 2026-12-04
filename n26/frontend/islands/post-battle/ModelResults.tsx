@@ -1,4 +1,6 @@
 import {
+    SectionHeading,
+    Text,
     Badge,
     Button,
     Field,
@@ -26,7 +28,11 @@ export function ModelResults({
             <legend className="sr-only">{model.name}</legend>
             <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
                 <div className="min-w-0">
-                    <h3 className="flex min-w-0 flex-wrap items-center gap-2 text-base font-semibold">
+                    <SectionHeading
+                        level={3}
+                        variant="model"
+                        className="flex min-w-0 flex-wrap items-center gap-2"
+                    >
                         <span className="min-w-0">{model.name}</span>
                         <Badge
                             color={
@@ -36,16 +42,16 @@ export function ModelResults({
                             <span className="sr-only">Status: </span>
                             {model.statusLabel}
                         </Badge>
-                    </h3>
+                    </SectionHeading>
                     {model.profileName && (
-                        <p className="mt-1 text-sm text-muted">
+                        <Text variant="supporting" className="mt-1">
                             {model.profileName}
-                        </p>
+                        </Text>
                     )}
                     {model.ownedBy && (
-                        <p className="mt-1 text-sm text-muted">
+                        <Text variant="supporting" className="mt-1">
                             Owned by {model.ownedBy}
-                        </p>
+                        </Text>
                     )}
                 </div>
                 <label
@@ -126,7 +132,9 @@ export function ModelResults({
                     </div>
                     {model.counters.length > 0 && (
                         <div className="space-y-1.5">
-                            <h4 className="text-sm font-medium">Counters</h4>
+                            <SectionHeading level={4} variant="step">
+                                Counters
+                            </SectionHeading>
                             <Counters
                                 rows={model.counters}
                                 effects={model.counterEffects}
@@ -140,7 +148,11 @@ export function ModelResults({
                     {model.effects.map((effect) => (
                         <div key={effect.id} className="space-y-3">
                             {effect.retainedChoices.length > 0 && (
-                                <div className="space-y-2 text-sm">
+                                <Text
+                                    as="div"
+                                    variant="small"
+                                    className="space-y-2"
+                                >
                                     <p>
                                         Some saved choices no longer fit this
                                         result. Reset its choices, then choose
@@ -161,7 +173,7 @@ export function ModelResults({
                                     >
                                         Reset choices
                                     </Button>
-                                </div>
+                                </Text>
                             )}
                             <Field
                                 label={effect.label}
@@ -283,9 +295,9 @@ export function ModelResults({
                             {model.addEffectLabel}
                         </Button>
                     ) : (
-                        <p className="text-sm text-muted">
+                        <Text variant="supporting">
                             This model has no injury or damage table.
-                        </p>
+                        </Text>
                     )}
                     <Field
                         label="Final status"
@@ -317,7 +329,10 @@ export function ModelResults({
                         </NativeSelect>
                     </Field>
                     {!model.statusConflict && model.statusChanges && (
-                        <p className="flex flex-wrap items-center gap-2 text-sm">
+                        <Text
+                            variant="small"
+                            className="flex flex-wrap items-center gap-2"
+                        >
                             After this battle:{" "}
                             <Badge
                                 color={
@@ -327,7 +342,7 @@ export function ModelResults({
                             >
                                 {model.finalStatusLabel}
                             </Badge>
-                        </p>
+                        </Text>
                     )}
                     {model.equipmentApplies ? (
                         <>
@@ -360,7 +375,7 @@ export function ModelResults({
                             </Field>
                             {model.equipmentChanged && (
                                 <>
-                                    <p className="text-sm">
+                                    <Text variant="small">
                                         {model.equipmentDisposition === "stash"
                                             ? "Moves to the stash"
                                             : "Marked lost"}
@@ -368,28 +383,28 @@ export function ModelResults({
                                         {model.equipmentNames.join(", ") ||
                                             "No equipment"}
                                         .
-                                    </p>
+                                    </Text>
                                     {model.equipmentExclusions.length > 0 && (
-                                        <p className="text-sm text-muted">
+                                        <Text variant="supporting">
                                             Stays with the model:{" "}
                                             {model.equipmentExclusions.join(
                                                 ", ",
                                             )}
                                             .
-                                        </p>
+                                        </Text>
                                     )}
                                 </>
                             )}
-                            <p className="text-xs text-muted">
+                            <Text variant="caption">
                                 Equipment moved or marked lost cannot be
                                 restored by correcting this report.
-                            </p>
+                            </Text>
                         </>
                     ) : (
-                        <p className="text-sm text-muted">
+                        <Text variant="supporting">
                             You can move equipment or mark it lost only when
                             this model is dead or destroyed.
-                        </p>
+                        </Text>
                     )}
                 </div>
             </div>

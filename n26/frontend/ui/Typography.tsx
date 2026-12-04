@@ -65,7 +65,9 @@ export function StatusText({
     children,
     variant = "supporting",
     ...props
-}: TypographyProps & { variant?: keyof typeof text }) {
+}: TypographyProps & {
+    variant?: keyof typeof text;
+}) {
     return (
         <Text {...props} variant={variant} role="status">
             {children}

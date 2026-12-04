@@ -1,5 +1,8 @@
 import { useEffect, useRef } from "react";
 import {
+    StatusText,
+    Text,
+    SectionHeading,
     ActionBar,
     Alert,
     Breadcrumbs,
@@ -72,10 +75,10 @@ export function PostBattle(props: PostBattleProps) {
                 lead={d.lead}
                 breadcrumb={<Breadcrumbs items={d.breadcrumbs} />}
                 actions={
-                    <p
-                        role="status"
-                        aria-live="polite"
-                        className="inline-flex min-w-44 items-center justify-start sm:justify-end gap-2 text-sm text-muted"
+                    <StatusText
+                        variant="supporting"
+
+                        className="inline-flex min-w-44 items-center justify-start sm:justify-end gap-2"
                     >
                         <span className="inline-flex size-4">
                             {form.pending && <Spinner label="Saving draft" />}
@@ -85,7 +88,7 @@ export function PostBattle(props: PostBattleProps) {
                             : form.dirty
                               ? "Unsaved changes"
                               : `Draft saved ${d.savedAt}`}
-                    </p>
+                    </StatusText>
                 }
             >
                 <form
@@ -119,14 +122,14 @@ export function PostBattle(props: PostBattleProps) {
                     ))}
                     {d.correcting && !d.applied && (
                         <div className="border border-box-border bg-surface p-4">
-                            <p className="font-semibold">
+                            <Text variant="strong">
                                 Correcting recorded results
-                            </p>
-                            <p className="mt-1 text-sm text-muted">
+                            </Text>
+                            <Text variant="supporting" className="mt-1">
                                 Enter the corrected awards for this battle. Only
                                 the difference from the previous report is
                                 applied to today's totals.
-                            </p>
+                            </Text>
                             <a
                                 className="mt-2 inline-block text-sm text-accent"
                                 href={d.receiptHref}
@@ -138,9 +141,9 @@ export function PostBattle(props: PostBattleProps) {
                     {(form.notice || form.conflict || d.errors.length > 0) && (
                         <div ref={form.summary} tabIndex={-1}>
                             <Alert tone="error" dismissible={false}>
-                                <h2 className="font-semibold">
+                                <SectionHeading level={2} variant="strong">
                                     Check these results
-                                </h2>
+                                </SectionHeading>
                                 {form.notice &&
                                     form.notice !== d.errors.join(" ") && (
                                         <p>{form.notice}</p>
@@ -266,30 +269,33 @@ export function PostBattle(props: PostBattleProps) {
                                     className="space-y-3"
                                 >
                                     <div>
-                                        <h2
+                                        <SectionHeading
+                                            level={2}
                                             id="models-heading"
-                                            className="text-lg font-semibold"
                                         >
                                             Model results
-                                        </h2>
-                                        <p className="mt-1 text-sm text-muted">
+                                        </SectionHeading>
+                                        <Text
+                                            variant="supporting"
+                                            className="mt-1"
+                                        >
                                             Tick the models that took part.
                                             Unused reinforcements do not earn XP
                                             for taking part.
-                                        </p>
+                                        </Text>
                                     </div>
                                     <div className="sticky top-[var(--n26-sticky-top)] z-10">
                                         <ActionBar className="border border-box-border bg-ink-100 p-3 dark:bg-ink-900">
-                                            <p
-                                                role="status"
-                                                aria-live="polite"
-                                                className="mr-auto w-full text-sm font-semibold sm:w-auto"
+                                            <StatusText
+                                                variant="small-emphasis"
+
+                                                className="mr-auto w-full sm:w-auto"
                                             >
                                                 {toolbarLabel(
                                                     d.toolbar.countOne,
                                                     d.toolbar.countMany,
                                                 )}
-                                            </p>
+                                            </StatusText>
                                             <Button
                                                 disabled={
                                                     !d.models.length ||
@@ -351,9 +357,9 @@ export function PostBattle(props: PostBattleProps) {
                                             />
                                         ))}
                                         {!d.models.length && (
-                                            <p className="text-sm text-muted">
+                                            <Text variant="supporting">
                                                 No models on this gang's roster.
-                                            </p>
+                                            </Text>
                                         )}
                                     </div>
                                 </section>
@@ -366,17 +372,21 @@ export function PostBattle(props: PostBattleProps) {
                                     className="border border-box-border bg-ink-100 p-4 dark:bg-ink-900"
                                     aria-busy={!!form.pending || form.dirty}
                                 >
-                                    <h2
+                                    <SectionHeading
+                                        level={2}
                                         id="changes-heading"
-                                        className="text-lg font-semibold"
                                     >
                                         Changes to apply
-                                    </h2>
-                                    <p className="mt-2 text-sm text-muted">
+                                    </SectionHeading>
+                                    <Text variant="supporting" className="mt-2">
                                         These changes take effect when you apply
                                         the results.
-                                    </p>
-                                    <dl className="mt-4 space-y-3 text-sm">
+                                    </Text>
+                                    <Text
+                                        as="dl"
+                                        variant="small"
+                                        className="mt-4 space-y-3"
+                                    >
                                         {d.preview.rows.map((row) => (
                                             <div
                                                 key={row.id}
@@ -390,31 +400,36 @@ export function PostBattle(props: PostBattleProps) {
                                                 </dd>
                                             </div>
                                         ))}
-                                    </dl>
-                                    <ul className="mt-4 space-y-3 text-sm">
+                                    </Text>
+                                    <Text
+                                        as="ul"
+                                        variant="small"
+                                        className="mt-4 space-y-3"
+                                    >
                                         {d.preview.models.map((model) => (
                                             <li key={model.id}>
-                                                <p className="font-medium">
+                                                <Text variant="emphasis">
                                                     {model.name}
-                                                </p>
+                                                </Text>
                                                 {model.lines.map(
                                                     (line, index) => (
-                                                        <p
+                                                        <Text
+                                                            variant="muted"
                                                             key={index}
-                                                            className="text-muted tabular-nums"
+                                                            className="tabular-nums"
                                                         >
                                                             {line}
-                                                        </p>
+                                                        </Text>
                                                     ),
                                                 )}
                                                 {model.error && (
-                                                    <p className="text-red-700 dark:text-red-300">
+                                                    <Text variant="error">
                                                         {model.error}
-                                                    </p>
+                                                    </Text>
                                                 )}
                                             </li>
                                         ))}
-                                    </ul>
+                                    </Text>
                                     <Button
                                         className="mt-4 w-full"
                                         busy={form.pending === "check"}
@@ -423,10 +438,10 @@ export function PostBattle(props: PostBattleProps) {
                                     >
                                         Check changes
                                     </Button>
-                                    <p
-                                        role="status"
-                                        aria-live="polite"
-                                        className="mt-4 flex items-start gap-2 border-t border-box-border pt-3 text-xs text-muted"
+                                    <StatusText
+                                        variant="caption"
+
+                                        className="mt-4 flex items-start gap-2 border-t border-box-border pt-3"
                                     >
                                         <Icon
                                             name={
@@ -443,7 +458,7 @@ export function PostBattle(props: PostBattleProps) {
                                             : form.pending || form.dirty
                                               ? "Updating changes to apply."
                                               : "Preview is up to date."}
-                                    </p>
+                                    </StatusText>
                                 </div>
                             </aside>
                         </div>
@@ -485,13 +500,17 @@ export function PostBattle(props: PostBattleProps) {
                                         }
                                     />
                                     <span className="min-w-0">
-                                        <span className="block text-sm font-semibold">
+                                        <Text
+                                            as="span"
+                                            variant="small-emphasis"
+                                            className="block"
+                                        >
                                             I have checked which models took
                                             part.{" "}
                                             <span className="font-normal text-amber-800 dark:text-amber-200">
                                                 Required
                                             </span>
-                                        </span>
+                                        </Text>
                                         <span
                                             id="participation-help"
                                             className="mt-1 block text-xs text-amber-900 dark:text-amber-100"
@@ -504,10 +523,10 @@ export function PostBattle(props: PostBattleProps) {
                                 </label>
                             </div>
                             <div className="flex flex-wrap items-center justify-between gap-3">
-                                <p className="text-sm text-muted">
+                                <Text variant="supporting">
                                     Entries save as you go. The gang changes
                                     only when you apply the results.
-                                </p>
+                                </Text>
                                 <FormActions className="w-full sm:w-auto">
                                     <Button
                                         busy={form.busyIntent === "save"}
