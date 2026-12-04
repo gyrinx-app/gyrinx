@@ -60,11 +60,14 @@ class ClaimedQueuedTask(Protocol):
     last_error: str
 
     @property
-    def attempts_exhausted(self) -> bool: ...
+    def attempts_exhausted(self) -> bool:
+        pass
 
-    def delete(self) -> None: ...
+    def delete(self) -> None:
+        pass
 
-    def save(self, *, update_fields: Sequence[str]) -> None: ...
+    def save(self, *, update_fields: Sequence[str]) -> None:
+        pass
 
 
 class Outcome(enum.StrEnum):

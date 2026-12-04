@@ -17,7 +17,8 @@ if TYPE_CHECKING:
     class TaskExecutionValues:
         """Rows from ``values()`` on a task execution query."""
 
-        def __iter__(self) -> Iterator[dict[str, object]]: ...
+        def __iter__(self) -> Iterator[dict[str, object]]:
+            pass
 
     class TaskExecutionQuery:
         """Query methods delivery code uses on ``TaskExecution``.
@@ -27,30 +28,42 @@ if TYPE_CHECKING:
         lookups, so the keywords stay open.
         """
 
-        def filter(self, *args: object, **kwargs: object) -> TaskExecutionQuery: ...
+        def filter(self, *args: object, **kwargs: object) -> TaskExecutionQuery:
+            pass
 
-        def exclude(self, *args: object, **kwargs: object) -> TaskExecutionQuery: ...
+        def exclude(self, *args: object, **kwargs: object) -> TaskExecutionQuery:
+            pass
 
-        def order_by(self, *fields: str) -> TaskExecutionQuery: ...
+        def order_by(self, *fields: str) -> TaskExecutionQuery:
+            pass
 
-        def values(self, *fields: str) -> TaskExecutionValues: ...
+        def values(self, *fields: str) -> TaskExecutionValues:
+            pass
 
-        def update(self, **kwargs: object) -> int: ...
+        def update(self, **kwargs: object) -> int:
+            pass
 
-        def get(self, *args: object, **kwargs: object) -> TaskExecution: ...
+        def get(self, *args: object, **kwargs: object) -> TaskExecution:
+            pass
 
-        def first(self) -> TaskExecution | None: ...
+        def first(self) -> TaskExecution | None:
+            pass
 
-        def select_for_update(self, **kwargs: object) -> TaskExecutionQuery: ...
+        def select_for_update(self, **kwargs: object) -> TaskExecutionQuery:
+            pass
 
     class TaskExecutionManager:
-        def filter(self, *args: object, **kwargs: object) -> TaskExecutionQuery: ...
+        def filter(self, *args: object, **kwargs: object) -> TaskExecutionQuery:
+            pass
 
-        def get(self, *args: object, **kwargs: object) -> TaskExecution: ...
+        def get(self, *args: object, **kwargs: object) -> TaskExecution:
+            pass
 
-        def create(self, **kwargs: object) -> TaskExecution: ...
+        def create(self, **kwargs: object) -> TaskExecution:
+            pass
 
-        def select_for_update(self, **kwargs: object) -> TaskExecutionQuery: ...
+        def select_for_update(self, **kwargs: object) -> TaskExecutionQuery:
+            pass
 
 
 logger = logging.getLogger(__name__)
