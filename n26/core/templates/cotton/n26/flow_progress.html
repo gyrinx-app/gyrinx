@@ -10,7 +10,7 @@
                     {% with next_step=steps|slice:remaining previous_step=steps|slice:forloop.counter0|last %}
                     <li class="flex min-w-0 {% if layout == 'sidebar' %}relative {% if step.current %}min-h-6 basis-full items-center gap-2 @3xl:basis-auto{% else %}items-baseline gap-1.5 @3xl:items-center @3xl:gap-2{% endif %}{% else %}items-center gap-3 {% if steps|length <= 4 %}md:flex-1{% endif %}{% endif %}"{% if step.current %} aria-current="step"{% endif %}>
                         {% if layout == "sidebar" %}
-                            <span data-flow-dot {% if step.complete %}role="img" aria-label="Completed"{% else %}aria-hidden="true"{% endif %} class="hidden size-2 shrink-0 rounded-full @3xl:block {% if step.current %}bg-accent{% elif step.complete %}bg-current text-muted{% elif step.skipped %}border border-dashed border-current text-muted{% else %}border border-current text-muted{% endif %}"></span>
+                            <span data-flow-dot aria-hidden="true" class="hidden size-2 shrink-0 rounded-full @3xl:block {% if step.current %}bg-accent{% elif step.complete %}bg-current text-muted{% elif step.skipped %}border border-dashed border-current text-muted{% else %}border border-current text-muted{% endif %}"></span>
                             {% if step.current %}
                                 <span data-flow-current aria-hidden="true" class="absolute -start-6 top-1/2 size-2 -translate-y-1/2 rounded-full bg-accent @3xl:hidden"></span>
                             {% elif forloop.first %}
@@ -26,9 +26,9 @@
                         {% if step.skipped %}
                             <span class="min-w-0 text-sm text-muted line-through">{{ step.label }}<span class="sr-only"> (skipped)</span></span>
                         {% elif step.href %}
-                            <a href="{{ step.href }}" class="min-w-0 text-sm underline underline-offset-2 {% if step.current %}font-semibold text-ink-900 dark:text-ink-100{% else %}text-muted{% endif %}">{{ step.label }}</a>
+                            <a href="{{ step.href }}" class="min-w-0 text-sm underline underline-offset-2 {% if step.current %}font-semibold text-ink-900 dark:text-ink-100{% else %}text-muted{% endif %}">{{ step.label }}{% if layout == "sidebar" and step.complete %} <span class="sr-only">(completed)</span>{% endif %}</a>
                         {% else %}
-                            <span class="min-w-0 text-sm {% if step.current %}font-semibold text-ink-900 dark:text-ink-100{% else %}text-muted{% endif %}">{{ step.label }}</span>
+                            <span class="min-w-0 text-sm {% if step.current %}font-semibold text-ink-900 dark:text-ink-100{% else %}text-muted{% endif %}">{{ step.label }}{% if layout == "sidebar" and step.complete %} <span class="sr-only">(completed)</span>{% endif %}</span>
                         {% endif %}
                         {% if layout == "sidebar" %}
                             {% if not step.current and not next_step.0.current and not forloop.last %}<c-n26.icon name="chevron-right" data-flow-connector stroke_width="2" class="size-3 shrink-0 self-center text-muted @3xl:hidden" />{% endif %}

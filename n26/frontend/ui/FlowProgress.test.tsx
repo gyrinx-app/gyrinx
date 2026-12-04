@@ -78,16 +78,11 @@ test("sidebar progress keeps one ordered set of steps and links only available s
             (span) => span.className,
         ),
     ).toContain(cotton.flowProgress.sidebar.pastMarker);
-    expect(
-        screen
-            .getAllByRole("img", { name: "Completed" })
-            .map((dot) => dot.className),
-    ).toEqual([
-        cotton.flowProgress.sidebar.dots.complete,
-        cotton.flowProgress.sidebar.dots.complete,
-    ]);
+    expect(screen.getByRole("link", { name: "Roll (completed)" })).toBeTruthy();
     expect(screen.queryByText(/^\d+$/)).toBeNull();
-    fireEvent.click(screen.getByRole("link", { name: /Advancement/ }));
+    fireEvent.click(
+        screen.getByRole("link", { name: "Advancement (completed)" }),
+    );
     expect(navigate).toHaveBeenCalledWith("/choose/");
     expect(screen.queryByRole("link", { name: "Completed" })).toBeNull();
     fireEvent.click(

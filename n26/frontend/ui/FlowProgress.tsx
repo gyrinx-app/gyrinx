@@ -53,6 +53,17 @@ export function FlowProgress({
                     const style = recipe.states[state];
                     const href = step.href;
                     const next = steps[index + 1];
+                    const stepLabel = (
+                        <>
+                            {step.label}
+                            {sidebar && step.complete && (
+                                <>
+                                    {" "}
+                                    <span className="sr-only">(completed)</span>
+                                </>
+                            )}
+                        </>
+                    );
                     return (
                         <li
                             key={index}
@@ -70,11 +81,7 @@ export function FlowProgress({
                             {sidebar ? (
                                 <span
                                     className={sidebar.dots[state]}
-                                    aria-hidden={!step.complete || undefined}
-                                    role={step.complete ? "img" : undefined}
-                                    aria-label={
-                                        step.complete ? "Completed" : undefined
-                                    }
+                                    aria-hidden="true"
                                 />
                             ) : (
                                 <span className={style.circle}>
@@ -141,12 +148,10 @@ export function FlowProgress({
                                         }
                                     }}
                                 >
-                                    {step.label}
+                                    {stepLabel}
                                 </a>
                             ) : (
-                                <span className={style.label}>
-                                    {step.label}
-                                </span>
+                                <span className={style.label}>{stepLabel}</span>
                             )}
                             {sidebar &&
                                 next &&
