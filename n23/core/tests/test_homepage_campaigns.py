@@ -1,5 +1,3 @@
-"""Who the homepage shows in the campaign and campaign-gang columns."""
-
 from datetime import timedelta
 
 import pytest
@@ -24,14 +22,6 @@ def _ids(rows):
 def test_homepage_campaign_membership(
     client, user, make_user, make_list, make_campaign
 ):
-    """Lists, campaign gangs, and campaigns land in different columns.
-
-    A campaign is included when the user owns it or has a gang in it, including
-    a private campaign and one that has not started. A public campaign the user
-    neither owns nor plays in is left out. Two gangs in one campaign must not
-    list that campaign twice. A pre-campaign gang, and a gang owned by someone
-    else, stay out of the gang column.
-    """
     building = make_list("Yard list")
     active = make_campaign("Ash Wastes", status=Campaign.IN_PROGRESS, public=False)
     gang = make_list("Ash gang", status=List.CAMPAIGN_MODE, campaign=active)
@@ -74,7 +64,6 @@ def test_homepage_campaign_membership(
 def test_homepage_excludes_archived_campaigns_and_gangs(
     client, user, make_user, make_list, make_campaign
 ):
-    """Archived campaigns and gangs are hidden, including ones the user plays in."""
     active = make_campaign("Live season", status=Campaign.IN_PROGRESS)
     active_gang = make_list("Live gang", status=List.CAMPAIGN_MODE, campaign=active)
     shelved = make_campaign(
@@ -107,12 +96,6 @@ def test_homepage_excludes_archived_campaigns_and_gangs(
 def test_homepage_search_filters_gangs_and_campaigns_independently(
     client, user, make_list, make_campaign
 ):
-    """q_gangs and q_campaigns each filter one column and leave the other alone.
-
-    The gang query is a word that appears only on the gang. q_gangs also
-    searches the campaign name, so a shared word would still match after the
-    gang name was dropped from that search.
-    """
     alpha = make_campaign("Alpha Campaign", status=Campaign.IN_PROGRESS)
     beta = make_campaign("Beta Campaign", status=Campaign.IN_PROGRESS)
     red = make_list("Red Gang", status=List.CAMPAIGN_MODE, campaign=alpha)
@@ -145,7 +128,6 @@ def test_homepage_search_filters_gangs_and_campaigns_independently(
 def test_homepage_hides_campaigns_from_anonymous(
     client, make_user, make_list, make_campaign
 ):
-    """A logged-out visitor does not receive another player's lists or campaigns."""
     owner = make_user("owner", "password")
     campaign = make_campaign(
         "Public season",
@@ -168,18 +150,13 @@ def test_homepage_hides_campaigns_from_anonymous(
 
 
 @pytest.mark.django_db
-def test_homepage_shows_five_newest_campaigns(client, user, make_campaign, make_list):
-    """The campaign column is the five most recently edited campaigns, newest first.
-
-    Edit order is the reverse of creation order. Campaign.Meta.ordering is
-    `-created`, so dropping `order_by("-modified")` returns a different five.
-    Two gangs on the most recently edited campaign must not take two slots.
-    """
+def test_homepage_shows_five_most_recently_edited_campaigns(
+    client, user, make_campaign, make_list
+):
     now = timezone.now()
     campaigns = []
     for index in range(6):
         campaign = make_campaign(f"Season {index}", status=Campaign.IN_PROGRESS)
-        # index 0 is created first and edited most recently.
         Campaign.objects.filter(pk=campaign.pk).update(
             modified=now - timedelta(days=index + 1)
         )
