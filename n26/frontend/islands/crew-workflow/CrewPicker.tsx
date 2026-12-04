@@ -1,9 +1,12 @@
 import { useId, useState } from "react";
 import {
+    SectionHeading,
+    Text,
     Callout,
     CheckboxCard,
     CheckboxCardItem,
     Field,
+    InlineError,
     NativeSelect,
     SearchBar,
 } from "../../ui";
@@ -136,9 +139,9 @@ export function CrewPicker({
             })}
             <section aria-labelledby={headingId}>
                 <div className="mb-3 flex flex-wrap items-center justify-between gap-3">
-                    <h2 id={headingId} className="text-lg font-semibold">
+                    <SectionHeading level={2} id={headingId}>
                         Models
-                    </h2>
+                    </SectionHeading>
                     <div className="w-full sm:w-64">
                         <SearchBar
                             label="Find a model"
@@ -170,11 +173,15 @@ export function CrewPicker({
                                     update(model.id, { selected })
                                 }
                                 meta={
-                                    <span className="shrink-0 text-right text-xs tabular-nums text-muted">
+                                    <Text
+                                        as="span"
+                                        variant="caption"
+                                        className="shrink-0 text-right tabular-nums"
+                                    >
                                         All equipment
                                         <br />
                                         {model.fullRating}¢
-                                    </span>
+                                    </Text>
                                 }
                                 notice={
                                     model.warning && (
@@ -191,39 +198,38 @@ export function CrewPicker({
                                         {(
                                             errors[model.override.name] ?? []
                                         ).map((error) => (
-                                            <p
+                                            <InlineError
                                                 key={error}
-                                                role="alert"
-                                                className="mt-2 text-sm text-red-700 dark:text-red-300"
+                                                className="mt-2"
                                             >
                                                 {error}
-                                            </p>
+                                            </InlineError>
                                         ))}
                                         {(errors[model.role.name] ?? [])
                                             .length > 0 && (
-                                            <div
+                                            <InlineError
+                                                as="div"
                                                 id={roleErrorId}
-                                                role="alert"
-                                                className="mt-2 text-sm text-red-700 dark:text-red-300"
+                                                className="mt-2"
                                             >
                                                 {(
                                                     errors[model.role.name] ??
                                                     []
                                                 ).join(" ")}
-                                            </div>
+                                            </InlineError>
                                         )}
                                         {(errors[model.card.name] ?? [])
                                             .length > 0 && (
-                                            <div
+                                            <InlineError
+                                                as="div"
                                                 id={cardErrorId}
-                                                role="alert"
-                                                className="mt-2 text-sm text-red-700 dark:text-red-300"
+                                                className="mt-2"
                                             >
                                                 {(
                                                     errors[model.card.name] ??
                                                     []
                                                 ).join(" ")}
-                                            </div>
+                                            </InlineError>
                                         )}
                                     </>
                                 }
@@ -353,9 +359,9 @@ export function CrewPicker({
                                             />
                                         )}
                                     {model.savedSource && (
-                                        <p className="text-xs text-muted">
+                                        <Text variant="caption">
                                             {model.savedSource}
-                                        </p>
+                                        </Text>
                                     )}
                                 </div>
                             </CheckboxCard>
@@ -363,17 +369,17 @@ export function CrewPicker({
                     })}
                 </div>
                 {!shown.length && (
-                    <p className="py-4 text-sm text-muted">
+                    <Text variant="supporting" className="py-4">
                         {models.length
                             ? "No models match your search."
                             : "No models in this gang yet."}
-                    </p>
+                    </Text>
                 )}
             </section>
-            <p className="text-xs text-muted">
+            <Text variant="caption">
                 A saved crew keeps its equipment selection. To use an edited
                 equipment set, select it again from the list.
-            </p>
+            </Text>
         </div>
     );
 }

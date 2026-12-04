@@ -719,6 +719,17 @@ export function CheckboxCard({
     );
 }
 
+export function Checkbox(props: Omit<ComponentProps<"input">, "type">) {
+    const { className = "", ...control } = props;
+    return (
+        <input
+            {...control}
+            type="checkbox"
+            className={`${cotton.checkboxCard.itemInput} ${className}`.trim()}
+        />
+    );
+}
+
 /** A nested checkbox option inside a CheckboxCard body. */
 export function CheckboxCardItem({
     name,
@@ -744,8 +755,7 @@ export function CheckboxCardItem({
     const recipe = cotton.checkboxCard;
     return (
         <label className={recipe.item}>
-            <input
-                type="checkbox"
+            <Checkbox
                 name={name}
                 value={value}
                 defaultChecked={
@@ -759,7 +769,6 @@ export function CheckboxCardItem({
                         : undefined
                 }
                 aria-describedby={describedBy}
-                className={recipe.itemInput}
             />
             <span className={recipe.itemLabel}>{label}</span>
             {meta && <span className={recipe.itemMeta}>{meta}</span>}
@@ -1811,4 +1820,10 @@ export {
     ActionRollSummary,
 } from "./ActionFacts";
 
-export { SectionHeading, StatusText, Text } from "./Typography";
+export {
+    InlineError,
+    LiveRegion,
+    SectionHeading,
+    StatusText,
+    Text,
+} from "./Typography";

@@ -2,6 +2,9 @@ import { type FormEvent, useEffect, useRef, useState } from "react";
 import { flushSync } from "react-dom";
 import { fieldErrors } from "../../http/command";
 import {
+    Text,
+    SectionHeading,
+    StatusText,
     Breadcrumbs,
     Button,
     ButtonLink,
@@ -516,10 +519,14 @@ export function CrewWorkflow(
                                     value={value}
                                 />
                             ))}
-                    <div className="flex items-center gap-2 text-sm text-muted">
+                    <Text
+                        as="div"
+                        variant="supporting"
+                        className="flex items-center gap-2"
+                    >
                         <p>Select the starting crew and any reinforcements.</p>
                         {help(props.crewHelp)}
-                    </div>
+                    </Text>
                     {(form.hasErrors || rosterRefusal || reloadNotice) && (
                         <div
                             ref={form.summary}
@@ -641,9 +648,9 @@ export function CrewWorkflow(
                             className="space-y-2"
                             aria-label="Unconfirmed crew selections"
                         >
-                            <h2 className="font-semibold">
+                            <SectionHeading level={2} variant="strong">
                                 Selections in the earlier save
-                            </h2>
+                            </SectionHeading>
                             {values.action === "draw" && (
                                 <p>
                                     Draw {values.random_count} models into{" "}
@@ -676,12 +683,13 @@ export function CrewWorkflow(
                             aria-labelledby="crew-draw-heading"
                         >
                             <div className="mb-3 flex items-center gap-2">
-                                <h2
+                                <SectionHeading
+                                    level={2}
+                                    variant="strong"
                                     id="crew-draw-heading"
-                                    className="font-semibold"
                                 >
                                     Randomly select models
-                                </h2>
+                                </SectionHeading>
                                 {help(props.drawHelp)}
                             </div>
                             <div className="grid grid-cols-2 items-end gap-3 sm:flex sm:flex-wrap">
@@ -774,24 +782,20 @@ export function CrewWorkflow(
                         aria-label="Save crew"
                     >
                         <div className="n26-site-container flex flex-wrap items-center justify-between gap-3">
-                            <div
-                                className="text-sm"
-                                role="status"
-                                aria-live="polite"
-                            >
-                                <p className="font-semibold">
+                            <StatusText as="div" variant="small">
+                                <Text variant="strong">
                                     {selectedCount}{" "}
                                     {selectedCount === 1 ? "model" : "models"}{" "}
                                     selected
-                                </p>
-                                <p className="text-xs text-muted">
+                                </Text>
+                                <Text variant="caption">
                                     {startingCount} starting ·{" "}
                                     {selectedCount - startingCount}{" "}
                                     reinforcements
                                     {props.revision !== null &&
                                         ` · Revision ${values.revision}`}
-                                </p>
-                            </div>
+                                </Text>
+                            </StatusText>
                             <FormActions className="w-full sm:w-auto">
                                 <ButtonLink
                                     href={props.battleUrl}
