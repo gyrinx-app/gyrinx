@@ -2315,7 +2315,14 @@ def recipes():
                     f'<c-n26.typography element="h2" variant="{variant}">Title</c-n26.typography>',
                     "h2",
                 )[0]
-                for variant in ("section", "compact", "card")
+                for variant in (
+                    "section",
+                    "compact",
+                    "card",
+                    "group",
+                    "step",
+                    "hidden",
+                )
             },
             "text": {
                 variant: classes(
@@ -2334,6 +2341,8 @@ def recipes():
                     "strong",
                     "eyebrow",
                     "figure",
+                    "small-label",
+                    "supporting-label",
                 )
             },
         },

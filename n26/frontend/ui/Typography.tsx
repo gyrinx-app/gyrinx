@@ -1,23 +1,31 @@
-import type { ReactNode } from "react";
+import type { HTMLAttributes, ReactNode } from "react";
 
 import cotton from "../generated/cotton.json";
 
 const { heading, text } = cotton.typography;
 
+type TypographyProps = HTMLAttributes<HTMLElement> & {
+    children: ReactNode;
+    dateTime?: string;
+    htmlFor?: string;
+};
+
 export function SectionHeading({
     level,
     variant = "section",
-    className,
+    className = "",
     children,
-}: {
+    ...props
+}: TypographyProps & {
     level: 2 | 3 | 4 | 5 | 6;
     variant?: keyof typeof heading;
-    className?: string;
-    children: ReactNode;
 }) {
     const Heading = `h${level}` as const;
     return (
-        <Heading className={classes(heading[variant], className)}>
+        <Heading
+            {...props}
+            className={`${heading[variant]} ${className}`.trim()}
+        >
             {children}
         </Heading>
     );
@@ -26,37 +34,40 @@ export function SectionHeading({
 export function Text({
     as: Element = "p",
     variant,
-    className,
-    ...props
-}: {
-    as?: "p" | "span" | "div" | "ul" | "ol" | "time" | "label";
-    variant: keyof typeof text;
-    children: ReactNode;
-    className?: string;
-    dateTime?: string;
-    htmlFor?: string;
-    id?: string;
-    title?: string;
-}) {
-    return <Element {...props} className={classes(text[variant], className)} />;
-}
-
-export function StatusText({
-    variant = "supporting",
-    className,
+    className = "",
     children,
-}: {
-    variant?: keyof typeof text;
-    className?: string;
-    children: ReactNode;
+    ...props
+}: TypographyProps & {
+    as?:
+        | "p"
+        | "span"
+        | "div"
+        | "caption"
+        | "dl"
+        | "dt"
+        | "legend"
+        | "output"
+        | "ul"
+        | "ol"
+        | "time"
+        | "label";
+    variant: keyof typeof text;
 }) {
     return (
-        <p role="status" className={classes(text[variant], className)}>
+        <Element {...props} className={`${text[variant]} ${className}`.trim()}>
             {children}
-        </p>
+        </Element>
     );
 }
 
-function classes(recipe: string, layout?: string) {
-    return layout ? `${recipe} ${layout}` : recipe;
+export function StatusText({
+    children,
+    variant = "supporting",
+    ...props
+}: TypographyProps & { variant?: keyof typeof text }) {
+    return (
+        <Text {...props} variant={variant} role="status">
+            {children}
+        </Text>
+    );
 }

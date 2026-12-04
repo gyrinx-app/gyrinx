@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { fieldErrors } from "../../http/command";
-import { Alert, Button, FieldErrors, useWorkflowForm } from "../../ui";
+import { Text, Alert, Button, FieldErrors, useWorkflowForm } from "../../ui";
 import { clearMove } from "./moveRecovery";
 import type { DropIntent, Editor } from "./types";
 
@@ -252,11 +252,19 @@ function MoveSummary({
             : "Start of timeline"
         : `${phaseName(values.occurrence_id)} · ${values.after_cycle_id ? `After ${occurrences.flatMap((item) => item.cycles).find((item) => item.id === values.after_cycle_id)?.name ?? "cycle no longer available"}` : "Start of phase"}`;
     return (
-        <dl className="mb-2 grid grid-cols-[auto_minmax(0,1fr)] gap-x-2 text-sm [&_dd]:wrap-anywhere">
-            <dt className="font-semibold">Move</dt>
+        <Text
+            as="dl"
+            variant="small"
+            className="mb-2 grid grid-cols-[auto_minmax(0,1fr)] gap-x-2 [&_dd]:wrap-anywhere"
+        >
+            <Text as="dt" variant="strong">
+                Move
+            </Text>
             <dd>{source}</dd>
-            <dt className="font-semibold">To</dt>
+            <Text as="dt" variant="strong">
+                To
+            </Text>
             <dd>{destination}</dd>
-        </dl>
+        </Text>
     );
 }

@@ -1,4 +1,4 @@
-import { ButtonLink, Icon } from "../../ui";
+import { SectionHeading, Text, ButtonLink, Icon } from "../../ui";
 import { PhaseSummary } from "./PhaseSummary";
 import type { Phase } from "./types";
 
@@ -13,9 +13,9 @@ export function PhaseSettings({
 }) {
     return (
         <section aria-labelledby="schedule-phases" className="space-y-3">
-            <h2 id="schedule-phases" className="text-lg font-semibold">
+            <SectionHeading level={2} id="schedule-phases">
                 Phases
-            </h2>
+            </SectionHeading>
             {phases.length ? (
                 <ul className="divide-y divide-box-border rounded-box border border-box-border">
                     {phases.map((phase, index) => (
@@ -84,9 +84,9 @@ export function PhaseSettings({
                     ))}
                 </ul>
             ) : (
-                <p className="text-sm text-muted">
+                <Text variant="supporting">
                     No phases yet. Add a phase to plan cycles.
-                </p>
+                </Text>
             )}
             {addHref && (
                 <ButtonLink

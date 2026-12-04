@@ -8,6 +8,8 @@ import {
 } from "react";
 import { fieldErrors } from "../../http/command";
 import {
+    Text,
+    SectionHeading,
     Alert,
     Breadcrumbs,
     Card,
@@ -596,9 +598,9 @@ export function ScheduleEditor({
                                 </NativeSelect>
                             </Field>
                         </div>
-                        <p className="text-sm text-muted">
+                        <Text variant="supporting">
                             Each range includes its start and end dates.
-                        </p>
+                        </Text>
                     </section>
                 </Card>
             )}
@@ -844,10 +846,10 @@ export function ScheduleEditor({
                             value={values.current_choice ?? ""}
                         />
                     )}
-                    <p className="text-sm text-muted">
+                    <Text variant="supporting">
                         Deleting does not start a cycle, give rewards or send
                         notifications.
-                    </p>
+                    </Text>
                 </div>
             )}
             {form.hasErrors && (
@@ -868,7 +870,7 @@ export function ScheduleEditor({
             )}
             {form.conflicted && current && (
                 <Alert tone="warning" dismissible={false}>
-                    <p className="font-medium">Current schedule</p>
+                    <Text variant="emphasis">Current schedule</Text>
                     <p>
                         {current.cycle}
                         {current.phase ? ` · ${current.phase}` : ""}
@@ -921,21 +923,18 @@ export function ScheduleEditor({
                                             : "",
                                 }))}
                             />
-                            <h2
+                            <SectionHeading
+                                level={2}
                                 id="cycle-setup-step"
                                 tabIndex={-1}
-                                className={
-                                    setupStage === 1
-                                        ? "text-sm font-medium"
-                                        : "sr-only"
-                                }
+                                variant={setupStage === 1 ? "step" : "hidden"}
                             >
                                 {setupStage === 1
                                     ? "Choose a starting schedule"
                                     : setupStage === 2
                                       ? "Customise schedule"
                                       : "Review schedule"}
-                            </h2>
+                            </SectionHeading>
                             {setupStage === 1 && (
                                 <Field
                                     label="Starting schedule"
@@ -1052,9 +1051,13 @@ export function ScheduleEditor({
                                         hover={false}
                                         className="border border-box-border [&_tbody_th]:font-semibold [&_tbody_th]:text-ink-900 dark:[&_tbody_th]:text-ink-100 [&_tbody_th]:whitespace-normal"
                                     >
-                                        <caption className="pb-2 text-left font-semibold">
+                                        <Text
+                                            as="caption"
+                                            variant="strong"
+                                            className="pb-2 text-left"
+                                        >
                                             Schedule settings
-                                        </caption>
+                                        </Text>
                                         <tbody>
                                             <tr>
                                                 <th
@@ -1168,10 +1171,10 @@ export function ScheduleEditor({
                                             </tr>
                                         </tbody>
                                     </Table>
-                                    <p className="text-base">
+                                    <Text variant="body">
                                         You can edit phases and cycles on the
                                         timeline after setup.
-                                    </p>
+                                    </Text>
                                 </>
                             )}
                             {setupStage === 3 &&
@@ -1274,14 +1277,14 @@ export function ScheduleEditor({
                                         )
                                     }
                                 />
-                                <p className="text-xs text-muted">
+                                <Text variant="caption">
                                     {Number.isFinite(shiftDays) &&
                                     shiftDays !== 0
                                         ? `${Math.abs(shiftDays)} ${Math.abs(shiftDays) === 1 ? "day" : "days"} ${shiftDays < 0 ? "earlier" : "later"}. `
                                         : ""}
                                     Moves each known later date by the same
                                     amount. Dates that are not set stay unset.
-                                </p>
+                                </Text>
                             </section>
                         )}
                     {fields.has("description") && (
@@ -1338,7 +1341,10 @@ export function ScheduleEditor({
                                 </Alert>
                             ) : (
                                 <Card>
-                                    <p className="flex items-start gap-2 text-sm text-muted">
+                                    <Text
+                                        variant="supporting"
+                                        className="flex items-start gap-2"
+                                    >
                                         <Icon
                                             name="circle-question-mark"
                                             className="mt-0.5 size-4 shrink-0"
@@ -1346,7 +1352,7 @@ export function ScheduleEditor({
                                         {values.mode === "fixed"
                                             ? "Edit or remove unused future cycles on the timeline."
                                             : "Existing cycles stay in place. The repeating pattern follows the saved timeline."}
-                                    </p>
+                                    </Text>
                                 </Card>
                             )}
                             {numbering}
@@ -1358,16 +1364,16 @@ export function ScheduleEditor({
                             className="space-y-3"
                             aria-labelledby="pattern-steps-heading"
                         >
-                            <h2
+                            <SectionHeading
+                                level={2}
                                 id="pattern-steps-heading"
-                                className="text-lg font-semibold"
                             >
                                 Pattern steps
-                            </h2>
-                            <p className="text-sm text-muted">
+                            </SectionHeading>
+                            <Text variant="supporting">
                                 These steps describe the generated continuation
                                 after the saved timeline.
-                            </p>
+                            </Text>
                             <input
                                 type="hidden"
                                 name="steps"

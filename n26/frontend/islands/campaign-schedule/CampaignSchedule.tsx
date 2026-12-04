@@ -8,6 +8,8 @@ import {
 } from "react";
 import { ReorderScope, ReorderItem, ReorderDropLine } from "../../ui/reorder";
 import {
+    Text,
+    SectionHeading,
     ActionMenu,
     type ActionMenuItem,
     Alert,
@@ -116,7 +118,11 @@ function CycleDates({ cycle }: { cycle: Cycle }) {
             "Dates not set"
         );
     if (!cycle.editHref)
-        return <span className="text-xs text-muted">{range}</span>;
+        return (
+            <Text as="span" variant="caption">
+                {range}
+            </Text>
+        );
     const url = new URL(cycle.editHref, window.location.origin);
     url.searchParams.set("fields", "dates");
     return (
@@ -190,18 +196,20 @@ function CycleRow({
                                     {handle}
                                 </span>
                             )}
-                            <span
-                                className="min-w-5 shrink-0 text-sm font-medium whitespace-nowrap tabular-nums text-muted"
+                            <Text
+                                as="span"
+                                variant="supporting-label"
+                                className="min-w-5 shrink-0 whitespace-nowrap tabular-nums"
                                 aria-hidden="true"
                             >
                                 {cycle.phaseNumber ||
                                     String(cycle.order).padStart(2, "0")}
-                            </span>
+                            </Text>
                             <div className="min-w-0 flex-1">
                                 <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
-                                    <span className="font-medium">
+                                    <Text as="span" variant="emphasis">
                                         {cycle.name}
-                                    </span>
+                                    </Text>
                                     {projected && (
                                         <span className="sr-only">
                                             Generated preview, not saved yet.
@@ -221,16 +229,23 @@ function CycleRow({
                                     )}
                                 </div>
                                 {cycle.description && (
-                                    <p className="mt-0.5 whitespace-pre-wrap text-sm text-muted">
+                                    <Text
+                                        variant="supporting"
+                                        className="mt-0.5 whitespace-pre-wrap"
+                                    >
                                         {cycle.description}
-                                    </p>
+                                    </Text>
                                 )}
                                 <div className="mt-1 sm:hidden">
                                     <CycleDates cycle={cycle} />
                                 </div>
                                 {(cycle.battleCount != null ||
                                     cycle.effects) && (
-                                    <div className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-muted">
+                                    <Text
+                                        as="div"
+                                        variant="caption"
+                                        className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1"
+                                    >
                                         {cycle.battleCount != null && (
                                             <span>
                                                 {cycle.battleCount}{" "}
@@ -251,7 +266,7 @@ function CycleRow({
                                                 </p>
                                             </HelpPopover>
                                         )}
-                                    </div>
+                                    </Text>
                                 )}
                             </div>
                         </div>
@@ -422,7 +437,11 @@ function PhaseGroup({
     const continuation = projected.some(
         (cycle) => cycle.editablePreview,
     ) ? null : (
-        <div className="flex flex-wrap items-center justify-between gap-2 border-t border-box-border pt-3 text-sm text-muted">
+        <Text
+            as="div"
+            variant="supporting"
+            className="flex flex-wrap items-center justify-between gap-2 border-t border-box-border pt-3"
+        >
             <p>
                 Generated repeat continuation. Added cycles move this preview
                 later.
@@ -449,7 +468,7 @@ function PhaseGroup({
                     )}
                 </div>
             )}
-        </div>
+        </Text>
     );
     return (
         <SavedItem id={phase.generated ? "" : `phase:${phase.id}`}>
@@ -671,8 +690,14 @@ function ScheduleContent(
             <div className="flex flex-wrap items-center justify-between gap-3">
                 <div>
                     <h1 className="text-2xl font-semibold">Phases & cycles</h1>
-                    <div className="mt-1 flex flex-wrap items-center gap-2 text-sm">
-                        <span className="text-muted">{props.status}</span>
+                    <Text
+                        as="div"
+                        variant="small"
+                        className="mt-1 flex flex-wrap items-center gap-2"
+                    >
+                        <Text as="span" variant="muted">
+                            {props.status}
+                        </Text>
                         {props.configured &&
                             (props.currentPhaseId ? (
                                 <>
@@ -682,11 +707,11 @@ function ScheduleContent(
                                     <span>{props.currentPhase}</span>
                                 </>
                             ) : (
-                                <span className="text-muted">
+                                <Text as="span" variant="muted">
                                     No current cycle
-                                </span>
+                                </Text>
                             ))}
-                    </div>
+                    </Text>
                 </div>
                 <div className="flex flex-wrap gap-2">
                     {props.actions.plan && (
@@ -726,16 +751,20 @@ function ScheduleContent(
                     aria-labelledby="cycle-list-heading"
                     className="space-y-3"
                 >
-                    <h2 id="cycle-list-heading" className="sr-only">
+                    <SectionHeading
+                        level={2}
+                        variant="hidden"
+                        id="cycle-list-heading"
+                    >
                         Schedule
-                    </h2>
+                    </SectionHeading>
                     {!props.phases.some((phase) => !phase.generated) && (
                         <div className="space-y-2">
-                            <p className="text-sm text-muted">
+                            <Text variant="supporting">
                                 {props.canManage
                                     ? "Add a phase to start planning this campaign’s cycles."
                                     : "The arbitrator has not added any phases yet."}
-                            </p>
+                            </Text>
                             {props.canManage && props.actions.addPhase && (
                                 <ButtonLink
                                     href={props.actions.addPhase}
@@ -796,13 +825,17 @@ function ScheduleContent(
                     {props.rows.some(
                         (cycle) => cycle.state === "Projected",
                     ) && (
-                        <p className="text-xs text-muted">
+                        <Text variant="caption">
                             Grey cycles are generated previews. Previewing does
                             not change your schedule.
-                        </p>
+                        </Text>
                     )}
                     {props.plan && !props.nextHref && (
-                        <div className="space-y-2 border-t border-dashed border-box-border pt-3 text-sm text-muted">
+                        <Text
+                            as="div"
+                            variant="supporting"
+                            className="space-y-2 border-t border-dashed border-box-border pt-3"
+                        >
                             <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
                                 <strong>
                                     {props.plan.mode === "repeating"
@@ -818,7 +851,8 @@ function ScheduleContent(
                                             {index > 0 && (
                                                 <Icon
                                                     name="arrow-right"
-                                                    className="size-3 text-muted"
+                                                    className="size-3"
+                                                    tone="muted"
                                                 />
                                             )}
                                             <span>
@@ -833,17 +867,21 @@ function ScheduleContent(
                                     ))}
                                 </ol>
                             </div>
-                            <p className="text-xs">
+                            <Text variant="fine">
                                 {props.plan.mode === "repeating"
                                     ? "This pattern repeats until the campaign finishes."
                                     : `Continues after ${props.plan.startsAfter}.`}
-                            </p>
-                        </div>
+                            </Text>
+                        </Text>
                     )}
                     {(props.previousHref ||
                         props.nextHref ||
                         props.moreHref) && (
-                        <div className="flex flex-wrap items-center gap-x-4 gap-y-2 text-sm">
+                        <Text
+                            as="div"
+                            variant="small"
+                            className="flex flex-wrap items-center gap-x-4 gap-y-2"
+                        >
                             {props.previousHref && (
                                 <Link href={props.previousHref}>
                                     Earlier cycles
@@ -857,7 +895,7 @@ function ScheduleContent(
                                     Preview more cycles
                                 </Link>
                             )}
-                        </div>
+                        </Text>
                     )}
                 </section>
             )}
