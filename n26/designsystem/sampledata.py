@@ -760,6 +760,19 @@ def context():
     from n26.core.rating import RatingContribution, RatingReceipt
 
     return {
+        "name_list_items": stacked_name_items(
+            ["Ruins, North", "Shop", "Shop", "Settlement"]
+        ),
+        "checkbox_card_weapons": (
+            CheckboxCardItem("demo-weapons", "lasgun", "Lasgun", True, "15¢"),
+            CheckboxCardItem(
+                "demo-weapons", "stiletto", "Stiletto knife", False, "20¢"
+            ),
+        ),
+        "checkbox_card_sull_weapons": (
+            CheckboxCardItem("demo-sull-weapons", "autogun", "Autogun", True, "15¢"),
+            CheckboxCardItem("demo-sull-weapons", "stub-gun", "Stub gun", False, "5¢"),
+        ),
         "basic_radio_demo": {
             "name": "demo-fighter-class",
             "legend": "Fighter class",
@@ -794,19 +807,6 @@ def context():
                 },
             ],
         },
-        "name_list_items": stacked_name_items(
-            ["Ruins, North", "Shop", "Shop", "Settlement"]
-        ),
-        "checkbox_card_weapons": (
-            CheckboxCardItem("demo-weapons", "lasgun", "Lasgun", True, "15¢"),
-            CheckboxCardItem(
-                "demo-weapons", "stiletto", "Stiletto knife", False, "20¢"
-            ),
-        ),
-        "checkbox_card_sull_weapons": (
-            CheckboxCardItem("demo-sull-weapons", "autogun", "Autogun", True, "15¢"),
-            CheckboxCardItem("demo-sull-weapons", "stub-gun", "Stub gun", False, "5¢"),
-        ),
         "campaign_image_input": {
             "htmlName": "campaign-image",
             "id": "demo-campaign-image",
