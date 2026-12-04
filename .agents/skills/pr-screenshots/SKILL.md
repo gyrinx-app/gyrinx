@@ -120,8 +120,11 @@ local-only. In a cloud agent:
    `.cursor/environment.json`) and capture with the desktop browser or
    Playwright. Save files under `/opt/cursor/artifacts/<task>/before.png` and
    `after.png` (or a video), so Cursor attaches them as run artifacts.
-2. Write the `## Visual evidence` section exactly as above, with a Before/After
-   table. Use the heading `Visual evidence`, not `Screenshots`.
+2. Write the `## Visual evidence` section exactly as above. Default to a
+   Before/After table for a screenshot comparison. Stack a wide pair, use an
+   after-only capture when there is no meaningful before state, and keep a
+   video in its own paragraph outside any table. Use the heading
+   `Visual evidence`, not `Screenshots`.
 3. Artifacts embed inline only when the owner has enabled **Post artifacts to
    GitHub** in the Cloud Agents dashboard. If the published body shows plain
    `cursor.com/agents/...` links instead of images, say so in the section and
