@@ -99,7 +99,10 @@ Model-specific wiring rules live there.
 
 - Views are thin function-based views: validate a plain `forms.Form`,
   wrap side effects in `operation(...)`, `messages.success`, redirect.
-  `create_gang` is the shape to copy. No ModelForms in core.
+  `create_gang` is the shape to copy. `scripts/check_n26_modelform.py`
+  rejects a `ModelForm` under `n26/core`. A form defined outside that tree,
+  or one that calls `save()` without being a `ModelForm`, is outside the
+  check and still has to go through `operation(...)`.
 - Compute display logic in the view, not the template.
 - New interaction state belongs in React islands, not Alpine. Load
   `.agents/skills/n26-react/SKILL.md`. A root can own a complete workflow body.

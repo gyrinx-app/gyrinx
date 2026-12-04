@@ -108,6 +108,16 @@ repos:
         types: [html]
         pass_filenames: false
 
+      # A ModelForm under n26/core saves its model and skips operation().
+      # scripts/check_n26_modelform.py. The same scan runs in
+      # gyrinx/tests/test_check_n26_modelform.py, so CI enforces it too.
+      - id: check-n26-modelform
+        name: check-n26-modelform
+        entry: ./scripts/check_n26_modelform.sh
+        language: script
+        files: ^n26/core/.*\.py$
+        pass_filenames: false
+
   - repo: https://github.com/pre-commit/pre-commit-hooks
     rev: v6.0.0
     hooks:
