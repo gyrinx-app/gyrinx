@@ -7,6 +7,7 @@ import {
     Link,
     RangeMenu,
     SearchBar,
+    Text,
     Toggle,
     UserLink,
     type BadgeMark,
@@ -91,12 +92,12 @@ export function CampaignGangPicker(props: CampaignGangPickerProps) {
                     onCheckedChange={setHidePlaying}
                 />
             </ActionBar>
-            <p className="text-sm text-muted">
+            <Text variant="supporting">
                 <span className="font-semibold text-ink-900 tabular-nums dark:text-ink-100">
                     {shown.length}
                 </span>{" "}
                 of {total} gang{total === 1 ? "" : "s"}
-            </p>
+            </Text>
             <ul className="flex flex-col">
                 {shown.map((gang) => (
                     <li
@@ -112,33 +113,36 @@ export function CampaignGangPicker(props: CampaignGangPickerProps) {
                                 {gang.name}
                             </Link>
                             {gang.ownerLink && (
-                                <span className="ml-1 text-sm text-muted">
-                                    <UserLink
-                                        name={gang.ownerLink.name}
-                                        href={gang.ownerLink.href}
-                                        badge={
-                                            gang.ownerLink.badge
-                                                ? props.badges[
-                                                      gang.ownerLink.badge
-                                                  ]
-                                                : null
-                                        }
-                                    />
+                                <span className="ml-1">
+                                    <Text as="span" variant="supporting">
+                                        <UserLink
+                                            name={gang.ownerLink.name}
+                                            href={gang.ownerLink.href}
+                                            badge={
+                                                gang.ownerLink.badge
+                                                    ? props.badges[
+                                                          gang.ownerLink.badge
+                                                      ]
+                                                    : null
+                                            }
+                                        />
+                                    </Text>
                                 </span>
                             )}
                             {gang.unlimited && (
                                 <>
-                                    <p className="mt-1 text-sm text-muted">
-                                        Unlimited credits: credit balances are
-                                        not tracked.
-                                    </p>
+                                    <div className="mt-1">
+                                        <Text variant="supporting">
+                                            Unlimited credits: credit balances
+                                            are not tracked.
+                                        </Text>
+                                    </div>
                                     {gang.budgetHref && (
-                                        <Link
-                                            href={gang.budgetHref}
-                                            className="text-sm"
-                                        >
-                                            Review credits budget
-                                        </Link>
+                                        <Text as="span" variant="small">
+                                            <Link href={gang.budgetHref}>
+                                                Review credits budget
+                                            </Link>
+                                        </Text>
                                     )}
                                 </>
                             )}
@@ -167,9 +171,9 @@ export function CampaignGangPicker(props: CampaignGangPickerProps) {
                 ))}
             </ul>
             {shown.length === 0 && (
-                <p className="py-6 text-center text-sm text-muted">
-                    No gangs match that.
-                </p>
+                <div className="py-6 text-center">
+                    <Text variant="supporting">No gangs match that.</Text>
+                </div>
             )}
         </>
     );
