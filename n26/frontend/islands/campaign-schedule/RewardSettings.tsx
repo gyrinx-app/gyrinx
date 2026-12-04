@@ -7,6 +7,7 @@ import {
     NativeSelect,
     Text,
     Stack,
+    InlineGroup,
 } from "../../ui";
 import type { Credits, Rewards } from "./types";
 import {
@@ -190,7 +191,7 @@ function CreditFields({
                 </div>
             )}
             {(!fixed || !dice) && (
-                <div className="flex flex-wrap gap-2">
+                <InlineGroup variant="stretch">
                     {!fixed && (
                         <Button
                             size="sm"
@@ -212,7 +213,7 @@ function CreditFields({
                             Add dice × multiplier reward
                         </Button>
                     )}
-                </div>
+                </InlineGroup>
             )}
             {(fixed > 0 || dice) && (
                 <Text

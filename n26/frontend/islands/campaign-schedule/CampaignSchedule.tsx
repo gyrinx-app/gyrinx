@@ -25,6 +25,7 @@ import {
     HelpPopover,
     Link,
     Table,
+    SplitRow,
 } from "../../ui";
 import { InlineMove } from "./InlineMove";
 import { ScheduleEditor } from "./ScheduleEditor";
@@ -550,7 +551,7 @@ function PhaseGroup({
                         </div>
                     )}
                     {editable && (phase.addCycleHref || phase.addPhaseHref) && (
-                        <div className="flex flex-wrap gap-2">
+                        <InlineGroup variant="stretch">
                             {phase.addCycleHref && (
                                 <ButtonLink
                                     href={phase.addCycleHref}
@@ -571,7 +572,7 @@ function PhaseGroup({
                                     <Icon name="plus" /> Add phase
                                 </ButtonLink>
                             )}
-                        </div>
+                        </InlineGroup>
                     )}
                     {afterGap && <DropGap id={afterGap} />}
                     {!phase.generated && firstGenerated && continuation}
@@ -687,7 +688,7 @@ function ScheduleContent(
                     { label: "Phases & cycles" },
                 ]}
             />
-            <div className="flex flex-wrap items-center justify-between gap-3">
+            <SplitRow>
                 <div>
                     <h1 className="text-2xl font-semibold">Phases & cycles</h1>
                     <Text
@@ -713,7 +714,7 @@ function ScheduleContent(
                             ))}
                     </Text>
                 </div>
-                <div className="flex flex-wrap gap-2">
+                <InlineGroup variant="stretch">
                     {props.actions.plan && (
                         <ButtonLink href={props.actions.plan} size="sm">
                             Settings
@@ -728,8 +729,8 @@ function ScheduleContent(
                             {props.actions.transitionLabel}
                         </ButtonLink>
                     )}
-                </div>
-            </div>
+                </InlineGroup>
+            </SplitRow>
             {!props.configured ? (
                 <Card>
                     <p className="mb-3">
@@ -798,7 +799,7 @@ function ScheduleContent(
                     {props.canManage &&
                         firstGenerated < 0 &&
                         (props.actions.planCycles || props.actions.pattern) && (
-                            <div className="flex flex-wrap gap-2">
+                            <InlineGroup variant="stretch">
                                 {props.actions.planCycles && (
                                     <ButtonLink
                                         href={props.actions.planCycles}
@@ -817,7 +818,7 @@ function ScheduleContent(
                                         Edit repeating pattern
                                     </ButtonLink>
                                 )}
-                            </div>
+                            </InlineGroup>
                         )}
                     {props.rows.some(
                         (cycle) => cycle.state === "Projected",

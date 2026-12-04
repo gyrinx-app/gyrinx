@@ -12,6 +12,7 @@ import {
     Icon,
     Spinner,
     WorkflowLayout,
+    SplitRow,
 } from "../../ui";
 import { ModelResults } from "./ModelResults";
 import { MissionResults } from "./MissionResults";
@@ -524,7 +525,7 @@ export function PostBattle(props: PostBattleProps) {
                                     </span>
                                 </label>
                             </div>
-                            <div className="flex flex-wrap items-center justify-between gap-3">
+                            <SplitRow>
                                 <Text variant="supporting">
                                     Entries save as you go. The gang changes
                                     only when you apply the results.
@@ -546,7 +547,7 @@ export function PostBattle(props: PostBattleProps) {
                                         Apply results
                                     </Button>
                                 </FormActions>
-                            </div>
+                            </SplitRow>
                         </div>
                     </div>
                 </Stack>

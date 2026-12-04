@@ -8,6 +8,7 @@ import {
     Field,
     Input,
     NativeSelect,
+    InlineGroup,
 } from "../../ui";
 
 type Option = { value: string; label: string };
@@ -1226,7 +1227,7 @@ export function ActionBuilder(props: ActionBuilderProps) {
                                     )}
                                 </section>
                             ))}
-                            <div className="flex flex-wrap gap-2">
+                            <InlineGroup variant="stretch">
                                 <Button
                                     variant="primary"
                                     onClick={() =>
@@ -1269,7 +1270,7 @@ export function ActionBuilder(props: ActionBuilderProps) {
                                 >
                                     Use existing outcome
                                 </Button>
-                            </div>
+                            </InlineGroup>
                         </>
                     )}
                     {step === 3 && (

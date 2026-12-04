@@ -429,8 +429,10 @@ test.each(["Cancel", "Escape", "Back"])(
                     new PopStateEvent("popstate", { state: source }),
                 );
             });
-        await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
-        expect(document.activeElement).toBe(trigger);
+        await waitFor(() => {
+            expect(screen.queryByRole("dialog")).toBeNull();
+            expect(document.activeElement).toBe(trigger);
+        });
         expect(window.location.pathname).toBe("/cycles/");
     },
 );
