@@ -89,7 +89,7 @@ def detail_groups(card) -> list[DetailGroup]:
 
 
 def detail_columns(card, columns: int = 2) -> list[list[DetailGroup]]:
-    return balance_columns(detail_groups(card), "2")
+    return balance_columns(detail_groups(card), columns)
 
 
 def estimate_lines(text: str, chars_per_line: int, label: str = "") -> int:
