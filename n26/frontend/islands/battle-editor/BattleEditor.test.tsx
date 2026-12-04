@@ -1,4 +1,4 @@
-import { act, fireEvent, render, screen } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, expect, test, vi } from "vitest";
 import { BattleEditor, type BattleEditorProps } from "./BattleEditor";
@@ -419,7 +419,7 @@ test("server validation preserves checked participants and focuses its errors", 
     const summary = await screen.findByRole("alert", {
         name: "Battle save errors",
     });
-    expect(document.activeElement).toBe(summary);
+    await waitFor(() => expect(document.activeElement).toBe(summary));
     expect(
         screen.getByRole("checkbox", { name: "Ash Walkers" }),
     ).toHaveProperty("checked", true);
