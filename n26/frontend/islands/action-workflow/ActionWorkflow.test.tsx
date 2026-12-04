@@ -672,6 +672,11 @@ const gapFacts = {
     ...saved,
     selection: "Random skill or power",
     rolls: [3, 6, 1].map((roll) => ({ roll, dice: "d6" })),
+    skill_attempt: {
+        roll: 1,
+        result_name: "QA First whisper",
+        is_available: true,
+    },
     attempts: [
         { roll: 3, result_name: null },
         { roll: 6, result_name: null },
@@ -732,7 +737,7 @@ test("a successful random power draw accepts empty faces before its named result
     expect(screen.queryByRole("button", { name: "Retry save" })).toBeNull();
 });
 
-test("an uncertain random power draw recalls gap attempts without remaining frozen", async () => {
+test("an uncertain random power draw recalls its saved result even when another choice rolled later", async () => {
     const retained = new URLSearchParams({
         ...randomSkillProps.values,
         submitted_summary: "Roll D6 for QA Whispers",
@@ -743,7 +748,14 @@ test("an uncertain random power draw recalls gap attempts without remaining froz
         json({
             saved: true,
             replayed: true,
-            facts: gapFacts,
+            facts: {
+                ...gapFacts,
+                rolls: [...gapFacts.rolls, { roll: 5, dice: "d6" }],
+                attempts: [
+                    ...gapFacts.attempts,
+                    { roll: 5, result_name: "QA Later whisper" },
+                ],
+            },
             nextUrl: "/flow/skill/",
         }),
     );
@@ -764,6 +776,8 @@ test("an uncertain random power draw recalls gap attempts without remaining froz
     );
     expect(screen.getByText("Save confirmed")).toBeTruthy();
     expect(screen.getByText("Recorded result: QA First whisper")).toBeTruthy();
+    expect(screen.getByText("Recorded D6: 1")).toBeTruthy();
+    expect(screen.queryByText("Recorded D6: 5")).toBeNull();
     expect(screen.getAllByText(/^Recorded result:/)).toHaveLength(1);
     expect(
         screen
@@ -784,7 +798,13 @@ test.each([17, false, { name: "QA First whisper" }, ["QA First whisper"]])(
                 json({
                     saved: true,
                     replayed: true,
-                    facts: { ...gapFacts, attempts: [{ result_name }] },
+                    facts: {
+                        ...gapFacts,
+                        skill_attempt: {
+                            ...gapFacts.skill_attempt,
+                            result_name,
+                        },
+                    },
                     nextUrl: "/flow/skill/",
                 }),
             ),

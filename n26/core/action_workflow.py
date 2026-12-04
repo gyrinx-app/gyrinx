@@ -248,7 +248,7 @@ def _request_key(data, target, actor, fighter):
     raise Refusal("Reload this page before continuing. Nothing changed.")
 
 
-def _saved_facts(record):
+def _saved_facts(record, *, skill_attempt):
     from n26.core.action_stages import _selection_summary
 
     skill = getattr(record, "skill_selection", None) if record else None
@@ -265,6 +265,13 @@ def _saved_facts(record):
         if record
         else [],
         "attempts": skill.random_attempts if skill else [],
+        "skill_attempt": {
+            "roll": skill_attempt["roll"],
+            "result_name": skill_attempt.get("result_name"),
+            "is_available": skill_attempt["is_available"],
+        }
+        if skill_attempt is not None
+        else None,
     }
 
 
@@ -558,7 +565,7 @@ def change(actor, pk, target, data):
                     record = active_action_record(
                         fighter, Action.objects.get(pk=target.key)
                     )
-                facts = _saved_facts(record)
+                facts = _saved_facts(record, skill_attempt=response.skill_attempt)
                 stored = {
                     "format": FORMAT,
                     "next_url": response.href,

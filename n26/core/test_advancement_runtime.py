@@ -667,7 +667,7 @@ def test_a_recorded_skill_roll_refuses_a_number_a_d6_cannot_make(fighter):
     assert record.ledger_events.filter(kind=LedgerEvent.Kind.ROLLED).count() == 1
 
 
-def test_revisiting_random_access_restores_its_accepted_attempt(fighter):
+def test_revisiting_random_access_restores_its_accepted_attempt(client, fighter):
     action, outcome, allowance = _advancement(fighter)
     primary = _primary_agility(fighter)
     secondary = _secondary_cunning(fighter)
@@ -707,19 +707,30 @@ def test_revisiting_random_access_restores_its_accepted_attempt(fighter):
             skill_set_id=secondary.pk,
             rolled=5,
         )
-        restored_primary = op.record_skill_roll(
-            record,
-            configured,
-            uuid4(),
-            pickable_id=random_primary.id,
-            skill_set_id=primary.pk,
-            rolled=6,
+        record = op.save_action_choices(
+            record, outcome=outcome, terms={"pickable_id": random_primary.id}
         )
 
     assert unavailable_secondary["roll"] == primary_attempt["roll"] == 1
     assert unavailable_secondary["is_available"] is False
     assert accepted_secondary["roll"] == 5
-    assert restored_primary == primary_attempt
+    client.force_login(fighter.gang.owner)
+    page = client.get(reverse("n26-action-flow", args=[fighter.pk, record.pk, "skill"]))
+    props = page.context["action_props"]
+    payload = {**props["values"], "skill_set_id": str(primary.pk)}
+    saved = client.post(props["commandHref"], payload)
+    assert saved.status_code == 200
+    facts = saved.json()["facts"]
+    assert facts["skill_attempt"] == {
+        "roll": 1,
+        "result_name": primary_attempt["result_name"],
+        "is_available": True,
+    }
+    assert facts["attempts"][-1] == accepted_secondary
+    replayed = client.post(props["commandHref"], payload).json()
+    assert replayed["replayed"]
+    assert replayed["facts"] == facts
+    record.refresh_from_db()
     assert recorded_skill(record, configured, random_primary.id) == primary.skills.get(
         position=1
     )

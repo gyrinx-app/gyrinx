@@ -71,11 +71,13 @@ class StagePage:
 class StageNavigation:
     href: str
     notices: list = field(default_factory=list)
+    skill_attempt: dict | None = None
 
 
-def navigate(destination, **kwargs):
+def navigate(destination, *, skill_attempt=None, **kwargs):
     return StageNavigation(
-        reverse(destination, kwargs=kwargs) if kwargs else destination
+        reverse(destination, kwargs=kwargs) if kwargs else destination,
+        skill_attempt=skill_attempt,
     )
 
 

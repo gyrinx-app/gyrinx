@@ -157,29 +157,28 @@ type SavedFacts = {
     outcome: string;
     selection: string;
     rolls: { roll: number; dice: string }[];
-    attempts?: { result_name?: string | null; is_available?: boolean }[];
+    skill_attempt?: {
+        roll: number;
+        result_name: string | null;
+        is_available: boolean;
+    } | null;
 };
 function savedFacts(value: unknown): value is SavedFacts {
     if (!value || typeof value !== "object" || Array.isArray(value))
         return false;
     const facts = value as Record<string, unknown>;
+    const attempt = facts.skill_attempt as
+        Record<string, unknown> | null | undefined;
     return (
         ["action", "record", "state", "outcome", "selection"].every(
             (name) => typeof facts[name] === "string",
         ) &&
         (facts.revision === null || typeof facts.revision === "number") &&
-        (facts.attempts === undefined ||
-            (Array.isArray(facts.attempts) &&
-                facts.attempts.every(
-                    (attempt) =>
-                        attempt &&
-                        typeof attempt === "object" &&
-                        (attempt.is_available === undefined ||
-                            typeof attempt.is_available === "boolean") &&
-                        (attempt.result_name === undefined ||
-                            attempt.result_name === null ||
-                            typeof attempt.result_name === "string"),
-                ))) &&
+        (attempt == null ||
+            (typeof attempt.roll === "number" &&
+                typeof attempt.is_available === "boolean" &&
+                (attempt.result_name === null ||
+                    typeof attempt.result_name === "string"))) &&
         Array.isArray(facts.rolls) &&
         facts.rolls.every(
             (roll) =>
@@ -575,14 +574,13 @@ export function ActionWorkflow(props: ActionWorkflowProps) {
         .join(" · ");
     const recovering = workflow.uncertain || workflow.conflicted;
     const recoveryErrors = Object.values(errors).flat();
-    const earlierSkillAttempt =
-        values.target_step === "skill" && values.skill_set_id
-            ? acknowledged?.facts.attempts?.at(-1)
-            : undefined;
-    const earlierRoll =
-        values.roll_mode || values.decline_promotion || earlierSkillAttempt
-            ? acknowledged?.facts.rolls.at(-1)
-            : undefined;
+    const earlierSkillAttempt = acknowledged?.facts.skill_attempt;
+    const earlierRoll = earlierSkillAttempt
+        ? { roll: earlierSkillAttempt.roll, dice: "D6" }
+        : values.target_step !== "skill" &&
+            (values.roll_mode || values.decline_promotion)
+          ? acknowledged?.facts.rolls.at(-1)
+          : undefined;
     const recovery = (
         <>
             {storageNotice && (
@@ -677,7 +675,7 @@ export function ActionWorkflow(props: ActionWorkflowProps) {
                                 <p>{acknowledged.facts.selection}</p>
                             )}
                             {earlierSkillAttempt?.result_name &&
-                                earlierSkillAttempt.is_available !== false && (
+                                earlierSkillAttempt.is_available && (
                                     <p>
                                         Recorded result:{" "}
                                         {earlierSkillAttempt.result_name}

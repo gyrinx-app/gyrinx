@@ -317,7 +317,7 @@ def _skill_step(command, fighter, record, configured, chosen, groups, *, correct
         if recent.get("pickable_id") == chosen.id and not recent.get("is_available"):
             shown_attempt = recent
     if random and resolved and command.submitted and "request_key" in command.data:
-        return navigate(flow_url(fighter, record, "skill"))
+        return navigate(flow_url(fighter, record, "skill"), skill_attempt=shown_attempt)
     if random and not resolved and not correction:
         form = SkillRollForm(
             command.data or None,
@@ -351,7 +351,7 @@ def _skill_step(command, fighter, record, configured, chosen, groups, *, correct
         try:
             with nullcontext(command.op) as op:
                 if random and not resolved and not correction:
-                    op.record_skill_roll(
+                    attempt = op.record_skill_roll(
                         record,
                         configured,
                         form.cleaned_data["request_key"],
@@ -359,7 +359,9 @@ def _skill_step(command, fighter, record, configured, chosen, groups, *, correct
                         skill_set_id=form.cleaned_data["skill_set_id"],
                         rolled=form.cleaned_data["rolled"],
                     )
-                    return navigate(flow_url(fighter, record, "skill"))
+                    return navigate(
+                        flow_url(fighter, record, "skill"), skill_attempt=attempt
+                    )
                 if not random:
                     terms["skill_id"] = form.cleaned_data["skill_id"]
                     terms["skill_kind"] = next(
