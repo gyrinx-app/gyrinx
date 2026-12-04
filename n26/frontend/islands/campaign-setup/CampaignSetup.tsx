@@ -33,7 +33,7 @@ export function CampaignSetup({ storageKey, items }: CampaignSetupProps) {
                     <SectionHeading level={2}>
                         Set up your campaign
                     </SectionHeading>
-                    <ul className="space-y-2">
+                    <Stack spacing="compact" as="ul">
                         {items.map((item) => (
                             <li
                                 key={item.label}
@@ -61,7 +61,7 @@ export function CampaignSetup({ storageKey, items }: CampaignSetupProps) {
                                 </Text>
                             </li>
                         ))}
-                    </ul>
+                    </Stack>
                 </Stack>
                 <div className="space-y-2 pr-7 md:border-l md:border-box-border md:pl-6">
                     <SectionHeading level={3} variant="compact">

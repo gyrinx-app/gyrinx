@@ -14,6 +14,7 @@ import {
     UserLink,
     WorkflowPage,
     useWorkflowForm,
+    Stack,
 } from "../../ui";
 
 type FieldName = "label_singular" | "label_plural" | "display_group";
@@ -177,7 +178,7 @@ export function EditAssetType(
                 </div>
             )}
             <fieldset disabled={form.frozen} className="contents">
-                <div className="space-y-8">
+                <Stack spacing="page">
                     <FormSection title="The asset type">
                         {(
                             [
@@ -244,7 +245,7 @@ export function EditAssetType(
                             </RadioCards>
                         )}
                     </FormSection>
-                </div>
+                </Stack>
             </fieldset>
         </WorkflowPage>
     );

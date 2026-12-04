@@ -6,6 +6,7 @@ import {
     NativeSelect,
     StatusText,
     Table,
+    Stack,
 } from "../../ui";
 import {
     ReorderScope,
@@ -102,7 +103,7 @@ export function PlanSteps({
         save(next);
     }
     return (
-        <div className="space-y-2">
+        <Stack spacing="compact">
             <Text variant="caption">
                 Move steps with the handles or arrow buttons.
             </Text>
@@ -316,6 +317,6 @@ export function PlanSteps({
                     )}
                 </StatusText>
             )}
-        </div>
+        </Stack>
     );
 }

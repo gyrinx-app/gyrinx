@@ -141,11 +141,12 @@ export function SetupDraft({
             </Table>
         );
     return (
-        <section className="space-y-6" aria-label="Customise campaign phases">
-            <section
-                aria-labelledby="setup-phases-heading"
-                className="space-y-3"
-            >
+        <Stack
+            spacing="spacious"
+            as="section"
+            aria-label="Customise campaign phases"
+        >
+            <Stack aria-labelledby="setup-phases-heading" as="section">
                 <SectionHeading level={2} id="setup-phases-heading">
                     Phases
                 </SectionHeading>
@@ -320,11 +321,8 @@ export function SetupDraft({
                         </Button>
                     </div>
                 </div>
-            </section>
-            <section
-                aria-labelledby="setup-cycles-heading"
-                className="space-y-3"
-            >
+            </Stack>
+            <Stack aria-labelledby="setup-cycles-heading" as="section">
                 <SectionHeading level={2} id="setup-cycles-heading">
                     Cycles
                 </SectionHeading>
@@ -352,7 +350,7 @@ export function SetupDraft({
                         />
                     </section>
                 </Card>
-            </section>
-        </section>
+            </Stack>
+        </Stack>
     );
 }

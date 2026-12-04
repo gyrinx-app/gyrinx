@@ -92,7 +92,7 @@ export function PostBattle(props: PostBattleProps) {
                     </StatusText>
                 }
             >
-                <form
+                <Stack
                     ref={form.form}
                     method="post"
                     action={props.action}
@@ -102,7 +102,8 @@ export function PostBattle(props: PostBattleProps) {
                         event.preventDefault();
                         void form.send("save");
                     }}
-                    className="space-y-6"
+                    spacing="spacious"
+                    as="form"
                     data-busy="off"
                 >
                     {props.messages.map((message, index) => (
@@ -236,7 +237,7 @@ export function PostBattle(props: PostBattleProps) {
                                             </ul>
                                         </details>
                                         {form.conflict.applied ? (
-                                            <div className="space-y-2">
+                                            <Stack spacing="compact">
                                                 <a
                                                     className="text-accent underline"
                                                     href={
@@ -250,7 +251,7 @@ export function PostBattle(props: PostBattleProps) {
                                                     Open the recorded results to
                                                     start a correction.
                                                 </p>
-                                            </div>
+                                            </Stack>
                                         ) : (
                                             <Button onClick={form.reviewLatest}>
                                                 Use latest saved draft
@@ -265,9 +266,9 @@ export function PostBattle(props: PostBattleProps) {
                         <div className="grid items-start gap-6 lg:grid-cols-[minmax(0,1fr)_18rem]">
                             <div className="min-w-0 space-y-8">
                                 <MissionResults form={form} />
-                                <section
+                                <Stack
                                     aria-labelledby="models-heading"
-                                    className="space-y-3"
+                                    as="section"
                                 >
                                     <div>
                                         <SectionHeading
@@ -363,7 +364,7 @@ export function PostBattle(props: PostBattleProps) {
                                             </Text>
                                         )}
                                     </Stack>
-                                </section>
+                                </Stack>
                             </div>
                             <aside
                                 className="space-y-4 lg:sticky lg:top-20"
@@ -548,7 +549,7 @@ export function PostBattle(props: PostBattleProps) {
                             </div>
                         </div>
                     </div>
-                </form>
+                </Stack>
             </WorkflowLayout>
         </div>
     );

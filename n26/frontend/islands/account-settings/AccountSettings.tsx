@@ -7,6 +7,7 @@ import {
     NativeSelect,
     RadioCard,
     RadioCards,
+    Stack,
 } from "../../ui";
 
 export type AccountSettingsProps = {
@@ -35,10 +36,11 @@ export function AccountSettings({
     );
     const [pending, setPending] = useState(false);
     return (
-        <form
+        <Stack
             method="post"
             action={actionUrl}
-            className="space-y-5"
+            spacing="generous"
+            as="form"
             onSubmit={() => setPending(true)}
         >
             <input type="hidden" name="csrfmiddlewaretoken" value={csrfToken} />
@@ -133,6 +135,6 @@ export function AccountSettings({
                     {pending ? "Saving…" : "Save"}
                 </Button>
             </FormActions>
-        </form>
+        </Stack>
     );
 }

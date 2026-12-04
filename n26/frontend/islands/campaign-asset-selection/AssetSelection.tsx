@@ -7,6 +7,7 @@ import {
     Input,
     StatusText,
     Text,
+    Stack,
 } from "../../ui";
 
 type Option = {
@@ -47,7 +48,7 @@ export function AssetSelection({
         );
     }
     return (
-        <div className="space-y-6">
+        <Stack spacing="spacious">
             <InlineGroup>
                 <Button
                     type="button"
@@ -122,6 +123,6 @@ export function AssetSelection({
                         />
                     </Field>
                 ))}
-        </div>
+        </Stack>
     );
 }

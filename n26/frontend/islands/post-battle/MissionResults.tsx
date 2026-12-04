@@ -60,7 +60,7 @@ export function MissionResults({ form }: { form: Draft }) {
                 <SectionHeading level={3} id="credits-heading">
                     Credits
                 </SectionHeading>
-                <ul className="space-y-3" aria-labelledby="credits-heading">
+                <Stack as="ul" aria-labelledby="credits-heading">
                     {d.mission.creditLines.map((line) => (
                         <li
                             key={line.id}
@@ -140,7 +140,7 @@ export function MissionResults({ form }: { form: Draft }) {
                             </Button>
                         </li>
                     ))}
-                </ul>
+                </Stack>
                 {d.mission.canAddLine && (
                     <Button
                         size="sm"

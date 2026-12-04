@@ -6,6 +6,7 @@ import {
     Input,
     NativeSelect,
     Text,
+    Stack,
 } from "../../ui";
 import type { Credits, Rewards } from "./types";
 import {
@@ -96,7 +97,7 @@ function CreditFields({
     const prefix = useId();
     const { fixed, dice } = value;
     return (
-        <fieldset className="space-y-2" aria-label={`${label} credits`}>
+        <Stack spacing="compact" as="fieldset" aria-label={`${label} credits`}>
             <Text as="legend" variant="small-label" className="mb-2">
                 Credits
             </Text>
@@ -223,7 +224,7 @@ function CreditFields({
                     {creditExpression(value)}
                 </Text>
             )}
-        </fieldset>
+        </Stack>
     );
 }
 export function RewardSettings({
@@ -239,7 +240,7 @@ export function RewardSettings({
             : normalizeRewards(value);
     const save = (next: Rewards) => onChange(JSON.stringify(next));
     return (
-        <div className="space-y-5">
+        <Stack spacing="generous">
             {(["win", "draw", "loss"] as const).map((outcome) => {
                 const label = outcome[0].toUpperCase() + outcome.slice(1);
                 const reward = settings[outcome];
@@ -296,6 +297,6 @@ export function RewardSettings({
                     }
                 />
             </fieldset>
-        </div>
+        </Stack>
     );
 }

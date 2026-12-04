@@ -14,6 +14,7 @@ import {
     UserLink,
     WorkflowPage,
     useWorkflowForm,
+    Stack,
 } from "../../ui";
 
 type SkillGroup = {
@@ -348,7 +349,7 @@ export function ModelSkills(
                 </p>
             ) : (
                 <fieldset disabled={workflow.frozen} className="min-w-0">
-                    <div className="space-y-8">
+                    <Stack spacing="page">
                         {props.groups.map((group, index) => (
                             <RadioCards
                                 key={`${group.name}:${index}`}
@@ -395,7 +396,7 @@ export function ModelSkills(
                                 ))}
                             </RadioCards>
                         ))}
-                    </div>
+                    </Stack>
                 </fieldset>
             )}
         </WorkflowPage>

@@ -526,7 +526,7 @@ export function ScheduleEditor({
     );
     const plannedDates = values.date_mode !== "manual";
     const dates = "date_start" in editor.values && (
-        <section className="space-y-3" aria-label="Cycle dates">
+        <Stack as="section" aria-label="Cycle dates">
             <RadioCards
                 legend="Cycle dates"
                 errors={errors.date_mode}
@@ -555,10 +555,7 @@ export function ScheduleEditor({
             </RadioCards>
             {plannedDates && (
                 <Card>
-                    <section
-                        aria-label="Planned date options"
-                        className="space-y-3"
-                    >
+                    <Stack aria-label="Planned date options" as="section">
                         {text(
                             "date_start",
                             editor.kind === "setup" ||
@@ -602,10 +599,10 @@ export function ScheduleEditor({
                         <Text variant="supporting">
                             Each range includes its start and end dates.
                         </Text>
-                    </section>
+                    </Stack>
                 </Card>
             )}
-        </section>
+        </Stack>
     );
     const navigate = (url: string) =>
         (onNavigate ?? ((href) => window.location.assign(href)))(url);
@@ -904,9 +901,13 @@ export function ScheduleEditor({
                         : "max-h-[60vh] overflow-y-auto px-1"
                 }
             >
-                <fieldset disabled={controlsDisabled} className="space-y-4">
+                <Stack
+                    disabled={controlsDisabled}
+                    spacing="roomy"
+                    as="fieldset"
+                >
                     {editor.kind === "setup" && (
-                        <section className="space-y-4">
+                        <Stack spacing="roomy" as="section">
                             <FlowProgress
                                 steps={[
                                     "Starting schedule",
@@ -1005,8 +1006,9 @@ export function ScheduleEditor({
                             />
                             {setupStage === 2 && (
                                 <>
-                                    <fieldset
-                                        className="space-y-2"
+                                    <Stack
+                                        spacing="compact"
+                                        as="fieldset"
                                         aria-describedby="starting-cycle-help"
                                     >
                                         <legend className="sr-only">
@@ -1042,7 +1044,7 @@ export function ScheduleEditor({
                                                     max: "1000",
                                                 },
                                             )}
-                                    </fieldset>
+                                    </Stack>
                                     {dates}
                                 </>
                             )}
@@ -1188,7 +1190,7 @@ export function ScheduleEditor({
                                         participating in the campaign.
                                     </Alert>
                                 )}
-                        </section>
+                        </Stack>
                     )}
                     {fields.has("name") &&
                         text("name", "Phase name", { required: true })}
@@ -1239,7 +1241,7 @@ export function ScheduleEditor({
                                     })}
                                 </>
                             )}
-                            <div className="space-y-1">
+                            <Stack spacing="tight">
                                 <div className="grid gap-3 sm:grid-cols-2">
                                     {text("starts_on", "Start date", {
                                         type: "date",
@@ -1254,7 +1256,7 @@ export function ScheduleEditor({
                                     Start and end dates are optional. You can
                                     set either one.
                                 </FieldDescription>
-                            </div>
+                            </Stack>
                         </>
                     )}
                     {editor.kind === "cycle" &&
@@ -1264,8 +1266,9 @@ export function ScheduleEditor({
                         (shiftContext.endsOn
                             ? shiftDays !== 0 || shiftLater
                             : shiftDays > 0) && (
-                            <section
-                                className="space-y-1"
+                            <Stack
+                                spacing="tight"
+                                as="section"
                                 aria-label="Later cycle dates"
                             >
                                 <Toggle
@@ -1286,7 +1289,7 @@ export function ScheduleEditor({
                                     Moves each known later date by the same
                                     amount. Dates that are not set stay unset.
                                 </Text>
-                            </section>
+                            </Stack>
                         )}
                     {fields.has("description") && (
                         <Field
@@ -1361,8 +1364,8 @@ export function ScheduleEditor({
                         </>
                     )}
                     {editor.kind === "pattern" && (
-                        <section
-                            className="space-y-3"
+                        <Stack
+                            as="section"
                             aria-labelledby="pattern-steps-heading"
                         >
                             <SectionHeading
@@ -1389,9 +1392,9 @@ export function ScheduleEditor({
                                     onChange={(value) => change("steps", value)}
                                 />
                             </Card>
-                        </section>
+                        </Stack>
                     )}
-                </fieldset>
+                </Stack>
             </div>
         </EditorFrame>
     );

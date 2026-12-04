@@ -1,5 +1,5 @@
 import { useEffect, useId, useState } from "react";
-import { Field, Input, RadioCard, RadioCards, Text } from "../../ui";
+import { Field, Input, RadioCard, RadioCards, Text, Stack } from "../../ui";
 
 export type CampaignRollSourceProps = {
     requestKey: string;
@@ -39,7 +39,7 @@ export function CampaignRollSource(props: CampaignRollSourceProps) {
     const quantity = Number(count);
     const boundedCount = Math.min(props.maxDice, Math.max(1, quantity || 1));
     return (
-        <div className="space-y-5">
+        <Stack spacing="generous">
             <input type="hidden" name="request_key" value={requestKey} />
             <Field
                 label="Number of dice *"
@@ -140,6 +140,6 @@ export function CampaignRollSource(props: CampaignRollSourceProps) {
                     The total includes the modifier once for each die.
                 </Text>
             )}
-        </div>
+        </Stack>
     );
 }

@@ -21,6 +21,7 @@ import {
     Input,
     StatusText,
     Text,
+    Stack,
 } from "../../ui";
 import { ColourPicker } from "../../ui/ColourPicker";
 import {
@@ -91,7 +92,7 @@ function General({
         }
     }, []);
     return (
-        <form method="post" action={action} className="space-y-8">
+        <Stack method="post" action={action} spacing="page" as="form">
             <input type="hidden" name="csrfmiddlewaretoken" value={csrfToken} />
             {errors.__all__?.length ? (
                 <FieldErrors errors={errors.__all__} />
@@ -110,7 +111,7 @@ function General({
                         required
                     />
                 </Field>
-                <dl className="space-y-1">
+                <Stack spacing="tight" as="dl">
                     <dt>
                         <Text as="span" variant="small">
                             Gang type
@@ -120,7 +121,7 @@ function General({
                         {gangType}
                         <Text variant="supporting">Fixed at founding.</Text>
                     </dd>
-                </dl>
+                </Stack>
             </FormSection>
             <FormSection title="Setup" boxed>
                 <Field
@@ -158,7 +159,7 @@ function General({
                     </Button>
                 </FormActions>
             </div>
-        </form>
+        </Stack>
     );
 }
 
@@ -399,7 +400,7 @@ function Writing({
     }
 
     return (
-        <div className="space-y-8">
+        <Stack spacing="page">
             <WritingForm
                 action={action}
                 readUrl={readUrl}
@@ -430,7 +431,7 @@ function Writing({
                     onUnsettled={reportPictureUnsettled}
                 />
             </FormSection>
-        </div>
+        </Stack>
     );
 }
 
