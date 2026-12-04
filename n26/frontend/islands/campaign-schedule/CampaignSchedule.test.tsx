@@ -418,22 +418,22 @@ test("generated continuation is explained before its first row even when it exte
 
 test("occurrence and cycle menus use supplied move and duplicate URLs", async () => {
     render(<CampaignSchedule {...timeline()} />);
-    await userEvent.click(
-        within(
-            screen.getByRole("region", { name: "Phase 1: Occupation" }),
-        ).getByRole("button", {
-            name: "More actions for phase 01: Occupation",
-        }),
-    );
+    const phaseMenu = screen.getByRole("button", {
+        name: "More actions for phase 01: Occupation",
+    });
+    const cycleMenu = screen.getByRole("button", {
+        name: "More actions for cycle 01: Cycle 1",
+    });
+    for (const menu of [phaseMenu, cycleMenu]) {
+        expect(menu.querySelectorAll("svg")).toHaveLength(2);
+        expect(menu.querySelectorAll("svg circle")).toHaveLength(3);
+    }
+    await userEvent.click(phaseMenu);
     expect(
         screen.getByRole("menuitem", { name: "Move" }).getAttribute("href"),
     ).toBe("/move-phase/?occurrence=a");
     await userEvent.keyboard("{Escape}");
-    await userEvent.click(
-        screen.getByRole("button", {
-            name: "More actions for cycle 01: Cycle 1",
-        }),
-    );
+    await userEvent.click(cycleMenu);
     expect(
         screen.getByRole("menuitem", { name: "Move" }).getAttribute("href"),
     ).toBe("/move-cycle/?cycle=1");
