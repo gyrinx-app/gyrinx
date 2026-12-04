@@ -335,13 +335,41 @@ Tests are automatically run in GitHub Actions on every pull request and push to 
 
 ### Type checking
 
-`uv run ty check` type-checks every path in `[tool.ty.src] include` in
-`pyproject.toml`. The `ci-checks` job runs that command on every pull request,
-across the whole list, with no changed-file filter.
+`uv run ty check` type-checks first-party Python by default. `[tool.ty.src]
+include` in `pyproject.toml` is the package roots `n26`, `n23`, `gyrinx`, and
+`analytics`. A new module under those roots is checked with no edit to that
+list. The `ci-checks` job runs the same command on every pull request, with no
+changed-file filter.
 
-The enrolled paths are `n26/core/printing.py` and `n26/core/rows.py`. ty keeps
-its default rule severities. Enrol another path by adding it to that list, and
-fix any diagnostic in the enrolled file. The config has no suppression list.
+`exclude` wins over `include`. `respect-ignore-files` stays at ty's default
+(`true`), so a `.gitignore` rule still keeps generated trees out. Rule
+severities stay at ty's defaults. Fix a diagnostic in the file. The config
+does not use `ty: ignore` comments.
+
+Every Django app in `INSTALLED_APPS` lives under `n26`, `n23`, or `gyrinx`
+(`n26.core`, `n26.library`, `n26.designsystem`, `n23.core`, `n23.content`, and
+the `gyrinx.*` apps, including `gyrinx.devserver`). `analytics` is the
+warehouse dashboard package. `scripts/` is tooling, so it is outside `include`.
+
+Three exclude groups come before the per-file backlog:
+
+- `**/migrations/**` — historical, generated migration modules. 547 files: 546
+  are clean on ty 1.1.0, and one is not. The group stays excluded.
+- `**/tests/**` and `**/test_*.py` — test modules. 702 files match. 356 fail
+  and 346 are clean. The failures are mostly Django model attributes such as
+  `.objects`, because the project has no Django stubs. Clean modules stay in
+  the group. A `tests.py` or `conftest.py` outside a `tests/` directory does
+  not match these patterns: a clean one is checked, and a failing one is a
+  backlog line.
+- `analytics` — third-party stub limits (streamlit, pandas, plotly). All 9
+  modules fail. sqlalchemy does not resolve in that package either. This is
+  the warehouse tree, not the `gyrinx.analytics` Django app.
+
+Every other file with a diagnostic is one path in `[tool.ty.src] exclude`,
+under the backlog comment (315 paths on ty 1.1.0). Those entries are files,
+not directory globs, so a new file is always checked. 380 modules are checked
+and clean. Fixing a backlog file means removing its line in the same pull
+request.
 
 ### Reading a failed job while the run is still going
 
