@@ -27,7 +27,7 @@ type Props = {
         id: string;
         name: string;
         completedCount: number;
-        actions: { id: string; name: string; key: string; earned: boolean }[];
+        actions: { id: string; name: string; key: string }[];
     }[];
     records: {
         id: string;
@@ -56,6 +56,65 @@ type Props = {
 
 function showingRecordedActions() {
     return new URLSearchParams(location.search).get("actions") === "recorded";
+}
+
+function FighterActionPicker({
+    fighter,
+    pending,
+    submit,
+}: {
+    fighter: Props["fighters"][number];
+    pending: string | null;
+    submit: (key: string, fields: Record<string, string>) => void;
+}) {
+    const [selectedId, setSelectedId] = useState(
+        fighter.actions.length === 1 ? fighter.actions[0].id : "",
+    );
+    const selectedAction = fighter.actions.find(
+        (action) => action.id === selectedId,
+    );
+
+    return (
+        <div className="flex flex-wrap items-center gap-2">
+            <NativeSelect
+                aria-label={`Action for ${fighter.name}`}
+                className="min-w-0 max-w-72 flex-1 basis-32"
+                controlSize="sm"
+                value={selectedId}
+                disabled={pending !== null}
+                onChange={(event) => setSelectedId(event.currentTarget.value)}
+            >
+                {fighter.actions.length > 1 && (
+                    <option value="" disabled>
+                        Select action
+                    </option>
+                )}
+                {fighter.actions.map((action) => (
+                    <option key={action.id} value={action.id}>
+                        {action.name}
+                    </option>
+                ))}
+            </NativeSelect>
+            <Button
+                size="sm"
+                variant="primary"
+                aria-label={`Start ${selectedAction?.name ?? "action"} for ${fighter.name}`}
+                disabled={!selectedAction || pending !== null}
+                busy={pending !== null && pending === selectedAction?.key}
+                onClick={() => {
+                    if (!selectedAction) return;
+                    submit(selectedAction.key, {
+                        command: "start",
+                        fighter: fighter.id,
+                        action: selectedAction.id,
+                        key: selectedAction.key,
+                    });
+                }}
+            >
+                Start
+            </Button>
+        </div>
+    );
 }
 
 function Sequence(p: Props) {
@@ -296,7 +355,7 @@ function Sequence(p: Props) {
                                 </caption>
                                 <thead>
                                     <tr>
-                                        <th scope="col" className="w-2/5">
+                                        <th scope="col" className="w-1/3">
                                             Fighter
                                         </th>
                                         <th scope="col">Actions</th>
@@ -356,51 +415,11 @@ function Sequence(p: Props) {
                                                 )}
                                             </th>
                                             <td>
-                                                <div className="flex flex-wrap gap-2">
-                                                    {fighter.actions.map(
-                                                        (action) => (
-                                                            <Button
-                                                                key={action.key}
-                                                                size="sm"
-                                                                className="max-w-full"
-                                                                variant={
-                                                                    action.earned ||
-                                                                    !fighter.completedCount
-                                                                        ? "primary"
-                                                                        : "default"
-                                                                }
-                                                                aria-label={`Start ${action.name} for ${fighter.name}`}
-                                                                disabled={
-                                                                    pending !==
-                                                                    null
-                                                                }
-                                                                busy={
-                                                                    pending ===
-                                                                    action.key
-                                                                }
-                                                                onClick={() =>
-                                                                    submit(
-                                                                        action.key,
-                                                                        {
-                                                                            command:
-                                                                                "start",
-                                                                            fighter:
-                                                                                fighter.id,
-                                                                            action: action.id,
-                                                                            key: action.key,
-                                                                        },
-                                                                    )
-                                                                }
-                                                            >
-                                                                <span className="whitespace-normal wrap-anywhere">
-                                                                    {
-                                                                        action.name
-                                                                    }
-                                                                </span>
-                                                            </Button>
-                                                        ),
-                                                    )}
-                                                </div>
+                                                <FighterActionPicker
+                                                    fighter={fighter}
+                                                    pending={pending}
+                                                    submit={submit}
+                                                />
                                             </td>
                                         </tr>
                                     ))}
