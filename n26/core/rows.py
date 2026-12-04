@@ -5,9 +5,10 @@ keeps the original objects, including their individual addresses and provenance.
 An owner is a display scope (a model, gang or carried copy), never a content kind.
 """
 
-from collections.abc import Hashable, Iterable
+from collections.abc import Hashable, Iterable, Sequence
 from dataclasses import dataclass, field, fields
 from enum import StrEnum
+from typing import Protocol
 
 
 class PartKind(StrEnum):
@@ -31,10 +32,85 @@ class Separation:
             raise ValueError("Separate rows require a key and a reason.")
 
 
+class GearLine(Protocol):
+    """An assignable line stored on a gear or name row.
+
+    ``has_actions`` reads ``sell``, ``more`` and ``choices`` when the kind is gear.
+    """
+
+    @property
+    def sell(self) -> object: ...
+
+    @property
+    def more(self) -> object: ...
+
+    @property
+    def choices(self) -> object: ...
+
+
+class ChoiceValue(Protocol):
+    """A choice row's original choice."""
+
+    @property
+    def chosen(self) -> str | None: ...
+
+    @property
+    def is_resolved(self) -> bool: ...
+
+    @property
+    def is_full(self) -> bool | None: ...
+
+    @property
+    def kind_label(self) -> str: ...
+
+
+class CounterValue(Protocol):
+    """A counter row's original counter."""
+
+    @property
+    def name(self) -> str: ...
+
+    @property
+    def value(self) -> int: ...
+
+    @property
+    def is_xp(self) -> bool: ...
+
+
+class AssetValue(Protocol):
+    """An asset row's original asset line."""
+
+    @property
+    def name(self) -> str: ...
+
+
+class NameText(Protocol):
+    """One name inside an asset-group row."""
+
+    @property
+    def text(self) -> str: ...
+
+
+class AssetGroupValue(Protocol):
+    """An asset-group row's original group."""
+
+    @property
+    def label(self) -> str: ...
+
+    @property
+    def names(self) -> Sequence[NameText]: ...
+
+
+# Gear and name rows store the lines. Every other kind stores one object.
+type PartValue = (
+    Sequence[GearLine] | ChoiceValue | CounterValue | AssetValue | AssetGroupValue
+)
+
+
 @dataclass(frozen=True)
 class RowPart:
     kind: PartKind
-    value: object
+    value: PartValue
     # Named-row questions use their full prompt beside existing facts.
     named_prompt: bool = False
 
@@ -44,9 +120,12 @@ class RowPart:
 
     @property
     def has_actions(self):
-        return self.kind == PartKind.GEAR and any(
-            line.sell or line.more or line.choices for line in self.value
-        )
+        if self.kind != PartKind.GEAR:
+            return False
+        lines = self.value
+        if isinstance(lines, Sequence):
+            return any(line.sell or line.more or line.choices for line in lines)
+        raise TypeError(f"Gear rows hold lines, not {lines!r}.")
 
 
 @dataclass(frozen=True)
