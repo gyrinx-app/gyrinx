@@ -31,8 +31,9 @@ def house_with_icon(content_house, settings, tmp_path):
 def test_icon_is_rendered(house_with_icon):
     cache.clear()
     result = _render(house_with_icon)
-    assert 'class="house-icon"' in result
     assert "<svg" in result
+    assert "house-icon" in result
+    assert "M10 10 L20 20" in result
 
 
 @pytest.mark.django_db
