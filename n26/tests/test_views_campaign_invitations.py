@@ -8,6 +8,7 @@ from gyrinx.site.models import Notification
 from n26.core.campaigns import campaign_operation
 from n26.core.models import CampaignEvent, CampaignParticipant
 from n26.tests.sandbox.actions import found_campaign
+from n26.tests.test_react_helpers import island_props
 
 pytestmark = pytest.mark.django_db
 
@@ -70,9 +71,15 @@ class TestOpeningAnInvitation:
     def test_the_home_page_links_to_the_campaign_before_answering(
         self, client, invitation
     ):
-        html = client.get("/n26/").content.decode()
-        assert f'href="{page(invitation)}"' in html
-        assert "Bring your gang on Sunday." in html
+        home = reverse("n26-dashboard")
+        response = client.get(home)
+        (invite,) = island_props(response, "dashboard-tabs")["invitations"]
+        assert invite["href"] == page(invitation)
+        assert invite["message"] == "Bring your gang on Sunday."
+
+        campaigns = client.get(home, {"tab": "Campaigns"}).content.decode()
+        assert f'href="{page(invitation)}"' in campaigns
+        assert "Bring your gang on Sunday." in campaigns
 
 
 class TestAnsweringAnInvitation:
