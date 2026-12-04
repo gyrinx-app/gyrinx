@@ -47,6 +47,7 @@ export function Text({
         | "dt"
         | "legend"
         | "output"
+        | "summary"
         | "ul"
         | "ol"
         | "time"
