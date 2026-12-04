@@ -379,14 +379,11 @@ def hire_catalogue_recipe():
         "filterButton": find(
             "button", "rounded", "text-accent-text", "hover:underline"
         ),
-        "wideTabs": find("div", "hidden", "flex-wrap", role="tablist"),
-        "narrowTabs": find("div", "sm:hidden", role="tablist"),
         "tab": class_name(tab),
         "tabActive": states[1],
         "tabInactive": states[2],
         "tabCount": find("span", "rounded-full", "px-1.5", "tabular-nums"),
         "tabEnd": find("span", "order-last", "flex-1", "border-b-2"),
-        "moreSections": find("span", "order-last", "shrink-0", "border-b-2"),
         "empty": find("div", "py-10", "text-center"),
         "category": find("button", "min-h-9", "w-full", "py-1"),
         "categoryName": find("span", "flex-1", "uppercase"),

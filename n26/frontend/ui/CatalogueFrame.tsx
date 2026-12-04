@@ -1,15 +1,6 @@
-import {
-    Fragment,
-    useEffect,
-    useId,
-    useMemo,
-    useRef,
-    useState,
-    type KeyboardEvent,
-    type ReactNode,
-} from "react";
+import { Fragment, useEffect, useMemo, useState, type ReactNode } from "react";
 import cotton from "../generated/cotton.json";
-import { FilterMenu, Icon, QuickSwitcher, RangeMenu, SearchBar } from "./index";
+import { FilterMenu, Icon, RangeMenu, SearchBar, Tabs } from "./index";
 
 export type CatalogueEntry = {
     key: string;
@@ -47,7 +38,6 @@ const recipe = cotton.hireCatalogue;
 export function CatalogueFrame<T extends CatalogueEntry>(
     props: CatalogueFrameProps<T>,
 ) {
-    const id = useId();
     const [query, setQuery] = useState("");
     const [categories, setCategories] = useState(props.categories);
     const [range, setRange] = useState<[number, number]>([
@@ -60,8 +50,6 @@ export function CatalogueFrame<T extends CatalogueEntry>(
     const [openCategories, setOpenCategories] = useState<
         Record<string, boolean>
     >({});
-    const tabRefs = useRef(new Map<string, HTMLButtonElement>());
-    const tabFocus = useRef<string | null>(null);
     const allSections = useMemo(
         () =>
             props.sections
@@ -162,91 +150,8 @@ export function CatalogueFrame<T extends CatalogueEntry>(
         window.addEventListener("popstate", restore);
         return () => window.removeEventListener("popstate", restore);
     }, [props.section]);
-    useEffect(() => {
-        if (!tabFocus.current) return;
-        tabRefs.current.get(tabFocus.current)?.focus();
-        tabFocus.current = null;
-    }, [active?.name]);
-    function moveTab(event: KeyboardEvent<HTMLButtonElement>, narrow: boolean) {
-        if (event.altKey || event.ctrlKey || event.metaKey || !active) return;
-        let next: number;
-        const current = live.indexOf(active);
-        if (event.key === "ArrowRight") next = (current + 1) % live.length;
-        else if (event.key === "ArrowLeft")
-            next = (current + live.length - 1) % live.length;
-        else if (event.key === "Home") next = 0;
-        else if (event.key === "End") next = live.length - 1;
-        else return;
-        event.preventDefault();
-        if (live[next].name === active.name) return;
-        tabFocus.current = `${narrow ? "narrow" : "wide"}:${live[next].name}`;
-        chooseSection(live[next].name);
-    }
-    function tabs(narrow: boolean) {
+    function stickyControls(strip: ReactNode) {
         return (
-            <div className={narrow ? recipe.narrowTabs : recipe.wideTabs}>
-                <div
-                    role="tablist"
-                    aria-label={props.sectionLabel}
-                    className="contents"
-                >
-                    {live
-                        .filter(
-                            (section) =>
-                                !narrow ||
-                                live.length <= 2 ||
-                                active?.name === section.name,
-                        )
-                        .map((section) => (
-                            <button
-                                key={section.name}
-                                ref={(node) => {
-                                    const key = `${narrow ? "narrow" : "wide"}:${section.name}`;
-                                    if (node) tabRefs.current.set(key, node);
-                                    else tabRefs.current.delete(key);
-                                }}
-                                type="button"
-                                role="tab"
-                                aria-selected={active?.name === section.name}
-                                aria-controls={`${id}-panel`}
-                                tabIndex={
-                                    active?.name === section.name ? 0 : -1
-                                }
-                                onKeyDown={(event) => moveTab(event, narrow)}
-                                onClick={() => chooseSection(section.name)}
-                                className={`${recipe.tab} ${active?.name === section.name ? recipe.tabActive : recipe.tabInactive}`}
-                            >
-                                <span>{section.name}</span>
-                                <span className={recipe.tabCount}>
-                                    {section.count}
-                                </span>
-                            </button>
-                        ))}
-                </div>
-                {narrow && live.length > 2 && (
-                    <span className={recipe.moreSections}>
-                        <QuickSwitcher
-                            heading="Which section"
-                            menuLabel="Other sections"
-                            placeholder="Search sections"
-                            align="end"
-                            triggerWords={`+${live.length - 1} more`}
-                            current={active?.name}
-                            items={live.map((section) => ({
-                                label: section.name,
-                                value: section.name,
-                            }))}
-                            onChoose={chooseSection}
-                        />
-                    </span>
-                )}
-                <span className={recipe.tabEnd} aria-hidden="true" />
-            </div>
-        );
-    }
-    return (
-        <div>
-            {props.navigation}
             <div
                 className={recipe.sticky}
                 style={{ top: "var(--n26-sticky-top, 0px)" }}
@@ -345,80 +250,95 @@ export function CatalogueFrame<T extends CatalogueEntry>(
                         </button>
                     </span>
                 </div>
-                {live.length > 0 && (
-                    <>
-                        {tabs(false)}
-                        {tabs(true)}
-                    </>
-                )}
+                {strip}
             </div>
-            {active ? (
-                <section
-                    role="tabpanel"
-                    aria-label={active.name}
-                    id={`${id}-panel`}
-                >
-                    {active.categories
-                        .filter(
-                            (category) =>
-                                category.selected &&
-                                category.matches.length > 0,
-                        )
-                        .map((category) => {
-                            const key = `${active.sectionIndex}:${category.categoryIndex}`;
-                            const open =
-                                (openCategories[key] ??
-                                    props.categoriesOpen !== false) ||
-                                !!query;
-                            return (
-                                <div key={key}>
-                                    {category.name && (
-                                        <button
-                                            type="button"
-                                            className={recipe.category}
-                                            aria-expanded={open}
-                                            onClick={() =>
-                                                setOpenCategories(
-                                                    (previous) => ({
-                                                        ...previous,
-                                                        [key]: !open,
-                                                    }),
-                                                )
-                                            }
-                                        >
-                                            <span
-                                                className={`${recipe.gutter} ${open ? "rotate-180" : ""}`}
-                                            >
-                                                <Icon
-                                                    name="chevron-down"
-                                                    strokeWidth={2}
-                                                />
-                                            </span>
-                                            <span
-                                                className={recipe.categoryName}
-                                            >
-                                                {category.name}
-                                            </span>
-                                            <span
-                                                className={recipe.categoryCount}
-                                                aria-hidden="true"
-                                            >
-                                                {category.matches.length}
-                                            </span>
-                                        </button>
-                                    )}
-                                    <div hidden={!!category.name && !open}>
-                                        {category.matches.map((entry) => (
-                                            <Fragment key={entry.key}>
-                                                {props.renderEntry(entry)}
-                                            </Fragment>
-                                        ))}
-                                    </div>
-                                </div>
-                            );
-                        })}
-                </section>
-            ) : (
+        );
+    }
+
+    const activePanel = active && (
+        <>
+            {active.categories
+                .filter(
+                    (category) =>
+                        category.selected && category.matches.length > 0,
+                )
+                .map((category) => {
+                    const key = `${active.sectionIndex}:${category.categoryIndex}`;
+                    const open =
+                        (openCategories[key] ??
+                            props.categoriesOpen !== false) ||
+                        !!query;
+                    return (
+                        <div key={key}>
+                            {category.name && (
+                                <button
+                                    type="button"
+                                    className={recipe.category}
+                                    aria-expanded={open}
+                                    onClick={() =>
+                                        setOpenCategories((previous) => ({
+                                            ...previous,
+                                            [key]: !open,
+                                        }))
+                                    }
+                                >
+                                    <span
+                                        className={`${recipe.gutter} ${open ? "rotate-180" : ""}`}
+                                    >
+                                        <Icon
+                                            name="chevron-down"
+                                            strokeWidth={2}
+                                        />
+                                    </span>
+                                    <span className={recipe.categoryName}>
+                                        {category.name}
+                                    </span>
+                                    <span
+                                        className={recipe.categoryCount}
+                                        aria-hidden="true"
+                                    >
+                                        {category.matches.length}
+                                    </span>
+                                </button>
+                            )}
+                            <div hidden={!!category.name && !open}>
+                                {category.matches.map((entry) => (
+                                    <Fragment key={entry.key}>
+                                        {props.renderEntry(entry)}
+                                    </Fragment>
+                                ))}
+                            </div>
+                        </div>
+                    );
+                })}
+        </>
+    );
+
+    return (
+        <div>
+            {props.navigation}
+            <Tabs
+                label={props.sectionLabel}
+                value={active?.name ?? ""}
+                onChange={chooseSection}
+                variant="catalogue"
+                mobile={{
+                    visibleLimit: 2,
+                    heading: "Which section",
+                    menuLabel: "Other sections",
+                    placeholder: "Search sections",
+                }}
+                wrapStrip={stickyControls}
+                tabs={live.map((section) => ({
+                    id: section.name,
+                    label: section.name,
+                    suffix: (
+                        <span className={recipe.tabCount}>{section.count}</span>
+                    ),
+                    content: section === active ? activePanel : null,
+                }))}
+            />
+            {!active && (
                 <div className={recipe.empty}>
                     {filtering ? (
                         <>

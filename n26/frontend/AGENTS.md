@@ -141,7 +141,10 @@ unsent steps visibly on uncertainty while retaining the active command.
 Use `Tabs` for panels within the same React view. It handles keyboard navigation
 and keeps panel content mounted while hidden. Keep the selected tab in local
 state when it does not need a shareable URL. Use `TabLinks` when each tab
-navigates to its own page.
+navigates to its own page. Use the segmented variant for model cards, and the
+catalogue variant for sections with result counts. When filters change which
+sections are available, derive the visible tabs from the filtered results and
+keep the user's chosen section so it can return when filters clear.
 
 ## Model option pages
 

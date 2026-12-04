@@ -17,6 +17,7 @@ export type PanelTab = {
 };
 
 const recipe = cotton.panelTabs;
+const catalogue = cotton.hireCatalogue;
 
 export function Tabs({
     label,
@@ -27,14 +28,16 @@ export function Tabs({
     variant = "default",
     fill = false,
     mobile,
+    wrapStrip,
 }: {
     label: string;
     tabs: readonly PanelTab[];
     value: string;
     onChange: (value: string) => void;
     size?: keyof (typeof recipe.variants)["default"]["button"];
-    variant?: keyof typeof recipe.variants;
+    variant?: keyof typeof recipe.variants | "catalogue";
     fill?: boolean;
+    wrapStrip?: (strip: ReactNode) => ReactNode;
     mobile?: {
         visibleLimit: number;
         heading: string;
@@ -42,7 +45,10 @@ export function Tabs({
         placeholder: string;
     };
 }) {
-    const style = recipe.variants[variant];
+    const counted = variant === "catalogue";
+    const style = recipe.variants[counted ? "default" : variant];
+    const active = counted ? catalogue.tabActive : style.active;
+    const inactive = counted ? catalogue.tabInactive : style.inactive;
     const id = useId();
     const buttons = useRef<Array<HTMLButtonElement | null>>([]);
     const requestedFocus = useRef<number | null>(null);
@@ -53,12 +59,13 @@ export function Tabs({
         }
     }, [value]);
     const selected = tabs.find((tab) => tab.id === value) ?? tabs[0];
-    if (!selected) return null;
+    if (!selected) return wrapStrip?.(null) ?? null;
     const overflow = mobile && tabs.length > mobile.visibleLimit;
-    const buttonStyle =
-        mobile && variant === "default"
-            ? `${recipe.compactButton[size]} sm:px-3`
-            : style.button[size];
+    const buttonStyle = counted
+        ? catalogue.tab
+        : mobile && size === "md" && variant === "default"
+          ? `${recipe.compactButton.md} sm:px-3`
+          : style.button[size];
 
     function move(event: KeyboardEvent<HTMLButtonElement>, index: number) {
         if (event.altKey || event.ctrlKey || event.metaKey || event.shiftKey)
@@ -90,64 +97,70 @@ export function Tabs({
         onChange(tabs[next].id);
     }
 
+    const strip = (
+        <div className={counted ? `relative ${style.list}` : style.list}>
+            <div className="contents" role="tablist" aria-label={label}>
+                {tabs.map((tab, index) => (
+                    <button
+                        key={tab.id}
+                        ref={(node) => {
+                            buttons.current[index] = node;
+                        }}
+                        type="button"
+                        role="tab"
+                        id={`${id}-tab-${index}`}
+                        aria-controls={`${id}-panel-${index}`}
+                        aria-selected={tab === selected}
+                        tabIndex={tab === selected ? 0 : -1}
+                        className={`${buttonStyle} ${tab === selected ? active : inactive} ${fill ? "flex-1" : ""} ${overflow && tab !== selected ? "hidden! sm:inline-flex!" : ""}`}
+                        onClick={() => onChange(tab.id)}
+                        onKeyDown={(event) => move(event, index)}
+                    >
+                        {tab.icon && (
+                            <span aria-hidden="true" className={style.icon}>
+                                {tab.icon}
+                            </span>
+                        )}
+                        <span>{tab.label}</span>
+                        {tab.suffix && <> {tab.suffix}</>}
+                    </button>
+                ))}
+            </div>
+            {overflow && (
+                <span className="order-last flex shrink-0 items-center border-b-2 border-box-border sm:hidden">
+                    <QuickSwitcher
+                        heading={mobile.heading}
+                        menuLabel={mobile.menuLabel}
+                        placeholder={mobile.placeholder}
+                        align="end"
+                        triggerWords={`+${tabs.length - 1} more`}
+                        current={selected.id}
+                        items={tabs.map(({ id, label }) => ({
+                            label,
+                            value: id,
+                        }))}
+                        onChoose={onChange}
+                    />
+                </span>
+            )}
+            {variant !== "segmented" && (
+                <span aria-hidden="true" className={recipe.end} />
+            )}
+        </div>
+    );
     return (
         <>
-            <div className={style.list}>
-                <div className="contents" role="tablist" aria-label={label}>
-                    {tabs.map((tab, index) => (
-                        <button
-                            key={tab.id}
-                            ref={(node) => {
-                                buttons.current[index] = node;
-                            }}
-                            type="button"
-                            role="tab"
-                            id={`${id}-tab-${index}`}
-                            aria-controls={`${id}-panel-${index}`}
-                            aria-selected={tab === selected}
-                            tabIndex={tab === selected ? 0 : -1}
-                            className={`${buttonStyle} ${tab === selected ? style.active : style.inactive} ${fill ? "flex-1" : ""} ${overflow && tab !== selected ? "hidden sm:inline-flex" : ""}`}
-                            onClick={() => onChange(tab.id)}
-                            onKeyDown={(event) => move(event, index)}
-                        >
-                            {tab.icon && (
-                                <span aria-hidden="true" className={style.icon}>
-                                    {tab.icon}
-                                </span>
-                            )}
-                            {tab.label}
-                            {tab.suffix}
-                        </button>
-                    ))}
-                </div>
-                {overflow && (
-                    <span className="order-last flex shrink-0 items-center border-b-2 border-box-border sm:hidden">
-                        <QuickSwitcher
-                            heading={mobile.heading}
-                            menuLabel={mobile.menuLabel}
-                            placeholder={mobile.placeholder}
-                            align="end"
-                            triggerWords={`+${tabs.length - 1} more`}
-                            current={selected.id}
-                            items={tabs.map(({ id, label }) => ({
-                                label,
-                                value: id,
-                            }))}
-                            onChoose={onChange}
-                        />
-                    </span>
-                )}
-                {variant === "default" && (
-                    <span aria-hidden="true" className={recipe.end} />
-                )}
-            </div>
+            {wrapStrip ? wrapStrip(strip) : strip}
             {tabs.map((tab, index) => (
                 <div
                     key={tab.id}
                     role="tabpanel"
                     id={`${id}-panel-${index}`}
-                    aria-labelledby={`${id}-tab-${index}`}
-                    className={`${recipe.panel} focus-ring`}
+                    aria-label={counted ? tab.label : undefined}
+                    aria-labelledby={counted ? undefined : `${id}-tab-${index}`}
+                    className={
+                        counted ? "focus-ring" : `${recipe.panel} focus-ring`
+                    }
                     tabIndex={0}
                     hidden={tab !== selected}
                 >
