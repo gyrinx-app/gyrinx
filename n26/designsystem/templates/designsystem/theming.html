@@ -109,12 +109,19 @@
                                          :checked="True" />
                         </div>
                         <div class="space-y-4">
-                            <c-ui.radio.group label="Terrain" name="spec_terrain" value="zm" variant="cards">
-                                <c-ui.radio value="zm" label="Zone Mortalis" description="Corridors and doors." />
-                                <c-ui.radio value="sm"
-                                            label="Sector Mechanicus"
-                                            description="Gantries and levels." />
-                            </c-ui.radio.group>
+                            <c-n26.radio-cards label="Terrain">
+                                <c-n26.radio-cards.card name="spec_terrain"
+                                                        value="zm"
+                                                        label="Zone Mortalis"
+                                                        description="Corridors and doors."
+                                                        :checked="True"
+                                                        :wrap="True" />
+                                <c-n26.radio-cards.card name="spec_terrain"
+                                                        value="sm"
+                                                        label="Sector Mechanicus"
+                                                        description="Gantries and levels."
+                                                        :wrap="True" />
+                            </c-n26.radio-cards>
                             <c-ui.progress :value="72" :show_value="True" />
                             <c-ui.alert variant="warning" title="Over budget">
                                 60 credits above the campaign limit.

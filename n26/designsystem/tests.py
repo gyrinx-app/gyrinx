@@ -75,6 +75,29 @@ class TestTheReactMarks:
         assert "tab-links" not in react
         assert "model-header" not in react
 
+    def test_radio_pages_document_their_react_adapters(self, reader):
+        for slug in ("radio", "radio-option", "radio-cards"):
+            response = reader.get(f"/n26/design/c/{slug}/")
+            heading = BeautifulSoup(response.content, "html.parser").h1
+            assert "React adapters" in heading.get_text(" ", strip=True)
+
+    @pytest.mark.parametrize(
+        "path,variants",
+        [
+            ("/n26/design/c/radio/", ["basic", "cards"]),
+            ("/n26/design/view/radio/", ["basic"]),
+        ],
+    )
+    def test_radio_examples_mount_the_shared_adapters(self, reader, path, variants):
+        response = reader.get(path)
+        page = BeautifulSoup(response.content, "html.parser")
+        hosts = page.select('[data-react-name="radio-demo"]')
+        props = [
+            json.loads(page.find(id=host["data-react-props"]).string) for host in hosts
+        ]
+        assert [demo["variant"] for demo in props] == variants
+        assert all(demo["options"] for demo in props)
+
     def test_a_sub_template_in_the_components_own_folder_counts(
         self, tmp_path, monkeypatch
     ):

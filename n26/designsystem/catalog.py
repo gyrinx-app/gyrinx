@@ -39,6 +39,9 @@ class Component:
 
     parts: tuple[Part, ...] = ()
 
+    has_react_adapter: bool = False
+    """A React adapter is available for use inside an existing island."""
+
     @property
     def api(self) -> introspect.ComponentApi | None:
         return introspect.api_for(self.template)
@@ -53,10 +56,8 @@ class Component:
 
     @property
     def uses_react(self) -> bool:
-        """Whether this component or one of its parts mounts React, determined from its
-        templates.
-        """
-        return any(
+        """Whether the component has a React adapter or mounts React from Cotton."""
+        return self.has_react_adapter or any(
             introspect.mounts_react(template)
             for template in (self.template, *(part.template for part in self.parts))
         )
@@ -398,11 +399,12 @@ GROUPS: list[Group] = [
                 ),
                 needs=(ALPINE, KIT_JS),
                 notes=(
-                    "c-ui.radio works only inside the group, and the selected value "
-                    "is set on the group with :value. Arrow keys move between "
-                    "options. Unlike the checkbox group, this one also offers a "
-                    "pill variant."
+                    "In React forms, use RadioOption for a stacked list and "
+                    "RadioCards with RadioCard for a card grid. Use "
+                    "c-ui.radio.group with c-ui.radio for the segmented and pill "
+                    "examples. Set their selected value with :value on the group."
                 ),
+                has_react_adapter=True,
                 parts=(
                     Part(
                         "c-ui.radio",
@@ -1722,7 +1724,11 @@ GROUPS: list[Group] = [
                 tag="c-n26.radio-option",
                 template="n26/radio_option.html",
                 summary="A native radio option with a label and optional description.",
-                notes="Options in one choice share a name. Use these for compact lists of alternatives.",
+                notes=(
+                    "Options in one choice share a name. Use RadioOption inside "
+                    "a React form."
+                ),
+                has_react_adapter=True,
             ),
             Component(
                 slug="radio-cards",
@@ -1731,6 +1737,7 @@ GROUPS: list[Group] = [
                 summary=(
                     "A fieldset of radio options, laid out as a wrapping grid of cards."
                 ),
+                has_react_adapter=True,
                 parts=(
                     Part(
                         "c-n26.radio-cards.card",
@@ -1740,14 +1747,12 @@ GROUPS: list[Group] = [
                     ),
                 ),
                 notes=(
-                    "Put c-n26.radio-cards.card children in the default slot, all "
-                    "sharing one name; the browser's own single-selection rule over "
-                    "that shared name is the state, and has-[:checked] styles the "
-                    "chosen card, so the page is right before any script runs. min "
-                    "is the CSS minmax track size, not a column count. Pass form "
-                    "and name together or neither, or no field error is drawn. Use "
-                    "c-n26.checkbox-card where a card's body holds controls of its "
-                    "own."
+                    "Use RadioCards and RadioCard inside React forms. In Cotton, "
+                    "put c-n26.radio-cards.card children in the default slot. Options "
+                    "in either version share a name. Option descriptions use the "
+                    "same small text as checkbox descriptions. min sets the grid's "
+                    "minimum track size. In Cotton, pass form and name together "
+                    "to show field errors."
                 ),
             ),
             Component(
