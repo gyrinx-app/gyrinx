@@ -10,7 +10,7 @@ import logging
 
 from django.db import transaction
 from django.dispatch import receiver
-from django.tasks.base import TaskResultStatus
+from django.tasks.base import TaskResult, TaskResultStatus
 from django.tasks.signals import (
     log_task_finished,
     task_enqueued,
@@ -31,7 +31,9 @@ task_finished.disconnect(log_task_finished)
 
 
 @receiver(task_finished)
-def log_task_finished_bounded(sender, task_result, **kwargs):
+def log_task_finished_bounded(
+    sender: type[object] | None, task_result: TaskResult, **kwargs: object
+) -> None:
     error_type = None
     if task_result.errors:
         error_type = getattr(task_result.errors[0], "exception_class_path", None)
@@ -51,7 +53,9 @@ def log_task_finished_bounded(sender, task_result, **kwargs):
 
 @receiver(task_enqueued)
 @traced("signal_task_enqueued")
-def handle_task_enqueued(sender, task_result, **kwargs):
+def handle_task_enqueued(
+    sender: type[object] | None, task_result: TaskResult, **kwargs: object
+) -> None:
     """
     Create TaskExecution record when a task is enqueued.
 
@@ -59,10 +63,12 @@ def handle_task_enqueued(sender, task_result, **kwargs):
         sender: The backend class that enqueued the task
         task_result: TaskResult instance with task metadata
     """
-    # Extract task name - handle both Task objects and raw functions
+    # Callable does not declare __name__. Use it when the attribute is a string.
     if task_result.task is not None:
-        if hasattr(task_result.task, "func"):
-            task_name = task_result.task.func.__name__
+        func = getattr(task_result.task, "func", None)
+        function_name = getattr(func, "__name__", None)
+        if isinstance(function_name, str):
+            task_name = function_name
         else:
             task_name = getattr(task_result.task, "__name__", str(task_result.task))
     else:
@@ -86,7 +92,9 @@ def handle_task_enqueued(sender, task_result, **kwargs):
 @receiver(task_started)
 @traced("signal_task_started")
 @transaction.atomic
-def handle_task_started(sender, task_result, **kwargs):
+def handle_task_started(
+    sender: type[object] | None, task_result: TaskResult, **kwargs: object
+) -> None:
     """Lock TaskExecution and start an eligible attempt.
 
     The lock covers both status checks and transitions. Without it, two
@@ -138,7 +146,9 @@ def handle_task_started(sender, task_result, **kwargs):
 @receiver(task_finished)
 @traced("signal_task_finished")
 @transaction.atomic
-def handle_task_finished(sender, task_result, **kwargs):
+def handle_task_finished(
+    sender: type[object] | None, task_result: TaskResult, **kwargs: object
+) -> None:
     """
     Update TaskExecution to SUCCESSFUL or FAILED when task finishes.
 

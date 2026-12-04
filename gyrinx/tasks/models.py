@@ -1,6 +1,7 @@
 """Execution results and durable delivery records for background tasks."""
 
 import logging
+from typing import TYPE_CHECKING
 
 from django.db import models, transaction
 from django.db.models import Q
@@ -8,6 +9,49 @@ from django.utils import timezone
 
 from gyrinx.models import Base
 from gyrinx.state_machine import StateMachine
+
+if TYPE_CHECKING:
+    from collections.abc import Iterator
+    from typing import ClassVar
+
+    class TaskExecutionValues:
+        """Rows from ``values()`` on a task execution query."""
+
+        def __iter__(self) -> Iterator[dict[str, object]]: ...
+
+    class TaskExecutionQuery:
+        """Query methods delivery code uses on ``TaskExecution``.
+
+        Django adds ``objects`` in the model metaclass. These signatures are
+        the lookups that code calls; ``filter`` still takes Django's keyword
+        lookups, so the keywords stay open.
+        """
+
+        def filter(self, *args: object, **kwargs: object) -> TaskExecutionQuery: ...
+
+        def exclude(self, *args: object, **kwargs: object) -> TaskExecutionQuery: ...
+
+        def order_by(self, *fields: str) -> TaskExecutionQuery: ...
+
+        def values(self, *fields: str) -> TaskExecutionValues: ...
+
+        def update(self, **kwargs: object) -> int: ...
+
+        def get(self, *args: object, **kwargs: object) -> TaskExecution: ...
+
+        def first(self) -> TaskExecution | None: ...
+
+        def select_for_update(self, **kwargs: object) -> TaskExecutionQuery: ...
+
+    class TaskExecutionManager:
+        def filter(self, *args: object, **kwargs: object) -> TaskExecutionQuery: ...
+
+        def get(self, *args: object, **kwargs: object) -> TaskExecution: ...
+
+        def create(self, **kwargs: object) -> TaskExecution: ...
+
+        def select_for_update(self, **kwargs: object) -> TaskExecutionQuery: ...
+
 
 logger = logging.getLogger(__name__)
 
@@ -91,6 +135,13 @@ class TaskExecution(Base):
     enqueued_at = models.DateTimeField(db_index=True)
     started_at = models.DateTimeField(null=True, blank=True)
     finished_at = models.DateTimeField(null=True, blank=True)
+
+    if TYPE_CHECKING:
+        # Added after class creation: the default manager, the state-machine
+        # status column, and the per-model DoesNotExist exception.
+        objects: ClassVar[TaskExecutionManager]
+        status: str
+        DoesNotExist: ClassVar[type[Exception]]
 
     class Meta:
         ordering = ["-enqueued_at"]
