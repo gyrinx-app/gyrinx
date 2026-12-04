@@ -1,5 +1,5 @@
 import { useId, useState } from "react";
-import { Button, CheckboxCard, Field, Input } from "../../ui";
+import { Button, CheckboxCard, Field, Input, StatusText, Text } from "../../ui";
 
 type Option = {
     value: string;
@@ -53,9 +53,7 @@ export function AssetSelection({
                 <Button type="button" size="sm" onClick={() => setSelected([])}>
                     Clear
                 </Button>
-                <p role="status" className="text-sm text-muted">
-                    {selected.length} selected
-                </p>
+                <StatusText>{selected.length} selected</StatusText>
             </div>
             <fieldset
                 aria-describedby="campaign-assets-help campaign-assets-errors"
@@ -85,11 +83,11 @@ export function AssetSelection({
                 </div>
             </fieldset>
             {selectedOptions.length > 1 && (
-                <p className="text-sm text-muted">
+                <Text variant="supporting">
                     When you select several assets, they keep their catalogue
                     names. Select one asset to give it a custom name in this
                     campaign.
-                </p>
+                </Text>
             )}
             {selectedOptions.length === 1 &&
                 selectedOptions.map((item) => (
