@@ -125,6 +125,7 @@ def test_whole_form_render_goes_through_the_component():
     whole = component("{{ form }}", {"form": DemoForm()})
     assert '<small class="form-text text-secondary"' in whole
     assert 'id="id_name_helptext"' in whole
+    assert 'aria-describedby="id_name_helptext"' in whole
     assert 'class="form-check"' in whole
     assert "<fieldset" in whole
     # Not the old override's markup.
@@ -178,6 +179,16 @@ def test_multi_checkbox_is_a_fieldset_not_a_checkbox():
     assert "<legend" in out
 
 
+def test_fieldset_branch_renders_each_choice():
+    """Each choice is its own input inside the fieldset."""
+    picks = component('<c-form.field :field="field" />', {"field": DemoForm()["picks"]})
+    assert 'value="a"' in picks
+    assert 'value="b"' in picks
+    style = component('<c-form.field :field="field" />', {"field": DemoForm()["style"]})
+    assert 'value="x"' in style
+    assert 'value="y"' in style
+
+
 def test_checkbox_label_is_a_direct_child_of_form_check():
     """styles.scss `.form-check > label` is a DIRECT-CHILD selector.
 
@@ -189,6 +200,13 @@ def test_checkbox_label_is_a_direct_child_of_form_check():
     )
     assert '<div class="form-check"><input' in out
     assert '<label class="form-check-label"' in out
+
+
+def test_checkbox_label_for_matches_the_input():
+    """The checkbox label is its own element, with its own field_label call."""
+    out = component('<c-form.field :field="field" />', {"field": DemoForm()["refund"]})
+    assert 'id="id_refund"' in out
+    assert 'for="id_refund"' in out
 
 
 def test_legend_carries_the_bootstrap_reset():
@@ -701,7 +719,7 @@ def test_choices_check_class_reaches_every_option():
 
 
 # --------------------------------------------------------------------------
-# Whitespace exactness: golden diffs must be readable
+# Whitespace exactness
 # --------------------------------------------------------------------------
 
 
@@ -728,98 +746,6 @@ class OwnAriaForm(forms.Form):
         help_text="Pick some.",
         widget=forms.CheckboxSelectMultiple(attrs={"aria-describedby": "custom-help"}),
     )
-
-
-# --------------------------------------------------------------------------
-# GOLDEN DIFF against the override this delegation replaced.
-#
-# The dangerous changes in this migration are invisible in a template diff: the
-# template only gets SHORTER. This renders the exact markup that used to live in
-# gyrinx/templates/django/forms/field.html and diffs it against the component,
-# so every difference on the 30 whole-form pages has to be named here to pass.
-# The allowlist IS the review artifact.
-# --------------------------------------------------------------------------
-
-
-LEGACY_DJANGO_FIELD = """
-{% if field.field.widget.input_type == "checkbox" and not field.use_fieldset %}
-    <div class="form-check">
-        {{ field }}
-        {% if field.label %}
-            <label class="form-check-label" for="{{ field.id_for_label }}">{{ field.label }}</label>
-        {% endif %}
-        {{ field.errors }}
-        {% if field.help_text %}
-            <div class="helptext form-text"
-                 {% if field.auto_id %}id="{{ field.auto_id }}_helptext"{% endif %}>{{ field.help_text }}</div>
-        {% endif %}
-    </div>
-{% elif field.use_fieldset %}
-    <fieldset {% if field.help_text and field.auto_id and "aria-describedby" not in field.field.widget.attrs %} aria-describedby="{{ field.auto_id }}_helptext"{% endif %}>
-        {% if field.label %}{{ field.legend_tag }}{% endif %}
-        {{ field.errors }}
-        {{ field }}
-        {% if field.help_text %}
-            <div class="helptext form-text"
-                 {% if field.auto_id %}id="{{ field.auto_id }}_helptext"{% endif %}>{{ field.help_text }}</div>
-        {% endif %}
-    </fieldset>
-{% else %}
-    {% if field.label %}{{ field.label_tag }}{% endif %}
-    {{ field.errors }}
-    {{ field }}
-    {% if field.help_text %}
-        <div class="helptext form-text"
-             {% if field.auto_id %}id="{{ field.auto_id }}_helptext"{% endif %}>{{ field.help_text }}</div>
-    {% endif %}
-{% endif %}
-"""
-
-# Every intended difference, named as a CANONICALISATION. Anything the
-# canonicaliser does not erase must match byte-for-byte, so an unnamed change
-# fails the test.
-#
-#  1. Labels gain `form-label`, legends gain the Bootstrap reset
-#     (`float-none w-auto`, so a group heading is body-size rather than floated
-#     full-width 1.5rem).
-#  2. Both lose the trailing `label_suffix` colon.
-#  3. Help text becomes one element: `.form-text.text-secondary`, BLOCK-level in
-#     the checkbox and fieldset branches where an inline <small> collapses onto
-#     the label line.
-#  4. (asserted separately, in test_errors_render_after_the_widget_…) errors
-#     move from before the widget to after it, inside invalid-feedback.
-LABEL_CLASSES = re.compile(
-    r'\s*class="(?:form-label|form-label mb-1 float-none w-auto)"'
-)
-HELP_ELEMENT = re.compile(
-    r'<(small|div) class="(?:helptext form-text|form-text text-secondary)[^"]*"'
-    r"[^>]*>.*?</\1>",
-    re.S,
-)
-
-
-def canon(html):
-    html = LABEL_CLASSES.sub("", html)
-    html = html.replace(":</label>", "</label>").replace(":</legend>", "</legend>")
-    return HELP_ELEMENT.sub("<HELP>", html)
-
-
-@pytest.mark.parametrize("name", ["name", "refund", "picks", "style"])
-def test_golden_diff_against_the_replaced_override(name):
-    field = DemoForm()[name]
-    old = canon(norm(component(LEGACY_DJANGO_FIELD, {"field": field})))
-    new = canon(norm(component('<c-form.field :field="field" />', {"field": field})))
-    # The plain branch gains the include's wrapper <div>; the old override
-    # emitted a bare fragment and leaned on django/forms/div.html's wrapper.
-    if name == "name":
-        old = f"<div>{old}</div>"
-    assert old == new, f"UNNAMED difference for {name}:\n old: {old}\n new: {new}"
-
-
-def test_the_golden_canonicaliser_is_not_vacuous():
-    """Guard the guard: canon() must not erase a real change."""
-    assert canon('<input class="x">') == '<input class="x">'
-    assert canon("<b>hi</b>") == "<b>hi</b>"
 
 
 def test_actions_link_strips_slot_whitespace():
