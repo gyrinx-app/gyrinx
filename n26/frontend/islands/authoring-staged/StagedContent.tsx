@@ -8,6 +8,7 @@ import {
     Link,
     StagedBadge,
     Table,
+    Stack,
 } from "../../ui";
 
 type StagedRow = {
@@ -67,7 +68,7 @@ export function StagedContent(props: StagedContentProps) {
     );
 
     return (
-        <div className="space-y-6">
+        <Stack spacing="spacious">
             {props.errors.length > 0 && (
                 <div role="alert">
                     <FieldErrors errors={props.errors} />
@@ -107,10 +108,11 @@ export function StagedContent(props: StagedContentProps) {
                         </span>
                     </ActionBar>
                     {props.groups.map((group) => (
-                        <section
+                        <Stack
                             key={group.model}
                             aria-label={group.label}
-                            className="space-y-4"
+                            spacing="roomy"
+                            as="section"
                         >
                             <h2 className="text-lg font-semibold text-ink-900 dark:text-ink-100">
                                 {group.label}
@@ -221,7 +223,7 @@ export function StagedContent(props: StagedContentProps) {
                                     })}
                                 </tbody>
                             </Table>
-                        </section>
+                        </Stack>
                     ))}
                 </>
             ) : (
@@ -280,6 +282,6 @@ export function StagedContent(props: StagedContentProps) {
                     </FormActions>
                 </Dialog>
             )}
-        </div>
+        </Stack>
     );
 }

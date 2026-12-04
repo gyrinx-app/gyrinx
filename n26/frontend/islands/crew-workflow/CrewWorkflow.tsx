@@ -18,6 +18,7 @@ import {
     NativeSelect,
     WorkflowLayout,
     useWorkflowForm,
+    Stack,
 } from "../../ui";
 import { CrewPicker, type CrewModel } from "./CrewPicker";
 
@@ -408,7 +409,11 @@ export function CrewWorkflow(
             footer={null}
         >
             {acknowledged ? (
-                <section className="space-y-4" aria-label="Saved crew change">
+                <Stack
+                    spacing="roomy"
+                    as="section"
+                    aria-label="Saved crew change"
+                >
                     <Callout>
                         {acknowledged.action === "draw"
                             ? "The earlier draw was saved."
@@ -443,16 +448,17 @@ export function CrewWorkflow(
                     >
                         Review current crew
                     </ButtonLink>
-                </section>
+                </Stack>
             ) : (
-                <form
+                <Stack
                     ref={element}
                     method="post"
                     action={props.action}
                     onSubmit={submit}
                     data-busy="off"
                     aria-busy={pending}
-                    className="space-y-6"
+                    spacing="spacious"
+                    as="form"
                 >
                     <input
                         type="hidden"
@@ -644,8 +650,9 @@ export function CrewWorkflow(
                         </Callout>
                     )}
                     {hasRecoverySnapshot && (
-                        <section
-                            className="space-y-2"
+                        <Stack
+                            spacing="compact"
+                            as="section"
                             aria-label="Unconfirmed crew selections"
                         >
                             <SectionHeading level={2} variant="strong">
@@ -671,7 +678,7 @@ export function CrewWorkflow(
                                     </li>
                                 ))}
                             </ul>
-                        </section>
+                        </Stack>
                     )}
                     <fieldset
                         disabled={frozen}
@@ -884,7 +891,7 @@ export function CrewWorkflow(
                             </FormActions>
                         </div>
                     </div>
-                </form>
+                </Stack>
             )}
         </WorkflowLayout>
     );

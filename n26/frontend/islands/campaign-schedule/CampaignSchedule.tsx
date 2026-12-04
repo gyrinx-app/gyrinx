@@ -747,10 +747,7 @@ function ScheduleContent(
                     )}
                 </Card>
             ) : (
-                <section
-                    aria-labelledby="cycle-list-heading"
-                    className="space-y-3"
-                >
+                <Stack aria-labelledby="cycle-list-heading" as="section">
                     <SectionHeading
                         level={2}
                         variant="hidden"
@@ -759,7 +756,7 @@ function ScheduleContent(
                         Schedule
                     </SectionHeading>
                     {!props.phases.some((phase) => !phase.generated) && (
-                        <div className="space-y-2">
+                        <Stack spacing="compact">
                             <Text variant="supporting">
                                 {props.canManage
                                     ? "Add a phase to start planning this campaign’s cycles."
@@ -774,7 +771,7 @@ function ScheduleContent(
                                     Add phase
                                 </ButtonLink>
                             )}
-                        </div>
+                        </Stack>
                     )}
                     <Stack spacing="roomy">
                         {groups.map((group, index) => (
@@ -897,7 +894,7 @@ function ScheduleContent(
                             )}
                         </Text>
                     )}
-                </section>
+                </Stack>
             )}
             {props.editor && (
                 <ScheduleEditor

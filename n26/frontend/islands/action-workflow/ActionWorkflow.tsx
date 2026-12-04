@@ -33,6 +33,7 @@ import {
     Tally,
     WorkflowPage,
     useWorkflowForm,
+    Stack,
 } from "../../ui";
 import type { AdvancementRollProps } from "./rollTypes";
 
@@ -297,7 +298,7 @@ function RollControls({
         (option) => option.value === values.skill_set_id,
     )?.carried;
     return (
-        <div className="space-y-5">
+        <Stack spacing="generous">
             {props.choices && (
                 <RadioCards
                     legend={props.choices.legend}
@@ -374,7 +375,7 @@ function RollControls({
                     </Field>
                 </>
             )}
-        </div>
+        </Stack>
     );
 }
 
@@ -1000,7 +1001,7 @@ export function ActionWorkflow(props: ActionWorkflowProps) {
                                         {f.skill_random ? (
                                             f.skill_resolved ? (
                                                 <Card>
-                                                    <div className="space-y-2">
+                                                    <Stack spacing="compact">
                                                         <p className="text-sm text-muted">
                                                             Current result
                                                         </p>
@@ -1019,7 +1020,7 @@ export function ActionWorkflow(props: ActionWorkflowProps) {
                                                                 f.skill_confirmation
                                                             }
                                                         </p>
-                                                    </div>
+                                                    </Stack>
                                                 </Card>
                                             ) : f.correction ? (
                                                 <ActionText>
@@ -1141,7 +1142,7 @@ export function ActionWorkflow(props: ActionWorkflowProps) {
                                 {f.stage === "review" &&
                                     f.payments.length > 0 && (
                                         <FormSection title="Payment">
-                                            <div className="space-y-5">
+                                            <Stack spacing="generous">
                                                 {f.payments.map(
                                                     (facts, index) => (
                                                         <div
@@ -1154,7 +1155,7 @@ export function ActionWorkflow(props: ActionWorkflowProps) {
                                                         </div>
                                                     ),
                                                 )}
-                                            </div>
+                                            </Stack>
                                         </FormSection>
                                     )}
                                 {f.stage === "reopen" && (

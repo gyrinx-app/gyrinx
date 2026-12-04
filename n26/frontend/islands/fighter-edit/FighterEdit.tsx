@@ -13,6 +13,7 @@ import {
     SectionHeading,
     Text,
     UserLink,
+    Stack,
 } from "../../ui";
 import { ActionMenu } from "../../ui/ActionMenu";
 import { ModelCard } from "../../ui/ModelCard";
@@ -554,7 +555,7 @@ export function FighterEdit(initial: FighterEditProps) {
                                         </SectionHeading>
                                     }
                                 >
-                                    <div className="space-y-5">
+                                    <Stack spacing="generous">
                                         {page.subtypes && (
                                             <RulePicker
                                                 {...field("subtypes")}
@@ -573,7 +574,7 @@ export function FighterEdit(initial: FighterEditProps) {
                                                 key={`rules:${versions.rules ?? 0}`}
                                             />
                                         )}
-                                    </div>
+                                    </Stack>
                                 </Card>
                             )}
                         </div>
@@ -592,7 +593,7 @@ export function FighterEdit(initial: FighterEditProps) {
                                     </SectionHeading>
                                 }
                             >
-                                <ul className="space-y-1">
+                                <Stack spacing="tight" as="ul">
                                     {page.dismissed.map((choice) => (
                                         <li
                                             key={choice.key}
@@ -614,7 +615,7 @@ export function FighterEdit(initial: FighterEditProps) {
                                             </Button>
                                         </li>
                                     ))}
-                                </ul>
+                                </Stack>
                             </Card>
                         </div>
                     )}

@@ -107,7 +107,7 @@ function AwardForm({ award, page }: { award: Award; page: PhaseCreditsProps }) {
     );
     const paid = method === "paid";
     return (
-        <form onSubmit={form.save} className="space-y-3">
+        <Stack onSubmit={form.save} as="form">
             <input type="hidden" name="entry" value={award.entry} />
             <input type="hidden" name="method" value={method} />
             {(!paid || (page.payments.length <= 3 && !values.payment)) && (
@@ -115,7 +115,7 @@ function AwardForm({ award, page }: { award: Award; page: PhaseCreditsProps }) {
             )}
             {!page.arbitrator && <input type="hidden" name="note" value="" />}
             {page.arbitrator && (
-                <fieldset className="space-y-3" disabled={form.frozen}>
+                <Stack as="fieldset" disabled={form.frozen}>
                     {!award.eligible && !paid && (
                         <Text variant="supporting">
                             Record why {page.gang} should receive this award.
@@ -189,7 +189,7 @@ function AwardForm({ award, page }: { award: Award; page: PhaseCreditsProps }) {
                     ) : (
                         noteField
                     )}
-                </fieldset>
+                </Stack>
             )}
             {form.hasErrors && (
                 <div ref={form.summary} tabIndex={-1}>
@@ -230,7 +230,7 @@ function AwardForm({ award, page }: { award: Award; page: PhaseCreditsProps }) {
                     </Button>
                 )}
             </InlineGroup>
-        </form>
+        </Stack>
     );
 }
 
