@@ -97,8 +97,12 @@ it("submits the selected invitation action with the CSRF token and current retur
     const submissions: Array<Record<string, unknown>> = [];
     form.addEventListener("submit", (event) => {
         event.preventDefault();
-        const data = new FormData(form, (event as SubmitEvent).submitter);
-        submissions.push(Object.fromEntries(data.entries()));
+        const submitter = (event as SubmitEvent).submitter;
+        if (submitter instanceof HTMLButtonElement) {
+            const data = new FormData(form);
+            data.set(submitter.name, submitter.value);
+            submissions.push(Object.fromEntries(data.entries()));
+        }
     });
     await user.click(decline);
     await user.click(screen.getByRole("button", { name: "Accept" }));
@@ -110,4 +114,16 @@ it("submits the selected invitation action with the CSRF token and current retur
             next: "/n26/?from=local&tab=Campaigns",
         })),
     );
+});
+
+it("gives keyboard users the credit label and the unlimited credit explanation", async () => {
+    const user = userEvent.setup();
+    render(<DashboardTabs {...props} gangs={[{ ...gang, credits: null }]} />);
+    const credits = screen.getByText("Cr");
+    expect(credits.tabIndex).toBe(0);
+    act(() => credits.focus());
+    expect(screen.getByRole("tooltip").textContent).toBe("Credits");
+    await user.tab();
+    expect(document.activeElement).toBe(screen.getByText("—"));
+    expect(screen.getByRole("tooltip").textContent).toBe("Unlimited credits");
 });

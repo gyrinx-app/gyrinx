@@ -148,7 +148,10 @@ function Figures({ gang }: { gang: Gang }) {
                     >
                         <Text as="dt" variant="compactLabel">
                             <Tooltip label={label} size="sm">
-                                <span className="flex cursor-help">
+                                <span
+                                    tabIndex={0}
+                                    className="relative z-10 flex cursor-help focus-ring"
+                                >
                                     {short || (
                                         <Icon
                                             name="users"
@@ -162,7 +165,12 @@ function Figures({ gang }: { gang: Gang }) {
                         {value === null ? (
                             <Text as="dd" variant="supporting">
                                 <Tooltip label="Unlimited credits" size="sm">
-                                    <span className="cursor-help">—</span>
+                                    <span
+                                        tabIndex={0}
+                                        className="relative z-10 cursor-help focus-ring"
+                                    >
+                                        —
+                                    </span>
                                 </Tooltip>
                             </Text>
                         ) : (
