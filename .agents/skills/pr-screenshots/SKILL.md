@@ -110,6 +110,24 @@ path**, for example:
 use that exact directory in the link. Link the folder rather than listing several
 individual files so the user can browse the whole capture set.
 
+## Cloud agent sessions
+
+Cursor cloud agents open PRs through Cursor's GitHub integration, not always
+through `gh`, and the `scripts/screenshot.py` / `.codex/run.sh` helpers are
+local-only. In a cloud agent:
+
+1. Run the app (`dev-server` skill; the `dev-server` terminal in
+   `.cursor/environment.json`) and capture with the desktop browser or
+   Playwright. Save files under `/opt/cursor/artifacts/<task>/before.png` and
+   `after.png` (or a video), so Cursor attaches them as run artifacts.
+2. Write the `## Visual evidence` section exactly as above, with a Before/After
+   table. Use the heading `Visual evidence`, not `Screenshots`.
+3. Artifacts embed inline only when the owner has enabled **Post artifacts to
+   GitHub** in the Cloud Agents dashboard. If the published body shows plain
+   `cursor.com/agents/...` links instead of images, say so in the section and
+   attach with `gh pr edit --attach` when `gh --version` is 2.99 or newer and
+   the token has write access.
+
 ## Attach to the PR
 
 Check `gh pr create --help` or `gh pr edit --help` for `--attach`. It uploads local
