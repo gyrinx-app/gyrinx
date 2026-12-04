@@ -489,10 +489,17 @@ def equip(request, pk):
         )
         if isinstance(key, Confirmation):
             if not hx:
+                from n26.core.confirm_page import confirmation_page
+
                 return render(
                     request,
-                    "n26/confirm.html",
-                    {"gang": gang, "confirmation": key},
+                    "n26/confirm_action.html",
+                    {
+                        "page": confirmation_page(request, gang, key),
+                        "head_title": key.title,
+                        "nav_here": "gangs",
+                        "gang": gang,
+                    },
                 )
             return render_confirmation(request, key)
         if not hx:
@@ -685,10 +692,17 @@ def equip_gang(request, pk):
         )
         if isinstance(key, Confirmation):
             if not hx:
+                from n26.core.confirm_page import confirmation_page
+
                 return render(
                     request,
-                    "n26/confirm.html",
-                    {"gang": gang, "confirmation": key},
+                    "n26/confirm_action.html",
+                    {
+                        "page": confirmation_page(request, gang, key),
+                        "head_title": key.title,
+                        "nav_here": "gangs",
+                        "gang": gang,
+                    },
                 )
             return render_confirmation(request, key)
         if not hx:

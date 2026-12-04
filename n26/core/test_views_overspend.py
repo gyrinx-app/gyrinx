@@ -15,6 +15,7 @@ from django.urls import reverse
 from n26.core.models import Assignment, Gang
 from n26.core.operations import operation
 from n26.library.authoring import create_trading_post, create_wargear
+from n26.tests.test_react_helpers import island_props
 
 pytestmark = pytest.mark.django_db
 
@@ -166,19 +167,24 @@ class TestWhenItDoesNot:
     ):
         """The confirming form re-sends what was submitted, so the second
         post is the first one with a yes attached."""
-        body = client.post(equip_url(fighter, post), buying).content.decode()
+        answer = client.post(equip_url(fighter, post), buying)
+        props = island_props(answer, "confirm-action")
+        carried = {(field["name"], field["value"]) for field in props["hidden"]}
 
-        assert buying["thing"] in body
-        assert 'name="confirmed"' in body
+        assert ("thing", buying["thing"]) in carried
+        assert ("confirmed", "tp-overspend") in carried
 
     def test_the_csrf_token_is_not_carried_forward(
         self, client, gang, fighter, post, buying
     ):
         """The token belongs to the form being drawn now, and Django puts a
         fresh one in it; re-emitting the old one would put two in the page."""
-        body = client.post(equip_url(fighter, post), buying).content.decode()
+        answer = client.post(equip_url(fighter, post), buying)
+        props = island_props(answer, "confirm-action")
 
-        assert body.count('name="csrfmiddlewaretoken"') == 1
+        assert props["csrfToken"]
+        # The shell does not add a second token beside the one the island posts.
+        assert answer.content.decode().count('name="csrfmiddlewaretoken"') == 0
 
 
 class TestWhenNoPointsAreCharged:

@@ -1362,7 +1362,18 @@ def archive_campaign(request, pk):
         messages.success(request, f"Archived {name}.")
         return redirect("n26-campaigns")
 
-    return render(request, "n26/archive_campaign.html", {"campaign": found})
+    from n26.core.confirm_page import archive_campaign_page
+
+    return render(
+        request,
+        "n26/confirm_action.html",
+        {
+            "page": archive_campaign_page(request, found),
+            "head_title": f"Archive {found.name}",
+            "nav_here": "campaigns",
+            "campaign": found,
+        },
+    )
 
 
 def _addable_gangs(campaign, reader, arbitrating):
@@ -2420,24 +2431,44 @@ def archive_addition(request, pk, member_pk, kind):
         else f"the gang's pick for {name}"
     )
     _badge_a_redrawn_page(request, found)
+    heading = f"Archiving removes {name} from every gang in {found.name}"
+    consequences = (
+        f"Gangs that join later will not get it. "
+        f"Each gang's history keeps {kept}. "
+        f"You can unarchive it later to give each gang still in "
+        f"{found.name} what it had."
+    )
+    gangs = _what_each_gang_has(found, member)
+    refusal = archive_refusal(found, member)
+    from n26.core.confirm_page import archive_addition_page
+
     return render(
         request,
-        "n26/archive_campaign_addition.html",
+        "n26/confirm_action.html",
         {
+            "page": archive_addition_page(
+                request,
+                found,
+                kind=kind,
+                name=name,
+                action=request.path,
+                back=back,
+                heading=heading,
+                consequences=consequences,
+                gangs=gangs,
+                refusal=refusal,
+            ),
+            "head_title": f"Archive {name}",
+            "nav_here": "campaigns",
             "campaign": found,
             "kind": kind,
             "name": name,
             "action": request.path,
             "back": back,
-            "heading": f"Archiving removes {name} from every gang in {found.name}",
-            "consequences": (
-                f"Gangs that join later will not get it. "
-                f"Each gang's history keeps {kept}. "
-                f"You can unarchive it later to give each gang still in "
-                f"{found.name} what it had."
-            ),
-            "gangs": _what_each_gang_has(found, member),
-            "refusal": archive_refusal(found, member),
+            "heading": heading,
+            "consequences": consequences,
+            "gangs": gangs,
+            "refusal": refusal,
         },
     )
 
@@ -2525,10 +2556,30 @@ def unarchive_addition(request, pk, member_pk, kind):
 
     preview = unarchive_preview(found, member)
     _badge_a_redrawn_page(request, found)
+    new_heading = (
+        f"Gangs that get {name} at its starting value"
+        if member.counter_id
+        else f"Gangs that get {name} with nothing picked"
+    )
+    from n26.core.confirm_page import unarchive_addition_page
+
     return render(
         request,
-        "n26/unarchive_campaign_addition.html",
+        "n26/confirm_action.html",
         {
+            "page": unarchive_addition_page(
+                request,
+                found,
+                kind=kind,
+                name=name,
+                action=request.path,
+                back=back,
+                returning=preview.returning,
+                new=preview.new,
+                new_heading=new_heading,
+            ),
+            "head_title": f"Unarchive {name}",
+            "nav_here": "campaigns",
             "campaign": found,
             "kind": kind,
             "name": name,
@@ -2536,11 +2587,7 @@ def unarchive_addition(request, pk, member_pk, kind):
             "back": back,
             "returning": preview.returning,
             "new": preview.new,
-            "new_heading": (
-                f"Gangs that get {name} at its starting value"
-                if member.counter_id
-                else f"Gangs that get {name} with nothing picked"
-            ),
+            "new_heading": new_heading,
         },
     )
 

@@ -15,7 +15,9 @@ lifecycle and design adapters, read [How React workflows fit into N26](react-wor
 Manage credits, Edit holding and Edit asset type establish the form pattern.
 Hire, Equip, Post-battle, Fighter Options, standalone Skills, computed choices,
 action and advancement flows, and Choose crew use that pattern. Create a gang
-and campaign setup post a native Django form from a React island. General
+and campaign setup post a native Django form from a React island. Delete gang,
+archive campaign, archive or unarchive a campaign counter or label, and the
+equipment confirmation page do the same through the shared confirm-action island. General
 campaign settings, Edit Gang and Fighter Edit share the editor components. The delivery plans record the contracts for
 [Hire and Equip](react-hire-equip-plan.md),
 [post-battle and model choices](react-results-choices-plan.md), and

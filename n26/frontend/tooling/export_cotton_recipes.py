@@ -60,10 +60,22 @@ def alert_recipe():
             or divs[0].get("role") != "alert"
         ):
             raise ValueError("Cotton alert structure changed")
+        titled = Template(
+            CottonCompiler().process(
+                f'<c-ui.alert variant="{tone}" title="Title" :dismissible="False">Message</c-ui.alert>'
+            )
+        ).render(Context())
+        titled_divs = [
+            attrs for tag, attrs in Elements(titled).elements if tag == "div"
+        ]
+        if len(titled_divs) != 4:
+            raise ValueError("Cotton alert title structure changed")
         variants[tone] = {
             "root": class_name(divs[0]),
             "content": class_name(divs[1]),
             "body": class_name(divs[2]),
+            "title": class_name(titled_divs[2]),
+            "titledBody": class_name(titled_divs[3]),
             "icon": class_name(svgs[0]),
             "path": paths[0]["d"],
             "dismiss": class_name(buttons[0]),

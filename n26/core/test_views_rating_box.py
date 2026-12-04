@@ -18,6 +18,7 @@ from n26.library.authoring import (
     create_trading_post,
     create_wargear,
 )
+from n26.tests.test_react_helpers import island_props
 
 pytestmark = pytest.mark.django_db
 
@@ -101,22 +102,22 @@ class TestWhatAsks:
     ):
         answer = client.post(equip_url(fighter, free_list), buying("Sword"))
 
-        body = answer.content.decode()
+        props = island_props(answer, "confirm-action")
         assert answer.status_code == 200
-        assert "Match rating to price" in body
-        assert 'name="rate"' in body
-        assert "full rating for Sword is 20¢" in body
+        assert props["checkbox"]["name"] == "rate"
+        assert props["checkbox"]["label"] == "Match rating to price"
+        assert "full rating for Sword is 20¢" in props["checkbox"]["description"]
         assert not LedgerEntry.objects.filter(
             assignment__wargear__name="Sword"
         ).exists()
 
     def test_the_box_starts_unticked(self, client, fighter, free_list):
-        body = client.post(
-            equip_url(fighter, free_list), buying("Sword")
-        ).content.decode()
+        props = island_props(
+            client.post(equip_url(fighter, free_list), buying("Sword")),
+            "confirm-action",
+        )
 
-        box = body[body.index('name="rate"') - 120 : body.index('name="rate"') + 120]
-        assert "checked" not in box
+        assert props["checkbox"]["checked"] is False
 
     def test_a_price_typed_below_the_item_asks_too(self, client, fighter, free_list):
         answer = client.post(
@@ -156,7 +157,10 @@ class TestWhatAsks:
         )
 
         assert answer.status_code == 200
-        assert "full rating for Pistol is 25¢" in answer.content.decode()
+        assert (
+            "full rating for Pistol is 25¢"
+            in island_props(answer, "confirm-action")["checkbox"]["description"]
+        )
 
     def test_the_panel_carries_the_box_for_a_screen_updating_in_place(
         self, client, fighter, free_list
@@ -253,15 +257,19 @@ class TestAGunAndItsAmmo:
         self, client, fighter, armoury
     ):
         autogun, collection = armoury
-        body = client.post(
-            equip_url(fighter, collection), self.click(autogun, ammo_price="4")
-        ).content.decode()
+        props = island_props(
+            client.post(
+                equip_url(fighter, collection), self.click(autogun, ammo_price="4")
+            ),
+            "confirm-action",
+        )
 
         # A named profile reads as the round and its gun.
-        assert "full rating for warp round (Autogun) is 10¢" in body
-        assert "Autogun and" not in body
+        description = props["checkbox"]["description"]
+        assert "full rating for warp round (Autogun) is 10¢" in description
+        assert "Autogun and" not in description
         # The whole click's price, gun and ammo together.
-        assert "Autogun — 24¢." in body
+        assert "Autogun — 24¢." in props["lead"]
 
     def test_ticked_rates_the_ammo_at_what_was_paid(
         self, client, gang, fighter, armoury
@@ -284,14 +292,17 @@ class TestAGunAndItsAmmo:
         self, client, fighter, armoury
     ):
         autogun, collection = armoury
-        body = client.post(
-            equip_url(fighter, collection),
-            self.click(autogun, gun_price="12", ammo_price="4"),
-        ).content.decode()
+        props = island_props(
+            client.post(
+                equip_url(fighter, collection),
+                self.click(autogun, gun_price="12", ammo_price="4"),
+            ),
+            "confirm-action",
+        )
 
-        assert "round (Autogun) is 30¢" in body
-        assert "Autogun and " in body
-        assert "Autogun — 16¢." in body
+        assert "round (Autogun) is 30¢" in props["checkbox"]["description"]
+        assert "Autogun and " in props["checkbox"]["description"]
+        assert "Autogun — 16¢." in props["lead"]
 
 
 class TestGearPricedBelowNothing:
@@ -357,14 +368,15 @@ class TestWithAnOverspend:
         return create_trading_post("Trading Post", contains=[Wargear])
 
     def test_both_are_asked_in_the_one_question(self, client, fighter, post):
-        body = client.post(
+        answer = client.post(
             equip_url(fighter, post),
             buying("Mesh armour", **{price_field("Mesh armour"): "5"}),
-        ).content.decode()
+        )
+        body = answer.content.decode()
 
         assert "Not enough trade points" in body
         assert "Match rating to price" in body
-        assert body.count('name="rate"') == 1
+        assert island_props(answer, "confirm-action")["checkbox"]["name"] == "rate"
 
     def test_confirming_rates_it_as_the_box_says(self, client, gang, fighter, post):
         client.post(

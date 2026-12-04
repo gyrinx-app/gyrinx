@@ -34,6 +34,7 @@ from n26.tests.sandbox.actions import (
     tally,
     targets_gang_alone,
 )
+from n26.tests.test_react_helpers import island_props
 
 pytestmark = pytest.mark.django_db
 
@@ -440,8 +441,12 @@ class TestThePages:
         ]
         assert counter_page.context["refusal"] == ""
         html = counter_page.content.decode()
+        props = island_props(counter_page, "confirm-action")
         assert "Archive counter" in html
-        assert "Each gang&#x27;s history keeps every change to Faith" in html
+        assert (
+            "Each gang's history keeps every change to Faith"
+            in props["alerts"][0]["body"]
+        )
         label_page = client.get(archive_url(table, "label"))
         assert label_page.context["gangs"] == [
             {"gang": "Ash Wolves", "value": "Nothing picked yet", "muted": True},
