@@ -1,5 +1,13 @@
 import { useEffect, useState } from "react";
-import { Alert, Badge, Button, FieldErrors, Icon } from "../../ui";
+import {
+    Text,
+    Alert,
+    Badge,
+    Button,
+    FieldErrors,
+    Icon,
+    LiveRegion,
+} from "../../ui";
 
 export type CycleChoice = {
     value: Record<string, string | number>;
@@ -158,7 +166,9 @@ export function CycleNavigator({
             aria-busy={matching}
             disabled={matching}
         >
-            <legend className="mb-2 font-medium">Campaign cycle</legend>
+            <Text as="legend" variant="emphasis" className="mb-2">
+                Campaign cycle
+            </Text>
             <div className="flex h-48 flex-col gap-2">
                 <div className="flex min-h-0 flex-1 items-center gap-3">
                     <Button
@@ -180,9 +190,8 @@ export function CycleNavigator({
                             className="size-4 rotate-180"
                         />
                     </Button>
-                    <div
+                    <LiveRegion
                         className={`h-full min-w-0 flex-1 overflow-y-auto rounded-control border p-2 text-center ${selected?.isCurrent ? "border-accent bg-accent/5" : "border-box-border"}`}
-                        aria-live="polite"
                         aria-atomic="true"
                     >
                         <div className="mb-1 h-6">
@@ -190,19 +199,17 @@ export function CycleNavigator({
                                 <Badge>Current cycle</Badge>
                             )}
                         </div>
-                        <p className="text-lg font-semibold">
+                        <Text variant="section">
                             {selected?.name ??
                                 (unassigned
                                     ? "No cycle selected"
                                     : "Selected cycle")}
-                        </p>
+                        </Text>
                         {selected && (
-                            <p className="text-sm text-muted">
-                                {selected.phase}
-                            </p>
+                            <Text variant="supporting">{selected.phase}</Text>
                         )}
                         {selected && (
-                            <p className="mt-1 text-sm">
+                            <Text variant="small" className="mt-1">
                                 {!selected.startsOn && !selected.endsOn ? (
                                     "Dates not set"
                                 ) : (
@@ -266,9 +273,9 @@ export function CycleNavigator({
                                         </span>
                                     </>
                                 )}
-                            </p>
+                            </Text>
                         )}
-                    </div>
+                    </LiveRegion>
                     <Button
                         size="sm"
                         variant="ghost"
@@ -323,9 +330,9 @@ export function CycleNavigator({
                     )}
                 </div>
             </div>
-            <div
-                className="h-16 overflow-y-auto space-y-1 text-sm"
-                aria-live="polite"
+            <LiveRegion
+                variant="small"
+                className="h-16 overflow-y-auto space-y-1"
             >
                 <FieldErrors errors={errors} />
                 {matching ? (
@@ -339,7 +346,7 @@ export function CycleNavigator({
                         {error}
                     </Alert>
                 )}
-            </div>
+            </LiveRegion>
         </fieldset>
     );
 }

@@ -62,15 +62,47 @@ export function Text({
 }
 
 export function StatusText({
+    as = "p",
     children,
     variant = "supporting",
     ...props
 }: TypographyProps & {
+    as?: "p" | "div";
     variant?: keyof typeof text;
 }) {
     return (
-        <Text {...props} variant={variant} role="status">
+        <Text {...props} as={as} variant={variant} role="status">
             {children}
         </Text>
+    );
+}
+
+export function LiveRegion({
+    className = "",
+    variant,
+    ...props
+}: TypographyProps & { variant?: "small" }) {
+    return (
+        <div
+            {...props}
+            aria-live="polite"
+            className={variant ? `${text[variant]} ${className}` : className}
+        />
+    );
+}
+
+export function InlineError({
+    as = "p",
+    className = "",
+    ...props
+}: TypographyProps & { as?: "p" | "div" }) {
+    return (
+        <Text
+            {...props}
+            as={as}
+            variant="small"
+            role="alert"
+            className={`${text.error} ${className}`}
+        />
     );
 }

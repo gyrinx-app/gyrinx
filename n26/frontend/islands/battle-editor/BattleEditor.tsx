@@ -10,9 +10,11 @@ import {
     type BattleScenarioProps,
 } from "../../scenarios/BattleScenario";
 import {
+    Text,
     Alert,
     Breadcrumbs,
     Button,
+    Checkbox,
     Field,
     FieldErrors,
     FormSection,
@@ -203,16 +205,16 @@ export function BattleEditor(props: BattleEditorProps) {
         const selected = identities(values[name]);
         return (
             <fieldset className="space-y-2">
-                <legend className="font-medium">{label}</legend>
+                <Text as="legend" variant="emphasis">
+                    {label}
+                </Text>
                 <FieldErrors errors={errors[name] ?? []} />
                 {(props.choices[name] ?? []).map((choice) => (
                     <label
                         key={choice.value}
                         className="flex min-h-11 items-center gap-3"
                     >
-                        <input
-                            type="checkbox"
-                            className="size-4 accent-[var(--color-accent)] focus-ring"
+                        <Checkbox
                             checked={selected.includes(choice.value)}
                             onChange={(event) =>
                                 change(
@@ -231,9 +233,9 @@ export function BattleEditor(props: BattleEditorProps) {
                     </label>
                 ))}
                 {!props.choices[name]?.length && (
-                    <p className="text-sm text-muted">
+                    <Text variant="supporting">
                         No gangs in this campaign yet.
-                    </p>
+                    </Text>
                 )}
             </fieldset>
         );
@@ -367,14 +369,14 @@ export function BattleEditor(props: BattleEditorProps) {
             )}
             {form.conflicted && current && (
                 <Alert tone="warning" dismissible={false}>
-                    <p className="font-medium">Current battle</p>
+                    <Text variant="emphasis">Current battle</Text>
                     <p>
                         {current.scenario} · {current.date}
                     </p>
-                    <p className="text-sm">
+                    <Text variant="small">
                         Your draft remains below. Review the current battle
                         before making another change.
-                    </p>
+                    </Text>
                 </Alert>
             )}
             {props.archived && (
@@ -475,12 +477,12 @@ export function BattleEditor(props: BattleEditorProps) {
                         {"stake" in values && (
                             <div id="stakes" className="scroll-mt-24">
                                 <FormSection title="Stakes">
-                                    <p className="text-sm text-muted">
+                                    <Text variant="supporting">
                                         Record the stake before or after the
                                         battle. Saving gives it to the gang you
                                         select. A correction moves it only while
                                         that gang still holds it.
-                                    </p>
+                                    </Text>
                                     {select("stake")}
                                     {select("stake_awarded_to")}
                                 </FormSection>
@@ -488,17 +490,17 @@ export function BattleEditor(props: BattleEditorProps) {
                         )}
                         <div id="outcome" className="scroll-mt-24">
                             <FormSection title="After the game">
-                                <p className="text-sm text-muted">
+                                <Text variant="supporting">
                                     Record the outcome once the battle is
                                     played. Saving does not change credits, XP
                                     or injuries.
-                                </p>
+                                </Text>
                                 {select("result")}
-                                <p className="text-sm text-muted">
+                                <Text variant="supporting">
                                     Select winning participants for “Winner or
                                     winners”. Leave clear for a draw or an
                                     outcome not yet recorded.
-                                </p>
+                                </Text>
                                 {checkboxList("winners", "Winning gangs")}
                             </FormSection>
                         </div>

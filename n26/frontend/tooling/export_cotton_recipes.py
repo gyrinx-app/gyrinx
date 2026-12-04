@@ -2354,6 +2354,8 @@ def recipes():
                     "summary",
                     "prominent",
                     "section",
+                    "caption-label",
+                    "name",
                     "error",
                 )
             },
