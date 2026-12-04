@@ -82,7 +82,8 @@ class _TaskFunction(Protocol):
     __name__: str
     __module__: str
 
-    def __call__(self, *args: object, **kwargs: object) -> object: ...
+    def __call__(self, *args: object, **kwargs: object) -> object:
+        raise NotImplementedError
 
 
 def _has_module_name(func: object) -> TypeIs[_TaskFunction]:
