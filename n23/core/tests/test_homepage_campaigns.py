@@ -107,17 +107,22 @@ def test_homepage_excludes_archived_campaigns_and_gangs(
 def test_homepage_search_filters_gangs_and_campaigns_independently(
     client, user, make_list, make_campaign
 ):
-    """q_gangs and q_campaigns each filter one column and leave the other alone."""
+    """q_gangs and q_campaigns each filter one column and leave the other alone.
+
+    The gang query is a word that appears only on the gang. q_gangs also
+    searches the campaign name, so a shared word would still match after the
+    gang name was dropped from that search.
+    """
     alpha = make_campaign("Alpha Campaign", status=Campaign.IN_PROGRESS)
     beta = make_campaign("Beta Campaign", status=Campaign.IN_PROGRESS)
-    alpha_gang = make_list("Alpha Gang", status=List.CAMPAIGN_MODE, campaign=alpha)
-    beta_gang = make_list("Beta Gang", status=List.CAMPAIGN_MODE, campaign=beta)
+    red = make_list("Red Gang", status=List.CAMPAIGN_MODE, campaign=alpha)
+    blue = make_list("Blue Gang", status=List.CAMPAIGN_MODE, campaign=beta)
     client.force_login(user)
 
-    gangs = _home(client, q_gangs="Alpha")
-    assert _ids(gangs.context["campaign_gangs"]) == _ids([alpha_gang])
+    gangs = _home(client, q_gangs="Red")
+    assert _ids(gangs.context["campaign_gangs"]) == _ids([red])
     assert _ids(gangs.context["campaigns"]) == _ids([alpha, beta])
-    assert gangs.context["search_gangs_query"] == "Alpha"
+    assert gangs.context["search_gangs_query"] == "Red"
     assert gangs.context["search_campaigns_query"] is None
 
     missed_gangs = _home(client, q_gangs="Nonexistent")
@@ -127,12 +132,12 @@ def test_homepage_search_filters_gangs_and_campaigns_independently(
 
     camps = _home(client, q_campaigns="Alpha")
     assert _ids(camps.context["campaigns"]) == _ids([alpha])
-    assert _ids(camps.context["campaign_gangs"]) == _ids([alpha_gang, beta_gang])
+    assert _ids(camps.context["campaign_gangs"]) == _ids([red, blue])
     assert camps.context["search_campaigns_query"] == "Alpha"
 
     missed_camps = _home(client, q_campaigns="Nonexistent")
     assert list(missed_camps.context["campaigns"]) == []
-    assert _ids(missed_camps.context["campaign_gangs"]) == _ids([alpha_gang, beta_gang])
+    assert _ids(missed_camps.context["campaign_gangs"]) == _ids([red, blue])
     assert missed_camps.context["search_campaigns_query"] == "Nonexistent"
 
 
