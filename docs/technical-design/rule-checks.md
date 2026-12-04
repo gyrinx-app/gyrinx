@@ -117,11 +117,15 @@ Do not reimplement those.
 
 ### Ratchets, baselines, discovering guards
 
-A ceiling fails when a count rises, and fails when it falls until someone
-runs the update command (`check_raw_markup.py`, and Alpine's ceilings,
-which still refuse a rise on `--update`). A known-set baseline fails on
-new findings and does not demand that the file shrink (`bandit`, the N26
-design baseline). A snapshot fails on any diff
+A raw-markup ceiling fails when a count rises, and fails when it falls
+until `--update` rewrites the baseline. Alpine is a different policy. A
+new direct directive or a new kit use fails, including under `--update`,
+and uses are priced at the recorded weights so a lighter component cannot
+hide a new use. A kit-weight change fails the plain run; `--update`
+records the new weights and may raise the derived ceiling. A fall in
+template counts with unchanged weights passes without `--update`. A
+known-set baseline fails on new findings and does not demand that the
+file shrink (`bandit`, the N26 design baseline). A snapshot fails on any diff
 (`performance_view_queries.json`). A discovering guard walks the registry
 so a new model is covered without being added to a list
 (`test_money_words.py`, `n26.E001`–`E004`). The guard's paired
@@ -235,14 +239,13 @@ Baselines live in `scripts/rule_checks/baseline/<id>.json`. A rule declares
 one policy:
 
 - `ceiling` — a rise fails; a fall fails until `--update` rewrites the
-  file. This is raw markup.
-- `ceiling-strict` — `--update` may lower a ceiling and still exits 1
-  when any count rose. This is Alpine, including a weight change that
-  must be looked at.
+  file. This is raw markup. The hook and CI do not pass `--update`.
+- `alpine` — a new direct directive or a new kit use fails, including
+  under `--update`. A kit-weight change fails the plain run; `--update`
+  records the new weights and may raise the derived ceiling. A fall with
+  unchanged weights passes without `--update`.
 - `known-set` — new findings fail; a smaller file is allowed. This is
   Bandit's shape. Prefer Bandit's own baseline for Bandit.
-
-`--update` refuses to write a higher ceiling.
 
 ### Failing example
 
@@ -254,11 +257,16 @@ The repo scan skips `scripts/rule_checks/examples/`. One pytest,
 That is the framework's proof, the same idea as
 `test_there_is_something_to_check` and the #3430 fixture tests.
 
-Product tests stay. Do not add, remove, or edit `test_money_words.py`,
-the cotton newline test, the query snapshots, or the existing `check_*`
-pytest wrappers in the pulls that move a script. Those wrappers keep
-failing the build until Pruner retires them. Double enforcement for one
-pull is the point.
+`test_money_words.py`, the cotton newline test, and the query snapshots
+stay. A pull that deletes `check_raw_markup.sh` or `check_cotton.sh`, or
+moves `check_n26_alpine.py`, updates the tests that read, execute, or
+import that path in the same pull: `gyrinx/tests/test_worktree_venv.py`,
+`n23/core/tests/test_cotton_callouts.py`,
+`n23/core/tests/test_cotton_call_site_gates.py`,
+`n23/core/tests/test_cotton_form.py`, and
+`gyrinx/tests/test_check_n26_alpine.py`. Those tests keep the behaviour
+they lock: the gate passes on the tree, the hook resolves the worktree
+interpreter, and Alpine weights and new uses behave as they do now.
 
 Ruff's proof is `ruff check` on `examples/modelform/fail.py` with
 `--config n26/core/ruff.toml` (must exit 1) and on `ok.py` (must exit 0),
@@ -332,10 +340,16 @@ scripts it deletes. Do not combine them.
 4. **Runner plus raw markup.** `scripts/rule_checks.py`, the `Finding` type,
    ceiling baselines, `--self-test`, the one pytest, and one pre-commit
    hook that still runs cotton separately. Move `check_raw_markup.py`
-   behind the entry point. Delete `check_raw_markup.sh`.
+   behind the entry point. Delete `check_raw_markup.sh` in that same pull
+   as the edits to `test_worktree_venv.py` and
+   `test_cotton_call_site_gates.py` that name it. The hook still resolves
+   the worktree interpreter.
 5. **Cotton and Alpine** behind the same entry point. The hook and the
    ci-checks Alpine step become `python scripts/rule_checks.py`. Delete
-   `check_cotton.sh`.
+   `check_cotton.sh` together with the tests that execute or read it.
+   Keep `check_n26_alpine.py` importable for `test_check_n26_alpine.py`,
+   or move the module and that test together. The `alpine` policy above
+   is the behaviour those tests lock.
 6. **Microcopy** as a warn rule. CLI stays exit 0. `--hook` stays exit 2.
 7. **`|safe`** as a `known-set` baseline, so current call sites do not
    turn the build red. New ones fail.
