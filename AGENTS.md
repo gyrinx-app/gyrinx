@@ -28,12 +28,15 @@ additional instructions:
 Reusable specialist guidance lives in [`.agents/skills/`](.agents/skills/).
 Load the relevant skill before working in its area. Use `gyrinx-conventions`
 for Django and domain changes, `microcopy` for user-facing text,
-`design-system` for UI, `design-refinement` for the final rendered design pass,
+`design-system` for UI, `feature-review` for changed user flows,
+`design-refinement` for the final rendered design pass,
 `n26-react` for N26 interactions, `sql-performance` for
 database-backed pages, `worktree-db` for database lifecycle work,
 `dev-server` for local browser testing, `ci-job-logs` when a GitHub Actions job
 fails while the run is still going, and `canvas-viewer` for `.canvas.tsx`
-artifacts when the IDE Canvas surface is unavailable.
+artifacts when the IDE Canvas surface is unavailable. Use
+`one-complete-slice` when work spans outcomes or grows beyond its original
+scope, and `preview-proof` for a verified UI preview handoff.
 
 ## Working in the repository
 

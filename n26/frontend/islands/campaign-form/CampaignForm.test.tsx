@@ -100,4 +100,9 @@ it("posts the settings fields with an empty budget and unchecked territories", (
     expect(data.get("status")).toBe("in_progress");
     expect(data.get("starting_from_pool")).toBeNull();
     expect(data.get("budget")).toBe("");
+    const checkbox = screen.getByRole("checkbox", {
+        name: "Allocate starting territories from the existing pool",
+    });
+    fireEvent.click(checkbox);
+    expect(new FormData(form).get("starting_from_pool")).toBe("on");
 });

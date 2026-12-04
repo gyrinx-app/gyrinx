@@ -19,6 +19,8 @@ import {
     FormActions,
     FormSection,
     Input,
+    StatusText,
+    Text,
 } from "../../ui";
 import { ColourPicker } from "../../ui/ColourPicker";
 import {
@@ -108,13 +110,17 @@ function General({
                         required
                     />
                 </Field>
-                <div className="flex flex-col gap-1">
-                    <span className="text-sm font-medium text-ink-900 dark:text-ink-100">
-                        Gang type
-                    </span>
-                    <p className="text-ink-900 dark:text-ink-100">{gangType}</p>
-                    <p className="text-sm text-muted">Fixed at founding.</p>
-                </div>
+                <dl className="space-y-1">
+                    <dt>
+                        <Text as="span" variant="small">
+                            Gang type
+                        </Text>
+                    </dt>
+                    <dd>
+                        {gangType}
+                        <Text variant="supporting">Fixed at founding.</Text>
+                    </dd>
+                </dl>
             </FormSection>
             <FormSection title="Setup" boxed>
                 <Field
@@ -635,9 +641,7 @@ function WritingForm({
                     announceErrors
                 />
                 <div className="flex flex-wrap items-center justify-between gap-2">
-                    <p role="status" className="text-sm text-muted">
-                        {message}
-                    </p>
+                    <StatusText>{message}</StatusText>
                     <div className="ml-auto flex flex-wrap items-center gap-2">
                         {(reload || (earlier && !pending)) && (
                             <ButtonLink
