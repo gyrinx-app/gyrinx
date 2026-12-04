@@ -4,15 +4,23 @@ Plan steps are immutable structured data. Saved cycles have independent identiti
 and order, so replacing a plan or editing dates cannot recreate linked history.
 """
 
+from typing import TYPE_CHECKING, ClassVar, Self
+
 from django.core.exceptions import ValidationError
 from django.db import models
 from django.urls import reverse
 
 from n26.core.models.abstract import Archived, Base, Owned
 
+if TYPE_CHECKING:
+    from n26.core.models.typed_manager import ModelObjects
+
 
 class CampaignScheduleTemplate(Base, Owned):
     """A reusable phase and schedule definition copied into a campaign."""
+
+    if TYPE_CHECKING:
+        objects: ClassVar[ModelObjects[Self]]
 
     name = models.CharField(max_length=200)
     system_key = models.SlugField(max_length=100, blank=True, default="")
@@ -47,6 +55,9 @@ class CampaignScheduleTemplate(Base, Owned):
 
 
 class CampaignPhase(Base, Archived):
+    if TYPE_CHECKING:
+        objects: ClassVar[ModelObjects[Self]]
+
     campaign = models.ForeignKey(
         "n26.Campaign", on_delete=models.CASCADE, related_name="cycle_phases"
     )
@@ -64,6 +75,9 @@ class CampaignPhase(Base, Archived):
 
 class CampaignPhaseOccurrence(Base, Archived):
     """One ordered phase block in a campaign's concrete timeline."""
+
+    if TYPE_CHECKING:
+        objects: ClassVar[ModelObjects[Self]]
 
     campaign = models.ForeignKey(
         "n26.Campaign", on_delete=models.CASCADE, related_name="cycle_phase_occurrences"
@@ -95,6 +109,9 @@ class CampaignPhaseOccurrence(Base, Archived):
 
 
 class CampaignPlan(Base):
+    if TYPE_CHECKING:
+        objects: ClassVar[ModelObjects[Self]]
+
     class Mode(models.TextChoices):
         FIXED = "fixed", "Fixed"
         REPEATING = "repeating", "Repeating"
@@ -123,6 +140,9 @@ class CampaignPlan(Base):
 
 
 class CampaignCycle(Base, Archived):
+    if TYPE_CHECKING:
+        objects: ClassVar[ModelObjects[Self]]
+
     campaign = models.ForeignKey(
         "n26.Campaign", on_delete=models.CASCADE, related_name="cycles"
     )
@@ -214,6 +234,9 @@ class CampaignCycle(Base, Archived):
 
 
 class CampaignSchedule(Base):
+    if TYPE_CHECKING:
+        objects: ClassVar[ModelObjects[Self]]
+
     campaign = models.OneToOneField(
         "n26.Campaign", on_delete=models.CASCADE, related_name="cycle_schedule"
     )
@@ -258,6 +281,9 @@ class CampaignSchedule(Base):
 
 
 class CampaignCycleCommand(Base):
+    if TYPE_CHECKING:
+        objects: ClassVar[ModelObjects[Self]]
+
     campaign = models.ForeignKey(
         "n26.Campaign", on_delete=models.CASCADE, related_name="cycle_commands"
     )
@@ -283,6 +309,9 @@ class CampaignCycleCommand(Base):
 
 
 class CampaignCycleTransition(Base):
+    if TYPE_CHECKING:
+        objects: ClassVar[ModelObjects[Self]]
+
     class Kind(models.TextChoices):
         STARTED = "started", "Cycle started"
         ADVANCED = "advanced", "Cycle advanced"
@@ -347,6 +376,9 @@ class CampaignCycleTransition(Base):
 
 
 class CampaignCycleDelivery(Base):
+    if TYPE_CHECKING:
+        objects: ClassVar[ModelObjects[Self]]
+
     transition = models.ForeignKey(
         CampaignCycleTransition, on_delete=models.CASCADE, related_name="deliveries"
     )
@@ -383,6 +415,9 @@ class CampaignCycleDelivery(Base):
 class PhaseCreditReceipt(Base):
     """One gang's settlement of the award recorded at phase entry."""
 
+    if TYPE_CHECKING:
+        objects: ClassVar[ModelObjects[Self]]
+
     entry = models.ForeignKey(CampaignCycleTransition, on_delete=models.CASCADE)
     gang = models.ForeignKey("n26.Gang", on_delete=models.CASCADE)
     actor = models.ForeignKey("auth.User", null=True, on_delete=models.SET_NULL)
@@ -398,6 +433,9 @@ class PhaseCreditReceipt(Base):
 
 
 class CycleIncomeReceipt(Base):
+    if TYPE_CHECKING:
+        objects: ClassVar[ModelObjects[Self]]
+
     cycle = models.ForeignKey(CampaignCycle, on_delete=models.RESTRICT)
     gang = models.ForeignKey("n26.Gang", on_delete=models.CASCADE)
     actor = models.ForeignKey("auth.User", null=True, on_delete=models.SET_NULL)

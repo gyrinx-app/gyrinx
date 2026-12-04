@@ -1,8 +1,13 @@
+from typing import TYPE_CHECKING, ClassVar, Self
+
 from django.db import models
 from django.db.models import OuterRef, Subquery, Value
 from django.db.models.functions import Coalesce
 
 from n26.core.models.abstract import Archived, Base, Owned, Rated
+
+if TYPE_CHECKING:
+    from n26.core.models.typed_manager import ModelObjects
 
 #: The annotation name for the open visit's Trade Points. It differs from
 #: the ``open_visit_brought`` property because annotations are set with
@@ -31,6 +36,9 @@ def open_visit_points(gang="pk"):
 
 
 class Gang(Base, Owned, Archived, Rated):
+    if TYPE_CHECKING:
+        objects: ClassVar[ModelObjects[Self]]
+
     name = models.CharField(max_length=200)
     gang_type = models.ForeignKey(
         "library.GangType", on_delete=models.PROTECT, related_name="gangs"

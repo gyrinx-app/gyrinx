@@ -1,7 +1,12 @@
+from typing import TYPE_CHECKING, ClassVar, Self
+
 from django.db import models
 
 from n26.core.models.abstract import Base, Owned, Rated
 from n26.core.status import Status
+
+if TYPE_CHECKING:
+    from n26.core.models.typed_manager import ModelObjects
 
 
 class Miniature(Base, Owned, Rated):
@@ -13,6 +18,9 @@ class Miniature(Base, Owned, Rated):
     Being in a gang is itself an assignment — ``membership`` points at the
     gang-hosted assignment whose assignable is the model's primary profile.
     """
+
+    if TYPE_CHECKING:
+        objects: ClassVar[ModelObjects[Self]]
 
     name = models.CharField(max_length=200)
     #: The model's status between battles. Written only by

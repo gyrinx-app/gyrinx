@@ -7,10 +7,15 @@ Library references use labels to preserve the library-to-core dependency
 direction described in ``n26/AGENTS.md``.
 """
 
+from typing import TYPE_CHECKING, ClassVar, Self
+
 from django.core.exceptions import ValidationError
 from django.db import models
 
 from n26.core.models.abstract import Base
+
+if TYPE_CHECKING:
+    from n26.core.models.typed_manager import ModelObjects
 
 #: Record states that use up an allowance: it cannot back another record.
 RESERVING_STATES = ["started", "completed", "applied_by_hand"]
@@ -168,6 +173,9 @@ class ActionAllowance(Base):
 class ActionRecord(Base):
     """One started, completed, cancelled or applied-by-hand use of an action."""
 
+    if TYPE_CHECKING:
+        objects: ClassVar[ModelObjects[Self]]
+
     class State(models.TextChoices):
         STARTED = "started", "Started"
         COMPLETED = "completed", "Completed"
@@ -275,6 +283,9 @@ class ActionRecord(Base):
 class SlotSelection(Base):
     """The slot and exact picks recorded for an action, with an optional item."""
 
+    if TYPE_CHECKING:
+        objects: ClassVar[ModelObjects[Self]]
+
     action_record = models.OneToOneField(
         ActionRecord, on_delete=models.CASCADE, related_name="slot_selection"
     )
@@ -317,6 +328,9 @@ class SlotSelection(Base):
 
 class AdvancementSelection(Base):
     """The recorded roll and exact assignments for one advancement."""
+
+    if TYPE_CHECKING:
+        objects: ClassVar[ModelObjects[Self]]
 
     action_record = models.OneToOneField(
         ActionRecord, on_delete=models.CASCADE, related_name="advancement_selection"
@@ -367,6 +381,9 @@ class AdvancementSelection(Base):
 
 class SkillSelection(Base):
     """The mode, access, set and selected skill or power for an advancement."""
+
+    if TYPE_CHECKING:
+        objects: ClassVar[ModelObjects[Self]]
 
     class Mode(models.TextChoices):
         SELECT = "select", "Select"
