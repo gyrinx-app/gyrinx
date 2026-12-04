@@ -38,6 +38,37 @@ def editor_url(campaign, action, **query):
 
 
 @dataclass(frozen=True)
+class CurrentCycleSummary:
+    phase: str
+    name: str
+    href: str
+
+
+def current_cycle_summary(campaign_id, user):
+    """Show the running cycle on the gang sheet when post-cycle access is enabled."""
+    from n26 import flags
+
+    if not flags.post_cycle_enabled(user):
+        return None
+    cycle = (
+        CampaignCycle.objects.filter(
+            campaign_id=campaign_id,
+            campaign__status=Campaign.Status.IN_PROGRESS,
+            campaign__archived=False,
+            current_in__campaign_id=campaign_id,
+            archived=False,
+        )
+        .select_related("phase")
+        .first()
+    )
+    if cycle is not None:
+        return CurrentCycleSummary(
+            cycle.phase.name, cycle.name, cycle.get_absolute_url()
+        )
+    return None
+
+
+@dataclass(frozen=True)
 class DashboardCycles:
     name: str
     phase: str
