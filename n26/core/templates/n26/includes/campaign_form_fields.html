@@ -1,7 +1,6 @@
 {% comment %}
-Share setup and edit fields. Blank budget means no limit, while zero is preserved with
-default_if_none; setup alone supplies an initial 1000-credit value. Joining above budget
-remains allowed; the badge marks over-budget gangs only during Pre-campaign.
+Cotton reference fields for the design system's campaign form preview.
+An empty budget means no limit. Keep a deliberate zero visible.
 {% endcomment %}
 <c-n26.form-section title="General" :boxed="campaign_sections_boxed">
     <c-ui.field label="Campaign name *"

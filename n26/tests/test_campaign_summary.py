@@ -8,6 +8,7 @@ from django.urls import reverse
 from n26.core.forms import CampaignForm
 from n26.core.models import CampaignEvent
 from n26.library.authoring import create_campaign_type
+from n26.tests.fixtures import island_props
 from n26.tests.sandbox.actions import found_campaign
 
 pytestmark = pytest.mark.django_db
@@ -52,7 +53,11 @@ def test_supported_content_survives_save_edit_and_overview(client, campaign):
     assert response.status_code == 302
     campaign.refresh_from_db()
     assert campaign.summary == CONTENT
-    assert client.get(edit).context["form"].initial["summary"] == CONTENT
+    summary = island_props(client.get(edit).content, "campaign-form")["summary"]
+    assert summary["initialValue"] == CONTENT
+    assert summary["config"]["images_upload_url"] == reverse("core:tinymce-upload")
+    assert summary["config"]["setup"] == "n26CampaignImages"
+    assert "images_upload_handler" not in summary["config"]
     overview = client.get(reverse("n26-campaign", args=[campaign.pk]))
     soup = BeautifulSoup(overview.content, "html.parser")
     assert soup.find("a", href="https://example.com/campaign-pack")
@@ -76,10 +81,11 @@ def test_unsavable_pasted_images_show_an_error_and_preserve_the_previous_summary
         },
     )
     assert response.status_code == 200
-    assert (
+    summary = island_props(response.content, "campaign-form")["summary"]
+    assert summary["errors"] == [
         "Finish uploading each image before saving, or remove it."
-        in response.content.decode()
-    )
+    ]
+    assert summary["initialValue"] == f'<p><img src="{source}"></p>'
     campaign.refresh_from_db()
     assert campaign.summary == ""
     assert list(campaign.events.values_list("kind", flat=True)) == [

@@ -1,14 +1,6 @@
 {% extends "n26/layouts/base.html" %}
-{% load static %}
-{% comment %}
-Share campaign fields with the edit form. Campaign type selection belongs only to
-creation because it determines the content granted to joining gangs.
-{% endcomment %}
+{% load react static %}
 {% block head_title %}Set up a campaign{% endblock head_title %}
-{% comment %}
-Load richtext.js before form.media so theme configuration runs before TinyMCE
-initialisation.
-{% endcomment %}
 {% block extra_head %}
     <script src="{% static 'n26/richtext.js' %}"></script>
     {{ form.media }}
@@ -16,50 +8,23 @@ initialisation.
 {% block nav_heading %}Set up a campaign{% endblock nav_heading %}
 {% block nav_items %}
     {% include "n26/_nav.html" with here="campaigns" %}
-{% endblock %}
+{% endblock nav_items %}
 {% block content %}
-    <c-n26.form-page action="{% url 'n26-create-campaign' %}"
-                     title="Set up a campaign"
-                     lead="Easily track campaign battles, resources like Reputation, owned assets like Territories, and actions taken by players."
-                     :form="form"
-                     submit_label="Set up campaign"
-                     cancel_url="{% url 'n26-campaigns' %}">
-        <c-slot name="breadcrumb">
-            <c-ui.breadcrumbs>
-                <c-ui.breadcrumbs.item>
-                    <c-n26.user-link :user="user" tone="current" />
-                </c-ui.breadcrumbs.item>
-                <c-ui.breadcrumbs.item href="{% url 'n26-campaigns' %}">Campaigns</c-ui.breadcrumbs.item>
-                <c-ui.breadcrumbs.item :current="True">
-                    New
-                </c-ui.breadcrumbs.item>
-            </c-ui.breadcrumbs>
-        </c-slot>
-        {% csrf_token %}
-        {% comment %}
-        Keep the radio group legend as its accessible name. Use block spans inside each
-        label because a label cannot contain a list.
-        {% endcomment %}
-        <c-n26.form-section :boxed="True">
-            <c-n26.radio-cards label="Campaign type *"
-                               description="Use pre-built campaign setups to get started quickly."
-                               :form="form"
-                               name="campaign_type"
-                               min="min(24rem, 100%)">
-                {% for type in campaign_types %}
-                    <c-n26.radio-cards.card name="campaign_type"
-                                            value="{{ type.pk }}"
-                                            label="{{ type.name }}"
-                                            description="{{ type.description }}"
-                                            :checked="type.checked"
-                                            :wrap="True">
-                        {% for line in type.kinds %}<span class="block">{{ line }}</span>{% endfor %}
-                        {% if type.starts_with %}<span class="block">{{ type.starts_with }}</span>{% endif %}
-                        {% for rule in type.rules %}<span class="block">{{ rule }}</span>{% endfor %}
-                    </c-n26.radio-cards.card>
-                {% endfor %}
-            </c-n26.radio-cards>
-        </c-n26.form-section>
-        {% include "n26/includes/campaign_form_fields.html" with campaign_sections_boxed=True %}
-    </c-n26.form-page>
+    <div class="max-w-3xl space-y-8">
+        <c-n26.page-header title="Set up a campaign"
+                           lead="Track battles, gang resources and player actions.">
+            <c-slot name="breadcrumb">
+                <c-ui.breadcrumbs>
+                    <c-ui.breadcrumbs.item>
+                        <c-n26.user-link :user="user" tone="current" />
+                    </c-ui.breadcrumbs.item>
+                    <c-ui.breadcrumbs.item href="{% url 'n26-campaigns' %}">Campaigns</c-ui.breadcrumbs.item>
+                    <c-ui.breadcrumbs.item :current="True">
+                        New
+                    </c-ui.breadcrumbs.item>
+                </c-ui.breadcrumbs>
+            </c-slot>
+        </c-n26.page-header>
+        {% react_island "campaign-form" campaign_form %}
+    </div>
 {% endblock content %}

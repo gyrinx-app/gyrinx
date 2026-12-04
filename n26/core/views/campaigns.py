@@ -105,6 +105,60 @@ def campaign_rows(listed):
     return rows
 
 
+def _campaign_form_props(request, form, *, action, cancel_href, submit_label):
+    """Project the value and validation state of the bound Django form."""
+    from django.middleware.csrf import get_token
+
+    from n26.core.widgets import rich_text_field_props
+
+    def field_props(name):
+        field = form[name]
+        return {
+            "label": field.label,
+            "description": field.help_text,
+            "errors": list(field.errors),
+        }
+
+    def text_props(name):
+        value = form[name].value()
+        return {**field_props(name), "value": "" if value is None else str(value)}
+
+    props = {
+        "action": action,
+        "cancelHref": cancel_href,
+        "submitLabel": submit_label,
+        "csrfToken": get_token(request),
+        "errors": list(form.non_field_errors()),
+        "name": text_props("name"),
+        "budget": text_props("budget"),
+        "summary": rich_text_field_props(form["summary"]),
+    }
+    if "campaign_type" in form.fields:
+        props["campaignType"] = {
+            **field_props("campaign_type"),
+            "options": [
+                {
+                    "pk": option.pk,
+                    "name": option.name,
+                    "description": option.description,
+                    "details": [*option.kinds, option.starts_with, *option.rules],
+                    "checked": option.checked,
+                }
+                for option in form.campaign_type_choices()
+            ],
+        }
+    if "status" in form.fields:
+        props["status"] = {
+            **text_props("status"),
+            "options": list(form.fields["status"].choices),
+        }
+        props["startingFromPool"] = {
+            **field_props("starting_from_pool"),
+            "checked": bool(form["starting_from_pool"].value()),
+        }
+    return props
+
+
 @login_required
 def create_campaign(request):
     """Found a campaign, its private content and its opening log entry atomically."""
@@ -140,7 +194,16 @@ def create_campaign(request):
     return render(
         request,
         "n26/create_campaign.html",
-        {"form": form, "campaign_types": form.campaign_type_choices()},
+        {
+            "form": form,
+            "campaign_form": _campaign_form_props(
+                request,
+                form,
+                action=reverse("n26-create-campaign"),
+                cancel_href=reverse("n26-campaigns"),
+                submit_label="Set up campaign",
+            ),
+        },
     )
 
 
@@ -1245,6 +1308,17 @@ def edit_campaign(request, pk):
         {
             "form": form,
             "campaign": found,
+            "campaign_form": (
+                _campaign_form_props(
+                    request,
+                    form,
+                    action=edit_url,
+                    cancel_href=reverse("n26-campaign", args=[found.pk]),
+                    submit_label="Save campaign",
+                )
+                if tab == "general"
+                else None
+            ),
             "tab": tab,
             "edit_tabs": [
                 {"label": "General", "href": edit_url, "current": tab == "general"},
