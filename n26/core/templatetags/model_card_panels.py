@@ -41,7 +41,8 @@ def model_card_fallback_labels(card):
 @register.simple_block_tag
 def static_card_body(content):
     """Keep the rendered card values and native controls while React loads."""
-    html = BeautifulSoup(content, "html.parser")
+    # Cotton lists a call-site button type before its default. Browsers keep the first.
+    html = BeautifulSoup(content, "html.parser", on_duplicate_attribute="ignore")
     for disclosure in html.select("template, [x-cloak][x-show]"):
         disclosure.decompose()
     for element in html.find_all(True):
