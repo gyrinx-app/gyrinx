@@ -28,3 +28,11 @@ export function Text({
 }) {
     return <Element className={text[variant]}>{children}</Element>;
 }
+
+export function StatusText({ children }: { children: ReactNode }) {
+    return (
+        <p role="status" className={text.supporting}>
+            {children}
+        </p>
+    );
+}

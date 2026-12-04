@@ -623,6 +623,7 @@ export function CheckboxCard({
     onCheckedChange,
     label,
     description,
+    wrap = false,
     meta,
     children,
     disabled = false,
@@ -638,6 +639,7 @@ export function CheckboxCard({
     onCheckedChange: (checked: boolean) => void;
     label: string;
     description?: string;
+    wrap?: boolean;
     meta?: ReactNode;
     children?: ReactNode;
     disabled?: boolean;
@@ -652,6 +654,9 @@ export function CheckboxCard({
 }) {
     const id = useId();
     const recipe = cotton.checkboxCard;
+    function textClasses(classes: string) {
+        return wrap ? classes.replace(/\btruncate\b/, "").trim() : classes;
+    }
     const nestedInactive = !checked || disabled;
     return (
         <div
@@ -679,13 +684,16 @@ export function CheckboxCard({
                     }
                 />
                 <span className={recipe.text}>
-                    <span id={`${id}-label`} className={recipe.label}>
+                    <span
+                        id={`${id}-label`}
+                        className={textClasses(recipe.label)}
+                    >
                         {label}
                     </span>
                     {description && (
                         <span
                             id={`${id}-description`}
-                            className={recipe.description}
+                            className={textClasses(recipe.description)}
                         >
                             {description}
                         </span>
@@ -1782,4 +1790,4 @@ export {
     ActionRollSummary,
 } from "./ActionFacts";
 
-export { SectionHeading, Text } from "./Typography";
+export { SectionHeading, StatusText, Text } from "./Typography";
