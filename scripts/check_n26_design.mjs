@@ -1,0 +1,491 @@
+import { execFileSync } from "node:child_process";
+import { createHash } from "node:crypto";
+import { readFileSync, readdirSync, writeFileSync } from "node:fs";
+import { resolve } from "node:path";
+import { fileURLToPath } from "node:url";
+import { parseSync } from "rolldown/utils";
+
+const islands = "n26/frontend/islands";
+const baselinePath = "n26/frontend/tooling/design-baseline.json";
+
+const guidance = {
+    heading: "Use FormSection or a shared heading component.",
+    typography:
+        "Use a shared text role or the enclosing component's text slot.",
+    control: "Use the matching shared UI control.",
+    overlay: "Use a shared Dialog or Menu.",
+    feedback: "Use Alert or the matching shared status component.",
+};
+
+const typographyUtility =
+    /^(?:font-|leading-|-?tracking-|text-(?!(?:left|right|center|justify|start|end|wrap|nowrap|balance|pretty|ellipsis|clip)$)|\[(?:font(?:-[\w-]+)?|line-height|letter-spacing|color|text-transform):|(?:italic|not-italic|uppercase|lowercase|capitalize|normal-case)$)/;
+const typographyProperty =
+    /^(?:font(?:[A-Z].*)?|lineHeight|letterSpacing|color|textTransform)$/;
+
+// Tailwind variants end at top-level colons. Selectors and arbitrary values
+// can contain their own colons.
+function utilityName(token) {
+    let depth = 0;
+    let start = 0;
+    for (let index = 0; index < token.length; index += 1) {
+        const char = token[index];
+        if (char === "\\") index += 1;
+        else if (char === "[" || char === "(") depth += 1;
+        else if (char === "]" || char === ")") depth -= 1;
+        else if (char === ":" && depth === 0) start = index + 1;
+    }
+    return token.slice(start);
+}
+
+const functionScope =
+    /^(?:Program|FunctionDeclaration|FunctionExpression|ArrowFunctionExpression)$/;
+const lexicalScope =
+    /^(?:Program|BlockStatement|FunctionDeclaration|FunctionExpression|ArrowFunctionExpression|ForStatement|ForInStatement|ForOfStatement|SwitchStatement|CatchClause)$/;
+
+function* bindingNames(pattern) {
+    if (!pattern) return;
+    switch (pattern.type) {
+        case "Identifier":
+            yield pattern.name;
+            break;
+        case "AssignmentPattern":
+            yield* bindingNames(pattern.left);
+            break;
+        case "RestElement":
+            yield* bindingNames(pattern.argument);
+            break;
+        case "ObjectPattern":
+            for (const property of pattern.properties) {
+                yield* bindingNames(property.value ?? property);
+            }
+            break;
+        case "ArrayPattern":
+            for (const element of pattern.elements)
+                yield* bindingNames(element);
+            break;
+    }
+}
+
+export function scan(path, content) {
+    const { program, errors } = parseSync(path, content);
+    if (errors.length)
+        throw new Error(`Cannot parse ${path}: ${errors[0].message}`);
+    const findings = [];
+    const review = new Map();
+    const flagReview = (node, attribute) =>
+        review.set(`${node.start}:${attribute}`, {
+            path,
+            line: location(node),
+            attribute,
+        });
+    const parents = new WeakMap();
+    const scopes = new Map();
+    const location = (node) => content.slice(0, node.start).split("\n").length;
+
+    function walk(node, fn) {
+        fn(node);
+        for (const value of Object.values(node)) {
+            for (const child of Array.isArray(value) ? value : [value]) {
+                if (child && typeof child.type === "string") {
+                    parents.set(child, node);
+                    walk(child, fn);
+                }
+            }
+        }
+    }
+
+    function scope(node, kinds = lexicalScope) {
+        for (
+            let parent = parents.get(node);
+            parent;
+            parent = parents.get(parent)
+        ) {
+            if (kinds.test(parent.type)) return parent;
+        }
+    }
+
+    function bind(owner, pattern, value) {
+        for (const name of bindingNames(pattern)) {
+            if (!scopes.has(owner)) scopes.set(owner, new Map());
+            scopes.get(owner).set(name, value);
+        }
+    }
+
+    walk(program, (node) => {
+        if (node.type === "VariableDeclarator") {
+            const { kind } = parents.get(node);
+            const owner = scope(
+                node,
+                kind === "var" ? functionScope : lexicalScope,
+            );
+            const value =
+                kind === "const" && node.id.type === "Identifier"
+                    ? node.init
+                    : undefined;
+            bind(owner, node.id, value);
+        }
+        for (const param of node.params ?? []) bind(node, param);
+        if (node.type === "CatchClause") bind(node, node.param);
+    });
+
+    function lookup(node) {
+        for (let owner = scope(node); owner; owner = scope(owner)) {
+            const bindings = scopes.get(owner);
+            if (bindings?.has(node.name)) return bindings.get(node.name);
+        }
+    }
+
+    function localValue(node) {
+        const seen = new Set();
+        while (node && !seen.has(node)) {
+            seen.add(node);
+            if (node.type === "Identifier") node = lookup(node);
+            else if (
+                node.type === "JSXExpressionContainer" ||
+                node.type === "TSAsExpression" ||
+                node.type === "TSSatisfiesExpression"
+            )
+                node = node.expression;
+            else return node;
+        }
+    }
+
+    function attributes(node) {
+        const attrs = new Map();
+        function unresolved() {
+            // A spread may replace any earlier prop. Later explicit props are still known.
+            attrs.clear();
+            flagReview(node, "spread");
+        }
+
+        function spread(expression, seen = new Set()) {
+            const object = localValue(expression);
+            if (
+                !object ||
+                object.type !== "ObjectExpression" ||
+                seen.has(object)
+            ) {
+                unresolved();
+                return;
+            }
+            const parents = new Set([...seen, object]);
+            for (const property of object.properties) {
+                if (property.type === "SpreadElement") {
+                    spread(property.argument, parents);
+                } else {
+                    const name = property.computed
+                        ? localValue(property.key)?.value
+                        : (property.key.name ?? property.key.value);
+                    if (typeof name === "string")
+                        attrs.set(name, property.value);
+                    else unresolved();
+                }
+            }
+        }
+
+        for (const attr of node.attributes) {
+            if (attr.type === "JSXAttribute")
+                attrs.set(attr.name.name, attr.value);
+            else spread(attr.argument);
+        }
+        return attrs;
+    }
+
+    // Visit strings in class-producing positions, excluding condition expressions.
+    function strings(node, emit, unknown, seen = new Set()) {
+        if (!node || seen.has(node)) return;
+        const next = (child) =>
+            strings(child, emit, unknown, new Set([...seen, node]));
+        switch (node.type) {
+            case "Literal":
+                if (typeof node.value === "string") emit(node.value);
+                break;
+            case "JSXExpressionContainer":
+            case "TSAsExpression":
+            case "TSSatisfiesExpression":
+                next(node.expression);
+                break;
+            case "ConditionalExpression":
+                next(node.consequent);
+                next(node.alternate);
+                break;
+            case "ArrayExpression":
+                node.elements.forEach(next);
+                break;
+            case "TemplateLiteral":
+                node.quasis.forEach(({ value }) =>
+                    emit(value.cooked ?? value.raw),
+                );
+                node.expressions.forEach(next);
+                if (node.expressions.length) unknown();
+                break;
+            case "LogicalExpression":
+                if (node.operator !== "&&") next(node.left);
+                next(node.right);
+                break;
+            case "Identifier": {
+                const value = lookup(node);
+                if (value) next(value);
+                else unknown();
+                break;
+            }
+            case "CallExpression":
+                if (/^(?:cx|cn|clsx|classNames)$/.test(node.callee.name ?? ""))
+                    node.arguments.forEach(next);
+                else unknown();
+                break;
+            case "ObjectExpression":
+                for (const property of node.properties) {
+                    const key = property.key?.name ?? property.key?.value;
+                    if (!property.computed && typeof key === "string")
+                        emit(key);
+                    else unknown();
+                }
+                break;
+            default:
+                unknown();
+        }
+    }
+
+    function add(rule, node, details) {
+        const identity = node.attributes
+            .filter((attribute) =>
+                ["id", "name", "aria-label"].includes(attribute.name?.name),
+            )
+            .map(({ name, value }) => [name.name, value?.value])
+            .sort();
+        const directText = parents
+            .get(node)
+            ?.children?.filter((child) => child.type === "JSXText")
+            .map((child) => child.value.trim().replace(/\s+/g, " "))
+            .filter(Boolean);
+        const signature = JSON.stringify([
+            node.name.name ?? content.slice(node.name.start, node.name.end),
+            identity,
+            rule === "heading" ? directText : undefined,
+            details,
+        ]);
+        const fingerprint = createHash("sha256")
+            .update(signature)
+            .digest("hex")
+            .slice(0, 16);
+        findings.push({
+            rule,
+            path,
+            line: location(node),
+            fingerprint,
+            details,
+        });
+    }
+
+    function visit(node) {
+        if (node.type === "JSXOpeningElement") {
+            const tag =
+                node.name.name ?? content.slice(node.name.start, node.name.end);
+            const attrs = attributes(node);
+            const roles = new Set();
+            strings(
+                attrs.get("role"),
+                (value) => roles.add(value),
+                () => {},
+            );
+            if (/^h[1-6]$/.test(tag) || roles.has("heading")) {
+                add("heading", node, [
+                    roles.has("heading") ? "role=heading" : tag,
+                ]);
+            }
+            const inputType = localValue(attrs.get("type"))?.value;
+            if (
+                /^(button|input|select|textarea)$/.test(tag) &&
+                !(tag === "input" && inputType === "hidden")
+            ) {
+                add("control", node, [tag, inputType ?? ""]);
+            }
+            if (
+                tag === "dialog" ||
+                roles.has("dialog") ||
+                roles.has("alertdialog") ||
+                roles.has("menu")
+            ) {
+                add("overlay", node, [...roles].sort());
+            }
+            if (
+                roles.has("alert") ||
+                roles.has("status") ||
+                attrs.has("aria-live")
+            ) {
+                add("feedback", node, [...roles].sort());
+            }
+            const overrides = new Set();
+            strings(
+                attrs.get("className"),
+                (value) => {
+                    for (const token of value.split(/\s+/)) {
+                        const utility = utilityName(token).replace(
+                            /^!|!$/g,
+                            "",
+                        );
+                        if (typographyUtility.test(utility))
+                            overrides.add(token);
+                    }
+                },
+                () => flagReview(node, "className"),
+            );
+            const style = attrs.get("style");
+            if (style) {
+                const value = localValue(style);
+                if (value?.type === "ObjectExpression") {
+                    for (const property of value.properties) {
+                        const name = property.key?.name ?? property.key?.value;
+                        if (typographyProperty.test(name ?? ""))
+                            overrides.add(`style.${name}`);
+                        if (
+                            property.type === "SpreadElement" ||
+                            property.computed
+                        )
+                            flagReview(node, "style");
+                    }
+                } else flagReview(node, "style");
+            }
+            if (overrides.size) add("typography", node, [...overrides].sort());
+        }
+    }
+
+    walk(program, visit);
+    return { findings, review: [...review.values()] };
+}
+
+function key({ rule, path, fingerprint }) {
+    return `${rule} ${path} ${fingerprint}`;
+}
+
+export function counts(findings) {
+    const result = {};
+    for (const finding of findings) {
+        const id = key(finding);
+        result[id] = (result[id] ?? 0) + 1;
+    }
+    return Object.fromEntries(
+        Object.entries(result).sort(([left], [right]) =>
+            left.localeCompare(right, "en"),
+        ),
+    );
+}
+
+export function compare(current, baseline) {
+    return {
+        added: Object.entries(current).filter(
+            ([id, count]) => count > (baseline[id] ?? 0),
+        ),
+        stale: Object.entries(baseline).filter(
+            ([id, count]) => count > (current[id] ?? 0),
+        ),
+    };
+}
+
+function tally(values) {
+    const totals = {};
+    for (const value of values) totals[value] = (totals[value] ?? 0) + 1;
+    return totals;
+}
+
+function main() {
+    const [mode = "--check"] = process.argv.slice(2);
+    const files = readdirSync(islands, { recursive: true })
+        .filter(
+            (path) =>
+                path.endsWith(".tsx") && !/\.(?:test|spec)\.tsx$/.test(path),
+        )
+        .sort()
+        .map((path) => `${islands}/${path}`);
+    const scans = files.map((path) => scan(path, readFileSync(path, "utf8")));
+    const findings = scans.flatMap((result) => result.findings);
+    const review = scans.flatMap((result) => result.review);
+    const current = counts(findings);
+    if (mode === "--report") {
+        const byWorkflowAndRule = {};
+        for (const { path, rule } of findings) {
+            const workflow = path.slice(islands.length + 1).split("/")[0];
+            const rules = (byWorkflowAndRule[workflow] ??= {});
+            rules[rule] = (rules[rule] ?? 0) + 1;
+        }
+        console.log(
+            JSON.stringify(
+                {
+                    filesScanned: files.length,
+                    filesWithFindings: new Set(findings.map(({ path }) => path))
+                        .size,
+                    total: findings.length,
+                    byRule: tally(findings.map(({ rule }) => rule)),
+                    byWorkflowAndRule,
+                    reviewCount: review.length,
+                    findings,
+                    review,
+                },
+                null,
+                2,
+            ),
+        );
+        return;
+    }
+    if (mode === "--capture") {
+        writeFileSync(baselinePath, JSON.stringify(current, null, 2) + "\n", {
+            flag: "wx",
+        });
+        return;
+    }
+    const baseline = JSON.parse(readFileSync(baselinePath, "utf8"));
+    const baseSha = process.env.N26_DESIGN_BASE_SHA;
+    if (baseSha) {
+        if (!/^[a-f0-9]{40}$/.test(baseSha))
+            throw new Error("Expected a full base commit SHA.");
+        const baseFiles = execFileSync(
+            "git",
+            ["ls-tree", "--name-only", baseSha, "--", baselinePath],
+            { encoding: "utf8" },
+        );
+        if (baseFiles.trim()) {
+            const previous = JSON.parse(
+                execFileSync("git", ["show", `${baseSha}:${baselinePath}`], {
+                    encoding: "utf8",
+                }),
+            );
+            const growth = compare(baseline, previous).added;
+            for (const [id, count] of growth) {
+                console.error(
+                    `Baseline grew: ${id} (${previous[id] ?? 0} → ${count}).`,
+                );
+                process.exitCode = 1;
+            }
+        }
+    }
+    const { added, stale } = compare(current, baseline);
+    console.log(
+        `${findings.length} findings across ${files.length} TSX files. ${review.length} dynamic expressions for review.`,
+    );
+    console.log(tally(findings.map(({ rule }) => rule)));
+    const addedKeys = new Set(added.map(([id]) => id));
+    for (const finding of findings.filter((item) => addedKeys.has(key(item)))) {
+        const { path, line, rule, details } = finding;
+        console.error(
+            `${path}:${line} [${rule}] ${details.join(", ")}. ${guidance[rule]}`,
+        );
+    }
+    if (mode === "--prune" && !added.length) {
+        writeFileSync(baselinePath, JSON.stringify(current, null, 2) + "\n");
+    } else if (mode !== "--check" && mode !== "--prune") {
+        throw new Error(`Unknown mode: ${mode}`);
+    } else if (added.length || stale.length) {
+        if (stale.length)
+            console.error(
+                `${stale.length} stale baseline entries. Run npm run lint:n26-design -- --prune after clearing new findings.`,
+            );
+        process.exitCode = 1;
+    }
+}
+
+if (
+    process.argv[1] &&
+    fileURLToPath(import.meta.url) === resolve(process.argv[1])
+)
+    main();

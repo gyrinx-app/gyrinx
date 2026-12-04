@@ -23,6 +23,12 @@ test("dismissal stays with its campaign and completion preserves management link
             .getAttribute("href"),
     ).toBe("/cycles/");
     expect(screen.getByLabelText("Complete")).toBeTruthy();
+    expect(
+        screen.getByRole("heading", { name: "Set up your campaign", level: 2 }),
+    ).toBeTruthy();
+    expect(
+        screen.getByRole("heading", { name: "Manage your campaign", level: 3 }),
+    ).toBeTruthy();
     await userEvent.click(
         screen.getByRole("button", { name: "Dismiss setup checklist" }),
     );

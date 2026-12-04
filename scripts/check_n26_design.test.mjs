@@ -1,0 +1,305 @@
+import assert from "node:assert/strict";
+import { execFileSync, spawnSync } from "node:child_process";
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { dirname, join } from "node:path";
+import { fileURLToPath } from "node:url";
+import { test } from "node:test";
+import { compare, counts, scan } from "./check_n26_design.mjs";
+
+const path = "n26/frontend/islands/test-workflow/Feature.tsx";
+
+test("recognizes shared components, layout utilities and hidden form fields", () => {
+    const { findings, review } = scan(
+        path,
+        `
+        const Page = () => <FormSection title="Crew">
+            <div className="grid gap-4 md:text-left text-balance">
+                <Button type="submit">Save</Button>
+                <input type="hidden" name="csrfmiddlewaretoken" />
+                <input type={"hidden"} name="intent" />
+            </div>
+        </FormSection>;
+    `,
+    );
+    assert.deepEqual(findings, []);
+    assert.deepEqual(review, []);
+});
+
+test("finds heading semantics and composed typography overrides", () => {
+    const { findings, review } = scan(
+        path,
+        `
+        const style = { fontSize: 13 };
+        const titleClass = "text-lg";
+        const Page = ({ compact }) => <>
+            <h2 className={cx(titleClass, compact && "dark:font-semibold", {
+                "md:text-[13px]": compact,
+            })}>Crew</h2>
+            <div role={"heading"} aria-level={3} style={style}>Fighters</div>
+        </>;
+    `,
+    );
+    assert.deepEqual(
+        findings.map(({ rule, details }) => [rule, details]),
+        [
+            ["heading", ["h2"]],
+            ["typography", ["dark:font-semibold", "md:text-[13px]", "text-lg"]],
+            ["heading", ["role=heading"]],
+            ["typography", ["style.fontSize"]],
+        ],
+    );
+    assert.deepEqual(review, []);
+});
+
+test("respects lexical scope and inventories unresolved style expressions", () => {
+    const { findings, review } = scan(
+        path,
+        `
+        const classes = "font-bold";
+        const Outer = () => <p className={classes} />;
+        const Inner = (classes) => <p className={` +
+            "`text-sm ${classes}`" +
+            `} style={remoteStyle} />;
+    `,
+    );
+    assert.deepEqual(
+        findings.map(({ details }) => details),
+        [["font-bold"], ["text-sm"]],
+    );
+    assert.deepEqual(
+        review.map(({ attribute }) => attribute),
+        ["className", "style"],
+    );
+});
+
+test("retains typography utilities after bracketed variants", () => {
+    const { findings, review } = scan(
+        path,
+        `
+        <p className="data-[state=open]:text-lg aria-[checked=true]:font-bold min-[480px]:text-sm [&:has([open])]:leading-[1.2] dark:[color:var(--ink)] data-[state=open]:text-left [padding:2px]" />;
+    `,
+    );
+    assert.deepEqual(
+        findings.map(({ details }) => details),
+        [
+            [
+                "[&:has([open])]:leading-[1.2]",
+                "aria-[checked=true]:font-bold",
+                "dark:[color:var(--ink)]",
+                "data-[state=open]:text-lg",
+                "min-[480px]:text-sm",
+            ],
+        ],
+    );
+    assert.deepEqual(review, []);
+});
+
+test("loop-local declarations leave outer class bindings available", () => {
+    const { findings } = scan(
+        path,
+        `
+        function Page(items) {
+            const classes = "text-lg";
+            for (const classes of items) consume(classes);
+            for (const classes in items) consume(classes);
+            for (const classes = "grid"; check(classes); ) break;
+            return <p className={classes} />;
+        }
+    `,
+    );
+    assert.deepEqual(
+        findings.map(({ details }) => details),
+        [["text-lg"]],
+    );
+});
+
+test("retains typed CSS variable shorthands", () => {
+    const { findings, review } = scan(
+        path,
+        `
+        <p className="text-(length:--size) hover:text-(color:--tone) dark:[color:var(--surface)] gap-(length:--gap)" />;
+    `,
+    );
+    assert.deepEqual(
+        findings.map(({ details }) => details),
+        [
+            [
+                "dark:[color:var(--surface)]",
+                "hover:text-(color:--tone)",
+                "text-(length:--size)",
+            ],
+        ],
+    );
+    assert.deepEqual(review, []);
+});
+
+test("finds emphasis, case and signed tracking utilities", () => {
+    const { findings } = scan(
+        path,
+        `
+        <p className="italic md:not-italic dark:uppercase! !lowercase group-hover:-tracking-[0.05em] text-left! inline-grid"
+           style={{ textTransform: "capitalize" }} />;
+    `,
+    );
+    assert.deepEqual(
+        findings.map(({ details }) => details),
+        [
+            [
+                "!lowercase",
+                "dark:uppercase!",
+                "group-hover:-tracking-[0.05em]",
+                "italic",
+                "md:not-italic",
+                "style.textTransform",
+            ],
+        ],
+    );
+});
+
+test("destructured parameters and declarations shadow outer constants", () => {
+    const { findings, review } = scan(
+        path,
+        `
+        const classes = "text-lg";
+        const ObjectParameter = ({ classes = "" }) => <p className={classes} />;
+        const ArrayParameter = ([classes]) => <p className={classes} />;
+        const RestParameter = (...classes) => <p className={classes} />;
+        function LocalDeclaration(props) {
+            const { nested: [classes] } = props;
+            return <p className={classes} />;
+        }
+        const Outer = () => <p className={classes} />;
+    `,
+    );
+    assert.deepEqual(
+        findings.map(({ details }) => details),
+        [["text-lg"]],
+    );
+    assert.equal(review.length, 4);
+});
+
+test("examines known JSX spreads in order and inventories unresolved spreads", () => {
+    const { findings, review } = scan(
+        path,
+        `
+        const shared = { className: "text-lg" };
+        const Page = (unknown) => <>
+            <p {...shared} />
+            <p {...shared} className="text-left" />
+            <p className="font-bold" {...unknown} />
+            <p {...unknown} className="font-semibold" />
+            <input {...{ type: "hidden" }} />
+            <p {...{ style: { fontSize: 12 } }} />
+            <p {...{ ...shared, className: "font-bold" }} />
+        </>;
+    `,
+    );
+    assert.deepEqual(
+        findings.map(({ details }) => details),
+        [["text-lg"], ["font-semibold"], ["style.fontSize"], ["font-bold"]],
+    );
+    assert.deepEqual(
+        review.map(({ attribute }) => attribute),
+        ["spread", "spread"],
+    );
+});
+
+test("finds controls, overlays and feedback with shared replacements", () => {
+    const { findings } = scan(
+        path,
+        `
+        const Page = () => <dialog>
+            <button type="button">Close</button>
+            <select />
+            <p aria-live="polite">Saved</p>
+            <div role="menu" />
+            <Alert />
+        </dialog>;
+    `,
+    );
+    assert.deepEqual(
+        findings.map(({ rule }) => rule),
+        ["overlay", "control", "control", "feedback", "overlay"],
+    );
+});
+
+test("ratchet detects copies, stale entries and moves regardless of total", () => {
+    const original = "<h2>Crew</h2>";
+    const baseline = counts(scan(path, `<>${original}<button /></>`).findings);
+    const same = counts(
+        scan(path, `\n<>\n<h2> Crew </h2>\n<button />\n</>`).findings,
+    );
+    assert.deepEqual(compare(same, baseline), { added: [], stale: [] });
+    const copy = counts(scan(path, `<>${original}${original}</>`).findings);
+    assert.equal(compare(copy, baseline).added.length, 1);
+    assert.equal(compare(copy, baseline).stale.length, 1);
+    const move = counts(
+        scan(path.replace("Feature", "Moved"), original).findings,
+    );
+    assert.equal(compare(move, baseline).added.length, 1);
+    assert.equal(compare(move, baseline).stale.length, 2);
+    assert.deepEqual(compare({}, baseline).added, []);
+    assert.equal(compare({}, baseline).stale.length, 2);
+});
+
+test("CLI rejects baseline growth against the target commit and only prunes removals", (t) => {
+    const cwd = mkdtempSync(join(tmpdir(), "n26-design-ratchet-"));
+    t.after(() => rmSync(cwd, { recursive: true, force: true }));
+    const baselinePath = "n26/frontend/tooling/design-baseline.json";
+    mkdirSync(dirname(join(cwd, path)), { recursive: true });
+    mkdirSync(dirname(join(cwd, baselinePath)), { recursive: true });
+    const write = (file, content) => writeFileSync(join(cwd, file), content);
+    const initial = "<><h2>Crew</h2><button /></>";
+    const git = (...args) =>
+        execFileSync("git", args, { cwd, encoding: "utf8" });
+    const script = fileURLToPath(
+        new URL("./check_n26_design.mjs", import.meta.url),
+    );
+    const run = (mode, sha = "") =>
+        spawnSync(process.execPath, [script, mode], {
+            cwd,
+            encoding: "utf8",
+            env: { ...process.env, N26_DESIGN_BASE_SHA: sha },
+        });
+    write(path, initial);
+    assert.equal(run("--capture").status, 0);
+    assert.equal(run("--capture").status, 1);
+    git("init", "--quiet");
+    git("add", ".");
+    git(
+        "-c",
+        "user.name=Ratchet Test",
+        "-c",
+        "user.email=ratchet@example.invalid",
+        "-c",
+        "commit.gpgsign=false",
+        "-c",
+        "core.hooksPath=/dev/null",
+        "commit",
+        "--quiet",
+        "-m",
+        "Initial baseline",
+    );
+    const sha = git("rev-parse", "HEAD").trim();
+    assert.equal(run("--check", sha).status, 0);
+
+    const replaced = "<h2>New heading</h2>";
+    write(path, replaced);
+    assert.equal(run("--prune").status, 1);
+    write(baselinePath, JSON.stringify(counts(scan(path, replaced).findings)));
+    const guarded = run("--check", sha);
+    assert.equal(guarded.status, 1);
+    assert.match(guarded.stderr, /Baseline grew/);
+
+    write(baselinePath, JSON.stringify(counts(scan(path, initial).findings)));
+    write(path, "<h2>Crew</h2>");
+    assert.match(run("--check", sha).stderr, /stale baseline/);
+    assert.equal(run("--prune", sha).status, 0);
+    assert.equal(run("--check", sha).status, 0);
+    const report = JSON.parse(run("--report").stdout);
+    assert.equal(report.total, 1);
+    assert.deepEqual(report.byWorkflowAndRule, {
+        "test-workflow": { heading: 1 },
+    });
+});

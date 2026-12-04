@@ -41,6 +41,16 @@ jobs:
       - name: Check formatter versions
         run: .venv/bin/python scripts/check_formatter_versions.py
 
+      - name: Check N26 React design ratchet
+        env:
+          N26_DESIGN_BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.merge_group.base_sha }}
+        run: |
+          if [ -n "$N26_DESIGN_BASE_SHA" ]; then
+            git fetch --no-tags --depth=1 origin "$N26_DESIGN_BASE_SHA"
+          fi
+          npm run test:n26-design
+          npm run lint:n26-design
+
       - name: Check React islands
         run: |
           source .venv/bin/activate
