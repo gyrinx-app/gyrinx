@@ -27,6 +27,7 @@ export type RichTextFieldProps = {
     label: string;
     description?: string;
     errors?: string[];
+    announceErrors?: boolean;
     config: Record<string, unknown>;
     rows?: number;
     previewStylesHref?: string;
@@ -89,6 +90,7 @@ export function RichTextField({
     label,
     description,
     errors = [],
+    announceErrors = false,
     config,
     rows = 10,
     previewStylesHref = "",
@@ -297,7 +299,13 @@ export function RichTextField({
                     )}
                 />
             )}
-            {errorsId && <FieldErrors id={errorsId} errors={errors} />}
+            {announceErrors ? (
+                <div role="alert" aria-atomic="true">
+                    {errorsId && <FieldErrors id={errorsId} errors={errors} />}
+                </div>
+            ) : (
+                errorsId && <FieldErrors id={errorsId} errors={errors} />
+            )}
         </div>
     );
 }

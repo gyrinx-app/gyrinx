@@ -1,23 +1,14 @@
 {% extends "n26/layouts/base.html" %}
-{% load navigation %}
-{% load static %}
-{% comment %}
-Select editing tabs through the URL and save Notes and Lore independently. Partial saves
-preserve TinyMCE instances and their undo histories; the gang type remains fixed after
-founding.
-{% endcomment %}
+{% load navigation react static %}
 {% block head_title %}Edit {{ gang.name }}{% endblock head_title %}
-{% comment %}
-Load richtext.js before form.media so theme configuration runs before TinyMCE
-initialisation.
-{% endcomment %}
 {% block extra_head %}
-    <script src="{% static 'n26/richtext.js' %}"></script>
-    <link rel="stylesheet"
-          href="{% static 'designsystem/vendor/cropper.min.css' %}">
-    <script defer src="{% static 'designsystem/vendor/cropper.min.js' %}"></script>
-    <script defer src="{% static 'n26/imagecrop.js' %}"></script>
-    {% if tab == "notes" %}{{ notes_form.media }}{% else %}{{ form.media }}{% endif %}
+    {% if tab == "notes" %}
+        <script src="{% static 'n26/richtext.js' %}"></script>
+        {{ notes_form.media }}
+        <link rel="stylesheet"
+              href="{% static 'designsystem/vendor/cropper.min.css' %}">
+        <script defer src="{% static 'designsystem/vendor/cropper.min.js' %}"></script>
+    {% endif %}
 {% endblock extra_head %}
 {% block nav_switcher %}
     {% gang_switcher gang as gang_switcher_ %}
@@ -25,114 +16,10 @@ initialisation.
 {% endblock nav_switcher %}
 {% block nav_items %}
     {% include "n26/_nav.html" with here="gangs" %}
-{% endblock %}
+{% endblock nav_items %}
 {% block content %}
-    {% url 'n26-edit-gang' gang.pk as edit_url %}
-    {% if tab != "general" %}
-        {% comment %}
-        Keep separate forms for independent editors because forms cannot nest.
-        {% endcomment %}
-        <div class="max-w-3xl space-y-8">
-            <c-n26.page-header title="Edit {{ gang.name }}">
-                <c-slot name="breadcrumb">
-                    <c-ui.breadcrumbs>
-                        <c-ui.breadcrumbs.item>
-                            <c-n26.user-link :user="gang.owner" tone="current" />
-                        </c-ui.breadcrumbs.item>
-                        <c-ui.breadcrumbs.item href="{% url 'n26-gang' gang.pk %}">{{ gang.name }}</c-ui.breadcrumbs.item>
-                        <c-ui.breadcrumbs.item :current="True">
-                            Edit
-                        </c-ui.breadcrumbs.item>
-                    </c-ui.breadcrumbs>
-                </c-slot>
-            </c-n26.page-header>
-            <c-n26.tab-links label="What to edit" :tabs="edit_tabs" />
-            {% if tab == "dismissed" %}
-                <c-n26.form-section title="Dismissed choices">
-                    {% if dismissed_choices %}
-                        <ul class="space-y-1">
-                            {% for choice in dismissed_choices %}
-                                <li class="flex items-center justify-between gap-2 py-2">
-                                    <span class="text-sm">{{ choice.kind_label }}</span>
-                                    <form method="post" action="{{ choice.restore_href }}" class="shrink-0">
-                                        {% csrf_token %}
-                                        <input type="hidden" name="back" value="{{ edit_url }}?tab=dismissed">
-                                        <c-ui.button type="submit"
-                                                     variant="ghost"
-                                                     size="xs"
-                                                     aria-label="Restore {{ choice.kind_label }}">
-                                            Restore
-                                        </c-ui.button>
-                                    </form>
-                                </li>
-                            {% endfor %}
-                        </ul>
-                    {% else %}
-                        <p class="text-sm text-muted">No dismissed gang choices.</p>
-                    {% endif %}
-                </c-n26.form-section>
-            {% else %}
-                <form method="post"
-                      action="{{ edit_url }}"
-                      hx-post="{{ edit_url }}"
-                      hx-swap="none">
-                    {% csrf_token %}
-                    <input type="hidden" name="act" value="notes">
-                    <c-n26.form-section title="Notes">
-                        {% comment %}
-                        The editor component includes its field label, description and
-                        errors, so omit an outer field wrapper.
-                        {% endcomment %}
-                        <c-n26.rich-text :field="notes_form.notes"
-                                         label="Notes"
-                                         description="{{ notes_form.notes.help_text }}" />
-                        <div class="flex justify-end">
-                            <c-ui.button type="submit" variant="success" size="sm">
-                                Save notes
-                            </c-ui.button>
-                        </div>
-                    </c-n26.form-section>
-                </form>
-                <form method="post"
-                      action="{{ edit_url }}"
-                      hx-post="{{ edit_url }}"
-                      hx-swap="none">
-                    {% csrf_token %}
-                    <input type="hidden" name="act" value="lore">
-                    <c-n26.form-section title="Lore">
-                        <c-n26.rich-text :field="lore_form.lore"
-                                         label="Lore"
-                                         description="{{ lore_form.lore.help_text }}" />
-                        <div class="flex justify-end">
-                            <c-ui.button type="submit" variant="success" size="sm">
-                                Save lore
-                            </c-ui.button>
-                        </div>
-                    </c-n26.form-section>
-                </form>
-                {% comment %}
-                Keep the picture upload in its own form outside other forms.
-                {% endcomment %}
-                <c-n26.form-section title="Picture">
-                    <c-n26.picture-box action="{{ edit_url }}"
-                                       id="gang-image"
-                                       crop="{{ picture_shape }}"
-                                       max="{{ picture_max }}"
-                                       image_url="{{ picture_url }}"
-                                       alt="A picture of {{ gang.name }}"
-                                       img_class="w-full max-w-md">
-                        Shown on the notes and lore pages and against the gang.
-                        Picking a file opens the crop, and using it saves.
-                    </c-n26.picture-box>
-                </c-n26.form-section>
-            {% endif %}
-        </div>
-    {% else %}
-        <c-n26.form-page action="{{ edit_url }}"
-                         :form="form"
-                         title="Edit {{ gang.name }}"
-                         submit_label="Save changes"
-                         cancel_url="{% url 'n26-gang' gang.pk %}">
+    <div class="max-w-3xl space-y-8">
+        <c-n26.page-header title="Edit {{ gang.name }}">
             <c-slot name="breadcrumb">
                 <c-ui.breadcrumbs>
                     <c-ui.breadcrumbs.item>
@@ -144,52 +31,34 @@ initialisation.
                     </c-ui.breadcrumbs.item>
                 </c-ui.breadcrumbs>
             </c-slot>
-            {% csrf_token %}
-            <c-n26.tab-links label="What to edit" :tabs="edit_tabs" />
-            <c-n26.form-section title="General">
-                <c-ui.field label="Gang name (required)"
-                            error="x"
-                            :form="form"
-                            name="name"
-                            for="gang-name">
-                    <c-ui.input id="gang-name"
-                                name="name"
-                                autocomplete="off"
-                                value="{{ form.name.value|default:'' }}" />
-                </c-ui.field>
-                {% comment %}
-                Gang type is fixed by founding and its existing grants.
-                {% endcomment %}
-                <div class="flex flex-col gap-1">
-                    <span class="text-sm font-medium text-ink-900 dark:text-ink-100">Gang type</span>
-                    <p class="text-ink-900 dark:text-ink-100">{{ gang.gang_type }}</p>
-                    <p class="text-sm text-muted">Fixed at founding.</p>
-                </div>
+        </c-n26.page-header>
+        <c-n26.tab-links label="What to edit" :tabs="edit_tabs" />
+        {% if edit_props %}
+            {% react_island "gang-edit" edit_props %}
+        {% else %}
+            <c-n26.form-section title="Dismissed choices">
+                {% if dismissed_choices %}
+                    <ul class="space-y-1">
+                        {% for choice in dismissed_choices %}
+                            <li class="flex items-center justify-between gap-2 py-2">
+                                <span class="text-sm">{{ choice.kind_label }}</span>
+                                <form method="post" action="{{ choice.restore_href }}" class="shrink-0">
+                                    {% csrf_token %}
+                                    <input type="hidden" name="back" value="{{ edit_url }}?tab=dismissed">
+                                    <c-ui.button type="submit"
+                                                 variant="ghost"
+                                                 size="xs"
+                                                 aria-label="Restore {{ choice.kind_label }}">
+                                        Restore
+                                    </c-ui.button>
+                                </form>
+                            </li>
+                        {% endfor %}
+                    </ul>
+                {% else %}
+                    <p class="text-sm text-muted">No dismissed gang choices.</p>
+                {% endif %}
             </c-n26.form-section>
-            <c-n26.form-section title="Setup">
-                {% comment %}
-                Show the minimum budget before submission through the field help.
-                {% endcomment %}
-                <c-ui.field label="Credits budget"
-                            description="Leave blank to spend as much as you like. A budget must cover what the gang is already worth — {{ wealth }}¢ — and what is left over becomes credits in hand."
-                            error="x"
-                            :form="form"
-                            name="starting_credits"
-                            for="starting-credits">
-                    <c-ui.input id="starting-credits"
-                                name="starting_credits"
-                                type="number"
-                                min="{{ wealth }}"
-                                inputmode="numeric"
-                                placeholder="No limit"
-                                right_addon="¢"
-                                value="{{ form.starting_credits.value|default:'' }}" />
-                </c-ui.field>
-                <c-n26.colour-picker name="colour"
-                                     value="{{ form.colour.value|default:'' }}"
-                                     label="Colour"
-                                     description="Shown next to the gang's name wherever it is listed." />
-            </c-n26.form-section>
-        </c-n26.form-page>
-    {% endif %}
+        {% endif %}
+    </div>
 {% endblock content %}

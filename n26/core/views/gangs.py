@@ -9,11 +9,13 @@ from django.contrib.auth.decorators import login_required
 from django.core.paginator import Paginator
 from django.db.models import Count, OuterRef, Subquery
 from django.db.models.functions import Coalesce
-from django.http import Http404
+from django.http import Http404, JsonResponse
 from django.shortcuts import redirect, render
 from django.urls import reverse
 from django.utils.safestring import mark_safe
-from django.views.decorators.http import require_POST
+from django.views.decorators.cache import never_cache
+from django.views.decorators.http import require_http_methods, require_POST
+from django.views.decorators.vary import vary_on_headers
 
 from n26.core.listing import DANGER, LINK, SECONDARY, Action
 from n26.core.status import Status
@@ -1204,88 +1206,79 @@ def dismiss_campaign_budget(request, pk):
     return redirect("n26-gang", pk=gang.pk)
 
 
-@login_required
+@never_cache
+@vary_on_headers("Accept")
+@require_http_methods(["GET", "POST"])
 def edit_gang(request, pk):
-    """Edit an owned gang's name, presentation, budget, writing and image.
+    """Edit one owned gang, returning JSON for independent writing and picture saves."""
+    from django.contrib.auth.views import redirect_to_login
+    from django.middleware.csrf import get_token
 
-    The type remains fixed. Record name, budget and writing through operations;
-    colour uses a plain save. Reconcile budget changes and refresh the instance
-    after rollback. Notes and lore save separately without replacing live editors.
-    """
     from n26.analytics import EventVerb, N26Noun, record
-    from n26.core.forms import EditGangForm, GangLoreForm, GangNotesForm, PictureForm
+    from n26.core.edit_revisions import edit_snapshot
+    from n26.core.forms import EditGangForm, GangLoreForm, GangNotesForm
     from n26.core.images import LANDSCAPE, MAX_PX
     from n26.core.operations import NotEnoughCredits, operation
-    from n26.core.views.htmx import stay_or_redirect
+    from n26.core.widgets import rich_text_field_props
+
+    json_requested = (
+        request.get_preferred_type(["text/html", "application/json"])
+        == "application/json"
+    )
+    if not request.user.is_authenticated:
+        if json_requested:
+            return JsonResponse(
+                {"error": "Sign in again to edit this gang."}, status=401
+            )
+        return redirect_to_login(request.get_full_path())
 
     gang = _own_gang_or_404(request, pk)
     at = reverse("n26-edit-gang", args=[gang.pk])
+    notes_at = f"{at}?tab=notes"
     tab = request.GET.get("tab", "general")
     if tab not in {"general", "notes", "dismissed"}:
         tab = "general"
-    if request.method == "POST" and request.POST.get("act") == "picture":
-        form = PictureForm(request.POST, request.FILES, ratio=LANDSCAPE)
-        if form.is_valid():
-            new_picture = bool(form.cleaned_data["image"])
-            dropped_picture = (
-                form.cleaned_data["remove_image"]
-                and bool(gang.image)
-                and not new_picture
-            )
-            with operation(gang, actor=request.user) as op:
-                op.set_gang_image(
-                    form.cleaned_data["image"],
-                    clear=form.cleaned_data["remove_image"],
-                )
-            record(
-                request,
-                N26Noun.GANG,
-                EventVerb.UPDATE,
-                gang,
-                image=new_picture or dropped_picture,
-            )
-            if new_picture:
-                messages.success(request, "Picture saved.")
-            elif dropped_picture:
-                messages.success(request, "Picture removed.")
-            else:
-                messages.success(request, "Nothing changed.")
-        else:
-            for wrong in form.errors.get("image", []):
-                messages.error(request, wrong)
-        return redirect(f"{at}?tab=notes")
-    elif request.method == "POST" and request.POST.get("act") == "notes":
-        form = GangNotesForm(request.POST)
-        if form.is_valid():
-            with operation(gang, actor=request.user) as op:
-                op.edit_gang_notes(form.cleaned_data["notes"])
-            record(request, N26Noun.GANG, EventVerb.UPDATE, gang, notes=True)
-            messages.success(request, "Notes saved.")
-        return stay_or_redirect(request, f"{at}?tab=notes")
-    elif request.method == "POST" and request.POST.get("act") == "lore":
-        form = GangLoreForm(request.POST)
-        if form.is_valid():
-            with operation(gang, actor=request.user) as op:
-                op.edit_gang_lore(form.cleaned_data["lore"])
-            record(request, N26Noun.GANG, EventVerb.UPDATE, gang, lore=True)
-            messages.success(request, "Lore saved.")
-        return stay_or_redirect(request, f"{at}?tab=notes")
-    elif request.method == "POST" and not request.POST.get("act"):
-        form = EditGangForm(gang, request.POST)
-        if form.is_valid():
+    action = request.POST.get("act")
+    if request.method == "POST" and action in {"notes", "lore", "picture"}:
+        return _save_gang_detail(request, gang, action, notes_at, json_requested)
+    if json_requested:
+        if request.method == "POST" and action == "check-edit":
+            return _check_gang_detail(request, gang)
+        if request.method == "GET" and tab == "notes":
+            return JsonResponse(_gang_writing_state(edit_snapshot(gang)))
+        return JsonResponse(
+            {"errors": {"__all__": ["Choose a gang edit to save."]}}, status=422
+        )
+
+    if request.method == "POST":
+        tab = "general"
+    props = None
+    form = None
+    notes_form = None
+    if tab == "general":
+        initial = {
+            "name": gang.name,
+            "starting_credits": gang.starting_credits,
+            "colour": gang.colour,
+        }
+        form = EditGangForm(
+            gang,
+            request.POST if request.method == "POST" and not action else None,
+            initial=initial,
+        )
+        if form.is_bound and form.is_valid():
             try:
                 with operation(gang, actor=request.user) as op:
-                    # Name and budget changes record history through operations; colour is a presentation save.
+                    _check_gang_edit_owner(gang, request.user)
                     op.rename_gang(form.cleaned_data["name"])
                     op.set_budget(form.cleaned_data["starting_credits"])
                     gang.colour = form.cleaned_data["colour"]
                     gang.save(update_fields=["colour", "modified"])
                     op.settle()
             except NotEnoughCredits as refusal:
-                # Reject budgets incompatible with recorded spending.
-                # Refresh the rolled-back instance before rendering so unsaved figures do not appear.
+                # Display the persisted wealth after the transaction rolls back.
                 gang.refresh_from_db()
-                form.add_error("starting_credits", str(refusal))
+                form.add_error("starting_credits", refusal.public_message)
             else:
                 record(
                     request,
@@ -1296,21 +1289,44 @@ def edit_gang(request, pk):
                 )
                 messages.success(request, f"Saved {gang.name}.")
                 return redirect("n26-gang", pk=gang.pk)
-    elif tab in {"notes", "dismissed"}:
-        form = None
-    else:
-        form = EditGangForm(
-            gang,
-            initial={
-                "name": gang.name,
-                "starting_credits": gang.starting_credits,
-                "colour": gang.colour,
+        props = {
+            "tab": tab,
+            "action": at,
+            "csrfToken": get_token(request),
+            "cancelUrl": reverse("n26-gang", args=[gang.pk]),
+            "name": _gang_field_value(form["name"]),
+            "nameMaxLength": form.fields["name"].max_length,
+            "gangType": str(gang.gang_type),
+            "budget": _gang_field_value(form["starting_credits"]),
+            "wealth": gang.wealth,
+            "colour": _gang_field_value(form["colour"]),
+            "errors": _gang_form_errors(form),
+        }
+    elif tab == "notes":
+        saved = edit_snapshot(gang)
+        notes_form = GangNotesForm(initial={"notes": saved.subject.notes})
+        lore_form = GangLoreForm(initial={"lore": saved.subject.lore})
+        props = {
+            "tab": tab,
+            "action": at,
+            "readUrl": notes_at,
+            "recoveryKey": f"gang-edit:{request.user.pk}:{gang.pk}",
+            "csrfToken": get_token(request),
+            "revisions": saved.revisions,
+            "notes": rich_text_field_props(
+                notes_form["notes"], description=notes_form.fields["notes"].help_text
+            ),
+            "lore": rich_text_field_props(
+                lore_form["lore"], description=lore_form.fields["lore"].help_text
+            ),
+            "picture": {
+                "id": "gang-image",
+                "alt": f"A picture of {gang.name}",
+                "ratio": str(LANDSCAPE),
+                "maxPx": MAX_PX,
+                "imageUrl": _gang_image_url(saved.subject),
             },
-        )
-
-    # Display failed general saves on their own tab; writing forms return separately.
-    if request.method == "POST":
-        tab = "general"
+        }
 
     return render(
         request,
@@ -1318,20 +1334,151 @@ def edit_gang(request, pk):
         {
             "gang": gang,
             "form": form,
-            "notes_form": GangNotesForm(initial={"notes": gang.notes}),
-            "lore_form": GangLoreForm(initial={"lore": gang.lore}),
-            "wealth": gang.wealth,
+            "notes_form": notes_form,
+            "edit_props": props,
+            "edit_url": at,
             "tab": tab,
-            # Share crop constants between server processing and browser controls.
-            "picture_shape": LANDSCAPE,
-            "picture_max": MAX_PX,
-            "picture_url": gang.image.url if gang.image else "",
             "edit_tabs": _edit_tabs(gang, tab),
             "dismissed_choices": (
                 _dismissed_gang_choices(gang) if tab == "dismissed" else []
             ),
         },
     )
+
+
+def _gang_field_value(field):
+    value = field.value()
+    return "" if value is None else str(value)
+
+
+def _gang_form_errors(form):
+    return {name: list(errors) for name, errors in form.errors.items()}
+
+
+def _gang_image_url(gang):
+    return gang.image.url if gang.image else ""
+
+
+def _check_gang_edit_owner(gang, actor, *fields):
+    gang.refresh_from_db(fields=["owner", "archived", *fields])
+    if gang.owner_id != actor.pk or gang.archived:
+        raise Http404("No such gang")
+
+
+def _gang_detail_state(snapshot, field):
+    return {
+        "revision": snapshot.revisions[field],
+        **(
+            {"imageUrl": _gang_image_url(snapshot.subject)}
+            if field == "picture"
+            else {field: getattr(snapshot.subject, field)}
+        ),
+    }
+
+
+def _gang_writing_state(saved):
+    return {
+        "notes": saved.subject.notes,
+        "lore": saved.subject.lore,
+        "imageUrl": _gang_image_url(saved.subject),
+        "revisions": saved.revisions,
+    }
+
+
+def _check_gang_detail(request, gang):
+    from n26.core.edit_revisions import confirm_edit_version, edit_snapshot
+    from n26.core.operations import operation
+
+    field = request.POST.get("field")
+    expected = request.POST.get("revision")
+    if field not in {"notes", "lore", "picture"} or not expected:
+        return JsonResponse(
+            {"errors": {"__all__": ["Choose a gang edit to check."]}}, status=422
+        )
+    with operation(gang, actor=request.user):
+        _check_gang_edit_owner(gang, request.user, "edit_versions")
+        unchanged, _ = confirm_edit_version(gang, field, expected)
+        data = _gang_writing_state(edit_snapshot(gang))
+    return JsonResponse({**data, "unchanged": unchanged})
+
+
+def _save_gang_detail(request, gang, action, notes_at, json_requested):
+    """Run one independent edit for the HTML and JSON transports."""
+    from n26.analytics import EventVerb, N26Noun, record
+    from n26.core.edit_revisions import edit_snapshot
+    from n26.core.forms import GangLoreForm, GangNotesForm, PictureForm
+    from n26.core.images import LANDSCAPE
+    from n26.core.operations import operation
+    from n26.core.views.htmx import stay_or_redirect
+
+    if action == "picture":
+        form = PictureForm(request.POST, request.FILES, ratio=LANDSCAPE)
+    else:
+        form = (GangNotesForm if action == "notes" else GangLoreForm)(request.POST)
+    if not form.is_valid():
+        if json_requested:
+            return JsonResponse({"errors": _gang_form_errors(form)}, status=422)
+        for error_list in form.errors.values():
+            for message in error_list:
+                messages.error(request, message)
+        return stay_or_redirect(request, notes_at)
+
+    with operation(gang, actor=request.user) as op:
+        _check_gang_edit_owner(
+            gang, request.user, "image" if action == "picture" else action
+        )
+        saved = edit_snapshot(gang)
+        current = saved.revisions[action]
+        expected = request.POST.get("revision")
+        # Cached HTML forms can submit before the first save of this field.
+        if expected != current and (expected or json_requested or current != "v2:0"):
+            if not json_requested:
+                messages.error(request, "Reload the editor before saving this change.")
+                return stay_or_redirect(request, notes_at)
+            label = {"notes": "Notes", "lore": "Lore", "picture": "The picture"}[action]
+            return JsonResponse(
+                {
+                    "errors": {
+                        "__all__": [
+                            f"{label} changed. Review your draft before saving again."
+                        ]
+                    },
+                    **_gang_detail_state(saved, action),
+                },
+                status=409,
+            )
+        if action == "picture":
+            image = form.cleaned_data["image"]
+            clear = form.cleaned_data["remove_image"]
+            removed = bool(gang.image and clear and not image)
+            op.set_gang_image(image, clear=clear)
+            tracked = {"image": bool(image or removed)}
+            if image:
+                message = "Picture saved."
+            elif removed:
+                message = "Picture removed."
+            else:
+                message = "Nothing changed."
+        else:
+            if action == "notes":
+                op.edit_gang_notes(form.cleaned_data["notes"])
+                message = "Notes saved."
+            else:
+                op.edit_gang_lore(form.cleaned_data["lore"])
+                message = "Lore saved."
+            tracked = {action: True}
+        if json_requested:
+            result = {
+                "message": message,
+                **_gang_detail_state(edit_snapshot(gang), action),
+            }
+    record(request, N26Noun.GANG, EventVerb.UPDATE, gang, **tracked)
+    if json_requested:
+        return JsonResponse(result)
+    messages.success(request, message)
+    if action == "picture":
+        return redirect(notes_at)
+    return stay_or_redirect(request, notes_at)
 
 
 #: Bound manually entered visit points before storage.
