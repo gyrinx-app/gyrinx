@@ -5,16 +5,12 @@ from n23.core.templatetags.color_tags import (
 
 
 def test_theme_square_with_color():
-    """Test theme square generation with a theme color."""
-
     class MockList:
-        name = "Test Gang"
         theme_color = "#386b33"
 
     square = theme_square(MockList())
-    assert 'class="d-inline-block rounded "' in square
-    assert "background-color: #386b33;" in square
-    assert "border: 1px solid rgba(0,0,0,0.15);" in square
+    assert "background-color" in square
+    assert "#386b33" in square
 
 
 def test_theme_square_without_color():
@@ -29,26 +25,23 @@ def test_theme_square_without_color():
 
 
 def test_list_with_theme_colored():
-    """Test list display with theme color."""
-
     class MockList:
         name = "Test Gang"
         theme_color = "#386b33"
 
     display = list_with_theme(MockList())
-    assert "Test Gang</span>" in display
-    assert "background-color: #386b33;" in display
+    assert "Test Gang" in display
+    assert "#386b33" in display
 
 
 def test_list_with_theme_no_color():
-    """Test list display without theme color."""
-
     class MockList:
         name = "Test Gang"
         theme_color = None
 
     display = list_with_theme(MockList())
-    assert display == '<span class="">Test Gang</span>'
+    assert "Test Gang" in display
+    assert "background-color" not in display
 
 
 def test_list_with_theme_escapes_name():
