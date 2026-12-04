@@ -565,6 +565,91 @@ test("an expired session does not erase submitted Notes", async () => {
     ).toBeTruthy();
 });
 
+test("a stale characteristics save refreshes untouched fields before retry", async () => {
+    history.replaceState({}, "", here);
+    const initial = props();
+    initial.stats = [
+        { ...initial.stats[0], value: "3" },
+        {
+            ...initial.stats[0],
+            name: "statline-wounds",
+            label: "W",
+            description: "Wounds",
+            value: "2",
+        },
+    ];
+    const saved = {
+        ...initial,
+        stats: [{ ...initial.stats[0], value: "4" }, initial.stats[1]],
+        editRevisions: { ...initial.editRevisions, details: "2" },
+    };
+    const sent: Array<Record<string, string>> = [];
+    let reads = 0;
+    vi.stubGlobal(
+        "fetch",
+        vi.fn(async (_url: string, request?: RequestInit) => {
+            if (request?.method === "POST") {
+                sent.push(Object.fromEntries(request.body as URLSearchParams));
+                return sent.length === 1
+                    ? json(
+                          {
+                              errors: { __all__: ["The model changed."] },
+                              revision: "1",
+                          },
+                          409,
+                      )
+                    : json({
+                          outcome: "completed",
+                          revision: "3",
+                          messages: [],
+                      });
+            }
+            if (++reads === 1) throw new Error("offline");
+            return json({ page: saved });
+        }),
+    );
+    const user = userEvent.setup();
+    render(<FighterEdit {...initial} />);
+    const movement = screen.getByRole<HTMLInputElement>("textbox", {
+        name: "Movement",
+    });
+    const wounds = screen.getByRole<HTMLInputElement>("textbox", {
+        name: "Wounds",
+    });
+    const save = screen.getByRole<HTMLButtonElement>("button", {
+        name: "Save characteristics",
+    });
+    await user.clear(wounds);
+    await user.type(wounds, "5");
+    await user.click(save);
+    const refresh = await screen.findByRole("button", {
+        name: "Refresh details",
+    });
+    expect(save.disabled).toBe(true);
+    expect(wounds.value).toBe("5");
+
+    await user.click(refresh);
+    await waitFor(() => expect(movement.value).toBe("4"));
+    expect(wounds.value).toBe("5");
+    await user.click(save);
+    await waitFor(() =>
+        expect(sent).toEqual([
+            {
+                act: "statline",
+                revision: "0",
+                "statline-movement": "3",
+                "statline-wounds": "5",
+            },
+            {
+                act: "statline",
+                revision: "2",
+                "statline-movement": "4",
+                "statline-wounds": "5",
+            },
+        ]),
+    );
+});
+
 test("refreshing characteristics preserves genuine edits and adopts untouched fields", async () => {
     const movement = { ...props().stats[0], value: "3" };
     const wounds = {

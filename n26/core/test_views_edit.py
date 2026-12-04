@@ -837,6 +837,61 @@ class TestKitActionsOnTheCard:
         sword.refresh_from_db()
         assert not sword.archived
 
+    @pytest.mark.parametrize("act", ["sell", "counter-amount"])
+    def test_first_save_after_model_removal_stays_refused(
+        self, client, tester, gang, vex, sword, act
+    ):
+        from uuid import uuid4
+
+        from n26.core.models import EquipReceipt
+        from n26.tests.sandbox.actions import assign, create_counter
+
+        client.force_login(tester)
+        target = sword
+        payload = {"act": act, "request_key": str(uuid4())}
+        if act == "counter-amount":
+            target = assign(create_counter("Kill Count"), miniature=vex)
+            payload["change"] = "2"
+        payload["assignment"] = str(target.pk)
+        page = edit_url(vex)
+        sheet = reverse("n26-gang", args=[gang.pk])
+        recover = page + "?recover=" + payload["request_key"]
+        assert (
+            client.post(reverse("n26-delete-fighter", args=[vex.pk])).status_code == 302
+        )
+        journal = LedgerEvent.objects.filter(gang=gang).count()
+        assert client.get(page).status_code == 404
+        assert client.get(page, headers=JSON).status_code == 404
+
+        back = client.get(recover, follow=True)
+        assert back.redirect_chain == [(sheet, 302)]
+        assert (
+            b"This model was removed before its change could be confirmed."
+            in back.content
+        )
+        assert not EquipReceipt.objects.filter(gang=gang).exists()
+
+        response = client.post(page, payload, headers=JSON)
+        message = "This model was removed before the change could be saved."
+        expected = {
+            "code": "target_unavailable",
+            "terminal": True,
+            "requestKey": payload["request_key"],
+            "reviewHref": sheet,
+            "errors": {"__all__": [message]},
+        }
+        assert response.status_code == 409
+        assert response.json() == expected
+        assert client.post(page, payload, headers=JSON).json() == expected
+        assert message.encode() in client.get(recover, follow=True).content
+        receipt = EquipReceipt.objects.get(gang=gang)
+        assert receipt.result == {"outcome": "unavailable", "message": message}
+        assert LedgerEvent.objects.filter(gang=gang).count() == journal
+
+        client.force_login(User.objects.create_user("unrelated-player"))
+        assert client.get(recover).status_code == 404
+        assert client.post(page, payload, headers=JSON).status_code == 404
+
     def test_a_removed_model_recalls_its_sale_only_for_the_original_owner(
         self, client, tester, gang, vex, sword
     ):
@@ -873,7 +928,9 @@ class TestKitActionsOnTheCard:
         assert changed.status_code == 404
         assert (
             client.post(
-                page, {**payload, "request_key": str(uuid4())}, headers=JSON
+                page,
+                {**payload, "assignment": "invalid", "request_key": str(uuid4())},
+                headers=JSON,
             ).status_code
             == 404
         )

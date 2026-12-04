@@ -13,6 +13,7 @@ from n26.core.equip_purchase import UnavailableEquipment
 from n26.core.fields import to_ulid
 from n26.core.model_card_commands import counter_payload, tally_step
 from n26.core.models import EquipReceipt, Miniature
+from n26.core.operations import operation
 from n26.core.owned_actions import change, owned_payload
 from n26.core.views.owned import counter_feedback, owned_feedback
 from n26.library.staged import sees_staged
@@ -22,6 +23,7 @@ _OWNED_ACTIONS = {"sell", "refund", "remove", "reassign", "rechoose", "accessori
 _REASSIGN_ACTIONS = {"fit", "detach"}
 CARD_ACTIONS = _OWNED_ACTIONS | _REASSIGN_ACTIONS | {_COUNTER_ACTION}
 _RECEIPT_NOTICE = "Your earlier change was saved before this model was removed."
+_REMOVED_BEFORE_SAVE = "This model was removed before the change could be saved."
 
 
 def wants_fighter_json(request):
@@ -137,14 +139,43 @@ def _model_receipts(user, pk, raw_key):
         gang__archived=False,
         payload__model=model_key,
     )
-    return receipts, model_key
+    return receipts, model_key, key
+
+
+def _removed_model(user, model_key, **filters):
+    return get_object_or_404(
+        Miniature.objects.select_related("membership__gang"),
+        pk=model_key,
+        membership__archived=True,
+        membership__gang__owner=user,
+        membership__gang__archived=False,
+        **filters,
+    )
+
+
+def _settle_removed_command(user, key, model_key, payload):
+    gang = _removed_model(user, model_key).gang
+    with operation(gang, actor=user) as op:
+        _removed_model(user, model_key, membership__gang=gang)
+        receipt = EquipReceipt.objects.filter(gang=gang, request_key=key).first()
+        if receipt:
+            if receipt.actor_id != user.pk or receipt.payload != payload:
+                raise Http404("No such model edit")
+            return receipt
+        try:
+            to_ulid(payload["assignment"])
+        except ValueError:
+            raise Http404("No such model edit") from None
+        return op.record_equip_receipt(
+            key, payload, {"outcome": "unavailable", "message": _REMOVED_BEFORE_SAVE}
+        )
 
 
 def recall_card_command(request, pk, action):
-    """A removed model can acknowledge an exact retry without starting a write."""
+    """Recall or settle a card command that reached a removed model."""
     data = request.POST
     key = data.get("request_key", "")
-    receipts, model_key = _model_receipts(request.user, pk, key)
+    receipts, model_key, request_key = _model_receipts(request.user, pk, key)
     assignment = data.get("assignment", "")
     try:
         if action == _COUNTER_ACTION:
@@ -157,7 +188,9 @@ def recall_card_command(request, pk, action):
             )
     except UnavailableEquipment:
         raise Http404("No such model edit") from None
-    receipt = get_object_or_404(receipts, payload=payload)
+    receipt = receipts.filter(payload=payload).first()
+    if receipt is None:
+        receipt = _settle_removed_command(request.user, request_key, model_key, payload)
     review = reverse("n26-gang", args=[receipt.gang_id])
     refusal = _announce_receipt(request, receipt)
     if refusal:
@@ -174,12 +207,21 @@ def recall_card_command(request, pk, action):
 
 def recall_card_receipt(request, pk):
     """Recover the acknowledgement on an explicit revisit to a removed model."""
-    receipts, _ = _model_receipts(request.user, pk, request.GET.get("recover", ""))
-    receipt = get_object_or_404(
-        receipts,
-        Q(payload__format="counter-step-v1", payload__amount=True)
-        | Q(payload__version__in=[1, 2], payload__action__in=_OWNED_ACTIONS),
+    receipts, model_key, key = _model_receipts(
+        request.user, pk, request.GET.get("recover", "")
     )
+    receipt = receipts.filter(
+        Q(payload__format="counter-step-v1", payload__amount=True)
+        | Q(payload__version__in=[1, 2], payload__action__in=_OWNED_ACTIONS)
+    ).first()
+    if receipt is None:
+        model = _removed_model(request.user, model_key)
+        if EquipReceipt.objects.filter(gang=model.gang, request_key=key).exists():
+            raise Http404("No such model edit")
+        messages.warning(
+            request, "This model was removed before its change could be confirmed."
+        )
+        return redirect("n26-gang", model.gang.pk)
     _announce_receipt(request, receipt)
     return redirect("n26-gang", receipt.gang_id)
 

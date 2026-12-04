@@ -168,6 +168,7 @@ export function useFighterEdit(initial: FighterEditProps) {
     if (recovery?.draft)
         initialRevisions[recovery.draft.section] = recovery.draft.revision;
     const revisions = useRef(initialRevisions);
+    const refreshDetails = useRef(false);
     const writing = useRef(false);
     const reading = useRef<AbortController | null>(null);
 
@@ -194,6 +195,8 @@ export function useFighterEdit(initial: FighterEditProps) {
     const readPage = useCallback(
         async (href: string, busyId = href, section?: EditSection) => {
             reading.current?.abort();
+            const revisionSection =
+                section ?? (refreshDetails.current ? "details" : undefined);
             const controller = new AbortController();
             reading.current = controller;
             setLoading(busyId);
@@ -219,14 +222,19 @@ export function useFighterEdit(initial: FighterEditProps) {
                     !object(payload.page.activity) ||
                     !object(payload.page.picture) ||
                     !object(payload.page.editRevisions) ||
-                    (section &&
-                        typeof payload.page.editRevisions[section] !== "string")
+                    (revisionSection &&
+                        typeof payload.page.editRevisions[revisionSection] !==
+                            "string")
                 )
                     throw new Error();
                 if (controller.signal.aborted) return false;
                 const next = payload.page as FighterEditProps;
-                if (section)
-                    revisions.current[section] = next.editRevisions[section];
+                if (revisionSection) {
+                    revisions.current[revisionSection] =
+                        next.editRevisions[revisionSection];
+                    if (revisionSection === "details")
+                        refreshDetails.current = false;
+                }
                 setPage(recoveryRef.current ? withoutDialogs(next) : next);
                 setRefreshFailed(false);
                 return next;
@@ -355,9 +363,15 @@ export function useFighterEdit(initial: FighterEditProps) {
                     section &&
                     typeof data.revision === "string"
                 ) {
-                    revisions.current[section] = data.revision;
-                    if (picture && typeof data.imageUrl === "string")
-                        updatePicture(data.imageUrl);
+                    if (section === "details") {
+                        // An absolute edit carries untouched fields as well as the draft.
+                        refreshDetails.current = true;
+                        await readCurrent();
+                    } else {
+                        revisions.current[section] = data.revision;
+                        if (picture && typeof data.imageUrl === "string")
+                            updatePicture(data.imageUrl);
+                    }
                 }
                 const message =
                     Object.values(data.errors).flat()[0] ??
