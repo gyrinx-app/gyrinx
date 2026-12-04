@@ -77,10 +77,12 @@ type TaskRouteFunction = Task | Callable[..., object]
 
 
 class _TaskFunction(Protocol):
-    """A function addressed by its module and name."""
+    """A function addressed by its module and name, and called with queue arguments."""
 
     __name__: str
     __module__: str
+
+    def __call__(self, *args: object, **kwargs: object) -> object: ...
 
 
 def _has_module_name(func: object) -> TypeIs[_TaskFunction]:
