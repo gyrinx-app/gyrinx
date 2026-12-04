@@ -1,0 +1,380 @@
+# Rule checks
+
+A rule check is how a rule in agent guidance becomes a check that fails a
+pull request. The guidance is the `AGENTS.md` files, `.agents/skills/`,
+`.github/instructions/`, and `.github/copilot-instructions.md`. Today each
+check is its own script. This document is the target shape: one catalogue,
+the tool that already expresses each kind of rule, and one small runner for
+what those tools cannot say. It adds no tool and moves no check.
+
+## Inventory
+
+"Wiring" is where a failure is forced. "Config?" is whether a later pull
+request can replace the script with a tool's own configuration. The runner
+is still custom code; it is one program instead of a new script per rule.
+
+| Check | Mechanism | Wiring | Config? |
+| --- | --- | --- | --- |
+| `scripts/check_formatter_versions.py` | `tomllib` on `uv.lock`, regex on `.pre-commit-config.yaml` | pre-commit `--config-only`; ci-checks; `gyrinx/tests/test_formatter_versions.py` | No. Two pins must agree. |
+| `scripts/check_raw_markup.py` | regex counts of Bootstrap classes and includes | pre-commit via `check_raw_markup.sh`; pytest in `n23/core/tests/test_cotton_call_site_gates.py` | Runner. Patterns are data; the ceiling is a ratchet. |
+| `scripts/check_cotton.py` | regex over `<c-*>` tags; reads `<c-vars>` for declared props | pre-commit via `check_cotton.sh`; pytest in `test_cotton_call_site_gates.py`, `test_cotton_callouts.py`, `test_cotton_form.py` | No. The call-site contract needs this parser. |
+| `scripts/check_migrations.sh` | `makemigrations --check` | pre-commit `--pre-commit` (hides untracked migrations first) | No. Django command. |
+| `scripts/check_migration_conflicts.sh` | migration graph against `origin/main`, one new leaf per app | pre-commit; ci-checks; `migration-watch.yml` | No. |
+| `manage check_migration_overlap` | git diff of migration operations | `migration-watch.yml`; manual | No. |
+| `scripts/check_n26_alpine.py` | regex scan, largest `{% if %}` branch, kit-component weights | ci-checks; `gyrinx/tests/test_check_n26_alpine.py` | No. Weights and branch counting stay custom. |
+| `scripts/check_n26_design.mjs` | rolldown AST of island source | ci-checks `lint:n26-design` and `test:n26-design` | Reactor's script. Leave it. |
+| `scripts/check_microcopy.py` | regex plus `tokenize` on Python strings | manual, `--diff`, `--hook` (CLI exits 0; the hook exits 2); `test_microcopy_diff_base.py` covers the diff base only | Runner, severity warn. The word list is data. |
+| `scripts/check_core_suite_bounds.py` | integer bounds on a collected count | `test.yaml` after `pytest -m core --collect-only` | No. Suite budget. |
+| `scripts/check_flatpages_browser.py` | Playwright against a running Help page | manual | No. Not a lint. |
+| `scripts/check_security_mermaid.mjs` | mermaid parser on `docs/security` | pre-commit; `npm run fmt-check` inside ci-checks | No. Doc syntax. |
+| `scripts/lint_templates.py` | regex for old Bootstrap classes | not wired | Do not hook it. It overlaps the raw-markup ratchet. |
+| `n26/tests/sandbox/test_money_words.py` | discovers model fields and dataclass fields | pytest | No. Needs the Django app registry. |
+| `test_component_files_have_no_trailing_newline` | file bytes end without `\n` | pytest in `n23/core/tests/test_cotton_badge.py` | Runner file rule. Leave the pytest for Pruner. |
+| `performance_view_queries.json` | exact query-count snapshot | pytest `n23/core/tests/test_performance_view_queries.py` | No. Needs a request. |
+| N26 query-growth tests | count stays flat as the gang grows | pytest under `n26/tests/` | No. |
+| `n26.E001`–`n26.E004` | app registry: assignable columns and condition relations | registered in `AppConfig.ready()`; `manage check` and `runserver` execute them | No. Django checks in `n26/core/checks.py`. |
+| `gyrinx.E001`, `gyrinx.E002` | `django_cotton` installed and on template builtins | same; `n23/core/checks.py` also names Cloud Build `manage check` | No. |
+| `gyrinx.tasks.E001`, `gyrinx.tasks.E002` | `@task` functions against `TaskRoute` | same; `gyrinx/tasks/checks.py` | No. |
+| `scripts/check_n26_modelform.py` | Python `ast` for `ModelForm` and the three factories | open PR #3430: pre-commit plus `gyrinx/tests/test_check_n26_modelform.py` | Yes. #3430 is switching to Ruff `TID251` in `n26/core/ruff.toml` on that branch now. |
+| `bandit --baseline` | Bandit's own checker | pre-commit; ci-checks | Already config. |
+
+Ruff (`E4`, `E7`, `E9`, `F`, `I`, `UP`, `B`, `DJ`), djlint, prettier, and the
+stock pre-commit hooks are already configuration. Stylelint is an npm script
+and is not a ci-checks step. `ty` (`uv run ty check`) is a ci-checks step for
+the paths in `[tool.ty.src]`. Enrolment stays in that table; this design does
+not add ty rules.
+
+`AppConfig.ready()` imports the check modules, which registers them. Pytest
+does not run the check framework. `n26/core/test_assignable_wiring.py` calls
+`every_assignable_has_a_column`. `gyrinx/tasks/tests/test_checks.py` calls
+`check_tasks_registered`. `test_cotton_is_wired_up` repeats the cotton
+install assertions and does not call `cotton_is_wired_up`.
+`every_condition_is_folded` (`n26.E003`, `n26.E004`) has no pytest caller.
+
+### What is shared
+
+`check_cotton.sh` and `check_raw_markup.sh` repeat the same preamble: find
+the root, source `scripts/lib/worktree.sh`, exec that interpreter. #3430's
+branch currently adds a third copy, `check_n26_modelform.sh`. That pull is
+replacing the scanner with Ruff, so the wrapper does not stay. The library
+is the only shared code. Each Python check walks files, prints, and exits on its own. Baselines
+do not share a shape: `scripts/raw_markup_baseline.json` (global counts),
+`n26/frontend/tooling/alpine-baseline.json` (per-template ceilings and kit
+weights), `n26/frontend/tooling/design-baseline.json` (per-rule counts, and
+ci-checks diffs it against the pull-request base), `bandit/bandit-baseline.json`.
+Allowlists are constants in the script: `EXCLUDE`, `PRE_EXISTING`,
+`UNCHARGED_TAGS`, `UNCHARGED_PATHS`. Django checks share
+`django.core.checks.Error` and an id. Nothing else is shared.
+
+## Pattern classes
+
+### Forbidden imports and seams
+
+Stated in `n26/AGENTS.md` and `n26/frontend/AGENTS.md`. Unenforced.
+
+- `n26` does not import `n23`. A direct-import search of `n26/` is empty.
+- `n26` imports `gyrinx` only from the seam modules in that table. Tests may
+  import the platform. Indirect use through a seam module is the point of
+  the seam.
+- `n26/core/models/` does not import `n26.library` (string labels instead).
+  The rest of `n26.core` does import `n26.library`. The contract is the
+  models package, not all of core.
+- `n26.core` does not import `n26.designsystem`. Current core hits are
+  strings and CSS paths, not imports.
+- Browser code does not import `n26/frontend/tooling`. An island does not
+  import another island. Reactor owns adoption.
+
+### Banned Python constructs
+
+- A `ModelForm` (including `modelform_factory`, `modelformset_factory`,
+  `inlineformset_factory`) under `n26/core`. #3430 is switching this from
+  an `ast` scan to Ruff `TID251` on that branch now. `n26/library` admin
+  forms stay `ModelForm`s.
+- `self.full_clean()` inside `save()`. Stated in
+  `.github/copilot-instructions.md`. Unenforced.
+- `Assignment.objects.update()` and `bulk_update()`. Stated in
+  `n26/core/models/AGENTS.md`, because `Assignment.save()` fills
+  denormalised roots. Unenforced. Other models do use `bulk_update`.
+
+### Template and markup patterns
+
+- Cotton call sites: colon props, boolean attributes, undeclared props,
+  template tags in attribute position. Enforced by `check_cotton.py`, with
+  `PRE_EXISTING` exact calls that go stale when the call changes.
+- Hand-written Bootstrap (`btn`, `badge`, `alert`, `border rounded`, and
+  three includes) must not rise, and a fall must update
+  `scripts/raw_markup_baseline.json`. Path exclusions for component
+  internals, error pages, admin, and test scratch.
+- Cotton component files must not end in a newline. Enforced by pytest
+  because djlint and `end-of-file-fixer` exclude those directories on
+  purpose.
+- `|safe` on user content is forbidden; `safe_rich_text` is the filter.
+  Stated in root `AGENTS.md` and `n23/core/templates/AGENTS.md`. The XSS
+  tests cover the filter. No check walks call sites.
+- Alpine in N26 templates must not rise (`check_n26_alpine.py`).
+- N26 island design utilities are a separate ratchet (Reactor).
+- `scripts/lint_templates.py` flags old class names and is not run.
+
+### File and path rules
+
+Formatter pins, mermaid fences, migration leaves, the cotton newline, and
+"do not commit generated CSS" (`n23/core/static/core/css/`). Stock
+pre-commit already covers large files, private keys, and merge markers.
+Do not reimplement those.
+
+### Ratchets, baselines, discovering guards
+
+A raw-markup ceiling fails when a count rises, and fails when it falls
+until `--update` rewrites the baseline. Alpine is a different policy. A
+new direct directive or a new kit use fails, including under `--update`,
+and uses are priced at the recorded weights so a lighter component cannot
+hide a new use. A kit-weight change fails the plain run; `--update`
+records the new weights and may raise the derived ceiling. A fall in
+template counts with unchanged weights passes without `--update`. A
+known-set baseline fails on new findings and does not demand that the
+file shrink (Bandit). The N26 design baseline also fails on a stale entry.
+`npm run lint:n26-design -- --prune` deletes stale entries and refuses to
+write while new findings remain. A snapshot fails on any diff
+(`performance_view_queries.json`). A discovering guard walks the registry
+so a new model is covered without being added to a list
+(`test_money_words.py`, `n26.E001`–`E004`). The guard's paired
+`test_there_is_something_to_check` fails if discovery returns nothing.
+
+Query snapshots and growth tests need a database and a request. They stay
+pytest. They are the wrong shape for the runner.
+
+## Tools
+
+Prefer a tool already in the repo, then a standard tool, then the runner.
+
+### Ruff `TID251` / `TID252`
+
+Ruff is already required. `TID` is not in the pinned `select` list, on
+purpose: a new family is a deliberate change.
+
+`TID251` (`flake8-tidy-imports` banned-api) flags an import of a banned
+object and an attribute use such as `forms.ModelForm`. A nested
+`n26/core/ruff.toml` with `extend = "../../pyproject.toml"` and
+`extend-select = ["TID251"]` applies only under that package, so
+`n26/library` admin forms are untouched. #3430 is making that replacement
+on its branch now, for the import, the alias import, the attribute
+assignment, and the factory call. Ruff reports the assignment line rather
+than the `class` line that subclasses a local name. The file still fails.
+
+`per-file-ignores` stay for genuine exceptions to a repo-wide rule. A
+repo-wide ban plus an ignore for every other tree is the wrong way to
+scope `ModelForm`: a new package would inherit the ban by accident.
+
+`TID252` bans some relative imports. The seam rules are absolute packages.
+Do not use `TID252` here.
+
+### import-linter
+
+Not installed. It is the standard place for "this package does not import
+that package", including an allowlist of edges. Put contracts in
+`pyproject.toml` under `[tool.importlinter]`. `root_packages` includes
+`n26`, `n23`, and `gyrinx`.
+
+Use `forbidden` contracts, not `layers`. The seams are not a total order.
+`n26` → `gyrinx` sets `allow_indirect_imports = true`, because a view is
+supposed to import the seam module, and the seam module imports `gyrinx`.
+`ignore_imports` lists each seam edge from the table in `n26/AGENTS.md`,
+plus `n26.tests.** -> gyrinx.**`. The default
+`unmatched_ignore_imports_alerting = error` fails a stale edge. The first
+run will also name direct `gyrinx` imports that are not in the table;
+each one is a code fix or a new edge with the same kind of reason the
+table already requires.
+
+`n26` → `n23`, `n26.core.models` → `n26.library`, and `n26.core` →
+`n26.designsystem` do not need `allow_indirect_imports`. Indirect is a
+breach. A search for those three direct imports is empty today; the
+contract is what keeps it empty, including indirect chains.
+
+Run `lint-imports` as a step in the existing ci-checks job.
+
+### ast-grep
+
+Not installed. Semgrep can say the same Python patterns and is a second
+toolchain; ci-checks already runs `npm ci`. Add `@ast-grep/cli` as a
+devDependency, `sgconfig.yml` with its rule directory at
+`scripts/rule_checks/ast-grep/`, and `npm run lint:ast` inside ci-checks.
+
+Use it for `full_clean` called inside a function named `save`, and for
+`Assignment.objects.update` / `bulk_update`. A queryset stored on another
+name is outside that pattern. Ruff `TID251` still fails a local `ModelForm`
+alias, because the import or the `forms.ModelForm` assignment is itself a
+banned reference. The queryset gap is the one this rule leaves, and it is
+not worth a custom walker.
+
+ast-grep does not parse Cotton or a Django `|filter`. Those stay in the
+runner. Reactor chooses later whether island import rules are ast-grep or
+eslint. This design does not add TypeScript rules.
+
+### eslint `no-restricted-imports`
+
+The repo has no eslint. Typecheck, vitest, and `check_n26_design.mjs` are
+the frontend checks. `no-restricted-imports` matches "an island does not
+import another island" and "browser code does not import tooling". Reactor
+owns adding eslint or an equivalent. Do not add it in the pulls below.
+
+### The runner
+
+One entry point, `scripts/rule_checks.py`, for rules the tools cannot express:
+count ratchets, the Cotton parser, the Alpine weights, microcopy's warn
+scan, a file's trailing bytes, and a `|safe` scan.
+
+```python
+# scripts/rule_checks/rules/raw_markup.py
+ID = "raw-markup"
+
+def run(root: Path) -> list[Finding]:
+    """Return one Finding per pattern whose count differs from the ceiling."""
+```
+
+`Finding` is `rule`, `path`, `line`, `message`, `severity` (`error` or
+`warn`). Discovery is every module under `scripts/rule_checks/rules/` that
+defines `ID` and `run`. `python scripts/rule_checks.py` runs them all.
+`python scripts/rule_checks.py raw-markup` runs one. Error findings exit 1.
+Warn findings print and exit 0, which is how microcopy behaves on the
+CLI. The hook mode can stay `python scripts/rule_checks.py microcopy --hook`.
+
+A rule names its scan roots. That is scope, not an allowlist.
+
+Suppressions live in `scripts/rule_checks/allow/<id>.json`: path, the
+normalised snippet, the violation the entry covers, and a reason. Other
+violations on that call still fail, which is what `PRE_EXISTING` does.
+A suppression that matches nothing fails when the call changes. A
+path-wide exclusion, such as error pages that must render without
+components, has an empty snippet and an empty violation, plus a reason.
+
+Baselines live in `scripts/rule_checks/baseline/<id>.json`. A rule declares
+one policy:
+
+- `ceiling` — a rise fails; a fall fails until `--update` rewrites the
+  file. This is raw markup. The hook and CI do not pass `--update`.
+- `alpine` — a new direct directive or a new kit use fails, including
+  under `--update`. A kit-weight change fails the plain run; `--update`
+  records the new weights and may raise the derived ceiling. A fall with
+  unchanged weights passes without `--update`.
+- `known-set` — new findings fail; a smaller file is allowed. This is
+  Bandit's shape. Prefer Bandit's own baseline for Bandit.
+
+### Failing example
+
+Each runner rule has `scripts/rule_checks/examples/<id>/fail/` and `ok/`.
+`python scripts/rule_checks.py --self-test` copies them to a temp root, runs
+the rule, and requires at least one finding on `fail/` and none on `ok/`.
+The repo scan skips `scripts/rule_checks/examples/`. One pytest,
+`gyrinx/tests/test_rule_checks.py`, calls `--self-test` and the repo scan.
+That is the framework's proof, the same idea as
+`test_there_is_something_to_check` and the #3430 fixture tests.
+
+`test_money_words.py`, the cotton newline test, and the query snapshots
+stay. A pull that deletes `check_raw_markup.sh` or `check_cotton.sh`, or
+moves `check_n26_alpine.py`, updates the tests that read, execute, or
+import that path in the same pull: `gyrinx/tests/test_worktree_venv.py`,
+`n23/core/tests/test_cotton_callouts.py`,
+`n23/core/tests/test_cotton_call_site_gates.py`,
+`n23/core/tests/test_cotton_form.py`, and
+`gyrinx/tests/test_check_n26_alpine.py`. Those tests keep the behaviour
+they lock: the gate passes on the tree, the hook resolves the worktree
+interpreter, and Alpine weights and new uses behave as they do now.
+
+Ruff's proof is `ruff check` on `examples/modelform/fail.py` with
+`--config n26/core/ruff.toml` (must exit 1) and on `ok.py` (must exit 0),
+as a step in ci-checks. The bad file stays outside `n26/core`, or the
+nested config would fail the tree. import-linter reads the real packages,
+so a bad import committed under `n26` fails the build. Its example stays
+in this document. ast-grep's `fail` fixture is a file passed to `sg scan`,
+also outside the package roots.
+
+### Wiring, without a new required check
+
+`ci-checks` and `test` are the required jobs. Add steps to `ci-checks`.
+Do not add a workflow, a job, or a new status name.
+
+- One pre-commit hook, id `rule-checks`, entry `python scripts/rule_checks.py`.
+  It replaces `check-raw-markup` and `check-cotton` when those rules have
+  moved, and the Alpine step in ci-checks when that rule has moved.
+- `lint-imports` and `npm run lint:ast` are further steps in `ci-checks`,
+  next to the existing `ruff check`.
+- The one pytest runs inside the existing `test` job.
+
+A local hook and a CI step is the cotton pattern today (pre-commit plus
+pytest). Keep both so skipping the hook still fails CI.
+
+## Where a rule lives
+
+| Kind | File |
+| --- | --- |
+| Import and seam bans | `[tool.importlinter]` in `pyproject.toml` |
+| Scoped API ban | `n26/core/ruff.toml` extending the root Ruff config |
+| Structural Python | `scripts/rule_checks/ast-grep/<id>.yml` |
+| Ratchet, Cotton, Alpine, microcopy, bytes, `\|safe` | `scripts/rule_checks/rules/<id>.py` |
+| Registry agreement | the app's `checks.py`, id kept (`n26.E001`) |
+| Request query budget | the pytest that already owns it |
+
+Guidance keeps the reason in one sentence and names the id. The rule file
+is the list of exceptions. The seam table's edges move into
+`ignore_imports`; `n26/AGENTS.md` keeps a short reason for each seam and
+links the contract, so the list is not maintained twice. The microcopy
+skill stays the long form. The checker stays the greppable subset.
+
+Root `AGENTS.md` should gain one line beside the link to
+`docs/developing-gyrinx/testing.md`:
+
+`Rule checks, and how to add one: docs/technical-design/rule-checks.md.`
+
+That file is in open pulls (#2997, #3054, #3132, #3284), as are
+`n26/AGENTS.md` (#3305, #3311) and `n26/core/AGENTS.md` (#3430). This
+document's pointer is the one-line link in `n23/core/templates/AGENTS.md`,
+which already names the cotton, raw-markup, newline, and `|safe` rules.
+The import-linter pull adds the root line and the seam links when those
+files are free.
+
+## Migration
+
+Each pull is independent, lands on its own, and does not add a required
+check. Ordered by what an unenforced rule can break, then by how many
+scripts it deletes. Do not combine them.
+
+1. **import-linter contracts** for `n26` → `n23`, `n26.core.models` →
+   `n26.library`, `n26.core` → `n26.designsystem`, and `n26` → `gyrinx`
+   with the seam ignores and `allow_indirect_imports`. One ci-checks
+   step. Fix or justify every chain the first run prints.
+2. **ast-grep** for `full_clean` inside `save`, and for
+   `Assignment.objects.update` / `bulk_update`. Two rule files, one npm
+   script, one ci-checks step, `fail` and `ok` fixtures.
+3. **ModelForm ban.** #3430 is switching that ban to Ruff `TID251` on its
+   branch now, not as a follow-up after it merges. This design does not
+   edit that pull. `n26/core/ruff.toml` is the check. Leave any pytest on
+   that branch for Pruner.
+4. **Runner plus raw markup.** `scripts/rule_checks.py`, the `Finding` type,
+   ceiling baselines, `--self-test`, the one pytest, and one pre-commit
+   hook that still runs cotton separately. Move `check_raw_markup.py`
+   behind the entry point. Delete `check_raw_markup.sh` in that same pull
+   as the edits to `test_worktree_venv.py` and
+   `test_cotton_call_site_gates.py` that name it. The hook still resolves
+   the worktree interpreter.
+5. **Cotton and Alpine** behind the same entry point. The hook and the
+   ci-checks Alpine step become `python scripts/rule_checks.py`. Delete
+   `check_cotton.sh` together with the tests that execute or read it.
+   Keep `check_n26_alpine.py` importable for `test_check_n26_alpine.py`,
+   or move the module and that test together. The `alpine` policy above
+   is the behaviour those tests lock.
+6. **Microcopy** as a warn rule. CLI stays exit 0. `--hook` stays exit 2.
+7. **`|safe`** as a `known-set` baseline, so current call sites do not
+   turn the build red. New ones fail.
+8. **Cotton newline** as a file rule in the runner. The pytest in
+   `test_cotton_badge.py` stays until Pruner removes it.
+
+Reactor, separately: island and tooling imports, and any change to
+`check_n26_design.mjs`.
+
+Leave these where they are: Django checks, `test_money_words.py`, both
+migration commands, `check_formatter_versions.py`,
+`check_core_suite_bounds.py`, query snapshots and growth tests,
+`check_security_mermaid.mjs`, `check_flatpages_browser.py`, Bandit, and
+`scripts/lint_templates.py` (unwired; do not give it a hook).
+
+Out of this design: ty configuration, and any edit to product tests.
