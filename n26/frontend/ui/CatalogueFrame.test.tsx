@@ -98,8 +98,16 @@ it("uses the live counted sections for keyboard focus, panel contents, and URL s
         ),
     ).toBeNull();
     await user.clear(search);
+    await user.type(search, "no matching equipment");
+    expect(screen.getByText("Nothing matches those filters.")).toBeTruthy();
+    expect(document.activeElement).toBe(search);
     expect(
-        tabs
+        screen.getByRole("searchbox", { name: "Search prospector stores" }),
+    ).toBe(search);
+    await user.clear(search);
+    expect(document.activeElement).toBe(search);
+    expect(
+        within(screen.getByRole("tablist", { name: "Equipment sections" }))
             .getByRole("tab", { name: "Tools 1" })
             .getAttribute("aria-selected"),
     ).toBe("true");

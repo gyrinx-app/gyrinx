@@ -59,7 +59,6 @@ export function Tabs({
         }
     }, [value]);
     const selected = tabs.find((tab) => tab.id === value) ?? tabs[0];
-    if (!selected) return wrapStrip?.(null) ?? null;
     const overflow = mobile && tabs.length > mobile.visibleLimit;
     const buttonStyle = counted
         ? catalogue.tab
@@ -89,7 +88,7 @@ export function Tabs({
                 return;
         }
         event.preventDefault();
-        if (tabs[next].id === selected.id) {
+        if (tabs[next].id === selected?.id) {
             buttons.current[next]?.focus();
             return;
         }
@@ -97,7 +96,7 @@ export function Tabs({
         onChange(tabs[next].id);
     }
 
-    const strip = (
+    const strip = selected ? (
         <div className={counted ? `relative ${style.list}` : style.list}>
             <div className="contents" role="tablist" aria-label={label}>
                 {tabs.map((tab, index) => (
@@ -147,7 +146,7 @@ export function Tabs({
                 <span aria-hidden="true" className={recipe.end} />
             )}
         </div>
-    );
+    ) : null;
     return (
         <>
             {wrapStrip ? wrapStrip(strip) : strip}
