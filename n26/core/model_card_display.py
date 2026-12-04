@@ -104,8 +104,12 @@ def model_card_body_props(card, *, mode="edit"):
                 projected["key"] = source.value.key
                 if mode != "view":
                     projected["control"] = choice_control(source.value)
-                if source.value.follows_status and projected["prompt"] == "Choose":
-                    projected["prompt"] = "Resolve"
+                    if (
+                        source.value.follows_status
+                        and source.value.href
+                        and projected["prompt"] == "Choose"
+                    ):
+                        projected["prompt"] = "Resolve"
             elif source.kind == PartKind.GEAR:
                 for line, projected_line in zip(
                     source.value, projected["lines"], strict=True
