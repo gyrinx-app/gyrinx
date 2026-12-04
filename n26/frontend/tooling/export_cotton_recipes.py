@@ -2319,8 +2319,12 @@ def recipes():
                     "section",
                     "compact",
                     "card",
+                    "prominent",
                     "group",
                     "step",
+                    "strong",
+                    "emphasis",
+                    "summary",
                     "hidden",
                 )
             },
@@ -2343,6 +2347,8 @@ def recipes():
                     "figure",
                     "small-label",
                     "supporting-label",
+                    "compact",
+                    "summary",
                 )
             },
         },
