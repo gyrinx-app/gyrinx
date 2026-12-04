@@ -25,3 +25,7 @@ def equipment_rows(props):
         for category in section["categories"]
         for row in category["entries"]
     ]
+
+
+def fighter_edit_props(response):
+    return island_props(response, "fighter-edit")

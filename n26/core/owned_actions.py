@@ -47,6 +47,7 @@ class OwnedResult:
     detached_to_stash: bool = False
     replayed: bool = False
     conflict: bool = False
+    terminal: bool = False
 
 
 def change(
@@ -58,6 +59,8 @@ def change(
     *,
     include_staged=False,
     require_key=False,
+    model_key="",
+    settle_unavailable=False,
 ):
     """Recheck access and the current possession under the gang's write lock."""
     from n26.core.models import Assignment, EquipReceipt
@@ -70,7 +73,8 @@ def change(
         return OwnedResult(refused="Reload this page before changing equipment.")
     if key is None and require_key:
         return OwnedResult(refused="Reload this page before changing equipment.")
-    payload = owned_payload(action, assignment_key, data)
+    payload = owned_payload(action, assignment_key, data, model_key=model_key)
+    can_settle = settle_unavailable and key is not None and model_key and assignment_key
     try:
         with operation(gang, actor=user) as op:
             gang.refresh_from_db()
@@ -89,14 +93,39 @@ def change(
                         )
                     return recall_owned(previous.result)
             try:
-                assignment = Assignment.objects.select_related(
-                    "ledger_entry",
-                    "miniature_root",
-                    "parent",
-                    "gang_root",
-                ).get(pk=assignment_key, gang_root=gang, archived=False)
-            except Assignment.DoesNotExist, ValidationError:
+                assignment = (
+                    Assignment.objects.select_related(
+                        "ledger_entry",
+                        "miniature_root__membership",
+                        "parent",
+                        "gang_root",
+                    )
+                    .filter(pk=assignment_key, gang_root=gang, archived=False)
+                    .first()
+                )
+            except ValidationError:
                 raise UnavailableEquipment("No such possession") from None
+
+            refusal = ""
+            if assignment is None:
+                refusal = "No such possession"
+            elif model_key and (
+                str(assignment.miniature_root_id) != model_key
+                or assignment.miniature_root is None
+                or assignment.miniature_root.membership is None
+                or assignment.miniature_root.membership.archived
+                or assignment.miniature_root.membership.gang_id != gang.pk
+            ):
+                refusal = "That equipment is not on this model."
+            if refusal:
+                if can_settle:
+                    message = "That equipment is no longer on this model. This change was not saved."
+                    op.record_equip_receipt(
+                        key, payload, {"outcome": "unavailable", "message": message}
+                    )
+                    return OwnedResult(refused=message, terminal=True)
+                raise UnavailableEquipment(refusal)
+
             if not is_possession(assignment.assignable):
                 raise UnavailableEquipment("Not something the gang owns")
             result = OwnedResult(
@@ -361,22 +390,23 @@ def removal_words(gang, paid, trade_points):
     return "Removal does not refund the purchase."
 
 
-def owned_payload(action, assignment_key, data):
+def owned_payload(action, assignment_key, data, *, model_key=""):
     names = {"accessories", "to", "weapon", "miniature", "accessory"}
+    payload = {"action": action, "assignment": str(assignment_key)}
+    if model_key:
+        payload["model"] = model_key
     if "selection" in data:
         return {
+            **payload,
             "version": 2,
-            "action": action,
-            "assignment": str(assignment_key),
             "selection": sorted(selection_keys(data["selection"])),
             "fields": {
                 name: data.getlist(name) for name in sorted(names) if name in data
             },
         }
     return {
+        **payload,
         "version": 1,
-        "action": action,
-        "assignment": str(assignment_key),
         "fields": {
             name: data.getlist(name)
             for name in sorted(data)
@@ -404,6 +434,8 @@ def owned_record(result):
 def recall_owned(record):
     from n26.core.models import Miniature
 
+    if record.get("outcome") == "unavailable":
+        return OwnedResult(refused=record["message"], replayed=True, terminal=True)
     miniature = (
         Miniature.objects.filter(pk=record["touched"]["miniature"]).first()
         if record["touched"]["miniature"]

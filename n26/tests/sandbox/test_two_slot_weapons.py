@@ -29,6 +29,7 @@ from n26.tests.sandbox.actions import (
     give_weapon,
     hire,
 )
+from n26.tests.test_react_helpers import fighter_edit_props
 
 pytestmark = pytest.mark.django_db
 
@@ -161,11 +162,10 @@ class TestTheScreenCard:
     def test_the_weapons_menu_is_named_with_the_mark(self, client, gang, armed):
         client.force_login(gang.owner)
         url = reverse("n26-edit-fighter", args=[armed.pk])
-        body = client.get(url).content.decode()
-
-        assert "Heavy stubber*" in body
-        assert 'aria-label="More for Heavy stubber*"' in body
-        assert 'aria-label="More for Autogun"' in body
+        weapons = fighter_edit_props(client.get(url))["card"]["weapons"]
+        named = {weapon["name"]: weapon["actions"] for weapon in weapons}
+        assert named["Heavy stubber*"]
+        assert named["Autogun"]
 
     def test_a_one_slot_weapon_and_a_grenade_read_bare(self, client, gang, armed):
         client.force_login(gang.owner)

@@ -54,6 +54,7 @@ from n26.tests.sandbox.actions import (
     set_statline,
     targets_model,
 )
+from n26.tests.test_react_helpers import fighter_edit_props
 
 pytestmark = pytest.mark.django_db
 
@@ -821,7 +822,6 @@ class TestAuthoredPickerCopy:
 
         for url in (
             reverse("n26-gang", args=[gang.pk]),
-            reverse("n26-edit-fighter", args=[orrus.pk]),
             reverse("n26-print", args=[gang.pk]),
         ):
             page = BeautifulSoup(client.get(url).content, "html.parser")
@@ -830,8 +830,19 @@ class TestAuthoredPickerCopy:
             assert "Jakara hunting rig (Tier 2)" in text
             assert "Augmentation: Tier 2" not in text
             assert "Jakara hunting rig augmentation: Tier 2" not in text
-        edit = client.get(reverse("n26-edit-fighter", args=[orrus.pk])).content.decode()
-        assert 'aria-label="More for Jakara hunting rig (Tier 2)"' in edit
+        edit = client.get(reverse("n26-edit-fighter", args=[orrus.pk]))
+        card = fighter_edit_props(edit)["card"]
+        assert any(
+            weapon["name"] == "Bolt launchers (Tier 2)" for weapon in card["weapons"]
+        )
+        rig_line = next(
+            line
+            for row in card["details"]
+            for part in row["parts"]
+            for line in part.get("lines", [])
+            if line["text"] == "Jakara hunting rig (Tier 2)"
+        )
+        assert rig_line["actions"]
         assert_reconciled(gang)
 
 
@@ -849,10 +860,13 @@ class TestManualTierChoices:
         client.force_login(owner)
         edit = reverse("n26-edit-fighter", args=[orrus.pk])
 
-        page = client.get(edit).content.decode()
-
-        assert self.picker(gang, orrus) in page
-        assert "Choose tier" in page
+        card = fighter_edit_props(client.get(edit))["card"]
+        weapon = next(
+            weapon for weapon in card["weapons"] if weapon["name"] == "Bolt launchers"
+        )
+        [tier] = weapon["tiers"]
+        assert tier["href"].startswith(self.picker(gang, orrus))
+        assert tier["dismissHref"] and not tier["resolved"]
 
     @pytest.mark.parametrize("starting_tier", [None, "Tier 1"])
     def test_every_tier_is_available_as_a_manual_choice(

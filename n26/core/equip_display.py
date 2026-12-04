@@ -181,9 +181,9 @@ def owned_description(dialog):
 
 def fighter_data(request, screen, context):
     """Prepare the model card, personal balance and action-flow navigation."""
-    from django.contrib.humanize.templatetags.humanize import naturaltime
     from django.urls import reverse
 
+    from n26.core.action_flow_display import action_panel_props
     from n26.core.model_card_display import model_card_props
     from n26.core.navigation import fighter_switcher, model_screen_tabs, switcher_props
 
@@ -214,41 +214,5 @@ def fighter_data(request, screen, context):
         "visitLeft": screen.gang.trade_points_left
         if budget and screen.gang.visiting_trading_post
         else None,
-        "panels": [
-            {
-                "key": panel.action_id,
-                "name": panel.name,
-                "timing": panel.timing[:1].upper() + panel.timing[1:],
-                "flagged": panel.flagged,
-                "menu": [
-                    {
-                        "label": item["label"],
-                        "href": item["href"],
-                        "tone": item.get("tone", "default"),
-                        "separatorBefore": bool(item.get("separator_before")),
-                    }
-                    for item in panel.menu
-                    if item.get("href")
-                ],
-                "startHref": panel.start_href,
-                "prices": [asdict(price) for price in panel.prices],
-                "availableUses": panel.available_uses,
-                "thresholds": list(panel.earned_thresholds),
-                "problem": panel.problem,
-                "drafts": [
-                    {
-                        "key": draft.key,
-                        "href": draft.href,
-                        "label": draft.label,
-                        "variant": draft.variant,
-                        "problem": draft.problem,
-                        "threshold": draft.earned_threshold,
-                        "when": draft.when.isoformat() if draft.when else "",
-                        "whenLabel": naturaltime(draft.when) if draft.when else "",
-                    }
-                    for draft in panel.drafts
-                ],
-            }
-            for panel in context["action_panels"]
-        ],
+        "panels": action_panel_props(context["action_panels"]),
     }

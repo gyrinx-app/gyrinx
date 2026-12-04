@@ -1,7 +1,14 @@
 import cotton from "../generated/cotton.json";
 import { useId, useRef, useState } from "react";
 import { useAnchoredPlacement, useDismiss } from "./anchoredPanel";
-import { ButtonLink, HelpPopover, Icon, Tooltip } from "./index";
+import {
+    ButtonLink,
+    HelpPopover,
+    Icon,
+    RatingReceipt,
+    Tooltip,
+    type RatingReceiptProps,
+} from "./index";
 import {
     ModelPreview,
     isModelPreview,
@@ -19,6 +26,8 @@ type StoredFacts = {
     statusHref: string;
     imageHref: string;
     modelCardsHref: string;
+    baseRatingHref?: string;
+    ratingReceipt?: RatingReceiptProps | null;
     rankTitles: string[];
     foundingBudget: boolean;
     tradePointsLeft: number | null;
@@ -107,6 +116,7 @@ export function ModelCard({
                             {" "}
                             <ButtonLink
                                 href={stored.renameHref}
+                                id={`n26-name-pencil-${stored.id}`}
                                 size="xs"
                                 variant="text"
                                 className={cotton.modelCard.editLink}
@@ -183,7 +193,15 @@ export function ModelCard({
                                     </span>
                                 </>
                             )}
-                            {override.baseRating !== undefined ? (
+                            {stored.ratingReceipt ? (
+                                <HelpPopover
+                                    inline
+                                    label={`${card.name}'s rating: ${card.rating}¢. Rating breakdown`}
+                                    triggerContent={`${card.rating}¢`}
+                                >
+                                    <RatingReceipt {...stored.ratingReceipt} />
+                                </HelpPopover>
+                            ) : override.baseRating !== undefined ? (
                                 <HelpPopover
                                     inline
                                     label={`${card.name}'s rating: ${card.rating}¢. Includes a base rating override`}
@@ -217,6 +235,21 @@ export function ModelCard({
                                         {card.rating}¢
                                     </button>
                                 </Tooltip>
+                            )}
+                            {stored.baseRatingHref && (
+                                <ButtonLink
+                                    href={stored.baseRatingHref}
+                                    id={`n26-rating-pencil-${stored.id}`}
+                                    size="xs"
+                                    variant="text"
+                                    className={cotton.modelCard.editLink}
+                                    aria-label={`Override ${card.name}'s base rating`}
+                                    title="Override base rating"
+                                >
+                                    <span className="n26-icon-inline">
+                                        <Icon name="pencil" className="" />
+                                    </span>
+                                </ButtonLink>
                             )}
                         </>
                     ),

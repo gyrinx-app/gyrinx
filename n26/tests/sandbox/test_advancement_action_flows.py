@@ -4,7 +4,6 @@ from types import SimpleNamespace
 from uuid import uuid4
 
 import pytest
-from bs4 import BeautifulSoup
 from django.contrib.auth.models import User
 from django.db import connection
 from django.test.utils import CaptureQueriesContext
@@ -24,6 +23,7 @@ from n26.library.models import Dice, Skill
 from n26.tests.fixtures import library_setup
 from n26.tests.sandbox.actions import found_gang, hire
 from n26.tests.sandbox.test_action_client import post_action
+from n26.tests.test_react_helpers import island_props
 
 pytestmark = pytest.mark.django_db
 
@@ -359,14 +359,9 @@ class TestEarnedThresholdLabels:
         page = client.get(reverse("n26-edit-fighter", args=[advancement.fighter.pk]))
         panel = next(p for p in page.context["action_panels"] if p.name == "Advance")
         assert panel.earned_thresholds == ("4 XP", "8 XP")
-        text = (
-            BeautifulSoup(page.content, "html.parser")
-            .find(id="n26-action-panels")
-            .get_text(" ", strip=True)
-        )
-        assert "Earned at 4 XP, 8 XP." in text
-        assert "The next use was earned at 4 XP." in text
-        start = client.get(panel.start_href)
+        shown = island_props(page, "fighter-edit")["activity"]["panels"][0]
+        assert shown["thresholds"] == ["4 XP", "8 XP"]
+        start = client.get(shown["startHref"])
         assert start.context["earned_threshold"] == "4 XP"
         later = ActionAllowance.objects.get(fighter=advancement.fighter, threshold=8)
         selected = client.get(
@@ -392,14 +387,9 @@ class TestEarnedThresholdLabels:
         panel = next(p for p in page.context["action_panels"] if p.name == "Advance")
         assert (panel.available_uses, panel.held_uses) == (1, 0)
         assert panel.earned_thresholds == ("4 XP",)
-        text = (
-            BeautifulSoup(page.content, "html.parser")
-            .find(id="n26-action-panels")
-            .get_text(" ", strip=True)
-        )
-        assert "Earned at 4 XP." in text
-        assert "8 XP" not in text
-        assert "On hold" not in text
+        shown = island_props(page, "fighter-edit")["activity"]["panels"][0]
+        assert shown["thresholds"] == ["4 XP"]
+        assert shown["drafts"] == []
         assert [
             (rank.threshold, rank.state)
             for rank in progression_for(advancement.fighter).history
@@ -436,16 +426,12 @@ class TestEarnedThresholdLabels:
         page = client.get(reverse("n26-edit-fighter", args=[advancement.fighter.pk]))
         panel = next(p for p in page.context["action_panels"] if p.name == "Advance")
         assert (panel.available_uses, panel.held_uses) == (1, 1)
-        html = BeautifulSoup(page.content, "html.parser").find(id="n26-action-panels")
-        available = html.find("p", string="1 use available").parent.get_text(
-            " ", strip=True
-        )
-        held = html.find("p", string="On hold").parent.get_text(" ", strip=True)
-        assert "Earned at 4 XP." in available
-        assert "8 XP" not in available
-        assert "Earned at 8 XP." in held
-        assert "On hold until 8 XP." in held
-        assert "4 XP" not in held
+        shown = island_props(page, "fighter-edit")["activity"]["panels"][0]
+        assert shown["availableUses"] == 1
+        assert shown["thresholds"] == ["4 XP"]
+        [draft] = shown["drafts"]
+        assert draft["threshold"] == "8 XP"
+        assert draft["problem"] == "On hold until 8 XP."
 
     def test_marking_as_applied_names_the_explicit_or_default_threshold(
         self, client, advancement
@@ -497,10 +483,8 @@ class TestEarnedThresholdLabels:
         receipt = client.get(done.url, follow=True)
         assert receipt.context["action_props"]["facts"]["earned_threshold"] == "4 XP"
         edit = client.get(reverse("n26-edit-fighter", args=[advancement.fighter.pk]))
-        history = BeautifulSoup(edit.content, "html.parser").find(
-            id="n26-action-history"
-        )
-        assert "Earned at 4 XP." in history.get_text(" ", strip=True)
+        [history] = island_props(edit, "fighter-edit")["activity"]["actionHistory"]
+        assert history["results"][0]["threshold"] == "4 XP"
         undo = client.get(
             reverse("n26-action-flow", args=[advancement.fighter.pk, record.pk, "undo"])
         )
@@ -1172,9 +1156,16 @@ def _waiting(advancement):
 
 
 def _edit_page(client, advancement):
-    return client.get(
-        reverse("n26-edit-fighter", args=[advancement.fighter.pk])
-    ).content.decode()
+    response = client.get(reverse("n26-edit-fighter", args=[advancement.fighter.pk]))
+    return island_props(response, "fighter-edit")["activity"]
+
+
+def _offers_mark_as_applied(activity):
+    return any(
+        item["label"].startswith("Mark as applied")
+        for panel in activity["panels"]
+        for item in panel["menu"]
+    )
 
 
 def _mark_unused_by_hand(client, advancement, request_key=None):
@@ -1245,7 +1236,7 @@ class TestApplyingByHand:
             )
         assert _waiting(advancement) == ("Advance",)
         client.force_login(advancement.owner)
-        assert "Mark as applied" in _edit_page(client, advancement)
+        assert _offers_mark_as_applied(_edit_page(client, advancement))
 
         key = uuid4()
         _mark_unused_by_hand(client, advancement, key)
@@ -1263,9 +1254,11 @@ class TestApplyingByHand:
         assert not by_hand.archived
         assert "applied Advance by hand for Kara" in _story(advancement)
         page = _edit_page(client, advancement)
-        assert "Applied by hand" in page
-        assert "Undo" in page
-        assert "Mark as applied" not in page
+        [history] = page["actionHistory"]
+        [applied] = history["results"]
+        assert applied["appliedByHand"]
+        assert applied["reopenHref"]
+        assert not _offers_mark_as_applied(page)
         advancement.gang.refresh_from_db()
         assert_reconciled(advancement.gang)
 
@@ -1383,7 +1376,7 @@ class TestApplyingByHand:
         rolled_slot = record.advancement_selection.slot_assignment
 
         assert _waiting(advancement) == ("Advance",)
-        assert "Mark as applied" in _edit_page(client, advancement)
+        assert _offers_mark_as_applied(_edit_page(client, advancement))
 
         assert _flow(client, advancement, record, "by-hand").status_code == 302
 
@@ -1450,8 +1443,12 @@ class TestApplyingByHand:
 
         _flow(client, advancement, record, "by-hand")
 
-        assert "Undo marking Advance as applied by hand" in _edit_page(
-            client, advancement
+        [history] = _edit_page(client, advancement)["actionHistory"]
+        applied = next(
+            result for result in history["results"] if result["appliedByHand"]
+        )
+        assert applied["reopenHref"] == reverse(
+            "n26-action-flow", args=[advancement.fighter.pk, record.pk, "reopen"]
         )
 
     def _later_allowance(self, advancement):

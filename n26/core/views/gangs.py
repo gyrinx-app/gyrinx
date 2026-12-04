@@ -479,12 +479,14 @@ class Marking:
 
 def _marking(request, gang):
     """Build status choices for a named live gang member, including vehicle labels."""
+    miniature = _fighter_named(request, gang, "status")
+    return _marking_for(miniature) if miniature is not None else None
+
+
+def _marking_for(miniature):
     from n26.core.operations import refund_of
     from n26.core.status import label_for
 
-    miniature = _fighter_named(request, gang, "status")
-    if miniature is None:
-        return None
     profile = miniature.membership.profile
     vehicle = profile.profile_type.name == "Vehicle"
     lost = vehicle or _kit_is_lost_on_death(profile)
@@ -543,10 +545,14 @@ def _payees(gang):
 
 def _ransoming(request, gang):
     """Build a ransom dialog only for a named live member currently held for ransom."""
+    miniature = _fighter_named(request, gang, "ransom")
+    return _ransoming_for(gang, miniature) if miniature is not None else None
+
+
+def _ransoming_for(gang, miniature):
     from n26.core.status import Status
 
-    miniature = _fighter_named(request, gang, "ransom")
-    if miniature is None or miniature.status != Status.RANSOMED:
+    if miniature.status != Status.RANSOMED:
         return None
     return Ransoming(
         miniature=miniature,
@@ -928,7 +934,14 @@ def rename_fighter(request, pk):
     GET opens confirmation. Retain validated Edit-page navigation state and return
     htmx dialog or saved-header partials when requested from that surface.
     """
+    from django.http import JsonResponse
+
     from n26.analytics import EventVerb, N26Noun, record
+    from n26.core.fighter_edit_commands import completed, wants_fighter_json
+    from n26.core.fighter_edit_versions import (
+        save_fighter_details_version,
+        stale_fighter_details,
+    )
     from n26.core.forms import RenameFighterForm
     from n26.core.operations import operation
     from n26.core.views.edit import dialog_url, request_edit_dialog_addresses
@@ -942,6 +955,7 @@ def rename_fighter(request, pk):
         back_url = addresses.back
     else:
         back_url = reverse("n26-gang", args=[miniature.membership.gang_id])
+    as_json = request.GET.get("back") == "edit" and wants_fighter_json(request)
     partial = request.GET.get("back") == "edit" and is_htmx(request)
     form = RenameFighterForm(
         request.POST if request.method == "POST" else None,
@@ -962,16 +976,25 @@ def rename_fighter(request, pk):
         return redirect(dialog_url(back_url, rename=miniature.pk))
 
     if not form.is_valid():
+        if as_json:
+            return JsonResponse({"errors": dict(form.errors)}, status=422)
         messages.error(request, "A model needs a name.")
         return redirect(dialog_url(back_url, rename=miniature.pk))
 
-    was = miniature.name
     name = form.cleaned_data["name"]
-    if name != was:
-        with operation(miniature.membership.gang, actor=request.user) as op:
+    with operation(miniature.membership.gang, actor=request.user) as op:
+        miniature = _own_miniature_or_404(request, pk)
+        if conflict := stale_fighter_details(request, miniature, as_json=as_json):
+            return conflict
+        was = miniature.name
+        if name != was:
             op.rename(miniature, name)
+        revision = save_fighter_details_version(miniature)
+    if name != was:
         record(request, N26Noun.MODEL, EventVerb.UPDATE, miniature, renamed_from=was)
         messages.success(request, f"Renamed {was} to {miniature.name}.")
+    if as_json:
+        return completed(request, revision=revision)
     if partial:
         from n26.core.navigation import fighter_switcher
         from n26.core.rating import read_rating_receipt

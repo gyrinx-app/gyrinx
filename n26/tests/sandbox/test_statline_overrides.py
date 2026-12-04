@@ -4,8 +4,6 @@ screen, print and text output consistent without changing ratings, credits or pu
 ledger entries.
 """
 
-import re
-
 import pytest
 from bs4 import BeautifulSoup
 from django.contrib.auth.models import User
@@ -25,6 +23,7 @@ from n26.tests.sandbox.actions import (
     modifier,
     targets_model,
 )
+from n26.tests.test_react_helpers import fighter_edit_props
 
 pytestmark = pytest.mark.django_db
 
@@ -111,13 +110,12 @@ def edit_url(miniature):
     return reverse("n26-edit-fighter", args=[miniature.pk])
 
 
-def box(page, field_name):
-    """Return the specific input tag so assertions cannot accidentally match another
-    characteristic's value or placeholder.
-    """
-    match = re.search(rf"<input[^>]*name=\"statline-{field_name}\"[^>]*>", page)
-    assert match, f"no box for {field_name} on the page"
-    return match.group(0)
+def box(response, field_name):
+    return next(
+        stat
+        for stat in fighter_edit_props(response)["stats"]
+        if stat["name"] == f"statline-{field_name}"
+    )
 
 
 def post_statline(client, miniature, ganger, **values):
@@ -226,17 +224,19 @@ class TestTheEditPage:
         self, client, player, yolanda, ganger
     ):
         client.force_login(player)
-        page = client.get(edit_url(yolanda)).content.decode()
-        assert "Save characteristics" in page
-        for field_name in ("movement", "weapon_skill", "leadership"):
-            assert f'name="statline-{field_name}"' in page
+        page = client.get(edit_url(yolanda))
+        labels = [
+            box(page, field)["label"]
+            for field in ("movement", "weapon_skill", "leadership")
+        ]
+        assert labels == ["M", "WS", "Ld"]
 
     def test_an_empty_box_suggests_what_the_entry_prints(self, client, player, yolanda):
         """Use the current profile value as the override field's placeholder."""
         client.force_login(player)
-        page = client.get(edit_url(yolanda)).content.decode()
-        assert 'placeholder="5&quot;"' in box(page, "movement")
-        assert 'placeholder="7"' in box(page, "leadership")
+        page = client.get(edit_url(yolanda))
+        assert box(page, "movement")["placeholder"] == '5"'
+        assert box(page, "leadership")["placeholder"] == "7"
 
     def test_saving_lands_back_here_and_the_values_hold(
         self, client, player, yolanda, ganger
@@ -248,11 +248,17 @@ class TestTheEditPage:
         shown = values(card_for(yolanda))
         assert (shown["T"], shown["W"]) == ("4", "2")
         # Prefill overridden fields and leave the others empty.
-        page = client.get(edit_url(yolanda)).content.decode()
-        assert 'value="4"' in box(page, "toughness")
-        assert 'value=""' in box(page, "movement")
-        # Show override attribution on the card beside the form.
-        assert "T changed by the owner" in page
+        page = client.get(edit_url(yolanda))
+        assert box(page, "toughness")["value"] == "4"
+        assert box(page, "movement")["value"] == ""
+        card = fighter_edit_props(page)["card"]
+        toughness = next(
+            stat
+            for group in card["statGroups"]
+            for stat in group
+            if stat["shortName"] == "T"
+        )
+        assert "the owner" in toughness["explanation"]
 
     def test_an_emptied_box_gives_the_entrys_value_back(
         self, client, player, yolanda, ganger
@@ -276,9 +282,9 @@ class TestTheEditPage:
             client, yolanda, ganger, toughness="four or thereabouts"
         )
         assert response.status_code == 200
-        page = response.content.decode()
-        assert "Toughness is longer than 10 characters" in page
-        assert 'value="four or thereabouts"' in page
+        toughness = box(response, "toughness")
+        assert "Toughness is longer than 10 characters" in toughness["error"]
+        assert toughness["value"] == "four or thereabouts"
         assert StatOverride.objects.filter(miniature=yolanda).count() == 0
 
     def test_saving_the_notes_leaves_the_settings_alone(

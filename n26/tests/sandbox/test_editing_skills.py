@@ -5,8 +5,6 @@ Save selections atomically, preserve granted skills, and resolve a starting-skil
 only when a selected skill matches its offer. Selection changes no credits or rating.
 """
 
-import re
-
 import pytest
 from django.contrib.auth.models import User
 from django.urls import reverse
@@ -36,6 +34,7 @@ from n26.tests.sandbox.actions import (
     select,
     targets_model,
 )
+from n26.tests.test_react_helpers import fighter_edit_props
 
 pytestmark = pytest.mark.django_db
 
@@ -148,13 +147,15 @@ def key_of(thing):
     return f"{thing._meta.label_lower}:{thing.pk}"
 
 
-def box(page, thing):
-    """Extract the complete input for one content key so checked and disabled assertions
-    cannot match another skill's control.
-    """
-    match = re.search(rf"<input[^>]*value=\"{re.escape(key_of(thing))}\"[^>]*>", page)
-    assert match, f"no box for {thing} on the page"
-    return match.group(0)
+def skill_control(response, thing):
+    """Find the display option by its submitted content key."""
+    skills = fighter_edit_props(response)["skills"]
+    return next(
+        option
+        for group in skills["groups"]
+        for option in group["options"]
+        if option["key"] == key_of(thing)
+    )
 
 
 def at_tab(miniature, tab=""):
@@ -253,10 +254,9 @@ class TestWhatTheSquareShows:
     ):
         select(yolanda, library["skills"]["Catfall"])
         client.force_login(player)
-        page = client.get(edit_url(yolanda)).content.decode()
-
-        assert "checked" in box(page, library["skills"]["Catfall"])
-        assert "checked" not in box(page, library["skills"]["Dodge"])
+        page = client.get(edit_url(yolanda))
+        assert skill_control(page, library["skills"]["Catfall"])["picked"]
+        assert not skill_control(page, library["skills"]["Dodge"])["picked"]
 
     def test_a_model_no_placement_names_is_asked_about_every_set(
         self, client, player, gang, gridless, catalogue, library
@@ -278,9 +278,9 @@ class TestWhatTheSquareShows:
         """Preserve an explicitly requested empty listing and explain its state."""
         nobody = hire_with_option(gang, gridless, "Nobody")
         client.force_login(player)
-        page = client.get(at_tab(nobody, OWN_SETS)).content.decode()
-
-        assert "No skill set has been put in a tier for this model." in page
+        page = fighter_edit_props(client.get(at_tab(nobody, OWN_SETS)))
+        assert page["skills"]["empty"]
+        assert page["skills"]["addable"]
 
     def test_a_granted_skill_is_drawn_ticked_and_fixed(
         self, client, player, yolanda, sets, library
@@ -297,19 +297,15 @@ class TestWhatTheSquareShows:
         )
         assign(keen, miniature=yolanda)
         client.force_login(player)
-        page = client.get(edit_url(yolanda)).content.decode()
+        drawn = skill_control(
+            client.get(edit_url(yolanda)), library["skills"]["Catfall"]
+        )
+        assert drawn["picked"]
+        assert drawn["grantedBy"] == "Keen-eyed"
 
-        drawn = box(page, library["skills"]["Catfall"])
-        assert "checked" in drawn
-        assert "disabled" in drawn
-        assert 'title="From Keen-eyed"' in page
-
-    def test_a_granted_skill_reads_without_a_space_before_its_comma(
+    def test_a_granted_skill_keeps_its_explanation_beside_ordinary_skills(
         self, client, player, yolanda, library
     ):
-        """Keep template whitespace out of comma joins. Granted names retain the comma
-        within the tooltip trigger, while ordinary names allow wrapping after it.
-        """
         keen = create_subtype("Keen-eyed")
         modifier(
             "Keen-eyed knows how to fall",
@@ -321,18 +317,12 @@ class TestWhatTheSquareShows:
         select(yolanda, library["skills"]["Connected"])
         select(yolanda, library["skills"]["Dodge"])
         client.force_login(player)
-        page = client.get(edit_url(yolanda)).content.decode()
-
-        # The Skills heading also contains an edit control, so match its text across
-        # surrounding markup.
-        start = re.search(r">\s*Skills\s*<", page).start()
-        row = page[start : page.index(">Gear<", start)]
-        assert " ," not in row
-        # The granted skill owns its comma within the tooltip trigger.
-        assert ",&nbsp;" in row
-        # The ordinary skill separator permits wrapping after the comma.
-        assert "<span>, </span>" in row
-        assert "Catfall" in row and "Connected" in row and "Dodge" in row
+        card = fighter_edit_props(client.get(edit_url(yolanda)))["card"]
+        skills = next(row for row in card["details"] if row["label"] == "Skills")
+        lines = [line for part in skills["parts"] for line in part.get("lines", [])]
+        by_name = {line["text"]: line["explanation"] for line in lines}
+        assert "Keen-eyed" in by_name["Catfall"]
+        assert {"Dodge", "Connected"} <= by_name.keys()
 
     def test_a_restricted_skill_keeps_its_place_with_a_note(
         self, client, player, yolanda, library
@@ -504,31 +494,28 @@ class TestSkillsPencil:
     def test_the_pencil_can_clear_one_skill_without_removing_another(
         self, client, player, gang, yolanda, library, tab
     ):
-        from bs4 import BeautifulSoup
-
         catfall = library["skills"]["Catfall"]
         connected = library["skills"]["Connected"]
         select(yolanda, catfall)
         select(yolanda, connected)
         client.force_login(player)
-        page = BeautifulSoup(client.get(at_tab(yolanda, tab)).content, "html.parser")
-        pencil = page.find("a", attrs={"aria-label": "Edit skills & powers"})
-        assert pencil["href"] == at_tab(yolanda, tab) + "#n26-skills-box"
+        card = fighter_edit_props(client.get(at_tab(yolanda, tab)))["card"]
+        row = next(row for row in card["details"] if row["label"] == "Skills")
+        href = row["editHref"]
+        assert href == at_tab(yolanda, tab) + "#n26-skills-box"
 
-        opened = client.get(pencil["href"])
-        body = opened.content.decode()
-        assert 'id="n26-skills-box"' in body
-        assert "checked" in box(body, catfall)
-        assert "checked" in box(body, connected)
+        opened = client.get(href)
+        assert skill_control(opened, catfall)["picked"]
+        assert skill_control(opened, connected)["picked"]
         assert sorted(held_by(yolanda)) == ["Catfall", "Connected"]
-        shown_tab = opened.context["skills_tab"]
+        shown_tab = fighter_edit_props(opened)["skills"]["tab"]
         response = post_skills(client, yolanda, connected, tab=shown_tab, follow=True)
 
         assert response.status_code == 200
         assert held_by(yolanda) == ["Connected"]
-        reopened = client.get(pencil["href"]).content.decode()
-        assert "checked" not in box(reopened, catfall)
-        assert "checked" in box(reopened, connected)
+        reopened = client.get(href)
+        assert not skill_control(reopened, catfall)["picked"]
+        assert skill_control(reopened, connected)["picked"]
         assert_reconciled(gang)
 
 
@@ -950,33 +937,31 @@ class TestSwitchingTabs:
 
         assert "<html" in body
 
-    def test_the_same_address_without_script_draws_the_whole_page(
+    def test_direct_address_mounts_the_requested_listing(
         self, client, player, yolanda, library
     ):
         client.force_login(player)
-        body = client.get(at_tab(yolanda, ALL_SETS)).content.decode()
+        response = client.get(at_tab(yolanda, ALL_SETS))
+        assert "<html" in response.content.decode()
+        skills = fighter_edit_props(response)["skills"]
+        assert skills["tab"] == ALL_SETS
+        assert {
+            "label": "All sets",
+            "href": at_tab(yolanda, ALL_SETS),
+            "current": True,
+        } in skills["tabs"]
+        assert "Bull Charge" in {
+            option["name"] for group in skills["groups"] for option in group["options"]
+        }
 
-        assert "<html" in body
-        assert 'id="n26-skills-box"' in body
-        assert "Bull Charge" in body
-
-    def test_the_tabs_are_links_that_script_turns_into_clicks(
-        self, client, player, yolanda, library
-    ):
-        """Retain native href navigation alongside htmx enhancement."""
-        client.force_login(player)
-        body = client.get(edit_url(yolanda)).content.decode()
-
-        assert f'href="{at_tab(yolanda, ALL_SETS)}"' in body
-        assert f'hx-get="{at_tab(yolanda, ALL_SETS)}"' in body
-
-    def test_the_form_says_which_listing_drew_it(
+    def test_switching_the_listing_uses_the_same_typed_contract(
         self, client, player, yolanda, library
     ):
         client.force_login(player)
-        body = client.get(at_tab(yolanda, ALL_SETS)).content.decode()
-
-        assert f'name="tab" value="{ALL_SETS}"' in body
+        url = at_tab(yolanda, ALL_SETS)
+        page = client.get(url)
+        fetched = client.get(url, headers={"Accept": "application/json"})
+        assert fetched.json()["page"]["skills"] == fighter_edit_props(page)["skills"]
 
 
 class TestTheQueryBudget:

@@ -53,6 +53,7 @@ from n26.tests.sandbox.actions import (
     start_action,
     visit_trading_post,
 )
+from n26.tests.test_react_helpers import fighter_edit_props
 
 pytestmark = pytest.mark.django_db
 
@@ -1303,11 +1304,11 @@ class TestHireTimeTradePoints:
         assert gang.founding_completed_at() is not None
 
         recruit = hire_into(gang, ("Outcast", "Champion"), "Kel")
-        edit = BeautifulSoup(
-            client.get(reverse("n26-edit-fighter", args=[recruit.pk])).content,
-            "html.parser",
-        )
-        assert "Spend hire-time TP" in edit.get_text()
+        edit = client.get(reverse("n26-edit-fighter", args=[recruit.pk]))
+        hire_time = fighter_edit_props(edit)["activity"]["hireTime"]
+        assert hire_time["title"] == "Spend hire-time TP"
+        assert hire_time["act"] == "start"
+        assert hire_time["url"] == self.action_url(recruit)
         self.open_personal(recruit)
         assert budget(recruit).remaining == 3
         assert_reconciled(gang)
@@ -1399,24 +1400,18 @@ class TestHireTimeTradePoints:
     def test_equip_action_opens_the_post_even_when_the_model_has_an_equipment_list(
         self, client, gang, recruit, player, legacy_list, post
     ):
-        from bs4 import BeautifulSoup
         from django.urls import reverse
 
         assign(legacy_list, miniature=recruit)
         self.open_personal(recruit)
         client.force_login(player)
-        edit = BeautifulSoup(
-            client.get(reverse("n26-edit-fighter", args=[recruit.pk])).content,
-            "html.parser",
+        edit = client.get(reverse("n26-edit-fighter", args=[recruit.pk]))
+        hire_time = fighter_edit_props(edit)["activity"]["hireTime"]
+        assert hire_time["act"] == "finish"
+        assert hire_time["equipHref"] == (
+            reverse("n26-equip", args=[recruit.pk]) + f"?list={post.pk}"
         )
-        equip = next(
-            a for a in edit.select("a") if a.get_text(strip=True) == "Equip model"
-        )
-        assert (
-            equip["href"]
-            == reverse("n26-equip", args=[recruit.pk]) + f"?list={post.pk}"
-        )
-        response = client.get(equip["href"])
+        response = client.get(hire_time["equipHref"])
         from n26.tests.test_react_helpers import equip_props
 
         assert equip_props(response)["scope"] == str(post.pk)
@@ -1495,22 +1490,29 @@ class TestHireTimeTradePoints:
 
         client.force_login(player)
         edit = reverse("n26-edit-fighter", args=[recruit.pk])
-        page = client.get(edit).content.decode()
-        assert self.action_url(recruit) in page
-        assert "Spend hire-time TP" in page
+        start = fighter_edit_props(client.get(edit))["activity"]["hireTime"]
+        assert start["url"] == self.action_url(recruit)
+        assert start["act"] == "start"
+        assert start["label"] == "Spend hire-time TP"
         roster_page = client.get(reverse("n26-gang", args=[gang.pk])).content.decode()
         assert "Spend hire-time TP" in roster_page
-        answer = client.post(self.action_url(recruit), {"act": "start"})
+        answer = client.post(start["url"], {"act": start["act"]})
         assert answer.status_code == 302
         active = gang.open_activity(Activity.Kind.HIRE_TIME, recruit)
         assert active is not None
-        assert "Complete action" in client.get(edit).content.decode()
+        finish = fighter_edit_props(client.get(edit))["activity"]["hireTime"]
+        assert finish["label"] == "Complete action"
+        assert finish["act"] == "finish"
+        assert finish["activityId"] == str(active.pk)
         client.post(
-            self.action_url(recruit), {"act": "finish", "activity": str(active.pk)}
+            finish["url"], {"act": finish["act"], "activity": finish["activityId"]}
         )
         gang.forget_open_activities()
         assert budget(recruit) is None
-        assert "Reopen for correction" in client.get(edit).content.decode()
+        reopen = fighter_edit_props(client.get(edit))["activity"]["hireTime"]
+        assert reopen["label"] == "Reopen for correction"
+        assert reopen["act"] == "reopen"
+        assert reopen["activityId"] == str(active.pk)
 
     def test_a_stale_completion_cannot_close_a_reopened_action(
         self, client, gang, recruit, player
@@ -1693,7 +1695,6 @@ class TestHireTimeTradePoints:
     def test_an_open_action_can_finish_after_its_authored_grant_is_removed(
         self, client, gang, recruit, player
     ):
-        from bs4 import BeautifulSoup
         from django.urls import reverse
 
         from n26.library.models import Modifier
@@ -1707,23 +1708,17 @@ class TestHireTimeTradePoints:
         client.force_login(player)
         edit = reverse("n26-edit-fighter", args=[recruit.pk])
         response = client.get(edit)
-        assert response.context["hire_time_state"].activity_id == str(activity.pk)
-        form = (
-            BeautifulSoup(response.content, "html.parser")
-            .select_one('input[name="act"][value="finish"]')
-            .find_parent("form")
-        )
+        finish = fighter_edit_props(response)["activity"]["hireTime"]
+        assert finish["activityId"] == str(activity.pk)
+        assert finish["act"] == "finish"
+        assert finish["label"] == "Complete action"
         answer = client.post(
-            form["action"],
-            {
-                "act": "finish",
-                "activity": form.select_one('input[name="activity"]')["value"],
-            },
+            finish["url"], {"act": finish["act"], "activity": finish["activityId"]}
         )
         assert answer.url == edit + "#actions"
         gang.refresh_from_db()
         assert gang.open_activity(Activity.Kind.HIRE_TIME, recruit) is None
-        assert client.get(edit).context["hire_time_state"] is None
+        assert fighter_edit_props(client.get(edit))["activity"]["hireTime"] is None
         client.post(
             self.action_url(recruit), {"act": "reopen", "activity": str(activity.pk)}
         )

@@ -301,6 +301,39 @@ feature, or import generated recipes directly from an island. Extend the Cotton
 primitive, recipe exporter and typed adapter when a variant is missing. Features
 use the common stylesheet; the template loader does not load island CSS chunks.
 
+## Keep independent editors mounted
+
+The campaign forms submit once and navigate to the campaign. A rich-text field
+synchronises the editor with its named form input before submission. Edit and
+Preview share one editor instance so toggling the view preserves undo. The
+initial HTML and saved content still go through Django's existing rich-text
+handling.
+
+On Edit Gang and Fighter Edit, Notes, Lore and Picture have separate submits.
+An acknowledgement updates only the related display data. It leaves sibling
+editor instances and their unsaved text in place. Picture commands use multipart
+form data and the existing server image checks.
+
+Each command carries the version of its own field. Django checks it under the
+existing write lock and advances it after accepting the save, even when the
+saved value stays the same. The journal still records changes to the value.
+A delayed save with an older version returns a conflict. Checking an
+unconfirmed save also takes the write lock. If its version still matches, the
+check advances it without changing the saved value. This keeps a late request
+from taking effect after the player checks the result. Cached Gang forms
+without a version can submit before the first save of that field.
+
+The editors retain unconfirmed prose and its revision across reloads. After
+checking the saved value, the player can review the retained text or crop and
+choose to save it. For keyed card commands, retry uses the original key and
+fields. A recorded refusal stays refused after its target returns.
+
+The Fighter Edit card and activity panels reuse the React renderers from Equip.
+The same server facts link to independent tasks, including the action pages and
+their receipts. Status and ransom confirmations open in the workflow and post to
+their existing command routes. This retains the original confirmation choices
+and the return to Fighter Edit.
+
 ## Repeat the unit of migration
 
 1. Define the complete task and protect its existing behaviour with tests.

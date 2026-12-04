@@ -4,7 +4,7 @@ import { Button, Dialog, Field, FieldErrors, FormActions, Input } from ".";
 export type PictureChange = { image: File } | { remove: true };
 
 export type PictureSaveResult =
-    | { kind: "saved"; imageUrl: string; message: string }
+    | { kind: "saved"; imageUrl: string; message?: string }
     | { kind: "rejected" | "unknown"; message: string };
 
 export type PictureCheckResult =

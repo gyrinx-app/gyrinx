@@ -16,6 +16,7 @@ from n26.tests.sandbox.actions import (
     give_weapon,
     hire,
 )
+from n26.tests.test_react_helpers import fighter_edit_props
 
 pytestmark = pytest.mark.django_db
 
@@ -70,10 +71,11 @@ class TestTheDialogs:
 
     def test_the_edit_menu_offers_both_ways_out(self, client, owner, gang, armed):
         client.force_login(owner)
-        body = client.get(reverse("n26-edit-fighter", args=[armed.pk])).content.decode()
+        response = client.get(reverse("n26-edit-fighter", args=[armed.pk]))
+        hrefs = {item["href"] for item in fighter_edit_props(response)["menu"]}
         gang_url = reverse("n26-gang", args=[gang.pk])
-        assert f'href="{gang_url}?refund={armed.pk}"' in body
-        assert f'href="{gang_url}?delete={armed.pk}"' in body
+        assert f"{gang_url}?refund={armed.pk}" in hrefs
+        assert f"{gang_url}?delete={armed.pk}" in hrefs
 
     def test_the_card_links_to_edit_without_leaving_controls(
         self, client, owner, gang, armed

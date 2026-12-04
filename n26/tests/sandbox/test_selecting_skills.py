@@ -40,6 +40,7 @@ from n26.tests.sandbox.actions import (
     select,
     targets_model,
 )
+from n26.tests.test_react_helpers import island_props
 
 pytestmark = pytest.mark.django_db
 
@@ -257,16 +258,12 @@ class TestTheWordForIt:
         self, client, player, yolanda, library
     ):
         """Link the model card's Skills edit control to its checkbox editor."""
-        from bs4 import BeautifulSoup
-
         client.force_login(player)
-        page = BeautifulSoup(client.get(edit_url(yolanda)).content, "html.parser")
-        control = page.find("a", attrs={"aria-label": "Edit skills & powers"})
-        rename = page.find("a", attrs={"aria-label": f"Rename {yolanda.name}"})
+        page = island_props(client.get(edit_url(yolanda)), "fighter-edit")
+        [skills] = [row for row in page["card"]["details"] if row["label"] == "Skills"]
 
-        assert control["href"] == edit_url(yolanda) + "#n26-skills-box"
-        assert control.find_parent("dt").get_text(" ", strip=True) == "Skills"
-        assert set(control["class"]) == set(rename["class"])
+        assert skills["editHref"] == edit_url(yolanda) + "#n26-skills-box"
+        assert page["skills"]["name"] == "skills"
 
     def test_no_surface_says_learn(self, client, player, yolanda, library):
         """Scan rendered feature text for inconsistent skill-selection terminology."""

@@ -3,10 +3,7 @@ reads. Reset archives owner edits to restore content-derived state, while added 
 participate in ordinary modifier matching.
 """
 
-import json
-
 import pytest
-from bs4 import BeautifulSoup
 from django.contrib.auth.models import User
 
 from n26.core.card import build_card, build_modifier_index
@@ -33,6 +30,7 @@ from n26.tests.sandbox.actions import (
     targets_model,
 )
 from n26.tests.sandbox.test_render import FIGHTER_STATS
+from n26.tests.test_react_helpers import fighter_edit_props
 
 pytestmark = pytest.mark.django_db
 
@@ -335,32 +333,18 @@ class TestTheEditPage:
         assert f"library.subtype:{mounted.pk}" in self._addable(page, "subtype_more")
         assert f"library.subtype:{mounted.pk}" not in self._held(page, "subtype_edits")
 
-    def test_every_option_is_a_box_in_the_page_so_no_script_can_add(
-        self, client, yolanda
-    ):
-        """Render native inputs for addable options so selection remains possible before
-        the React panel mounts.
-        """
+    def test_offer_uses_stable_keys_for_addable_and_held_options(self, client, yolanda):
         mounted = create_subtype("Mounted")
         gaunt = create_rule("Gaunt")
         assign(gaunt, miniature=yolanda, paid=0)
         client.force_login(yolanda.membership.gang.owner)
-        body = self._page(client, yolanda).content.decode()
-        assert "Subtypes &amp; Rules" in body
-        # Use content keys because rule annotations can distinguish identically named
-        # rules.
-        assert f'value="library.subtype:{mounted.pk}"' in body
-        assert f'value="library.rule:{gaunt.pk}"' in body
-        # Use the same content key in panel options and native inputs.
-        soup = BeautifulSoup(body, "html.parser")
-        offered = [
-            option["key"]
-            for host in soup.select("[data-react-module*='/pick-list-']")
-            for option in json.loads(soup.find(id=host["data-react-props"]).string)[
-                "addable"
-            ]
-        ]
-        assert f"library.subtype:{mounted.pk}" in offered
+        page = fighter_edit_props(self._page(client, yolanda))
+        assert {option["key"] for option in page["subtypes"]["addable"]} == {
+            f"library.subtype:{mounted.pk}",
+        }
+        rule = page["rules"]["groups"][0]["options"][0]
+        assert rule["key"] == f"library.rule:{gaunt.pk}"
+        assert rule["picked"]
 
     def test_ticking_a_subtype_from_the_list_adds_it(self, client, yolanda):
         mounted = create_subtype("Mounted")
@@ -439,9 +423,10 @@ class TestTheEditPage:
         assert option.fixed_because
         assert "sell" in option.fixed_because
 
-        body = page.content.decode()
-        box = body.split(f'value="library.subtype:{mounted.pk}"')[1][:200]
-        assert "disabled" in box
+        picked = fighter_edit_props(page)["subtypes"]["groups"][0]["options"][0]
+        assert picked["key"] == f"library.subtype:{mounted.pk}"
+        assert picked["picked"]
+        assert picked["fixedBecause"] == option.fixed_because
 
     def test_a_fixed_box_submitting_nothing_is_not_read_as_a_clearing(
         self, client, yolanda
