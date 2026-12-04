@@ -1,7 +1,7 @@
-# Lintern
+# Rule checks
 
-Lintern is how a rule in agent guidance becomes a check that fails a pull
-request. The guidance is the `AGENTS.md` files, `.agents/skills/`,
+A rule check is how a rule in agent guidance becomes a check that fails a
+pull request. The guidance is the `AGENTS.md` files, `.agents/skills/`,
 `.github/instructions/`, and `.github/copilot-instructions.md`. Today each
 check is its own script. This document is the target shape: one catalogue,
 the tool that already expresses each kind of rule, and one small runner for
@@ -35,7 +35,7 @@ is still custom code; it is one program instead of a new script per rule.
 | `n26.E001`–`n26.E004` | app registry: assignable columns and condition relations | `manage check`, `runserver`, pytest startup | No. Django checks in `n26/core/checks.py`. |
 | `gyrinx.E001`, `gyrinx.E002` | `django_cotton` installed and on template builtins | same; `n23/core/checks.py` also names Cloud Build `manage check` | No. |
 | `gyrinx.tasks.E001`, `gyrinx.tasks.E002` | `@task` functions against `TaskRoute` | same; `gyrinx/tasks/checks.py` | No. |
-| `scripts/check_n26_modelform.py` | Python `ast` for `ModelForm` and the three factories | open PR #3430: pre-commit plus `gyrinx/tests/test_check_n26_modelform.py` | Yes. Ruff `TID251` in `n26/core/ruff.toml`. |
+| `scripts/check_n26_modelform.py` | Python `ast` for `ModelForm` and the three factories | open PR #3430: pre-commit plus `gyrinx/tests/test_check_n26_modelform.py` | Yes. #3430 is switching to Ruff `TID251` in `n26/core/ruff.toml` on that branch now. |
 | `bandit --baseline` | Bandit's own checker | pre-commit; ci-checks | Already config. |
 
 Ruff (`E4`, `E7`, `E9`, `F`, `I`, `UP`, `B`, `DJ`), djlint, prettier, and the
@@ -47,9 +47,10 @@ not add ty rules.
 ### What is shared
 
 `check_cotton.sh` and `check_raw_markup.sh` repeat the same preamble: find
-the root, source `scripts/lib/worktree.sh`, exec that interpreter. #3430 adds
-a third copy, `check_n26_modelform.sh`. That library is the only shared
-code. Each Python check walks files, prints, and exits on its own. Baselines
+the root, source `scripts/lib/worktree.sh`, exec that interpreter. #3430's
+branch currently adds a third copy, `check_n26_modelform.sh`. That pull is
+replacing the scanner with Ruff, so the wrapper does not stay. The library
+is the only shared code. Each Python check walks files, prints, and exits on its own. Baselines
 do not share a shape: `scripts/raw_markup_baseline.json` (global counts),
 `n26/frontend/tooling/alpine-baseline.json` (per-template ceilings and kit
 weights), `n26/frontend/tooling/design-baseline.json` (per-rule counts, and
@@ -79,8 +80,9 @@ Stated in `n26/AGENTS.md` and `n26/frontend/AGENTS.md`. Unenforced.
 ### Banned Python constructs
 
 - A `ModelForm` (including `modelform_factory`, `modelformset_factory`,
-  `inlineformset_factory`) under `n26/core`. #3430 enforces this with `ast`.
-  `n26/library` admin forms stay `ModelForm`s.
+  `inlineformset_factory`) under `n26/core`. #3430 is switching this from
+  an `ast` scan to Ruff `TID251` on that branch now. `n26/library` admin
+  forms stay `ModelForm`s.
 - `self.full_clean()` inside `save()`. Stated in
   `.github/copilot-instructions.md`. Unenforced.
 - `Assignment.objects.update()` and `bulk_update()`. Stated in
@@ -141,11 +143,10 @@ purpose: a new family is a deliberate change.
 object and an attribute use such as `forms.ModelForm`. A nested
 `n26/core/ruff.toml` with `extend = "../../pyproject.toml"` and
 `extend-select = ["TID251"]` applies only under that package, so
-`n26/library` admin forms are untouched. That replaces
-`check_n26_modelform.py` for the cases #3430 cares about: the import, the
-alias import, the attribute assignment, and the factory call. Ruff reports
-the assignment line rather than the `class` line that subclasses a local
-name. The file still fails.
+`n26/library` admin forms are untouched. #3430 is making that replacement
+on its branch now, for the import, the alias import, the attribute
+assignment, and the factory call. Ruff reports the assignment line rather
+than the `class` line that subclasses a local name. The file still fails.
 
 `per-file-ignores` stay for genuine exceptions to a repo-wide rule. A
 repo-wide ban plus an ignore for every other tree is the wrong way to
@@ -183,7 +184,7 @@ Run `lint-imports` as a step in the existing ci-checks job.
 Not installed. Semgrep can say the same Python patterns and is a second
 toolchain; ci-checks already runs `npm ci`. Add `@ast-grep/cli` as a
 devDependency, `sgconfig.yml` with its rule directory at
-`scripts/lintern/ast-grep/`, and `npm run lint:ast` inside ci-checks.
+`scripts/rule_checks/ast-grep/`, and `npm run lint:ast` inside ci-checks.
 
 Use it for `full_clean` called inside a function named `save`, and for
 `Assignment.objects.update` / `bulk_update`. A queryset stored on another
@@ -203,12 +204,12 @@ owns adding eslint or an equivalent. Do not add it in the pulls below.
 
 ### The runner
 
-One entry point, `scripts/lintern.py`, for rules the tools cannot express:
+One entry point, `scripts/rule_checks.py`, for rules the tools cannot express:
 count ratchets, the Cotton parser, the Alpine weights, microcopy's warn
 scan, a file's trailing bytes, and a `|safe` scan.
 
 ```python
-# scripts/lintern/rules/raw_markup.py
+# scripts/rule_checks/rules/raw_markup.py
 ID = "raw-markup"
 
 def run(root: Path) -> list[Finding]:
@@ -216,21 +217,21 @@ def run(root: Path) -> list[Finding]:
 ```
 
 `Finding` is `rule`, `path`, `line`, `message`, `severity` (`error` or
-`warn`). Discovery is every module under `scripts/lintern/rules/` that
-defines `ID` and `run`. `python scripts/lintern.py` runs them all.
-`python scripts/lintern.py raw-markup` runs one. Error findings exit 1.
+`warn`). Discovery is every module under `scripts/rule_checks/rules/` that
+defines `ID` and `run`. `python scripts/rule_checks.py` runs them all.
+`python scripts/rule_checks.py raw-markup` runs one. Error findings exit 1.
 Warn findings print and exit 0, which is how microcopy behaves on the
-CLI. The hook mode can stay `python scripts/lintern.py microcopy --hook`.
+CLI. The hook mode can stay `python scripts/rule_checks.py microcopy --hook`.
 
 A rule names its scan roots. That is scope, not an allowlist.
 
-Suppressions live in `scripts/lintern/allow/<id>.json`: path, the
+Suppressions live in `scripts/rule_checks/allow/<id>.json`: path, the
 normalised snippet, and a reason. A suppression that matches nothing
 fails, which is what `PRE_EXISTING` already does when a Cotton call
 changes. A path-wide exclusion, such as error pages that must render
 without components, is an entry with an empty snippet and a reason.
 
-Baselines live in `scripts/lintern/baseline/<id>.json`. A rule declares
+Baselines live in `scripts/rule_checks/baseline/<id>.json`. A rule declares
 one policy:
 
 - `ceiling` — a rise fails; a fall fails until `--update` rewrites the
@@ -245,11 +246,11 @@ one policy:
 
 ### Failing example
 
-Each runner rule has `scripts/lintern/examples/<id>/fail/` and `ok/`.
-`python scripts/lintern.py --self-test` copies them to a temp root, runs
+Each runner rule has `scripts/rule_checks/examples/<id>/fail/` and `ok/`.
+`python scripts/rule_checks.py --self-test` copies them to a temp root, runs
 the rule, and requires at least one finding on `fail/` and none on `ok/`.
-The repo scan skips `scripts/lintern/examples/`. One pytest,
-`gyrinx/tests/test_lintern.py`, calls `--self-test` and the repo scan.
+The repo scan skips `scripts/rule_checks/examples/`. One pytest,
+`gyrinx/tests/test_rule_checks.py`, calls `--self-test` and the repo scan.
 That is the framework's proof, the same idea as
 `test_there_is_something_to_check` and the #3430 fixture tests.
 
@@ -272,7 +273,7 @@ also outside the package roots.
 `ci-checks` and `test` are the required jobs. Add steps to `ci-checks`.
 Do not add a workflow, a job, or a new status name.
 
-- One pre-commit hook, id `lintern`, entry `python scripts/lintern.py`.
+- One pre-commit hook, id `rule-checks`, entry `python scripts/rule_checks.py`.
   It replaces `check-raw-markup` and `check-cotton` when those rules have
   moved, and the Alpine step in ci-checks when that rule has moved.
 - `lint-imports` and `npm run lint:ast` are further steps in `ci-checks`,
@@ -288,8 +289,8 @@ pytest). Keep both so skipping the hook still fails CI.
 | --- | --- |
 | Import and seam bans | `[tool.importlinter]` in `pyproject.toml` |
 | Scoped API ban | `n26/core/ruff.toml` extending the root Ruff config |
-| Structural Python | `scripts/lintern/ast-grep/<id>.yml` |
-| Ratchet, Cotton, Alpine, microcopy, bytes, `\|safe` | `scripts/lintern/rules/<id>.py` |
+| Structural Python | `scripts/rule_checks/ast-grep/<id>.yml` |
+| Ratchet, Cotton, Alpine, microcopy, bytes, `\|safe` | `scripts/rule_checks/rules/<id>.py` |
 | Registry agreement | the app's `checks.py`, id kept (`n26.E001`) |
 | Request query budget | the pytest that already owns it |
 
@@ -302,7 +303,7 @@ skill stays the long form. The checker stays the greppable subset.
 Root `AGENTS.md` should gain one line beside the link to
 `docs/developing-gyrinx/testing.md`:
 
-`Rule checks, and how to add one: docs/technical-design/lintern.md.`
+`Rule checks, and how to add one: docs/technical-design/rule-checks.md.`
 
 That file is in open pulls (#2997, #3054, #3132, #3284), as are
 `n26/AGENTS.md` (#3305, #3311) and `n26/core/AGENTS.md` (#3430). This
@@ -324,15 +325,16 @@ scripts it deletes. Do not combine them.
 2. **ast-grep** for `full_clean` inside `save`, and for
    `Assignment.objects.update` / `bulk_update`. Two rule files, one npm
    script, one ci-checks step, `fail` and `ok` fixtures.
-3. **Replace `check_n26_modelform.py`** with `n26/core/ruff.toml` after
-   #3430 merges. Delete that script, its shell wrapper, and its
-   pre-commit hook in that pull. Leave its pytest for Pruner.
-4. **Runner plus raw markup.** `scripts/lintern.py`, the `Finding` type,
+3. **ModelForm ban.** #3430 is switching that ban to Ruff `TID251` on its
+   branch now, not as a follow-up after it merges. This design does not
+   edit that pull. `n26/core/ruff.toml` is the check. Leave any pytest on
+   that branch for Pruner.
+4. **Runner plus raw markup.** `scripts/rule_checks.py`, the `Finding` type,
    ceiling baselines, `--self-test`, the one pytest, and one pre-commit
    hook that still runs cotton separately. Move `check_raw_markup.py`
    behind the entry point. Delete `check_raw_markup.sh`.
 5. **Cotton and Alpine** behind the same entry point. The hook and the
-   ci-checks Alpine step become `python scripts/lintern.py`. Delete
+   ci-checks Alpine step become `python scripts/rule_checks.py`. Delete
    `check_cotton.sh`.
 6. **Microcopy** as a warn rule. CLI stays exit 0. `--hook` stays exit 2.
 7. **`|safe`** as a `known-set` baseline, so current call sites do not
