@@ -30,6 +30,17 @@ const props: CampaignRollSourceProps = {
 };
 
 describe("campaign roll source", () => {
+    it("associates the modifier guidance with its input", () => {
+        render(<CampaignRollSource {...props} />);
+        const modifier = screen.getByRole("spinbutton", { name: "Modifier" });
+        const description = document.getElementById(
+            modifier.getAttribute("aria-describedby")!,
+        );
+        expect(description?.textContent).toBe(
+            "A positive or negative whole number. Leave blank for no modifier.",
+        );
+    });
+
     it("starts a fresh submission when browser Back restores the form", () => {
         const view = render(
             <form>

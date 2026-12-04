@@ -1,5 +1,5 @@
 import { useEffect, useId, useState } from "react";
-import { Field, Input, RadioCard, RadioCards } from "../../ui";
+import { Field, Input, RadioCard, RadioCards, Text } from "../../ui";
 
 export type CampaignRollSourceProps = {
     requestKey: string;
@@ -106,6 +106,7 @@ export function CampaignRollSource(props: CampaignRollSourceProps) {
                 label="Modifier"
                 htmlFor={`${id}-modifier`}
                 errors={props.modifierErrors}
+                description="A positive or negative whole number. Leave blank for no modifier."
             >
                 <Input
                     id={`${id}-modifier`}
@@ -117,10 +118,6 @@ export function CampaignRollSource(props: CampaignRollSourceProps) {
                     value={modifier}
                     onChange={(event) => setModifier(event.target.value)}
                 />
-                <p className="mt-2 text-sm text-muted">
-                    A positive or negative whole number. Leave blank for no
-                    modifier.
-                </p>
             </Field>
             <RadioCards
                 legend="Apply modifier to"
@@ -139,9 +136,9 @@ export function CampaignRollSource(props: CampaignRollSourceProps) {
                 ))}
             </RadioCards>
             {quantity > 1 && application === "each" && (
-                <p className="text-sm text-muted">
+                <Text variant="supporting">
                     The total includes the modifier once for each die.
-                </p>
+                </Text>
             )}
         </div>
     );
