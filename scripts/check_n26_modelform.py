@@ -5,9 +5,11 @@ A ModelForm saves the model it is bound to. Player-data writes belong in
 operation(); ModelForm.save() skips the ledger entry, the event and the
 repin. n26/library admin forms are outside this tree and may stay ModelForms.
 
-The check matches a base or import named ModelForm, including an alias, and
-a call to modelform_factory or inlineformset_factory. It does not import
-Django, and it does not follow a helper class defined outside n26/core.
+The check reports an import of ModelForm (including an alias), a class
+that subclasses it, a simple assignment from that name, and a call to
+modelform_factory, modelformset_factory, or inlineformset_factory. It
+does not import Django, and it does not follow a helper class defined
+outside n26/core.
 
     python scripts/check_n26_modelform.py
     python scripts/check_n26_modelform.py path/to/file.py
@@ -22,8 +24,17 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 DEFAULT_ROOT = ROOT / "n26" / "core"
-WATCHED = frozenset({"ModelForm", "modelform_factory", "inlineformset_factory"})
-FACTORIES = frozenset({"modelform_factory", "inlineformset_factory"})
+WATCHED = frozenset(
+    {
+        "ModelForm",
+        "modelform_factory",
+        "modelformset_factory",
+        "inlineformset_factory",
+    }
+)
+FACTORIES = frozenset(
+    {"modelform_factory", "modelformset_factory", "inlineformset_factory"}
+)
 
 
 def python_files(path: Path) -> list[Path]:
@@ -49,24 +60,6 @@ def _leaf(name: str) -> str:
     return name.rsplit(".", 1)[-1]
 
 
-def bound_names(tree: ast.AST) -> dict[str, str]:
-    """Map a local name to the watched ModelForm name it imports."""
-    bound: dict[str, str] = {}
-    for node in ast.walk(tree):
-        aliases: list[ast.alias] = []
-        if isinstance(node, ast.ImportFrom):
-            aliases = list(node.names)
-        elif isinstance(node, ast.Import):
-            aliases = list(node.names)
-        else:
-            continue
-        for alias in aliases:
-            leaf = _leaf(alias.name)
-            if leaf in WATCHED:
-                bound[alias.asname or leaf] = leaf
-    return bound
-
-
 def _called_name(node: ast.expr) -> str | None:
     if isinstance(node, ast.Name):
         return node.id
@@ -75,8 +68,34 @@ def _called_name(node: ast.expr) -> str | None:
     return None
 
 
+def _resolves_model_form(node: ast.expr, bound: dict[str, str]) -> bool:
+    name = _called_name(node)
+    if name is None:
+        return False
+    return bound.get(name, name) == "ModelForm"
+
+
+def _bind_model_form(node: ast.AST, bound: dict[str, str]) -> None:
+    """Record a simple assignment whose value is ModelForm."""
+    targets: list[ast.expr] = []
+    value: ast.expr | None
+    if isinstance(node, ast.Assign):
+        targets = list(node.targets)
+        value = node.value
+    elif isinstance(node, ast.AnnAssign):
+        targets = [node.target]
+        value = node.value
+    else:
+        return
+    if value is None or not _resolves_model_form(value, bound):
+        return
+    for target in targets:
+        if isinstance(target, ast.Name):
+            bound[target.id] = "ModelForm"
+
+
 def findings_in(path: Path) -> list[str]:
-    """Return one message per ModelForm class or factory call in path."""
+    """Return one message per ModelForm import, class, or factory call in path."""
     try:
         tree = ast.parse(path.read_text(encoding="utf-8"), filename=str(path))
     except SyntaxError as exc:
@@ -84,17 +103,24 @@ def findings_in(path: Path) -> list[str]:
     except UnicodeError as exc:
         return [f"{display(path)}: cannot read ({exc})"]
 
-    bound = bound_names(tree)
+    bound: dict[str, str] = {}
     found: list[str] = []
     label = display(path)
     for node in ast.walk(tree):
-        if isinstance(node, ast.ClassDef):
-            for base in node.bases:
-                name = _called_name(base)
-                if name is None:
+        if isinstance(node, ast.ImportFrom | ast.Import):
+            for alias in node.names:
+                leaf = _leaf(alias.name)
+                if leaf not in WATCHED:
                     continue
-                watched = bound.get(name, name)
-                if watched == "ModelForm" or name == "ModelForm":
+                local = alias.asname or leaf
+                bound[local] = leaf
+                if leaf == "ModelForm":
+                    found.append(f"{label}:{node.lineno}: imports ModelForm as {local}")
+        elif isinstance(node, ast.Assign | ast.AnnAssign):
+            _bind_model_form(node, bound)
+        elif isinstance(node, ast.ClassDef):
+            for base in node.bases:
+                if _resolves_model_form(base, bound):
                     found.append(
                         f"{label}:{node.lineno}: class {node.name} subclasses ModelForm"
                     )
@@ -104,7 +130,7 @@ def findings_in(path: Path) -> list[str]:
             if name is None:
                 continue
             watched = bound.get(name, name)
-            if watched in FACTORIES or name in FACTORIES:
+            if watched in FACTORIES:
                 found.append(f"{label}:{node.lineno}: {watched} builds a ModelForm")
     return found
 

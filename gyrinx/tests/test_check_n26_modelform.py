@@ -42,7 +42,30 @@ def test_an_imported_alias_is_still_a_modelform(tmp_path: Path):
 
     found = findings_in(path)
 
-    assert found == [f"{path}:3: class GangEdit subclasses ModelForm"]
+    assert found == [
+        f"{path}:1: imports ModelForm as MF",
+        f"{path}:3: class GangEdit subclasses ModelForm",
+    ]
+
+
+def test_a_modelform_import_is_reported_on_its_own(tmp_path: Path):
+    path = tmp_path / "imported.py"
+    path.write_text("from django.forms import ModelForm\n", encoding="utf-8")
+
+    assert findings_in(path) == [f"{path}:1: imports ModelForm as ModelForm"]
+
+
+def test_an_assignment_alias_subclasses_modelform(tmp_path: Path):
+    path = tmp_path / "assigned.py"
+    path.write_text(
+        "import django.forms as forms\n\n"
+        "Base = forms.ModelForm\n\n"
+        "class GangEdit(Base):\n"
+        "    pass\n",
+        encoding="utf-8",
+    )
+
+    assert findings_in(path) == [f"{path}:5: class GangEdit subclasses ModelForm"]
 
 
 def test_a_plain_form_is_allowed(tmp_path: Path):
@@ -53,6 +76,16 @@ def test_a_plain_form_is_allowed(tmp_path: Path):
     )
 
     assert findings_in(path) == []
+
+
+def test_modelformset_factory_is_reported(tmp_path: Path):
+    path = tmp_path / "formset.py"
+    path.write_text(
+        "from django.forms import modelformset_factory as build\n\nbuild(object)\n",
+        encoding="utf-8",
+    )
+
+    assert findings_in(path) == [f"{path}:3: modelformset_factory builds a ModelForm"]
 
 
 def test_modelform_factory_is_reported(tmp_path: Path):
