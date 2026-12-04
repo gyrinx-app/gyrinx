@@ -8,6 +8,7 @@ import {
     Icon,
     Link,
     RecordTableControls,
+    SectionHeading,
     Tabs,
     Text,
     Tooltip,
@@ -309,7 +310,9 @@ function Invitations({
     if (!invitations.length) return null;
     return (
         <section className="flex flex-col gap-2">
-            <Text variant="supporting">Invitations</Text>
+            <SectionHeading level={2} variant="supporting-label">
+                Invitations
+            </SectionHeading>
             <ul className="grid max-w-4xl gap-4 md:grid-cols-2">
                 {invitations.map((invitation) => (
                     <li key={invitation.id}>
