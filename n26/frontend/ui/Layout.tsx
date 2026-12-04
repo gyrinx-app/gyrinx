@@ -1,23 +1,52 @@
-import type { ComponentProps } from "react";
+import { createElement, type ComponentProps } from "react";
 
 import cotton from "../generated/cotton.json";
 
 type LayoutProps = Omit<ComponentProps<"div">, "className" | "style">;
 
+const stackRecipe = {
+    tight: "tight-stack",
+    compact: "compact-stack",
+    standard: "stack",
+    roomy: "roomy-stack",
+    generous: "generous-stack",
+    spacious: "spacious-stack",
+    page: "page-stack",
+} as const;
+
+type StackElement = "div" | "section" | "form" | "fieldset" | "ul" | "dl";
+type StackElementProps = {
+    [Element in StackElement]: { as: Element } & Omit<
+        ComponentProps<Element>,
+        "className" | "style"
+    >;
+}[StackElement];
+
 export function Stack({
+    as = "div",
     spacing = "standard",
     ...props
-}: LayoutProps & { spacing?: "standard" | "roomy" }) {
-    return (
-        <div
-            {...props}
-            className={
-                cotton.layout[spacing === "roomy" ? "roomy-stack" : "stack"]
-            }
-        />
-    );
+}: (StackElementProps | (LayoutProps & { as?: "div" })) & {
+    spacing?: keyof typeof stackRecipe;
+}) {
+    return createElement(as, {
+        ...props,
+        className: cotton.layout[stackRecipe[spacing]],
+    });
 }
 
-export function InlineGroup(props: LayoutProps) {
-    return <div {...props} className={cotton.layout.inline} />;
+export function InlineGroup({
+    variant = "default",
+    ...props
+}: LayoutProps & { variant?: "default" | "stretch" | "roomy" }) {
+    const recipe = {
+        default: cotton.layout.inline,
+        stretch: cotton.layout["inline-stretch"],
+        roomy: cotton.layout["inline-roomy"],
+    }[variant];
+    return <div {...props} className={recipe} />;
+}
+
+export function SplitRow(props: LayoutProps) {
+    return <div {...props} className={cotton.layout.split} />;
 }

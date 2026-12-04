@@ -1819,7 +1819,7 @@ export {
 
 export { TabLinks, type TabLink } from "./TabLinks";
 export { Tabs, type PanelTab } from "./Tabs";
-export { InlineGroup, Stack } from "./Layout";
+export { InlineGroup, SplitRow, Stack } from "./Layout";
 
 export { choiceRecipes, type ChoiceRecipes } from "./ChoiceRecipes";
 
