@@ -809,6 +809,34 @@ class TestKitActionsOnTheCard:
         assert LedgerEvent.objects.filter(gang=gang).count() == journal
         assert EquipReceipt.objects.filter(gang=gang).count() == 1
 
+    def test_sale_refused_after_the_model_is_archived_links_to_the_gang(
+        self, client, tester, gang, vex, sword, monkeypatch
+    ):
+        from uuid import uuid4
+
+        from n26.core import fighter_edit_commands
+
+        original = fighter_edit_commands.change
+
+        def archive_then_try(*args, **kwargs):
+            vex.membership.archive()
+            return original(*args, **kwargs)
+
+        monkeypatch.setattr(fighter_edit_commands, "change", archive_then_try)
+        client.force_login(tester)
+        key = str(uuid4())
+        response = client.post(
+            edit_url(vex),
+            {"act": "sell", "assignment": str(sword.pk), "request_key": key},
+            headers=JSON,
+        )
+        assert response.status_code == 409
+        assert response.json()["terminal"]
+        assert response.json()["requestKey"] == key
+        assert response.json()["reviewHref"] == reverse("n26-gang", args=[gang.pk])
+        sword.refresh_from_db()
+        assert not sword.archived
+
     def test_a_removed_model_recalls_its_sale_only_for_the_original_owner(
         self, client, tester, gang, vex, sword
     ):

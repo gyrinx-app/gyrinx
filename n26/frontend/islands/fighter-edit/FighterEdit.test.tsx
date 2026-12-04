@@ -8,6 +8,7 @@ import {
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { card } from "../../test/modelCard";
+import { Characteristics } from "./Fields";
 import { FighterEdit } from "./FighterEdit";
 import type { FighterEditProps } from "./types";
 
@@ -562,4 +563,43 @@ test("an expired session does not erase submitted Notes", async () => {
     expect(
         screen.getByRole("button", { name: "Check saved model" }),
     ).toBeTruthy();
+});
+
+test("refreshing characteristics preserves genuine edits and adopts untouched fields", async () => {
+    const movement = { ...props().stats[0], value: "3" };
+    const wounds = {
+        ...movement,
+        name: "statline-wounds",
+        label: "W",
+        description: "Wounds",
+        value: "2",
+    };
+    const common = {
+        here,
+        csrfToken: "csrf",
+        pending: "",
+        blocked: false,
+        errors: {},
+        onSave: vi.fn(),
+    };
+    const { rerender } = render(
+        <Characteristics {...common} stats={[movement, wounds]} />,
+    );
+    const user = userEvent.setup();
+    const woundInput = screen.getByRole<HTMLInputElement>("textbox", {
+        name: "Wounds",
+    });
+    await user.clear(woundInput);
+    await user.type(woundInput, "5");
+    rerender(
+        <Characteristics
+            {...common}
+            stats={[{ ...movement, value: "4" }, wounds]}
+        />,
+    );
+    expect(
+        screen.getByRole<HTMLInputElement>("textbox", { name: "Movement" })
+            .value,
+    ).toBe("4");
+    expect(woundInput.value).toBe("5");
 });

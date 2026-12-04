@@ -12,7 +12,7 @@ from django.urls import reverse
 from n26.core.equip_purchase import UnavailableEquipment
 from n26.core.fields import to_ulid
 from n26.core.model_card_commands import counter_payload, tally_step
-from n26.core.models import EquipReceipt
+from n26.core.models import EquipReceipt, Miniature
 from n26.core.owned_actions import change, owned_payload
 from n26.core.views.owned import counter_feedback, owned_feedback
 from n26.library.staged import sees_staged
@@ -101,7 +101,15 @@ def card_command(request, miniature, action):
     except UnavailableEquipment as error:
         return refused(error.public_message)
     if result.terminal:
-        return terminal_refusal(data["request_key"], {"__all__": [result.refused]})
+        live = Miniature.objects.filter(
+            pk=miniature.pk,
+            membership__gang=gang,
+            membership__archived=False,
+        ).exists()
+        facts = {} if live else {"reviewHref": reverse("n26-gang", args=[gang.pk])}
+        return terminal_refusal(
+            data["request_key"], {"__all__": [result.refused]}, **facts
+        )
     if result.refused:
         return refused(result.refused, status=409 if result.conflict else 422)
     if counter:

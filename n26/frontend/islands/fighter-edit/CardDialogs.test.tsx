@@ -175,3 +175,26 @@ it("still submits a reduction from a positive recorded value when the minimum cl
     await user.keyboard("{Enter}");
     expect(posted).toHaveBeenCalledExactlyOnceWith({ change: "-5" });
 });
+
+it("keeps the preview at its minimum when the recorded balance was lower", async () => {
+    const { posted, state } = submission();
+    render(
+        <CounterEditor
+            {...state}
+            data={{
+                assignment: "kills",
+                name: "Kills",
+                value: 4,
+                recorded: 0,
+                minimum: 1,
+                maximum: 1000,
+            }}
+        />,
+    );
+    const user = userEvent.setup();
+    await user.type(screen.getByRole("spinbutton", { name: "Change *" }), "-1");
+    expect(screen.getByText("4")).toBeTruthy();
+    expect(screen.getByText("+0")).toBeTruthy();
+    await user.keyboard("{Enter}");
+    expect(posted).toHaveBeenCalledExactlyOnceWith({ change: "-1" });
+});

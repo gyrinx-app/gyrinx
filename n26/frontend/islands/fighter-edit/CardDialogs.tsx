@@ -193,9 +193,10 @@ export function CounterEditor({
     const amount = Number(change);
     const valid = Number.isInteger(amount) && Math.abs(amount) <= data.maximum;
     const cannotReduce = amount < 0 && data.minimum === 0 && data.recorded <= 0;
+    const startingBalance = Math.max(data.minimum, data.recorded);
     const delta =
         valid && !cannotReduce
-            ? Math.max(data.minimum - data.recorded, amount)
+            ? Math.max(data.minimum, data.recorded + amount) - startingBalance
             : 0;
     const value = data.value + delta;
     const errors = cannotReduce

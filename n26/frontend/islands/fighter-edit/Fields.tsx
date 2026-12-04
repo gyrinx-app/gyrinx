@@ -55,9 +55,17 @@ export function Characteristics({
     stats,
     ...form
 }: EditFormProps & { stats: StatInput[] }) {
-    const [values, setValues] = useState(() =>
-        Object.fromEntries(stats.map(({ name, value }) => [name, value])),
+    const [draft, setDraft] = useState<Record<string, string>>({});
+    const values = Object.fromEntries(
+        stats.flatMap(({ name, value }) =>
+            draft[name] !== undefined && draft[name] !== value
+                ? [[name, draft[name]] as const]
+                : [],
+        ),
     );
+    if (Object.keys(values).length !== Object.keys(draft).length) {
+        setDraft(values);
+    }
     return (
         <Card header={<h2 className="font-semibold">Characteristics</h2>}>
             <form method="post" action={form.here} onSubmit={form.onSave}>
@@ -98,7 +106,7 @@ export function Characteristics({
                                     value={values[cell.name] ?? cell.value}
                                     readOnly={form.blocked}
                                     onChange={(event) =>
-                                        setValues({
+                                        setDraft({
                                             ...values,
                                             [cell.name]: event.target.value,
                                         })

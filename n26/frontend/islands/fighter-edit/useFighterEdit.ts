@@ -373,7 +373,10 @@ export function useFighterEdit(initial: FighterEditProps) {
                         label: request.label,
                         refusal: message,
                         reviewHref,
-                        receiptKey: reviewHref ? request.key : undefined,
+                        receiptKey:
+                            data.code === "target_unavailable"
+                                ? request.key
+                                : undefined,
                     });
                 } else {
                     if (!retry) remember(null);
