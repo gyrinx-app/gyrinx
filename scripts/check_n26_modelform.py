@@ -7,9 +7,12 @@ repin. n26/library admin forms are outside this tree and may stay ModelForms.
 
 The check reports an import of ModelForm (including an alias), a class
 that subclasses it, a simple assignment from that name, and a call to
-modelform_factory, modelformset_factory, or inlineformset_factory. It
-does not import Django, and it does not follow a helper class defined
-outside n26/core.
+modelform_factory, modelformset_factory, or inlineformset_factory.
+Statements are walked in source order, so an assignment in an earlier
+if, loop, or try is visible to a later class in the same scope. A name
+assigned inside a function or class stays there. The check does not
+import Django, and it does not follow a helper class defined outside
+n26/core.
 
     python scripts/check_n26_modelform.py
     python scripts/check_n26_modelform.py path/to/file.py
@@ -94,6 +97,116 @@ def _bind_model_form(node: ast.AST, bound: dict[str, str]) -> None:
             bound[target.id] = "ModelForm"
 
 
+def _record_calls(
+    node: ast.AST, bound: dict[str, str], found: list[str], label: str
+) -> None:
+    for child in ast.walk(node):
+        if not isinstance(child, ast.Call):
+            continue
+        name = _called_name(child.func)
+        if name is None:
+            continue
+        watched = bound.get(name, name)
+        if watched in FACTORIES:
+            found.append(f"{label}:{child.lineno}: {watched} builds a ModelForm")
+
+
+def _record_import(
+    node: ast.Import | ast.ImportFrom,
+    bound: dict[str, str],
+    found: list[str],
+    label: str,
+) -> None:
+    for alias in node.names:
+        leaf = _leaf(alias.name)
+        if leaf not in WATCHED:
+            continue
+        local = alias.asname or leaf
+        bound[local] = leaf
+        if leaf == "ModelForm":
+            found.append(f"{label}:{node.lineno}: imports ModelForm as {local}")
+
+
+def _scan_block(
+    stmts: list[ast.stmt], bound: dict[str, str], found: list[str], label: str
+) -> None:
+    for stmt in stmts:
+        _scan_stmt(stmt, bound, found, label)
+
+
+def _scan_stmt(
+    stmt: ast.stmt, bound: dict[str, str], found: list[str], label: str
+) -> None:
+    """Walk one statement, then the statements nested inside it.
+
+    ast.walk is breadth-first, so a later class in the same block is visited
+    before an assignment nested in an earlier if. Source order keeps that
+    assignment visible to the class. Function and class bodies get their own
+    binding map.
+    """
+    if isinstance(stmt, ast.Import | ast.ImportFrom):
+        _record_import(stmt, bound, found, label)
+        return
+    if isinstance(stmt, ast.Assign | ast.AnnAssign):
+        if stmt.value is not None:
+            _record_calls(stmt.value, bound, found, label)
+        _bind_model_form(stmt, bound)
+        return
+    if isinstance(stmt, ast.ClassDef):
+        for node in (*stmt.decorator_list, *stmt.bases):
+            _record_calls(node, bound, found, label)
+        for base in stmt.bases:
+            if _resolves_model_form(base, bound):
+                found.append(
+                    f"{label}:{stmt.lineno}: class {stmt.name} subclasses ModelForm"
+                )
+                break
+        _scan_block(stmt.body, dict(bound), found, label)
+        return
+    if isinstance(stmt, ast.FunctionDef | ast.AsyncFunctionDef):
+        for node in stmt.decorator_list:
+            _record_calls(node, bound, found, label)
+        _record_calls(stmt.args, bound, found, label)
+        _scan_block(stmt.body, dict(bound), found, label)
+        return
+    if isinstance(stmt, ast.If):
+        _record_calls(stmt.test, bound, found, label)
+        _scan_block(stmt.body, bound, found, label)
+        _scan_block(stmt.orelse, bound, found, label)
+        return
+    if isinstance(stmt, ast.For | ast.AsyncFor):
+        _record_calls(stmt.iter, bound, found, label)
+        _scan_block(stmt.body, bound, found, label)
+        _scan_block(stmt.orelse, bound, found, label)
+        return
+    if isinstance(stmt, ast.While):
+        _record_calls(stmt.test, bound, found, label)
+        _scan_block(stmt.body, bound, found, label)
+        _scan_block(stmt.orelse, bound, found, label)
+        return
+    if isinstance(stmt, ast.With | ast.AsyncWith):
+        for item in stmt.items:
+            _record_calls(item.context_expr, bound, found, label)
+        _scan_block(stmt.body, bound, found, label)
+        return
+    if isinstance(stmt, ast.Try):
+        _scan_block(stmt.body, bound, found, label)
+        for handler in stmt.handlers:
+            if handler.type is not None:
+                _record_calls(handler.type, bound, found, label)
+            _scan_block(handler.body, bound, found, label)
+        _scan_block(stmt.orelse, bound, found, label)
+        _scan_block(stmt.finalbody, bound, found, label)
+        return
+    if isinstance(stmt, ast.Match):
+        _record_calls(stmt.subject, bound, found, label)
+        for case in stmt.cases:
+            _scan_block(case.body, bound, found, label)
+        return
+    if isinstance(stmt, ast.Expr):
+        _record_calls(stmt.value, bound, found, label)
+
+
 def findings_in(path: Path) -> list[str]:
     """Return one message per ModelForm import, class, or factory call in path."""
     try:
@@ -103,35 +216,8 @@ def findings_in(path: Path) -> list[str]:
     except UnicodeError as exc:
         return [f"{display(path)}: cannot read ({exc})"]
 
-    bound: dict[str, str] = {}
     found: list[str] = []
-    label = display(path)
-    for node in ast.walk(tree):
-        if isinstance(node, ast.ImportFrom | ast.Import):
-            for alias in node.names:
-                leaf = _leaf(alias.name)
-                if leaf not in WATCHED:
-                    continue
-                local = alias.asname or leaf
-                bound[local] = leaf
-                if leaf == "ModelForm":
-                    found.append(f"{label}:{node.lineno}: imports ModelForm as {local}")
-        elif isinstance(node, ast.Assign | ast.AnnAssign):
-            _bind_model_form(node, bound)
-        elif isinstance(node, ast.ClassDef):
-            for base in node.bases:
-                if _resolves_model_form(base, bound):
-                    found.append(
-                        f"{label}:{node.lineno}: class {node.name} subclasses ModelForm"
-                    )
-                    break
-        elif isinstance(node, ast.Call):
-            name = _called_name(node.func)
-            if name is None:
-                continue
-            watched = bound.get(name, name)
-            if watched in FACTORIES:
-                found.append(f"{label}:{node.lineno}: {watched} builds a ModelForm")
+    _scan_block(tree.body, {}, found, display(path))
     return found
 
 

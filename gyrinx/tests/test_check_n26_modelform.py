@@ -55,6 +55,34 @@ def test_a_modelform_import_is_reported_on_its_own(tmp_path: Path):
     assert findings_in(path) == [f"{path}:1: imports ModelForm as ModelForm"]
 
 
+def test_an_assignment_inside_an_if_reaches_a_later_class(tmp_path: Path):
+    path = tmp_path / "conditional.py"
+    path.write_text(
+        "from django import forms\n"
+        "if True:\n"
+        "    Base = forms.ModelForm\n"
+        "class GangEdit(Base):\n"
+        "    pass\n",
+        encoding="utf-8",
+    )
+
+    assert findings_in(path) == [f"{path}:4: class GangEdit subclasses ModelForm"]
+
+
+def test_a_function_local_alias_stays_in_the_function(tmp_path: Path):
+    path = tmp_path / "local.py"
+    path.write_text(
+        "import django.forms as forms\n"
+        "def hide():\n"
+        "    Base = forms.ModelForm\n"
+        "class GangEdit(Base):\n"
+        "    pass\n",
+        encoding="utf-8",
+    )
+
+    assert findings_in(path) == []
+
+
 def test_an_assignment_alias_subclasses_modelform(tmp_path: Path):
     path = tmp_path / "assigned.py"
     path.write_text(
