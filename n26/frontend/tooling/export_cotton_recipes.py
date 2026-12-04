@@ -2337,6 +2337,10 @@ def recipes():
         "table": classes("<c-ui.table />", "div", "table"),
         "tableStatic": classes('<c-ui.table :hover="False" />', "div", "table"),
         "sortableGroup": sortable_group_recipe(),
+        "layout": {
+            variant: classes(f'<c-n26.layout variant="{variant}" />', "div")[0]
+            for variant in ("stack", "roomy-stack", "inline")
+        },
         "typography": {
             "heading": {
                 variant: classes(

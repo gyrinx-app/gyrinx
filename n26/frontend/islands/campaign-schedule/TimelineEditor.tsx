@@ -1,5 +1,6 @@
 import { useId } from "react";
 import {
+    Stack,
     Text,
     Field,
     FieldDescription,
@@ -115,7 +116,7 @@ export function TimelineEditor({
             </Field>
         );
     return (
-        <div className="space-y-3">
+        <Stack>
             {editor.kind === "duplicate-phase" ? null : editor.kind ===
               "add-cycle" ? (
                 occurrence && (
@@ -219,6 +220,6 @@ export function TimelineEditor({
                     <FieldErrors errors={errors.clear_dates ?? []} />
                 </div>
             )}
-        </div>
+        </Stack>
     );
 }

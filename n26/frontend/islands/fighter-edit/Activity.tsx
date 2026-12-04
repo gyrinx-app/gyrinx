@@ -1,5 +1,6 @@
 import type { ComponentProps } from "react";
 import {
+    Stack,
     Button,
     ButtonLink,
     Card,
@@ -153,7 +154,7 @@ function HireTimeCard({
                 </>
             }
         >
-            <div className="space-y-4">
+            <Stack spacing="roomy">
                 {!!card.facts.length && <Tally facts={card.facts} />}
                 {card.equipHref && card.help && (
                     <Text variant="supporting">{card.help}</Text>
@@ -170,7 +171,7 @@ function HireTimeCard({
                     )}
                     {form}
                 </div>
-            </div>
+            </Stack>
         </Card>
     );
 }

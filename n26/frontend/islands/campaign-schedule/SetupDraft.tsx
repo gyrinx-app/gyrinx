@@ -1,5 +1,6 @@
 import { useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import {
+    Stack,
     Text,
     SectionHeading,
     Button,
@@ -165,7 +166,7 @@ export function SetupDraft({
                                     </h3>
                                 }
                             >
-                                <div className="space-y-3">
+                                <Stack>
                                     <Field
                                         label="Name"
                                         htmlFor={`setup-phase-${index}`}
@@ -212,11 +213,11 @@ export function SetupDraft({
                                         />
                                     </Button>
                                     {editing === phase.id && (
-                                        <div
+                                        <Stack
+                                            spacing="roomy"
                                             onChange={publishDetailsValidity}
                                             ref={details}
                                             id={`setup-details-${phase.id}`}
-                                            className="space-y-4"
                                         >
                                             <Field
                                                 label="Description"
@@ -268,9 +269,9 @@ export function SetupDraft({
                                                     })
                                                 }
                                             />
-                                        </div>
+                                        </Stack>
                                     )}
-                                </div>
+                                </Stack>
                             </Card>
                         </section>
                     ))}

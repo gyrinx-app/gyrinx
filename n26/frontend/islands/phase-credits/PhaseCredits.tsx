@@ -1,5 +1,7 @@
 import { useState } from "react";
 import {
+    InlineGroup,
+    Stack,
     Alert,
     Breadcrumbs,
     Button,
@@ -9,6 +11,8 @@ import {
     NativeSelect,
     RadioCards,
     RadioCard,
+    SectionHeading,
+    Text,
     WorkflowLayout,
     useWorkflowForm,
     FormSection,
@@ -113,9 +117,9 @@ function AwardForm({ award, page }: { award: Award; page: PhaseCreditsProps }) {
             {page.arbitrator && (
                 <fieldset className="space-y-3" disabled={form.frozen}>
                     {!award.eligible && !paid && (
-                        <p className="text-sm text-muted">
+                        <Text variant="supporting">
                             Record why {page.gang} should receive this award.
-                        </p>
+                        </Text>
                     )}
                     {paid && page.payments.length <= 3 && (
                         <RadioCards
@@ -173,9 +177,13 @@ function AwardForm({ award, page }: { award: Award; page: PhaseCreditsProps }) {
                                 setNoteOpen(event.currentTarget.open)
                             }
                         >
-                            <summary className="w-fit cursor-pointer text-sm font-medium text-muted">
+                            <Text
+                                as="summary"
+                                variant="supporting-label"
+                                className="w-fit cursor-pointer"
+                            >
                                 Add a note
-                            </summary>
+                            </Text>
                             <div className="mt-2">{noteField}</div>
                         </details>
                     ) : (
@@ -190,7 +198,7 @@ function AwardForm({ award, page }: { award: Award; page: PhaseCreditsProps }) {
                     </Alert>
                 </div>
             )}
-            <div className="flex flex-wrap items-center gap-2">
+            <InlineGroup>
                 <Button
                     type="submit"
                     variant="success"
@@ -221,7 +229,7 @@ function AwardForm({ award, page }: { award: Award; page: PhaseCreditsProps }) {
                         {paid ? "Cancel" : "Already paid?"}
                     </Button>
                 )}
-            </div>
+            </InlineGroup>
         </form>
     );
 }
@@ -246,7 +254,11 @@ function Receipt({
         )
         .join(", ");
     return (
-        <div className="min-w-0 space-y-2 border-t border-box-border pt-3 text-sm">
+        <Text
+            as="div"
+            variant="small"
+            className="min-w-0 space-y-2 border-t border-box-border pt-3"
+        >
             <p>
                 {action}
                 {receipt.method !== "automatic" &&
@@ -260,16 +272,21 @@ function Receipt({
             )}
             {receipt.adjustment && (
                 <p>
-                    <span className="font-medium">Credit adjustment</span> ·{" "}
-                    {receipt.adjustment}
+                    <Text as="span" variant="emphasis">
+                        Credit adjustment
+                    </Text>{" "}
+                    · {receipt.adjustment}
                 </p>
             )}
             {receipt.note && (
                 <p className="break-words">
-                    <span className="font-medium">Note</span> · {receipt.note}
+                    <Text as="span" variant="emphasis">
+                        Note
+                    </Text>{" "}
+                    · {receipt.note}
                 </p>
             )}
-        </div>
+        </Text>
     );
 }
 
@@ -283,14 +300,18 @@ export function PhaseCredits(page: PhaseCreditsProps) {
         return (
             <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
                 <div className="min-w-0">
-                    <h3 className="break-words text-base font-semibold">
+                    <SectionHeading
+                        level={3}
+                        variant="model"
+                        className="break-words"
+                    >
                         {award.name}
-                    </h3>
-                    <p className="text-sm text-muted">{award.cycle}</p>
+                    </SectionHeading>
+                    <Text variant="supporting">{award.cycle}</Text>
                 </div>
-                <span className="text-lg font-semibold tabular-nums">
+                <Text as="span" variant="section" className="tabular-nums">
                     {award.receipt ? `${award.receipt.amount}¢` : award.terms}
-                </span>
+                </Text>
             </div>
         );
     }
@@ -312,10 +333,10 @@ export function PhaseCredits(page: PhaseCreditsProps) {
                 <FormSection title="Open awards">
                     {pending.map((award) => (
                         <Card key={award.entry}>
-                            <div className="space-y-3">
+                            <Stack>
                                 {heading(award)}
                                 <AwardForm page={page} award={award} />
-                            </div>
+                            </Stack>
                         </Card>
                     ))}
                 </FormSection>
@@ -324,19 +345,19 @@ export function PhaseCredits(page: PhaseCreditsProps) {
                 <FormSection title="Receipts">
                     {receipts.map((award) => (
                         <Card key={award.entry}>
-                            <div className="space-y-3">
+                            <Stack>
                                 {heading(award)}
                                 <Receipt award={award} />
-                            </div>
+                            </Stack>
                         </Card>
                     ))}
                 </FormSection>
             )}
             {!page.awards.length && (
-                <p className="text-muted">
+                <Text variant="muted">
                     Phase awards appear here when {page.gang} takes part in a
                     phase with entry credits.
-                </p>
+                </Text>
             )}
         </WorkflowLayout>
     );

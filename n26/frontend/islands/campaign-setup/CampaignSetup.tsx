@@ -1,5 +1,13 @@
 import { useState } from "react";
-import { Button, Card, Icon, Link, SectionHeading, Text } from "../../ui";
+import {
+    Stack,
+    Button,
+    Card,
+    Icon,
+    Link,
+    SectionHeading,
+    Text,
+} from "../../ui";
 
 export type CampaignSetupProps = {
     storageKey: string;
@@ -21,7 +29,7 @@ export function CampaignSetup({ storageKey, items }: CampaignSetupProps) {
                 aria-label="Set up your campaign"
                 className="relative grid gap-6 md:grid-cols-2"
             >
-                <div className="space-y-3">
+                <Stack>
                     <SectionHeading level={2}>
                         Set up your campaign
                     </SectionHeading>
@@ -54,7 +62,7 @@ export function CampaignSetup({ storageKey, items }: CampaignSetupProps) {
                             </li>
                         ))}
                     </ul>
-                </div>
+                </Stack>
                 <div className="space-y-2 pr-7 md:border-l md:border-box-border md:pl-6">
                     <SectionHeading level={3} variant="compact">
                         Manage your campaign

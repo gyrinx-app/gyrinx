@@ -15,7 +15,14 @@ const guidance = {
     control: "Use the matching shared UI control.",
     overlay: "Use a shared Dialog or Menu.",
     feedback: "Use Alert or the matching shared status component.",
+    layout: "Use the shared layout component for this recipe.",
 };
+
+const layoutRecipes = new Map([
+    ["space-y-3", "Stack"],
+    ["space-y-4", 'Stack spacing="roomy"'],
+    ["flex flex-wrap gap-2 items-center", "InlineGroup"],
+]);
 
 const typographyUtility =
     /^(?:font-|leading-|-?tracking-|text-(?!(?:left|right|center|justify|start|end|wrap|nowrap|balance|pretty|ellipsis|clip)$)|\[(?:font(?:-[\w-]+)?|line-height|letter-spacing|color|text-transform):|(?:italic|not-italic|uppercase|lowercase|capitalize|normal-case)$)/;
@@ -348,6 +355,29 @@ export function scan(path, content) {
                 } else flagReview(node, "style");
             }
             if (overrides.size) add("typography", node, [...overrides].sort());
+
+            if (
+                tag === "div" &&
+                !node.selfClosing &&
+                !attrs.has("role") &&
+                !attrs.has("aria-live") &&
+                !attrs.has("style") &&
+                !node.attributes.some(
+                    (attribute) => attribute.type === "JSXSpreadAttribute",
+                )
+            ) {
+                const value = localValue(attrs.get("className"));
+                const classes =
+                    value?.type === "TemplateLiteral" &&
+                    !value.expressions.length
+                        ? value.quasis[0].value.cooked
+                        : value?.value;
+                if (typeof classes === "string") {
+                    const recipe = classes.trim().split(/\s+/).sort().join(" ");
+                    const component = layoutRecipes.get(recipe);
+                    if (component) add("layout", node, [component, recipe]);
+                }
+            }
         }
     }
 

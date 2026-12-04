@@ -1,5 +1,5 @@
 import { useLayoutEffect, useRef, useState } from "react";
-import { CheckboxCard } from "../../ui";
+import { Stack, CheckboxCard } from "../../ui";
 
 export type PrintWeapon = {
     id: string;
@@ -127,7 +127,7 @@ export function PrintPicker({
         );
 
     return (
-        <div ref={root} className="space-y-4">
+        <Stack spacing="roomy" ref={root}>
             {marker && <input type="hidden" name={marker} value="1" />}
             <div className="grid auto-rows-min grid-cols-1 gap-4 md:grid-cols-2">
                 {models.map((model) => {
@@ -215,6 +215,6 @@ export function PrintPicker({
                     </span>
                 </span>
             </div>
-        </div>
+        </Stack>
     );
 }

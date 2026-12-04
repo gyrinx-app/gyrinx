@@ -1,4 +1,5 @@
 import {
+    Stack,
     SectionHeading,
     Text,
     Badge,
@@ -86,7 +87,7 @@ export function ModelResults({
                 </ul>
             )}
             <div className="mt-4 max-w-xl space-y-4">
-                <div className="space-y-4">
+                <Stack spacing="roomy">
                     <Field
                         label="XP gained"
                         htmlFor={`${p}-xp`}
@@ -143,10 +144,10 @@ export function ModelResults({
                             />
                         </div>
                     )}
-                </div>
-                <div className="space-y-4">
+                </Stack>
+                <Stack spacing="roomy">
                     {model.effects.map((effect) => (
-                        <div key={effect.id} className="space-y-3">
+                        <Stack key={effect.id}>
                             {effect.retainedChoices.length > 0 && (
                                 <Text
                                     as="div"
@@ -281,7 +282,7 @@ export function ModelResults({
                             >
                                 Remove
                             </Button>
-                        </div>
+                        </Stack>
                     ))}
                     {model.addEffectLabel ? (
                         <Button
@@ -406,7 +407,7 @@ export function ModelResults({
                             this model is dead or destroyed.
                         </Text>
                     )}
-                </div>
+                </Stack>
             </div>
             <div className="mt-5 space-y-1.5">
                 <Field

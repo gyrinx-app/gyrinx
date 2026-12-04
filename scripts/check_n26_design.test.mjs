@@ -52,6 +52,35 @@ test("finds heading semantics and composed typography overrides", () => {
     assert.deepEqual(review, []);
 });
 
+test("requires shared components for exact static layout recipes", () => {
+    const { findings } = scan(
+        path,
+        `
+        const roomy = "space-y-4";
+        const Page = ({ open, props }) => <>
+            <div className="space-y-3"><Field /><Field /></div>
+            <div className={roomy}><Card /><Card /></div>
+            <div className="gap-2 items-center flex flex-wrap"><Button /><Button /></div>
+            <Stack spacing="roomy"><Card /><Card /></Stack>
+            <InlineGroup><Button /><Button /></InlineGroup>
+            <div className="grid gap-4 md:grid-cols-2"><Card /><Card /></div>
+            <div className="space-y-3 sm:space-y-4"><Field /><Field /></div>
+            <div className={open ? "space-y-3" : "space-y-4"}><Field /><Field /></div>
+            <div {...props} className="space-y-3"><Field /><Field /></div>
+            <section className="space-y-3"><Card /><Card /></section>
+        </>;
+    `,
+    );
+    assert.deepEqual(
+        findings.map(({ rule, details }) => [rule, details[0]]),
+        [
+            ["layout", "Stack"],
+            ["layout", 'Stack spacing="roomy"'],
+            ["layout", "InlineGroup"],
+        ],
+    );
+});
+
 test("respects lexical scope and inventories unresolved style expressions", () => {
     const { findings, review } = scan(
         path,
@@ -302,4 +331,12 @@ test("CLI rejects baseline growth against the target commit and only prunes remo
     assert.deepEqual(report.byWorkflowAndRule, {
         "test-workflow": { heading: 1 },
     });
+
+    write(
+        path,
+        '<><h2>Crew</h2><div className="space-y-3"><Field /><Field /></div></>',
+    );
+    const rawLayout = run("--check", sha);
+    assert.equal(rawLayout.status, 1);
+    assert.match(rawLayout.stderr, /\[layout\] Stack, space-y-3/);
 });
