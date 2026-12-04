@@ -8,6 +8,7 @@ import {
     Input,
     RadioCard,
     RadioCards,
+    Stack,
     SvgArt,
     type SvgNode,
 } from "../../ui";
@@ -63,10 +64,11 @@ export function CreateGang({
     }, []);
 
     return (
-        <form
+        <Stack
             method="post"
             action={action}
-            className="space-y-8"
+            spacing="page"
+            as="form"
             aria-busy={pending}
             data-busy="off"
             onSubmit={(event) => {
@@ -160,6 +162,6 @@ export function CreateGang({
                     </Button>
                 </FormActions>
             </div>
-        </form>
+        </Stack>
     );
 }
