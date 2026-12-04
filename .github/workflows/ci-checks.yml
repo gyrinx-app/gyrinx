@@ -65,6 +65,9 @@ jobs:
           ruff check . && \
           ruff format --check .
 
+      - name: Check Python types with ty
+        run: uv run ty check
+
       - name: Check Django template formatting with djlint
         run: |
           source .venv/bin/activate && \

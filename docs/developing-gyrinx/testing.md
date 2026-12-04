@@ -333,6 +333,16 @@ def test_campaign_creation():
 
 Tests are automatically run in GitHub Actions on every pull request and push to main. The test suite must pass before code can be merged.
 
+### Type checking
+
+`uv run ty check` type-checks every path in `[tool.ty.src] include` in
+`pyproject.toml`. The `ci-checks` job runs that command on every pull request,
+across the whole list, with no changed-file filter.
+
+The enrolled paths are `n26/core/printing.py` and `n26/core/rows.py`. ty keeps
+its default rule severities. Enrol another path by adding it to that list, and
+fix any diagnostic in the enrolled file. The config has no suppression list.
+
 ### Reading a failed job while the run is still going
 
 `gh run view --log-failed` waits until every job in the workflow run has
