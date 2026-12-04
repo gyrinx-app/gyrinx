@@ -1,3 +1,5 @@
+import { ChoiceInput, Text } from "../../ui";
+
 import { useLayoutEffect, useRef, useState } from "react";
 
 export type FocusedChoice = { field: string; value: string };
@@ -119,11 +121,13 @@ export function OptionChoices({
         <div ref={root}>
             {groups.map((group, index) => (
                 <fieldset key={group.field} className="min-w-0">
-                    <legend
+                    <Text
+                        as="legend"
+                        variant={index === 0 ? "inherit" : "eyebrow"}
                         className={
                             index === 0
                                 ? "sr-only"
-                                : "mt-1 flex min-h-8 items-center gap-2 pt-1 text-xs font-semibold uppercase tracking-wide text-muted"
+                                : "mt-1 flex min-h-8 items-center gap-2 pt-1"
                         }
                     >
                         {group.choose === "one"
@@ -131,7 +135,7 @@ export function OptionChoices({
                             : group.choose === "any"
                               ? "Choose any"
                               : "Choose one, or none"}
-                    </legend>
+                    </Text>
                     {[
                         ...group.options,
                         ...(group.choose === "one-or-none"
@@ -142,7 +146,7 @@ export function OptionChoices({
                             key={option.value}
                             className={`flex min-h-9 cursor-pointer items-center gap-2 rounded-control py-0.5 hover:bg-ink-500/5 ${index > 0 ? "n26-cp-substep" : ""}`}
                         >
-                            <input
+                            <ChoiceInput
                                 type={
                                     group.choose === "any"
                                         ? "checkbox"
@@ -164,15 +168,22 @@ export function OptionChoices({
                                         event.target.checked,
                                     )
                                 }
-                                className="size-4 shrink-0 accent-[var(--color-accent)] focus-ring"
                             />
-                            <span className="min-w-0 text-sm text-ink-900 dark:text-ink-100 sm:truncate">
+                            <Text
+                                as="span"
+                                variant="small-strong"
+                                className="min-w-0 sm:truncate"
+                            >
                                 {option.name}
-                            </span>{" "}
+                            </Text>{" "}
                             {option.surchargeLabel && (
-                                <span className="shrink-0 text-xs text-muted">
+                                <Text
+                                    as="span"
+                                    variant="caption"
+                                    className="shrink-0"
+                                >
                                     {option.surchargeLabel}
-                                </span>
+                                </Text>
                             )}
                         </label>
                     ))}

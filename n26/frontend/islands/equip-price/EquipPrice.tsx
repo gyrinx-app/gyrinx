@@ -1,5 +1,5 @@
 import { useLayoutEffect, useRef, useState } from "react";
-import { Button } from "../../ui";
+import { Text, StatusText, Button } from "../../ui";
 import {
     OptionChoices,
     type PickGroup,
@@ -87,12 +87,14 @@ function PriceBox({
     return (
         <>
             {delta && (
-                <span
-                    className="shrink-0 text-xs tabular-nums text-muted"
+                <Text
+                    as="span"
+                    variant="caption"
+                    className="shrink-0 tabular-nums"
                     title={`Listed at ${quoted}¢`}
                 >
                     {delta}
-                </span>
+                </Text>
             )}
             <input
                 ref={boxRef}
@@ -125,17 +127,29 @@ function Purchase(props: EquipPriceProps) {
         <>
             <div className="flex min-h-9 items-center gap-2">
                 {purchase.repeat ? (
-                    <span className="min-w-0 flex-1 text-sm text-muted">
+                    <Text
+                        as="span"
+                        variant="supporting"
+                        className="min-w-0 flex-1"
+                    >
                         Buy another
-                    </span>
+                    </Text>
                 ) : (
                     <>
-                        <span className="flex min-w-0 flex-1 items-center gap-2 text-sm text-ink-900 dark:text-ink-100">
+                        <Text
+                            as="span"
+                            variant="small-strong"
+                            className="flex min-w-0 flex-1 items-center gap-2"
+                        >
                             <span className="n26-cp-rail" aria-hidden="true" />
-                            <span className="min-w-0 font-semibold sm:truncate">
+                            <Text
+                                as="span"
+                                variant="strong"
+                                className="min-w-0 sm:truncate"
+                            >
                                 {purchase.name}
-                            </span>
-                        </span>
+                            </Text>
+                        </Text>
                         {purchase.exclusive ? (
                             <span
                                 className="shrink-0 text-xs font-semibold tabular-nums text-ink-900 dark:text-ink-100"
@@ -144,18 +158,24 @@ function Purchase(props: EquipPriceProps) {
                                 E
                             </span>
                         ) : purchase.tradePoints ? (
-                            <span
-                                className="shrink-0 text-xs tabular-nums text-ink-900 dark:text-ink-100"
+                            <Text
+                                as="span"
+                                variant="fine-strong"
+                                className="shrink-0 tabular-nums"
                                 title={`${purchase.tradePoints} trade points`}
                             >
                                 {purchase.tradePoints}TP
-                            </span>
+                            </Text>
                         ) : null}
                     </>
                 )}
-                <div className="n26-cp-price flex shrink-0 items-center justify-end gap-1.5 text-sm text-ink-900 dark:text-ink-100">
+                <Text
+                    as="div"
+                    variant="small-strong"
+                    className="n26-cp-price flex shrink-0 items-center justify-end gap-1.5"
+                >
                     <PriceBox {...props} onPriceChange={setRaw} />
-                </div>
+                </Text>
                 <span className="flex shrink-0 items-center gap-1">
                     <Button
                         size="sm"
@@ -174,14 +194,15 @@ function Purchase(props: EquipPriceProps) {
                     {...choices}
                     focusedChoice={props.focusedChoice}
                 />
-                <p
-                    role="status"
-                    className="py-1 text-right text-sm font-semibold tabular-nums text-ink-900 dark:text-ink-100"
+                <StatusText
+                    variant="compact"
+
+                    className="py-1 text-right tabular-nums"
                 >
                     {total === null
                         ? "Enter a valid base price."
                         : `Total ${total}¢`}
-                </p>
+                </StatusText>
             </div>
         </>
     );
@@ -223,9 +244,10 @@ function OptionChange(props: OptionChangeProps) {
                 {...choices}
                 focusedChoice={props.focusedChoice}
             />
-            <p
-                role="status"
-                className="pt-2 text-sm font-semibold tabular-nums text-ink-900 dark:text-ink-100"
+            <StatusText
+                variant="compact"
+
+                className="pt-2 tabular-nums"
             >
                 {difference === null
                     ? "Price preview unavailable."
@@ -234,7 +256,7 @@ function OptionChange(props: OptionChangeProps) {
                       : difference < 0
                         ? `Options refund ${-difference}¢`
                         : "No price change"}
-            </p>
+            </StatusText>
         </>
     );
 }

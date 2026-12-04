@@ -6,7 +6,9 @@ import {
     type MouseEvent,
 } from "react";
 import {
+    Text,
     Alert,
+    StatusText,
     Breadcrumbs,
     Button,
     ButtonLink,
@@ -423,9 +425,9 @@ export function Equip(initial: EquipProps) {
                         </ButtonLink>
                     </Alert>
                 )}
-                <span className="sr-only" role="status">
+                <StatusText as="span" variant="inherit" className="sr-only">
                     {loading ? "Loading equipment details…" : ""}
-                </span>
+                </StatusText>
                 <div className="mt-6 grid grid-cols-1 gap-x-6 gap-y-4 md:grid-cols-[11rem_minmax(0,1fr)]">
                     <aside className="flex flex-col gap-4 self-start">
                         <EquipmentRail tabs={page.scopeTabs} />
@@ -437,27 +439,27 @@ export function Equip(initial: EquipProps) {
                         )}
                         {page.scope === "all" && (
                             <div className="self-start rounded-box border border-box-border p-3">
-                                <p className="text-sm font-medium">
+                                <Text variant="small-label">
                                     Every item in the library
-                                </p>
-                                <p className="mt-0.5 text-xs text-muted">
+                                </Text>
+                                <Text variant="caption" className="mt-0.5">
                                     Includes equipment outside the gang's lists.
                                     Equipment on those lists uses their prices.
                                     Other equipment uses the Trading Post price,
                                     or its standard price if it is absent from
                                     the Trading Post.
-                                </p>
+                                </Text>
                             </div>
                         )}
                         {page.postIsShut && page.tradePointsHref && (
                             <div className="self-start rounded-box border border-box-border p-3">
-                                <p className="text-sm font-medium">
+                                <Text variant="small-label">
                                     Not tracking trade points
-                                </p>
-                                <p className="mt-0.5 text-xs text-muted">
+                                </Text>
+                                <Text variant="caption" className="mt-0.5">
                                     Start a Trading Post visit to track trade
                                     points.
-                                </p>
+                                </Text>
                                 {page.foundingBlocksVisit ? (
                                     <>
                                         <Button
@@ -467,14 +469,15 @@ export function Equip(initial: EquipProps) {
                                         >
                                             Set up Trading Post visit →
                                         </Button>
-                                        <p
+                                        <Text
+                                            variant="caption"
                                             id="equip-visit-reason"
-                                            className="mt-1 text-xs text-muted"
+                                            className="mt-1"
                                         >
                                             Complete Spend founding TP first.
                                             You can have only one of these
                                             actions open at a time.
-                                        </p>
+                                        </Text>
                                     </>
                                 ) : (
                                     <ButtonLink
