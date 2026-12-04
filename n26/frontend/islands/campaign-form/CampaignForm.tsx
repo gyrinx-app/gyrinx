@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import {
     Button,
     ButtonLink,
+    CheckboxCard,
     Field,
     FieldErrors,
     FormActions,
@@ -52,6 +53,9 @@ export function CampaignForm({
 }: CampaignFormProps) {
     const [picked, setPicked] = useState(
         campaignType?.options.find((option) => option.checked)?.pk,
+    );
+    const [allocateFromPool, setAllocateFromPool] = useState(
+        startingFromPool?.checked ?? false,
     );
     const [pending, setPending] = useState(false);
     const submitting = useRef(false);
@@ -169,27 +173,19 @@ export function CampaignForm({
             </FormSection>
             {startingFromPool && (
                 <FormSection boxed title="Starting territories">
-                    <div>
-                        <label className="flex items-start gap-2 text-sm leading-5">
-                            <input
-                                type="checkbox"
-                                name="starting_from_pool"
-                                aria-describedby="starting-territories-help"
-                                className="mt-0.5 size-4 shrink-0 accent-accent"
-                                defaultChecked={startingFromPool.checked}
-                            />
-                            <span>{startingFromPool.label}</span>
-                        </label>
-                        <p
-                            id="starting-territories-help"
-                            className="text-sm text-muted"
-                        >
-                            {startingFromPool.description}
-                        </p>
-                        {startingFromPool.errors.length > 0 && (
-                            <FieldErrors errors={startingFromPool.errors} />
-                        )}
-                    </div>
+                    <CheckboxCard
+                        name="starting_from_pool"
+                        wrap
+                        label={startingFromPool.label}
+                        description={startingFromPool.description}
+                        checked={allocateFromPool}
+                        onCheckedChange={setAllocateFromPool}
+                        errors={
+                            startingFromPool.errors.length > 0 && (
+                                <FieldErrors errors={startingFromPool.errors} />
+                            )
+                        }
+                    />
                 </FormSection>
             )}
             <FormSection boxed title="About this campaign">
