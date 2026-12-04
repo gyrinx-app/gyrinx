@@ -13,11 +13,12 @@ Use the assigned worktree. Read `n26/frontend/AGENTS.md` and load the project de
 - Run `npm run --silent lint:n26-design -- --report` for JSON with per-rule and per-workflow counts, source locations and dynamic expressions for review.
 - Run `npm run test:n26-design` for rule fixtures and baseline regression tests.
 - Run `npm run lint:n26-design` to check the tree. After verifying a batch, run `npm run lint:n26-design -- --prune` to remove stale entries, then rerun the check. Prune refuses new violations. CI also compares the edited baseline against the PR target to reject new entries and increased counts.
+- When expanding layout coverage, run the new checker on the target source and report how many inherited cases it adds. Run `N26_DESIGN_BASE_SHA=<full-target-sha> npm run lint:n26-design -- --adopt-layout` to record them. The checker verifies each newly recorded case against the target source. Keep this measurement visible beside later migration counts.
 - Keep dynamic class expressions visible in the report. If a false positive needs correction, add a fixture. Keep new intentional exceptions narrow and record the concrete reason.
 
 The first measured scan found 512 findings across 155 files. Its rule counts were 389 typography, 46 headings, 22 controls, 55 feedback and zero overlays. There were 129 dynamic expressions and unresolved JSX spreads for review. Use fresh report counts as the starting score for each migration. Record new rule inventories separately so they do not obscure reductions in existing rules.
 
-The layout rule matches exact, static div wrappers for `Stack` and `InlineGroup`. Use `Stack` with standard spacing or `spacing="roomy"` for vertical block flow. Use `InlineGroup` for vertically centred items that wrap horizontally. Use `FormActions` or `ActionBar` when the group has that purpose. Keep responsive grids, conditional spacing, and wrappers with specific positioning in the feature. Before extending the rule, confirm the shared recipe preserves layout at narrow and wide widths.
+The layout rule matches exact static spacing recipes. `Stack` preserves block flow and can render a section, form, fieldset, list or description list with `as`. Use `InlineGroup` for wrapping items and `SplitRow` to place items on opposite sides when they fit. Use `FormActions` or `ActionBar` when the group has that purpose. Keep responsive grids, conditional spacing, and wrappers with specific positioning in the feature. Before extending the rule, confirm the shared recipe preserves layout at narrow and wide widths.
 
 ## Advance the baseline
 

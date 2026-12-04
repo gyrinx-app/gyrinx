@@ -2339,7 +2339,19 @@ def recipes():
         "sortableGroup": sortable_group_recipe(),
         "layout": {
             variant: classes(f'<c-n26.layout variant="{variant}" />', "div")[0]
-            for variant in ("stack", "roomy-stack", "inline")
+            for variant in (
+                "tight-stack",
+                "compact-stack",
+                "stack",
+                "roomy-stack",
+                "generous-stack",
+                "spacious-stack",
+                "page-stack",
+                "inline",
+                "inline-stretch",
+                "inline-roomy",
+                "split",
+            )
         },
         "typography": {
             "heading": {

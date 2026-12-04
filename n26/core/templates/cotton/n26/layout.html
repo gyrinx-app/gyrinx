@@ -1,12 +1,15 @@
 {% comment %}
-<c-n26.layout> — A vertical stack or a wrapping horizontal group.
+<c-n26.layout> — A vertical stack, a wrapping horizontal group, or a split row.
 
     <c-n26.layout variant="inline">Controls</c-n26.layout>
 
-Use stack or roomy-stack for vertical spacing in normal block flow.
-Use inline for items that stay centred vertically and wrap when space runs out.
+Stack variants keep normal block flow. Use the element prop when the group is a section, list or form.
+Inline variants wrap. Use inline-stretch to keep the default flex alignment.
+Split places the first and last items at opposite ends when they fit on one line.
 {% endcomment %}
 <c-vars variant="stack"
+        element="div"
         class=""
-        :variants="{'stack': 'space-y-3', 'roomy-stack': 'space-y-4', 'inline': 'flex flex-wrap items-center gap-2'}" />
-<div {{ attrs }} class="{{ variants|get_item:variant }} {{ class }}">{{ slot }}</div>
+        :elements="{'div': 'div', 'section': 'section', 'form': 'form', 'fieldset': 'fieldset', 'ul': 'ul', 'dl': 'dl'}"
+        :variants="{'tight-stack': 'space-y-1', 'compact-stack': 'space-y-2', 'stack': 'space-y-3', 'roomy-stack': 'space-y-4', 'generous-stack': 'space-y-5', 'spacious-stack': 'space-y-6', 'page-stack': 'space-y-8', 'inline': 'flex flex-wrap items-center gap-2', 'inline-stretch': 'flex flex-wrap gap-2', 'inline-roomy': 'flex flex-wrap items-center gap-3', 'split': 'flex flex-wrap items-center justify-between gap-3'}" />
+{% with tag=elements|get_item:element|default:"div" %}<{{ tag }} {{ attrs }} class="{{ variants|get_item:variant }} {{ class }}">{{ slot }}</{{ tag }}>{% endwith %}
