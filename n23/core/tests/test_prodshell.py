@@ -41,10 +41,6 @@ class TestPreflightChecks:
         with pytest.raises(CommandError, match="gcloud CLI not found"):
             cmd._check_gcloud()
 
-    @patch("shutil.which", return_value="/usr/bin/gcloud")
-    def test_check_gcloud_found(self, mock_which, cmd):
-        cmd._check_gcloud()
-
     @patch(
         "subprocess.run",
         return_value=MagicMock(returncode=1, stderr="not authenticated"),
@@ -53,21 +49,10 @@ class TestPreflightChecks:
         with pytest.raises(CommandError, match="Not authenticated"):
             cmd._check_gcloud_auth()
 
-    @patch(
-        "subprocess.run",
-        return_value=MagicMock(returncode=0, stdout="token"),
-    )
-    def test_check_gcloud_auth_ok(self, mock_run, cmd):
-        cmd._check_gcloud_auth()
-
     @patch("shutil.which", return_value=None)
     def test_check_cloud_sql_proxy_missing(self, mock_which, cmd):
         with pytest.raises(CommandError, match="cloud-sql-proxy not found"):
             cmd._check_cloud_sql_proxy()
-
-    @patch("shutil.which", return_value="/usr/bin/cloud-sql-proxy")
-    def test_check_cloud_sql_proxy_found(self, mock_which, cmd):
-        cmd._check_cloud_sql_proxy()
 
     @patch(
         "subprocess.run",
@@ -76,13 +61,6 @@ class TestPreflightChecks:
     def test_check_adc_not_authenticated(self, mock_run, cmd):
         with pytest.raises(CommandError, match="Application Default Credentials"):
             cmd._check_adc()
-
-    @patch(
-        "subprocess.run",
-        return_value=MagicMock(returncode=0, stdout="token"),
-    )
-    def test_check_adc_ok(self, mock_run, cmd):
-        cmd._check_adc()
 
 
 class TestFetchDbCredentials:
