@@ -242,6 +242,12 @@ export function FieldErrors({ id, errors }: { id?: string; errors: string[] }) {
     );
 }
 
+export function FieldErrorSummary(
+    props: ComponentProps<"div"> & { "aria-label": string },
+) {
+    return <div {...props} role="alert" tabIndex={-1} />;
+}
+
 /** Field help for a control that supplies its own label. */
 export function FieldDescription({
     id,
@@ -719,15 +725,20 @@ export function CheckboxCard({
     );
 }
 
-export function Checkbox(props: Omit<ComponentProps<"input">, "type">) {
-    const { className = "", ...control } = props;
+export function ChoiceInput({
+    className = "",
+    ...props
+}: ComponentProps<"input"> & { type: "checkbox" | "radio" }) {
     return (
         <input
-            {...control}
-            type="checkbox"
+            {...props}
             className={`${cotton.checkboxCard.itemInput} ${className}`.trim()}
         />
     );
+}
+
+export function Checkbox(props: Omit<ComponentProps<"input">, "type">) {
+    return <ChoiceInput {...props} type="checkbox" />;
 }
 
 /** A nested checkbox option inside a CheckboxCard body. */

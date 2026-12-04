@@ -67,7 +67,7 @@ export function StatusText({
     variant = "supporting",
     ...props
 }: TypographyProps & {
-    as?: "p" | "div";
+    as?: "p" | "div" | "span";
     variant?: keyof typeof text;
 }) {
     return (

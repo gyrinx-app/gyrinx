@@ -2356,6 +2356,9 @@ def recipes():
                     "section",
                     "caption-label",
                     "name",
+                    "small-strong",
+                    "fine-strong",
+                    "inherit",
                     "error",
                 )
             },

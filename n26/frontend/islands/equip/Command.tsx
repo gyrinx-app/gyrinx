@@ -2,18 +2,22 @@ import { replacementPrice } from "../../ui/equipmentPrice";
 import { useEffect, useId, useRef, useState } from "react";
 import { fieldErrors } from "../../http/command";
 import {
+    Text,
+    SectionHeading,
     Button,
     CheckboxCard,
     Dialog,
     EquipmentChoices,
     Field,
     FieldDescription,
+    FieldErrorSummary,
     FieldErrors,
     FormActions,
     NativeSelect,
     RadioCard,
     RadioCards,
     Tally,
+    StatusText,
     useWorkflowForm,
 } from "../../ui";
 import {
@@ -282,10 +286,8 @@ export function Command({
                 />
             ))}
             {(form.hasErrors || notice) && (
-                <div
+                <FieldErrorSummary
                     ref={form.summary}
-                    role="alert"
-                    tabIndex={-1}
                     aria-label="Equipment errors"
                 >
                     <FieldErrors
@@ -294,7 +296,7 @@ export function Command({
                             ...(notice ? [notice] : []),
                         ]}
                     />
-                </div>
+                </FieldErrorSummary>
             )}
             {queueNotice && <p role="alert">{queueNotice}</p>}
             <fieldset disabled={frozen} className="min-w-0 space-y-4">
@@ -365,18 +367,24 @@ export function Command({
                             ]}
                         />
                         {details.length > 0 && (
-                            <ul className="list-disc space-y-1 pl-5 text-sm">
+                            <Text
+                                as="ul"
+                                variant="small"
+                                className="list-disc space-y-1 pl-5"
+                            >
                                 {details.map((detail, index) => (
                                     <li key={index}>{detail}</li>
                                 ))}
-                            </ul>
+                            </Text>
                         )}
                     </>
                 )}
 
                 {question && (
                     <>
-                        <h3 className="font-semibold">{question.heading}</h3>
+                        <SectionHeading level={3} variant="strong">
+                            {question.heading}
+                        </SectionHeading>
                         <p>{question.body}</p>
                         {question.aside && (
                             <p>
@@ -425,7 +433,7 @@ export function Command({
                                         )
                                     }
                                 />
-                                <p role="status">
+                                <StatusText variant="inherit">
                                     {difference === null
                                         ? "Price preview unavailable."
                                         : difference > 0
@@ -433,7 +441,7 @@ export function Command({
                                           : difference < 0
                                             ? `Options refund ${-difference}¢`
                                             : "No price change"}
-                                </p>
+                                </StatusText>
                             </>
                         )}
                         {dialog.kind === "sell" && dialog.keepable && (

@@ -1,11 +1,15 @@
 import { useState, type ComponentProps, type FormEvent } from "react";
 import { fieldErrors } from "../../http/command";
 import {
+    SectionHeading,
+    Text,
     Alert,
     Breadcrumbs,
     Button,
     ButtonLink,
     Card,
+    ChoiceInput,
+    FieldErrorSummary,
     FieldErrors,
     GangFigures,
     ModelCard,
@@ -194,10 +198,8 @@ export function ModelOptions(
                     <p>No unconfirmed save was found in this browser.</p>
                 ) : null}
                 {workflow.hasErrors && (
-                    <div
+                    <FieldErrorSummary
                         ref={workflow.summary}
-                        role="alert"
-                        tabIndex={-1}
                         aria-label="Save errors"
                     >
                         <FieldErrors
@@ -206,7 +208,7 @@ export function ModelOptions(
                                 ...(workflow.notice ? [workflow.notice] : []),
                             ]}
                         />
-                    </div>
+                    </FieldErrorSummary>
                 )}
                 {workflow.notice && (
                     <ButtonLink
@@ -289,7 +291,13 @@ export function ModelOptions(
                 </Alert>
             ))}
             <div className="mt-4 grid auto-rows-min grid-cols-1 gap-4 md:grid-cols-2">
-                <Card header={<h2 className="font-semibold">Options</h2>}>
+                <Card
+                    header={
+                        <SectionHeading level={2} variant="strong">
+                            Options
+                        </SectionHeading>
+                    }
+                >
                     {groups.length ||
                     workflow.hasErrors ||
                     workflow.uncertain ||
@@ -316,10 +324,8 @@ export function ModelOptions(
                                 ),
                             )}
                             {workflow.hasErrors && (
-                                <div
+                                <FieldErrorSummary
                                     ref={workflow.summary}
-                                    role="alert"
-                                    tabIndex={-1}
                                     aria-label="Save errors"
                                 >
                                     <FieldErrors
@@ -332,18 +338,20 @@ export function ModelOptions(
                                                 : []),
                                         ]}
                                     />
-                                </div>
+                                </FieldErrorSummary>
                             )}
                             {workflow.uncertain &&
                                 workflow.values.selection_label && (
-                                    <p className="mb-3 text-sm text-muted">
+                                    <Text variant="supporting" className="mb-3">
                                         Submitted options:{" "}
                                         {workflow.values.selection_label}.
-                                    </p>
+                                    </Text>
                                 )}
                             {workflow.conflicted && current && (
-                                <div
-                                    className="mb-4 text-sm"
+                                <Text
+                                    as="div"
+                                    variant="small"
+                                    className="mb-4"
                                     role="region"
                                     aria-label="Current model options"
                                 >
@@ -351,7 +359,7 @@ export function ModelOptions(
                                         Current options for {current.name}:{" "}
                                         {current.options.join(", ") || "None"}.
                                     </p>
-                                </div>
+                                </Text>
                             )}
                             <fieldset
                                 disabled={workflow.frozen}
@@ -367,22 +375,28 @@ export function ModelOptions(
                                         }
                                     >
                                         <fieldset>
-                                            <legend
-                                                className={`py-1 text-xs font-semibold uppercase tracking-wide text-muted ${index === 0 ? "mb-1" : ""}`}
+                                            <Text
+                                                as="legend"
+                                                variant="eyebrow"
+                                                className={
+                                                    index === 0
+                                                        ? "mb-1 py-1"
+                                                        : "py-1"
+                                                }
                                             >
                                                 {group.choose === "one"
                                                     ? "Choose one"
                                                     : group.choose === "any"
                                                       ? "Choose any"
                                                       : "Choose one, or none"}
-                                            </legend>
+                                            </Text>
                                             <div className="flex flex-col gap-1">
                                                 {group.options.map((option) => (
                                                     <label
                                                         key={option.key}
                                                         className="flex min-h-9 cursor-pointer items-center gap-2 rounded-control py-0.5 hover:bg-ink-500/5"
                                                     >
-                                                        <input
+                                                        <ChoiceInput
                                                             type={
                                                                 group.choose ===
                                                                 "any"
@@ -402,26 +416,33 @@ export function ModelOptions(
                                                                         .checked,
                                                                 )
                                                             }
-                                                            className="size-4 shrink-0 accent-[var(--color-accent)] focus-ring"
                                                         />
-                                                        <span className="min-w-0 text-sm text-ink-900 dark:text-ink-100">
+                                                        <Text
+                                                            as="span"
+                                                            variant="small-strong"
+                                                            className="min-w-0"
+                                                        >
                                                             {option.name}
-                                                        </span>
+                                                        </Text>
                                                         {!!option.price && (
-                                                            <span className="shrink-0 text-xs text-muted">
+                                                            <Text
+                                                                as="span"
+                                                                variant="caption"
+                                                                className="shrink-0"
+                                                            >
                                                                 {option.price >
                                                                 0
                                                                     ? "+"
                                                                     : ""}
                                                                 {option.price}¢
-                                                            </span>
+                                                            </Text>
                                                         )}
                                                     </label>
                                                 ))}
                                                 {group.choose ===
                                                     "one-or-none" && (
                                                     <label className="flex min-h-9 cursor-pointer items-center gap-2 rounded-control py-0.5 hover:bg-ink-500/5">
-                                                        <input
+                                                        <ChoiceInput
                                                             type="radio"
                                                             name={`option-${group.key}`}
                                                             value=""
@@ -440,11 +461,13 @@ export function ModelOptions(
                                                                     false,
                                                                 )
                                                             }
-                                                            className="size-4 shrink-0 accent-[var(--color-accent)] focus-ring"
                                                         />
-                                                        <span className="text-sm">
+                                                        <Text
+                                                            as="span"
+                                                            variant="small"
+                                                        >
                                                             None
-                                                        </span>
+                                                        </Text>
                                                     </label>
                                                 )}
                                             </div>
@@ -524,9 +547,9 @@ export function ModelOptions(
                             </div>
                         </form>
                     ) : (
-                        <p className="text-muted">
+                        <Text variant="muted">
                             {props.name}'s profile offers no options to choose.
-                        </p>
+                        </Text>
                     )}
                 </Card>
             </div>
