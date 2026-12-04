@@ -1,0 +1,24 @@
+{% load react %}
+{% if status == "income" %}
+    {% if gang.collected %}Collected{% elif gang.unlimited %}Unlimited credits{% else %}Ready to collect{% endif %}
+{% elif status == "actions" %}
+    {% if gang.started_count > 1 %}{{ gang.started_count }} actions in progress{% elif gang.started %}{{ gang.started }} in progress{% elif gang.available_count == None %}Check sequence{% elif not gang.available_count %}None available{% endif %}
+    {% if gang.available_count %}<span class="block">{{ gang.available_count }} fighter{{ gang.available_count|pluralize }} with actions</span>{% endif %}
+{% elif status == "credits" %}
+    {% if gang.award != None %}
+        {% react_host "help" gang.receipt class="inline-block tabular-nums" %}
+            <c-n26.link href="{{ gang.receipt_href }}" underline="dashed">
+                {{ gang.receipt.triggerContent }}<span class="sr-only">. View receipt for {{ gang.name }}</span>
+            </c-n26.link>
+        {% endreact_host %}
+    {% elif gang.pending %}
+        <span class="block">Payment pending</span>
+        <c-n26.link href="{{ gang.receipt_href }}">
+            Collect phase credits<span class="sr-only"> for {{ gang.name }}</span>
+        </c-n26.link>
+    {% elif gang.unlimited %}
+        Unlimited credits
+    {% else %}
+        No automatic payment
+    {% endif %}
+{% endif %}

@@ -10,6 +10,7 @@ from django.utils import timezone
 
 from gyrinx.site.models import NotificationType, notify
 from gyrinx.tasks import TaskRoute
+from n26 import flags
 
 logger = logging.getLogger(__name__)
 
@@ -122,7 +123,12 @@ def _deliver_cycle(delivery_id):
             delivery.subject,
             delivery.content,
             sender=delivery.transition.actor,
-            about=delivery.transition.current_cycle,
+            about=(
+                delivery.transition.previous_cycle
+                if delivery.transition.kind == "advanced"
+                and flags.post_cycle_enabled(delivery.recipient)
+                else delivery.transition.current_cycle
+            ),
         )
         if notification is None:
             raise RuntimeError("Cycle notification creation failed.")

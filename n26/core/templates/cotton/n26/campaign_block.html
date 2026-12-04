@@ -4,8 +4,9 @@
 The view supplies edit URLs only to the owner. Counters and labels
 open existing server forms in the page's campaign-state dialog host.
 Assets retain their authored groups and links. This component draws its own card and wrapper.
+Pass post_cycle when the viewer can open the gang's sequence.
 {% endcomment %}
-<c-vars :campaign="None" :redrawn="False" class="" />
+<c-vars :campaign="None" :post_cycle="None" :redrawn="False" class="" />
 {% if campaign %}
 <div id="n26-campaign-state" {% if redrawn %}hx-swap-oob="true"{% endif %} class="min-w-0 {{ class }}">
     <c-ui.card padding="none" class="h-full">
@@ -33,6 +34,40 @@ Assets retain their authored groups and links. This component draws its own card
                 <h3 id="n26-campaign-boons-heading" class="text-sm font-semibold">Boons</h3>
                 {% include "n26/includes/asset_boons.html" with boons=campaign.boons prominent_choices=False %}
             </section>
+        {% endif %}
+        {% if post_cycle %}
+            <c-n26.section id="post-cycle"
+                           title="Post-cycle sequence"
+                           count="{{ post_cycle.cycle }}"
+                           heading_class="text-sm font-semibold"
+                           :subsection="True"
+                           help_label="About the post-cycle sequence"
+                           help_text="Collect cycle income and resolve fighter actions for the cycle that just ended. Phase entry credits are a separate payment when the gang enters a new phase."
+                           class="mx-4 mb-4 mt-1 rounded-box bg-ink-500/5 p-3 gap-2">
+                <dl class="divide-y divide-box-border text-sm">
+                    <div class="grid grid-cols-2 items-baseline gap-3 py-2">
+                        <dt class="text-muted">Cycle income</dt>
+                        <dd class="min-w-0 break-words text-right">
+                            {% include "n26/includes/post_cycle_status.html" with gang=post_cycle status="income" %}
+                        </dd>
+                    </div>
+                    <div class="grid grid-cols-2 items-baseline gap-3 py-2">
+                        <dt class="text-muted">Fighter actions</dt>
+                        <dd class="min-w-0 break-words text-right">
+                            {% include "n26/includes/post_cycle_status.html" with gang=post_cycle status="actions" %}
+                        </dd>
+                    </div>
+                    <div class="grid grid-cols-2 items-baseline gap-3 py-2">
+                        <dt class="text-muted">Phase entry credits</dt>
+                        <dd class="min-w-0 break-words text-right">
+                            {% include "n26/includes/post_cycle_status.html" with gang=post_cycle status="credits" %}
+                        </dd>
+                    </div>
+                </dl>
+                <div class="border-t border-box-border pt-2 text-right text-sm">
+                    <c-n26.link href="{{ post_cycle.href }}">{% if post_cycle.started %}Resume sequence{% else %}View sequence{% endif %}</c-n26.link>
+                </div>
+            </c-n26.section>
         {% endif %}
     </c-ui.card>
 </div>

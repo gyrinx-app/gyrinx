@@ -14,7 +14,7 @@
                            owner_flair_label="{{ owner_badge.description }}"
                            gangs_href="{% url 'n26-dashboard' %}">
         {% if budget_notice %}
-            <c-slot name="notice">
+            <c-slot name="budget_notice">
                 <c-ui.alert variant="{{ budget_notice.variant }}"
                             title="{{ budget_notice.title }}"
                             class="relative pr-12">
@@ -102,7 +102,7 @@
         without changing the displayed gang.
         {% endcomment %}
         <c-slot name="campaign_state">
-            <c-n26.campaign-block :campaign="sheet.campaign" />
+            <c-n26.campaign-block :campaign="sheet.campaign" :post_cycle="post_cycle_links.0" />
         </c-slot>
         {% if yours %}
             <c-slot name="actions">

@@ -29,15 +29,19 @@ class Offer:
 
     @property
     def amount_label(self):
-        dice = self.terms.dice
-        if dice is None:
-            return f"{self.terms.fixed}¢"
-        expression = f"{dice.count}D{dice.sides}"
-        if dice.multiplier != 1:
-            expression += f" × {dice.multiplier}"
-        if self.terms.fixed:
-            expression += f" + {self.terms.fixed}"
-        return expression + "¢"
+        return amount_label(self.terms)
+
+
+def amount_label(terms):
+    dice = terms.dice
+    if dice is None:
+        return f"{terms.fixed}¢"
+    expression = f"{dice.count}D{dice.sides}"
+    if dice.multiplier != 1:
+        expression += f" × {dice.multiplier}"
+    if terms.fixed:
+        expression += f" + {terms.fixed}"
+    return expression + "¢"
 
 
 def can_manage(campaign, gang, actor):
@@ -155,6 +159,59 @@ def adjustments(campaign, gang):
 
 
 def settle(campaign, gang, actor, entry, method, note="", payment_id=""):
+    if method not in {"paid", "collect", "grant"}:
+        raise Refusal("Select a phase credit action.")
+    return _settle(campaign, gang, actor, entry, method, note, payment_id)
+
+
+def pay_current_phase_on_join(campaign, gang):
+    if gang.credits_unlimited or not flags.post_cycle_enabled(campaign.owner):
+        return
+    windows = _phase_windows(campaign)
+    if not windows or windows[-1][2] is not None:
+        return
+    entry = windows[-1][0]
+    if entry.receipt.get("automatic_entry_credits"):
+        for award in offers(campaign, gang):
+            if (
+                award.entry.phase_occurrence_id == entry.phase_occurrence_id
+                and award.eligible
+            ):
+                _pay_automatic(campaign, gang, campaign.owner, award.entry)
+                break
+
+
+def pay_phase_entry(entry):
+    from n26.core.models import Gang
+
+    terms = credits_from_data(
+        entry.receipt["current_phase"]["rewards"].get("entry_credits", {})
+    )
+    if not (terms.fixed or terms.dice):
+        return
+    for gang in Gang.objects.filter(
+        pk__in=entry.campaign.memberships.filter(left__isnull=True).values("gang_id"),
+        archived=False,
+        starting_credits__isnull=False,
+    ).order_by("pk"):
+        _pay_automatic(entry.campaign, gang, entry.actor, entry)
+
+
+def _pay_automatic(campaign, gang, actor, entry):
+    try:
+        return _settle(campaign, gang, actor, entry, "automatic")
+    except Refusal as exc:
+        # Eligibility and credit limits can change. The unpaid offer remains
+        # available through the phase credits page after the gang is corrected.
+        import logging
+
+        logging.getLogger(__name__).info(
+            "Phase entry payment pending for gang %s: %s", gang.pk, exc.public_message
+        )
+        return None
+
+
+def _settle(campaign, gang, actor, entry, method, note="", payment_id=""):
     context = PhaseEntryContext(
         str(campaign.pk), str(entry.current_cycle_id), str(entry.pk)
     )
@@ -174,9 +231,9 @@ def settle(campaign, gang, actor, entry, method, note="", payment_id=""):
         note = note.strip()
         if len(note) > 255:
             raise Refusal("Keep the note to 255 characters.")
-        if method != "collect" and (actor.pk != campaign.owner_id or not note):
+        if method in ("grant", "paid") and (actor.pk != campaign.owner_id or not note):
             raise Refusal("An arbitrator must enter a note for this action.")
-        if method == "collect" and not award.eligible:
+        if method in ("collect", "automatic") and not award.eligible:
             raise Refusal("Use Grant credits to record an exception.")
         rolls = []
         if method == "paid":
@@ -186,7 +243,7 @@ def settle(campaign, gang, actor, entry, method, note="", payment_id=""):
                 payment = None
             if payment is None:
                 raise Refusal("Select an unused credit adjustment for this gang.")
-        elif method in ("grant", "collect"):
+        elif method in ("grant", "collect", "automatic"):
             dice = award.terms.dice
             amount = award.terms.fixed
             if dice:

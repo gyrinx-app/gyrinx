@@ -994,12 +994,16 @@ export function RadioCard({
 export function Card({
     children,
     header,
+    flush = false,
 }: {
     children: ReactNode;
     header?: ReactNode;
+    flush?: boolean;
 }) {
     if (header !== undefined) {
-        const [root, heading, body] = cotton.cardWithHeader;
+        const [root, heading, body] = flush
+            ? cotton.flushCardWithHeader
+            : cotton.cardWithHeader;
         return (
             <div className={root}>
                 <div className={heading}>{header}</div>

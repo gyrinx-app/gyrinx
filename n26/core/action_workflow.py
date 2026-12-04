@@ -5,7 +5,7 @@ from dataclasses import dataclass, field
 from uuid import NAMESPACE_URL, UUID, uuid5
 
 from django.core.exceptions import ValidationError
-from django.db import transaction
+from django.db import models, transaction
 from django.http import Http404
 from django.shortcuts import get_object_or_404
 from django.urls import reverse
@@ -79,7 +79,23 @@ def target_from(data):
     )
 
 
-def fighter_for(actor, pk, *, recover=False):
+def manages_record(actor, fighter_id, target):
+    from n26 import flags
+
+    if target is None or target.kind != "flow" or not flags.post_cycle_enabled(actor):
+        return False
+    return ActionRecord.objects.filter(
+        pk=target.key,
+        fighter_id=fighter_id,
+        action__timing="post_cycle",
+        cycle__campaign__owner=actor,
+        cycle__campaign__archived=False,
+        gang__campaign_memberships__campaign_id=models.F("cycle__campaign_id"),
+        gang__campaign_memberships__left__isnull=True,
+    ).exists()
+
+
+def fighter_for(actor, pk, *, recover=False, target=None):
     try:
         fighter = get_object_or_404(
             Miniature.objects.select_related(
@@ -89,7 +105,11 @@ def fighter_for(actor, pk, *, recover=False):
                 "membership__profile__category",
             ),
             pk=pk,
-            membership__gang__owner=actor,
+            **(
+                {}
+                if manages_record(actor, pk, target)
+                else {"membership__gang__owner": actor}
+            ),
         )
     except ValidationError:
         raise Http404("No such model") from None
@@ -110,7 +130,7 @@ def stage(command, fighter, target):
 
 def read(actor, pk, target, *, recover=False, gang_id=""):
     try:
-        fighter = fighter_for(actor, pk, recover=recover)
+        fighter = fighter_for(actor, pk, recover=recover, target=target)
     except Http404:
         if not recover or not gang_id:
             raise
@@ -379,7 +399,7 @@ def change(actor, pk, target, data):
     """
     result = ActionResult()
     try:
-        fighter = fighter_for(actor, pk, recover=True)
+        fighter = fighter_for(actor, pk, recover=True, target=target)
     except Http404:
         # A saved receipt can prove the old model scope after deletion. An
         # unconfirmed body alone cannot establish authority over a missing model.
@@ -418,7 +438,7 @@ def change(actor, pk, target, data):
         }
         with transaction.atomic():
             gang = get_object_or_404(Gang.objects.select_for_update(), pk=gang.pk)
-            if gang.owner_id != actor.pk:
+            if gang.owner_id != actor.pk and not manages_record(actor, pk, target):
                 raise Http404("No such model")
             previous = ModelChoiceReceipt.objects.filter(
                 gang=gang, request_key=request_key
@@ -449,7 +469,7 @@ def change(actor, pk, target, data):
                 return result
             if fighter is None:
                 raise Http404("No such model")
-            fighter = fighter_for(actor, pk, recover=True)
+            fighter = fighter_for(actor, pk, recover=True, target=target)
             if fighter.gang.pk != gang.pk:
                 raise Http404("No such model")
             terminal = gang.archived or fighter.membership.archived

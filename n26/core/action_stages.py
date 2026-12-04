@@ -13,6 +13,7 @@ from django.http import Http404
 from django.shortcuts import get_object_or_404
 from django.urls import reverse
 
+from n26 import flags
 from n26.core.access import actions_for
 from n26.core.action_flow import (
     earned_threshold,
@@ -298,6 +299,25 @@ def _review_payments(record):
     )
 
 
+def record_home(fighter, record, actor):
+    if (
+        record
+        and record.cycle_id
+        and record.action.timing == Action.Timing.POST_CYCLE
+        and flags.post_cycle_enabled(actor)
+    ):
+        from n26.core.post_cycle import can_open, ending_for
+
+        campaign = record.cycle.campaign
+        entry = ending_for(campaign, record.cycle_id)
+        if entry and can_open(actor, campaign, record.gang, entry):
+            return reverse(
+                "n26-post-cycle",
+                args=[campaign.pk, record.gang_id, record.cycle_id],
+            )
+    return reverse("n26-edit-fighter", args=[fighter.pk])
+
+
 def _page(
     command,
     fighter,
@@ -309,7 +329,8 @@ def _page(
     correction=False,
     **context,
 ):
-    back = reverse("n26-edit-fighter", args=[fighter.pk])
+    back = record_home(fighter, record, command.actor)
+    sequence = back != reverse("n26-edit-fighter", args=[fighter.pk])
     cancel_href = flow_url(fighter, record, "cancel") if _can_cancel(record) else ""
     outcome_href = (
         flow_url(fighter, record, "outcome")
@@ -355,7 +376,7 @@ def _page(
         back_label = "← Back"
     else:
         back_href = back
-        back_label = "← Back to model"
+        back_label = "Back to post-cycle sequence" if sequence else "← Back to model"
     return StagePage(
         {
             "miniature": fighter,
@@ -690,7 +711,7 @@ def action_flow(command, fighter, record_id, step):
     record = _record_or_404(fighter, record_id)
     if record.state == ActionRecord.State.CANCELLED:
         command.notice("info", "This flow was cancelled.")
-        return navigate("n26-edit-fighter", pk=fighter.pk)
+        return navigate(record_home(fighter, record, command.actor))
     if step == "undo":
         return _undo(command, fighter, record)
     if (
@@ -713,7 +734,7 @@ def action_flow(command, fighter, record_id, step):
                 with nullcontext(command.op) as op:
                     op.apply_action_by_hand(record)
                 command.notice("success", f"{record.action} marked as applied by hand.")
-                return navigate("n26-edit-fighter", pk=fighter.pk)
+                return navigate(record_home(fighter, record, command.actor))
             except Refusal as refusal:
                 if command.submitted:
                     raise
@@ -728,7 +749,7 @@ def action_flow(command, fighter, record_id, step):
             except Refusal:
                 raise
         if command.submitted:
-            return navigate("n26-edit-fighter", pk=fighter.pk)
+            return navigate(record_home(fighter, record, command.actor))
         return _page(
             command,
             fighter,
@@ -741,7 +762,7 @@ def action_flow(command, fighter, record_id, step):
         )
     if record.state == ActionRecord.State.APPLIED_BY_HAND:
         command.notice("info", "This earned use was applied by hand.")
-        return navigate("n26-edit-fighter", pk=fighter.pk)
+        return navigate(record_home(fighter, record, command.actor))
     if not record.outcome_id and step in {
         "resume",
         "choose",
@@ -774,7 +795,7 @@ def action_flow(command, fighter, record_id, step):
                 command.notice("success", "Flow cancelled.")
             except Refusal:
                 raise
-            return navigate("n26-edit-fighter", pk=fighter.pk)
+            return navigate(record_home(fighter, record, command.actor))
         return _page(
             command,
             fighter,
@@ -1050,7 +1071,7 @@ def _undo(command, fighter, record):
                 command.notice(
                     "success", "Advancement undone. Its earned use is waiting again."
                 )
-                return navigate("n26-edit-fighter", pk=fighter.pk)
+                return navigate(record_home(fighter, record, command.actor))
             except Refusal as refusal:
                 if command.submitted:
                     raise

@@ -2110,7 +2110,11 @@ class CampaignOperation:
         if self.campaign.archived:
             raise Refusal(f"{self.campaign.name} is archived, so no gang can join it.")
         with operation(gang, actor=self.actor) as op:
-            return op.join_campaign(self.campaign)
+            membership = op.join_campaign(self.campaign)
+        from n26.core.phase_credits import pay_current_phase_on_join
+
+        pay_current_phase_on_join(self.campaign, gang)
+        return membership
 
     def remove_gang(self, membership):
         """End a gang's membership through Operation.leave_campaign.

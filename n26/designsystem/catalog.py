@@ -2309,7 +2309,8 @@ GROUPS: list[Group] = [
                     "and adds nothing to the gang's rating. Counter controls draw "
                     "only where the line carries an address, which "
                     "n26.core.views.owned.link_counters fills for the gang's owner "
-                    "alone. Do not build campaign links from a URL name here."
+                    "alone. Do not build campaign links from a URL name here. "
+                    "The post_cycle prop adds the gang's latest sequence below its campaign details."
                 ),
             ),
             Component(
@@ -2327,6 +2328,13 @@ GROUPS: list[Group] = [
                     "since a :value attribute takes a variable and never a filter. "
                     "The strip does not wrap: overflow scrolls sideways instead."
                 ),
+            ),
+            Component(
+                slug="post-cycle-summary",
+                tag="c-n26.post-cycle-summary",
+                template="n26/post_cycle_summary.html",
+                summary="Shows each gang’s cycle income, fighter actions and phase entry credits.",
+                notes="Use one table per ended cycle. Set subsection when placing it inside Campaign progress. Paid phase credits open a receipt popover.",
             ),
             Component(
                 slug="campaign-gangs",
@@ -2899,7 +2907,7 @@ GROUPS: list[Group] = [
                     "controls beside the title. Put the switcher in trailing, not "
                     "leading: leading sits inside the h1 and is read as part of "
                     "the page name. Pass activities_square only for the owner. "
-                    "The notice slot holds guidance below the header."
+                    "The budget_notice slot holds campaign budget guidance below the header."
                 ),
             ),
             Component(

@@ -41,7 +41,10 @@ def _respond(request, campaign, display):
     return render(
         request,
         "n26/campaign_cycles.html",
-        {"campaign": campaign, "schedule_props": {**display, "notices": notices}},
+        {
+            "campaign": campaign,
+            "schedule_props": {**display, "notices": notices},
+        },
     )
 
 
@@ -95,7 +98,9 @@ def cycle_schedule(request, pk, cycle_pk=None):
         except ValidationError:
             raise Http404("No such campaign cycle") from None
     return _respond(
-        request, campaign, {**_display(request, campaign, focus=focus), "editor": None}
+        request,
+        campaign,
+        {**_display(request, campaign, focus=focus), "editor": None},
     )
 
 

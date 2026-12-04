@@ -11,6 +11,7 @@ from django.http import Http404
 from django.urls import reverse
 from django.utils import timezone
 
+from n26 import flags
 from n26.core import cycles
 from n26.core import schedule as s
 from n26.core.cycle_data import (
@@ -546,6 +547,11 @@ def prepare(campaign, action, query):
         if action == "advance":
             try:
                 preview = s.preview_advance(state)
+                change = (
+                    s.advance(state, now=timezone.now())
+                    if not preview.finishes and flags.post_cycle_enabled(campaign.owner)
+                    else None
+                )
             except s.ScheduleError:
                 raise Http404("This schedule action is not available") from None
             if preview.finishes:
@@ -553,6 +559,23 @@ def prepare(campaign, action, query):
             context["ending"] = state.cycle_name(state.current)
             context["starting"] = state.cycle_name(preview.following)
             lead = f"End {state.cycle_name(state.current)} and start {state.cycle_name(preview.following)}. This will send notifications to players participating in the campaign."
+            if change and change.transition.enters_phase:
+                phase = next(
+                    p
+                    for p in state.phases
+                    if p.id == change.transition.current_cycle.details.phase_id
+                )
+                terms = phase.details.rewards.entry_credits
+                if terms.fixed or terms.dice:
+                    from n26.core.phase_credits import amount_label
+
+                    count = campaign.memberships.filter(
+                        left__isnull=True,
+                        gang__archived=False,
+                        gang__starting_credits__isnull=False,
+                    ).count()
+                    lead += f" {count} eligible {'gang' if count == 1 else 'gangs'} will receive {amount_label(terms)} each on entering {phase.details.name}."
+                    heading = f"End cycle and start {phase.details.name}"
         elif action == "start":
             if state.status == "in_progress" and state.current is None:
                 heading = "Start first cycle"
@@ -949,6 +972,8 @@ def editor_back(campaign, action):
 
 
 def next_url(campaign, action, submitted):
+    if action in {"advance", "finish"} and flags.post_cycle_enabled(campaign.owner):
+        return reverse("n26-campaign", args=[campaign.pk]) + "#post-cycle"
     if action == "move-phase":
         from n26.core.cycle_display import SAVED_PAGE_SIZE
         from n26.core.models import CampaignCycle
