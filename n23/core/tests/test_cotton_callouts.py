@@ -125,9 +125,11 @@ def test_confirm_alert_with_heading(render):
 
 def test_icon_override(render):
     """icon replaces the variant default rather than sitting beside it."""
-    icon = parse(render('<c-callout icon="bi-dice-6">Rolled</c-callout>')).find("i")
-    assert icon is not None
-    classes = icon.get("class") or []
+    icons = parse(render('<c-callout icon="bi-dice-6">Rolled</c-callout>')).find_all(
+        "i"
+    )
+    assert len(icons) == 1
+    classes = icons[0].get("class") or []
     assert "bi-dice-6" in classes
     assert "bi-info-circle" not in classes
 
