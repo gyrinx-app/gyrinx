@@ -627,20 +627,13 @@ function WritingForm({
             <input type="hidden" name="csrfmiddlewaretoken" value={csrfToken} />
             <input type="hidden" name="act" value={name} />
             <FormSection title={label}>
-                <div>
-                    <RichTextField
-                        {...field}
-                        initialValue={restored?.value ?? field.initialValue}
-                        onChange={change}
-                    />
-                    <div role="alert" aria-atomic="true">
-                        {errors.length > 0 && (
-                            <div className="mt-1.5">
-                                <FieldErrors errors={errors} />
-                            </div>
-                        )}
-                    </div>
-                </div>
+                <RichTextField
+                    {...field}
+                    initialValue={restored?.value ?? field.initialValue}
+                    onChange={change}
+                    errors={errors}
+                    announceErrors
+                />
                 <div className="flex flex-wrap items-center justify-between gap-2">
                     <p role="status" className="text-sm text-muted">
                         {message}
