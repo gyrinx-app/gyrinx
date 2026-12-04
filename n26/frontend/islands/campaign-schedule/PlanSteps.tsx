@@ -1,4 +1,12 @@
-import { Button, Icon, Input, NativeSelect, Table } from "../../ui";
+import {
+    Text,
+    Button,
+    Icon,
+    Input,
+    NativeSelect,
+    StatusText,
+    Table,
+} from "../../ui";
 import {
     ReorderScope,
     ReorderItem,
@@ -95,9 +103,9 @@ export function PlanSteps({
     }
     return (
         <div className="space-y-2">
-            <p className="text-xs text-muted">
+            <Text variant="caption">
                 Move steps with the handles or arrow buttons.
-            </p>
+            </Text>
             <ReorderScope
                 sources={sources}
                 targets={targets}
@@ -292,7 +300,7 @@ export function PlanSteps({
                 <Icon name="plus" /> Add step
             </Button>
             {startsAfterOrder !== undefined && valid && (
-                <p className="text-sm text-muted" aria-live="polite">
+                <StatusText aria-atomic={false}>
                     {steps.length ? (
                         <>
                             Ends after Cycle{" "}
@@ -306,7 +314,7 @@ export function PlanSteps({
                     ) : (
                         "No additional cycles."
                     )}
-                </p>
+                </StatusText>
             )}
         </div>
     );

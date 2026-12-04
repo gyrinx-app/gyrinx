@@ -1,5 +1,5 @@
 import type { ReactNode } from "react";
-import { HelpPopover } from "../../ui";
+import { SectionHeading, Text, HelpPopover } from "../../ui";
 import type { Credits, Rewards } from "./types";
 import { normalizeCredits, normalizeRewards } from "./rewardData";
 
@@ -72,7 +72,9 @@ export function PhaseSummary({
                 <div className="flex items-start justify-between gap-3">
                     <div className="flex min-h-7 min-w-0 flex-1 flex-wrap items-center gap-x-3 gap-y-1">
                         {showName && (
-                            <h3
+                            <SectionHeading
+                                level={3}
+                                variant="group"
                                 id={headingId}
                                 tabIndex={headingId ? -1 : undefined}
                                 aria-label={
@@ -80,32 +82,40 @@ export function PhaseSummary({
                                         ? undefined
                                         : `Phase ${number}: ${name}`
                                 }
-                                className="scroll-mt-20 text-base leading-7 font-semibold [overflow-wrap:anywhere]"
+                                className="scroll-mt-20 [overflow-wrap:anywhere]"
                             >
                                 {number !== undefined && (
-                                    <span className="tabular-nums text-muted">
+                                    <Text
+                                        as="span"
+                                        variant="muted"
+                                        className="tabular-nums"
+                                    >
                                         {String(number).padStart(2, "0")}{" "}
-                                    </span>
+                                    </Text>
                                 )}
                                 {name}
-                            </h3>
+                            </SectionHeading>
                         )}
                         {status}
                         {count !== undefined && (
-                            <span className="text-xs text-muted">
+                            <Text as="span" variant="caption">
                                 {count}{" "}
                                 {countLabel ??
                                     (count === 1 ? "cycle" : "cycles")}
-                            </span>
+                            </Text>
                         )}
                         {rewardSummary && (
-                            <span className="text-xs text-muted">
+                            <Text as="span" variant="caption">
                                 {rewardSummary}
-                            </span>
+                            </Text>
                         )}
                     </div>
                     {(effects || actions) && (
-                        <div className="flex min-h-7 shrink-0 items-center gap-2 text-xs text-muted">
+                        <Text
+                            as="div"
+                            variant="caption"
+                            className="flex min-h-7 shrink-0 items-center gap-2"
+                        >
                             {effects && (
                                 <HelpPopover
                                     label={`Phase notes for ${name}`}
@@ -119,16 +129,17 @@ export function PhaseSummary({
                                 </HelpPopover>
                             )}
                             {actions}
-                        </div>
+                        </Text>
                     )}
                 </div>
             )}
             {description && (
-                <p
-                    className={`${hasHeader ? "mt-1 " : ""}whitespace-pre-wrap text-sm text-muted [overflow-wrap:anywhere]`}
+                <Text
+                    variant="supporting"
+                    className={`${hasHeader ? "mt-1 " : ""}whitespace-pre-wrap [overflow-wrap:anywhere]`}
                 >
                     {description}
-                </p>
+                </Text>
             )}
         </div>
     );

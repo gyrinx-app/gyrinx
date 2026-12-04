@@ -1,5 +1,6 @@
 import { useId } from "react";
 import {
+    Text,
     Field,
     FieldDescription,
     FieldErrors,
@@ -118,9 +119,7 @@ export function TimelineEditor({
             {editor.kind === "duplicate-phase" ? null : editor.kind ===
               "add-cycle" ? (
                 occurrence && (
-                    <p className="text-sm text-muted">
-                        Phase {label(occurrence)}
-                    </p>
+                    <Text variant="supporting">Phase {label(occurrence)}</Text>
                 )
             ) : (
                 <Field

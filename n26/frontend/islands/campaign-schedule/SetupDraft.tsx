@@ -1,5 +1,15 @@
 import { useLayoutEffect, useRef, useState, type ReactNode } from "react";
-import { Button, Card, Field, Icon, Input, Table, Textarea } from "../../ui";
+import {
+    Text,
+    SectionHeading,
+    Button,
+    Card,
+    Field,
+    Icon,
+    Input,
+    Table,
+    Textarea,
+} from "../../ui";
 import { PhaseSummary } from "./PhaseSummary";
 import { RewardSettings } from "./RewardSettings";
 import { normalizeRewards } from "./rewardData";
@@ -106,9 +116,9 @@ export function SetupDraft({
                 hover={false}
                 className="border border-box-border [&_tbody_th]:font-semibold [&_tbody_th]:text-ink-900 dark:[&_tbody_th]:text-ink-100 [&_tbody_th]:whitespace-normal"
             >
-                <caption className="pb-2 text-left font-semibold">
+                <Text as="caption" variant="strong" className="pb-2 text-left">
                     Phase pattern
-                </caption>
+                </Text>
                 <tbody>
                     {draft.steps.map((step, index) => (
                         <tr key={step.id}>
@@ -135,13 +145,13 @@ export function SetupDraft({
                 aria-labelledby="setup-phases-heading"
                 className="space-y-3"
             >
-                <h2 id="setup-phases-heading" className="text-lg font-semibold">
+                <SectionHeading level={2} id="setup-phases-heading">
                     Phases
-                </h2>
-                <p className="text-sm text-muted">
+                </SectionHeading>
+                <Text variant="supporting">
                     Edit each phase’s name, description, notes and rewards.
                     These changes belong to your campaign.
-                </p>
+                </Text>
                 <div className="flex flex-col gap-3">
                     {draft.phases.map((phase, index) => (
                         <section
@@ -314,9 +324,9 @@ export function SetupDraft({
                 aria-labelledby="setup-cycles-heading"
                 className="space-y-3"
             >
-                <h2 id="setup-cycles-heading" className="text-lg font-semibold">
+                <SectionHeading level={2} id="setup-cycles-heading">
                     Cycles
-                </h2>
+                </SectionHeading>
                 {cyclesOptions}
                 <Card>
                     <section
@@ -326,11 +336,11 @@ export function SetupDraft({
                                 : "Fixed plan options"
                         }
                     >
-                        <p className="mb-3 text-sm text-muted">
+                        <Text variant="supporting" className="mb-3">
                             {mode === "repeating"
                                 ? "Choose the cycle steps to repeat."
                                 : "Choose the cycle steps for this campaign."}
-                        </p>
+                        </Text>
                         <PlanSteps
                             value={JSON.stringify(draft.steps)}
                             phases={phases}

@@ -1,5 +1,12 @@
 import { useId, useLayoutEffect, useRef, useState } from "react";
-import { Button, Field, FieldErrors, Input, NativeSelect } from "../../ui";
+import {
+    Button,
+    Field,
+    FieldErrors,
+    Input,
+    NativeSelect,
+    Text,
+} from "../../ui";
 import type { Credits, Rewards } from "./types";
 import {
     creditExpression,
@@ -90,7 +97,9 @@ function CreditFields({
     const { fixed, dice } = value;
     return (
         <fieldset className="space-y-2" aria-label={`${label} credits`}>
-            <legend className="mb-2 text-sm font-medium">Credits</legend>
+            <Text as="legend" variant="small-label" className="mb-2">
+                Credits
+            </Text>
             {fixed !== 0 && (
                 <div className="flex flex-wrap items-end gap-2">
                     <div className="w-24">
@@ -205,12 +214,14 @@ function CreditFields({
                 </div>
             )}
             {(fixed > 0 || dice) && (
-                <output
+                <Text
+                    as="output"
+                    variant="small"
                     aria-label={`${label} credit expression`}
-                    className="block text-sm tabular-nums"
+                    className="block tabular-nums"
                 >
                     {creditExpression(value)}
-                </output>
+                </Text>
             )}
         </fieldset>
     );
@@ -237,7 +248,9 @@ export function RewardSettings({
                         key={outcome}
                         className="space-y-3 border-t border-box-border pt-3"
                     >
-                        <legend className="font-medium">{label} reward</legend>
+                        <Text as="legend" variant="emphasis">
+                            {label} reward
+                        </Text>
                         <CreditFields
                             label={label}
                             value={reward.credits}
@@ -272,7 +285,9 @@ export function RewardSettings({
                 );
             })}
             <fieldset className="space-y-3 border-t border-box-border pt-3">
-                <legend className="font-medium">Phase entry</legend>
+                <Text as="legend" variant="emphasis">
+                    Phase entry
+                </Text>
                 <CreditFields
                     label="Phase entry"
                     value={settings.entry_credits}
