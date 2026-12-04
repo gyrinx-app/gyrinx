@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import {
+    Stack,
     Text,
     SectionHeading,
     Button,
@@ -7,6 +8,7 @@ import {
     Field,
     Input,
     NativeSelect,
+    InlineGroup,
 } from "../../ui";
 
 type Option = { value: string; label: string };
@@ -973,7 +975,7 @@ export function ActionBuilder(props: ActionBuilderProps) {
                                             )}
                                             {outcome.operation ===
                                                 "changes" && (
-                                                <div className="space-y-3">
+                                                <Stack>
                                                     <SectionHeading
                                                         level={4}
                                                         variant="emphasis"
@@ -1219,13 +1221,13 @@ export function ActionBuilder(props: ActionBuilderProps) {
                                                     >
                                                         + Add change
                                                     </Button>
-                                                </div>
+                                                </Stack>
                                             )}
                                         </>
                                     )}
                                 </section>
                             ))}
-                            <div className="flex flex-wrap gap-2">
+                            <InlineGroup variant="stretch">
                                 <Button
                                     variant="primary"
                                     onClick={() =>
@@ -1268,7 +1270,7 @@ export function ActionBuilder(props: ActionBuilderProps) {
                                 >
                                     Use existing outcome
                                 </Button>
-                            </div>
+                            </InlineGroup>
                         </>
                     )}
                     {step === 3 && (

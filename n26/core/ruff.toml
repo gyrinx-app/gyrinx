@@ -1,0 +1,20 @@
+# ModelForm saves the model it is bound to. Player-data writes in this package
+# go through operation(). n26/library admin forms stay ModelForms; this file
+# applies only under n26/core. Ruff reports the import or attribute line.
+# src stays the repository root. Without it, this file's directory becomes
+# the first-party root and isort splits gyrinx from n26.
+extend = "../../pyproject.toml"
+src = ["../../"]
+
+[lint]
+extend-select = ["TID251"]
+
+[lint.flake8-tidy-imports.banned-api]
+"django.forms.ModelForm".msg = "Write player data through operation(...)."
+"django.forms.models.ModelForm".msg = "Write player data through operation(...)."
+"django.forms.modelform_factory".msg = "Write player data through operation(...)."
+"django.forms.models.modelform_factory".msg = "Write player data through operation(...)."
+"django.forms.modelformset_factory".msg = "Write player data through operation(...)."
+"django.forms.models.modelformset_factory".msg = "Write player data through operation(...)."
+"django.forms.inlineformset_factory".msg = "Write player data through operation(...)."
+"django.forms.models.inlineformset_factory".msg = "Write player data through operation(...)."

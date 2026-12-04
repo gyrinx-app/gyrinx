@@ -1,5 +1,15 @@
 import { useId, useState } from "react";
-import { Button, Field, Input, Switch, Table } from "../../ui";
+import {
+    Button,
+    Field,
+    Input,
+    SectionHeading,
+    SplitRow,
+    Stack,
+    Switch,
+    Table,
+    Text,
+} from "../../ui";
 import {
     ReorderScope,
     ReorderItem,
@@ -177,8 +187,8 @@ export function ReorderDemo() {
         );
     }
     return (
-        <div className="space-y-4">
-            <div className="flex flex-wrap items-center justify-between gap-3">
+        <Stack spacing="roomy">
+            <SplitRow>
                 <Field label="Read-only" htmlFor={readOnlyId} variant="toggle">
                     <Switch
                         id={readOnlyId}
@@ -200,11 +210,11 @@ export function ReorderDemo() {
                 >
                     Reset
                 </Button>
-            </div>
-            <p className="text-sm text-muted">
+            </SplitRow>
+            <Text variant="supporting">
                 Move a planned group, or move an entry between groups. Recorded
                 positions stay fixed.
-            </p>
+            </Text>
             <ReorderScope
                 sources={sources}
                 targets={targets}
@@ -229,18 +239,20 @@ export function ReorderDemo() {
                                     </div>
                                     <header className="flex items-center gap-2 px-3 py-2">
                                         {handle}
-                                        <h2
+                                        <SectionHeading
+                                            level={2}
+                                            variant="step"
                                             id={"heading-" + group.id}
-                                            className="min-w-0 flex-1 text-sm font-medium"
+                                            className="min-w-0 flex-1"
                                         >
                                             {group.name}
-                                        </h2>
-                                        <span className="text-xs text-muted">
+                                        </SectionHeading>
+                                        <Text as="span" variant="caption">
                                             {group.locked
                                                 ? "Recorded"
                                                 : group.entries.length +
                                                   " entries"}
-                                        </span>
+                                        </Text>
                                     </header>
                                     {group.entries.length ? (
                                         <Table>
@@ -356,10 +368,10 @@ export function ReorderDemo() {
                                                     align="start"
                                                 />
                                             </div>
-                                            <p className="text-sm text-muted">
+                                            <Text variant="supporting">
                                                 No entries. Move a planned entry
                                                 here.
-                                            </p>
+                                            </Text>
                                         </div>
                                     )}
                                 </section>
@@ -374,6 +386,6 @@ export function ReorderDemo() {
             <p className="text-sm text-muted" aria-live="polite">
                 {lastMove}
             </p>
-        </div>
+        </Stack>
     );
 }

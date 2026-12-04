@@ -1,4 +1,4 @@
-import { SectionHeading, Text, ButtonLink, Icon } from "../../ui";
+import { SectionHeading, Text, ButtonLink, Icon, Stack } from "../../ui";
 import { PhaseSummary } from "./PhaseSummary";
 import type { Phase } from "./types";
 
@@ -12,7 +12,7 @@ export function PhaseSettings({
     disabled: boolean;
 }) {
     return (
-        <section aria-labelledby="schedule-phases" className="space-y-3">
+        <Stack aria-labelledby="schedule-phases" as="section">
             <SectionHeading level={2} id="schedule-phases">
                 Phases
             </SectionHeading>
@@ -103,6 +103,6 @@ export function PhaseSettings({
                     <Icon name="plus" /> Add phase
                 </ButtonLink>
             )}
-        </section>
+        </Stack>
     );
 }

@@ -1,6 +1,22 @@
 from n26.frontend.tooling.export_cotton_recipes import recipes
 
 
+def test_layout_recipes_match_the_wrappers_recognised_by_the_design_check():
+    assert recipes()["layout"] == {
+        "tight-stack": "space-y-1",
+        "compact-stack": "space-y-2",
+        "stack": "space-y-3",
+        "roomy-stack": "space-y-4",
+        "generous-stack": "space-y-5",
+        "spacious-stack": "space-y-6",
+        "page-stack": "space-y-8",
+        "inline": "flex flex-wrap items-center gap-2",
+        "inline-stretch": "flex flex-wrap gap-2",
+        "inline-roomy": "flex flex-wrap items-center gap-3",
+        "split": "flex flex-wrap items-center justify-between gap-3",
+    }
+
+
 def test_model_preview_recipes_preserve_cotton_characteristic_states():
     card = recipes()["modelPreview"]
     assert "rounded-box" in card["root"]

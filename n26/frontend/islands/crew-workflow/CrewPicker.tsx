@@ -1,5 +1,6 @@
 import { useId, useState } from "react";
 import {
+    Stack,
     SectionHeading,
     Text,
     Callout,
@@ -107,7 +108,7 @@ export function CrewPicker({
     const wanted = query.trim().toLowerCase();
     const shown = models.filter((model) => model.search.includes(wanted));
     return (
-        <div className="space-y-4">
+        <Stack spacing="roomy">
             {/* The Django form requires every model's fields, including models hidden by search. */}
             {models.map((model) => {
                 const value = selections[model.id];
@@ -234,7 +235,7 @@ export function CrewPicker({
                                     </>
                                 }
                             >
-                                <div className="space-y-3">
+                                <Stack>
                                     <Field
                                         label="Starting crew or reinforcement"
                                         htmlFor={model.role.id}
@@ -363,7 +364,7 @@ export function CrewPicker({
                                             {model.savedSource}
                                         </Text>
                                     )}
-                                </div>
+                                </Stack>
                             </CheckboxCard>
                         );
                     })}
@@ -380,6 +381,6 @@ export function CrewPicker({
                 A saved crew keeps its equipment selection. To use an edited
                 equipment set, select it again from the list.
             </Text>
-        </div>
+        </Stack>
     );
 }

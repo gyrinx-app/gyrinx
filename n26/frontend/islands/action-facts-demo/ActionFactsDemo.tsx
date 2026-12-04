@@ -3,6 +3,7 @@ import {
     Button,
     FormActions,
     SectionHeading,
+    Stack,
     type ActionFactsData,
 } from "../../ui";
 
@@ -155,9 +156,9 @@ export function ActionFactsDemo({ undo }: { undo?: boolean }) {
             </div>
         );
     return (
-        <div className="w-full space-y-8">
+        <Stack spacing="page">
             {examples.map(({ name, facts }) => (
-                <section key={name} className="space-y-4">
+                <Stack as="section" key={name} spacing="roomy">
                     <SectionHeading level={3} variant="strong">
                         {name}
                     </SectionHeading>
@@ -165,8 +166,8 @@ export function ActionFactsDemo({ undo }: { undo?: boolean }) {
                         <Sample stage="review" example={facts} />
                         <Sample stage="done" example={facts} />
                     </div>
-                </section>
+                </Stack>
             ))}
-        </div>
+        </Stack>
     );
 }

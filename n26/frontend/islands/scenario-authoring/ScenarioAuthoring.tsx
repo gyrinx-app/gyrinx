@@ -1,5 +1,6 @@
 import { useState } from "react";
 import {
+    Stack,
     Button,
     ButtonLink,
     Field,
@@ -50,7 +51,7 @@ export type ScenarioAuthoringProps = {
 
 function Fields({ form }: { form: FormData }) {
     return (
-        <div className="space-y-4">
+        <Stack spacing="roomy">
             <FieldErrors errors={form.errors} />
             {form.fields.map((field) => (
                 <Field
@@ -89,7 +90,7 @@ function Fields({ form }: { form: FormData }) {
                     )}
                 </Field>
             ))}
-        </div>
+        </Stack>
     );
 }
 
@@ -121,7 +122,7 @@ export function ScenarioAuthoring(props: ScenarioAuthoringProps) {
         <div className="mt-6 max-w-4xl space-y-8">
             <FieldErrors errors={props.errors} />
             {props.table && (
-                <div className="space-y-3">
+                <Stack>
                     <div className="flex flex-wrap items-center gap-4">
                         <p className="text-sm text-muted">
                             {props.table.purpose} ·{" "}
@@ -170,9 +171,9 @@ export function ScenarioAuthoring(props: ScenarioAuthoringProps) {
                             scenarios.
                         </p>
                     )}
-                </div>
+                </Stack>
             )}
-            <section className="space-y-4">
+            <Stack spacing="roomy" as="section">
                 <h2 className="text-lg font-semibold">
                     {props.table ? "Table details" : "Create a side-job set"}
                 </h2>
@@ -184,9 +185,9 @@ export function ScenarioAuthoring(props: ScenarioAuthoringProps) {
                         {props.table ? "Save table" : "Create set"}
                     </Button>
                 </form>
-            </section>
+            </Stack>
             {props.entries.length > 0 && (
-                <section className="space-y-4">
+                <Stack spacing="roomy" as="section">
                     <h2 className="text-lg font-semibold">Entries</h2>
                     <ol className="divide-y divide-box-border rounded-box border border-box-border">
                         {props.entries.map((entry) => (
@@ -213,10 +214,11 @@ export function ScenarioAuthoring(props: ScenarioAuthoringProps) {
                                     </Button>
                                 </div>
                                 {editing === entry.id ? (
-                                    <form
+                                    <Stack
                                         method="post"
                                         encType="multipart/form-data"
-                                        className="space-y-4"
+                                        spacing="roomy"
+                                        as="form"
                                     >
                                         {csrf}
                                         <input
@@ -233,7 +235,7 @@ export function ScenarioAuthoring(props: ScenarioAuthoringProps) {
                                         <Button variant="success" type="submit">
                                             Save entry
                                         </Button>
-                                    </form>
+                                    </Stack>
                                 ) : (
                                     <p className="max-w-prose whitespace-pre-line">
                                         {entry.text}
@@ -249,10 +251,10 @@ export function ScenarioAuthoring(props: ScenarioAuthoringProps) {
                             </li>
                         ))}
                     </ol>
-                </section>
+                </Stack>
             )}
             {props.addForm && (
-                <section className="space-y-4">
+                <Stack spacing="roomy" as="section">
                     <h2 className="text-lg font-semibold">Add an entry</h2>
                     <form
                         method="post"
@@ -266,7 +268,7 @@ export function ScenarioAuthoring(props: ScenarioAuthoringProps) {
                             Add entry
                         </Button>
                     </form>
-                </section>
+                </Stack>
             )}
         </div>
     );

@@ -8,6 +8,8 @@ import {
 } from "react";
 import { ReorderScope, ReorderItem, ReorderDropLine } from "../../ui/reorder";
 import {
+    InlineGroup,
+    Stack,
     Text,
     SectionHeading,
     ActionMenu,
@@ -23,6 +25,7 @@ import {
     HelpPopover,
     Link,
     Table,
+    SplitRow,
 } from "../../ui";
 import { InlineMove } from "./InlineMove";
 import { ScheduleEditor } from "./ScheduleEditor";
@@ -296,8 +299,7 @@ function CycleRow({
                                             : `More actions for ${cycle.name}`
                                     }
                                     items={actions}
-                                    variant="ghost"
-                                    trigger="inline-chevron"
+                                    trigger="inline-ellipsis"
                                     align="end"
                                 />
                             )}
@@ -447,7 +449,7 @@ function PhaseGroup({
                 later.
             </p>
             {canManage && (planCyclesHref || patternHref) && (
-                <div className="flex flex-wrap items-center gap-2">
+                <InlineGroup>
                     {planCyclesHref && (
                         <ButtonLink
                             href={planCyclesHref}
@@ -466,7 +468,7 @@ function PhaseGroup({
                             Edit repeating pattern
                         </ButtonLink>
                     )}
-                </div>
+                </InlineGroup>
             )}
         </Text>
     );
@@ -517,8 +519,7 @@ function PhaseGroup({
                                                 : `More actions for ${phase.name}`
                                         }
                                         items={available}
-                                        variant="ghost"
-                                        trigger="inline-chevron"
+                                        trigger="inline-ellipsis"
                                         align="end"
                                     />
                                 ) : undefined
@@ -550,7 +551,7 @@ function PhaseGroup({
                         </div>
                     )}
                     {editable && (phase.addCycleHref || phase.addPhaseHref) && (
-                        <div className="flex flex-wrap gap-2">
+                        <InlineGroup variant="stretch">
                             {phase.addCycleHref && (
                                 <ButtonLink
                                     href={phase.addCycleHref}
@@ -571,7 +572,7 @@ function PhaseGroup({
                                     <Icon name="plus" /> Add phase
                                 </ButtonLink>
                             )}
-                        </div>
+                        </InlineGroup>
                     )}
                     {afterGap && <DropGap id={afterGap} />}
                     {!phase.generated && firstGenerated && continuation}
@@ -679,7 +680,7 @@ function ScheduleContent(
         group.cycles.some((cycle) => cycle.state === "Projected"),
     );
     return (
-        <div className="space-y-4">
+        <Stack spacing="roomy">
             <Breadcrumbs
                 items={[
                     { label: "Campaigns", href: "/n26/campaigns/" },
@@ -687,7 +688,7 @@ function ScheduleContent(
                     { label: "Phases & cycles" },
                 ]}
             />
-            <div className="flex flex-wrap items-center justify-between gap-3">
+            <SplitRow>
                 <div>
                     <h1 className="text-2xl font-semibold">Phases & cycles</h1>
                     <Text
@@ -713,7 +714,7 @@ function ScheduleContent(
                             ))}
                     </Text>
                 </div>
-                <div className="flex flex-wrap gap-2">
+                <InlineGroup variant="stretch">
                     {props.actions.plan && (
                         <ButtonLink href={props.actions.plan} size="sm">
                             Settings
@@ -728,8 +729,8 @@ function ScheduleContent(
                             {props.actions.transitionLabel}
                         </ButtonLink>
                     )}
-                </div>
-            </div>
+                </InlineGroup>
+            </SplitRow>
             {!props.configured ? (
                 <Card>
                     <p className="mb-3">
@@ -747,10 +748,7 @@ function ScheduleContent(
                     )}
                 </Card>
             ) : (
-                <section
-                    aria-labelledby="cycle-list-heading"
-                    className="space-y-3"
-                >
+                <Stack aria-labelledby="cycle-list-heading" as="section">
                     <SectionHeading
                         level={2}
                         variant="hidden"
@@ -759,7 +757,7 @@ function ScheduleContent(
                         Schedule
                     </SectionHeading>
                     {!props.phases.some((phase) => !phase.generated) && (
-                        <div className="space-y-2">
+                        <Stack spacing="compact">
                             <Text variant="supporting">
                                 {props.canManage
                                     ? "Add a phase to start planning this campaign’s cycles."
@@ -774,9 +772,9 @@ function ScheduleContent(
                                     Add phase
                                 </ButtonLink>
                             )}
-                        </div>
+                        </Stack>
                     )}
-                    <div className="space-y-4">
+                    <Stack spacing="roomy">
                         {groups.map((group, index) => (
                             <PhaseGroup
                                 key={
@@ -797,11 +795,11 @@ function ScheduleContent(
                                 planCyclesHref={props.actions.planCycles}
                             />
                         ))}
-                    </div>
+                    </Stack>
                     {props.canManage &&
                         firstGenerated < 0 &&
                         (props.actions.planCycles || props.actions.pattern) && (
-                            <div className="flex flex-wrap gap-2">
+                            <InlineGroup variant="stretch">
                                 {props.actions.planCycles && (
                                     <ButtonLink
                                         href={props.actions.planCycles}
@@ -820,7 +818,7 @@ function ScheduleContent(
                                         Edit repeating pattern
                                     </ButtonLink>
                                 )}
-                            </div>
+                            </InlineGroup>
                         )}
                     {props.rows.some(
                         (cycle) => cycle.state === "Projected",
@@ -897,7 +895,7 @@ function ScheduleContent(
                             )}
                         </Text>
                     )}
-                </section>
+                </Stack>
             )}
             {props.editor && (
                 <ScheduleEditor
@@ -909,7 +907,7 @@ function ScheduleContent(
                     navigation={props.navigation}
                 />
             )}
-        </div>
+        </Stack>
     );
 }
 

@@ -10,6 +10,7 @@ import {
     RadioCard,
     RadioCards,
     Text,
+    Stack,
 } from "../../ui";
 
 export type CampaignRollProps = {
@@ -65,7 +66,7 @@ export function CampaignRoll(props: CampaignRollProps) {
             {only ? (
                 <>
                     <input type="hidden" name="table" value={only.value} />
-                    <dl className="space-y-1">
+                    <Stack spacing="tight" as="dl">
                         <dt className="text-base font-semibold text-ink-900 dark:text-ink-100">
                             Table
                         </dt>
@@ -73,7 +74,7 @@ export function CampaignRoll(props: CampaignRollProps) {
                             {only.label}{" "}
                             <span className="text-muted">· {only.die}</span>
                         </dd>
-                    </dl>
+                    </Stack>
                     {props.tableErrors.length > 0 && (
                         <FieldErrors errors={props.tableErrors} />
                     )}

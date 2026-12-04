@@ -1,4 +1,4 @@
-import { Field, NativeSelect } from "../../ui";
+import { Stack, Field, NativeSelect } from "../../ui";
 import { SideJobFields, type SideJobSet } from "../../scenarios/SideJobFields";
 import { useScenarioPicks } from "../../scenarios/useScenarioPicks";
 
@@ -20,7 +20,7 @@ export function ScenarioPicks(props: ScenarioPicksProps) {
         initialSidePicks: props.sidePicks,
     });
     return (
-        <div className="space-y-4">
+        <Stack spacing="roomy">
             <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-1">
                 {props.tables.map((table) => (
                     <Field
@@ -61,6 +61,6 @@ export function ScenarioPicks(props: ScenarioPicksProps) {
                 submitNames
             />
             <input type="hidden" name="side_jobs" value={sidePicks.length} />
-        </div>
+        </Stack>
     );
 }

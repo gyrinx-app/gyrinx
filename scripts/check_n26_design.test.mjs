@@ -52,6 +52,69 @@ test("finds heading semantics and composed typography overrides", () => {
     assert.deepEqual(review, []);
 });
 
+test("requires the dots-and-chevron trigger for feature action menus", () => {
+    const { findings } = scan(
+        path,
+        `
+        const compact = "inline-chevron";
+        const Page = ({ narrow }) => <>
+            <ActionMenu trigger="chevron" />
+            <ActionMenu trigger={narrow ? compact : "ellipsis"} />
+            <ActionMenu />
+            <ActionMenu trigger="inline-ellipsis" />
+            <Disclosure trigger="chevron" />
+        </>;
+    `,
+    );
+    assert.deepEqual(
+        findings.map(({ rule, details }) => [rule, details]),
+        [
+            ["menu-trigger", ["chevron"]],
+            ["menu-trigger", ["inline-chevron"]],
+        ],
+    );
+});
+
+test("requires shared components for exact static layout recipes", () => {
+    const { findings } = scan(
+        path,
+        `
+        const roomy = "space-y-4";
+        const Page = ({ open, props }) => <>
+            <div className="space-y-3"><Field /><Field /></div>
+            <div className={roomy}><Card /><Card /></div>
+            <div className="gap-2 items-center flex flex-wrap"><Button /><Button /></div>
+            <Stack spacing="roomy"><Card /><Card /></Stack>
+            <InlineGroup><Button /><Button /></InlineGroup>
+            <div className="grid gap-4 md:grid-cols-2"><Card /><Card /></div>
+            <div className="space-y-3 sm:space-y-4"><Field /><Field /></div>
+            <div className={open ? "space-y-3" : "space-y-4"}><Field /><Field /></div>
+            <div {...props} className="space-y-3"><Field /><Field /></div>
+            <section className="space-y-3" aria-labelledby="title"><Card /><Card /></section>
+            <form className="space-y-5" action="/save" method="post"><Field /><Button /></form>
+            <ul className="space-y-2"><Item /><Item /></ul>
+            <div className="flex flex-wrap items-center justify-between gap-3"><Label /><Button /></div>
+            <div className="flex flex-wrap gap-2"><Label /><Button /></div>
+            <div className="space-y-2 relative"><Card /><Card /></div>
+            <form className="flex flex-wrap items-center gap-3"><Field /><Button /></form>
+        </>;
+    `,
+    );
+    assert.deepEqual(
+        findings.map(({ rule, details }) => [rule, details[0]]),
+        [
+            ["layout", "Stack"],
+            ["layout", 'Stack spacing="roomy"'],
+            ["layout", "InlineGroup"],
+            ["layout", 'Stack as="section"'],
+            ["layout", 'Stack spacing="generous" as="form"'],
+            ["layout", 'Stack spacing="compact" as="ul"'],
+            ["layout", "SplitRow"],
+            ["layout", 'InlineGroup variant="stretch"'],
+        ],
+    );
+});
+
 test("respects lexical scope and inventories unresolved style expressions", () => {
     const { findings, review } = scan(
         path,
@@ -251,6 +314,8 @@ test("CLI rejects baseline growth against the target commit and only prunes remo
     mkdirSync(dirname(join(cwd, baselinePath)), { recursive: true });
     const write = (file, content) => writeFileSync(join(cwd, file), content);
     const initial = "<><h2>Crew</h2><button /></>";
+    const inheritedLayout = '<section className="space-y-2"><Card /></section>';
+    const inheritedPath = path.replace("Feature", "Inherited");
     const git = (...args) =>
         execFileSync("git", args, { cwd, encoding: "utf8" });
     const script = fileURLToPath(
@@ -265,6 +330,7 @@ test("CLI rejects baseline growth against the target commit and only prunes remo
     write(path, initial);
     assert.equal(run("--capture").status, 0);
     assert.equal(run("--capture").status, 1);
+    write(inheritedPath, inheritedLayout);
     git("init", "--quiet");
     git("add", ".");
     git(
@@ -282,6 +348,7 @@ test("CLI rejects baseline growth against the target commit and only prunes remo
         "Initial baseline",
     );
     const sha = git("rev-parse", "HEAD").trim();
+    rmSync(join(cwd, inheritedPath));
     assert.equal(run("--check", sha).status, 0);
 
     const replaced = "<h2>New heading</h2>";
@@ -302,4 +369,30 @@ test("CLI rejects baseline growth against the target commit and only prunes remo
     assert.deepEqual(report.byWorkflowAndRule, {
         "test-workflow": { heading: 1 },
     });
+
+    write(
+        path,
+        '<><h2>Crew</h2><div className="space-y-3"><Field /><Field /></div></>',
+    );
+    const rawLayout = run("--check", sha);
+    assert.equal(rawLayout.status, 1);
+    assert.match(rawLayout.stderr, /\[layout\] Stack, space-y-3/);
+
+    write(path, "<h2>Crew</h2>");
+    write(inheritedPath, inheritedLayout);
+    assert.equal(run("--adopt-layout").status, 1);
+    assert.equal(run("--adopt-layout", sha).status, 0);
+    assert.equal(run("--check", sha).status, 0);
+
+    const duplicated = `<>${inheritedLayout}${inheritedLayout}</>`;
+    write(inheritedPath, duplicated);
+    assert.match(run("--adopt-layout", sha).stderr, /Baseline grew/);
+    write(inheritedPath, inheritedLayout);
+    write(path, inheritedLayout);
+    assert.match(run("--adopt-layout", sha).stderr, /Baseline grew/);
+
+    const newPath = path.replace("Feature", "Added");
+    write(path, "<h2>Crew</h2>");
+    write(newPath, inheritedLayout);
+    assert.match(run("--adopt-layout", sha).stderr, /Baseline grew/);
 });

@@ -1,5 +1,5 @@
 import { useId, useState } from "react";
-import { Field, Input, Switch } from "../../ui";
+import { Field, Input, Switch, Stack } from "../../ui";
 
 type TextFieldProps = {
     htmlName: string;
@@ -33,7 +33,7 @@ export function ModifierNaming({
         typed || (reusable ? "what it does" : `${carrier}: what it does`);
 
     return (
-        <div className="space-y-5">
+        <Stack spacing="generous">
             <Field
                 label={nameField.label}
                 htmlFor={nameId}
@@ -71,6 +71,6 @@ export function ModifierNaming({
                     </span>
                 </p>
             </div>
-        </div>
+        </Stack>
     );
 }

@@ -7,6 +7,7 @@ import {
     TickList,
     TickListGroup,
     TickListOption,
+    Stack,
 } from "../../ui";
 
 export type TradePointsOption = {
@@ -48,7 +49,7 @@ export function TradePoints({
     );
 
     return (
-        <div className="space-y-5">
+        <Stack spacing="generous">
             {groups.length > 0 ? (
                 <fieldset
                     className="min-w-0 border-0 p-0"
@@ -117,6 +118,6 @@ export function TradePoints({
                     </Button>
                 </FormActions>
             </div>
-        </div>
+        </Stack>
     );
 }

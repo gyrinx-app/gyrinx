@@ -7,6 +7,7 @@ import {
     Input,
     RadioCard,
     RadioCards,
+    Stack,
 } from "../../ui";
 
 type RollField = {
@@ -106,7 +107,7 @@ export function PoolRoll(props: PoolRollProps) {
                         name="table"
                         value={table}
                     />
-                    <dl className="space-y-1">
+                    <Stack spacing="tight" as="dl">
                         <dt className="text-base font-semibold text-ink-900 dark:text-ink-100">
                             Table
                         </dt>
@@ -116,7 +117,7 @@ export function PoolRoll(props: PoolRollProps) {
                                 · {selectedTable?.die}
                             </span>
                         </dd>
-                    </dl>
+                    </Stack>
                     {props.tableErrors.length > 0 && (
                         <Callout>
                             {props.tableErrors.map((error, index) => (

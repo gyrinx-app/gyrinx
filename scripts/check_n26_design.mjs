@@ -14,8 +14,34 @@ const guidance = {
         "Use a shared text role or the enclosing component's text slot.",
     control: "Use the matching shared UI control.",
     overlay: "Use a shared Dialog or Menu.",
+    "menu-trigger":
+        'Use ActionMenu’s default trigger or trigger="inline-ellipsis" for compact rows.',
     feedback: "Use Alert or the matching shared status component.",
+    layout: "Use the shared layout component for this recipe.",
 };
+
+const layoutRecipes = new Map([
+    ["space-y-1", 'Stack spacing="tight"'],
+    ["space-y-2", 'Stack spacing="compact"'],
+    ["space-y-3", "Stack"],
+    ["space-y-4", 'Stack spacing="roomy"'],
+    ["space-y-5", 'Stack spacing="generous"'],
+    ["space-y-6", 'Stack spacing="spacious"'],
+    ["space-y-8", 'Stack spacing="page"'],
+    ["flex flex-wrap gap-2 items-center", "InlineGroup"],
+    ["flex flex-wrap gap-2", 'InlineGroup variant="stretch"'],
+    ["flex flex-wrap gap-3 items-center", 'InlineGroup variant="roomy"'],
+    ["flex flex-wrap gap-3 items-center justify-between", "SplitRow"],
+]);
+
+const stackElements = new Set([
+    "div",
+    "section",
+    "form",
+    "fieldset",
+    "ul",
+    "dl",
+]);
 
 const typographyUtility =
     /^(?:font-|leading-|-?tracking-|text-(?!(?:left|right|center|justify|start|end|wrap|nowrap|balance|pretty|ellipsis|clip)$)|\[(?:font(?:-[\w-]+)?|line-height|letter-spacing|color|text-transform):|(?:italic|not-italic|uppercase|lowercase|capitalize|normal-case)$)/;
@@ -283,6 +309,19 @@ export function scan(path, content) {
             const tag =
                 node.name.name ?? content.slice(node.name.start, node.name.end);
             const attrs = attributes(node);
+            if (tag === "ActionMenu") {
+                const chevrons = new Set();
+                strings(
+                    attrs.get("trigger"),
+                    (value) => {
+                        if (value === "chevron" || value === "inline-chevron")
+                            chevrons.add(value);
+                    },
+                    () => {},
+                );
+                if (chevrons.size)
+                    add("menu-trigger", node, [...chevrons].sort());
+            }
             const roles = new Set();
             strings(
                 attrs.get("role"),
@@ -348,6 +387,38 @@ export function scan(path, content) {
                 } else flagReview(node, "style");
             }
             if (overrides.size) add("typography", node, [...overrides].sort());
+
+            if (
+                stackElements.has(tag) &&
+                !node.selfClosing &&
+                !attrs.has("role") &&
+                !attrs.has("aria-live") &&
+                !attrs.has("style") &&
+                !node.attributes.some(
+                    (attribute) => attribute.type === "JSXSpreadAttribute",
+                )
+            ) {
+                const value = localValue(attrs.get("className"));
+                const classes =
+                    value?.type === "TemplateLiteral" &&
+                    !value.expressions.length
+                        ? value.quasis[0].value.cooked
+                        : value?.value;
+                if (typeof classes === "string") {
+                    const recipe = classes.trim().split(/\s+/).sort().join(" ");
+                    const component = layoutRecipes.get(recipe);
+                    if (
+                        component &&
+                        (tag === "div" || recipe.startsWith("space-y-"))
+                    )
+                        add("layout", node, [
+                            tag === "div"
+                                ? component
+                                : `${component} as="${tag}"`,
+                            recipe,
+                        ]);
+                }
+            }
         }
     }
 
@@ -387,6 +458,31 @@ function tally(values) {
     const totals = {};
     for (const value of values) totals[value] = (totals[value] ?? 0) + 1;
     return totals;
+}
+
+function baselineGrowth(candidate, previous, baseSha) {
+    const baseLayouts = new Map();
+    return compare(candidate, previous).added.filter(([id, count]) => {
+        const match =
+            /^layout (n26\/frontend\/islands\/.+\.tsx) [a-f0-9]{16}$/.exec(id);
+        if (!match || previous[id]) return true;
+        const [, path] = match;
+        if (!baseLayouts.has(path)) {
+            const tracked = execFileSync(
+                "git",
+                ["ls-tree", "-r", "--name-only", baseSha, "--", path],
+                { encoding: "utf8" },
+            ).trim();
+            const source =
+                tracked === path
+                    ? execFileSync("git", ["show", `${baseSha}:${path}`], {
+                          encoding: "utf8",
+                      })
+                    : "";
+            baseLayouts.set(path, counts(scan(path, source).findings));
+        }
+        return count > (baseLayouts.get(path)[id] ?? 0);
+    });
 }
 
 function main() {
@@ -436,6 +532,9 @@ function main() {
     }
     const baseline = JSON.parse(readFileSync(baselinePath, "utf8"));
     const baseSha = process.env.N26_DESIGN_BASE_SHA;
+    const adoptLayout = mode === "--adopt-layout";
+    if (adoptLayout && !baseSha)
+        throw new Error("--adopt-layout requires N26_DESIGN_BASE_SHA.");
     if (baseSha) {
         if (!/^[a-f0-9]{40}$/.test(baseSha))
             throw new Error("Expected a full base commit SHA.");
@@ -450,14 +549,30 @@ function main() {
                     encoding: "utf8",
                 }),
             );
-            const growth = compare(baseline, previous).added;
+            const growth = baselineGrowth(
+                adoptLayout ? current : baseline,
+                previous,
+                baseSha,
+            );
             for (const [id, count] of growth) {
                 console.error(
                     `Baseline grew: ${id} (${previous[id] ?? 0} → ${count}).`,
                 );
                 process.exitCode = 1;
             }
+        } else if (adoptLayout) {
+            throw new Error(
+                "Expected an N26 design baseline in the target commit.",
+            );
         }
+    }
+    if (adoptLayout) {
+        if (!process.exitCode)
+            writeFileSync(
+                baselinePath,
+                JSON.stringify(current, null, 2) + "\n",
+            );
+        return;
     }
     const { added, stale } = compare(current, baseline);
     console.log(
@@ -471,7 +586,7 @@ function main() {
             `${path}:${line} [${rule}] ${details.join(", ")}. ${guidance[rule]}`,
         );
     }
-    if (mode === "--prune" && !added.length) {
+    if (mode === "--prune" && !added.length && !process.exitCode) {
         writeFileSync(baselinePath, JSON.stringify(current, null, 2) + "\n");
     } else if (mode !== "--check" && mode !== "--prune") {
         throw new Error(`Unknown mode: ${mode}`);

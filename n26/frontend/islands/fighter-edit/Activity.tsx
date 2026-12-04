@@ -1,5 +1,6 @@
 import type { ComponentProps } from "react";
 import {
+    Stack,
     Button,
     ButtonLink,
     Card,
@@ -8,6 +9,7 @@ import {
     SectionHeading,
     Tally,
     Text,
+    InlineGroup,
 } from "../../ui";
 import { ActionPanels, type ActionPanelData } from "../../ui/ActionPanels";
 import { FoundingMark } from "../../ui/ModelCard";
@@ -153,12 +155,12 @@ function HireTimeCard({
                 </>
             }
         >
-            <div className="space-y-4">
+            <Stack spacing="roomy">
                 {!!card.facts.length && <Tally facts={card.facts} />}
                 {card.equipHref && card.help && (
                     <Text variant="supporting">{card.help}</Text>
                 )}
-                <div className="flex flex-wrap items-center gap-3">
+                <InlineGroup variant="roomy">
                     {card.equipHref && (
                         <ButtonLink
                             href={card.equipHref}
@@ -169,8 +171,8 @@ function HireTimeCard({
                         </ButtonLink>
                     )}
                     {form}
-                </div>
-            </div>
+                </InlineGroup>
+            </Stack>
         </Card>
     );
 }

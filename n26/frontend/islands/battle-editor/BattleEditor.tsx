@@ -22,6 +22,7 @@ import {
     NativeSelect,
     WorkflowPage,
     useWorkflowForm,
+    Stack,
 } from "../../ui";
 
 type Choice = { value: string; label: string };
@@ -204,7 +205,7 @@ export function BattleEditor(props: BattleEditorProps) {
     function checkboxList(name: "gangs" | "winners", label: string) {
         const selected = identities(values[name]);
         return (
-            <fieldset className="space-y-2">
+            <Stack spacing="compact" as="fieldset">
                 <Text as="legend" variant="emphasis">
                     {label}
                 </Text>
@@ -237,7 +238,7 @@ export function BattleEditor(props: BattleEditorProps) {
                         No gangs in this campaign yet.
                     </Text>
                 )}
-            </fieldset>
+            </Stack>
         );
     }
     function select(name: string) {

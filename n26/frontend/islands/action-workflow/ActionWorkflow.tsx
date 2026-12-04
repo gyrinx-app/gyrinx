@@ -36,6 +36,7 @@ import {
     WorkflowPage,
     choiceRecipes,
     useWorkflowForm,
+    Stack,
 } from "../../ui";
 import type { AdvancementRollProps } from "./rollTypes";
 
@@ -279,7 +280,7 @@ function RollControls({
         (option) => option.value === values.skill_set_id,
     )?.carried;
     return (
-        <div className="space-y-5">
+        <Stack spacing="generous">
             {props.choices && (
                 <RadioCards
                     legend={props.choices.legend}
@@ -359,7 +360,7 @@ function RollControls({
                     </RadioCards>
                 </>
             )}
-        </div>
+        </Stack>
     );
 }
 
@@ -595,7 +596,7 @@ export function ActionWorkflow(props: ActionWorkflowProps) {
                         tone={recovering ? "warning" : "error"}
                         dismissible={false}
                     >
-                        <div className="space-y-2">
+                        <Stack spacing="compact">
                             <SectionHeading level={2} variant="strong">
                                 {workflow.conflicted
                                     ? "This action has changed"
@@ -633,7 +634,7 @@ export function ActionWorkflow(props: ActionWorkflowProps) {
                                     ]}
                                 />
                             )}
-                        </div>
+                        </Stack>
                     </Alert>
                 </div>
             )}

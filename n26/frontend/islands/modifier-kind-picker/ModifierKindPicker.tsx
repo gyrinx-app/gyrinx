@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { Badge, Button, RadioCard, RadioCards } from "../../ui";
+import { Stack, Badge, Button, RadioCard, RadioCards } from "../../ui";
 
 type KindCard = {
     value: string;
@@ -70,7 +70,7 @@ export function ModifierKindPicker({
     }
 
     return (
-        <div className="space-y-4">
+        <Stack spacing="roomy">
             <RadioCards legend={scope.legend} min="15rem">
                 {scope.cards.map((card) => (
                     <RadioCard
@@ -133,6 +133,6 @@ export function ModifierKindPicker({
                     {submitLabel}
                 </Button>
             </div>
-        </div>
+        </Stack>
     );
 }

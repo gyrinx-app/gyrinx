@@ -384,6 +384,12 @@ does not move, and its `:scriptless` option adds a `<noscript>` list of the
 links. `c-ui.dropdown` stays for menus with button or `hx-get` items, groups,
 shortcuts or other composite content.
 
+Use the default vertical dots and chevron for row action menus. For a dense
+row, set `trigger="inline-ellipsis"` on either `ActionMenu` or
+`<c-n26.action-menu>`. The React design check flags chevron-only triggers in
+feature action menus. Existing equipment-specific controls use that variant
+inside their shared adapters.
+
 `MenuButton` is the same menu button pattern over mixed rows: `MenuLink`,
 `MenuSubmit` (a posting row), `MenuSeparator`, `MenuGroup` and radio rows such
 as `ThemeChoice`. The arrow keys move over every row with a menu-item role. The

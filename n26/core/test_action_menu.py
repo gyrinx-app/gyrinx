@@ -199,19 +199,25 @@ class TestLinkActions:
 
 
 class TestTheWrapper:
-    def test_the_inline_chevron_matches_the_fighter_card_before_mounting(self):
+    @pytest.mark.parametrize(
+        ("trigger", "icons"),
+        [("inline-chevron", 1), ("inline-ellipsis", 2)],
+    )
+    def test_inline_triggers_match_the_compact_control_before_mounting(
+        self, trigger, icons
+    ):
         from n26.frontend.tooling.export_cotton_recipes import model_card_recipe
 
         html = render(
             '<c-n26.action-menu :items="items" label="Actions for Respirator" '
-            'trigger="inline-chevron" />',
+            f'trigger="{trigger}" />',
             items=[link("Reassign", "/r")],
         )
         _, (host,) = hosts(html)
-        assert props_of(html)["trigger"] == "inline-chevron"
-        assert set(host.find("button")["class"]) == set(
-            model_card_recipe()["menuTrigger"].split()
-        )
+        assert props_of(html)["trigger"] == trigger
+        button = host.find("button")
+        assert len(button.find_all("svg")) == icons
+        assert set(button["class"]) == set(model_card_recipe()["menuTrigger"].split())
 
     def test_it_hands_the_island_an_action_list(self):
         html = render(

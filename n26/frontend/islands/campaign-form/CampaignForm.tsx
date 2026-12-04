@@ -11,6 +11,7 @@ import {
     NativeSelect,
     RadioCard,
     RadioCards,
+    Stack,
 } from "../../ui";
 import { RichTextField, type RichTextFieldProps } from "../../ui/RichTextField";
 
@@ -71,10 +72,11 @@ export function CampaignForm({
     }, []);
 
     return (
-        <form
+        <Stack
             method="post"
             action={action}
-            className="space-y-8"
+            spacing="page"
+            as="form"
             aria-busy={pending}
             data-busy="off"
             onSubmit={(event) => {
@@ -206,6 +208,6 @@ export function CampaignForm({
                     </Button>
                 </FormActions>
             </div>
-        </form>
+        </Stack>
     );
 }

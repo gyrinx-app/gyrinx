@@ -1,5 +1,5 @@
 import { useId, useState } from "react";
-import { Button, Field, Input } from "../../ui";
+import { Button, Field, Input, Stack } from "../../ui";
 
 export type CounterAdjustmentProps = {
     value: number;
@@ -28,7 +28,7 @@ function IncomeAdjustment(props: CounterAdjustmentProps) {
     const amount = Number(value);
     const valid = value.trim() !== "" && Number.isInteger(amount);
     return (
-        <div className="space-y-5">
+        <Stack spacing="generous">
             <Field label="Income *" htmlFor={id} errors={props.errors}>
                 <Input
                     id={id}
@@ -62,7 +62,7 @@ function IncomeAdjustment(props: CounterAdjustmentProps) {
                     Reset adjustment
                 </Button>
             </div>
-        </div>
+        </Stack>
     );
 }
 
@@ -78,7 +78,7 @@ function AmountAdjustment(props: CounterAdjustmentProps) {
         props.value - Math.max(props.minimum ?? 0, props.recorded);
     const value = valid ? contribution + props.recorded + delta : props.value;
     return (
-        <div className="space-y-5">
+        <Stack spacing="generous">
             <div
                 className="space-y-1 text-left"
                 aria-live="polite"
@@ -116,6 +116,6 @@ function AmountAdjustment(props: CounterAdjustmentProps) {
                     onChange={(event) => setChange(event.target.value)}
                 />
             </Field>
-        </div>
+        </Stack>
     );
 }

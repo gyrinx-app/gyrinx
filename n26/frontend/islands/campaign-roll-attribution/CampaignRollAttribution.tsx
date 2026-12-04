@@ -1,5 +1,5 @@
 import { useId, useState } from "react";
-import { Field, NativeSelect } from "../../ui";
+import { Field, NativeSelect, Stack } from "../../ui";
 
 export type CampaignRollAttributionProps = {
     gang: string;
@@ -16,7 +16,7 @@ export function CampaignRollAttribution(props: CampaignRollAttributionProps) {
     const [miniature, setMiniature] = useState(props.miniature);
     const models = props.models.filter((model) => model.gang === gang);
     return (
-        <div className="space-y-5">
+        <Stack spacing="generous">
             <Field
                 label="Gang"
                 htmlFor={`${id}-gang`}
@@ -66,6 +66,6 @@ export function CampaignRollAttribution(props: CampaignRollAttributionProps) {
                     ))}
                 </NativeSelect>
             </Field>
-        </div>
+        </Stack>
     );
 }

@@ -1580,6 +1580,13 @@ GROUPS: list[Group] = [
                 ),
             ),
             Component(
+                slug="layout",
+                tag="c-n26.layout",
+                template="n26/layout.html",
+                summary="Spacing for vertical stacks and wrapping horizontal groups.",
+                notes="Use Form Actions for form submissions and Action Bar for labelled toolbars.",
+            ),
+            Component(
                 slug="typography",
                 tag="c-n26.typography",
                 template="n26/typography.html",

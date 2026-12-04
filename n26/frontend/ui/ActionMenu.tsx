@@ -24,8 +24,8 @@ export type ActionMenuProps = {
     label: string;
     /** Entries in display order. */
     items: ActionMenuItem[];
-    /** Inline chevrons use the model card's compact ghost control. */
-    trigger?: "ellipsis" | "chevron" | "inline-chevron";
+    /** Action menus show dots and a chevron. Inline triggers use the compact ghost control. */
+    trigger?: "ellipsis" | "inline-ellipsis" | "chevron" | "inline-chevron";
     variant?: "default" | "ghost";
     align?: "start" | "end";
     /** A CSS length. */
@@ -63,6 +63,9 @@ export function ActionMenu({
     align = "start",
     minWidth = "12rem",
 }: ActionMenuProps) {
+    const inline =
+        trigger === "inline-ellipsis" || trigger === "inline-chevron";
+    const showDots = trigger === "ellipsis" || trigger === "inline-ellipsis";
     const busyProps = useBusyControl();
     const triggerId = useId();
     const panelId = useId();
@@ -184,7 +187,7 @@ export function ActionMenu({
                 type="button"
                 aria-disabled={busyProps["aria-busy"] || undefined}
                 className={
-                    trigger === "inline-chevron"
+                    inline
                         ? cotton.modelCard.menuTrigger
                         : `${cotton.buttonSmall[variant]} ${trigger === "chevron" ? "px-1.5!" : ""}`
                 }
@@ -221,7 +224,7 @@ export function ActionMenu({
                     if (event.key === " ") event.preventDefault();
                 }}
             >
-                {trigger !== "ellipsis" ? (
+                {!showDots ? (
                     <span className="n26-icon-only">
                         <Glyph
                             name="chevron-down"
