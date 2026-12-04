@@ -881,14 +881,17 @@ def _pay(op, record, quote):
 
 
 def _review_target_matches(record, configured, terms, reviewed, *, quote=None):
+    from n26.core.advancements import normalise_legacy_advancement_effect
     from n26.library.models import ResolveAdvancement
 
     current = _target_snapshot(record, configured, terms, quote=quote)
     if isinstance(configured, ResolveAdvancement) and isinstance(reviewed, dict):
-        # Modifier descriptions can change independently of the recorded effects.
-        return {key: value for key, value in current.items() if key != "effect"} == {
-            key: value for key, value in reviewed.items() if key != "effect"
-        }
+        effect = reviewed.get("effect")
+        if isinstance(effect, str):
+            reviewed = {
+                **reviewed,
+                "effect": normalise_legacy_advancement_effect(effect),
+            }
     return current == reviewed
 
 

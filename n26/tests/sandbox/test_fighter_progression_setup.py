@@ -130,19 +130,11 @@ def _earned(progression, threshold):
 
 def _start(client, progression, allowance):
     client.force_login(progression.owner)
-    response = post_action(
-        client,
-        reverse(
-            "n26-action-start", args=[progression.fighter.pk, progression.action.pk]
-        ),
-        {
-            "request_key": str(uuid4()),
-            "outcome": str(progression.outcome.pk),
-            "allowance": str(allowance.pk),
-        },
-    )
-    assert response.status_code == 302, _errors(response)
-    record = ActionRecord.objects.get(allowance=allowance)
+    with operation(progression.gang, actor=progression.owner) as op:
+        record = op.start_action(
+            progression.fighter, progression.action, uuid4(), allowance=allowance
+        )
+        record = op.save_action_choices(record, outcome=progression.outcome, terms={})
     return record, reverse(
         "n26-action-flow", args=[progression.fighter.pk, record.pk, "choose"]
     )
@@ -971,10 +963,23 @@ class TestPromotions:
         assert steps[1].current
         assert "Choose a promotion" in page.content.decode()
         assert len(page.context["advancement_options"]) == 8
+        payload = {
+            key: value
+            for key, value in page.context["action_props"]["values"].items()
+            if key != "pickable_id"
+        }
+        unselected = client.post(choose_url, payload)
+        assert unselected.status_code == 200
+        assert unselected.context["stage"] == "advancement"
+        assert "pickable_id" in unselected.context["form"].errors
+        unselected = client.post(page.context["action_props"]["commandHref"], payload)
+        assert unselected.status_code == 422
+        assert "pickable_id" in unselected.json()["errors"]
+        assert not ActionRecord.objects.filter(allowance=allowance).exists()
         pick = Pickable.objects.get(name="Ganger specialist: Scout")
         response = client.post(
             choose_url,
-            {**page.context["action_props"]["values"], "pickable_id": str(pick.pk)},
+            {**payload, "pickable_id": str(pick.pk)},
         )
         assert response.status_code == 302, _errors(response)
         review = client.get(response.url)

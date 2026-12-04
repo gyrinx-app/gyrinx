@@ -482,13 +482,9 @@ def test_correction_query_preserves_absent_and_explicitly_blank_pick(
     props, body = issued(
         client, reverse("n26-action-start", args=[data.fighter.pk, data.action.pk])
     )
-    assert client.post(props["commandHref"], body).status_code == 200
-    record = ActionRecord.objects.get(fighter=data.fighter)
-    props, body = issued(
-        client, reverse("n26-action-flow", args=[data.fighter.pk, record.pk, "roll"])
-    )
     body.update(roll_mode="record", rolled="12")
     assert client.post(props["commandHref"], body).status_code == 200
+    record = ActionRecord.objects.get(fighter=data.fighter)
     props, body = issued(
         client, reverse("n26-action-flow", args=[data.fighter.pk, record.pk, "choose"])
     )

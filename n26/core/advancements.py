@@ -1,5 +1,6 @@
 """Persist and resolve fighter advancement rolls and skill or power choices."""
 
+import re
 from copy import copy
 from dataclasses import dataclass
 from types import SimpleNamespace
@@ -760,6 +761,22 @@ def advancement_effect_text(pickable, index=None, seen=None):
         else:
             sentences.append(sentence_for(modifier, carriage=CARD, thing=pickable).text)
     return " ".join(dict.fromkeys(filter(None, sentences)))
+
+
+def normalise_legacy_advancement_effect(effect):
+    """Translate a legacy characteristic description without changing its meaning."""
+    match = re.fullmatch(
+        r"((?:Their|On their) [^.]+) is "
+        r"(?:(-?[0-9]+) (better|worse)|(set to -?[0-9]+)), while they have it\.",
+        effect,
+    )
+    if match is None:
+        return effect
+    subject, amount, direction, setting = match.groups()
+    if setting:
+        return f"{subject} is {setting}."
+    verb = "improved" if direction == "better" else "worsened"
+    return f"{subject} is {verb} by {'one' if amount == '1' else amount}."
 
 
 def advancement_options(record, configured):

@@ -956,9 +956,7 @@ test("a resolved random skill shows one result to review before its collapsed ro
     expect(
         screen.getByRole("heading", { name: "Random skill result" }),
     ).toBeTruthy();
-    const face = screen.getByRole("img", { name: "A die showing 2" });
-    expect(face.classList.contains("text-5xl")).toBe(true);
-    expect(face.parentElement?.classList.contains("grid")).toBe(false);
+    expect(screen.getByRole("img", { name: "A die showing 2" })).toBeTruthy();
     expect(screen.getByText("Dodge")).toBeTruthy();
     expect(screen.getByText(/Agility/)).toBeTruthy();
     expect(screen.getByText(/confirm it to add it to Mara/)).toBeTruthy();

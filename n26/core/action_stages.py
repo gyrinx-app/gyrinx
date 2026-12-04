@@ -515,6 +515,23 @@ def _selection_summary(record, stage):
     return ""
 
 
+def _saved_skill_roll(record, *, pickable_id, skill_id, skill_kind):
+    selection = getattr(record, "skill_selection", None)
+    if selection is None:
+        return None
+    return next(
+        (
+            attempt["roll"]
+            for attempt in reversed(selection.random_attempts)
+            if attempt.get("is_available")
+            and attempt.get("pickable_id") == pickable_id
+            and attempt.get("skill_id") == skill_id
+            and attempt.get("skill_kind", "skill") == skill_kind
+        ),
+        None,
+    )
+
+
 def _review_choice(record, *, include_roll=True):
     """Name the result selected inside a reviewed outcome."""
 
@@ -533,25 +550,20 @@ def _review_choice(record, *, include_roll=True):
             ),
         }
     if target.get("result"):
-        from n26.core.advancements import advancement_effect_text, recorded_skill_result
-        from n26.library.models import Pickable
+        from n26.core.advancements import normalise_legacy_advancement_effect
 
         skill = target.get("skill")
         roll = None
         effect = ""
         if include_roll and skill and target.get("skill_mode") == "random":
-            recorded = recorded_skill_result(
-                record, record.outcome.operation, target["pickable_id"]
+            roll = _saved_skill_roll(
+                record,
+                pickable_id=target["pickable_id"],
+                skill_id=target["skill_id"],
+                skill_kind=target.get("skill_kind", "skill"),
             )
-            if recorded:
-                selected, attempt = recorded
-                if str(selected.pk) == target.get(
-                    "skill_id"
-                ) and selected._meta.model_name == target.get("skill_kind"):
-                    roll = attempt["roll"]
         if not skill and target.get("effect"):
-            pickable = Pickable.objects.filter(pk=target["pickable_id"]).first()
-            effect = advancement_effect_text(pickable) if pickable else target["effect"]
+            effect = normalise_legacy_advancement_effect(target["effect"])
         stashed = target.get("promotion", {}) or {}
         equipment = stashed.get("stash", [])
         equipment_note = (
@@ -603,16 +615,11 @@ def _applied_facts(record):
         roll = None
         if selected and skill.mode == skill.Mode.RANDOM:
             # Match the actual applied assignment, including after a correction.
-            roll = next(
-                (
-                    attempt["roll"]
-                    for attempt in reversed(skill.random_attempts)
-                    if attempt.get("is_available")
-                    and attempt.get("pickable_id") == str(pick.pk)
-                    and attempt.get("skill_id") == str(selected.pk)
-                    and attempt.get("skill_kind", "skill") == selected._meta.model_name
-                ),
-                None,
+            roll = _saved_skill_roll(
+                record,
+                pickable_id=str(pick.pk),
+                skill_id=str(selected.pk),
+                skill_kind=selected._meta.model_name,
             )
         choice = {
             "label": "",
@@ -727,17 +734,7 @@ def action_start(command, fighter, action_id):
     form = StartActionForm(
         command.data or None, initial=initial, outcomes=outcomes, allowances=allowances
     )
-    if (
-        len(outcomes) == 1
-        and isinstance(outcomes[0].operation, ResolveAdvancement)
-        and (
-            not command.submitted
-            or any(
-                field in command.data
-                for field in ("roll_mode", "pickable_id", "decline_promotion")
-            )
-        )
-    ):
+    if len(outcomes) == 1 and isinstance(outcomes[0].operation, ResolveAdvancement):
         return _start_advancement(
             command, fighter, action, outcomes[0], allowances, form
         )

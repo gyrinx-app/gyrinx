@@ -1465,6 +1465,46 @@ def test_completed_characteristic_advancement_only_changes_the_statline(
     assert "Toughness" not in {line.name for line in rendered.equipment}
 
 
+def test_a_changed_rule_grant_requires_a_new_advancement_review(fighter):
+    action, outcome, allowance = _advancement(fighter)
+    configured = outcome.operation
+    result = configured.slot.picklist.members.get(pickable__name="Toughness").pickable
+    before = authoring.create_rule("First rule")
+    after = authoring.create_rule("Second rule")
+    kind = authoring.create_slot_type("Additional rules")
+    grant = adds(before)
+    hidden_pick = authoring.create_pickable(
+        "Additional rule", kind, effects=[(targets_model(), grant)]
+    )
+    picklist = authoring.create_picklist(
+        "Additional rules", kind, members=[hidden_pick]
+    )
+    slot = authoring.create_slot("Additional rule", kind, picklist, hidden=True)
+    modifier(
+        "Give an additional rule",
+        targets_model(),
+        authoring.ef_adds(slot, with_pick=hidden_pick),
+        carried_by=result,
+    )
+    with operation(fighter.gang) as op:
+        record = op.start_action(fighter, action, uuid4(), allowance)
+        op.record_action_roll(record, configured, uuid4(), rolled=10)
+        reviewed = op.review_action(
+            record, outcome=outcome, terms={"pickable_id": str(result.pk)}
+        )
+    assert before.name in reviewed.review["target"]["effect"]
+    authoring.revise(grant, rule=after)
+
+    with pytest.raises(Refusal, match="Review this action again"):
+        with operation(fighter.gang) as op:
+            op.complete_action(
+                reviewed,
+                revision=reviewed.revision,
+                review=reviewed.review,
+                outcome=outcome,
+            )
+
+
 def test_completed_skill_moved_to_another_fighter_cannot_be_corrected(fighter):
     action, outcome, allowance = _advancement(fighter)
     category = _primary_agility(fighter)

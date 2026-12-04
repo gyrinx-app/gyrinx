@@ -611,6 +611,43 @@ def _random_power_flow(client, monkeypatch, wyrd, *rolls):
     return record, url
 
 
+def test_review_keeps_the_recorded_die_after_a_result_leaves_the_picklist(
+    client, monkeypatch, wyrd
+):
+    record, url = _random_power_flow(client, monkeypatch, wyrd, 2)
+    roll = client.get(url).context["form"]
+    assert (
+        post_action(
+            client,
+            url,
+            {
+                "request_key": roll["request_key"].value(),
+                "skill_set_id": str(wyrd.family.pk),
+            },
+        ).status_code
+        == 302
+    )
+    review = post_action(client, url, {"continue": "1"})
+    assert review.status_code == 302
+    a.remove_picklist_member(
+        record.outcome.operation.slot.picklist.members.get(
+            pickable=wyrd.advancement.results["random"]
+        )
+    )
+
+    page = client.get(review.url)
+    assert page.status_code == 200
+    choice = page.context["review_choice"]
+    assert choice["title"] == str(wyrd.powers["primary"])
+    assert choice["roll"] == 2
+    response = post_action(
+        client, review.url, {"review": page.context["form"]["review"].value()}
+    )
+    assert response.status_code == 200
+    record.refresh_from_db()
+    assert record.state == ActionRecord.State.STARTED
+
+
 class TestShortPowerFamilies:
     """Short power tables keep D6 draws and skip empty faces automatically."""
 

@@ -130,35 +130,18 @@ def _load_rolls(monkeypatch, *rolls):
 
 def _start(client, advancement):
     client.force_login(advancement.owner)
-    if getattr(advancement, "cycle_context", None):
-        with operation(
-            advancement.gang,
-            actor=advancement.owner,
-            cycle_context=advancement.cycle_context,
-        ) as op:
-            record = op.start_action(
-                advancement.fighter,
-                advancement.action,
-                uuid4(),
-                allowance=advancement.allowance,
-            )
-            return op.save_action_choices(record, outcome=advancement.outcome, terms={})
-    url = reverse(
-        "n26-action-start", args=[advancement.fighter.pk, advancement.action.pk]
-    )
-    response = post_action(
-        client,
-        url,
-        {
-            "request_key": str(uuid4()),
-            "outcome": str(advancement.outcome.pk),
-            "allowance": str(advancement.allowance.pk),
-        },
-    )
-    assert response.status_code == 302
-    return ActionRecord.objects.get(
-        fighter=advancement.fighter, allowance=advancement.allowance
-    )
+    with operation(
+        advancement.gang,
+        actor=advancement.owner,
+        cycle_context=getattr(advancement, "cycle_context", None),
+    ) as op:
+        record = op.start_action(
+            advancement.fighter,
+            advancement.action,
+            uuid4(),
+            allowance=advancement.allowance,
+        )
+        return op.save_action_choices(record, outcome=advancement.outcome, terms={})
 
 
 def _post_roll(client, advancement, record):
@@ -1563,6 +1546,8 @@ class TestApplyingByHand:
                 "request_key": str(uuid4()),
                 "outcome": str(advancement.outcome.pk),
                 "allowance": str(later.pk),
+                "roll_mode": "record",
+                "rolled": "12",
             },
         )
         assert ActionRecord.objects.filter(
