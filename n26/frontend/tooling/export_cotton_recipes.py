@@ -2298,6 +2298,12 @@ def recipes():
             "div",
             "div",
         ),
+        "flushCardWithHeader": classes(
+            '<c-ui.card padding="none"><c-slot name="header">Heading</c-slot>Content</c-ui.card>',
+            "div",
+            "div",
+            "div",
+        ),
         "table": classes("<c-ui.table />", "div", "table"),
         "tableStatic": classes('<c-ui.table :hover="False" />', "div", "table"),
         "sortableGroup": sortable_group_recipe(),

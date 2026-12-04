@@ -1232,3 +1232,29 @@ class TestRefinementNavigation:
         assert page.select_one('[name="case"]') is None
         notes = page.find("summary", string="Review notes").parent
         assert not notes.has_attr("open")
+
+
+def test_post_cycle_gallery_distinguishes_unknown_empty_and_paid(reader):
+    import json
+
+    page = reader.get("/n26/design/c/post-cycle-summary/")
+    soup = BeautifulSoup(page.content, "html.parser")
+    groups = [
+        heading.find_parent("section")
+        for heading in soup.select("h2")
+        if heading.get_text(strip=True).startswith("Post-cycle sequence")
+        and heading.find_parent("section")
+    ]
+    assert len(groups) == 2  # The empty example has no section.
+    mixed, known = (group.get_text(" ", strip=True) for group in groups)
+    assert "Check sequence" in mixed
+    assert "2 actions in progress" in mixed
+    assert "Payment pending" in mixed
+    assert "None available" in known
+    assert "0¢ received" in known
+    zero = groups[1].select_one("a[href='#receipt']")
+    assert zero is not None
+    host = zero.find_parent(attrs={"data-react-name": "help"})
+    receipt = json.loads(soup.find(id=host["data-react-props"]).string)
+    assert receipt["triggerContent"] == "View receipt"
+    assert "0¢ in entry credits for Downtime." in receipt["paragraphs"]

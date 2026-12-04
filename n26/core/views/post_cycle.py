@@ -1,0 +1,166 @@
+from uuid import UUID
+
+from django.contrib.auth.decorators import login_required
+from django.core.exceptions import ValidationError
+from django.db.models import Q
+from django.http import Http404, JsonResponse
+from django.middleware.csrf import get_token
+from django.shortcuts import get_object_or_404, render
+from django.urls import reverse
+from django.views.decorators.cache import never_cache
+from django.views.decorators.http import require_http_methods
+
+from n26 import flags
+from n26.core import post_cycle
+from n26.core.action_stages import flow_url
+from n26.core.card import build_gang_card, build_modifier_index, carriers
+from n26.core.cycle_context import CycleContext
+from n26.core.fields import to_ulid
+from n26.core.models import ActionRecord, Campaign, Gang, Miniature
+from n26.core.models.cycle import CycleIncomeReceipt
+from n26.core.operations import Refusal, operation
+from n26.library.models import Action
+
+
+@login_required
+@never_cache
+@require_http_methods(["GET", "POST"])
+def sequence(request, pk, gang_pk, cycle_pk):
+    actor = request.user
+    if not flags.post_cycle_enabled(actor):
+        raise Http404
+    try:
+        pk, gang_pk, cycle_pk = map(to_ulid, (pk, gang_pk, cycle_pk))
+    except ValueError:
+        raise Http404 from None
+    campaign = get_object_or_404(Campaign, pk=pk, archived=False)
+    gang = get_object_or_404(Gang, pk=gang_pk, archived=False)
+    entry = (
+        post_cycle.endings(campaign)
+        .filter(
+            Q(kind="advanced", previous_cycle_id=cycle_pk)
+            | Q(kind="finished", current_cycle_id=cycle_pk)
+        )
+        .first()
+    )
+    if not entry:
+        raise Http404
+    cycle = post_cycle.ended_cycle(entry)
+
+    def check_access():
+        if (
+            gang.archived
+            or campaign.archived
+            or actor.pk not in (gang.owner_id, campaign.owner_id)
+            or not campaign.memberships.filter(
+                gang=gang, left__isnull=True, created__lte=entry.occurred_at
+            ).exists()
+        ):
+            raise Http404
+
+    check_access()
+    if request.method == "POST":
+        try:
+            with operation(
+                gang, actor=actor, cycle_context=CycleContext.from_cycle(cycle)
+            ) as op:
+                gang.refresh_from_db()
+                campaign.refresh_from_db()
+                check_access()
+                if request.POST.get("command") == "income":
+                    post_cycle.collect(op, cycle, request.POST.get("quote"))
+                    return JsonResponse({"href": request.path})
+                if request.POST.get("command") != "start":
+                    raise Http404
+                fighter = get_object_or_404(
+                    Miniature,
+                    pk=request.POST.get("fighter"),
+                    membership__gang=gang,
+                    membership__archived=False,
+                )
+                action = get_object_or_404(
+                    Action,
+                    pk=request.POST.get("action"),
+                    timing=Action.Timing.POST_CYCLE,
+                )
+                record = op.start_action(fighter, action, UUID(request.POST["key"]))
+                return JsonResponse({"href": flow_url(fighter, record, "resume")})
+        except Refusal as exc:
+            return JsonResponse({"error": exc.public_message}, status=422)
+        except ValueError, KeyError, ValidationError:
+            return JsonResponse(
+                {"error": "Reload the sequence and try again."}, status=400
+            )
+    receipt = (
+        CycleIncomeReceipt.objects.filter(cycle=cycle, gang=gang)
+        .select_related("actor")
+        .first()
+    )
+    card = build_gang_card(gang)
+    index = build_modifier_index(carriers(card, *card.members.values()))
+    quote = (
+        {"amount": receipt.amount, "sources": receipt.sources}
+        if receipt
+        else post_cycle.income(gang, card=card, index=index)
+    )
+    records = list(
+        ActionRecord.objects.filter(gang=gang, cycle=cycle).select_related(
+            "action",
+            "fighter",
+            "outcome",
+            "completed_event__actor",
+            "started_event__actor",
+        )
+    )
+    active = {(r.fighter_id, r.action_id) for r in records if r.state == "started"}
+    fighters = post_cycle.fighter_rows(gang, card, index, active)
+    joined = campaign.memberships.get(gang=gang, left__isnull=True).created
+    history = []
+    for past in post_cycle.endings(campaign).filter(occurred_at__gte=joined):
+        saved = post_cycle.ended_cycle(past)
+        if not saved.archived:
+            history.append(
+                {
+                    "name": post_cycle.ended_name(past),
+                    "href": reverse("n26-post-cycle", args=[pk, gang_pk, saved.pk]),
+                }
+            )
+    props = {
+        "history": history,
+        "phase": entry.receipt.get(
+            "previous_phase" if entry.kind == "advanced" else "current_phase", {}
+        ).get("name", ""),
+        "gang": gang.name,
+        "gangHref": reverse("n26-gang", args=[gang.pk]),
+        "campaign": campaign.name,
+        "campaignHref": reverse("n26-campaign", args=[campaign.pk]),
+        "cycle": entry.receipt.get(
+            "previous_cycle" if entry.kind == "advanced" else "current_cycle"
+        )
+        or cycle.name,
+        "arbitrator": actor.pk == campaign.owner_id,
+        "fighters": fighters,
+        "records": [
+            {
+                "id": str(r.pk),
+                "name": str(r.fighter),
+                "action": str(r.action),
+                "state": r.get_state_display(),
+                "outcome": str(r.outcome or ""),
+                "actor": str((r.completed_event or r.started_event).actor or "")
+                if (r.completed_event or r.started_event)
+                else "",
+                "href": flow_url(r.fighter, r, "resume")
+                if r.state == "started"
+                else "",
+            }
+            for r in records
+        ],
+        "paid": bool(receipt),
+        "collector": str(receipt.actor or "") if receipt else "",
+        "unlimited": gang.credits_unlimited,
+        "quote": post_cycle.quote_token(cycle, gang, quote),
+        "income": quote,
+        "csrf": get_token(request),
+    }
+    return render(request, "n26/post_cycle.html", {"gang": gang, "props": props})

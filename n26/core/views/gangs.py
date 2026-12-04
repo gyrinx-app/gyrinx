@@ -18,6 +18,7 @@ from django.views.decorators.http import require_http_methods, require_POST
 from django.views.decorators.vary import vary_on_headers
 
 from n26.core.listing import DANGER, LINK, SECONDARY, Action
+from n26.core.post_cycle import links as post_cycle_links
 from n26.core.status import Status
 from n26.core.status import explains as status_explains
 from n26.core.views.changelog import CHANGELOG_TAG, changelog_entries
@@ -395,6 +396,7 @@ def gang_sheet(request, pk):
             "trade_points_href": trade_points_href(gang, request.user),
             "credits_href": credits_href(gang, request.user),
             "founding_blocks_visit": founding_blocks_visit(gang, signed_in_owner),
+            "post_cycle_links": post_cycle_links(request.user, gang=gang, card=card),
             "activities_square": (
                 activities_square(
                     gang,

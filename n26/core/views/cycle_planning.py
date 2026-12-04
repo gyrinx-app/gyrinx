@@ -19,7 +19,9 @@ from n26.core.models import CampaignCycle, CampaignCycleCommand
 from n26.core.views.permissions import _any_campaign_or_404, _own_campaign_or_404
 
 
-def _respond(request, campaign, display):
+def _respond(request, campaign, display, *, focus=None):
+    from n26.core.post_cycle import links
+
     notices = [
         {
             "message": str(message),
@@ -41,7 +43,13 @@ def _respond(request, campaign, display):
     return render(
         request,
         "n26/campaign_cycles.html",
-        {"campaign": campaign, "schedule_props": {**display, "notices": notices}},
+        {
+            "post_cycle_links": links(request.user, campaign=campaign, cycle=focus)
+            if focus
+            else [],
+            "campaign": campaign,
+            "schedule_props": {**display, "notices": notices},
+        },
     )
 
 
@@ -95,7 +103,10 @@ def cycle_schedule(request, pk, cycle_pk=None):
         except ValidationError:
             raise Http404("No such campaign cycle") from None
     return _respond(
-        request, campaign, {**_display(request, campaign, focus=focus), "editor": None}
+        request,
+        campaign,
+        {**_display(request, campaign, focus=focus), "editor": None},
+        focus=focus,
     )
 
 

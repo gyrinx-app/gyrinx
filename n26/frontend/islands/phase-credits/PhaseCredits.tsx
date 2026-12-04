@@ -233,11 +233,13 @@ function Receipt({
 }) {
     const { receipt } = award;
     const action =
-        receipt.method === "paid"
-            ? "Payment linked"
-            : receipt.method === "grant"
-              ? "Granted"
-              : "Collected";
+        receipt.method === "automatic"
+            ? "Paid on phase entry"
+            : receipt.method === "paid"
+              ? "Payment linked"
+              : receipt.method === "grant"
+                ? "Granted"
+                : "Collected";
     const roll = receipt.rolls
         .flatMap((count, i) =>
             count ? [count === 1 ? String(i + 1) : `${count} × ${i + 1}`] : [],
@@ -247,7 +249,9 @@ function Receipt({
         <div className="min-w-0 space-y-2 border-t border-box-border pt-3 text-sm">
             <p>
                 {action}
-                {receipt.actor && ` by ${receipt.actor}`}
+                {receipt.method !== "automatic" &&
+                    receipt.actor &&
+                    ` by ${receipt.actor}`}
             </p>
             {roll && (
                 <p>

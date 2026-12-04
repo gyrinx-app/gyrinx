@@ -591,6 +591,7 @@ def _persist(act, before, change, *, command=None, transition_id=None):
             else None
         )
         phase = new_phases[current.details.phase_id]
+        automatic = transition.enters_phase and flags.post_cycle_enabled(act.actor)
         record = CampaignCycleTransition.objects.create(
             id=transition_id or _new_id(),
             campaign=campaign,
@@ -610,10 +611,15 @@ def _persist(act, before, change, *, command=None, transition_id=None):
                 "previous_phase": asdict(old_phase.details) if old_phase else None,
                 "current_phase": asdict(phase.details),
                 "enters_phase": transition.enters_phase,
+                "automatic_entry_credits": automatic,
             },
         )
         from n26.notifications import record_cycle_deliveries
 
+        if automatic:
+            from n26.core.phase_credits import pay_phase_entry
+
+            pay_phase_entry(record)
         record_cycle_deliveries(record)
         act.event(CampaignEvent.Kind.CYCLE_TRANSITION, note=after.cycle_name(current))
     elif before != after:

@@ -15,6 +15,7 @@ from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
 
 from n26.core.listing import DANGER, LINK, SECONDARY, Action
+from n26.core.post_cycle import links as post_cycle_links
 from n26.core.views.permissions import (
     _any_campaign_or_404,
     _own_campaign_or_404,
@@ -293,6 +294,7 @@ def campaign(request, pk):
         {
             "campaign": found,
             "sheet": sheet,
+            "post_cycle_links": post_cycle_links(request.user, campaign=found),
             "cycle_summary": cycle_summary,
             "campaign_setup": setup_checklist(
                 found, sheet, players, cycle_summary, actor=request.user

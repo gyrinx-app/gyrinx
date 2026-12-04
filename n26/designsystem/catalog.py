@@ -2329,6 +2329,13 @@ GROUPS: list[Group] = [
                 ),
             ),
             Component(
+                slug="post-cycle-summary",
+                tag="c-n26.post-cycle-summary",
+                template="n26/post_cycle_summary.html",
+                summary="Shows each gang’s cycle income, fighter actions and phase entry credits.",
+                notes="Use one table per ended cycle. Set subsection when placing it inside Campaign progress. Paid phase credits open a receipt popover.",
+            ),
+            Component(
                 slug="campaign-gangs",
                 tag="c-n26.campaign-gangs",
                 template="n26/campaign_gangs.html",
@@ -2899,7 +2906,8 @@ GROUPS: list[Group] = [
                     "controls beside the title. Put the switcher in trailing, not "
                     "leading: leading sits inside the h1 and is read as part of "
                     "the page name. Pass activities_square only for the owner. "
-                    "The notice slot holds guidance below the header."
+                    "The budget_notice slot holds campaign budget guidance below the header. "
+                    "The post_cycle slot sits below Actions and above the stash."
                 ),
             ),
             Component(

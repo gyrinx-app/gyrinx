@@ -754,12 +754,56 @@ def _sample_account_menu(*, unread=0, theme=True):
     }
 
 
+def post_cycle_examples():
+    def gang(name, **state):
+        amount = state.get("award")
+        return {
+            "name": name,
+            "cycle": "Cycle 3",
+            "href": "#sequence",
+            "receipt_href": "#receipt",
+            "available_count": None,
+            "award": None,
+            "receipt": {
+                "label": f"View receipt for {name}",
+                "triggerContent": "View receipt",
+                "paragraphs": [
+                    f"{amount}¢ in entry credits for Downtime.",
+                    "Paid automatically.",
+                ],
+                "cta": {"label": "View phase credits", "href": "#receipt"},
+            }
+            if amount is not None
+            else None,
+            **state,
+        }
+
+    return {
+        "campaign": [
+            gang("Ash Lanterns", award=250),
+            gang(
+                "Sump Runners", started="Suit evolution", collected=True, pending=True
+            ),
+            gang(
+                "Iron Choir", unlimited=True, started="Suit evolution", started_count=2
+            ),
+        ],
+        "known": [
+            gang("Ash Lanterns", available_count=2, collected=True),
+            gang("Sump Runners", available_count=1, started="Suit evolution"),
+            gang("Iron Choir", available_count=0, collected=True, award=0),
+        ],
+        "empty": [],
+    }
+
+
 def context():
     from n26.core.checkbox_card import CheckboxCardItem
     from n26.core.effects import stacked_name_items
     from n26.core.rating import RatingContribution, RatingReceipt
 
     return {
+        "post_cycle_examples": post_cycle_examples(),
         "name_list_items": stacked_name_items(
             ["Ruins, North", "Shop", "Shop", "Settlement"]
         ),

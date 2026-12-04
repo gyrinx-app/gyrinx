@@ -395,3 +395,19 @@ class PhaseCreditReceipt(Base):
         constraints = [
             models.UniqueConstraint(fields=["entry", "gang"], name="phase_credit_once")
         ]
+
+
+class CycleIncomeReceipt(Base):
+    cycle = models.ForeignKey(CampaignCycle, on_delete=models.RESTRICT)
+    gang = models.ForeignKey("n26.Gang", on_delete=models.CASCADE)
+    actor = models.ForeignKey("auth.User", null=True, on_delete=models.SET_NULL)
+    amount = models.IntegerField()
+    sources = models.JSONField(default=list)
+    payment = models.OneToOneField(
+        "n26.LedgerEvent", null=True, on_delete=models.RESTRICT
+    )
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(fields=["cycle", "gang"], name="cycle_income_once")
+        ]

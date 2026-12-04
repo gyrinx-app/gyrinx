@@ -14,7 +14,7 @@
                            owner_flair_label="{{ owner_badge.description }}"
                            gangs_href="{% url 'n26-dashboard' %}">
         {% if budget_notice %}
-            <c-slot name="notice">
+            <c-slot name="budget_notice">
                 <c-ui.alert variant="{{ budget_notice.variant }}"
                             title="{{ budget_notice.title }}"
                             class="relative pr-12">
@@ -161,6 +161,11 @@
         {% if activities_square %}
             <c-slot name="activities_square">
                 <c-n26.activities-square :square="activities_square" />
+            </c-slot>
+        {% endif %}
+        {% if post_cycle_links %}
+            <c-slot name="post_cycle">
+                <c-n26.post-cycle-summary id="post-cycle" :gangs="post_cycle_links" :boxed="True" />
             </c-slot>
         {% endif %}
         {% if yours %}
