@@ -1,13 +1,27 @@
 """Responses for the model edits that stay on Fighter Edit."""
 
+from uuid import UUID
+
+from django.contrib import messages
 from django.contrib.messages import get_messages
-from django.http import JsonResponse
+from django.db.models import Q
+from django.http import Http404, JsonResponse
+from django.shortcuts import get_object_or_404, redirect
+from django.urls import reverse
 
 from n26.core.equip_purchase import UnavailableEquipment
-from n26.core.model_card_commands import tally_step
-from n26.core.owned_actions import change
+from n26.core.fields import to_ulid
+from n26.core.model_card_commands import counter_payload, tally_step
+from n26.core.models import EquipReceipt
+from n26.core.owned_actions import change, owned_payload
 from n26.core.views.owned import counter_feedback, owned_feedback
 from n26.library.staged import sees_staged
+
+_COUNTER_ACTION = "counter-amount"
+_OWNED_ACTIONS = {"sell", "refund", "remove", "reassign", "rechoose", "accessorise"}
+_REASSIGN_ACTIONS = {"fit", "detach"}
+CARD_ACTIONS = _OWNED_ACTIONS | _REASSIGN_ACTIONS | {_COUNTER_ACTION}
+_RECEIPT_NOTICE = "Your earlier change was saved before this model was removed."
 
 
 def wants_fighter_json(request):
@@ -46,7 +60,7 @@ def card_command(request, miniature, action):
     """Use equipment and counter receipts scoped to this model."""
     gang = miniature.gang
     data = request.POST
-    counter = action == "counter-amount"
+    counter = action == _COUNTER_ACTION
     try:
         if counter:
             result = tally_step(
@@ -62,7 +76,7 @@ def card_command(request, miniature, action):
             result = change(
                 gang,
                 request.user,
-                "reassign" if action in {"fit", "detach"} else action,
+                _owned_action(action),
                 data.get("assignment", ""),
                 data,
                 include_staged=sees_staged(request.user),
@@ -78,3 +92,62 @@ def card_command(request, miniature, action):
     else:
         owned_feedback(request, result)
     return completed(request, requestKey=data["request_key"])
+
+
+def _owned_action(action):
+    return "reassign" if action in _REASSIGN_ACTIONS else action
+
+
+def _model_receipts(user, pk, raw_key):
+    """Recall an actor's receipts for this model in a gang they still own."""
+    try:
+        key = UUID(raw_key)
+        model_key = str(to_ulid(pk))
+    except ValueError, AttributeError, TypeError:
+        raise Http404("No such model edit") from None
+    receipts = EquipReceipt.objects.filter(
+        request_key=key,
+        actor=user,
+        gang__owner=user,
+        gang__archived=False,
+        payload__model=model_key,
+    )
+    return receipts, model_key
+
+
+def recall_card_command(request, pk, action):
+    """A removed model can acknowledge an exact retry without starting a write."""
+    data = request.POST
+    key = data.get("request_key", "")
+    receipts, model_key = _model_receipts(request.user, pk, key)
+    assignment = data.get("assignment", "")
+    try:
+        if action == _COUNTER_ACTION:
+            payload = counter_payload(
+                assignment, data, model_key=model_key, amount=True
+            )
+        else:
+            payload = owned_payload(
+                _owned_action(action), assignment, data, model_key=model_key
+            )
+    except UnavailableEquipment:
+        raise Http404("No such model edit") from None
+    receipt = get_object_or_404(receipts, payload=payload)
+    messages.success(request, _RECEIPT_NOTICE)
+    return completed(
+        request,
+        requestKey=key,
+        reviewHref=reverse("n26-gang", args=[receipt.gang_id]),
+    )
+
+
+def recall_card_receipt(request, pk):
+    """Recover the acknowledgement on an explicit revisit to a removed model."""
+    receipts, _ = _model_receipts(request.user, pk, request.GET.get("recover", ""))
+    receipt = get_object_or_404(
+        receipts,
+        Q(payload__format="counter-step-v1", payload__amount=True)
+        | Q(payload__version__in=[1, 2], payload__action__in=_OWNED_ACTIONS),
+    )
+    messages.success(request, _RECEIPT_NOTICE)
+    return redirect("n26-gang", receipt.gang_id)

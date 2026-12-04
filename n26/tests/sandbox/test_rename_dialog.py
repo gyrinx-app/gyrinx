@@ -126,7 +126,9 @@ class TestTheNameDialog:
         assert skills["tab"] == "their-sets"
         assert skills["empty"]
         response = client.post(
-            rename_url(vex), {"name": "Karn"}, HTTP_ACCEPT="application/json"
+            rename_url(vex),
+            {"name": "Karn", "revision": page["editRevisions"]["details"]},
+            HTTP_ACCEPT="application/json",
         )
         assert response.status_code == 200
         assert response.json()["outcome"] == "completed"

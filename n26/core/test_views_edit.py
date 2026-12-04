@@ -296,7 +296,10 @@ class TestSavingWithoutRebuildingThePage:
         assert props["notes"]["initialValue"] == notes["notes"]
         assert props["lore"]["initialValue"] == "<p>Third dome.</p>"
 
-    def test_delayed_notes_cannot_overwrite_a_newer_save(self, client, tester, vex):
+    @pytest.mark.parametrize("confirmed_text", ["", "<p>Newer notes.</p>"])
+    def test_delayed_notes_cannot_overwrite_a_newer_save(
+        self, client, tester, vex, confirmed_text
+    ):
         client.force_login(tester)
         url = edit_url(vex)
         delayed = client.get(url, headers=JSON).json()["page"]["editRevisions"]["notes"]
@@ -306,7 +309,7 @@ class TestSavingWithoutRebuildingThePage:
         assert snapshot["editRevisions"]["notes"] == delayed
         new_notes = {
             "act": "notes",
-            "notes": "<p>Newer notes.</p>",
+            "notes": confirmed_text,
             "revision": delayed,
         }
         assert client.post(url, new_notes, headers=JSON).status_code == 200
@@ -533,10 +536,31 @@ class TestRenamingFromHere:
         rejected = client.post(dialog["actionUrl"], {"name": ""}, headers=JSON)
         assert rejected.status_code == 422
         assert rejected.json()["errors"]["name"]
-        saved = client.post(dialog["actionUrl"], {"name": "Karn"}, headers=JSON)
+        saved = client.post(
+            dialog["actionUrl"],
+            {"name": "Karn", "revision": props["editRevisions"]["details"]},
+            headers=JSON,
+        )
         assert saved.json()["outcome"] == "completed"
         refreshed = client.get(edit_url(vex), headers=JSON).json()["page"]
         assert refreshed["card"]["name"] == refreshed["name"] == "Karn"
+
+    def test_a_delayed_rename_cannot_overwrite_a_later_save(self, client, tester, vex):
+        client.force_login(tester)
+        initial = edit_props(client.get(f"{edit_url(vex)}?rename={vex.pk}"))
+        url = initial["renameDialog"]["actionUrl"]
+        prior = initial["editRevisions"]
+        body = {"revision": prior["details"], "name": vex.name}
+        first = client.post(url, body, headers=JSON)
+        assert first.status_code == 200
+
+        delayed = client.post(url, {**body, "name": "Late"}, headers=JSON)
+        assert delayed.status_code == 409
+        assert delayed.json()["revision"] == first.json()["revision"]
+        refreshed = edit_props(client.get(edit_url(vex)))
+        assert refreshed["name"] == "Vex"
+        assert refreshed["editRevisions"]["details"] != prior["details"]
+        assert refreshed["editRevisions"]["notes"] == prior["notes"]
 
     def test_the_act_lands_back_on_the_edit_page(self, client, tester, gang, vex):
         client.force_login(tester)
@@ -695,6 +719,66 @@ class TestKitActionsOnTheCard:
             assert saved.json()["requestKey"] == body["request_key"]
         sword.refresh_from_db()
         assert sword.archived
+
+    def test_a_removed_model_recalls_its_sale_only_for_the_original_owner(
+        self, client, tester, gang, vex, sword
+    ):
+        from uuid import uuid4
+
+        from n26.core.models import EquipReceipt
+
+        client.force_login(tester)
+        page = edit_url(vex)
+        payload = {
+            "act": "sell",
+            "assignment": str(sword.pk),
+            "request_key": str(uuid4()),
+        }
+        assert client.post(page, payload, headers=JSON).status_code == 200
+        deleted = client.post(reverse("n26-delete-fighter", args=[vex.pk]))
+        assert deleted.status_code == 302
+        journal = LedgerEvent.objects.filter(gang=gang).count()
+        receipts = EquipReceipt.objects.filter(gang=gang).count()
+        assert client.get(page).status_code == 404
+        assert client.get(page, headers=JSON).status_code == 404
+
+        same = client.post(page, payload, headers=JSON)
+        sheet = reverse("n26-gang", args=[gang.pk])
+        notice = "Your earlier change was saved before this model was removed."
+        assert same.status_code == 200
+        assert same.json()["outcome"] == "completed"
+        assert same.json()["requestKey"] == payload["request_key"]
+        assert same.json()["reviewHref"] == sheet
+        assert {"text": notice, "tone": "success"} in same.json()["messages"]
+
+        changed = client.post(page, {**payload, "accessories": "sell"}, headers=JSON)
+        assert changed.status_code == 404
+        assert (
+            client.post(
+                page, {**payload, "request_key": str(uuid4())}, headers=JSON
+            ).status_code
+            == 404
+        )
+        recovery = page + "?recover=" + payload["request_key"]
+        assert client.get(recovery)["Location"] == sheet
+        assert notice in client.get(sheet).content.decode()
+
+        wrong_model = edit_url(vex.membership) + "?recover=" + payload["request_key"]
+        assert client.get(wrong_model).status_code == 404
+        stranger = User.objects.create_user("another-owner")
+        client.force_login(stranger)
+        assert client.get(recovery).status_code == 404
+        assert client.post(page, payload, headers=JSON).status_code == 404
+
+        gang.owner = stranger
+        gang.save(update_fields=["owner"])
+        assert client.get(recovery).status_code == 404
+        assert client.post(page, payload, headers=JSON).status_code == 404
+        client.force_login(tester)
+        assert client.get(recovery).status_code == 404
+        assert client.post(page, payload, headers=JSON).status_code == 404
+        assert LedgerEvent.objects.filter(gang=gang).count() == journal
+        assert EquipReceipt.objects.filter(gang=gang).count() == receipts
 
     def test_the_page_asked_for_whole_is_drawn_whole(self, client, tester, vex, sword):
         """Only a click that named a panel gets the panel."""

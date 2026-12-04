@@ -6,6 +6,7 @@ import {
     type FormErrors,
 } from "../../http/command";
 import { isModelCard } from "../../ui/ModelCard";
+import type { PictureCheckResult } from "../../ui/PictureEditor";
 import type { EditSection, FighterEditProps, Notice } from "./types";
 
 type Request = {
@@ -16,7 +17,7 @@ type Request = {
     key?: string;
     section?: EditSection;
 };
-type TextSection = Exclude<EditSection, "picture">;
+type TextSection = "notes" | "lore";
 type SubmittedText = { section: TextSection; value: string; revision: string };
 type RestoredText = Partial<
     Record<TextSection, { value: string; version: number }>
@@ -24,11 +25,12 @@ type RestoredText = Partial<
 type Recovery = {
     label: string;
     draft?: SubmittedText;
+    section?: "details";
     retry?: { url: string; body: string; key: string };
     refusal?: string;
 };
 type Outcome =
-    | { kind: "saved"; imageUrl?: string; message: string }
+    | { kind: "saved"; imageUrl?: string; reviewHref?: string; message: string }
     | { kind: "rejected" | "unknown"; message: string };
 
 function object(value: unknown): value is Record<string, unknown> {
@@ -63,6 +65,7 @@ function readRecovery(key: string): Recovery | null | undefined {
             const draft = value.draft;
             return {
                 label: value.label,
+                section: value.section === "details" ? "details" : undefined,
                 draft:
                     object(draft) &&
                     (draft.section === "notes" || draft.section === "lore") &&
@@ -97,6 +100,20 @@ function readRecovery(key: string): Recovery | null | undefined {
     } catch {
         return null;
     }
+}
+
+function setReceiptAddress(here: string, recovery: Recovery | null) {
+    const url = new URL(location.href);
+    const retry = recovery?.retry;
+    const key =
+        retry &&
+        new URL(retry.url, url).pathname === new URL(here, url).pathname
+            ? retry.key
+            : null;
+    if (key) url.searchParams.set("recover", key);
+    else url.searchParams.delete("recover");
+    if (url.href !== location.href)
+        history.replaceState(history.state, "", url.href);
 }
 
 function withoutDialogs(page: FighterEditProps): FighterEditProps {
@@ -136,6 +153,7 @@ export function useFighterEdit(initial: FighterEditProps) {
     const reading = useRef<AbortController | null>(null);
 
     function remember(value: Recovery | null) {
+        setReceiptAddress(initial.here, value);
         try {
             if (value)
                 sessionStorage.setItem(
@@ -231,6 +249,7 @@ export function useFighterEdit(initial: FighterEditProps) {
                 const previousDraft = recoveryRef.current?.draft;
                 recoveryRef.current = current;
                 setRecovery(current);
+                setReceiptAddress(initial.here, current);
                 const draft = current?.draft;
                 if (
                     draft &&
@@ -260,7 +279,7 @@ export function useFighterEdit(initial: FighterEditProps) {
             window.removeEventListener("popstate", restore);
             window.removeEventListener("pageshow", restored);
         };
-    }, [initial.recoveryKey, readPage]);
+    }, [initial.here, initial.recoveryKey, readPage]);
 
     async function run(request: Request, retry = false): Promise<Outcome> {
         if (
@@ -284,9 +303,10 @@ export function useFighterEdit(initial: FighterEditProps) {
                       revision: String(request.body.get("revision") ?? ""),
                   }
                 : undefined;
-        const retained = {
+        const retained: Recovery = {
             label: request.label,
             draft,
+            section: section === "details" ? section : undefined,
             retry:
                 request.key && request.body instanceof URLSearchParams
                     ? {
@@ -356,6 +376,11 @@ export function useFighterEdit(initial: FighterEditProps) {
             return {
                 kind: "saved",
                 message: data.messages[0]?.text ?? "",
+                reviewHref:
+                    typeof data.reviewHref === "string" &&
+                    data.reviewHref.startsWith("/n26/gangs/")
+                        ? data.reviewHref
+                        : undefined,
                 imageUrl:
                     typeof data.imageUrl === "string"
                         ? data.imageUrl
@@ -395,6 +420,10 @@ export function useFighterEdit(initial: FighterEditProps) {
             },
             true,
         );
+        if (outcome.kind === "saved" && outcome.reviewHref) {
+            location.assign(outcome.reviewHref);
+            return false;
+        }
         return outcome.kind === "saved";
     }
 
@@ -404,6 +433,9 @@ export function useFighterEdit(initial: FighterEditProps) {
         const saved = await readCurrent();
         if (!saved || held !== recoveryRef.current) return false;
         const draft = held?.draft;
+        if (held?.section === "details") {
+            revisions.current.details = saved.editRevisions.details;
+        }
         if (
             draft &&
             saved[draft.section]?.initialValue === draft.value &&
@@ -414,6 +446,23 @@ export function useFighterEdit(initial: FighterEditProps) {
         }
         setRetained(null);
         return true;
+    }
+
+    async function checkPicture(): Promise<PictureCheckResult> {
+        const previous = revisions.current.picture;
+        const saved = await readCurrent("picture");
+        if (!saved) {
+            return {
+                kind: "rejected",
+                message: "Could not load the current picture.",
+            };
+        }
+        return {
+            kind:
+                previous === saved.editRevisions.picture
+                    ? "unchanged"
+                    : "changed",
+        };
     }
 
     function updatePicture(imageUrl: string) {
@@ -429,6 +478,7 @@ export function useFighterEdit(initial: FighterEditProps) {
 
     return {
         updatePicture,
+        checkPicture,
         discardDialogs,
         errors,
         failed,

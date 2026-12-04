@@ -936,6 +936,10 @@ def rename_fighter(request, pk):
 
     from n26.analytics import EventVerb, N26Noun, record
     from n26.core.fighter_edit_commands import completed, wants_fighter_json
+    from n26.core.fighter_edit_versions import (
+        save_fighter_details_version,
+        stale_fighter_details,
+    )
     from n26.core.forms import RenameFighterForm
     from n26.core.operations import operation
     from n26.core.views.edit import dialog_url, request_edit_dialog_addresses
@@ -975,15 +979,20 @@ def rename_fighter(request, pk):
         messages.error(request, "A model needs a name.")
         return redirect(dialog_url(back_url, rename=miniature.pk))
 
-    was = miniature.name
     name = form.cleaned_data["name"]
-    if name != was:
-        with operation(miniature.membership.gang, actor=request.user) as op:
+    with operation(miniature.membership.gang, actor=request.user) as op:
+        miniature = _own_miniature_or_404(request, pk)
+        if conflict := stale_fighter_details(request, miniature, as_json=as_json):
+            return conflict
+        was = miniature.name
+        if name != was:
             op.rename(miniature, name)
+        revision = save_fighter_details_version(miniature)
+    if name != was:
         record(request, N26Noun.MODEL, EventVerb.UPDATE, miniature, renamed_from=was)
         messages.success(request, f"Renamed {was} to {miniature.name}.")
     if as_json:
-        return completed(request)
+        return completed(request, revision=revision)
     if partial:
         from n26.core.navigation import fighter_switcher
         from n26.core.rating import read_rating_receipt

@@ -21,14 +21,8 @@ class CounterResult:
     conflict: bool = False
 
 
-def tally_step(
-    gang, actor, assignment_key, data, *, require_key=False, model_key="", amount=False
-):
-    """Apply a bounded recorded-counter delta once, rechecking access under the gang lock."""
-    from n26.core.models import Assignment, EquipReceipt
-    from n26.core.operations import Refusal, operation
-    from n26.library.models import Counter
-
+def counter_payload(assignment_key, data, *, model_key="", amount=False):
+    """Canonical input for a counter change and its receipt."""
     try:
         change = int(data.get("change", ""))
     except ValueError, TypeError:
@@ -37,12 +31,6 @@ def tally_step(
         raise UnavailableEquipment(
             f"Enter a non-zero amount between {-MOST_A_TALLY_MOVES} and {MOST_A_TALLY_MOVES}."
         )
-    try:
-        key = UUID(data["request_key"]) if data.get("request_key") else None
-    except ValueError, AttributeError:
-        return CounterResult(refused="Reload this page before changing the counter.")
-    if require_key and key is None:
-        return CounterResult(refused="Reload this page before changing the counter.")
     payload = {
         "format": "counter-step-v1",
         "assignment": str(assignment_key),
@@ -51,6 +39,25 @@ def tally_step(
     }
     if amount:
         payload["amount"] = True
+    return payload
+
+
+def tally_step(
+    gang, actor, assignment_key, data, *, require_key=False, model_key="", amount=False
+):
+    """Apply a bounded recorded-counter delta once, rechecking access under the gang lock."""
+    from n26.core.models import Assignment, EquipReceipt
+    from n26.core.operations import Refusal, operation
+    from n26.library.models import Counter
+
+    payload = counter_payload(assignment_key, data, model_key=model_key, amount=amount)
+    change = payload["change"]
+    try:
+        key = UUID(data["request_key"]) if data.get("request_key") else None
+    except ValueError, AttributeError:
+        return CounterResult(refused="Reload this page before changing the counter.")
+    if require_key and key is None:
+        return CounterResult(refused="Reload this page before changing the counter.")
     try:
         with operation(gang, actor=actor) as op:
             gang.refresh_from_db()

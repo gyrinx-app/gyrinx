@@ -57,7 +57,7 @@ function props(): FighterEditProps {
             initialValue: "",
             config: {},
         },
-        editRevisions: { notes: "0", lore: "0", picture: "0" },
+        editRevisions: { notes: "0", lore: "0", picture: "0", details: "0" },
         picture: { imageUrl: "", ratio: "4:5", maxPx: 1600 },
         stats: [
             {
@@ -185,6 +185,9 @@ test("a lost counter response retains the exact request for retry after remount"
         body = String(request?.body);
         const held = JSON.parse(sessionStorage.getItem(recoveryKey) ?? "{}");
         expect(held.retry.body).toBe(body);
+        expect(new URL(location.href).searchParams.get("recover")).toBe(
+            held.retry.key,
+        );
         return Promise.reject(new TypeError("disconnected"));
     });
     vi.stubGlobal("fetch", first);
@@ -224,6 +227,7 @@ test("a lost counter response retains the exact request for retry after remount"
         "X-CSRFToken": "rotated",
     });
     expect(sessionStorage.getItem(recoveryKey)).toBeNull();
+    expect(new URL(location.href).searchParams.has("recover")).toBe(false);
 });
 
 test("a conflicting Notes save keeps the draft and requires another click", async () => {
@@ -493,3 +497,16 @@ test.each([
         });
     },
 );
+
+test("shows the owner's model cards link", () => {
+    const initial = props();
+    const href = "/n26/gangs/gang/models/vex/cards/";
+    initial.card = {
+        ...initial.card,
+        stored: { ...initial.card.stored, modelCardsHref: href },
+    };
+    render(<FighterEdit {...initial} />);
+    expect(
+        screen.getByRole("link", { name: "Model cards" }).getAttribute("href"),
+    ).toBe(href);
+});

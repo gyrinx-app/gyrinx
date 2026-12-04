@@ -619,6 +619,45 @@ class TestMovingOneWithoutReloading:
         assert xp_row(yolanda).counter_value.value == 76
         assert edit_counters(client.get(page))["XP"]["value"] == 76
 
+    def test_a_removed_model_recalls_the_exact_counter_change(
+        self, client, gang, queen
+    ):
+        from uuid import uuid4
+
+        from n26.core.models import EquipReceipt, LedgerEvent
+
+        yolanda = hire_with_option(gang, queen, "Yolanda")
+        client.force_login(gang.owner)
+        page = reverse("n26-edit-fighter", args=[yolanda.pk])
+        headers = {"Accept": "application/json"}
+        payload = {
+            "act": "counter-amount",
+            "assignment": str(xp_row(yolanda).pk),
+            "change": "15",
+            "request_key": str(uuid4()),
+        }
+        first = client.post(page, payload, headers=headers)
+        assert first.status_code == 200
+        assert xp_row(yolanda).counter_value.value == 76
+        delete = client.post(reverse("n26-delete-fighter", args=[yolanda.pk]))
+        assert delete.status_code == 302
+        journal = LedgerEvent.objects.filter(gang=gang).count()
+        receipt_count = EquipReceipt.objects.filter(gang=gang).count()
+
+        replay = client.post(page, payload, headers=headers)
+        sheet = reverse("n26-gang", args=[gang.pk])
+        assert replay.status_code == 200
+        assert replay.json()["outcome"] == "completed"
+        assert replay.json()["reviewHref"] == sheet
+        assert replay.json()["requestKey"] == payload["request_key"]
+        assert (
+            client.get(page + "?recover=" + payload["request_key"])["Location"] == sheet
+        )
+        changed = client.post(page, {**payload, "change": "14"}, headers=headers)
+        assert changed.status_code == 404
+        assert LedgerEvent.objects.filter(gang=gang).count() == journal
+        assert EquipReceipt.objects.filter(gang=gang).count() == receipt_count
+
     def test_an_empty_amount_redraws_the_dialog_without_a_change(
         self, client, gang, queen
     ):

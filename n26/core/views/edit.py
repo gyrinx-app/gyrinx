@@ -6,7 +6,7 @@ from typing import NamedTuple
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required
 from django.contrib.auth.views import redirect_to_login
-from django.http import JsonResponse
+from django.http import Http404, JsonResponse
 from django.shortcuts import redirect, render
 from django.urls import reverse
 from django.views.decorators.cache import never_cache
@@ -494,6 +494,10 @@ def base_rating(request, pk):
     """Edit the owned model's hire-rating contribution or remove its override."""
     from n26.analytics import EventVerb, N26Noun, record
     from n26.core.fighter_edit_commands import completed, wants_fighter_json
+    from n26.core.fighter_edit_versions import (
+        save_fighter_details_version,
+        stale_fighter_details,
+    )
     from n26.core.forms import BaseRatingForm
     from n26.core.operations import Refusal, operation
     from n26.core.views.htmx import is_htmx, with_toasts
@@ -511,9 +515,15 @@ def base_rating(request, pk):
     if request.method == "POST" and (removing or form.is_valid()):
         try:
             with operation(gang, actor=request.user) as op:
+                miniature = _own_miniature_or_404(request, pk)
+                if conflict := stale_fighter_details(
+                    request, miniature, as_json=as_json
+                ):
+                    return conflict
                 changed = op.set_base_rating(
                     miniature, None if removing else form.cleaned_data["rating"]
                 )
+                revision = save_fighter_details_version(miniature)
         except Refusal as refusal:
             form.add_error(None, str(refusal))
         else:
@@ -526,7 +536,7 @@ def base_rating(request, pk):
                 else "Nothing changed.",
             )
             if as_json:
-                return completed(request)
+                return completed(request, revision=revision)
             if is_htmx(request):
                 from n26.core.rating import read_rating_receipt
                 from n26.core.render import roster, summarise_roster
@@ -621,14 +631,21 @@ def edit_fighter(request, pk):
     from n26.core.access import model_collections
     from n26.core.card import build_card, build_modifier_index, carriers
     from n26.core.departure import departure_for
-    from n26.core.edit_revisions import edit_snapshot
+    from n26.core.edit_revisions import edit_snapshot, edit_version
     from n26.core.effects import compute
     from n26.core.fighter_edit_commands import (
+        CARD_ACTIONS,
         card_command,
         completed,
+        recall_card_command,
+        recall_card_receipt,
         refused,
         stale_detail,
         wants_fighter_json,
+    )
+    from n26.core.fighter_edit_versions import (
+        save_fighter_details_version,
+        stale_fighter_details,
     )
     from n26.core.forms import (
         FighterLoreForm,
@@ -654,7 +671,15 @@ def edit_fighter(request, pk):
         if as_json:
             return refused("Sign in again to edit this model.", status=401)
         return redirect_to_login(request.get_full_path())
-    miniature = _own_miniature_or_404(request, pk)
+    act = request.POST.get("act", "")
+    try:
+        miniature = _own_miniature_or_404(request, pk)
+    except Http404:
+        if as_json and request.method == "POST" and act in CARD_ACTIONS:
+            return recall_card_command(request, pk, act)
+        if not as_json and request.method == "GET" and request.GET.get("recover"):
+            return recall_card_receipt(request, pk)
+        raise
     gang = miniature.membership.gang
     profile = miniature.membership.profile
     # Reuse staged-content access for every offered list and submitted selection.
@@ -662,59 +687,62 @@ def edit_fighter(request, pk):
     # Omit characteristic controls when there is no profile defining their shape.
     statline_class = statline_override_form_for(profile) if profile else None
     statline_edit = None
-    act = request.POST.get("act", "")
     here = reverse("n26-edit-fighter", args=[miniature.pk])
-    if (
-        as_json
-        and request.method == "POST"
-        and act
-        in {
-            "tally",
-            "counter-amount",
-            "sell",
-            "refund",
-            "remove",
-            "reassign",
-            "fit",
-            "detach",
-            "rechoose",
-            "accessorise",
-        }
-    ):
+    if as_json and request.method == "POST" and act in CARD_ACTIONS:
         return card_command(request, miniature, act)
 
     if request.method == "POST" and act == "track-progression":
         try:
             with operation(gang, actor=request.user) as op:
+                miniature = _own_miniature_or_404(request, pk)
+                if conflict := stale_fighter_details(
+                    request, miniature, as_json=as_json
+                ):
+                    return conflict
                 assignment = op.track_progression_counter(
                     miniature, request.POST.get("counter", "")
                 )
+                revision = save_fighter_details_version(miniature)
             messages.success(request, f"{assignment.counter} tracking started at 0.")
         except Refusal as refusal:
             if as_json:
                 return refused(refusal.public_message)
             messages.error(request, str(refusal))
-        return completed(request) if as_json else redirect(here)
+            return redirect(here)
+        return completed(request, revision=revision) if as_json else redirect(here)
     elif request.method == "POST" and act == "statline":
         if statline_class is not None:
             statline_edit = statline_class.opened_on(miniature, request.POST)
             if statline_edit.is_valid():
                 with operation(gang, actor=request.user) as op:
+                    miniature = _own_miniature_or_404(request, pk)
+                    if conflict := stale_fighter_details(
+                        request, miniature, as_json=as_json
+                    ):
+                        return conflict
                     op.set_stats(miniature, statline_edit.changes())
+                    revision = save_fighter_details_version(miniature)
                 record(
                     request, N26Noun.MODEL, EventVerb.UPDATE, miniature, statline=True
                 )
                 messages.success(request, "Characteristics saved.")
-                return completed(request) if as_json else redirect(here)
+                return (
+                    completed(request, revision=revision) if as_json else redirect(here)
+                )
             if as_json:
                 return JsonResponse({"errors": dict(statline_edit.errors)}, status=422)
         elif as_json:
             return refused("Characteristics are no longer available for this model.")
     elif request.method == "POST" and act == "skills":
-        own = build_card(miniature)
-        index = build_modifier_index(carriers(own))
         try:
             with operation(gang, actor=request.user) as op:
+                miniature = _own_miniature_or_404(request, pk)
+                if conflict := stale_fighter_details(
+                    request, miniature, as_json=as_json
+                ):
+                    return conflict
+                own = build_card(miniature)
+                index = build_modifier_index(carriers(own))
                 selected, cleared = apply_ticks(
                     op,
                     miniature,
@@ -723,6 +751,7 @@ def edit_fighter(request, pk):
                     set(request.POST.getlist("skills")),
                     include_staged=shown,
                 )
+                revision = save_fighter_details_version(miniature)
         except Refusal as refusal:
             if as_json:
                 return refused(refusal.public_message)
@@ -750,16 +779,21 @@ def edit_fighter(request, pk):
             f"{miniature.name} {' and '.join(moved)}." if moved else "Skills saved.",
         )
         return (
-            completed(request)
+            completed(request, revision=revision)
             if as_json
             else redirect(_skills_here(request, miniature))
         )
     elif request.method == "POST" and act in EDITABLE_KINDS:
         field = EDITABLE_KINDS[act]
-        own = build_card(miniature)
-        index = build_modifier_index(carriers(own))
         try:
             with operation(gang, actor=request.user) as op:
+                miniature = _own_miniature_or_404(request, pk)
+                if conflict := stale_fighter_details(
+                    request, miniature, as_json=as_json
+                ):
+                    return conflict
+                own = build_card(miniature)
+                index = build_modifier_index(carriers(own))
                 added, taken, restored = _apply_edits(
                     op,
                     miniature,
@@ -769,6 +803,7 @@ def edit_fighter(request, pk):
                     set(request.POST.getlist(act)),
                     include_staged=shown,
                 )
+                revision = save_fighter_details_version(miniature)
         except Refusal as refusal:
             if as_json:
                 return refused(refusal.public_message)
@@ -798,13 +833,19 @@ def edit_fighter(request, pk):
             request,
             f"{miniature.name} {' and '.join(moved)}." if moved else "Saved.",
         )
-        return completed(request) if as_json else redirect(here)
+        return completed(request, revision=revision) if as_json else redirect(here)
     elif request.method == "POST" and act == "reset-edits":
         field = request.POST.get("kind")
         if field in EDITABLE_KINDS.values():
             try:
                 with operation(gang, actor=request.user) as op:
+                    miniature = _own_miniature_or_404(request, pk)
+                    if conflict := stale_fighter_details(
+                        request, miniature, as_json=as_json
+                    ):
+                        return conflict
                     undone = op.reset_edits(miniature, field)
+                    revision = save_fighter_details_version(miniature)
             except Refusal as refusal:
                 if as_json:
                     return refused(refusal.public_message)
@@ -826,7 +867,7 @@ def edit_fighter(request, pk):
             )
         elif as_json:
             return refused("Select Subtypes or Special rules to reset.")
-        return completed(request) if as_json else redirect(here)
+        return completed(request, revision=revision) if as_json else redirect(here)
     elif request.method == "POST" and act in {"notes", "lore"}:
         form = (FighterNotesForm if act == "notes" else FighterLoreForm)(request.POST)
         if not form.is_valid():
@@ -845,11 +886,10 @@ def edit_fighter(request, pk):
                     return stale_detail(snapshot, act)
             current = getattr(miniature, act)
             value = form.cleaned_data[act]
-            if value != current:
-                if act == "notes":
-                    op.edit_notes(miniature, value)
-                else:
-                    op.edit_lore(miniature, value)
+            if act == "notes":
+                op.edit_notes(miniature, value)
+            else:
+                op.edit_lore(miniature, value)
             if as_json:
                 revision = edit_snapshot(gang, miniature=miniature).revisions[act]
         if value != current:
@@ -1063,7 +1103,8 @@ def edit_fighter(request, pk):
         "role": profile.category.name if profile and profile.category else "",
         "form": FighterNotesForm(initial={"notes": miniature.notes}),
         "lore_form": FighterLoreForm(initial={"lore": miniature.lore}),
-        "edit_revisions": writing.revisions,
+        "edit_revisions": writing.revisions
+        | {"details": edit_version(miniature, "details")},
         # Pass prepared characteristic cells rather than form internals to the display component.
         "statline_cells": statline_edit.cells() if statline_edit else None,
         # Share skill-box props between full pages and tab partials.

@@ -71,9 +71,7 @@ def change(
         return OwnedResult(refused="Reload this page before changing equipment.")
     if key is None and require_key:
         return OwnedResult(refused="Reload this page before changing equipment.")
-    payload = owned_payload(action, assignment_key, data)
-    if model_key:
-        payload["model"] = model_key
+    payload = owned_payload(action, assignment_key, data, model_key=model_key)
     try:
         with operation(gang, actor=user) as op:
             gang.refresh_from_db()
@@ -370,22 +368,23 @@ def removal_words(gang, paid, trade_points):
     return "Removal does not refund the purchase."
 
 
-def owned_payload(action, assignment_key, data):
+def owned_payload(action, assignment_key, data, *, model_key=""):
     names = {"accessories", "to", "weapon", "miniature", "accessory"}
+    payload = {"action": action, "assignment": str(assignment_key)}
+    if model_key:
+        payload["model"] = model_key
     if "selection" in data:
         return {
+            **payload,
             "version": 2,
-            "action": action,
-            "assignment": str(assignment_key),
             "selection": sorted(selection_keys(data["selection"])),
             "fields": {
                 name: data.getlist(name) for name in sorted(names) if name in data
             },
         }
     return {
+        **payload,
         "version": 1,
-        "action": action,
-        "assignment": str(assignment_key),
         "fields": {
             name: data.getlist(name)
             for name in sorted(data)

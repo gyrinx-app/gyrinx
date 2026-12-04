@@ -223,7 +223,12 @@ export function FighterEdit(initial: FighterEditProps) {
             label,
             pending: pendingAs,
             key,
-            section: act === "notes" || act === "lore" ? act : undefined,
+            section:
+                act === "notes" || act === "lore"
+                    ? act
+                    : key
+                      ? undefined
+                      : "details",
         });
         if (result.kind === "saved") {
             if (close) dismiss();
@@ -501,15 +506,7 @@ export function FighterEdit(initial: FighterEditProps) {
                             imageClassName="w-40"
                             description="Shown on the model’s card and printed in its corner."
                             onSave={savePicture}
-                            onCheck={async () =>
-                                (await editor.readCurrent("picture"))
-                                    ? { kind: "checked" }
-                                    : {
-                                          kind: "rejected",
-                                          message:
-                                              "Could not load the current picture.",
-                                      }
-                            }
+                            onCheck={editor.checkPicture}
                         />
                     </Card>
                     {textField("notes")}

@@ -16,7 +16,7 @@ import type { RichTextFieldProps } from "../../ui/RichTextField";
 import type { FighterActivityData } from "./Activity";
 import type { StatusDialogData } from "./StatusDialog";
 
-export type EditSection = "notes" | "lore" | "picture";
+export type EditSection = "notes" | "lore" | "picture" | "details";
 
 export type Notice = { text: string; tone: AlertTone };
 

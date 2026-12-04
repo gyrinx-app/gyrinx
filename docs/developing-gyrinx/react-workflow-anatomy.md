@@ -315,10 +315,10 @@ editor instances and their unsaved text in place. Picture commands use multipart
 form data and the existing server image checks.
 
 Each command carries the version of its own field. Django checks it under the
-existing write lock, using the edit journal to recognise a change even when a
-field returns to its previous value. A saved-state read can refresh the version
-after a disconnect. If a newer write wins the race, the delayed command is
-rejected. A conflict keeps the draft and requires another explicit save.
+existing write lock and advances it after accepting the save, even when the
+saved value stays the same. The journal still records changes to the value.
+A delayed save with an older version returns a conflict. The editor keeps the
+draft so the player can decide whether to save it again.
 Fighter Edit retains unconfirmed prose and its revision across reloads. After
 checking the saved value, the player can review the retained text and save it
 again. When a keyed card command has an unknown outcome, retry uses its original

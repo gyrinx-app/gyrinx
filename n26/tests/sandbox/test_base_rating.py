@@ -737,6 +737,7 @@ class TestDialogPageState:
         assert refused.json()["errors"][next(iter(invalid))]
 
         values = {"rating": 150} if dialog == "rating" else {"name": "Karn"}
+        values["revision"] = opened["editRevisions"]["details"]
         saved = client.post(endpoint, values, **headers)
         assert saved.status_code == 200
         assert saved.json()["outcome"] == "completed"
