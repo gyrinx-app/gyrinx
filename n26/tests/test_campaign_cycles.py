@@ -1922,6 +1922,46 @@ class TestPhaseCredits:
         assert_reconciled(gang)
 
 
+@pytest.mark.parametrize(
+    ("number_by_phase", "custom_name", "expected"),
+    [
+        (False, "", "Cycle 5"),
+        (True, "", "Cycle 3.1"),
+        (True, "Last stand", "Last stand"),
+    ],
+)
+def test_gang_sheet_cycle_name_matches_the_dashboard_after_an_archive(
+    campaign,
+    owner,
+    template,
+    opened,
+    post_cycle_flag,
+    number_by_phase,
+    custom_name,
+    expected,
+):
+    from n26.core.cycle_display import current_cycle_summary, dashboard_summary
+
+    cycles.configure(
+        campaign,
+        actor=owner,
+        template_id=template.pk,
+        current_position=5,
+        mode="fixed",
+        number_cycles_by_phase=number_by_phase,
+        request_key=uuid4(),
+    )
+    state = start_campaign(campaign, owner)
+    # Leave a gap in stored order within the current phase.
+    campaign.cycles.filter(order=5).update(archived=True)
+    campaign.cycles.filter(pk=state.current_cycle_id).update(custom_name=custom_name)
+    campaign.refresh_from_db()
+
+    summary = current_cycle_summary(campaign.pk, owner)
+    assert summary.name == dashboard_summary(campaign, owner).name == expected
+    assert summary.phase == "Takeover"
+
+
 def test_post_cycle_handoff(
     post_cycle_flag,
     configured,
@@ -1972,6 +2012,9 @@ def test_post_cycle_handoff(
         op.assign(offered, miniature=fighter)
         op.tally(op.assign(glitches, miniature=fighter), 1)
         op.tally(op.assign(income, gang=gang), 5)
+    client.force_login(player)
+    gang_url = reverse("n26-gang", args=[gang.pk])
+    assert client.get(gang_url).context["campaign_current_cycle"] is None
     state = start_campaign(campaign, owner)
     for _ in range(3):
         state = cycles.load(campaign)
@@ -1979,9 +2022,16 @@ def test_post_cycle_handoff(
     receipt = PhaseCreditReceipt.objects.get(gang=gang)
     assert receipt.method == "automatic"
     assert receipt.payment.credits_delta == -250
-    client.force_login(player)
-    gang_page = client.get(reverse("n26-gang", args=[gang.pk]))
+    gang_page = client.get(gang_url)
     gang_html = BeautifulSoup(gang_page.content, "html.parser")
+    first = gang_html.select_one("#n26-campaign-state dl > div")
+    assert first is not None
+    assert first.dt.get_text(strip=True) == "Phase and cycle"
+    assert first.dd.get_text(" ", strip=True) == "Downtime Cycle 4"
+    current_cycle = cycles.load(campaign).current
+    assert first.a["href"] == reverse(
+        "n26-campaign-cycle", args=[campaign.pk, current_cycle.id]
+    )
     post_cycle = gang_html.select_one("#n26-campaign-state #post-cycle")
     assert post_cycle is not None
     assert [label.get_text(strip=True) for label in post_cycle.select("dt")] == [
@@ -2044,6 +2094,7 @@ def test_post_cycle_handoff(
 
     post_cycle_flag.delete()
     client.force_login(player)
+    assert client.get(gang_url).context["campaign_current_cycle"] is None
     assert client.get(url).status_code == 404
     assert client.post(url, data).status_code == 404
     assert (

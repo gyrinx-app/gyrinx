@@ -755,6 +755,8 @@ def _sample_account_menu(*, unread=0, theme=True):
 
 
 def post_cycle_examples():
+    from n26.core.cycle_display import CurrentCycleSummary
+
     def gang(name, **state):
         amount = state.get("award")
         return {
@@ -779,6 +781,7 @@ def post_cycle_examples():
         }
 
     return {
+        "current": CurrentCycleSummary("Downtime", "Cycle 4", "#cycle-4"),
         "campaign": [
             gang("Ash Lanterns", award=250),
             gang(

@@ -16,6 +16,7 @@ from django.views.decorators.cache import never_cache
 from django.views.decorators.http import require_http_methods, require_POST
 from django.views.decorators.vary import vary_on_headers
 
+from n26.core.cycle_display import current_cycle_summary
 from n26.core.listing import DANGER, LINK, SECONDARY, Action
 from n26.core.post_cycle import links as post_cycle_links
 from n26.core.status import Status
@@ -396,6 +397,11 @@ def gang_sheet(request, pk):
             "credits_href": credits_href(gang, request.user),
             "founding_blocks_visit": founding_blocks_visit(gang, signed_in_owner),
             "post_cycle_links": post_cycle_links(request.user, gang=gang, card=card),
+            "campaign_current_cycle": (
+                current_cycle_summary(sheet.campaign.campaign_id, request.user)
+                if sheet.campaign
+                else None
+            ),
             "activities_square": (
                 activities_square(
                     gang,

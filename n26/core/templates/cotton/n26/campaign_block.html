@@ -5,8 +5,9 @@ The view supplies edit URLs only to the owner. Counters and labels
 open existing server forms in the page's campaign-state dialog host.
 Assets retain their authored groups and links. This component draws its own card and wrapper.
 Pass post_cycle when the viewer can open the gang's sequence.
+Pass current_cycle to show the phase and running cycle as the first detail.
 {% endcomment %}
-<c-vars :campaign="None" :post_cycle="None" :redrawn="False" class="" />
+<c-vars :campaign="None" :post_cycle="None" :current_cycle="None" :redrawn="False" class="" />
 {% if campaign %}
 <div id="n26-campaign-state" {% if redrawn %}hx-swap-oob="true"{% endif %} class="min-w-0 {{ class }}">
     <c-ui.card padding="none" class="h-full">
@@ -20,6 +21,15 @@ Pass post_cycle when the viewer can open the gang's sequence.
             </h2>
         </c-slot>
         <dl class="divide-y divide-box-border px-4">
+            {% if current_cycle %}
+                <div class="grid grid-cols-[minmax(0,1fr)_minmax(0,1fr)] items-baseline gap-3 py-2.5">
+                    <dt class="min-w-0 break-words text-sm text-muted">Phase and cycle</dt>
+                    <dd class="min-w-0 break-words text-right text-sm">
+                        <span class="block">{{ current_cycle.phase }}</span>
+                        <c-n26.link href="{{ current_cycle.href }}">{{ current_cycle.name }}</c-n26.link>
+                    </dd>
+                </div>
+            {% endif %}
             {% for row in campaign.detail_rows %}
                 <div class="grid {% if row.has_asset_groups %}grid-cols-1 gap-1 sm:grid-cols-[minmax(0,1fr)_minmax(0,2fr)] sm:gap-3{% else %}grid-cols-[minmax(0,1fr)_minmax(0,1fr)] gap-3{% endif %} items-baseline py-2.5">
                     <dt class="min-w-0 break-words text-sm text-muted">{{ row.label }}</dt>
