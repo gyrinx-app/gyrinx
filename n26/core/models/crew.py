@@ -1,11 +1,19 @@
 """A battle's saved model selection, separate from actual participation."""
 
+from typing import TYPE_CHECKING, ClassVar, Self
+
 from django.db import models
 
 from n26.core.models.abstract import Base
 
+if TYPE_CHECKING:
+    from n26.core.models.typed_manager import ModelObjects
+
 
 class BattleCrew(Base):
+    if TYPE_CHECKING:
+        objects: ClassVar[ModelObjects[Self]]
+
     battle = models.ForeignKey(
         "n26.Battle", on_delete=models.CASCADE, related_name="crews"
     )
@@ -29,6 +37,9 @@ class BattleCrew(Base):
 
 
 class CrewMember(Base):
+    if TYPE_CHECKING:
+        objects: ClassVar[ModelObjects[Self]]
+
     class Role(models.TextChoices):
         STARTING = "starting", "Starting crew"
         RESERVE = "reserve", "Reinforcements"
@@ -80,6 +91,9 @@ class CrewMember(Base):
 
 class CrewCommandReceipt(Base):
     """A saved crew command and its original result across later edits."""
+
+    if TYPE_CHECKING:
+        objects: ClassVar[ModelObjects[Self]]
 
     gang = models.ForeignKey(
         "n26.Gang", on_delete=models.CASCADE, related_name="crew_commands"

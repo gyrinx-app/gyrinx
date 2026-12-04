@@ -14,11 +14,16 @@ Save derives gang, miniature and stash roots for indexed subtree reads.
 Membership assignments retain the miniature root set by the hiring operation.
 """
 
+from typing import TYPE_CHECKING, ClassVar, Self
+
 from django.core.exceptions import ValidationError
 from django.db import models
 
 from n26.core.constraints import NamesAnAssignable, exactly_one_of
 from n26.core.models.abstract import Archived, Base
+
+if TYPE_CHECKING:
+    from n26.core.models.typed_manager import ModelObjects
 
 #: Map assignment fields to library models. Adding a kind requires its
 #: nullable foreign key, this registry entry and a migration. Startup checks
@@ -52,6 +57,9 @@ HOST_FIELDS = ("gang", "miniature", "parent", "stash")
 
 
 class Assignment(NamesAnAssignable, Base, Archived):
+    if TYPE_CHECKING:
+        objects: ClassVar[ModelObjects[Self]]
+
     profile = models.ForeignKey(
         "library.Profile",
         on_delete=models.PROTECT,

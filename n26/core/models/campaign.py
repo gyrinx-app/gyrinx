@@ -1,7 +1,12 @@
+from typing import TYPE_CHECKING, ClassVar, Self
+
 from django.db import models
 from django.utils.dateformat import format as format_date
 
 from n26.core.models.abstract import Archived, Base, Owned
+
+if TYPE_CHECKING:
+    from n26.core.models.typed_manager import ModelObjects
 
 
 class CampaignQuerySet(models.QuerySet):
@@ -146,6 +151,9 @@ class CampaignEvent(Base):
     kind and the note, so the wording can change and the log can be
     filtered by kind.
     """
+
+    if TYPE_CHECKING:
+        objects: ClassVar[ModelObjects[Self]]
 
     #: Fits both versions of a scenario with six side jobs identified by
     #: their table keys. Events are never rewritten.
@@ -292,6 +300,9 @@ class CampaignMembership(Base):
     at once.
     """
 
+    if TYPE_CHECKING:
+        objects: ClassVar[ModelObjects[Self]]
+
     campaign = models.ForeignKey(
         "n26.Campaign",
         on_delete=models.CASCADE,
@@ -379,6 +390,9 @@ class CampaignAsset(Base):
     decided by the code that makes assignments.
     """
 
+    if TYPE_CHECKING:
+        objects: ClassVar[ModelObjects[Self]]
+
     #: Where the effects engine finds a campaign asset's modifiers: on the
     #: library asset it stands for, supplemented by an optional income override.
     carries_modifiers_of = "asset"
@@ -449,6 +463,9 @@ class CampaignAsset(Base):
 
 class Battle(Base, Archived):
     """A campaign battle and its result, separate from changes to the gangs."""
+
+    if TYPE_CHECKING:
+        objects: ClassVar[ModelObjects[Self]]
 
     class Result(models.TextChoices):
         NOT_RECORDED = "not_recorded", "Not recorded"
@@ -588,6 +605,9 @@ class CampaignParticipant(Base):
     declined participants are not members. The campaign's views decide
     what a member may do.
     """
+
+    if TYPE_CHECKING:
+        objects: ClassVar[ModelObjects[Self]]
 
     class State(models.TextChoices):
         INVITED = "invited", "Invited"

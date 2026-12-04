@@ -1,8 +1,13 @@
 """Presentation settings for actions whose execution is built into Gyrinx."""
 
+from typing import TYPE_CHECKING, ClassVar, Self
+
 from django.db import models
 
 from n26.core.models import Base
+
+if TYPE_CHECKING:
+    from n26.core.models.typed_manager import ModelObjects
 
 
 class BuiltInAction(Base):
@@ -11,6 +16,9 @@ class BuiltInAction(Base):
     Excluded gang types can still find the action under Other actions.
     An open action remains manageable when its gang type is excluded.
     """
+
+    if TYPE_CHECKING:
+        objects: ClassVar[ModelObjects[Self]]
 
     class Key(models.TextChoices):
         TRADING_POST_VISIT = "trading_post_visit", "Visit Trading Post"

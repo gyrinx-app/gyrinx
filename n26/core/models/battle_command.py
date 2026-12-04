@@ -1,12 +1,20 @@
 """Durable battle-save receipts shared by HTML and JSON adapters."""
 
+from typing import TYPE_CHECKING, ClassVar, Self
+
 from django.core.exceptions import ValidationError
 from django.db import models
 
 from n26.core.models.abstract import Base
 
+if TYPE_CHECKING:
+    from n26.core.models.typed_manager import ModelObjects
+
 
 class BattleCommand(Base):
+    if TYPE_CHECKING:
+        objects: ClassVar[ModelObjects[Self]]
+
     campaign = models.ForeignKey(
         "n26.Campaign", on_delete=models.CASCADE, related_name="battle_commands"
     )

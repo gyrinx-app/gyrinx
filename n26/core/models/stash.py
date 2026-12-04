@@ -1,6 +1,11 @@
+from typing import TYPE_CHECKING, ClassVar, Self
+
 from django.db import models
 
 from n26.core.models.abstract import Base, Rated
+
+if TYPE_CHECKING:
+    from n26.core.models.typed_manager import ModelObjects
 
 
 class Stash(Base, Rated):
@@ -10,6 +15,9 @@ class Stash(Base, Rated):
     rating is one term of the gang's wealth: stashed gear counts toward
     what the gang is worth, not toward its rating.
     """
+
+    if TYPE_CHECKING:
+        objects: ClassVar[ModelObjects[Self]]
 
     gang = models.OneToOneField(
         "n26.Gang", on_delete=models.CASCADE, related_name="stash"

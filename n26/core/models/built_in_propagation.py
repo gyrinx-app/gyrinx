@@ -5,13 +5,21 @@ RUNNING, then DONE or FAILED. Retrying creates a new row rather than
 reusing a completed or failed task. See n26.core.propagation.
 """
 
+from typing import TYPE_CHECKING, ClassVar, Self
+
 from django.db import models
 
 from gyrinx.state_machine import StateMachine
 from n26.core.models.abstract import Base
 
+if TYPE_CHECKING:
+    from n26.core.models.typed_manager import ModelObjects
+
 
 class BuiltInPropagationTask(Base):
+    if TYPE_CHECKING:
+        objects: ClassVar[ModelObjects[Self]]
+
     # Cascade tasks with their built-in set. Suppressing the reverse accessor
     # does not hide this relation from library reference scans. The author-facing
     # delete page lists PROTECT references rather than these task rows.

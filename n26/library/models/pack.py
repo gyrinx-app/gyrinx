@@ -15,10 +15,15 @@ join model. That is purely additive: the primary pack FK stays where it is,
 and pack scoping stays an ordinary indexed filter on the content table.
 """
 
+from typing import TYPE_CHECKING, ClassVar, Self
+
 from django.conf import settings
 from django.db import models
 
 from n26.core.models import Archived, Base, Owned
+
+if TYPE_CHECKING:
+    from n26.core.models.typed_manager import ModelObjects
 
 
 class ContentPack(Base, Owned, Archived):
@@ -28,6 +33,9 @@ class ContentPack(Base, Owned, Archived):
     pack is a soft delete by its owner and deliberately does *not* retract its
     content from anything already referencing it.
     """
+
+    if TYPE_CHECKING:
+        objects: ClassVar[ModelObjects[Self]]
 
     name = models.CharField(max_length=200)
     slug = models.SlugField(max_length=100, unique=True)

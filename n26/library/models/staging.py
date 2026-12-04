@@ -19,6 +19,7 @@ rhythm while an edition is being built.
 """
 
 from functools import partial
+from typing import TYPE_CHECKING, ClassVar, Self
 
 from django.db import models, transaction
 from django.db.models.signals import pre_delete
@@ -26,6 +27,9 @@ from django.dispatch import receiver
 
 from n26.core.models import Base, Owned
 from n26.library.sheets import SHEET_CHOICES
+
+if TYPE_CHECKING:
+    from n26.core.models.typed_manager import ModelObjects
 
 #: Where a held sheet is written inside the site's storage. Uploads land on a
 #: name of their own, so replacing a sheet never overwrites the bytes a
@@ -60,6 +64,9 @@ class UploadedSheet(Base, Owned):
     ``modified`` is when the file it holds now arrived and ``created`` is when
     this sheet was first given one. The pages show the former.
     """
+
+    if TYPE_CHECKING:
+        objects: ClassVar[ModelObjects[Self]]
 
     sheet = models.CharField(
         max_length=32,
