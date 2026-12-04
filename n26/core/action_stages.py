@@ -552,7 +552,7 @@ def _review_choice(record, *, include_roll=True):
             ),
         }
     if target.get("result"):
-        from n26.core.advancements import normalise_legacy_advancement_effect
+        from n26.core.advancements import reviewed_advancement_effect
 
         skill = target.get("skill")
         roll = None
@@ -565,7 +565,7 @@ def _review_choice(record, *, include_roll=True):
                 skill_kind=target.get("skill_kind", "skill"),
             )
         if not skill and target.get("effect"):
-            effect = normalise_legacy_advancement_effect(target["effect"])
+            effect = reviewed_advancement_effect(target)
         stashed = target.get("promotion", {}) or {}
         equipment = stashed.get("stash", [])
         equipment_note = (

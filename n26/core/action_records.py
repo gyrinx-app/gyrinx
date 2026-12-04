@@ -881,18 +881,25 @@ def _pay(op, record, quote):
 
 
 def _review_target_matches(record, configured, terms, reviewed, *, quote=None):
-    from n26.core.advancements import normalise_legacy_advancement_effect
+    from n26.core.advancements import reviewed_advancement_effect
     from n26.library.models import ResolveAdvancement
 
     current = _target_snapshot(record, configured, terms, quote=quote)
-    if isinstance(configured, ResolveAdvancement) and isinstance(reviewed, dict):
-        effect = reviewed.get("effect")
-        if isinstance(effect, str):
-            reviewed = {
-                **reviewed,
-                "effect": normalise_legacy_advancement_effect(effect),
-            }
-    return current == reviewed
+    if current == reviewed:
+        return True
+    return (
+        isinstance(configured, ResolveAdvancement)
+        and isinstance(reviewed, dict)
+        and "effect_text_version" not in reviewed
+        and {
+            **reviewed,
+            "effect": current["effect"],
+            "effect_text_version": current["effect_text_version"],
+        }
+        == current
+        and "effect" in reviewed
+        and reviewed_advancement_effect(reviewed) == current["effect"]
+    )
 
 
 def complete_action(op, record, *, revision, review, outcome):

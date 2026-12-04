@@ -1448,6 +1448,7 @@ def test_completed_characteristic_advancement_only_changes_the_statline(
             record, outcome=outcome, terms={"pickable_id": toughness.id}
         )
     if old_copy:
+        del reviewed.review["target"]["effect_text_version"]
         reviewed.review["target"]["effect"] = (
             "Their Toughness is 1 better, while they have it."
         )
@@ -1476,7 +1477,8 @@ def test_completed_characteristic_advancement_only_changes_the_statline(
     assert "Toughness" not in {line.name for line in rendered.equipment}
 
 
-def test_a_changed_rule_grant_requires_a_new_advancement_review(fighter):
+@pytest.mark.parametrize("changed", [False, True])
+def test_an_earlier_advancement_review_checks_the_original_rule_grant(fighter, changed):
     action, outcome, allowance = _advancement(fighter)
     configured = outcome.operation
     result = configured.slot.picklist.members.get(pickable__name="Toughness").pickable
@@ -1503,17 +1505,34 @@ def test_a_changed_rule_grant_requires_a_new_advancement_review(fighter):
         reviewed = op.review_action(
             record, outcome=outcome, terms={"pickable_id": str(result.pk)}
         )
-    assert before.name in reviewed.review["target"]["effect"]
-    authoring.revise(grant, rule=after)
-
-    with pytest.raises(Refusal, match="Review this action again"):
-        with operation(fighter.gang) as op:
-            op.complete_action(
+    effect = reviewed.review["target"]["effect"]
+    assert "Their Toughness is improved by one." in effect
+    assert "They gain First rule." in effect
+    del reviewed.review["target"]["effect_text_version"]
+    reviewed.review["target"]["effect"] = effect.replace(
+        "Their Toughness is improved by one.",
+        "Their Toughness is 1 better, while they have it.",
+    ).replace("They gain First rule.", "They gain First rule, while they have it.")
+    ActionRecord.objects.filter(pk=reviewed.pk).update(review=reviewed.review)
+    if changed:
+        authoring.revise(grant, rule=after)
+    with operation(fighter.gang) as op:
+        if changed:
+            with pytest.raises(Refusal, match="Review this action again"):
+                op.complete_action(
+                    reviewed,
+                    revision=reviewed.revision,
+                    review=reviewed.review,
+                    outcome=outcome,
+                )
+        else:
+            completed = op.complete_action(
                 reviewed,
                 revision=reviewed.revision,
                 review=reviewed.review,
                 outcome=outcome,
             )
+            assert completed.state == ActionRecord.State.COMPLETED
 
 
 def test_completed_skill_moved_to_another_fighter_cannot_be_corrected(fighter):

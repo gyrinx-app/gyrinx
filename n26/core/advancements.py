@@ -1,6 +1,5 @@
 """Persist and resolve fighter advancement rolls and skill or power choices."""
 
-import re
 from copy import copy
 from dataclasses import dataclass
 from types import SimpleNamespace
@@ -743,7 +742,7 @@ def record_action_roll(
     return selection
 
 
-def advancement_effect_text(pickable, index=None, seen=None):
+def advancement_effect_text(pickable, index=None, seen=None, *, legacy_card=False):
     """Describe fixed hidden choices by their effects, not their container slot."""
     from n26.library.prose import CARD, sentence_for
 
@@ -757,26 +756,37 @@ def advancement_effect_text(pickable, index=None, seen=None):
     for modifier, _ in index.for_thing(pickable):
         grant = modifier.adds_assignable
         if grant and grant.slot_id and grant.slot.hidden and grant.with_pick_id:
-            sentences.append(advancement_effect_text(grant.with_pick, index, seen))
+            sentences.append(
+                advancement_effect_text(
+                    grant.with_pick, index, seen, legacy_card=legacy_card
+                )
+            )
         else:
-            sentences.append(sentence_for(modifier, carriage=CARD, thing=pickable).text)
+            sentences.append(
+                sentence_for(
+                    modifier, carriage=CARD, thing=pickable, legacy_card=legacy_card
+                ).text
+            )
     return " ".join(dict.fromkeys(filter(None, sentences)))
 
 
-def normalise_legacy_advancement_effect(effect):
-    """Translate a legacy characteristic description without changing its meaning."""
-    match = re.fullmatch(
-        r"((?:Their|On their) [^.]+) is "
-        r"(?:(-?[0-9]+) (better|worse)|(set to -?[0-9]+)), while they have it\.",
-        effect,
-    )
-    if match is None:
+def reviewed_advancement_effect(target):
+    """Update an earlier description when it still describes the same effect."""
+    from n26.library.models import Pickable
+
+    effect = target["effect"]
+    if "effect_text_version" in target:
         return effect
-    subject, amount, direction, setting = match.groups()
-    if setting:
-        return f"{subject} is {setting}."
-    verb = "improved" if direction == "better" else "worsened"
-    return f"{subject} is {verb} by {'one' if amount == '1' else amount}."
+    pickable = Pickable.objects.filter(pk=target["pickable_id"]).first()
+    if pickable:
+        index = build_modifier_index([pickable])
+        current = advancement_effect_text(pickable, index)
+        if (
+            current == effect
+            or advancement_effect_text(pickable, index, legacy_card=True) == effect
+        ):
+            return current
+    return effect
 
 
 def advancement_options(record, configured):
@@ -1301,6 +1311,7 @@ def preview_advancement(record, configured, terms):
         "pickable_id": str(pickable.pk),
         "result": str(pickable),
         "effect": advancement_effect_text(pickable),
+        "effect_text_version": 2,
         "rating": pick_rating + bonus_rating,
         "pick_rating": pick_rating,
         "skill_id": str(skill.pk) if skill else None,

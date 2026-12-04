@@ -102,14 +102,19 @@ def _confirm(client, response):
     return response.url, token
 
 
-@pytest.mark.parametrize("random", [False, True])
-def test_a_power_only_advancement_uses_power_wording(client, monkeypatch, wyrd, random):
+@pytest.mark.parametrize(
+    ("random", "old_copy"), [(False, False), (False, True), (True, False)]
+)
+def test_a_power_only_advancement_uses_power_wording(
+    client, monkeypatch, wyrd, random, old_copy
+):
     data = wyrd.advancement
     result = data.results["random" if random else "primary"]
     a.revise(
         result.modifiers.get().effect,
         of_kind=ContentType.objects.get_for_model(Power),
         power_access_collection=None,
+        label="Primary power",
     )
     _load_rolls(monkeypatch, 12, 1, 2)
     record = _start(client, data)
@@ -173,6 +178,15 @@ def test_a_power_only_advancement_uses_power_wording(client, monkeypatch, wyrd, 
         response = post_action(
             client, choice_url, {"skill_id": str(wyrd.powers["primary"].pk)}
         )
+    if old_copy:
+        record.refresh_from_db()
+        target = record.review["target"]
+        assert target["effect"] == "They can choose one Primary power."
+        target["effect"] = (
+            "It asks them to choose one Primary power — the card says Choose until they pick."
+        )
+        del target["effect_text_version"]
+        ActionRecord.objects.filter(pk=record.pk).update(review=record.review)
     review = client.get(response.url).context["action_props"]["facts"]["reviewChoice"]
     assert review["roll"] == (2 if random else None)
     assert review["title"] == str(wyrd.powers["primary"])

@@ -205,6 +205,8 @@ class _Parts:
     who: _Who
     target: str
     chain: dict
+    legacy_card: bool = False
+    legacy_suffix: str = ""
 
 
 def _agrees(who, singular, plural):
@@ -273,7 +275,7 @@ def _says_adds(effect, parts):
             "asset type. The asset’s boons can affect the gang and its models."
         )
     if parts.target == WEAPON_PROFILE:
-        return f"{who.weapons} gain {thing}{tail}.", hint
+        return f"{who.weapons} gain {thing}{parts.legacy_suffix}{tail}.", hint
     if parts.target == GANG_TARGET:
         landing = _ON_THE_GANG.get(type(thing)._meta.model_name, "held by the gang")
         return (
@@ -282,7 +284,7 @@ def _says_adds(effect, parts):
         )
     verb = _agrees(who, "gains", "gain")
     return (
-        f"{who.subject} {verb} {_gained(thing)}{settled}{tail}.",
+        f"{who.subject} {verb} {_gained(thing)}{settled}{parts.legacy_suffix}{tail}.",
         hint,
     )
 
@@ -299,8 +301,12 @@ def _says_removes(effect, parts):
         "modifier and they come back."
     )
     if parts.target == WEAPON_PROFILE:
-        return f"{who.weapons} lose {thing}.", hint
-    gone = f"{_gained(thing)} and any content it granted"
+        return f"{who.weapons} lose {thing}{parts.legacy_suffix}.", hint
+    gone = (
+        f"{_gained(thing)}, and everything it gave goes with it"
+        if parts.legacy_card
+        else f"{_gained(thing)} and any content it granted"
+    )
     if parts.target == GANG_TARGET:
         return f"the gang loses {gone}.", f"{hint} {_GANG_REACH}"
     verb = _agrees(who, "loses", "lose")
@@ -327,6 +333,9 @@ def _says_changes_stat(effect, parts):
     who = parts.who
     if effect.mode == effect.Mode.SET:
         change = f"set to {effect.amount}"
+    elif parts.legacy_card:
+        direction = "better" if effect.mode == effect.Mode.IMPROVE else "worse"
+        change = f"{effect.amount} {direction}"
     else:
         verb = "improved" if effect.mode == effect.Mode.IMPROVE else "worsened"
         amount = "one" if effect.amount == 1 else effect.amount
@@ -337,11 +346,11 @@ def _says_changes_stat(effect, parts):
     )
     if parts.target == WEAPON_PROFILE:
         return (
-            f"on {who.weapons}, {effect.stat.full_name} is {change}.",
+            f"on {who.weapons}, {effect.stat.full_name} is {change}{parts.legacy_suffix}.",
             hint,
         )
     return (
-        f"{_owned(who, effect.stat.full_name)} is {change}.",
+        f"{_owned(who, effect.stat.full_name)} is {change}{parts.legacy_suffix}.",
         hint,
     )
 
@@ -352,7 +361,7 @@ def _says_contributes_to_counter(effect, parts):
     reading = _owned(who, f"{effect.counter} reading")
     per_point = f" for each {effect.per_counter} point" if effect.per_counter_id else ""
     return (
-        f"{effect.amount} is added to {reading}{per_point}.",
+        f"{effect.amount} is added to {reading}{per_point}{parts.legacy_suffix}.",
         (
             "Worked out on every read, so the reading drops back when "
             "the item carrying this modifier goes. Nothing is written "
@@ -364,9 +373,13 @@ def _says_contributes_to_counter(effect, parts):
 @_renders("changes_category")
 def _says_changes_category(effect, parts):
     who = parts.who
-    verb = _agrees(who, "appears", "appear")
+    verb = (
+        _agrees(who, "files", "file")
+        if parts.legacy_card
+        else _agrees(who, "appears", "appear")
+    )
     return (
-        f"{who.subject} {verb} under {effect.category.name} on the gang page.",
+        f"{who.subject} {verb} under {effect.category.name} on the gang page{parts.legacy_suffix}.",
         "This only changes where the model appears on the gang page.",
     )
 
@@ -374,7 +387,11 @@ def _says_changes_category(effect, parts):
 @_renders("offers_choice")
 def _says_offers_choice(effect, parts):
     who = parts.who
-    said = f"{who.subject} can choose one {effect.kind_label}."
+    said = (
+        f"it asks {who.asked} to choose one {effect.kind_label} — the card says Choose until they pick."
+        if parts.legacy_card
+        else f"{who.subject} can choose one {effect.kind_label}."
+    )
     hint = (
         "The choice stays on the card until you make it. You can choose later "
         "at no extra charge."
@@ -385,7 +402,11 @@ def _says_offers_choice(effect, parts):
             "are available. Add a placement to make a set appear there."
         )
     if effect.will_be_assigned_to == effect.WillBeAssignedTo.GANG:
-        said += " The gang receives the selection."
+        said += (
+            " What is chosen belongs to the gang and is broadcast, not to whoever was asked."
+            if parts.legacy_card
+            else " The gang receives the selection."
+        )
     return said, hint
 
 
@@ -394,7 +415,7 @@ def _says_hides_categories(effect, parts):
     who = parts.who
     categories = ", ".join(category.name for category in effect.categories.all())
     return (
-        f"{categories} equipment is hidden from {effect.collection} for {who.asked}.",
+        f"{categories} equipment is hidden from {effect.collection} for {who.asked}{parts.legacy_suffix}.",
         "Other lists and Unrestricted still offer the equipment. "
         "Equipment already owned stays on the model's card.",
     )
@@ -402,6 +423,12 @@ def _says_hides_categories(effect, parts):
 
 @_renders("randomises_skill_advancements")
 def _says_randomises_skill_advancements(effect, parts):
+    if parts.legacy_card:
+        return (
+            f"{parts.who.subject} must roll skill advancements from "
+            f"{effect.from_section.name} randomly{parts.legacy_suffix}.",
+            "",
+        )
     return (
         f"{parts.who.subject} must roll for skill advancements from "
         f"{effect.from_section.name}.",
@@ -436,7 +463,7 @@ def _says_draws_pick(effect, parts):
     card = _agrees(who, "card", "cards")
     lists = _agrees(who, "lists", "list")
     return (
-        f"{_owned(who, card)} {lists} this pick.",
+        f"{_owned(who, card)} {lists} this pick{parts.legacy_suffix}.",
         (
             "Adds a line to the card naming this pick — a fact, not a "
             "control. The choice is made and changed on the card that "
@@ -554,10 +581,13 @@ def _and_then(names, joiner="and"):
     return f"{', '.join(names[:-1])} {joiner} {names[-1]}"
 
 
-def sentence_for(modifier, carriage=UNATTACHED, thing=None, chain=None):
+def sentence_for(
+    modifier, carriage=UNATTACHED, thing=None, chain=None, *, legacy_card=False
+):
     """Describe one modifier using its carriage context and optional carrier.
 
     ``carriage`` is KIT, CARD, SUBTYPE, GANG or UNATTACHED.
+    ``legacy_card`` reproduces the effect text in older signed advancement reviews.
     """
     from n26.library.models.modifier import GANG as GANG_TARGET
     from n26.library.models.modifier import _possible_kinds
@@ -590,7 +620,18 @@ def sentence_for(modifier, carriage=UNATTACHED, thing=None, chain=None):
         )
     who, lead = _narrowed(who, scope)
     renderer = DOWNSTREAM[_effect_field(modifier)]
-    said, hint = renderer(effect, _Parts(who=who, target=target, chain=chain or {}))
+    said, hint = renderer(
+        effect,
+        _Parts(
+            who=who,
+            target=target,
+            chain=chain or {},
+            legacy_card=legacy_card,
+            legacy_suffix=", while they have it"
+            if legacy_card and target != GANG_TARGET and not lead
+            else "",
+        ),
+    )
     if lead:
         said = f"{lead}, {said}"
     if getattr(scope, "reach", None) == "bearer" and carriage is GANG:
