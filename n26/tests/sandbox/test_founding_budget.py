@@ -1971,21 +1971,12 @@ class TestHireTimeTradePoints:
             assert response.status_code == 200
             assert "Kel has 2." in response.content.decode()
             assert not recruit.assignments.filter(wargear=line.thing).exists()
-            from bs4 import BeautifulSoup
+            from n26.tests.test_react_helpers import island_props
 
-            from n26.core.confirm import CONFIRM_FIELD
-
-            form = (
-                BeautifulSoup(response.content, "html.parser")
-                .select_one(f'input[name="{CONFIRM_FIELD}"]')
-                .find_parent("form")
-            )
-            confirmed = {
-                field["name"]: field.get("value", "")
-                for field in form.select("input[name]")
-            }
+            page = island_props(response, "confirm-action")
+            confirmed = dict(page["hidden"])
             assert confirmed["personal_activity"] == str(activity.pk)
-            response = client.post(form["action"], confirmed)
+            response = client.post(page["action"], confirmed)
         assert response.status_code == 302
         gang.refresh_from_db()
         assert budget(recruit).remaining == 2 - line.trade_points
@@ -1996,12 +1987,12 @@ class TestHireTimeTradePoints:
     def test_rating_confirmation_does_not_accept_a_later_tp_overspend(
         self, client, gang, recruit, player, post, monkeypatch, when
     ):
-        from bs4 import BeautifulSoup
         from django.urls import reverse
 
         from n26.core.confirm import CONFIRM_FIELD
         from n26.core.listing import price_field
         from n26.core.owned import thing_key
+        from n26.tests.test_react_helpers import island_props
 
         extra = assign(grant_on_hidden("Extra hire allowance", 2), miniature=recruit)
         activity = self.open_personal(recruit)
@@ -2017,15 +2008,7 @@ class TestHireTimeTradePoints:
         assert "Choose the rating" in rating.content.decode()
 
         def fields(response):
-            form = (
-                BeautifulSoup(response.content, "html.parser")
-                .select_one(f'input[name="{CONFIRM_FIELD}"]')
-                .find_parent("form")
-            )
-            return {
-                field["name"]: field.get("value", "")
-                for field in form.select('input[name]:not([type="checkbox"])')
-            }
+            return dict(island_props(response, "confirm-action")["hidden"])
 
         rating_fields = {**fields(rating), "rate": "paid"}
         if when == "before_request":
