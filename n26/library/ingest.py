@@ -2768,6 +2768,7 @@ def _imported(pack=None):
         VEHICLE_SUBTYPES,
         fighter_advancement_modifiers,
         lasting_effect_status_modifiers,
+        train_action_grant_modifiers,
         visit_contribution_counter,
     )
 
@@ -2799,6 +2800,7 @@ def _imported(pack=None):
     # rewards work.  They are foundations too, and deleting their typed scope
     # or effect rows makes the seed incomplete even though its table survives.
     spared |= fighter_advancement_modifiers()
+    spared |= train_action_grant_modifiers()
     # Conditions on retained modifiers must keep the subtype identities they name.
     kept_subtypes = HasSubtypes.objects.filter(
         scope__modifier__in=Modifier.objects.filter(spared),

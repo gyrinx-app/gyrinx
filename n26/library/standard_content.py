@@ -2411,7 +2411,10 @@ def _check_train_action():
     xp, action = _train_action_parts()
     if xp is None or action is None:
         return 0, 1
-    return int(_train_definition_matches(action, xp) and _train_granted(xp, action)), 1
+    complete = (
+        _train_definition_matches(action, xp) and _train_grants(xp, action).exists()
+    )
+    return int(complete), 1
 
 
 def _train_definition_matches(action, xp):
@@ -2433,17 +2436,28 @@ def _train_definition_matches(action, xp):
     )
 
 
-def _train_granted(xp, action):
-    return any(
-        _bearer_scope_matches(modifier)
-        and modifier.targets_miniature.reach == "bearer"
-        and modifier.adds_assignable_id
-        and modifier.adds_assignable.action_id == action.pk
-        and not modifier.adds_assignable.with_pick_id
-        for modifier in xp.modifiers.select_related(
-            "targets_miniature", "adds_assignable"
-        )
+def _train_grants(xp, action):
+    from n26.library.models import TargetsMiniature
+
+    return xp.modifiers.filter(
+        targets_miniature__reach=TargetsMiniature.Reach.BEARER,
+        adds_assignable__action=action,
+        adds_assignable__with_pick__isnull=True,
+        **{
+            f"targets_miniature__{condition}__isnull": True
+            for condition in TargetsMiniature.CONDITIONS
+        },
     )
+
+
+def train_action_grant_modifiers():
+    """Recognise the standard XP counter's Train grant by its stored rules."""
+    from django.db.models import Q
+
+    xp, action = _train_action_parts()
+    if xp is None or action is None or not _train_definition_matches(action, xp):
+        return Q(pk__in=())
+    return Q(pk__in=_train_grants(xp, action).values("pk"))
 
 
 def _create_train_action():
@@ -2464,7 +2478,7 @@ def _create_train_action():
         raise ValidationError(
             "Another Train action in the default pack conflicts with this setup."
         )
-    if not _train_granted(xp, action):
+    if not _train_grants(xp, action).exists():
         authoring.modifier(
             "Train for models with XP",
             authoring.targets_model(),
