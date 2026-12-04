@@ -17,6 +17,8 @@ Use the assigned worktree. Read `n26/frontend/AGENTS.md` and load the project de
 
 The first measured scan found 512 findings across 155 files. Its rule counts were 389 typography, 46 headings, 22 controls, 55 feedback and zero overlays. There were 129 dynamic expressions and unresolved JSX spreads for review. Use fresh report counts as the starting score for each migration. Record new rule inventories separately so they do not obscure reductions in existing rules.
 
+The layout rule matches exact, static div wrappers for `Stack` and `InlineGroup`. Use `Stack` with standard spacing or `spacing="roomy"` for vertical block flow. Use `InlineGroup` for vertically centred items that wrap horizontally. Use `FormActions` or `ActionBar` when the group has that purpose. Keep responsive grids, conditional spacing, and wrappers with specific positioning in the feature. Before extending the rule, confirm the shared recipe preserves layout at narrow and wide widths.
+
 ## Advance the baseline
 
 1. Scan the full tree and record starting counts by rule. Pick a cohesive workflow with usable component replacements. Prefer typography until its baseline reaches zero, then controls, overlays, feedback and known duplicated component recipes. Honor any requested rule or workflow.

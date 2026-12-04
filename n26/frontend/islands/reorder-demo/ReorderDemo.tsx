@@ -1,5 +1,5 @@
 import { useId, useState } from "react";
-import { Button, Field, Input, Switch, Table } from "../../ui";
+import { Stack, Button, Field, Input, Switch, Table } from "../../ui";
 import {
     ReorderScope,
     ReorderItem,
@@ -177,7 +177,7 @@ export function ReorderDemo() {
         );
     }
     return (
-        <div className="space-y-4">
+        <Stack spacing="roomy">
             <div className="flex flex-wrap items-center justify-between gap-3">
                 <Field label="Read-only" htmlFor={readOnlyId} variant="toggle">
                     <Switch
@@ -374,6 +374,6 @@ export function ReorderDemo() {
             <p className="text-sm text-muted" aria-live="polite">
                 {lastMove}
             </p>
-        </div>
+        </Stack>
     );
 }

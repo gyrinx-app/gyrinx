@@ -1,6 +1,14 @@
 from n26.frontend.tooling.export_cotton_recipes import recipes
 
 
+def test_layout_recipes_match_the_wrappers_recognised_by_the_design_check():
+    assert recipes()["layout"] == {
+        "stack": "space-y-3",
+        "roomy-stack": "space-y-4",
+        "inline": "flex flex-wrap items-center gap-2",
+    }
+
+
 def test_model_preview_recipes_preserve_cotton_characteristic_states():
     card = recipes()["modelPreview"]
     assert "rounded-box" in card["root"]

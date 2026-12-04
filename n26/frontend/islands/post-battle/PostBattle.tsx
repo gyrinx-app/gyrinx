@@ -1,5 +1,6 @@
 import { useEffect, useRef } from "react";
 import {
+    Stack,
     StatusText,
     Text,
     SectionHeading,
@@ -348,7 +349,7 @@ export function PostBattle(props: PostBattleProps) {
                                             </Button>
                                         </ActionBar>
                                     </div>
-                                    <div className="space-y-4">
+                                    <Stack spacing="roomy">
                                         {d.models.map((model) => (
                                             <ModelResults
                                                 key={model.id}
@@ -361,7 +362,7 @@ export function PostBattle(props: PostBattleProps) {
                                                 No models on this gang's roster.
                                             </Text>
                                         )}
-                                    </div>
+                                    </Stack>
                                 </section>
                             </div>
                             <aside

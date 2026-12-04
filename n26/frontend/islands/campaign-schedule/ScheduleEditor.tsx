@@ -8,6 +8,7 @@ import {
 } from "react";
 import { fieldErrors } from "../../http/command";
 import {
+    Stack,
     Text,
     SectionHeading,
     Alert,
@@ -170,7 +171,7 @@ function EditorFrame({
             aria-busy={busy}
             footer={footer}
         >
-            <div className="space-y-4">{props.children}</div>
+            <Stack spacing="roomy">{props.children}</Stack>
         </WorkflowPage>
     );
 }
@@ -778,7 +779,7 @@ export function ScheduleEditor({
                 )
             )}
             {deletion && !unavailable && (
-                <div className="space-y-3">
+                <Stack>
                     <p>
                         {Number(editor.context.savedCount)}{" "}
                         {editor.kind === "delete-phase" ? "saved " : ""}
@@ -850,7 +851,7 @@ export function ScheduleEditor({
                         Deleting does not start a cycle, give rewards or send
                         notifications.
                     </Text>
-                </div>
+                </Stack>
             )}
             {form.hasErrors && (
                 <Alert

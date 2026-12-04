@@ -1,5 +1,6 @@
 import { useState } from "react";
 import {
+    Stack,
     Button,
     ButtonLink,
     Field,
@@ -50,7 +51,7 @@ export type ScenarioAuthoringProps = {
 
 function Fields({ form }: { form: FormData }) {
     return (
-        <div className="space-y-4">
+        <Stack spacing="roomy">
             <FieldErrors errors={form.errors} />
             {form.fields.map((field) => (
                 <Field
@@ -89,7 +90,7 @@ function Fields({ form }: { form: FormData }) {
                     )}
                 </Field>
             ))}
-        </div>
+        </Stack>
     );
 }
 
@@ -121,7 +122,7 @@ export function ScenarioAuthoring(props: ScenarioAuthoringProps) {
         <div className="mt-6 max-w-4xl space-y-8">
             <FieldErrors errors={props.errors} />
             {props.table && (
-                <div className="space-y-3">
+                <Stack>
                     <div className="flex flex-wrap items-center gap-4">
                         <p className="text-sm text-muted">
                             {props.table.purpose} ·{" "}
@@ -170,7 +171,7 @@ export function ScenarioAuthoring(props: ScenarioAuthoringProps) {
                             scenarios.
                         </p>
                     )}
-                </div>
+                </Stack>
             )}
             <section className="space-y-4">
                 <h2 className="text-lg font-semibold">

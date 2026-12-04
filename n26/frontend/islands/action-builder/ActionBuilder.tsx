@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import {
+    Stack,
     Text,
     SectionHeading,
     Button,
@@ -973,7 +974,7 @@ export function ActionBuilder(props: ActionBuilderProps) {
                                             )}
                                             {outcome.operation ===
                                                 "changes" && (
-                                                <div className="space-y-3">
+                                                <Stack>
                                                     <SectionHeading
                                                         level={4}
                                                         variant="emphasis"
@@ -1219,7 +1220,7 @@ export function ActionBuilder(props: ActionBuilderProps) {
                                                     >
                                                         + Add change
                                                     </Button>
-                                                </div>
+                                                </Stack>
                                             )}
                                         </>
                                     )}

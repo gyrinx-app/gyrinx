@@ -1,0 +1,12 @@
+{% comment %}
+<c-n26.layout> — A vertical stack or a wrapping horizontal group.
+
+    <c-n26.layout variant="inline">Controls</c-n26.layout>
+
+Use stack or roomy-stack for vertical spacing in normal block flow.
+Use inline for items that stay centred vertically and wrap when space runs out.
+{% endcomment %}
+<c-vars variant="stack"
+        class=""
+        :variants="{'stack': 'space-y-3', 'roomy-stack': 'space-y-4', 'inline': 'flex flex-wrap items-center gap-2'}" />
+<div {{ attrs }} class="{{ variants|get_item:variant }} {{ class }}">{{ slot }}</div>

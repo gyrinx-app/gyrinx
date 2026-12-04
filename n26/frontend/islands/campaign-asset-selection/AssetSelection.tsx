@@ -1,5 +1,13 @@
 import { useId, useState } from "react";
-import { Button, CheckboxCard, Field, Input, StatusText, Text } from "../../ui";
+import {
+    InlineGroup,
+    Button,
+    CheckboxCard,
+    Field,
+    Input,
+    StatusText,
+    Text,
+} from "../../ui";
 
 type Option = {
     value: string;
@@ -40,7 +48,7 @@ export function AssetSelection({
     }
     return (
         <div className="space-y-6">
-            <div className="flex flex-wrap items-center gap-2">
+            <InlineGroup>
                 <Button
                     type="button"
                     size="sm"
@@ -54,7 +62,7 @@ export function AssetSelection({
                     Clear
                 </Button>
                 <StatusText>{selected.length} selected</StatusText>
-            </div>
+            </InlineGroup>
             <fieldset
                 aria-describedby="campaign-assets-help campaign-assets-errors"
                 aria-invalid={invalid || undefined}

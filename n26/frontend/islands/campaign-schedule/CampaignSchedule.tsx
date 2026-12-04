@@ -8,6 +8,8 @@ import {
 } from "react";
 import { ReorderScope, ReorderItem, ReorderDropLine } from "../../ui/reorder";
 import {
+    InlineGroup,
+    Stack,
     Text,
     SectionHeading,
     ActionMenu,
@@ -447,7 +449,7 @@ function PhaseGroup({
                 later.
             </p>
             {canManage && (planCyclesHref || patternHref) && (
-                <div className="flex flex-wrap items-center gap-2">
+                <InlineGroup>
                     {planCyclesHref && (
                         <ButtonLink
                             href={planCyclesHref}
@@ -466,7 +468,7 @@ function PhaseGroup({
                             Edit repeating pattern
                         </ButtonLink>
                     )}
-                </div>
+                </InlineGroup>
             )}
         </Text>
     );
@@ -679,7 +681,7 @@ function ScheduleContent(
         group.cycles.some((cycle) => cycle.state === "Projected"),
     );
     return (
-        <div className="space-y-4">
+        <Stack spacing="roomy">
             <Breadcrumbs
                 items={[
                     { label: "Campaigns", href: "/n26/campaigns/" },
@@ -776,7 +778,7 @@ function ScheduleContent(
                             )}
                         </div>
                     )}
-                    <div className="space-y-4">
+                    <Stack spacing="roomy">
                         {groups.map((group, index) => (
                             <PhaseGroup
                                 key={
@@ -797,7 +799,7 @@ function ScheduleContent(
                                 planCyclesHref={props.actions.planCycles}
                             />
                         ))}
-                    </div>
+                    </Stack>
                     {props.canManage &&
                         firstGenerated < 0 &&
                         (props.actions.planCycles || props.actions.pattern) && (
@@ -909,7 +911,7 @@ function ScheduleContent(
                     navigation={props.navigation}
                 />
             )}
-        </div>
+        </Stack>
     );
 }
 
