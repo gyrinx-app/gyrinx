@@ -74,6 +74,15 @@ function plainParams(form: HTMLFormElement, event: FormEvent<HTMLFormElement>) {
     return payload;
 }
 
+function recoverySignIn(href: string) {
+    const signIn = new URL(href, location.href);
+    signIn.searchParams.set(
+        "next",
+        location.pathname + location.search + location.hash,
+    );
+    return signIn.pathname + signIn.search;
+}
+
 function withoutDialog(href: string) {
     const url = new URL(href, location.href);
     for (const name of dialogKeys) url.searchParams.delete(name);
@@ -480,7 +489,10 @@ export function FighterEdit(initial: FighterEditProps) {
                                         : "Check saved model"}
                                 </Button>
                             )}
-                            <ButtonLink size="sm" href={page.signInHref}>
+                            <ButtonLink
+                                size="sm"
+                                href={recoverySignIn(page.signInHref)}
+                            >
                                 Sign in again
                             </ButtonLink>
                         </div>

@@ -196,6 +196,12 @@ test("a lost counter response retains the exact request for retry after remount"
     await user.type(screen.getByRole("spinbutton", { name: "Change *" }), "1");
     await user.click(screen.getByRole("button", { name: "Save" }));
     await screen.findByRole("button", { name: "Retry the same change" });
+    const signIn = screen.getByRole<HTMLAnchorElement>("link", {
+        name: "Sign in again",
+    });
+    expect(new URL(signIn.href).searchParams.get("next")).toBe(
+        location.pathname + location.search,
+    );
     expect(
         (
             screen.getByRole("button", {
@@ -529,4 +535,31 @@ test("shows the owner's model cards link", () => {
     expect(
         screen.getByRole("link", { name: "Model cards" }).getAttribute("href"),
     ).toBe(href);
+});
+
+test("an expired session does not erase submitted Notes", async () => {
+    history.replaceState({}, "", here);
+    const initial = props();
+    vi.stubGlobal(
+        "fetch",
+        vi.fn().mockResolvedValue(new Response(null, { status: 401 })),
+    );
+    const mounted = render(<FighterEdit {...initial} />);
+    const user = userEvent.setup();
+    await user.type(
+        screen.getByRole("textbox", { name: "Notes" }),
+        "Unsent notes",
+    );
+    await user.click(screen.getByRole("button", { name: "Save notes" }));
+    await screen.findByText("Sign in again to save this change.");
+    mounted.unmount();
+
+    render(<FighterEdit {...initial} csrfToken="after-sign-in" />);
+    expect(
+        screen.getByRole<HTMLTextAreaElement>("textbox", { name: "Notes" })
+            .value,
+    ).toBe("Unsent notes");
+    expect(
+        screen.getByRole("button", { name: "Check saved model" }),
+    ).toBeTruthy();
 });

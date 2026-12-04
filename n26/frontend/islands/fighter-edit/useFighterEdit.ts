@@ -410,9 +410,17 @@ export function useFighterEdit(initial: FighterEditProps) {
             };
         } catch (error) {
             if (error instanceof CommandError && error.outcome === "rejected") {
-                if (!retry) remember(null);
-                setErrors({ __all__: [error.message] });
-                setFailed(request.pending);
+                if (draft) {
+                    setRetained({
+                        label: request.label,
+                        draft,
+                        refusal: error.message,
+                    });
+                } else {
+                    if (!retry) remember(null);
+                    setErrors({ __all__: [error.message] });
+                    setFailed(request.pending);
+                }
                 return { kind: "rejected", message: error.message };
             }
             // The picture control retains the staged crop and offers a read check.

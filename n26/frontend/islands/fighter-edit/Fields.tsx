@@ -96,7 +96,7 @@ export function Characteristics({
                                     id={id}
                                     name={cell.name}
                                     value={values[cell.name] ?? cell.value}
-                                    readOnly={form.pending === "statline"}
+                                    readOnly={form.blocked}
                                     onChange={(event) =>
                                         setValues({
                                             ...values,

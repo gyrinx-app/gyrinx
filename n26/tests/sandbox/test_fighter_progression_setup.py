@@ -373,7 +373,11 @@ class TestFoundationSetup:
         assert page["activity"]["missingCounters"] == [{"id": str(xp.pk), "name": "XP"}]
         started = client.post(
             address,
-            {"act": "track-progression", "counter": str(xp.pk)},
+            {
+                "act": "track-progression",
+                "counter": str(xp.pk),
+                "revision": page["editRevisions"]["details"],
+            },
             HTTP_ACCEPT="application/json",
         )
         assert started.status_code == 200
