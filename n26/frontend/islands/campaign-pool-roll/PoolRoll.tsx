@@ -3,6 +3,7 @@ import {
     Callout,
     CheckboxCardItem,
     Field,
+    FieldDescription,
     Input,
     RadioCard,
     RadioCards,
@@ -89,7 +90,6 @@ export function PoolRoll(props: PoolRollProps) {
             controller.abort();
         };
     }, [rolled, table, props.previewUrl, props.assetType]);
-    const rangesId = useId();
 
     useLayoutEffect(() => {
         if (props.focusedField === "count") countRef.current?.focus();
@@ -175,7 +175,20 @@ export function PoolRoll(props: PoolRollProps) {
                 label={props.rolled.label}
                 htmlFor="pool-roll"
                 errors={props.rolled.errors}
-                description={props.rolled.helpText}
+                description={
+                    selectedTable ? (
+                        <>
+                            {props.rolled.helpText}
+                            <p>
+                                A {selectedTable.die} roll is{" "}
+                                {selectedTable.lowest} to{" "}
+                                {selectedTable.highest}.
+                            </p>
+                        </>
+                    ) : (
+                        props.rolled.helpText
+                    )
+                }
             >
                 <Input
                     ref={rollRef}
@@ -185,7 +198,6 @@ export function PoolRoll(props: PoolRollProps) {
                     min={1}
                     inputMode="numeric"
                     autoComplete="off"
-                    aria-describedby={rangesId}
                     value={rolled}
                     onChange={(event) => {
                         setRolled(event.target.value);
@@ -193,14 +205,6 @@ export function PoolRoll(props: PoolRollProps) {
                     }}
                 />
             </Field>
-            <div id={rangesId} className="text-sm text-muted">
-                {selectedTable && (
-                    <p>
-                        A {selectedTable.die} roll is {selectedTable.lowest} to{" "}
-                        {selectedTable.highest}.
-                    </p>
-                )}
-            </div>
             {props.avoidDuplicates && (
                 <div>
                     <CheckboxCardItem
@@ -212,11 +216,11 @@ export function PoolRoll(props: PoolRollProps) {
                         onCheckedChange={setAvoidDuplicates}
                         describedBy={duplicateHelpId}
                     />
-                    <p id={duplicateHelpId} className="mt-1 text-sm text-muted">
+                    <FieldDescription id={duplicateHelpId}>
                         {manual
                             ? "Your own roll is recorded as entered."
                             : props.avoidDuplicates.helpText}
-                    </p>
+                    </FieldDescription>
                 </div>
             )}
             <div role="status" aria-live="polite" className="text-sm">
