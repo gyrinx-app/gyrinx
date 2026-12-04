@@ -1,5 +1,5 @@
 {% extends "n26/layouts/base.html" %}
-{% load navigation %}
+{% load navigation react %}
 {% comment %}
 Dashboard using the same gang table as the full list. Local filtering narrows loaded
 gangs; submitting search opens the full gangs page.
@@ -18,8 +18,6 @@ gangs; submitting search opens the full gangs page.
     need the explicit @source inline list in n26/designsystem/assets/app.css.
     {% endcomment %}
     <c-n26.view.dashboard new_gang_href="{% url 'n26-create-gang' %}"
-                          :campaigns_mark="campaigns_mark"
-                          default_tab="{{ dashboard_tab }}"
                           new_campaign_href="{% url 'n26-create-campaign' %}"
                           new_campaign_label="Set up campaign">
         {% comment %}
@@ -29,64 +27,95 @@ gangs; submitting search opens the full gangs page.
         <c-slot name="username">
             <c-n26.user-link :user="user" tone="current" underline="none" />
         </c-slot>
-        <c-slot name="gangs">
-            <c-n26.record-table :type_options="gang_type_options"
-                                noun="gangs"
-                                action="{% url 'n26-gangs' %}"
-                                :query="query">
-                <c-slot name="empty">
-                    {% if gangs or query %}
-                        No gangs match that. Try a shorter search.
-                    {% else %}
-                        No gangs yet — <c-n26.link href="{% url 'n26-create-gang' %}">Create one</c-n26.link>.
-                    {% endif %}
-                </c-slot>
-                {% for gang in gangs %}
-                    <c-n26.record-table.gang-row name="{{ gang.name }}"
-                                                 type="{{ gang.gang_type }}"
-                                                 :type_icon="gang.gang_type.artwork"
-                                                 colour="{{ gang.colour }}"
-                                                 :sheet="gang"
-                                                 campaign_name="{{ gang.campaign_name }}"
-                                                 campaign_href="{{ gang.campaign_href }}"
-                                                 layout="menu"
-                                                 href="{% url 'n26-gang' gang.pk %}"
-                                                 edit_href="{% url 'n26-edit-gang' gang.pk %}"
-                                                 print_href="{% url 'n26-print-setup' gang.pk %}" />
-                {% endfor %}
-            </c-n26.record-table>
-        </c-slot>
-        <c-slot name="campaigns">
-            <div class="flex flex-col gap-8">
-                {% include "n26/includes/campaign_invitations.html" with back=request.get_full_path %}
-                <c-n26.record-table noun="campaigns"
-                                    singular="campaign"
-                                    action="{% url 'n26-campaigns' %}">
-                    <c-slot name="empty">
-                        No campaigns yet — <c-n26.link href="{% url 'n26-create-campaign' %}">set one up</c-n26.link>.
-                    </c-slot>
-                    {% for row in campaigns %}
-                        <c-n26.record-table.campaign-row name="{{ row.name }}"
-                                                         href="{% url 'n26-campaign' row.pk %}"
-                                                         :owner="row.arbitrator"
-                                                         type="{{ row.campaign_type.name }}"
-                                                         status="{{ row.get_status_display }}"
-                                                         :gangs="row.active_gangs"
-                                                         :battles="row.battle_count" />
+        <c-slot name="panels">
+            {% react_host "dashboard-tabs" dashboard_panels %}
+                {% static_fallback %}
+                <nav aria-label="Home sections" class="flex flex-wrap gap-x-1">
+                    {% for name in dashboard_panels.tabs %}
+                        <a href="?tab={{ name|urlencode }}{% if query %}&amp;q={{ query|urlencode }}{% endif %}"
+                           class="border-b-2 px-2 py-1.5 text-sm font-medium focus-ring sm:px-3 {% if name == dashboard_tab %}border-accent text-accent{% else %}border-box-border text-muted{% endif %}"
+                           {% if name == dashboard_tab %}aria-current="page"{% endif %}>
+                            {% if name == "Campaigns" and waiting_invitations %}
+                                <span aria-hidden="true"
+                                      class="mr-2 inline-block size-2 rounded-full bg-accent align-middle"></span>
+                            {% endif %}
+                            {% if name == "Content Packs" %}Content packs{% else %}{{ name }}{% endif %}
+                        </a>
                     {% endfor %}
-                </c-n26.record-table>
-            </div>
-        </c-slot>
-        <c-slot name="changelog">
-            <c-n26.changelog href="{% url 'changelog' %}?tag={{ changelog_tag|urlencode }}"
-                             empty="Nothing new yet.">
-                {% for entry in changelog %}
-                    <c-n26.changelog.entry title="{{ entry.title }}"
-                                           date="{{ entry.date|date:'j M' }}"
-                                           href="{% url 'changelog-entry' entry.pk %}?tag={{ changelog_tag|urlencode }}"
-                                           :body="entry.body" />
-                {% endfor %}
-            </c-n26.changelog>
-        </c-slot>
-    </c-n26.view.dashboard>
+                    <span aria-hidden="true"
+                          class="min-w-0 flex-1 border-b-2 border-box-border"></span>
+                </nav>
+                {% if dashboard_tab == "Gangs" %}
+                    <div class="mt-2">
+                        <c-n26.record-table :type_options="gang_type_options"
+                                            noun="gangs"
+                                            action="{% url 'n26-gangs' %}"
+                                            :query="query"
+                                            :static_controls="True"
+                                            :shown="listed">
+                            <c-slot name="empty">
+                                {% if gangs or query %}
+                                    No gangs match that. Try a shorter search.
+                                {% else %}
+                                    No gangs yet — <c-n26.link href="{% url 'n26-create-gang' %}">Create one</c-n26.link>.
+                                {% endif %}
+                            </c-slot>
+                            {% for gang in gangs %}
+                                <c-n26.record-table.gang-row name="{{ gang.name }}"
+                                                             type="{{ gang.gang_type }}"
+                                                             :type_icon="gang.gang_type.artwork"
+                                                             colour="{{ gang.colour }}"
+                                                             :sheet="gang"
+                                                             campaign_name="{{ gang.campaign_name }}"
+                                                             campaign_href="{{ gang.campaign_href }}"
+                                                             layout="menu"
+                                                             :static_menu="True"
+                                                             href="{% url 'n26-gang' gang.pk %}"
+                                                             edit_href="{% url 'n26-edit-gang' gang.pk %}"
+                                                             print_href="{% url 'n26-print-setup' gang.pk %}" />
+                            {% endfor %}
+                        </c-n26.record-table>
+                    </div>
+                {% elif dashboard_tab == "Campaigns" %}
+                    <div class="mt-2 flex flex-col gap-8">
+                        {% include "n26/includes/campaign_invitations.html" with back=request.get_full_path %}
+                        <c-n26.record-table noun="campaigns"
+                                            singular="campaign"
+                                            action="{% url 'n26-campaigns' %}"
+                                            :static_controls="True"
+                                            :shown="campaign_count">
+                            <c-slot name="empty">
+                                No campaigns yet — <c-n26.link href="{% url 'n26-create-campaign' %}">set one up</c-n26.link>.
+                            </c-slot>
+                            {% for row in campaigns %}
+                                <c-n26.record-table.campaign-row name="{{ row.name }}"
+                                                                 href="{% url 'n26-campaign' row.pk %}"
+                                                                 :owner="row.arbitrator"
+                                                                 type="{{ row.campaign_type.name }}"
+                                                                 status="{{ row.get_status_display }}"
+                                                                 :gangs="row.active_gangs"
+                                                                 :battles="row.battle_count" />
+                            {% endfor %}
+                        </c-n26.record-table>
+                    </div>
+                {% else %}
+                    <c-n26.coming-soon>
+                        We're working hard on it.
+                    </c-n26.coming-soon>
+                {% endif %}
+            {% endstatic_fallback %}
+{% endreact_host %}
+</c-slot>
+<c-slot name="changelog">
+    <c-n26.changelog href="{% url 'changelog' %}?tag={{ changelog_tag|urlencode }}"
+                     empty="Nothing new yet.">
+        {% for entry in changelog %}
+            <c-n26.changelog.entry title="{{ entry.title }}"
+                                   date="{{ entry.date|date:'j M' }}"
+                                   href="{% url 'changelog-entry' entry.pk %}?tag={{ changelog_tag|urlencode }}"
+                                   :body="entry.body" />
+        {% endfor %}
+    </c-n26.changelog>
+</c-slot>
+</c-n26.view.dashboard>
 {% endblock content %}

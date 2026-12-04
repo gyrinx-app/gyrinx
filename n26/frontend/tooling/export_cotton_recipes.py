@@ -182,13 +182,14 @@ def gang_figures_recipe():
 
 def panel_tabs_recipe():
     variants = {}
+    compact_buttons = {}
     for variant in ("default", "segmented"):
         buttons = {}
         for size in ("sm", "md", "lg"):
             elements = Elements(
                 Template(
                     CottonCompiler().process(
-                        f'<c-ui.tabs variant="{variant}" size="{size}">'
+                        f'<c-ui.tabs variant="{variant}" size="{size}" :narrow_tabs="3">'
                         '<c-ui.tabs.tab name="Panel">Content</c-ui.tabs.tab>'
                         "</c-ui.tabs>"
                     )
@@ -200,6 +201,14 @@ def panel_tabs_recipe():
                 if tag == "button" and "isActive(tab.name)" in attrs.get(":class", "")
             )
             buttons[size] = class_name(tab)
+            if variant == "default":
+                narrow = next(
+                    attrs
+                    for tag, attrs in elements
+                    if tag == "button"
+                    and attrs.get("x-show", "").startswith("tabs.length <=")
+                )
+                compact_buttons[size] = class_name(narrow)
 
         active = re.search(r"'([^']+)'\s*:\s*isActive", tab[":class"])
         inactive = re.search(r"'([^']+)'\s*:\s*!isActive", tab[":class"])
@@ -236,7 +245,12 @@ def panel_tabs_recipe():
         for tag, attrs in elements
         if tag == "div" and attrs.get("role") == "tabpanel"
     )
-    return {"variants": variants, "end": end, "panel": panel}
+    return {
+        "variants": variants,
+        "end": end,
+        "panel": panel,
+        "compactButton": compact_buttons,
+    }
 
 
 def hire_catalogue_recipe():
@@ -2223,6 +2237,22 @@ def recipes():
         "text",
         "text-danger",
     )
+
+    def buttons(size):
+        return {
+            **{
+                variant: classes(
+                    f'<c-ui.button variant="{variant}" size="{size}">Save</c-ui.button>',
+                    "button",
+                )[0]
+                for variant in button_variants
+            },
+            "danger-outlined": classes(
+                f'<c-ui.button variant="danger" size="{size}" :outlined="True">Decline</c-ui.button>',
+                "button",
+            )[0],
+        }
+
     field = classes(
         '<c-ui.field label="Name" description_trailing="Help" for="recipe-field">Control</c-ui.field>',
         "div",
@@ -2262,26 +2292,9 @@ def recipes():
         "paymentFigures": payment_figures_recipe(),
         "actionFacts": action_facts_recipe(),
         "choice": choice_recipes(Elements, class_name),
-        "button": {
-            variant: classes(
-                f'<c-ui.button variant="{variant}">Save</c-ui.button>', "button"
-            )[0]
-            for variant in button_variants
-        },
-        "buttonSmall": {
-            variant: classes(
-                f'<c-ui.button variant="{variant}" size="sm">Save</c-ui.button>',
-                "button",
-            )[0]
-            for variant in button_variants
-        },
-        "buttonExtraSmall": {
-            variant: classes(
-                f'<c-ui.button variant="{variant}" size="xs">Save</c-ui.button>',
-                "button",
-            )[0]
-            for variant in button_variants
-        },
+        "button": buttons("md"),
+        "buttonSmall": buttons("sm"),
+        "buttonExtraSmall": buttons("xs"),
         "buttonLink": {
             variant: button_link_by_size_recipes["md"][variant]
             for variant in button_variants

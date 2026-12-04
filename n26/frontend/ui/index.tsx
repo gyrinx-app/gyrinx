@@ -1225,9 +1225,20 @@ function SvgArt({ node }: { node: SvgNode }): ReactNode {
     );
 }
 
-export function Artwork({ node }: { node: SvgNode }) {
+export function Artwork({
+    node,
+    className = cotton.userLink.flair,
+    tone = "current",
+}: {
+    node: SvgNode;
+    className?: string;
+    tone?: "current" | "ink";
+}) {
     return (
-        <span className={cotton.userLink.flair} aria-hidden="true">
+        <span
+            className={`${className} ${tone === "ink" ? "text-ink-800 dark:text-ink-200" : ""}`.trim()}
+            aria-hidden="true"
+        >
             <SvgArt node={node} />
         </span>
     );
@@ -1844,3 +1855,9 @@ export {
     StatusText,
     Text,
 } from "./Typography";
+
+export {
+    RecordTableControls,
+    type ListingFilter,
+    type RecordTableControlsProps,
+} from "./RecordTableControls";

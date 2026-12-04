@@ -7,12 +7,14 @@ from pathlib import Path
 from urllib.parse import urljoin
 from uuid import uuid4
 
+from bs4 import BeautifulSoup
 from django import template
 from django.conf import settings
 from django.core.exceptions import ImproperlyConfigured
 from django.template.base import token_kwargs
 from django.templatetags.static import static
 from django.utils.html import format_html, format_html_join, json_script
+from django.utils.safestring import mark_safe
 
 register = template.Library()
 BUILD = Path(__file__).resolve().parents[1] / "static" / "n26" / "react"
@@ -148,3 +150,18 @@ def react_host(parser, token):
     nodelist = parser.parse(("endreact_host",))
     parser.delete_first_token()
     return ReactHostNode(name, props, extra.get("class"), nodelist)
+
+
+@register.simple_block_tag
+def static_fallback(content):
+    """Keep native links, inputs and values without client bindings."""
+    # Cotton lists a call-site button type before its default. Browsers keep the first.
+    html = BeautifulSoup(content, "html.parser", on_duplicate_attribute="ignore")
+    for disclosure in html.select("template, [x-cloak][x-show]"):
+        disclosure.decompose()
+    for element in html.find_all(True):
+        for name in tuple(element.attrs):
+            if name.startswith(("x-", "hx-", ":", "@")):
+                del element.attrs[name]
+    # The block already passed through Django's template escaping.
+    return mark_safe(html.decode_contents())  # nosec B703 B308
