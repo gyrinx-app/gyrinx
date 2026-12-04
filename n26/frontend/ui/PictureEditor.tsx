@@ -101,16 +101,16 @@ export function PictureEditor({
 
     useEffect(() => {
         if (!unsettled) return;
+        if (onUnsettled) {
+            onUnsettled(true);
+            return () => onUnsettled(false);
+        }
         function warn(event: BeforeUnloadEvent) {
             event.preventDefault();
             event.returnValue = true;
         }
         window.addEventListener("beforeunload", warn);
-        onUnsettled?.(true);
-        return () => {
-            window.removeEventListener("beforeunload", warn);
-            onUnsettled?.(false);
-        };
+        return () => window.removeEventListener("beforeunload", warn);
     }, [unsettled, onUnsettled]);
 
     async function save(change: () => Promise<PictureChange | null>) {

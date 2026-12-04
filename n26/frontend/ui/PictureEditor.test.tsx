@@ -80,6 +80,7 @@ it.each([
                 imageUrl: "/pictures/updated.jpg",
                 message: "Picture saved.",
             });
+        const parentOwnsWarning = next === "Discard crop";
         const onUnsettled = vi.fn();
         const onCheck = vi
             .fn<NonNullable<PictureEditorProps["onCheck"]>>()
@@ -102,7 +103,7 @@ it.each([
                         if (result.kind !== "rejected") setImageUrl(current);
                         return result;
                     }}
-                    onUnsettled={onUnsettled}
+                    onUnsettled={parentOwnsWarning ? onUnsettled : undefined}
                 />
             );
         }
@@ -135,8 +136,9 @@ it.each([
             imageSmoothingQuality: "high",
         });
         expect(apply.getAttribute("aria-busy")).toBe("true");
-        expect(onUnsettled).toHaveBeenLastCalledWith(true);
-        expect(unloading()).toBe(true);
+        if (parentOwnsWarning)
+            expect(onUnsettled).toHaveBeenLastCalledWith(true);
+        expect(unloading()).toBe(!parentOwnsWarning);
         acknowledge!({
             kind: "unknown",
             message: "Check the saved picture before trying again.",
@@ -145,13 +147,12 @@ it.each([
         const check = await within(dialog).findByRole("button", {
             name: "Check saved picture",
         });
-        expect(unloading()).toBe(true);
+        expect(unloading()).toBe(!parentOwnsWarning);
         fireEvent.click(check);
         if (kind === "unchanged") {
             await within(dialog).findByText(
                 "The saved picture could not be loaded. Try again.",
             );
-            expect(onUnsettled).toHaveBeenLastCalledWith(true);
             expect(unloading()).toBe(true);
             expect(check.hasAttribute("disabled")).toBe(false);
             expect(
@@ -181,7 +182,8 @@ it.each([
         expect(destroy).not.toHaveBeenCalled();
         expect(revokeObjectURL).not.toHaveBeenCalled();
         expect(onSave).toHaveBeenCalledOnce();
-        expect(onUnsettled).toHaveBeenLastCalledWith(false);
+        if (parentOwnsWarning)
+            expect(onUnsettled).toHaveBeenLastCalledWith(false);
         expect(unloading()).toBe(false);
         fireEvent.click(action);
         await waitFor(() => {
