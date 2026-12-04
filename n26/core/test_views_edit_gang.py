@@ -268,7 +268,10 @@ class TestNotesLoreAndPicture:
         client.force_login(tester)
         words = {"act": "notes", "notes": "<p>same</p>"}
         client.post(edit_url(gang), words)
-        client.post(edit_url(gang), words)
+        next_revision = island_props(
+            client.get(edit_url(gang) + "?tab=notes").content, "gang-edit"
+        )["revisions"]["notes"]
+        client.post(edit_url(gang), {**words, "revision": next_revision})
         assert (
             LedgerEvent.objects.filter(gang=gang, kind=LedgerEvent.Kind.NOTED).count()
             == 1
@@ -362,7 +365,13 @@ class TestNotesLoreAndPicture:
         gang.refresh_from_db()
         assert gang.image.name == held
 
-        client.post(edit_url(gang), {"act": "picture", "remove_image": "on"})
+        next_revision = island_props(
+            client.get(edit_url(gang) + "?tab=notes").content, "gang-edit"
+        )["revisions"]["picture"]
+        client.post(
+            edit_url(gang),
+            {"act": "picture", "remove_image": "on", "revision": next_revision},
+        )
         gang.refresh_from_db()
         assert not gang.image
         recorded = LedgerEvent.objects.filter(gang=gang, miniature=None)
@@ -718,3 +727,40 @@ def test_edit_snapshot_keeps_model_and_gang_versions_independent(tester, worth_e
         .note
         == "Battle note"
     )
+
+
+@pytest.mark.parametrize("transport", ["json", "html", "htmx"])
+def test_gang_check_blocks_a_delayed_save_from_any_transport(
+    client, tester, gang, transport
+):
+    client.force_login(tester)
+    at = edit_url(gang)
+    accept = {"Accept": "application/json"}
+    initial = client.get(at + "?tab=notes", headers=accept).json()
+    version = initial["revisions"]["notes"]
+    check = client.post(
+        at,
+        {"act": "check-edit", "field": "notes", "revision": version},
+        headers=accept,
+    )
+    assert check.status_code == 200
+    checked = check.json()
+    assert checked["unchanged"]
+    assert checked["notes"] == initial["notes"]
+    assert checked["revisions"]["notes"] != version
+    assert checked["revisions"]["lore"] == initial["revisions"]["lore"]
+
+    body = {"act": "notes", "notes": "<p>Late edit.</p>", "revision": version}
+    headers = {"json": accept, "html": {}, "htmx": {"HX-Request": "true"}}[transport]
+    response = client.post(at, body, headers=headers)
+    assert response.status_code == {"json": 409, "html": 302, "htmx": 204}[transport]
+    if transport != "json":
+        unversioned = client.post(
+            at, {"act": "notes", "notes": body["notes"]}, headers=headers
+        )
+        assert unversioned.status_code == response.status_code
+    gang.refresh_from_db()
+    assert gang.notes == initial["notes"]
+    assert not LedgerEvent.objects.filter(
+        gang=gang, kind=LedgerEvent.Kind.NOTED
+    ).exists()

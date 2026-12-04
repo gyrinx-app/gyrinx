@@ -156,35 +156,42 @@ function General({
     );
 }
 
-type SavedWriting = {
+type CheckedWriting = {
     notes: string;
     lore: string;
     imageUrl: string;
     revisions: EditRevisions;
+    unchanged: boolean;
 };
 
-async function readWriting(url: string): Promise<SavedWriting | null> {
+async function checkWriting(
+    action: string,
+    csrfToken: string,
+    field: EditSection,
+    revision: string,
+): Promise<CheckedWriting | null> {
     try {
-        const response = await fetch(url, {
-            headers: { Accept: "application/json" },
-            credentials: "same-origin",
-            redirect: "error",
-            cache: "no-store",
+        const body = new URLSearchParams({
+            act: "check-edit",
+            field,
+            revision,
         });
-        if (!response.ok) return null;
-        const data: Partial<SavedWriting> | null = await response.json();
-        return data &&
+        const { status, data } = await postForm(action, body, csrfToken);
+        const revisions = data.revisions as EditRevisions | undefined;
+        return status === 200 &&
             typeof data.notes === "string" &&
             typeof data.lore === "string" &&
             typeof data.imageUrl === "string" &&
-            typeof data.revisions?.notes === "string" &&
-            typeof data.revisions.lore === "string" &&
-            typeof data.revisions.picture === "string"
+            typeof data.unchanged === "boolean" &&
+            typeof revisions?.notes === "string" &&
+            typeof revisions.lore === "string" &&
+            typeof revisions.picture === "string"
             ? {
                   notes: data.notes,
                   lore: data.lore,
                   imageUrl: data.imageUrl,
-                  revisions: data.revisions,
+                  revisions,
+                  unchanged: data.unchanged,
               }
             : null;
     } catch {
@@ -369,16 +376,20 @@ function Writing({
     }
 
     async function checkPicture(): Promise<PictureCheckResult> {
-        const saved = await readWriting(readUrl);
+        const saved = await checkWriting(
+            action,
+            csrfToken,
+            "picture",
+            pictureRevision,
+        );
         if (!saved)
             return {
                 kind: "rejected",
                 message: "The saved picture could not be loaded. Try again.",
             };
-        const changed = saved.revisions.picture !== pictureRevision;
         setImageUrl(saved.imageUrl);
         setPictureRevision(saved.revisions.picture);
-        return { kind: changed ? "changed" : "unchanged" };
+        return { kind: saved.unchanged ? "unchanged" : "changed" };
     }
 
     return (
@@ -570,11 +581,16 @@ function WritingForm({
         busy.current = true;
         setReading(true);
         try {
-            const saved = await readWriting(readUrl);
+            const saved = await checkWriting(
+                action,
+                csrfToken,
+                name,
+                earlier.revision,
+            );
             if (!mounted.current) return;
             if (!saved) {
                 setErrors([
-                    `The saved ${name} could not be loaded. Try again.`,
+                    `The previous ${name} save still needs checking. Try again or reload the editor.`,
                 ]);
                 setReload(true);
                 return;
@@ -583,11 +599,17 @@ function WritingForm({
             setReload(false);
             revision.current = saved.revisions[name];
             baseline.current = saved[name];
-            setMessage(
-                saved[name] === earlier.value.trim()
-                    ? `${label} saved.`
-                    : `The gang has different saved ${name}. Your draft is still here.`,
-            );
+            if (saved[name] === earlier.value.trim()) {
+                setMessage(`${label} saved.`);
+            } else if (saved.unchanged) {
+                setMessage(
+                    `Your draft is still here. Save ${name} to try again.`,
+                );
+            } else {
+                setMessage(
+                    `The gang has different saved ${name}. Your draft is still here.`,
+                );
+            }
             retain(null);
         } finally {
             busy.current = false;
@@ -605,12 +627,20 @@ function WritingForm({
             <input type="hidden" name="csrfmiddlewaretoken" value={csrfToken} />
             <input type="hidden" name="act" value={name} />
             <FormSection title={label}>
-                <RichTextField
-                    {...field}
-                    initialValue={restored?.value ?? field.initialValue}
-                    onChange={change}
-                    errors={errors}
-                />
+                <div>
+                    <RichTextField
+                        {...field}
+                        initialValue={restored?.value ?? field.initialValue}
+                        onChange={change}
+                    />
+                    <div role="alert" aria-atomic="true">
+                        {errors.length > 0 && (
+                            <div className="mt-1.5">
+                                <FieldErrors errors={errors} />
+                            </div>
+                        )}
+                    </div>
+                </div>
                 <div className="flex flex-wrap items-center justify-between gap-2">
                     <p role="status" className="text-sm text-muted">
                         {message}

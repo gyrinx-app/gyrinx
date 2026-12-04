@@ -1242,16 +1242,10 @@ def edit_gang(request, pk):
     if request.method == "POST" and action in {"notes", "lore", "picture"}:
         return _save_gang_detail(request, gang, action, notes_at, json_requested)
     if json_requested:
+        if request.method == "POST" and action == "check-edit":
+            return _check_gang_detail(request, gang)
         if request.method == "GET" and tab == "notes":
-            saved = edit_snapshot(gang)
-            return JsonResponse(
-                {
-                    "notes": saved.subject.notes,
-                    "lore": saved.subject.lore,
-                    "imageUrl": _gang_image_url(saved.subject),
-                    "revisions": saved.revisions,
-                }
-            )
+            return JsonResponse(_gang_writing_state(edit_snapshot(gang)))
         return JsonResponse(
             {"errors": {"__all__": ["Choose a gang edit to save."]}}, status=422
         )
@@ -1382,6 +1376,32 @@ def _gang_detail_state(snapshot, field):
     }
 
 
+def _gang_writing_state(saved):
+    return {
+        "notes": saved.subject.notes,
+        "lore": saved.subject.lore,
+        "imageUrl": _gang_image_url(saved.subject),
+        "revisions": saved.revisions,
+    }
+
+
+def _check_gang_detail(request, gang):
+    from n26.core.edit_revisions import confirm_edit_version, edit_snapshot
+    from n26.core.operations import operation
+
+    field = request.POST.get("field")
+    expected = request.POST.get("revision")
+    if field not in {"notes", "lore", "picture"} or not expected:
+        return JsonResponse(
+            {"errors": {"__all__": ["Choose a gang edit to check."]}}, status=422
+        )
+    with operation(gang, actor=request.user):
+        _check_gang_edit_owner(gang, request.user, "edit_versions")
+        unchanged, _ = confirm_edit_version(gang, field, expected)
+        data = _gang_writing_state(edit_snapshot(gang))
+    return JsonResponse({**data, "unchanged": unchanged})
+
+
 def _save_gang_detail(request, gang, action, notes_at, json_requested):
     """Run one independent edit for the HTML and JSON transports."""
     from n26.analytics import EventVerb, N26Noun, record
@@ -1407,23 +1427,26 @@ def _save_gang_detail(request, gang, action, notes_at, json_requested):
         _check_gang_edit_owner(
             gang, request.user, "image" if action == "picture" else action
         )
-        if json_requested:
-            saved = edit_snapshot(gang)
-            if request.POST.get("revision") != saved.revisions[action]:
-                label = {"notes": "Notes", "lore": "Lore", "picture": "The picture"}[
-                    action
-                ]
-                return JsonResponse(
-                    {
-                        "errors": {
-                            "__all__": [
-                                f"{label} changed. Review your draft before saving again."
-                            ]
-                        },
-                        **_gang_detail_state(saved, action),
+        saved = edit_snapshot(gang)
+        current = saved.revisions[action]
+        expected = request.POST.get("revision")
+        # Cached HTML forms can submit before the first save of this field.
+        if expected != current and (expected or json_requested or current != "v2:0"):
+            if not json_requested:
+                messages.error(request, "Reload the editor before saving this change.")
+                return stay_or_redirect(request, notes_at)
+            label = {"notes": "Notes", "lore": "Lore", "picture": "The picture"}[action]
+            return JsonResponse(
+                {
+                    "errors": {
+                        "__all__": [
+                            f"{label} changed. Review your draft before saving again."
+                        ]
                     },
-                    status=409,
-                )
+                    **_gang_detail_state(saved, action),
+                },
+                status=409,
+            )
         if action == "picture":
             image = form.cleaned_data["image"]
             clear = form.cleaned_data["remove_image"]

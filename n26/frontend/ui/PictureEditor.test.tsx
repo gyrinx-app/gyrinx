@@ -118,9 +118,14 @@ it.each([
             },
         });
         const dialog = screen.getByRole("dialog", { name: "Crop the picture" });
+        const alert = within(dialog).getByRole("alert", {
+            name: "Picture errors",
+        });
+        expect(alert.textContent).toBe("");
         const apply = within(dialog).getByRole("button", {
             name: "Use this crop",
         });
+        apply.focus();
         fireEvent.click(apply);
 
         await waitFor(() => expect(onSave).toHaveBeenCalledOnce());
@@ -136,6 +141,7 @@ it.each([
             imageSmoothingQuality: "high",
         });
         expect(apply.getAttribute("aria-busy")).toBe("true");
+        expect(document.activeElement).toBe(apply);
         if (parentOwnsWarning)
             expect(onUnsettled).toHaveBeenLastCalledWith(true);
         expect(unloading()).toBe(!parentOwnsWarning);
@@ -148,13 +154,22 @@ it.each([
             name: "Check saved picture",
         });
         expect(unloading()).toBe(!parentOwnsWarning);
+        expect(
+            within(dialog).getByRole("alert", { name: "Picture errors" }),
+        ).toBe(alert);
+        expect(alert.textContent).toBe(
+            "Check the saved picture before trying again.",
+        );
+        expect(document.activeElement).toBe(check);
         fireEvent.click(check);
         if (kind === "unchanged") {
-            await within(dialog).findByText(
+            await within(alert).findByText(
                 "The saved picture could not be loaded. Try again.",
             );
+            expect(document.activeElement).toBe(check);
+            expect(within(dialog).getAllByRole("alert")).toEqual([alert]);
             expect(unloading()).toBe(true);
-            expect(check.hasAttribute("disabled")).toBe(false);
+            expect(check.hasAttribute("aria-disabled")).toBe(false);
             expect(
                 within(dialog).queryByRole("button", { name: "Retry save" }),
             ).toBeNull();
@@ -164,6 +179,7 @@ it.each([
         const action = await within(dialog).findByRole("button", {
             name: next,
         });
+        expect(alert.textContent).toBe("");
         expect(within(dialog).getByRole("status").textContent).toContain(
             kind === "unchanged"
                 ? "The saved picture has not changed"
@@ -231,4 +247,25 @@ it("uses the original upload when the browser cannot crop it", async () => {
         "Picture saved.",
     );
     expect(onSave).toHaveBeenCalledWith({ image: file });
+});
+
+it("announces a rejected removal beside the picture without moving focus", async () => {
+    const message = "The picture could not be removed.";
+    const onSave = vi.fn<PictureEditorProps["onSave"]>().mockResolvedValue({
+        kind: "rejected",
+        message,
+    });
+    render(<PictureEditor {...picture} onSave={onSave} />);
+    const alert = screen.getByRole("alert", { name: "Picture errors" });
+    const remove = screen.getByRole("button", { name: "Remove picture" });
+    expect(alert.textContent).toBe("");
+
+    remove.focus();
+    fireEvent.click(remove);
+    fireEvent.click(remove);
+    await within(alert).findByText(message);
+
+    expect(screen.getAllByRole("alert")).toEqual([alert]);
+    expect(onSave).toHaveBeenCalledOnce();
+    expect(document.activeElement).toBe(remove);
 });

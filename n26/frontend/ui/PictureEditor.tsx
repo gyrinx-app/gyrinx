@@ -205,19 +205,29 @@ export function PictureEditor({
                     <figcaption>Saved picture</figcaption>
                 </figure>
             )}
-            {notice &&
-                (notice.kind === "rejected" || notice.kind === "unknown") && (
-                    <FieldErrors errors={[notice.message]} />
-                )}
-            {readError && <FieldErrors errors={[readError]} />}
         </>
+    );
+
+    const errors = [];
+    if (notice?.kind === "rejected" || notice?.kind === "unknown")
+        errors.push(notice.message);
+    if (readError) errors.push(readError);
+    const failure = (
+        <div
+            role="alert"
+            aria-label="Picture errors"
+            aria-atomic="true"
+            className={errors.length ? "mt-3" : "sr-only"}
+        >
+            <FieldErrors errors={errors} />
+        </div>
     );
 
     const check = uncertain && onCheck && (
         <Button
             size="sm"
             busy={reading}
-            disabled={reading}
+            aria-disabled={reading || undefined}
             onClick={() => void checkPicture()}
         >
             Check saved picture
@@ -236,7 +246,10 @@ export function PictureEditor({
                     <Button
                         size="sm"
                         busy={pending && !file}
-                        disabled={locked}
+                        aria-disabled={locked || undefined}
+                        className={
+                            locked && !pending ? "opacity-50" : undefined
+                        }
                         onClick={() =>
                             void save(async () => ({ remove: true }))
                         }
@@ -245,29 +258,42 @@ export function PictureEditor({
                     </Button>
                 </>
             )}
-            <Field
-                label="Choose picture"
-                htmlFor={id}
-                description={description}
-                descriptionPlacement="before"
-            >
-                <Input
-                    id={id}
-                    type="file"
-                    accept="image/*"
-                    disabled={locked}
-                    className="file:mr-3 file:rounded-control file:border-0 file:bg-ink-100 file:px-3 file:py-1 file:text-sm file:font-medium dark:file:bg-ink-800"
-                    onChange={(event) => {
-                        const picked = event.currentTarget.files?.[0];
-                        event.currentTarget.value = "";
-                        if (picked) {
-                            setNotice(null);
-                            setFile(picked);
-                        }
-                    }}
-                />
-            </Field>
-            {file ? (
+            <div>
+                <Field
+                    label="Choose picture"
+                    htmlFor={id}
+                    description={description}
+                    descriptionPlacement="before"
+                >
+                    <Input
+                        id={id}
+                        type="file"
+                        accept="image/*"
+                        disabled={locked}
+                        className="file:mr-3 file:rounded-control file:border-0 file:bg-ink-100 file:px-3 file:py-1 file:text-sm file:font-medium dark:file:bg-ink-800"
+                        onChange={(event) => {
+                            const picked = event.currentTarget.files?.[0];
+                            event.currentTarget.value = "";
+                            if (picked) {
+                                setNotice(null);
+                                setFile(picked);
+                            }
+                        }}
+                    />
+                </Field>
+                {!file && (
+                    <>
+                        {(status || check) && (
+                            <div className="mt-3 space-y-3">
+                                {feedback}
+                                {check}
+                            </div>
+                        )}
+                        {failure}
+                    </>
+                )}
+            </div>
+            {file && (
                 <CropDialog
                     file={file}
                     ratio={ratio}
@@ -277,15 +303,11 @@ export function PictureEditor({
                     retryable={checked}
                     returnFocusId={id}
                     feedback={feedback}
+                    failure={failure}
                     check={check}
                     onDismiss={dismiss}
                     onSave={save}
                 />
-            ) : (
-                <>
-                    {feedback}
-                    {check}
-                </>
             )}
         </div>
     );
@@ -300,6 +322,7 @@ function CropDialog({
     retryable,
     returnFocusId,
     feedback,
+    failure,
     check,
     onDismiss,
     onSave,
@@ -312,6 +335,7 @@ function CropDialog({
     retryable: boolean;
     returnFocusId: string;
     feedback: React.ReactNode;
+    failure: React.ReactNode;
     check: React.ReactNode;
     onDismiss: () => void;
     onSave: (change: () => Promise<PictureChange | null>) => Promise<void>;
@@ -362,7 +386,7 @@ function CropDialog({
 
     function submit(event: FormEvent<HTMLFormElement>) {
         event.preventDefault();
-        if (mode === "loading" || uncertain) return;
+        if (pending || mode === "loading" || uncertain) return;
         void onSave(async () => {
             if (mode === "original") return { image: file };
             try {
@@ -396,32 +420,40 @@ function CropDialog({
                     </p>
                 )}
                 {feedback}
-                <FormActions>
-                    <Button size="sm" disabled={pending} onClick={onDismiss}>
-                        {uncertain
-                            ? "Close"
-                            : retryable
-                              ? "Discard crop"
-                              : "Cancel"}
-                    </Button>
-                    {uncertain ? (
-                        check
-                    ) : (
+                <div>
+                    <FormActions>
                         <Button
                             size="sm"
-                            type="submit"
-                            variant="success"
-                            busy={pending}
-                            disabled={pending || mode === "loading"}
+                            disabled={pending}
+                            onClick={onDismiss}
                         >
-                            {retryable
-                                ? "Retry save"
-                                : mode === "original"
-                                  ? "Save picture"
-                                  : "Use this crop"}
+                            {uncertain
+                                ? "Close"
+                                : retryable
+                                  ? "Discard crop"
+                                  : "Cancel"}
                         </Button>
-                    )}
-                </FormActions>
+                        {uncertain ? (
+                            check
+                        ) : (
+                            <Button
+                                size="sm"
+                                type="submit"
+                                variant="success"
+                                busy={pending}
+                                disabled={mode === "loading"}
+                                aria-disabled={pending || undefined}
+                            >
+                                {retryable
+                                    ? "Retry save"
+                                    : mode === "original"
+                                      ? "Save picture"
+                                      : "Use this crop"}
+                            </Button>
+                        )}
+                    </FormActions>
+                    {failure}
+                </div>
             </div>
         </Dialog>
     );

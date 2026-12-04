@@ -46,7 +46,7 @@ afterEach(() => {
     sessionStorage.clear();
 });
 
-it("checks a lost Notes response without posting again or replacing either live draft", async () => {
+it("retains the warning and both drafts until the uncertain Notes save is fenced", async () => {
     let loseReply: (reason: Error) => void;
     const fetch = vi
         .fn()
@@ -56,8 +56,10 @@ it("checks a lost Notes response without posting again or replacing either live 
                     loseReply = reject;
                 }),
         )
+        .mockResolvedValueOnce(response({}, 403))
         .mockResolvedValueOnce(
             response({
+                unchanged: false,
                 notes: "New notes",
                 lore: "Earlier lore",
                 imageUrl: "",
@@ -89,14 +91,37 @@ it("checks a lost Notes response without posting again or replacing either live 
     const check = await screen.findByRole("button", {
         name: "Check saved notes",
     });
+    const uncertain =
+        "The save could not be confirmed. Check the saved notes before trying again.";
+    expect(screen.getAllByText(uncertain)).toHaveLength(1);
+    expect(screen.getAllByRole("alert")[0].textContent).toBe(uncertain);
+
+    fireEvent.click(check);
+    const stillUncertain =
+        "The previous notes save still needs checking. Try again or reload the editor.";
+    await screen.findByText(stillUncertain);
+    expect(screen.getAllByText(stillUncertain)).toHaveLength(1);
+    expect(screen.getAllByRole("alert")[0].textContent).toBe(stillUncertain);
+    expect(
+        window.dispatchEvent(new Event("beforeunload", { cancelable: true })),
+    ).toBe(false);
+    expect(notes.value).toBe("Later notes draft");
+    expect(lore.value).toBe("Unsaved lore");
+
     fireEvent.click(check);
     await screen.findByText("Notes saved.");
 
-    expect(fetch.mock.calls.map(([address]) => address)).toEqual([
-        action,
-        props.readUrl,
-    ]);
-    expect(fetch.mock.calls[1][1].method).toBeUndefined();
+    for (const [address, init] of fetch.mock.calls.slice(1)) {
+        expect(address).toBe(action);
+        expect(init.method).toBe("POST");
+        expect(init.headers["X-CSRFToken"]).toBe("csrf");
+        expect(Array.from(init.body.entries())).toEqual([
+            ["act", "check-edit"],
+            ["field", "notes"],
+            ["revision", "1"],
+        ]);
+    }
+    expect(fetch).toHaveBeenCalledTimes(3);
     expect(notes.value).toBe("Later notes draft");
     expect(lore.value).toBe("Unsaved lore");
     await waitFor(() =>
@@ -168,6 +193,7 @@ it("restores both drafts after leaving during a save and checks the original sub
         .mockImplementationOnce(() => new Promise(() => {}))
         .mockResolvedValueOnce(
             response({
+                unchanged: false,
                 notes: "Submitted notes",
                 lore: "Earlier lore",
                 imageUrl: "",
@@ -234,9 +260,14 @@ it("restores both drafts after leaving during a save and checks the original sub
     await screen.findByText("Notes saved.");
     expect(notes.value).toBe("Latest notes");
     expect(lore.value).toBe("Unsaved lore");
-    expect(fetch.mock.calls.map(([url]) => url)).toEqual([
-        action,
-        props.readUrl,
+    const [checkUrl, checkInit] = fetch.mock.calls[1];
+    expect(checkUrl).toBe(action);
+    expect(checkInit.method).toBe("POST");
+    expect(checkInit.headers["X-CSRFToken"]).toBe("fresh");
+    expect(Array.from(checkInit.body.entries())).toEqual([
+        ["act", "check-edit"],
+        ["field", "notes"],
+        ["revision", "1"],
     ]);
     expect(
         window.dispatchEvent(new Event("beforeunload", { cancelable: true })),
@@ -308,4 +339,56 @@ it("restores drafts only for the same editor after a session rejection", async (
     await screen.findByText("Notes saved.");
     expect(fetch.mock.calls[1][1].headers["X-CSRFToken"]).toBe("fresh");
     expect(fetch.mock.calls[1][1].body.get("notes")).toBe("Local notes");
+});
+
+it("fences an uncertain picture removal and uses the returned revision for retry", async () => {
+    const imageUrl = "/picture.jpg";
+    const fetch = vi
+        .fn()
+        .mockRejectedValueOnce(new Error("lost response"))
+        .mockResolvedValueOnce(
+            response({
+                unchanged: true,
+                notes: "Earlier notes",
+                lore: "Earlier lore",
+                imageUrl,
+                revisions: { ...props.revisions, picture: "4" },
+            }),
+        )
+        .mockResolvedValueOnce(
+            response({
+                message: "Picture removed.",
+                imageUrl: "",
+                revision: "5",
+            }),
+        );
+    vi.stubGlobal("fetch", fetch);
+    render(<GangEdit {...props} picture={{ ...props.picture, imageUrl }} />);
+
+    const remove = screen.getByRole("button", { name: "Remove picture" });
+    fireEvent.click(remove);
+    fireEvent.click(
+        await screen.findByRole("button", { name: "Check saved picture" }),
+    );
+    await screen.findByText(
+        "The saved picture has not changed. You can try removing it again.",
+    );
+    const [checkUrl, checkInit] = fetch.mock.calls[1];
+    expect(checkUrl).toBe(action);
+    expect(checkInit.method).toBe("POST");
+    expect(checkInit.headers["X-CSRFToken"]).toBe("csrf");
+    expect(Array.from(checkInit.body.entries())).toEqual([
+        ["act", "check-edit"],
+        ["field", "picture"],
+        ["revision", "3"],
+    ]);
+    expect(screen.getByAltText(props.picture.alt).getAttribute("src")).toBe(
+        imageUrl,
+    );
+    expect(fetch).toHaveBeenCalledTimes(2);
+
+    fireEvent.click(remove);
+    await screen.findByText("Picture removed.");
+    expect(fetch.mock.calls[2][1].body.get("revision")).toBe("4");
+    expect(screen.queryByAltText(props.picture.alt)).toBeNull();
 });

@@ -27,6 +27,17 @@ def bump_edit_version(subject, field):
     return edit_version(subject, field)
 
 
+def confirm_edit_version(subject, section, expected):
+    """Under the gang lock, prevent a delayed request from using a checked version."""
+    field = _EDIT_FIELDS.get(section, section)
+    current = edit_version(subject, field)
+    unchanged = expected == current
+    if unchanged:
+        current = bump_edit_version(subject, field)
+        subject.save(update_fields=["edit_versions"])
+    return unchanged, current
+
+
 def edit_snapshot(gang, *, miniature=None):
     """Read saved values and matching per-field generations in one statement."""
     subject = miniature if miniature is not None else gang
