@@ -32,7 +32,7 @@ is still custom code; it is one program instead of a new script per rule.
 | `test_component_files_have_no_trailing_newline` | file bytes end without `\n` | pytest in `n23/core/tests/test_cotton_badge.py` | Runner file rule. Leave the pytest for Pruner. |
 | `performance_view_queries.json` | exact query-count snapshot | pytest `n23/core/tests/test_performance_view_queries.py` | No. Needs a request. |
 | N26 query-growth tests | count stays flat as the gang grows | pytest under `n26/tests/` | No. |
-| `n26.E001`–`n26.E004` | app registry: assignable columns and condition relations | `manage check`, `runserver`, pytest startup | No. Django checks in `n26/core/checks.py`. |
+| `n26.E001`–`n26.E004` | app registry: assignable columns and condition relations | registered in `AppConfig.ready()`; `manage check` and `runserver` execute them | No. Django checks in `n26/core/checks.py`. |
 | `gyrinx.E001`, `gyrinx.E002` | `django_cotton` installed and on template builtins | same; `n23/core/checks.py` also names Cloud Build `manage check` | No. |
 | `gyrinx.tasks.E001`, `gyrinx.tasks.E002` | `@task` functions against `TaskRoute` | same; `gyrinx/tasks/checks.py` | No. |
 | `scripts/check_n26_modelform.py` | Python `ast` for `ModelForm` and the three factories | open PR #3430: pre-commit plus `gyrinx/tests/test_check_n26_modelform.py` | Yes. #3430 is switching to Ruff `TID251` in `n26/core/ruff.toml` on that branch now. |
@@ -43,6 +43,13 @@ stock pre-commit hooks are already configuration. Stylelint is an npm script
 and is not a ci-checks step. `ty` (`uv run ty check`) is a ci-checks step for
 the paths in `[tool.ty.src]`. Enrolment stays in that table; this design does
 not add ty rules.
+
+`AppConfig.ready()` imports the check modules, which registers them. Pytest
+does not run the check framework. `n26/core/test_assignable_wiring.py` calls
+`every_assignable_has_a_column`. `gyrinx/tasks/tests/test_checks.py` calls
+`check_tasks_registered`. `test_cotton_is_wired_up` repeats the cotton
+install assertions and does not call `cotton_is_wired_up`.
+`every_condition_is_folded` (`n26.E003`, `n26.E004`) has no pytest caller.
 
 ### What is shared
 
@@ -125,7 +132,9 @@ hide a new use. A kit-weight change fails the plain run; `--update`
 records the new weights and may raise the derived ceiling. A fall in
 template counts with unchanged weights passes without `--update`. A
 known-set baseline fails on new findings and does not demand that the
-file shrink (`bandit`, the N26 design baseline). A snapshot fails on any diff
+file shrink (Bandit). The N26 design baseline also fails on a stale entry.
+`npm run lint:n26-design -- --prune` deletes stale entries and refuses to
+write while new findings remain. A snapshot fails on any diff
 (`performance_view_queries.json`). A discovering guard walks the registry
 so a new model is covered without being added to a list
 (`test_money_words.py`, `n26.E001`–`E004`). The guard's paired
@@ -192,8 +201,10 @@ devDependency, `sgconfig.yml` with its rule directory at
 
 Use it for `full_clean` called inside a function named `save`, and for
 `Assignment.objects.update` / `bulk_update`. A queryset stored on another
-name is outside that pattern. That is the same gap as a `ModelForm`
-subclass of a local alias, and it is not worth a custom walker.
+name is outside that pattern. Ruff `TID251` still fails a local `ModelForm`
+alias, because the import or the `forms.ModelForm` assignment is itself a
+banned reference. The queryset gap is the one this rule leaves, and it is
+not worth a custom walker.
 
 ast-grep does not parse Cotton or a Django `|filter`. Those stay in the
 runner. Reactor chooses later whether island import rules are ast-grep or
@@ -230,10 +241,11 @@ CLI. The hook mode can stay `python scripts/rule_checks.py microcopy --hook`.
 A rule names its scan roots. That is scope, not an allowlist.
 
 Suppressions live in `scripts/rule_checks/allow/<id>.json`: path, the
-normalised snippet, and a reason. A suppression that matches nothing
-fails, which is what `PRE_EXISTING` already does when a Cotton call
-changes. A path-wide exclusion, such as error pages that must render
-without components, is an entry with an empty snippet and a reason.
+normalised snippet, the violation the entry covers, and a reason. Other
+violations on that call still fail, which is what `PRE_EXISTING` does.
+A suppression that matches nothing fails when the call changes. A
+path-wide exclusion, such as error pages that must render without
+components, has an empty snippet and an empty violation, plus a reason.
 
 Baselines live in `scripts/rule_checks/baseline/<id>.json`. A rule declares
 one policy:
