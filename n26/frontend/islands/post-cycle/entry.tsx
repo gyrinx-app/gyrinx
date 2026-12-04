@@ -6,6 +6,7 @@ import {
     Breadcrumbs,
     Button,
     Card,
+    InlineGroup,
     Link,
     NativeSelect,
     SectionHeading,
@@ -75,7 +76,7 @@ function FighterActionPicker({
     );
 
     return (
-        <div className="flex flex-wrap items-center gap-2">
+        <InlineGroup>
             <NativeSelect
                 aria-label={`Action for ${fighter.name}`}
                 className="min-w-0 max-w-72 flex-1 basis-32"
@@ -113,7 +114,7 @@ function FighterActionPicker({
             >
                 Start
             </Button>
-        </div>
+        </InlineGroup>
     );
 }
 
