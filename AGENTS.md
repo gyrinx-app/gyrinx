@@ -234,10 +234,10 @@ Track pre-existing or unrelated issues separately. Batch related fixes and
 verification before pushing; avoid repeatedly expanding the task and
 restarting full CI. Run the checks required for the final change.
 
-Read [`.github/COMMIT_STYLE.md`](.github/COMMIT_STYLE.md) before committing or
-opening a PR. Give commit and PR titles a conventional prefix and name the
-affected component or path. Mark completed work ready for review unless the
-user requested a draft.
+Read [`.github/COMMIT_STYLE.md`](.github/COMMIT_STYLE.md) before committing,
+creating a PR, or updating its description. Give commit and PR titles a
+conventional prefix and name the affected component or path. Mark completed work
+ready for review unless the user requested a draft.
 
 Assume the technical lead has no prior context. Start with the resulting
 behaviour, name the affected page, model or command, and explain internal terms
@@ -247,33 +247,10 @@ inaccurate.
 
 ### Visual evidence
 
-Attach visual evidence to PRs that change rendered UI, including N23 pages,
-N26 pages and React islands, authoring screens, and design-system components.
-This applies to local and cloud agents. Capture a screenshot for a static change
-or a short video (about 5–15 seconds) for an interaction. Small and copy-only UI
-changes still need evidence; automated tests do not replace it. If the change
-cannot be rendered with the available data, login or services, explain the
-limitation in the PR.
-
-Use the [`pr-screenshots`](.agents/skills/pr-screenshots/SKILL.md) skill for local
-capture and GitHub attachments. Use synthetic or local data and never commit
-generated screenshots or videos.
-
-For comparisons, match the viewport, zoom, theme and crop so both images have
-the same pixel size. Crop to the changed area while keeping enough context to
-understand it. Use a side-by-side Markdown table for narrow, matching captures
-(about 450px wide or less), such as a menu, card or mobile view:
-
-```markdown
-| Before | After |
-| --- | --- |
-| ![Equipment menu before](./screenshots/equipment/before.png) | ![Equipment menu after](./screenshots/equipment/after.png) |
-```
-
-Stack wider captures under separate `Before` and `After` headings, with a short
-line explaining what to look at. Wide images in a table shrink until the detail
-is hard to read. Keep videos outside tables so they play correctly.
-
-Keep evidence visible in the PR body. Only capture metadata or lengthy supporting
-notes belong in a collapsed `<details>` block. When editing the PR, preserve
-existing attachment URLs or replace evidence that no longer matches the UI.
+Every draft or review-ready PR that changes rendered UI needs visible evidence in
+its body, including small and copy-only changes. Use the
+[`pr-screenshots`](.agents/skills/pr-screenshots/SKILL.md) skill in local and cloud
+sessions. For static changes, default to matched screenshots in a Markdown table
+with `Before` and `After` columns when both images are readable side by side.
+Use a short video for interactions. If a capture or upload is blocked, explain
+the specific limitation in the PR body and include any evidence you can publish.
