@@ -390,15 +390,23 @@ test.each([
         section: "notes",
         currentValue: "<p>Someone else's edit</p>",
         revision: "7",
+        unchanged: false,
     },
     {
         section: "lore",
         currentValue: "<p>My submitted draft</p>",
         revision: "8",
+        unchanged: false,
+    },
+    {
+        section: "notes",
+        currentValue: "<p>Original notes still saved</p>",
+        revision: "8",
+        unchanged: true,
     },
 ] as const)(
     "a lost $section save restores its submitted text and uses revision $revision after review",
-    async ({ section, currentValue, revision }) => {
+    async ({ section, currentValue, revision, unchanged }) => {
         history.replaceState({}, "", here);
         const initial = props();
         const label = initial[section].label;
@@ -441,23 +449,26 @@ test.each([
             Promise.resolve(
                 request?.method !== "POST"
                     ? json({ page: current })
-                    : revision === "8"
-                      ? json({
-                            outcome: "completed",
-                            revision: "8",
-                            messages: [
-                                { tone: "success", text: "Lore saved." },
-                            ],
-                        })
-                      : json(
-                            {
-                                errors: {
-                                    __all__: ["The saved text changed."],
-                                },
-                                revision: "8",
-                            },
-                            409,
-                        ),
+                    : (request.body as URLSearchParams).get("act") ===
+                        "check-edit"
+                      ? json({ revision: "8", unchanged })
+                      : revision === "8"
+                        ? json({
+                              outcome: "completed",
+                              revision: "8",
+                              messages: [
+                                  { tone: "success", text: "Draft saved." },
+                              ],
+                          })
+                        : json(
+                              {
+                                  errors: {
+                                      __all__: ["The saved text changed."],
+                                  },
+                                  revision: "8",
+                              },
+                              409,
+                          ),
             ),
         );
         vi.stubGlobal("fetch", fetcher);
@@ -474,25 +485,34 @@ test.each([
         await waitFor(() => expect(document.contains(check)).toBe(false));
         expect(
             fetcher.mock.calls.map(([, request]) => request?.method),
-        ).toEqual([undefined]);
+        ).toEqual(["POST", undefined]);
+        expect(
+            Object.fromEntries(
+                fetcher.mock.calls[0][1]?.body as URLSearchParams,
+            ),
+        ).toEqual({
+            act: "check-edit",
+            field: section,
+            revision: "7",
+        });
         expect(screen.getByRole("textbox", { name: label })).toBe(draft);
         expect(draft.value).toBe("<p>My submitted draft</p>");
         await user.click(
             screen.getByRole("button", { name: `Save ${section}` }),
         );
         await screen.findByText(
-            revision === "8" ? "Lore saved." : "The saved text changed.",
+            revision === "8" ? "Draft saved." : "The saved text changed.",
         );
         expect(
             Object.fromEntries(
-                fetcher.mock.calls[1][1]?.body as URLSearchParams,
+                fetcher.mock.calls[2][1]?.body as URLSearchParams,
             ),
         ).toEqual({
             act: section,
             [section]: "<p>My submitted draft</p>",
             revision,
         });
-        expect(fetcher.mock.calls[1][1]?.headers).toMatchObject({
+        expect(fetcher.mock.calls[2][1]?.headers).toMatchObject({
             "X-CSRFToken": "after-sign-in",
         });
     },

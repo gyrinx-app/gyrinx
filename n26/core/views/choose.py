@@ -367,7 +367,11 @@ def choose_command(request, pk, slot):
 
 def _dismissal(request, pk, slot, intent):
     from n26.core import choice_workflow
-    from n26.core.fighter_edit_commands import completed, wants_fighter_json
+    from n26.core.fighter_edit_commands import (
+        completed,
+        terminal_refusal,
+        wants_fighter_json,
+    )
 
     gang = _own_gang_or_404(request, pk)
     fallback = (
@@ -395,14 +399,10 @@ def _dismissal(request, pk, slot, intent):
     elif wants_fighter_json(request):
         errors = dict(result.form.errors)
         if result.terminal:
-            return JsonResponse(
-                {
-                    "code": "choice_unavailable",
-                    "terminal": True,
-                    "requestKey": str(result.form.cleaned_data["request_key"]),
-                    "errors": errors,
-                },
-                status=409,
+            return terminal_refusal(
+                str(result.form.cleaned_data["request_key"]),
+                errors,
+                code="choice_unavailable",
             )
         return JsonResponse({"errors": errors}, status=422)
     else:

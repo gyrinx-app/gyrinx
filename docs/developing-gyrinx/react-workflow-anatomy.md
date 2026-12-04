@@ -317,12 +317,16 @@ form data and the existing server image checks.
 Each command carries the version of its own field. Django checks it under the
 existing write lock and advances it after accepting the save, even when the
 saved value stays the same. The journal still records changes to the value.
-A delayed save with an older version returns a conflict. The editor keeps the
-draft so the player can decide whether to save it again.
-Fighter Edit retains unconfirmed prose and its revision across reloads. After
-checking the saved value, the player can review the retained text and save it
-again. When a keyed card command has an unknown outcome, retry uses its original
-key and fields so Django can return the command’s recorded result.
+A delayed save with an older version returns a conflict. Checking an
+unconfirmed save also takes the write lock. If its version still matches, the
+check advances it without changing the saved value. This keeps a late request
+from taking effect after the player checks the result. Cached Gang forms
+without a version can submit before the first save of that field.
+
+The editors retain unconfirmed prose and its revision across reloads. After
+checking the saved value, the player can review the retained text or crop and
+choose to save it. For keyed card commands, retry uses the original key and
+fields. A recorded refusal stays refused after its target returns.
 
 The Fighter Edit card and activity panels reuse the React renderers from Equip.
 The same server facts link to independent tasks, including the action pages and

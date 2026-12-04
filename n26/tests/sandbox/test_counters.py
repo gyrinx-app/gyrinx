@@ -619,6 +619,60 @@ class TestMovingOneWithoutReloading:
         assert xp_row(yolanda).counter_value.value == 76
         assert edit_counters(client.get(page))["XP"]["value"] == 76
 
+    def test_an_amount_for_a_removed_counter_cannot_run_if_it_returns(
+        self, client, gang, queen, kills
+    ):
+        from uuid import uuid4
+
+        from n26.core.models import EquipReceipt, LedgerEvent
+        from n26.core.operations import operation
+
+        yolanda = hire_with_option(gang, queen, "Yolanda")
+        counter = assign(kills, miniature=yolanda)
+        tally(counter, 6)
+        remove(counter)
+        client.force_login(gang.owner)
+        at = reverse("n26-edit-fighter", args=[yolanda.pk])
+        headers = {"Accept": "application/json"}
+        payload = {
+            "act": "counter-amount",
+            "assignment": str(counter.pk),
+            "change": "15",
+            "request_key": str(uuid4()),
+        }
+        journal = LedgerEvent.objects.filter(gang=gang).count()
+        first = client.post(at, payload, headers=headers)
+        assert first.status_code == 409
+        terminal = {
+            "code": "target_unavailable",
+            "terminal": True,
+            "requestKey": payload["request_key"],
+            "errors": {
+                "__all__": [
+                    "That counter is no longer available. This change was not saved."
+                ]
+            },
+        }
+        assert first.json() == terminal
+        receipt = EquipReceipt.objects.get(
+            gang=gang, request_key=payload["request_key"]
+        )
+        assert receipt.result["outcome"] == "unavailable"
+        assert LedgerEvent.objects.filter(gang=gang).count() == journal
+
+        with operation(gang, actor=gang.owner) as op:
+            op.restore(counter)
+        journal = LedgerEvent.objects.filter(gang=gang).count()
+        wrong = client.post(at, {**payload, "change": "10"}, headers=headers)
+        assert wrong.status_code == 409 and "terminal" not in wrong.json()
+        replay = client.post(at, payload, headers=headers)
+        assert replay.status_code == 409
+        assert replay.json() == terminal
+        counter.refresh_from_db()
+        assert not counter.archived and counter.counter_value.value == 6
+        assert LedgerEvent.objects.filter(gang=gang).count() == journal
+        assert EquipReceipt.objects.filter(gang=gang).count() == 1
+
     def test_a_removed_model_recalls_the_exact_counter_change(
         self, client, gang, queen
     ):

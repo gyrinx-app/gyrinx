@@ -475,7 +475,9 @@ export function FighterEdit(initial: FighterEditProps) {
                                     disabled={!!loading}
                                     onClick={() => void editor.review()}
                                 >
-                                    Check saved model
+                                    {recovery.reviewHref
+                                        ? "View gang"
+                                        : "Check saved model"}
                                 </Button>
                             )}
                             <ButtonLink size="sm" href={page.signInHref}>

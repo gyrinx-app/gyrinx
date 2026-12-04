@@ -32,6 +32,19 @@ def refused(message, *, status=422):
     return JsonResponse({"errors": {"__all__": [message]}}, status=status)
 
 
+def terminal_refusal(request_key, errors, *, code="target_unavailable", **facts):
+    return JsonResponse(
+        {
+            "code": code,
+            "terminal": True,
+            "requestKey": request_key,
+            "errors": errors,
+            **facts,
+        },
+        status=409,
+    )
+
+
 def completed(request, **facts):
     feedback = [
         {"text": str(message), "tone": message.level_tag or "info"}
@@ -71,6 +84,7 @@ def card_command(request, miniature, action):
                 model_key=str(miniature.pk),
                 require_key=True,
                 amount=True,
+                settle_unavailable=True,
             )
         else:
             result = change(
@@ -82,9 +96,12 @@ def card_command(request, miniature, action):
                 include_staged=sees_staged(request.user),
                 model_key=str(miniature.pk),
                 require_key=True,
+                settle_unavailable=True,
             )
     except UnavailableEquipment as error:
         return refused(error.public_message)
+    if result.terminal:
+        return terminal_refusal(data["request_key"], {"__all__": [result.refused]})
     if result.refused:
         return refused(result.refused, status=409 if result.conflict else 422)
     if counter:
@@ -133,12 +150,15 @@ def recall_card_command(request, pk, action):
     except UnavailableEquipment:
         raise Http404("No such model edit") from None
     receipt = get_object_or_404(receipts, payload=payload)
-    messages.success(request, _RECEIPT_NOTICE)
+    review = reverse("n26-gang", args=[receipt.gang_id])
+    refusal = _announce_receipt(request, receipt)
+    if refusal:
+        return terminal_refusal(key, {"__all__": [refusal]}, reviewHref=review)
     return JsonResponse(
         {
             "outcome": "completed",
             "requestKey": key,
-            "reviewHref": reverse("n26-gang", args=[receipt.gang_id]),
+            "reviewHref": review,
             "messages": [{"text": _RECEIPT_NOTICE, "tone": "success"}],
         }
     )
@@ -152,5 +172,14 @@ def recall_card_receipt(request, pk):
         Q(payload__format="counter-step-v1", payload__amount=True)
         | Q(payload__version__in=[1, 2], payload__action__in=_OWNED_ACTIONS),
     )
-    messages.success(request, _RECEIPT_NOTICE)
+    _announce_receipt(request, receipt)
     return redirect("n26-gang", receipt.gang_id)
+
+
+def _announce_receipt(request, receipt):
+    if receipt.result.get("outcome") == "unavailable":
+        detail = receipt.result["message"]
+        messages.warning(request, detail)
+        return detail
+    messages.success(request, _RECEIPT_NOTICE)
+    return ""

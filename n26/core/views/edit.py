@@ -644,6 +644,7 @@ def edit_fighter(request, pk):
         wants_fighter_json,
     )
     from n26.core.fighter_edit_versions import (
+        check_fighter_details,
         save_fighter_details_version,
         stale_fighter_details,
     )
@@ -688,8 +689,11 @@ def edit_fighter(request, pk):
     statline_class = statline_override_form_for(profile) if profile else None
     statline_edit = None
     here = reverse("n26-edit-fighter", args=[miniature.pk])
-    if as_json and request.method == "POST" and act in CARD_ACTIONS:
-        return card_command(request, miniature, act)
+    if as_json and request.method == "POST":
+        if act in CARD_ACTIONS:
+            return card_command(request, miniature, act)
+        if act == "check-edit":
+            return check_fighter_details(request, gang, pk)
 
     if request.method == "POST" and act == "track-progression":
         try:

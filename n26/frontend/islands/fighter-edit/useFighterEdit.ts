@@ -26,6 +26,9 @@ type Recovery = {
     label: string;
     draft?: SubmittedText;
     section?: "details";
+    revision?: string;
+    reviewHref?: string;
+    receiptKey?: string;
     retry?: { url: string; body: string; key: string };
     refusal?: string;
 };
@@ -66,6 +69,15 @@ function readRecovery(key: string): Recovery | null | undefined {
             return {
                 label: value.label,
                 section: value.section === "details" ? "details" : undefined,
+                revision:
+                    typeof value.revision === "string"
+                        ? value.revision
+                        : undefined,
+                reviewHref: gangReviewHref(value.reviewHref),
+                receiptKey:
+                    typeof value.receiptKey === "string"
+                        ? value.receiptKey
+                        : undefined,
                 draft:
                     object(draft) &&
                     (draft.section === "notes" || draft.section === "lore") &&
@@ -102,14 +114,21 @@ function readRecovery(key: string): Recovery | null | undefined {
     }
 }
 
+function gangReviewHref(value: unknown) {
+    return typeof value === "string" && value.startsWith("/n26/gangs/")
+        ? value
+        : undefined;
+}
+
 function setReceiptAddress(here: string, recovery: Recovery | null) {
     const url = new URL(location.href);
     const retry = recovery?.retry;
     const key =
-        retry &&
+        recovery?.receiptKey ??
+        (retry &&
         new URL(retry.url, url).pathname === new URL(here, url).pathname
             ? retry.key
-            : null;
+            : null);
     if (key) url.searchParams.set("recover", key);
     else url.searchParams.delete("recover");
     if (url.href !== location.href)
@@ -307,6 +326,8 @@ export function useFighterEdit(initial: FighterEditProps) {
             label: request.label,
             draft,
             section: section === "details" ? section : undefined,
+            revision:
+                section === "details" ? revisions.current.details : undefined,
             retry:
                 request.key && request.body instanceof URLSearchParams
                     ? {
@@ -343,12 +364,17 @@ export function useFighterEdit(initial: FighterEditProps) {
                     "The change could not be saved.";
                 if (
                     status === 409 &&
-                    data.code === "choice_unavailable" &&
                     data.terminal === true &&
                     request.key &&
                     data.requestKey === request.key
                 ) {
-                    setRetained({ label: request.label, refusal: message });
+                    const reviewHref = gangReviewHref(data.reviewHref);
+                    setRetained({
+                        label: request.label,
+                        refusal: message,
+                        reviewHref,
+                        receiptKey: reviewHref ? request.key : undefined,
+                    });
                 } else {
                     if (!retry) remember(null);
                     setErrors(data.errors);
@@ -376,11 +402,7 @@ export function useFighterEdit(initial: FighterEditProps) {
             return {
                 kind: "saved",
                 message: data.messages[0]?.text ?? "",
-                reviewHref:
-                    typeof data.reviewHref === "string" &&
-                    data.reviewHref.startsWith("/n26/gangs/")
-                        ? data.reviewHref
-                        : undefined,
+                reviewHref: gangReviewHref(data.reviewHref),
                 imageUrl:
                     typeof data.imageUrl === "string"
                         ? data.imageUrl
@@ -427,42 +449,84 @@ export function useFighterEdit(initial: FighterEditProps) {
         return outcome.kind === "saved";
     }
 
+    async function checkVersion(section: EditSection, revision: string) {
+        if (writing.current || reading.current) return null;
+        writing.current = true;
+        setLoading("check-edit");
+        setErrors({});
+        try {
+            const { status, data } = await postForm(
+                page.here,
+                new URLSearchParams({
+                    act: "check-edit",
+                    field: section,
+                    revision,
+                }),
+                page.csrfToken,
+            );
+            if (
+                status === 200 &&
+                typeof data.revision === "string" &&
+                typeof data.unchanged === "boolean"
+            ) {
+                return { revision: data.revision, unchanged: data.unchanged };
+            }
+        } catch {
+            // A failed check leaves the earlier save pending for review.
+        } finally {
+            writing.current = false;
+            setLoading("");
+        }
+        return null;
+    }
+
     async function review() {
         const held = recoveryRef.current;
         if (writing.current || held?.retry) return false;
+        if (held?.reviewHref) {
+            setRetained(null);
+            location.assign(held.reviewHref);
+            return false;
+        }
+
+        const draft = held?.draft;
+        const section = draft?.section ?? held?.section;
+        const expected = draft?.revision ?? held?.revision;
+        const checked =
+            section && expected ? await checkVersion(section, expected) : null;
+        if (section && expected && !checked) {
+            setErrors({
+                __all__: ["Could not check the saved model. Try again."],
+            });
+            return false;
+        }
         const saved = await readCurrent();
         if (!saved || held !== recoveryRef.current) return false;
-        const draft = held?.draft;
-        if (held?.section === "details") {
-            revisions.current.details = saved.editRevisions.details;
-        }
         if (
-            draft &&
-            saved[draft.section]?.initialValue === draft.value &&
-            typeof saved.editRevisions[draft.section] === "string"
+            checked &&
+            section &&
+            (checked.unchanged ||
+                (draft && saved[draft.section]?.initialValue === draft.value))
         ) {
-            revisions.current[draft.section] =
-                saved.editRevisions[draft.section];
+            revisions.current[section] = checked.revision;
         }
         setRetained(null);
         return true;
     }
 
     async function checkPicture(): Promise<PictureCheckResult> {
-        const previous = revisions.current.picture;
-        const saved = await readCurrent("picture");
-        if (!saved) {
+        const checked = await checkVersion(
+            "picture",
+            revisions.current.picture,
+        );
+        if (!checked || !(await readCurrent())) {
             return {
                 kind: "rejected",
-                message: "Could not load the current picture.",
+                message: "Could not check the saved picture. Try again.",
             };
         }
-        return {
-            kind:
-                previous === saved.editRevisions.picture
-                    ? "unchanged"
-                    : "changed",
-        };
+        revisions.current.picture = checked.revision;
+        return { kind: checked.unchanged ? "unchanged" : "changed" };
     }
 
     function updatePicture(imageUrl: string) {

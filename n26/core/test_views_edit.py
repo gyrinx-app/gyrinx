@@ -562,6 +562,28 @@ class TestRenamingFromHere:
         assert refreshed["editRevisions"]["details"] != prior["details"]
         assert refreshed["editRevisions"]["notes"] == prior["notes"]
 
+    def test_checking_a_structural_edit_stops_a_late_rename(self, client, tester, vex):
+        client.force_login(tester)
+        at = edit_url(vex)
+        initial = edit_props(client.get(f"{at}?rename={vex.pk}"))
+        original = initial["editRevisions"]["details"]
+        checked = client.post(
+            at,
+            {"act": "check-edit", "field": "details", "revision": original},
+            headers=JSON,
+        )
+        assert checked.status_code == 200
+        assert checked.json()["unchanged"]
+        assert checked.json()["revision"] != original
+        delayed = client.post(
+            initial["renameDialog"]["actionUrl"],
+            {"name": "Late", "revision": original},
+            headers=JSON,
+        )
+        assert delayed.status_code == 409
+        vex.refresh_from_db()
+        assert vex.name == "Vex"
+
     def test_the_act_lands_back_on_the_edit_page(self, client, tester, gang, vex):
         client.force_login(tester)
         response = client.post(
@@ -719,6 +741,73 @@ class TestKitActionsOnTheCard:
             assert saved.json()["requestKey"] == body["request_key"]
         sword.refresh_from_db()
         assert sword.archived
+
+    def test_a_sale_for_moved_equipment_cannot_run_if_it_returns(
+        self, client, tester, gang, vex, sword
+    ):
+        from uuid import uuid4
+
+        from n26.core.models import EquipReceipt
+
+        client.force_login(tester)
+        at = edit_url(vex)
+        with operation(gang, actor=tester) as op:
+            other = op.hire(vex.membership.profile, "Other model")
+            op.move(sword, other)
+        journal = LedgerEvent.objects.filter(gang=gang).count()
+        payload = {
+            "act": "sell",
+            "assignment": str(sword.pk),
+            "request_key": str(uuid4()),
+        }
+
+        first = client.post(at, payload, headers=JSON)
+        assert first.status_code == 409
+        message = (
+            "That equipment is no longer on this model. This change was not saved."
+        )
+        terminal = {
+            "code": "target_unavailable",
+            "terminal": True,
+            "requestKey": payload["request_key"],
+            "errors": {"__all__": [message]},
+        }
+        assert first.json() == terminal
+        receipt = EquipReceipt.objects.get(
+            gang=gang, request_key=payload["request_key"]
+        )
+        assert receipt.result == {"outcome": "unavailable", "message": message}
+        assert LedgerEvent.objects.filter(gang=gang).count() == journal
+
+        with operation(gang, actor=tester) as op:
+            op.move(sword, vex)
+        journal = LedgerEvent.objects.filter(gang=gang).count()
+        changed = client.post(at, {**payload, "accessories": "sell"}, headers=JSON)
+        assert changed.status_code == 409
+        assert "terminal" not in changed.json()
+        retry = client.post(at, payload, headers=JSON)
+        assert retry.status_code == 409
+        assert retry.json() == terminal
+        sword.refresh_from_db()
+        assert sword.miniature_root_id == vex.pk and not sword.archived
+        assert LedgerEvent.objects.filter(gang=gang).count() == journal
+
+        deleted = client.post(reverse("n26-delete-fighter", args=[vex.pk]))
+        assert deleted.status_code == 302
+        journal = LedgerEvent.objects.filter(gang=gang).count()
+        replay = client.post(at, payload, headers=JSON)
+        sheet = reverse("n26-gang", args=[gang.pk])
+        assert replay.status_code == 409
+        assert replay.json() == {**terminal, "reviewHref": sheet}
+        recovery = client.get(at + "?recover=" + payload["request_key"], follow=True)
+        assert recovery.redirect_chain == [(sheet, 302)]
+        assert message in recovery.content.decode()
+        assert (
+            "Your earlier change was saved before this model was removed."
+            not in recovery.content.decode()
+        )
+        assert LedgerEvent.objects.filter(gang=gang).count() == journal
+        assert EquipReceipt.objects.filter(gang=gang).count() == 1
 
     def test_a_removed_model_recalls_its_sale_only_for_the_original_owner(
         self, client, tester, gang, vex, sword

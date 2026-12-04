@@ -19,6 +19,7 @@ class CounterResult:
     refused: str = ""
     replayed: bool = False
     conflict: bool = False
+    terminal: bool = False
 
 
 def counter_payload(assignment_key, data, *, model_key="", amount=False):
@@ -43,7 +44,15 @@ def counter_payload(assignment_key, data, *, model_key="", amount=False):
 
 
 def tally_step(
-    gang, actor, assignment_key, data, *, require_key=False, model_key="", amount=False
+    gang,
+    actor,
+    assignment_key,
+    data,
+    *,
+    require_key=False,
+    model_key="",
+    amount=False,
+    settle_unavailable=False,
 ):
     """Apply a bounded recorded-counter delta once, rechecking access under the gang lock."""
     from n26.core.models import Assignment, EquipReceipt
@@ -58,6 +67,7 @@ def tally_step(
         return CounterResult(refused="Reload this page before changing the counter.")
     if require_key and key is None:
         return CounterResult(refused="Reload this page before changing the counter.")
+    can_settle = settle_unavailable and key is not None and model_key and assignment_key
     try:
         with operation(gang, actor=actor) as op:
             gang.refresh_from_db()
@@ -73,6 +83,12 @@ def tally_step(
                             refused="This form was already used for a different equipment change. Reload the page.",
                             conflict=True,
                         )
+                    if receipt.result.get("outcome") == "unavailable":
+                        return CounterResult(
+                            refused=receipt.result["message"],
+                            replayed=True,
+                            terminal=True,
+                        )
                     return CounterResult(
                         value=receipt.result["value"],
                         name=receipt.result["name"],
@@ -80,23 +96,41 @@ def tally_step(
                         replayed=True,
                     )
             try:
-                assignment = Assignment.objects.select_related(
-                    "counter", "miniature_root__membership"
-                ).get(pk=assignment_key, gang_root=gang, archived=False)
-            except Assignment.DoesNotExist, ValidationError:
+                assignment = (
+                    Assignment.objects.select_related(
+                        "counter", "miniature_root__membership"
+                    )
+                    .filter(pk=assignment_key, gang_root=gang, archived=False)
+                    .first()
+                )
+            except ValidationError:
                 raise UnavailableEquipment(
                     "That counter is no longer available."
                 ) from None
-            if (
-                not isinstance(assignment.assignable, Counter)
-                or assignment.miniature_root is None
+
+            refusal = ""
+            if assignment is None:
+                refusal = "That counter is no longer available."
+            elif not isinstance(assignment.assignable, Counter):
+                raise UnavailableEquipment("That counter is not on an active model.")
+            elif (
+                assignment.miniature_root is None
                 or assignment.miniature_root.membership is None
                 or assignment.miniature_root.membership.archived
                 or assignment.miniature_root.membership.gang_id != gang.pk
             ):
-                raise UnavailableEquipment("That counter is not on an active model.")
-            if model_key and str(assignment.miniature_root_id) != model_key:
-                raise UnavailableEquipment("That counter is not on this model.")
+                refusal = "That counter is not on an active model."
+            elif model_key and str(assignment.miniature_root_id) != model_key:
+                refusal = "That counter is not on this model."
+            if refusal:
+                if can_settle:
+                    message = refusal + " This change was not saved."
+                    op.record_equip_receipt(
+                        key, payload, {"outcome": "unavailable", "message": message}
+                    )
+                    return CounterResult(refused=message, terminal=True)
+                raise UnavailableEquipment(refusal)
+
             if amount and change < 0 and assignment.counter.minimum == 0:
                 from n26.core.models import CounterValue
 
