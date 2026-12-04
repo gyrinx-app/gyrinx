@@ -3827,6 +3827,21 @@ class RosterSummary:
     rating: int
 
 
+def roster_summary_data(summary: RosterSummary):
+    """Expose the prepared roster summary without fetching model records."""
+    return {
+        "count": summary.count,
+        "rating": summary.rating,
+        "groups": [
+            {"profile": group.profile, "category": group.category, "count": group.count}
+            for group in summary.groups
+        ],
+        "models": [
+            {"name": model.name, "rating": model.rating} for model in summary.models
+        ],
+    }
+
+
 def summarise_roster(members, recategorised=None):
     """Reduce the list :func:`roster` returns to a :class:`RosterSummary`.
 

@@ -115,6 +115,7 @@ def tooltip_recipe():
 
 def gang_figures_recipe():
     from types import SimpleNamespace
+    from unittest import mock
 
     from n26.core.render import RosterGroup, RosterLine, RosterSummary
 
@@ -133,39 +134,29 @@ def gang_figures_recipe():
         wealth=100,
         credits_unlimited=False,
     )
-    rendered = Template(
-        CottonCompiler().process(
-            '<c-n26.gang-figures :gang="sheet" :summary="summary" />'
-        )
-    ).render(Context({"sheet": sheet, "summary": summary}))
+    # The roster fallback supplies its classes before Vite writes the manifest.
+    with mock.patch(
+        "n26.core.templatetags.react._entry", return_value=("/island.js", "")
+    ):
+        rendered = Template(
+            CottonCompiler().process(
+                '<c-n26.gang-figures :gang="sheet" :summary="summary" />'
+            )
+        ).render(Context({"sheet": sheet, "summary": summary}))
     elements = Elements(rendered).elements
 
-    def find(tag, *tokens, without=(), role=None):
+    def find(tag, *tokens, without=()):
         found = {
             class_name(attrs)
             for name, attrs in elements
             if name == tag
             and set(tokens) <= set(attrs.get("class", "").split())
             and not set(without) & set(attrs.get("class", "").split())
-            and (role is None or attrs.get("role") == role)
         }
         if len(found) != 1:
             raise ValueError(f"Gang figures recipe changed: {tag}, {tokens}: {found}")
         return found.pop()
 
-    tab = next(
-        attrs
-        for tag, attrs in elements
-        if tag == "button" and "isActive(tab.name)" in attrs.get(":class", "")
-    )
-    active = re.search(r"'([^']+)'\s*:\s*isActive", tab[":class"])
-    inactive = re.search(r"'([^']+)'\s*:\s*!isActive", tab[":class"])
-    if active is None or inactive is None:
-        raise ValueError("Roster tab states changed")
-    # Both short tab labels fit the roster panel at every width.
-    tab_list = _without(
-        find("div", "hidden", "flex-wrap", "gap-x-1"), "hidden", "sm:flex"
-    )
     return {
         "root": find("div", "flex", "items-center", "gap-3"),
         "wealth": find("div", "border-l", "border-box-border"),
@@ -179,11 +170,6 @@ def gang_figures_recipe():
         "value": find("dd", "tabular-nums"),
         "absent": find("dd", "text-muted"),
         "rosterBody": find("div", "px-3", "py-2"),
-        "tabList": f"{tab_list} flex",
-        "tab": class_name(tab),
-        "tabActive": active[1],
-        "tabInactive": inactive[1],
-        "tabPanel": find("div", role="tabpanel"),
         "table": find("table"),
         "name": find("td", "pr-3", "text-ink-900"),
         "category": find("td", "pr-3", "text-muted"),
@@ -191,6 +177,47 @@ def gang_figures_recipe():
         "totalRow": find("tr", "border-t", "font-semibold"),
         "totalLabel": find("td", "pt-1", without=("text-right",)),
         "totalNumber": find("td", "pt-1", "text-right"),
+    }
+
+
+def panel_tabs_recipe():
+    buttons = {}
+    for size in ("sm", "md", "lg"):
+        source = f'<c-ui.tabs size="{size}"><c-ui.tabs.tab name="Panel">Content</c-ui.tabs.tab></c-ui.tabs>'
+        elements = Elements(
+            Template(CottonCompiler().process(source)).render(Context())
+        ).elements
+        tab = next(
+            attrs
+            for tag, attrs in elements
+            if tag == "button" and "isActive(tab.name)" in attrs.get(":class", "")
+        )
+        buttons[size] = class_name(tab)
+
+    active = re.search(r"'([^']+)'\s*:\s*isActive", tab[":class"])
+    inactive = re.search(r"'([^']+)'\s*:\s*!isActive", tab[":class"])
+    if active is None or inactive is None:
+        raise ValueError("Panel tab states changed")
+    strip = next(
+        class_name(attrs)
+        for tag, attrs in elements
+        if tag == "div" and "sm:flex" in attrs.get("class", "").split()
+    )
+    return {
+        "list": f"{_without(strip, 'hidden', 'sm:flex')} flex",
+        "button": buttons,
+        "end": next(
+            class_name(attrs)
+            for tag, attrs in elements
+            if tag == "span" and "min-w-0 flex-1 border-b-2" in attrs.get("class", "")
+        ),
+        "active": active[1],
+        "inactive": inactive[1],
+        "panel": next(
+            class_name(attrs)
+            for tag, attrs in elements
+            if tag == "div" and attrs.get("role") == "tabpanel"
+        ),
     }
 
 
@@ -2260,6 +2287,7 @@ def recipes():
             '<c-ui.spinner size="xs" color="ink" />', "svg", "circle", "path"
         ),
         "gangFigures": gang_figures_recipe(),
+        "panelTabs": panel_tabs_recipe(),
         "hireCatalogue": hire_catalogue_recipe(),
         "equipment": equipment_recipe(),
         "equipmentRail": equipment_rail_recipe(),

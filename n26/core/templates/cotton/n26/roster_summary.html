@@ -1,79 +1,81 @@
 {% comment %}
-<c-n26.roster-summary> — How many models are in the gang, with a breakdown by profile and by rating.
+<c-n26.roster-summary> — Opens the gang's profile counts and model ratings.
 
-The total rating is the sum of the models listed.
-The gang's rating also counts what no single model carries, so the two can differ.
-The trigger and the counts total both read summary.count, so they cannot disagree.
-Keep both tables in the roster's own order, pets after their keepers. The tally then follows the gang sheet's order.
-The number carries no unit. It counts models, not credits.
-The icon and tooltip make that clear, because an icon alone does not.
-class sits on the outer span, not on the dropdown.
-The dropdown does not declare class, so a class passed to it would print first and drop its positioning.
-Wrap the tooltip around the button, not the other way around.
-It opens on hover and focus, never on click.
-Its bubble takes no pointer events, so the click still reaches the trigger.
-Do not add a title attribute. The tooltip and the browser box would show the same words twice.
+The total rating sums the models in the summary. Gang rating can also include
+things no one model carries. Both tables keep roster order.
 {% endcomment %}
 
+{% load react roster_summary %}
 <c-vars :summary="None" class="" />
 
-<span class="{{ class }}">
-<c-ui.dropdown min_width="18rem">
-    <c-slot name="trigger">
-
-        <c-ui.tooltip size="sm">
-            <c-ui.button size="sm"
-                         variant="default"
-                         aria-label="Roster breakdown: {{ summary.count }} model{{ summary.count|pluralize }} in the gang">
+{% if summary %}
+    {% roster_summary_props summary as props %}
+    {% react_host "roster-summary" props class=class %}
+        <details class="relative">
+            <summary class="inline-flex cursor-pointer list-none items-center whitespace-nowrap rounded-button border border-ink-200 bg-white px-3 py-1.5 text-sm font-medium text-ink-800 focus-ring dark:border-ink-300/20 dark:bg-ink-400/30 dark:text-ink-300"
+                     title="Models in the gang"
+                     aria-label="Roster breakdown: {{ summary.count }} model{{ summary.count|pluralize }} in the gang">
                 <span class="flex items-center gap-1">
                     <c-n26.icon name="users" class="size-4.5" stroke_width="1.4" />
                     <span class="tabular-nums">{{ summary.count }}</span>
                     <c-n26.icon name="chevron-down" class="size-3" stroke_width="2.5" />
                 </span>
-            </c-ui.button>
-            <c-slot name="content">Models in the gang</c-slot>
-        </c-ui.tooltip>
-    </c-slot>
-    <div class="px-3 py-2">
-        <c-ui.tabs size="sm">
-            <c-ui.tabs.tab name="Profiles">
-                <table class="w-full text-sm">
-                    <tbody>
-                        {% for group in summary.groups %}
+            </summary>
+            <div class="absolute left-0 z-50 mt-1 min-w-72 max-w-[calc(100vw-2rem)] rounded-box border border-box-border bg-surface shadow-box">
+                <div class="px-3 py-2">
+                    <h3 class="mb-2 text-xs font-semibold">Profiles</h3>
+                    <table class="w-full text-sm">
+                        <caption class="sr-only">Models by profile</caption>
+                        <thead class="sr-only">
                             <tr>
-                                <td class="py-0.5 pr-3 text-ink-900 dark:text-ink-100">{{ group.profile }}</td>
-                                <td class="py-0.5 pr-3 text-muted">{{ group.category }}</td>
-                                <td class="py-0.5 text-right tabular-nums text-ink-900 dark:text-ink-100">{{ group.count }}</td>
+                                <th scope="col">Profile</th>
+                                <th scope="col">Rank</th>
+                                <th scope="col">Models</th>
                             </tr>
-                        {% endfor %}
-                    </tbody>
-                    <tfoot>
-                        <tr class="border-t border-box-border font-semibold text-ink-900 dark:text-ink-100">
-                            <td class="pt-1" colspan="2">Total</td>
-                            <td class="pt-1 text-right tabular-nums">{{ summary.count }}</td>
-                        </tr>
-                    </tfoot>
-                </table>
-            </c-ui.tabs.tab>
-            <c-ui.tabs.tab name="Ratings">
-                <table class="w-full text-sm">
-                    <tbody>
-                        {% for model in summary.models %}
+                        </thead>
+                        <tbody>
+                            {% for group in summary.groups %}
+                                <tr>
+                                    <td class="py-0.5 pr-3 text-ink-900 dark:text-ink-100">{{ group.profile }}</td>
+                                    <td class="py-0.5 pr-3 text-muted">{{ group.category }}</td>
+                                    <td class="py-0.5 text-right tabular-nums text-ink-900 dark:text-ink-100">{{ group.count }}</td>
+                                </tr>
+                            {% endfor %}
+                        </tbody>
+                        <tfoot>
+                            <tr class="border-t border-box-border font-semibold text-ink-900 dark:text-ink-100">
+                                <td class="pt-1" colspan="2">Total</td>
+                                <td class="pt-1 text-right tabular-nums">{{ summary.count }}</td>
+                            </tr>
+                        </tfoot>
+                    </table>
+
+                    <h3 class="mb-2 mt-4 text-xs font-semibold">Ratings</h3>
+                    <table class="w-full text-sm">
+                        <caption class="sr-only">Model ratings</caption>
+                        <thead class="sr-only">
                             <tr>
-                                <td class="py-0.5 pr-3 text-ink-900 dark:text-ink-100">{{ model.name }}</td>
-                                <td class="py-0.5 text-right tabular-nums text-ink-900 dark:text-ink-100">{{ model.rating }}¢</td>
+                                <th scope="col">Model</th>
+                                <th scope="col">Rating</th>
                             </tr>
-                        {% endfor %}
-                    </tbody>
-                    <tfoot>
-                        <tr class="border-t border-box-border font-semibold text-ink-900 dark:text-ink-100">
-                            <td class="pt-1">Total</td>
-                            <td class="pt-1 text-right tabular-nums">{{ summary.rating }}¢</td>
-                        </tr>
-                    </tfoot>
-                </table>
-            </c-ui.tabs.tab>
-        </c-ui.tabs>
-    </div>
-</c-ui.dropdown>
-</span>
+                        </thead>
+                        <tbody>
+                            {% for model in summary.models %}
+                                <tr>
+                                    <td class="py-0.5 pr-3 text-ink-900 dark:text-ink-100">{{ model.name }}</td>
+                                    <td class="py-0.5 text-right tabular-nums text-ink-900 dark:text-ink-100">{{ model.rating }}¢</td>
+                                </tr>
+                            {% endfor %}
+                        </tbody>
+                        <tfoot>
+                            <tr class="border-t border-box-border font-semibold text-ink-900 dark:text-ink-100">
+                                <td class="pt-1">Total</td>
+                                <td class="pt-1 text-right tabular-nums">{{ summary.rating }}¢</td>
+                            </tr>
+                        </tfoot>
+                    </table>
+                </div>
+            </div>
+        </details>
+    {% endreact_host %}
+{% endif %}

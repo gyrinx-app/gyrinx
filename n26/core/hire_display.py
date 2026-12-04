@@ -17,7 +17,7 @@ from n26.core.hire import (
     section_hire_list,
     supplementary_profiles,
 )
-from n26.core.render import roster, summarise_roster
+from n26.core.render import roster, roster_summary_data, summarise_roster
 from n26.library.staged import sees_staged
 
 HIRE_SCOPES = {
@@ -242,19 +242,5 @@ def figures_data(gang, summary, *, trade_points_href="", credits_href=""):
             figure("Eq", "Stashed equipment value", gang.stash_rating),
             figure("W", "Wealth", gang.wealth),
         ],
-        "roster": {
-            "count": summary.count,
-            "rating": summary.rating,
-            "groups": [
-                {
-                    "profile": group.profile,
-                    "category": group.category,
-                    "count": group.count,
-                }
-                for group in summary.groups
-            ],
-            "models": [
-                {"name": model.name, "rating": model.rating} for model in summary.models
-            ],
-        },
+        "roster": roster_summary_data(summary),
     }
