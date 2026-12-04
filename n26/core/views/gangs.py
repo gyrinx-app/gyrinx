@@ -1051,6 +1051,51 @@ def rename_dialog_props(request, miniature, form=None):
     }
 
 
+def _create_gang_form_props(request, form):
+    """Project the founding form's values and validation for the create-gang island.
+
+    Artwork is an allowlisted element tree. The island posts the same field
+    names the form validates.
+    """
+    from django.middleware.csrf import get_token
+
+    from n26.badges import svg_tree
+    from n26.core.templatetags.artwork import safe_artwork
+
+    def field_props(name):
+        field = form[name]
+        return {
+            "label": field.label,
+            "description": field.help_text,
+            "errors": list(field.errors),
+        }
+
+    def text_props(name):
+        value = form[name].value()
+        return {**field_props(name), "value": "" if value is None else str(value)}
+
+    return {
+        "action": reverse("n26-create-gang"),
+        "submitLabel": "Create gang",
+        "csrfToken": get_token(request),
+        "errors": list(form.non_field_errors()),
+        "name": text_props("name"),
+        "gangType": field_props("gang_type"),
+        "gangTypes": [
+            {
+                "value": choice["value"],
+                "label": choice["label"],
+                "description": choice["description"],
+                "checked": choice["checked"],
+                "icon": svg_tree(safe_artwork(choice["icon"])),
+            }
+            for choice in form.gang_type_choices()
+        ],
+        "startingCredits": text_props("starting_credits"),
+        "colour": text_props("colour"),
+    }
+
+
 @login_required
 def create_gang(request):
     """Create a gang and its founding assignment in one transaction.
@@ -1117,7 +1162,10 @@ def create_gang(request):
     return render(
         request,
         "n26/create_gang.html",
-        {"form": form, "gang_types": form.gang_type_choices()},
+        {
+            "form": form,
+            "create_gang": _create_gang_form_props(request, form),
+        },
     )
 
 

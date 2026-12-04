@@ -1,8 +1,8 @@
 {% extends "n26/layouts/base.html" %}
+{% load react %}
 {% comment %}
-Bind the gang founding form and create the gang, its founding assignment and built-in
-grants after validation. The gallery uses designsystem/shell/new_gang.html with sample
-types.
+Found a gang. The island posts the Django form; validation and the founding
+write stay on this view. The gallery still draws c-n26.view.create-gang.
 {% endcomment %}
 {% block head_title %}Create a gang{% endblock head_title %}
 {% block nav_heading %}Create a gang{% endblock nav_heading %}
@@ -10,20 +10,20 @@ types.
     {% include "n26/_nav.html" with here="gangs" %}
 {% endblock %}
 {% block content %}
-    <c-n26.view.create-gang action="{% url 'n26-create-gang' %}"
-                            :form="form"
-                            :gang_types="gang_types"
-                            :boxed_sections="True">
-        <c-slot name="breadcrumb">
-            <c-ui.breadcrumbs>
-                <c-ui.breadcrumbs.item>
-                    <c-n26.user-link :user="user" tone="current" />
-                </c-ui.breadcrumbs.item>
-                <c-ui.breadcrumbs.item :current="True">
-                    Gang
-                </c-ui.breadcrumbs.item>
-            </c-ui.breadcrumbs>
-        </c-slot>
-        {% csrf_token %}
-    </c-n26.view.create-gang>
+    <div class="max-w-3xl space-y-8">
+        <c-n26.page-header title="Create a gang"
+                           lead="Required fields are marked with an asterisk (*).">
+            <c-slot name="breadcrumb">
+                <c-ui.breadcrumbs>
+                    <c-ui.breadcrumbs.item>
+                        <c-n26.user-link :user="user" tone="current" />
+                    </c-ui.breadcrumbs.item>
+                    <c-ui.breadcrumbs.item :current="True">
+                        Gang
+                    </c-ui.breadcrumbs.item>
+                </c-ui.breadcrumbs>
+            </c-slot>
+        </c-n26.page-header>
+        {% react_island "create-gang" create_gang %}
+    </div>
 {% endblock content %}

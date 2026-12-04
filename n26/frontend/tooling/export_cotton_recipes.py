@@ -1295,6 +1295,7 @@ def radio_cards_recipe():
             "flairText": class_name(enabled[4]),
             "flairTextUnwrapped": class_name(unwrapped[4]),
             "flair": class_name(enabled[5]),
+            "flairUnwrapped": class_name(unwrapped[5]),
             "description": class_name(enabled[7]),
             "descriptionUnwrapped": class_name(unwrapped[7]),
             "details": class_name(detail[0]),

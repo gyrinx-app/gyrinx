@@ -47,6 +47,8 @@ def test_radio_card_recipes_keep_the_cotton_layout_and_states():
     assert "cursor-not-allowed" in radio["card"]["disabled"]
     assert "truncate" not in radio["card"]["label"]
     assert "whitespace-nowrap" not in radio["card"]["flairText"]
+    assert "n26-icon-inline" in radio["card"]["flairUnwrapped"]
+    assert "ml-1.5" in radio["card"]["flair"]
     assert "bg-amber-100" in form["badge"]
     assert form["buttonSmall"]["primary"] != form["button"]["primary"]
 
