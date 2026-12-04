@@ -2078,8 +2078,10 @@ def test_post_cycle_handoff(
         record = op.complete_action(
             record, revision=record.revision, review=record.review, outcome=outcome
         )
-    assert not client.get(url).context["props"]["fighters"][0]["actions"]
-    assert client.post(url, {**start, "key": str(uuid4())}).status_code == 422
+    model_row = client.get(url).context["props"]["fighters"][0]
+    assert model_row["completedCount"] == 1
+    assert [option["id"] for option in model_row["actions"]] == [str(offered.pk)]
+    assert client.post(url, {**start, "key": str(uuid4())}).status_code == 200
 
     data = {"command": "income", "quote": props["quote"]}
     assert client.post(url, data).status_code == 200
@@ -2117,3 +2119,142 @@ def test_post_cycle_handoff(
     assert not CycleIncomeReceipt.objects.filter(gang=gang).exists()
     gang.refresh_from_db()
     assert_reconciled(gang)
+
+
+def test_train_warns_on_repeats_and_undo_leaves_an_audited_result(
+    post_cycle_flag,
+    configured,
+    campaign,
+    owner,
+    player,
+    gang_type,
+    client,
+    make_profile,
+    counter_tracking,
+):
+    from django.urls import reverse
+
+    from n26.core.models import ActionRecord
+    from n26.core.operations import operation
+    from n26.library import authoring
+    from n26.library.models import Action, Counter
+    from n26.library.standard_content import STANDARD_CONTENT
+    from n26.tests.sandbox.actions import hire
+
+    foundation = STANDARD_CONTENT["train-action"]
+    foundation.create()
+    foundation.create()
+    assert foundation.status() == "complete"
+    xp = Counter.objects.in_default_pack().get(name="XP")
+    train = Action.objects.in_default_pack().get(name="Train")
+    gang = found_gang("Ash Lanterns", gang_type, owner=player, budget=1000)
+    join_campaign(gang, campaign)
+    fighter = hire(gang, make_profile("Hunter"), "Vesper")
+    with operation(gang, actor=player) as op:
+        xp_assignment = op.assign(xp, miniature=fighter)
+        op.tally(xp_assignment, 3)
+    ended = start_campaign(campaign, owner)
+    advance(campaign, owner, ended)
+    cycle_id = ended.current_cycle_id
+    url = reverse("n26-post-cycle", args=[campaign.pk, gang.pk, cycle_id])
+
+    def xp_value():
+        xp_assignment.refresh_from_db()
+        return xp_assignment.counter_value.value
+
+    def start_train():
+        row = client.get(url).context["props"]["fighters"][0]
+        (option,) = row["actions"]
+        assert option["name"] == "Train"
+        payload = {
+            "command": "start",
+            "fighter": row["id"],
+            "action": option["id"],
+            "key": option["key"],
+        }
+        response = client.post(url, payload)
+        assert response.status_code == 200
+        assert client.post(url, payload).json() == response.json()
+        start_href = response.json()["href"]
+        review = client.get(start_href, follow=True).context["action_props"]
+        assert review["facts"]["stage"] == "review"
+        return review
+
+    client.force_login(player)
+    normal = start_train()
+    assert normal["facts"]["submit_label"] == "Confirm"
+    assert normal["facts"]["changes"][0]["after"] == 5
+    assert xp_value() == 3
+    saved = client.post(normal["commandHref"], normal["values"])
+    assert saved.status_code == 200
+    assert client.post(normal["commandHref"], normal["values"]).json()["replayed"]
+    assert xp_value() == 5
+
+    client.force_login(owner)
+    repeat = start_train()
+    assert repeat["facts"]["submit_label"] == "Continue anyway"
+    assert (
+        "Vesper has already taken a post-cycle action"
+        in repeat["facts"]["post_cycle_warning"]
+    )
+    saved = client.post(repeat["commandHref"], repeat["values"])
+    assert saved.status_code == 200
+    assert xp_value() == 7
+    sequence = client.get(url).context["props"]
+    assert sequence["fighters"][0]["completedCount"] == 2
+    assert [row["outcome"] for row in sequence["records"]] == ["Gain 2 XP", "Gain 2 XP"]
+
+    result = client.get(saved.json()["nextUrl"]).context["action_props"]
+    undo = client.get(result["facts"]["undo_href"]).context["action_props"]
+    assert undo["facts"]["undo_label"] == "Undo training"
+    assert undo["facts"]["changes"] == [
+        {"kind": "counter", "name": "XP", "before": 7, "after": 5}
+    ]
+    undone = client.post(undo["commandHref"], undo["values"])
+    assert undone.status_code == 200
+    assert client.post(undo["commandHref"], undo["values"]).json()["replayed"]
+    assert xp_value() == 5
+    sequence = client.get(url).context["props"]
+    assert sequence["fighters"][0]["completedCount"] == 1
+    assert [row["state"] for row in sequence["records"]] == ["Undone", "Completed"]
+    record = ActionRecord.objects.get(action=train, state=ActionRecord.State.UNDONE)
+    assert str(record.cycle_id) == cycle_id
+    assert {
+        str(event_cycle)
+        for event_cycle in record.ledger_events.values_list("cycle_id", flat=True)
+    } == {cycle_id}
+
+    first_result = client.get(sequence["records"][1]["href"]).context["action_props"]
+    undo = client.get(first_result["facts"]["undo_href"]).context["action_props"]
+    assert client.post(undo["commandHref"], undo["values"]).status_code == 200
+    assert xp_value() == 3
+    stale = start_train()
+    assert not stale["facts"]["post_cycle_warning"]
+
+    from n26.core.cycle_context import CycleContext
+    from n26.core.post_cycle import action_warning
+
+    glitch = authoring.create_counter("Glitch Count")
+    outcome = authoring.create_outcome(
+        "Clear glitches",
+        authoring.apply_changes(authoring.counter_change(glitch, "set", 0)),
+    )
+    evolve = authoring.create_action("Suit Evolution", "post_cycle", outcomes=[outcome])
+    with operation(
+        gang, actor=player, cycle_context=CycleContext(str(campaign.pk), cycle_id)
+    ) as op:
+        op.assign(evolve, miniature=fighter)
+        op.tally(op.assign(glitch, miniature=fighter), 1)
+        changed = op.start_action(fighter, evolve, uuid4())
+        changed = op.review_action(changed, outcome=outcome)
+        op.complete_action(
+            changed, revision=changed.revision, review=changed.review, outcome=outcome
+        )
+        repeat_evolution = op.start_action(fighter, evolve, uuid4())
+        assert action_warning(repeat_evolution) == ""
+
+    rejected = client.post(stale["commandHref"], stale["values"])
+    assert rejected.status_code == 409
+    fresh = client.get(rejected.json()["reviewUrl"]).context["action_props"]
+    assert fresh["facts"]["submit_label"] == "Continue anyway"
+    assert xp_value() == 3

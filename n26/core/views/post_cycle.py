@@ -18,7 +18,8 @@ from n26.core.fields import to_ulid
 from n26.core.models import ActionRecord, Campaign, Gang, Miniature
 from n26.core.models.cycle import CycleIncomeReceipt
 from n26.core.operations import Refusal, operation
-from n26.library.models import Action
+from n26.library.fighter_action_content import TRAIN, is_standard_action
+from n26.library.models import Action, ApplyChanges
 
 
 @login_required
@@ -69,17 +70,23 @@ def sequence(request, pk, gang_pk, cycle_pk):
                     timing=Action.Timing.POST_CYCLE,
                 )
                 key = UUID(request.POST["key"])
-                if (
-                    action.allowance_rule is None
-                    and post_cycle.settled_actions(gang, cycle.pk)
-                    .filter(fighter=fighter, action=action)
-                    .exclude(request_key=key)
-                    .exists()
-                ):
-                    raise Refusal(
-                        "This fighter has already resolved this action for the cycle."
-                    )
                 record = op.start_action(fighter, action, key)
+                if (
+                    record.state == ActionRecord.State.STARTED
+                    and record.outcome_id is None
+                    and is_standard_action(action, TRAIN)
+                ):
+                    choices = list(
+                        action.outcomes.select_related("outcome__apply_changes")[:2]
+                    )
+                    if len(choices) == 1 and isinstance(
+                        choices[0].outcome.operation, ApplyChanges
+                    ):
+                        outcome = choices[0].outcome
+                        record = op.save_action_choices(
+                            record, outcome=outcome, terms={}
+                        )
+                        record = op.review_action(record, outcome=outcome, terms={})
                 return JsonResponse({"href": flow_url(fighter, record, "resume")})
         except Refusal as exc:
             return JsonResponse({"error": exc.public_message}, status=422)
@@ -100,13 +107,15 @@ def sequence(request, pk, gang_pk, cycle_pk):
         else post_cycle.income(gang, card=card, index=index)
     )
     records = list(
-        ActionRecord.objects.filter(gang=gang, cycle=cycle).select_related(
+        ActionRecord.objects.filter(gang=gang, cycle=cycle)
+        .select_related(
             "action",
             "fighter",
             "outcome",
             "completed_event__actor",
             "started_event__actor",
         )
+        .order_by("-modified", "-pk")
     )
     drafts = list(
         post_cycle.drafts_for(gang).select_related("cycle", "fighter", "action")
@@ -165,7 +174,10 @@ def sequence(request, pk, gang_pk, cycle_pk):
                 else "",
                 "href": flow_url(r.fighter, r, "resume")
                 if r.state == "started"
+                else flow_url(r.fighter, r, "done")
+                if r.state == ActionRecord.State.COMPLETED
                 else "",
+                "inProgress": r.state == ActionRecord.State.STARTED,
             }
             for r in records
         ],

@@ -5,7 +5,7 @@ from dataclasses import asdict
 from uuid import uuid4
 
 from django.core import signing
-from django.db.models import F, Q
+from django.db.models import Count, F, Q
 from django.urls import reverse
 
 from n26 import flags
@@ -25,6 +25,7 @@ from n26.core.models import (
 )
 from n26.core.models.cycle import CycleIncomeReceipt
 from n26.core.operations import Refusal
+from n26.library.fighter_action_content import is_standard_action
 from n26.library.income import is_income_counter
 from n26.library.models import Action
 
@@ -82,18 +83,49 @@ def drafts_for(gang):
     )
 
 
-def settled_actions(gang, cycle_id):
+def completed_actions(gang, cycle_id):
     return ActionRecord.objects.filter(
         gang=gang,
         cycle_id=cycle_id,
-        state__in=(ActionRecord.State.COMPLETED, ActionRecord.State.APPLIED_BY_HAND),
+        action__timing=Action.Timing.POST_CYCLE,
+        state=ActionRecord.State.COMPLETED,
+        allowance__isnull=True,
+    )
+
+
+def action_warning(record):
+    if (
+        not record.cycle_id
+        or record.allowance_id
+        or record.action.timing != Action.Timing.POST_CYCLE
+    ):
+        return ""
+    prior = set(
+        completed_actions(record.gang, record.cycle_id)
+        .filter(fighter_id=record.fighter_id)
+        .exclude(pk=record.pk)
+        .values_list("action_id", flat=True)
+    )
+    if not prior:
+        return ""
+    if record.action_id in prior and is_standard_action(
+        record.action, "Suit Evolution"
+    ):
+        return ""
+    return (
+        f"{record.fighter.name} has already taken a post-cycle action in {record.cycle.name}. "
+        "Continuing records another action for this cycle."
     )
 
 
 def fighter_rows(gang, card, index, cycle, drafts):
     blocked = {(draft.fighter_id, draft.action_id) for draft in drafts}
-    settled = set(
-        settled_actions(gang, cycle.pk).values_list("fighter_id", "action_id")
+    completed = dict(
+        completed_actions(gang, cycle.pk)
+        .order_by()
+        .values("fighter_id")
+        .annotate(total=Count("pk"))
+        .values_list("fighter_id", "total")
     )
     fighters = list(
         Miniature.objects.filter(membership__gang=gang, membership__archived=False)
@@ -130,15 +162,20 @@ def fighter_rows(gang, card, index, cycle, drafts):
                     or offer.action.rank_allowance_rule_id
                     or offer.action.battle_allowance_rule_id
                 )
-                and (fighter.pk, offer.action.pk) not in settled
             }
         options.update(earned[fighter.pk])
         rows.append(
             {
                 "id": str(fighter.pk),
                 "name": fighter.name,
+                "completedCount": completed.get(fighter.pk, 0),
                 "actions": [
-                    {"id": str(action), "name": name, "key": str(uuid4())}
+                    {
+                        "id": str(action),
+                        "name": name,
+                        "key": str(uuid4()),
+                        "earned": action in earned[fighter.pk],
+                    }
                     for action, name in options.items()
                     if (fighter.pk, action) not in blocked
                 ],
@@ -223,7 +260,10 @@ def links(actor, *, campaign=None, gang=None, card=None):
     if card is not None:
         index = build_modifier_index(carriers(card, *card.members.values()))
         available_count = sum(
-            bool(row["actions"])
+            any(
+                action["earned"] or not row["completedCount"]
+                for action in row["actions"]
+            )
             for row in fighter_rows(gang, card, index, cycle, drafts_for(gang))
         )
     rows = []

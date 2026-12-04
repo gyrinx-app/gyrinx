@@ -2391,9 +2391,94 @@ def _check_fighter_actions():
     return total, total
 
 
+def _train_action_parts():
+    from n26.library.fighter_action_content import TRAIN
+    from n26.library.models import Action, Counter
+
+    return (
+        Counter.objects.in_default_pack()
+        .filter(name__iexact=XP_COUNTER, qualifier="")
+        .first(),
+        Action.objects.in_default_pack()
+        .filter(name__iexact=TRAIN, qualifier="")
+        .first(),
+    )
+
+
+def _check_train_action():
+    xp, action = _train_action_parts()
+    if xp is None or action is None:
+        return 0, 1
+    return int(_train_definition_matches(action, xp) and _train_granted(xp, action)), 1
+
+
+def _train_definition_matches(action, xp):
+    outcomes = list(action.outcomes.select_related("outcome__apply_changes"))
+    configured = outcomes[0].outcome.apply_changes if len(outcomes) == 1 else None
+    return (
+        configured is not None
+        and configured.changes.count() == 1
+        and configured.changes.filter(
+            counter_change__counter=xp,
+            counter_change__mode="add",
+            counter_change__amount=2,
+        ).exists()
+        and action.timing == "post_cycle"
+        and not action.archived
+        and not action.staged
+        and not action.allowance_rule
+        and not action.use_price.exists()
+    )
+
+
+def _train_granted(xp, action):
+    return any(
+        _bearer_scope_matches(modifier)
+        and modifier.targets_miniature.reach == "bearer"
+        and modifier.adds_assignable_id
+        and modifier.adds_assignable.action_id == action.pk
+        and not modifier.adds_assignable.with_pick_id
+        for modifier in xp.modifiers.select_related(
+            "targets_miniature", "adds_assignable"
+        )
+    )
+
+
+def _create_train_action():
+    from n26.library import authoring
+    from n26.library.fighter_action_content import TRAIN
+    from n26.library.models import Counter
+    from n26.library.models.pack import get_default_pack
+
+    xp, action = _train_action_parts()
+    if xp is None:
+        xp = Counter.objects.create(name=XP_COUNTER, pack=get_default_pack())
+    if action is None:
+        outcome = authoring.create_outcome(
+            "Gain 2 XP", authoring.apply_changes(authoring.counter_change(xp, "add", 2))
+        )
+        action = authoring.create_action(TRAIN, "post_cycle", outcomes=[outcome])
+    if not _train_definition_matches(action, xp):
+        raise ValueError("Train already has different rules in the default pack.")
+    if not _train_granted(xp, action):
+        authoring.modifier(
+            "Train for models with XP",
+            authoring.targets_model(),
+            authoring.ef_adds(action),
+            attach_to=xp,
+        )
+
+
 STANDARD_CONTENT = {
     item.key: item
     for item in [
+        StandardContent(
+            key="train-action",
+            name="Train",
+            help="Give models with XP the Train post-cycle action.",
+            check=_check_train_action,
+            create=_create_train_action,
+        ),
         StandardContent(
             key="fighter-actions",
             name="Fighter actions and advancement table",

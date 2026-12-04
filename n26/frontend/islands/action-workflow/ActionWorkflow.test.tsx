@@ -95,6 +95,47 @@ afterEach(() => {
     window.history.replaceState(null, "", "/");
 });
 
+test("a post-cycle rule warning leaves the action available to confirm", () => {
+    render(
+        <ActionWorkflow
+            {...props}
+            title="Train"
+            facts={{
+                ...props.facts,
+                stage: "review",
+                submit_label: "Continue anyway",
+                post_cycle_warning:
+                    "Mara has already taken a post-cycle action in Cycle 2.",
+                changes: [
+                    {
+                        kind: "counter",
+                        name: "XP",
+                        before: 3,
+                        after: 5,
+                        removed_count: 0,
+                        slot_type: "",
+                    },
+                ],
+            }}
+            onNavigate={vi.fn()}
+        />,
+    );
+    expect(
+        screen.getByText(
+            "Mara has already taken a post-cycle action in Cycle 2.",
+        ),
+    ).toBeTruthy();
+    expect(screen.getByText("XP")).toBeTruthy();
+    expect(screen.getByText("3 → 5")).toBeTruthy();
+    expect(
+        (
+            screen.getByRole("button", {
+                name: "Continue anyway",
+            }) as HTMLButtonElement
+        ).disabled,
+    ).toBe(false);
+});
+
 test("the default rolled radio is selected and the disabled entered total is omitted", async () => {
     const fetch = vi
         .fn()

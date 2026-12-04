@@ -12,6 +12,7 @@ from django.urls import reverse
 
 from n26.core.action_records import has_recorded_action_roll
 from n26.core.action_stages import (
+    ReviewChanged,
     StageInput,
     StageNavigation,
     StagePage,
@@ -588,6 +589,13 @@ def change(actor, pk, target, data):
                     "This action is no longer available. Review the current flow before continuing."
                 ]
             }
+    except ReviewChanged as refusal:
+        return ActionResult(
+            conflict=True,
+            code="revision_conflict",
+            review_url=reverse("n26-action-flow", args=[pk, target.key, target.step]),
+            errors={"__all__": [str(refusal)]},
+        )
     except Refusal as refusal:
         return ActionResult(errors={"__all__": [str(refusal)]})
     except ValidationError, ValueError:

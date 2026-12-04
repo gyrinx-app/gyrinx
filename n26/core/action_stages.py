@@ -34,11 +34,13 @@ from n26.core.action_records import (
     active_action_record,
     preview_changes_review,
     quote_for,
+    train_undo_snapshot,
 )
 from n26.core.counter_tracking import is_active as counter_tracking_is_active
 from n26.core.flow import FlowStep
 from n26.core.models import ActionAllowance, ActionRecord, LedgerEvent
 from n26.core.operations import Refusal
+from n26.library.fighter_action_content import TRAIN, is_standard_action
 from n26.library.models import (
     Action,
     ApplyChanges,
@@ -65,6 +67,10 @@ class StageInput:
 @dataclass
 class StagePage:
     context: dict
+
+
+class ReviewChanged(Refusal):
+    """Confirmation needs a fresh view of the action."""
 
 
 @dataclass
@@ -271,12 +277,13 @@ def _record_or_404(fighter, key):
         raise Http404("No such action use") from None
 
 
-def _review_token(record):
+def _review_token(record, *, warning=""):
     return signing.dumps(
         {
             "record": str(record.pk),
             "revision": record.revision,
             "review": record.review,
+            **({"post_cycle_warning": warning} if warning else {}),
         },
         salt=REVIEW_SALT,
         compress=True,
@@ -348,10 +355,12 @@ def _page(
 ):
     back = record_home(fighter, record, command.actor)
     sequence = back != reverse("n26-edit-fighter", args=[fighter.pk])
+    direct_train = is_standard_action(action, TRAIN) and stage in {"review", "done"}
     cancel_href = flow_url(fighter, record, "cancel") if _can_cancel(record) else ""
     outcome_href = (
         flow_url(fighter, record, "outcome")
         if _can_cancel(record)
+        and not direct_train
         and not correction
         and stage not in {"start", "done", "cancel", "by-hand", "on-hold"}
         and (
@@ -363,12 +372,15 @@ def _page(
     )
     done_href = ""
     if stage == "done":
-        done_href = back
+        done_href = back + "?actions=recorded" if sequence else back
         back_href = context.get("correct_href", "")
         back_label = "Change result" if back_href else ""
     elif stage == "undo":
         back_href = flow_url(fighter, record, "done")
         back_label = "← Back to result"
+    elif direct_train:
+        back_href = ""
+        back_label = ""
     elif stage == "cancel":
         back_href = flow_url(fighter, record, "resume")
         back_label = "Save and return later"
@@ -432,7 +444,9 @@ def _page(
             ),
             "stage": stage,
             "correction": correction,
-            "steps": _steps(
+            "steps": []
+            if direct_train
+            else _steps(
                 record or preview,
                 action=action,
                 stage=stage,
@@ -441,6 +455,8 @@ def _page(
                 links=links,
             ),
             "back": back,
+            "post_cycle_href": back if sequence else "",
+            "post_cycle_name": record.cycle.name if sequence else "",
             "back_href": back_href,
             "resume_href": flow_url(fighter, record, "resume") if record else "",
             "back_label": back_label,
@@ -649,8 +665,8 @@ def _applied_facts(record):
         ]
         if applied_review and isinstance(configured, ApplyChanges)
         else [],
-        "show_outcome": not isinstance(configured, ResolveAdvancement)
-        or choice is None,
+        "show_outcome": not is_standard_action(record.action, TRAIN)
+        and (not isinstance(configured, ResolveAdvancement) or choice is None),
         "outcome_description": _description(record.outcome),
     }
 
@@ -906,6 +922,9 @@ def action_flow(command, fighter, record_id, step):
     if record.state == ActionRecord.State.CANCELLED:
         command.notice("info", "This flow was cancelled.")
         return navigate(record_home(fighter, record, command.actor))
+    if record.state == ActionRecord.State.UNDONE:
+        command.notice("info", "This action was undone.")
+        return navigate(record_home(fighter, record, command.actor))
     if step == "undo":
         return _undo(command, fighter, record)
     if (
@@ -1004,6 +1023,7 @@ def action_flow(command, fighter, record_id, step):
         if record.state != ActionRecord.State.COMPLETED:
             return navigate(flow_url(fighter, record, "resume"))
         can_correct = not isinstance(record.outcome.operation, ApplyChanges)
+        train = is_standard_action(record.action, TRAIN)
         return _page(
             command,
             fighter,
@@ -1013,9 +1033,13 @@ def action_flow(command, fighter, record_id, step):
             **_applied_facts(record),
             correct_href=flow_url(fighter, record, "correct") if can_correct else "",
             undo_href=flow_url(fighter, record, "undo")
-            if record.allowance_id
-            and isinstance(record.outcome.operation, ResolveAdvancement)
+            if train
+            or (
+                record.allowance_id
+                and isinstance(record.outcome.operation, ResolveAdvancement)
+            )
             else "",
+            undo_label="Undo training" if train else "Undo advancement",
         )
     correction = record.state == ActionRecord.State.COMPLETED
     if step == "outcome" and not correction:
@@ -1168,6 +1192,8 @@ def _choose_augmentation(command, fighter, record, configured, *, correction):
 
 
 def _review(command, fighter, record, *, correction):
+    from n26.core.post_cycle import action_warning
+
     if not command.submitted and not record.review:
         return navigate(
             flow_url(fighter, record, "correct" if correction else "outcome")
@@ -1186,13 +1212,35 @@ def _review(command, fighter, record, *, correction):
             return _refusal_page(
                 command, fighter, record.action, refusal, record=record
             )
+    train = is_standard_action(record.action, TRAIN)
+    change_href = ""
+    if not train:
+        if isinstance(record.outcome.operation, ApplyChanges):
+            change_href = flow_url(fighter, record, "outcome")
+        else:
+            change_href = flow_url(
+                fighter, record, "correct" if correction else "choose"
+            )
+    warning = (
+        action_warning(record)
+        if not correction and flags.post_cycle_enabled(command.actor)
+        else ""
+    )
     form = ConfirmActionForm(
-        command.data or None, initial={"review": _review_token(record)}
+        command.data or None, initial={"review": _review_token(record, warning=warning)}
     )
     if command.submitted and form.is_valid():
         try:
             reviewed = _submitted_review(record, form.cleaned_data["review"])
             correction = reviewed["review"].get("correction") is True
+            if (
+                not correction
+                and record.state == ActionRecord.State.STARTED
+                and reviewed.get("post_cycle_warning", "") != warning
+            ):
+                raise ReviewChanged(
+                    "The model’s post-cycle actions changed. Review this action again."
+                )
             with nullcontext(command.op) as op:
                 if correction:
                     op.correct_action(
@@ -1225,7 +1273,9 @@ def _review(command, fighter, record, *, correction):
         payment_tallies=() if correction else _review_payments(record),
         outcome_description=_description(record.outcome),
         review_choice=_review_choice(record),
-        show_outcome=not isinstance(record.outcome.operation, ResolveAdvancement),
+        show_outcome=not train
+        and not isinstance(record.outcome.operation, ResolveAdvancement),
+        post_cycle_warning=warning,
         change_preview=record.review.get("target", [])
         if isinstance(record.outcome.operation, ApplyChanges)
         else [],
@@ -1235,10 +1285,14 @@ def _review(command, fighter, record, *, correction):
                 getattr(record, "advancement_selection", None), "roll_event_id", None
             )
         ),
-        change_href=flow_url(fighter, record, "correct" if correction else "choose")
-        if not isinstance(record.outcome.operation, ApplyChanges)
-        else flow_url(fighter, record, "outcome"),
-        submit_label="Save correction" if correction else "Confirm",
+        change_href=change_href,
+        submit_label=(
+            "Save correction"
+            if correction
+            else "Continue anyway"
+            if warning
+            else "Confirm"
+        ),
         submit_variant="success",
     )
 
@@ -1247,30 +1301,59 @@ def _undo(command, fighter, record):
     from n26.core.advancements import advancement_undo_snapshot
     from n26.core.allowances import allowance_hold_reason
 
+    train = is_standard_action(record.action, TRAIN)
+    subject = "training" if train else "advancement"
+    label = f"Undo {subject}"
     form = ConfirmActionForm(command.data if command.submitted else None)
     if command.submitted and form.is_valid():
         try:
             expected = signing.loads(form.cleaned_data["review"], salt=UNDO_SALT)
         except signing.BadSignature:
-            raise Refusal("Review this advancement again before undoing it.") from None
+            raise Refusal(
+                f"Review this {subject} again before undoing it."
+            ) from None
         if expected.get("record") != str(record.pk):
-            raise Refusal("That confirmation belongs to another advancement.")
+            raise Refusal(f"That confirmation belongs to another {subject}.")
         with nullcontext(command.op) as op:
             op.undo_action(record, expected=expected)
         command.notice(
-            "success", "Advancement undone. Its earned use is waiting again."
+            "success",
+            "Training undone. 2 XP removed."
+            if train
+            else "Advancement undone. Its earned use is waiting again.",
         )
         return navigate(record_home(fighter, record, command.actor))
     try:
-        expected = advancement_undo_snapshot(record)
+        expected = (
+            train_undo_snapshot(record) if train else advancement_undo_snapshot(record)
+        )
     except Refusal as refusal:
         return _refusal_page(command, fighter, record.action, refusal, record=record)
     form.initial["review"] = signing.dumps(expected, salt=UNDO_SALT, compress=True)
-    allowance = (
-        ActionAllowance.objects.with_progression_value()
-        .select_related("rank_table__counter")
-        .get(pk=record.allowance_id)
-    )
+    if train:
+        facts = {
+            "undo_label": label,
+            "undo_detail": "Recorded actions will show this training as undone.",
+            "change_preview": [
+                {
+                    "kind": "counter",
+                    "name": "XP",
+                    "before": expected["before"],
+                    "after": expected["after"],
+                }
+            ],
+        }
+    else:
+        allowance = (
+            ActionAllowance.objects.with_progression_value()
+            .select_related("rank_table__counter")
+            .get(pk=record.allowance_id)
+        )
+        facts = _applied_facts(record)
+        facts["hold_reason"] = allowance_hold_reason(allowance)
+        facts["keeps_stashed_weapons"] = record.ledger_events.filter(
+            kind=LedgerEvent.Kind.MOVED, note="Promotion"
+        ).exists()
     return _page(
         command,
         fighter,
@@ -1278,13 +1361,9 @@ def _undo(command, fighter, record):
         record=record,
         stage="undo",
         form=form,
-        submit_label="Undo advancement",
+        submit_label=label,
         submit_variant="danger",
-        hold_reason=allowance_hold_reason(allowance),
-        **_applied_facts(record),
-        keeps_stashed_weapons=record.ledger_events.filter(
-            kind=LedgerEvent.Kind.MOVED, note="Promotion"
-        ).exists(),
+        **facts,
     )
 
 

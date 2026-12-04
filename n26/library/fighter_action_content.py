@@ -6,6 +6,16 @@ creates ordinary grants; runtime progression reads the resulting content.
 
 from dataclasses import dataclass, field
 
+TRAIN = "Train"
+
+
+def is_standard_action(action, name):
+    return (
+        action.name.casefold() == name.casefold()
+        and not action.qualifier
+        and action.pack.is_default
+    )
+
 
 @dataclass(frozen=True)
 class BindingRecipe:

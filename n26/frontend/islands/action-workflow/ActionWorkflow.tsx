@@ -117,6 +117,8 @@ export type ActionWorkflowProps = {
     gangName: string;
     gangHref: string;
     modelHref: string;
+    postCycleHref?: string;
+    postCycleName?: string;
     facts: Facts;
     values: Values;
     errors: FormErrors;
@@ -752,7 +754,7 @@ export function ActionWorkflow(props: ActionWorkflowProps) {
                         !["done", "cancel", "by-hand"].includes(f.stage) &&
                         !f.correction &&
                         link(f.cancel_href, "Cancel")}
-                    {link(f.undo_href, "Undo advancement")}
+                    {link(f.undo_href, f.undo_label || "Undo advancement")}
                     {link(f.done_href, "Done", "primary")}
                     {f.submit_label && !f.recovery_only && (
                         <Button
@@ -772,11 +774,13 @@ export function ActionWorkflow(props: ActionWorkflowProps) {
             <WorkflowPage
                 ref={formRef}
                 title={props.title}
-                lead={
-                    f.earned_threshold
-                        ? `${props.modelName} · Earned at ${f.earned_threshold}`
-                        : props.modelName
-                }
+                lead={[
+                    props.modelName,
+                    props.postCycleName,
+                    f.earned_threshold && `Earned at ${f.earned_threshold}`,
+                ]
+                    .filter(Boolean)
+                    .join(" · ")}
                 action={props.action}
                 method="post"
                 onSubmit={save}
@@ -793,7 +797,15 @@ export function ActionWorkflow(props: ActionWorkflowProps) {
                     <Breadcrumbs
                         items={[
                             { label: props.gangName, href: props.gangHref },
-                            { label: props.modelName, href: props.modelHref },
+                            props.postCycleHref
+                                ? {
+                                      label: "Post-cycle sequence",
+                                      href: props.postCycleHref,
+                                  }
+                                : {
+                                      label: props.modelName,
+                                      href: props.modelHref,
+                                  },
                             { label: props.title },
                         ]}
                     />
