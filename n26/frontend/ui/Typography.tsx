@@ -45,6 +45,7 @@ export function Text({
         | "caption"
         | "dl"
         | "dt"
+        | "dd"
         | "legend"
         | "output"
         | "summary"

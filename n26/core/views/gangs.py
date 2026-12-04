@@ -12,7 +12,6 @@ from django.db.models.functions import Coalesce
 from django.http import Http404, JsonResponse
 from django.shortcuts import redirect, render
 from django.urls import reverse
-from django.utils.safestring import mark_safe
 from django.views.decorators.cache import never_cache
 from django.views.decorators.http import require_http_methods, require_POST
 from django.views.decorators.vary import vary_on_headers
@@ -36,12 +35,6 @@ from n26.core.views.permissions import (
 
 GANGS_PER_PAGE = 25
 
-
-#: Static application markup for the invitation indicator; it contains no user input.
-CAMPAIGNS_WAITING = mark_safe(  # nosec B703 B308 - literal, no user input
-    '<span aria-hidden="true" class="inline-block size-2 rounded-full'
-    ' bg-accent align-middle"></span>'
-)
 
 #: Allowlisted dashboard tabs; unknown values fall back to Gangs.
 DASHBOARD_TABS = ("Gangs", "Campaigns", "Content Packs")
@@ -114,6 +107,7 @@ def dashboard(request):
 
     Use the shared gang-table context; submitted search goes to the gangs page.
     """
+    from n26.core.dashboard_display import dashboard_panels
     from n26.core.models import Campaign
     from n26.core.views.campaigns import campaign_rows, invitations_for
 
@@ -126,19 +120,23 @@ def dashboard(request):
     )
     invitations = list(invitations_for(request.user))
     tab = request.GET.get("tab", "Gangs")
+    selected = tab if tab in DASHBOARD_TABS else "Gangs"
+    table = _record_table_context(request)
 
     return render(
         request,
         "n26/dashboard.html",
         {
-            **_record_table_context(request),
+            **table,
             "changelog": changelog_entries()[:5],
             "changelog_tag": CHANGELOG_TAG,
             "campaigns": campaigns,
             "invitations": invitations,
             "waiting_invitations": len(invitations),
-            "campaigns_mark": CAMPAIGNS_WAITING if invitations else "",
-            "dashboard_tab": tab if tab in DASHBOARD_TABS else "Gangs",
+            "dashboard_tab": selected,
+            "dashboard_panels": dashboard_panels(
+                request, table, campaigns, invitations, DASHBOARD_TABS, selected
+            ),
         },
     )
 

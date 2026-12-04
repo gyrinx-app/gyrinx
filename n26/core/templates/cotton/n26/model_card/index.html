@@ -199,9 +199,9 @@ status_hx needs the host in n26/includes/status_dialogs.html.
                     {% endfor %}
                 </div>
                 <div data-panel="card">
-                    {% static_card_body %}
+                    {% static_fallback %}
                         <c-n26.model-card.body :card="card" mode="{{ mode }}" :htmx="htmx" />
-                    {% endstatic_card_body %}
+                    {% endstatic_fallback %}
                 </div>
                 <div data-panel="lore">
                     <c-n26.model-card.prose href="{{ lore_href }}" empty="Nothing written yet.">

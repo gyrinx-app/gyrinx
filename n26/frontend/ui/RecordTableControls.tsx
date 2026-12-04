@@ -7,7 +7,7 @@ import {
     SearchBar,
     Toggle,
     type FilterOption,
-} from "../../ui";
+} from "./index";
 
 export type RecordTableControlsProps = {
     action: string;

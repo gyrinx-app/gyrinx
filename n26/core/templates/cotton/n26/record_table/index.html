@@ -10,29 +10,18 @@ The rows wrapper is a query container. A gang row's wide layout keys off that, n
 {% endcomment %}
 
 <c-vars :type_options="[]" noun="gangs" singular="gang" action="" query="" empty=""
-        :mine_only="None" :total="None" :shown="None" class="" />
+        :mine_only="None" :total="None" :shown="None" :static_controls="False" class="" />
 
 {% load record_tables react %}
 {% record_table_controls action query noun singular type_options mine_only as controls %}
 <div data-record-table class="flex flex-col gap-3 {{ class }}">
-    {% react_host "record-table-controls" controls %}
-        <form action="{{ action }}" method="get" class="flex flex-wrap items-center gap-3">
-            <div class="flex w-full min-w-0 max-w-xl basis-96 grow items-center gap-2">
-                <c-n26.search-bar :nested="True" :value="query" placeholder="Search {{ noun }}" />
-                <c-ui.button type="submit" variant="primary">Search</c-ui.button>
-            </div>
-            {% if mine_only == False %}<input type="hidden" name="everyone" value="1">{% endif %}
-            {% if mine_only != None %}
-                <c-n26.action-bar>
-                    {% if mine_only %}
-                        <c-n26.link href="{{ action }}?everyone=1{% if query %}&amp;q={{ query|urlencode }}{% endif %}">Show everyone's {{ noun }}</c-n26.link>
-                    {% else %}
-                        <c-n26.link href="{{ action }}{% if query %}?q={{ query|urlencode }}{% endif %}">Show your {{ noun }} only</c-n26.link>
-                    {% endif %}
-                </c-n26.action-bar>
-            {% endif %}
-        </form>
-    {% endreact_host %}
+    {% if static_controls %}
+        {% include "n26/includes/record_table_search.html" %}
+    {% else %}
+        {% react_host "record-table-controls" controls %}
+            {% include "n26/includes/record_table_search.html" %}
+        {% endreact_host %}
+    {% endif %}
 
     <p class="text-sm text-muted">
         <span class="font-semibold text-ink-900 tabular-nums dark:text-ink-100" data-record-count>{{ shown }}</span>
@@ -47,6 +36,6 @@ The rows wrapper is a query container. A gang row's wide layout keys off that, n
     <div class="@container divide-y divide-box-border border-y border-box-border">{{ slot }}</div>
 
     {% if empty %}
-        <p data-record-empty hidden class="py-6 text-center text-sm text-muted">{{ empty }}</p>
+        <p data-record-empty {% if not static_controls or shown %}hidden{% endif %} class="py-6 text-center text-sm text-muted">{{ empty }}</p>
     {% endif %}
 </div>

@@ -1,9 +1,7 @@
 """Properties for a stored card's three tab panels."""
 
-from bs4 import BeautifulSoup
 from django import template
 from django.middleware.csrf import get_token
-from django.utils.safestring import mark_safe
 
 from n26.core.model_card_display import model_card_body_props
 from n26.core.templatetags.richtext import rich_text_nodes
@@ -36,18 +34,3 @@ def model_card_fallback_labels(card):
         {"id": "lore", "label": "Lore", "written": bool(card.lore)},
         {"id": "notes", "label": "Notes", "written": bool(card.notes)},
     )
-
-
-@register.simple_block_tag
-def static_card_body(content):
-    """Keep the rendered card values and native controls while React loads."""
-    # Cotton lists a call-site button type before its default. Browsers keep the first.
-    html = BeautifulSoup(content, "html.parser", on_duplicate_attribute="ignore")
-    for disclosure in html.select("template, [x-cloak][x-show]"):
-        disclosure.decompose()
-    for element in html.find_all(True):
-        for name in tuple(element.attrs):
-            if name.startswith(("x-", "hx-", ":", "@")):
-                del element.attrs[name]
-    # The block already passed through Django's template escaping.
-    return mark_safe(html.decode_contents())  # nosec B703 B308

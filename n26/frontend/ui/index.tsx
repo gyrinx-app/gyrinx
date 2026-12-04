@@ -1844,3 +1844,9 @@ export {
     StatusText,
     Text,
 } from "./Typography";
+
+export {
+    RecordTableControls,
+    type ListingFilter,
+    type RecordTableControlsProps,
+} from "./RecordTableControls";

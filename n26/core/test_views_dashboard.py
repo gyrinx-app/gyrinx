@@ -1,7 +1,5 @@
 """Dashboard header links and responsive placement for Patreon and Discord."""
 
-import json
-
 import pytest
 from bs4 import BeautifulSoup
 from django.contrib.auth.models import User
@@ -11,6 +9,7 @@ from django.urls import reverse
 
 from n26.core import icons
 from n26.core.models import Gang
+from n26.tests.test_react_helpers import island_props
 
 pytestmark = pytest.mark.django_db
 
@@ -74,31 +73,27 @@ class TestTheMarksBesideTheAction:
 
 class TestTheHomeTabQuery:
     """?tab= is the URL for the home strip. An unknown name falls back
-    to Gangs so Alpine cannot hide every panel."""
+    to Gangs so the page always opens a panel."""
 
     def test_campaigns_is_the_open_tab_when_the_query_says_so(self, client, tester):
         client.force_login(tester)
-        body = client.get(
-            reverse("n26-dashboard"), {"tab": "Campaigns"}
-        ).content.decode()
-        assert "activeTab: 'Campaigns'" in body
+        response = client.get(reverse("n26-dashboard"), {"tab": "Campaigns"})
+        assert island_props(response, "dashboard-tabs")["selected"] == "Campaigns"
 
     def test_an_unknown_name_opens_gangs(self, client, tester):
         client.force_login(tester)
-        body = client.get(reverse("n26-dashboard"), {"tab": "Nope"}).content.decode()
-        assert "activeTab: 'Gangs'" in body
+        response = client.get(reverse("n26-dashboard"), {"tab": "Nope"})
+        assert island_props(response, "dashboard-tabs")["selected"] == "Gangs"
 
 
-class TestTheHomeTabsOnAPhone:
-    """Gangs, Campaigns and Content Packs are the home page's main choice,
-    so the narrow strip draws all three instead of folding two behind
-    "+2 more"."""
-
-    def test_the_narrow_strip_holds_three_tabs(self, client, tester):
-        client.force_login(tester)
-        body = client.get(reverse("n26-dashboard")).content.decode()
-        assert 'x-show="tabs.length <= 3 || isActive(tab.name)"' in body
-        assert 'x-show="tabs.length > 3"' in body
+def test_home_offers_all_three_sections_without_javascript(client, tester):
+    client.force_login(tester)
+    response = client.get(reverse("n26-dashboard"))
+    props = island_props(response, "dashboard-tabs")
+    assert props["tabs"] == ["Gangs", "Campaigns", "Content Packs"]
+    soup = BeautifulSoup(response.content, "html.parser")
+    nav = soup.find("nav", attrs={"aria-label": "Home sections"})
+    assert [link.get_text(strip=True) for link in nav.find_all("a")] == props["tabs"]
 
 
 ICON = (
@@ -130,21 +125,14 @@ class TestTheGangRows:
 
     def test_a_home_row_has_a_menu_of_gang_actions(self, client, tester, gang):
         client.force_login(tester)
-        body = client.get(reverse("n26-dashboard")).content.decode()
-        # The page draws the menu's button until the island mounts.
-        assert body.count('aria-label="Actions for The Ashen Choir"') == 1
-        soup = BeautifulSoup(body, "html.parser")
-        (host,) = soup.select('[data-react-name="action-menu"]')
-        props = json.loads(soup.find(id=host["data-react-props"]).string)
-        assert props["label"] == "Actions for The Ashen Choir"
-        assert props["align"] == "end"
-        assert props["variant"] == "ghost"
-        assert [(item["label"], item["href"]) for item in props["items"]] == [
-            ("View gang", reverse("n26-gang", args=[gang.pk])),
-            ("Edit gang settings", reverse("n26-edit-gang", args=[gang.pk])),
-            ("Print", reverse("n26-print-setup", args=[gang.pk])),
+        response = client.get(reverse("n26-dashboard"))
+        assert 'aria-label="Actions for The Ashen Choir"' in response.content.decode()
+        (row,) = island_props(response, "dashboard-tabs")["gangs"]
+        assert [row[key] for key in ("href", "editHref", "printHref")] == [
+            reverse("n26-gang", args=[gang.pk]),
+            reverse("n26-edit-gang", args=[gang.pk]),
+            reverse("n26-print-setup", args=[gang.pk]),
         ]
-        assert not any(item["separatorBefore"] for item in props["items"])
 
     def test_the_home_rows_cost_no_query_per_gang(
         self, client, tester, gang, gang_type
@@ -161,9 +149,9 @@ class TestTheGangRows:
         for name in ("The Bad Girls", "Cold Iron", "Rust Choir"):
             Gang.objects.create(name=name, owner=tester, gang_type=gang_type)
         with CaptureQueriesContext(connection) as four:
-            body = client.get(url).content.decode()
+            response = client.get(url)
 
-        assert body.count('data-react-name="action-menu"') == 4
+        assert len(island_props(response, "dashboard-tabs")["gangs"]) == 4
         assert len(four) == len(one)
 
     def test_a_home_row_draws_the_gang_type_artwork(
