@@ -62,6 +62,24 @@ class TestPreflightChecks:
         with pytest.raises(CommandError, match="Application Default Credentials"):
             cmd._check_adc()
 
+    def test_present_tools_and_valid_tokens_are_accepted(self, cmd):
+        """Refusal tests still pass if a healthy check raises anyway."""
+        buffer = io.StringIO()
+        cmd.stdout = OutputWrapper(buffer)
+        token = MagicMock(returncode=0, stdout="token")
+        with patch("shutil.which", return_value="/usr/bin/gcloud"):
+            cmd._check_gcloud()
+        with patch("shutil.which", return_value="/usr/bin/cloud-sql-proxy"):
+            cmd._check_cloud_sql_proxy()
+        with patch("subprocess.run", return_value=token):
+            cmd._check_gcloud_auth()
+            cmd._check_adc()
+        printed = buffer.getvalue()
+        assert "Checking gcloud CLI... OK" in printed
+        assert "Checking cloud-sql-proxy... OK" in printed
+        assert "Checking gcloud authentication... OK" in printed
+        assert "Checking Application Default Credentials... OK" in printed
+
 
 class TestFetchDbCredentials:
     def _make_cloud_run_response(self, env_vars):
