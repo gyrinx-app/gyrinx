@@ -52,6 +52,29 @@ test("finds heading semantics and composed typography overrides", () => {
     assert.deepEqual(review, []);
 });
 
+test("requires the dots-and-chevron trigger for feature action menus", () => {
+    const { findings } = scan(
+        path,
+        `
+        const compact = "inline-chevron";
+        const Page = ({ narrow }) => <>
+            <ActionMenu trigger="chevron" />
+            <ActionMenu trigger={narrow ? compact : "ellipsis"} />
+            <ActionMenu />
+            <ActionMenu trigger="inline-ellipsis" />
+            <Disclosure trigger="chevron" />
+        </>;
+    `,
+    );
+    assert.deepEqual(
+        findings.map(({ rule, details }) => [rule, details]),
+        [
+            ["menu-trigger", ["chevron"]],
+            ["menu-trigger", ["inline-chevron"]],
+        ],
+    );
+});
+
 test("requires shared components for exact static layout recipes", () => {
     const { findings } = scan(
         path,

@@ -298,8 +298,7 @@ function CycleRow({
                                             : `More actions for ${cycle.name}`
                                     }
                                     items={actions}
-                                    variant="ghost"
-                                    trigger="inline-chevron"
+                                    trigger="inline-ellipsis"
                                     align="end"
                                 />
                             )}
@@ -519,8 +518,7 @@ function PhaseGroup({
                                                 : `More actions for ${phase.name}`
                                         }
                                         items={available}
-                                        variant="ghost"
-                                        trigger="inline-chevron"
+                                        trigger="inline-ellipsis"
                                         align="end"
                                     />
                                 ) : undefined

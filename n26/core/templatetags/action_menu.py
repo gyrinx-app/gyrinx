@@ -13,7 +13,7 @@ from n26.core.listing import DANGER, LINK, Action
 
 register = template.Library()
 
-TRIGGERS = ("ellipsis", "chevron", "inline-chevron")
+TRIGGERS = ("ellipsis", "inline-ellipsis", "chevron", "inline-chevron")
 VARIANTS = ("default", "ghost")
 ALIGNS = ("start", "end")
 
@@ -52,6 +52,11 @@ def _choice(value, allowed, name):
             f"An action menu's {name} must be one of {allowed}, not {value!r}"
         )
     return value
+
+
+@register.filter
+def is_inline_menu_trigger(trigger):
+    return trigger in ("inline-ellipsis", "inline-chevron")
 
 
 @register.simple_tag

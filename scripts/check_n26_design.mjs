@@ -14,6 +14,8 @@ const guidance = {
         "Use a shared text role or the enclosing component's text slot.",
     control: "Use the matching shared UI control.",
     overlay: "Use a shared Dialog or Menu.",
+    "menu-trigger":
+        'Use ActionMenu’s default trigger or trigger="inline-ellipsis" for compact rows.',
     feedback: "Use Alert or the matching shared status component.",
     layout: "Use the shared layout component for this recipe.",
 };
@@ -290,6 +292,19 @@ export function scan(path, content) {
             const tag =
                 node.name.name ?? content.slice(node.name.start, node.name.end);
             const attrs = attributes(node);
+            if (tag === "ActionMenu") {
+                const chevrons = new Set();
+                strings(
+                    attrs.get("trigger"),
+                    (value) => {
+                        if (value === "chevron" || value === "inline-chevron")
+                            chevrons.add(value);
+                    },
+                    () => {},
+                );
+                if (chevrons.size)
+                    add("menu-trigger", node, [...chevrons].sort());
+            }
             const roles = new Set();
             strings(
                 attrs.get("role"),
