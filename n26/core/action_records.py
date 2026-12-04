@@ -1244,6 +1244,8 @@ def _undo_train(op, record, expected):
         and record.revision == expected.get("revision", -2) + 1
     ):
         return record
+    if not op.counter_tracking_active:
+        raise Refusal("Training cannot be undone while counter tracking is paused.")
     if expected != train_undo_snapshot(record):
         raise Refusal(
             "This model’s XP changed. Review it again before undoing training."

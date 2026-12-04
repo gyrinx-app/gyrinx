@@ -2210,9 +2210,21 @@ def test_train_warns_on_repeats_and_undo_leaves_an_audited_result(
     assert undo["facts"]["changes"] == [
         {"kind": "counter", "name": "XP", "before": 7, "after": 5}
     ]
+    with patch("n26.core.counter_tracking.is_active", return_value=False):
+        refused = client.post(undo["commandHref"], undo["values"])
+    assert refused.status_code == 422
+    assert refused.json()["errors"]["__all__"] == [
+        "Training cannot be undone while counter tracking is paused."
+    ]
+    assert xp_value() == 7
+    assert not ActionRecord.objects.filter(
+        action=train, fighter=fighter, state=ActionRecord.State.UNDONE
+    ).exists()
+
     undone = client.post(undo["commandHref"], undo["values"])
     assert undone.status_code == 200
-    assert client.post(undo["commandHref"], undo["values"]).json()["replayed"]
+    with patch("n26.core.counter_tracking.is_active", return_value=False):
+        assert client.post(undo["commandHref"], undo["values"]).json()["replayed"]
     assert xp_value() == 5
     sequence = client.get(url).context["props"]
     assert sequence["fighters"][0]["completedCount"] == 1
@@ -2258,3 +2270,11 @@ def test_train_warns_on_repeats_and_undo_leaves_an_audited_result(
     fresh = client.get(rejected.json()["reviewUrl"]).context["action_props"]
     assert fresh["facts"]["submit_label"] == "Continue anyway"
     assert xp_value() == 3
+
+    records = client.get(url).context["props"]["records"]
+    assert any(row["state"] == "Completed" and row["href"] for row in records)
+    with operation(gang, actor=player) as op:
+        op.remove(fighter.membership)
+    archived_records = client.get(url).context["props"]["records"]
+    assert {row["id"] for row in archived_records} == {row["id"] for row in records}
+    assert all(not row["href"] for row in archived_records)

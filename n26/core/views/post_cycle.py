@@ -110,7 +110,7 @@ def sequence(request, pk, gang_pk, cycle_pk):
         ActionRecord.objects.filter(gang=gang, cycle=cycle)
         .select_related(
             "action",
-            "fighter",
+            "fighter__membership",
             "outcome",
             "completed_event__actor",
             "started_event__actor",
@@ -172,10 +172,14 @@ def sequence(request, pk, gang_pk, cycle_pk):
                 "actor": str((r.completed_event or r.started_event).actor or "")
                 if (r.completed_event or r.started_event)
                 else "",
-                "href": flow_url(r.fighter, r, "resume")
-                if r.state == "started"
-                else flow_url(r.fighter, r, "done")
-                if r.state == ActionRecord.State.COMPLETED
+                "href": flow_url(
+                    r.fighter,
+                    r,
+                    "resume" if r.state == ActionRecord.State.STARTED else "done",
+                )
+                if not r.fighter.membership.archived
+                and r.state
+                in (ActionRecord.State.STARTED, ActionRecord.State.COMPLETED)
                 else "",
                 "inProgress": r.state == ActionRecord.State.STARTED,
             }

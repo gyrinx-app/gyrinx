@@ -11,6 +11,8 @@ completeness functions.
 from collections.abc import Callable
 from dataclasses import dataclass
 
+from django.core.exceptions import ValidationError
+
 from n26.library.models.profile import TYPE_NAMES
 from n26.write_pause import guarded_write
 
@@ -2459,7 +2461,9 @@ def _create_train_action():
         )
         action = authoring.create_action(TRAIN, "post_cycle", outcomes=[outcome])
     if not _train_definition_matches(action, xp):
-        raise ValueError("Train already has different rules in the default pack.")
+        raise ValidationError(
+            "Another Train action in the default pack conflicts with this setup."
+        )
     if not _train_granted(xp, action):
         authoring.modifier(
             "Train for models with XP",

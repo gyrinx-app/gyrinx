@@ -183,7 +183,7 @@ function Sequence(p: Props) {
     const records = p.records;
     const inProgress = [
         ...records
-            .filter((record) => record.inProgress)
+            .filter((record) => record.inProgress && record.href)
             .map((record) => ({ ...record, state: "In progress" })),
         ...p.otherDrafts,
     ];
