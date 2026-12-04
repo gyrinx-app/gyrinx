@@ -18,7 +18,7 @@ from gyrinx.tasks.registry import get_all_tasks
 # location discovery wouldn't find). Empty by default: every first-party
 # ``<app>/tasks.py`` is discovered, as is any module that already owns a
 # registered task, so listing those here would only duplicate the scan.
-TASK_MODULES = ()
+TASK_MODULES: tuple[str, ...] = ()
 
 
 def _task_module_paths(routes):
