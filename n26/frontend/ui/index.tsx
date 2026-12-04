@@ -1576,6 +1576,7 @@ export {
 export { HelpPopover } from "./HelpPopover";
 export { Tooltip } from "./Tooltip";
 export { GangFigures, type GangFiguresData } from "./GangFigures";
+export { RosterBreakdown, type RosterSummaryData } from "./RosterBreakdown";
 export { IncomeTooltip, type IncomeTooltipProps } from "./IncomeTooltip";
 export { NameList, type CountedName } from "./NameList";
 export {
@@ -1817,6 +1818,7 @@ export {
 } from "./EquipmentModel";
 
 export { TabLinks, type TabLink } from "./TabLinks";
+export { Tabs, type PanelTab } from "./Tabs";
 
 export { choiceRecipes, type ChoiceRecipes } from "./ChoiceRecipes";
 

@@ -136,6 +136,13 @@ so they are not nested inside a page form. Its busy-script opt-out is required.
 Keep counter steps in sequence with one request key per deliberate click; stop
 unsent steps visibly on uncertainty while retaining the active command.
 
+## Tabs
+
+Use `Tabs` for panels within the same React view. It handles keyboard navigation
+and keeps panel content mounted while hidden. Keep the selected tab in local
+state when it does not need a shareable URL. Use `TabLinks` when each tab
+navigates to its own page.
+
 ## Model option pages
 
 ModelHeader uses the native model-header layout for a title, stored card and

@@ -11,6 +11,7 @@ from django.urls import reverse
 
 from n26.core.models import Gang
 from n26.core.operations import operation
+from n26.tests.test_react_helpers import island_props
 
 pytestmark = pytest.mark.django_db
 
@@ -92,13 +93,22 @@ def test_the_figures_carry_the_roster_count_and_its_breakdown(
         op.hire(profile, "Sull")
 
     client.force_login(tester)
-    body = client.get(reverse("n26-gang", args=[gang.pk])).content.decode()
-    assert "Models in the gang" in body
+    response = client.get(reverse("n26-gang", args=[gang.pk]))
+    roster = island_props(response, "roster-summary")["roster"]
+    assert roster["count"] == 2
+    assert roster["rating"] == 110
+    assert [(group["profile"], group["count"]) for group in roster["groups"]] == [
+        ("Ganger", 2)
+    ]
+    assert {model["name"]: model["rating"] for model in roster["models"]} == {
+        "Vex": 55,
+        "Sull": 55,
+    }
+
+    body = response.content.decode()
     assert "Roster breakdown: 2 models in the gang" in body
-    # The two readings the tally offers, drawn on the page rather than
-    # fetched when the dropdown opens.
-    assert "Profiles" in body
-    assert "Ratings" in body
+    assert "Models by profile" in body
+    assert "Model ratings" in body
 
 
 def test_draws_the_gangs_standing_facts(client, tester, gang):
