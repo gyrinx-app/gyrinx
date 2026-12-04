@@ -1,5 +1,7 @@
 """Dashboard header links and responsive placement for Patreon and Discord."""
 
+from urllib.parse import parse_qs, urlsplit
+
 import pytest
 from bs4 import BeautifulSoup
 from django.contrib.auth.models import User
@@ -93,7 +95,13 @@ def test_home_offers_all_three_sections_without_javascript(client, tester):
     assert props["tabs"] == ["Gangs", "Campaigns", "Content Packs"]
     soup = BeautifulSoup(response.content, "html.parser")
     nav = soup.find("nav", attrs={"aria-label": "Home sections"})
-    assert [link.get_text(strip=True) for link in nav.find_all("a")] == props["tabs"]
+    links = nav.find_all("a")
+    assert [link.get_text(strip=True) for link in links] == [
+        "Gangs",
+        "Campaigns",
+        "Content packs",
+    ]
+    assert parse_qs(urlsplit(links[-1]["href"]).query) == {"tab": ["Content Packs"]}
 
 
 ICON = (
@@ -169,3 +177,29 @@ class TestTheGangRows:
         body = client.get(reverse("n26-gangs")).content.decode()
         assert ">Edit<" in flat(body)
         assert "Actions for The Ashen Choir" not in body
+
+
+def test_native_campaign_panel_counts_real_rows_and_keeps_submitters(client, tester):
+    from n26.core.campaigns import campaign_operation
+    from n26.library.authoring import create_campaign_type
+    from n26.tests.sandbox.actions import found_campaign
+
+    kind = create_campaign_type("League")
+    found_campaign("Home league", kind, owner=tester)
+    arbitrator = User.objects.create_user("arbitrator")
+    invitation = found_campaign("Invited league", kind, owner=arbitrator)
+    with campaign_operation(invitation, actor=arbitrator) as act:
+        act.invite(tester)
+    client.force_login(tester)
+
+    response = client.get(reverse("n26-dashboard"), {"tab": "Campaigns"})
+    soup = BeautifulSoup(response.content, "html.parser")
+    host = soup.select_one('[data-react-name="dashboard-tabs"]')
+    assert host.select_one("[data-record-count]").get_text(strip=True) == "1"
+    assert host.select_one("[data-record-empty]").has_attr("hidden")
+    submitters = host.select("button[type=submit]")
+    assert [button.get_text(strip=True) for button in submitters] == [
+        "Accept",
+        "Decline",
+        "Search",
+    ]

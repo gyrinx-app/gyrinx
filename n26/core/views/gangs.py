@@ -131,6 +131,7 @@ def dashboard(request):
             "changelog": changelog_entries()[:5],
             "changelog_tag": CHANGELOG_TAG,
             "campaigns": campaigns,
+            "campaign_count": len(campaigns),
             "invitations": invitations,
             "waiting_invitations": len(invitations),
             "dashboard_tab": selected,

@@ -39,7 +39,7 @@ gangs; submitting search opens the full gangs page.
                                 <span aria-hidden="true"
                                       class="mr-2 inline-block size-2 rounded-full bg-accent align-middle"></span>
                             {% endif %}
-                            {{ name }}
+                            {% if name == "Content Packs" %}Content packs{% else %}{{ name }}{% endif %}
                         </a>
                     {% endfor %}
                     <span aria-hidden="true"
@@ -83,7 +83,7 @@ gangs; submitting search opens the full gangs page.
                                             singular="campaign"
                                             action="{% url 'n26-campaigns' %}"
                                             :static_controls="True"
-                                            :shown="campaigns|length">
+                                            :shown="campaign_count">
                             <c-slot name="empty">
                                 No campaigns yet — <c-n26.link href="{% url 'n26-create-campaign' %}">set one up</c-n26.link>.
                             </c-slot>

@@ -206,12 +206,18 @@ function GangRow({ gang }: { gang: Gang }) {
                 )}
             </div>
             <div className="col-start-1 row-start-2 flex min-w-0 items-center gap-3 justify-self-start @2xl:col-start-2 @2xl:row-start-1">
-                <span
-                    className={`n26-icon-inline [--n26-icon-size:2.25rem] ${gang.artwork ? "" : "hidden @2xl:inline-flex"}`}
-                    aria-hidden="true"
-                >
-                    {gang.artwork && <Artwork node={gang.artwork} />}
-                </span>
+                {gang.artwork ? (
+                    <Artwork
+                        node={gang.artwork}
+                        className="n26-icon-inline [--n26-icon-size:2.25rem]"
+                        tone="ink"
+                    />
+                ) : (
+                    <span
+                        className="hidden @2xl:inline-flex"
+                        aria-hidden="true"
+                    />
+                )}
                 <Figures gang={gang} />
             </div>
             <div className="relative col-start-2 row-span-2 row-start-1 justify-self-end @2xl:col-start-3 @2xl:row-span-1">
@@ -483,10 +489,10 @@ export function DashboardTabs(props: DashboardTabsProps) {
                 },
                 {
                     id: "Content Packs",
-                    label: "Content Packs",
+                    label: "Content packs",
                     content: (
                         <div className="py-16 text-center">
-                            <Text variant="name">Coming Soon</Text>
+                            <Text variant="name">Coming soon</Text>
                             <Text variant="muted" className="mt-1">
                                 We're working hard on it.
                             </Text>
