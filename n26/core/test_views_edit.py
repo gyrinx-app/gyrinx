@@ -750,6 +750,7 @@ class TestKitActionsOnTheCard:
         assert same.json()["requestKey"] == payload["request_key"]
         assert same.json()["reviewHref"] == sheet
         assert {"text": notice, "tone": "success"} in same.json()["messages"]
+        assert notice in client.get(sheet).content.decode()
 
         changed = client.post(page, {**payload, "accessories": "sell"}, headers=JSON)
         assert changed.status_code == 404

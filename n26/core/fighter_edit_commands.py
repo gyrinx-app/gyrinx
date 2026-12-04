@@ -134,10 +134,13 @@ def recall_card_command(request, pk, action):
         raise Http404("No such model edit") from None
     receipt = get_object_or_404(receipts, payload=payload)
     messages.success(request, _RECEIPT_NOTICE)
-    return completed(
-        request,
-        requestKey=key,
-        reviewHref=reverse("n26-gang", args=[receipt.gang_id]),
+    return JsonResponse(
+        {
+            "outcome": "completed",
+            "requestKey": key,
+            "reviewHref": reverse("n26-gang", args=[receipt.gang_id]),
+            "messages": [{"text": _RECEIPT_NOTICE, "tone": "success"}],
+        }
     )
 
 
