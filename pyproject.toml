@@ -503,7 +503,6 @@ exclude = [
     "n26/core/reputation_repair.py",
     "n26/core/reset_spyrer_built_ins.py",
     "n26/core/result_history.py",
-    "n26/core/schedule.py",
     "n26/core/select.py",
     "n26/core/skills_workflow.py",
     "n26/core/tier_choices.py",
