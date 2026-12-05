@@ -2,10 +2,13 @@ import { useEffect, useRef, useState } from "react";
 import {
     ActionBar,
     Button,
+    Checkbox,
     Link,
     SearchBar,
     StagedBadge,
+    StatusText,
     Table,
+    Text,
 } from "../../ui";
 
 export type AuthoringRow = {
@@ -60,10 +63,8 @@ export function AuthoringList({
                     <tr key={row.pk}>
                         {bulkActionUrl && (
                             <td className="w-0 pr-0">
-                                <input
-                                    type="checkbox"
+                                <Checkbox
                                     aria-label={`Select ${row.label}${row.qualifier ? ` — ${row.qualifier}` : ""}`}
-                                    className="size-4 accent-[var(--color-accent)] focus-ring"
                                     checked={selected.has(row.pk)}
                                     onChange={(event) =>
                                         select([row.pk], event.target.checked)
@@ -85,10 +86,12 @@ export function AuthoringList({
                                 </>
                             )}
                         </td>
-                        <td className="w-full text-muted">
-                            {row.notes.join(" · ")}
-                            {row.notes.length > 0 && row.help && " · "}
-                            {row.help}
+                        <td className="w-full">
+                            <Text as="span" variant="muted">
+                                {row.notes.join(" · ")}
+                                {row.notes.length > 0 && row.help && " · "}
+                                {row.help}
+                            </Text>
                         </td>
                     </tr>
                 ))}
@@ -103,12 +106,12 @@ export function AuthoringList({
                 onChange={setQuery}
                 label={`Search ${pluralLabel}`}
             />
-            <p role="status" className="text-sm text-muted">
-                <span className="font-semibold text-ink-900 tabular-nums dark:text-ink-100">
+            <StatusText>
+                <Text as="span" variant="name" className="tabular-nums">
                     {shown.length}
-                </span>{" "}
+                </Text>{" "}
                 of {rows.length} {pluralLabel}
-            </p>
+            </StatusText>
             {bulkActionUrl ? (
                 <form method="get" action={bulkActionUrl}>
                     <ActionBar
@@ -118,11 +121,13 @@ export function AuthoringList({
                             </Button>
                         }
                     >
-                        <label className="flex items-center gap-2 text-sm">
-                            <input
+                        <Text
+                            as="label"
+                            variant="small"
+                            className="flex items-center gap-2"
+                        >
+                            <Checkbox
                                 ref={all}
-                                type="checkbox"
-                                className="size-4 accent-[var(--color-accent)] focus-ring"
                                 disabled={!shown.length}
                                 checked={
                                     shown.length > 0 && checked === shown.length
@@ -135,13 +140,17 @@ export function AuthoringList({
                                 }
                             />
                             Select all shown
-                        </label>
-                        <span className="text-sm text-muted">
-                            <span className="font-semibold text-ink-900 tabular-nums dark:text-ink-100">
+                        </Text>
+                        <Text as="span" variant="supporting">
+                            <Text
+                                as="span"
+                                variant="name"
+                                className="tabular-nums"
+                            >
                                 {selected.size}
-                            </span>{" "}
+                            </Text>{" "}
                             selected
-                        </span>
+                        </Text>
                     </ActionBar>
                     {/* Selections hidden by the filter still belong to the submitted form. */}
                     {Array.from(selected).map((id) => (
@@ -153,9 +162,9 @@ export function AuthoringList({
                 table
             )}
             {!shown.length && (
-                <p className="py-6 text-center text-sm text-muted">
+                <Text variant="supporting" className="py-6 text-center">
                     No {pluralLabel} match that.
-                </p>
+                </Text>
             )}
         </div>
     );
