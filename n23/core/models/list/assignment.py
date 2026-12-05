@@ -1,4 +1,5 @@
 import logging
+from copy import copy
 from typing import TYPE_CHECKING, ClassVar, Self
 
 from django.contrib import admin
@@ -63,27 +64,37 @@ def equipment_upgrade_choices(fighter, equipment, assignment):
     )
 
 
-def upgrade_stack_costs(fighter, equipment_id):
-    """Price every rung, including pack rungs that contribute to a higher tier."""
-    rungs = (
-        ContentEquipmentUpgrade.objects.all_content()
-        .filter(equipment_id=equipment_id)
-        .order_by("position")
-        .prefetch_related(
-            Prefetch(
-                "contentfighterequipmentlistupgrade_set",
-                queryset=ContentFighterEquipmentListUpgrade.objects.filter(
-                    fighter__in=fighter.equipment_list_fighters
-                ),
-                to_attr="fighter_overrides",
+def priced_upgrade_stack(fighter, equipment):
+    """Price each rung for this fighter without modifying shared catalogue objects."""
+    rungs = getattr(equipment, "prefetched_upgrade_stack", None)
+    if rungs is None:
+        rungs = (
+            ContentEquipmentUpgrade.objects.all_content()
+            .filter(equipment=equipment)
+            .prefetch_related(
+                Prefetch(
+                    "contentfighterequipmentlistupgrade_set",
+                    queryset=ContentFighterEquipmentListUpgrade.objects.filter(
+                        fighter__in=fighter.equipment_list_fighters
+                    ),
+                )
             )
         )
-    )
-    costs = []
+    fighter_types = {f.pk for f in fighter.equipment_list_fighters}
+    priced = {}
     for rung in rungs:
-        override = preferred_equipment_list_override(rung.fighter_overrides, fighter)
-        costs.append((rung.position, override.cost_int() if override else rung.cost))
-    return costs
+        overrides = (
+            row
+            for row in rung.contentfighterequipmentlistupgrade_set.all()
+            if row.fighter_id in fighter_types
+        )
+        override = preferred_equipment_list_override(overrides, fighter)
+        item = copy(rung)
+        item.equipment = equipment
+        item.cost_override = override.cost_int() if override else None
+        item.cost_for_fighter = item.cost_override if override else item.cost
+        priced[item.pk] = item
+    return priced
 
 
 class ListFighterEquipmentAssignmentQuerySet(models.QuerySet):
@@ -893,11 +904,11 @@ class ListFighterEquipmentAssignment(HistoryMixin, Base, Archived):
 
         # For MULTI mode, just return the individual cost (with override if present)
         if upgrade.equipment.upgrade_mode == ContentEquipment.UpgradeMode.MULTI:
-            if hasattr(upgrade, "cost_for_fighter"):
-                return upgrade.cost_for_fighter
-
-            # Get all fighters whose equipment lists we should check
             fighters = self.list_fighter.equipment_list_fighters
+            # Form choices are annotated for just one fighter type. When the
+            # fighter also has a legacy or promoted type, resolve all sources.
+            if len(fighters) == 1 and hasattr(upgrade, "cost_for_fighter"):
+                return upgrade.cost_for_fighter
 
             overrides = ContentFighterEquipmentListUpgrade.objects.filter(
                 fighter__in=fighters,
@@ -908,11 +919,11 @@ class ListFighterEquipmentAssignment(HistoryMixin, Base, Archived):
             return override.cost_int() if override else upgrade.cost
 
         return sum(
-            cost
-            for position, cost in upgrade_stack_costs(
-                self.list_fighter, upgrade.equipment_id
-            )
-            if position <= upgrade.position
+            rung.cost_for_fighter
+            for rung in priced_upgrade_stack(
+                self.list_fighter, self.content_equipment
+            ).values()
+            if rung.position <= upgrade.position
         )
 
     def upgrade_cost_int(self):

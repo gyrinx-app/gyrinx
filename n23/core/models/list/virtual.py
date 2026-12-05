@@ -19,7 +19,7 @@ from n23.core.models.list.assignment import (
     ListFighterEquipmentAssignment,
     default_assignment_includes_upgrade,
     equipment_upgrade_choices,
-    upgrade_stack_costs,
+    priced_upgrade_stack,
 )
 from n23.core.models.list.fighter import ListFighter
 from n23.models import format_cost_display
@@ -452,6 +452,8 @@ class VirtualListFighterEquipmentAssignment:
 
     @cached_property
     def active_upgrade_cached(self):
+        if self.equipment.upgrade_mode_single and self._has_prefetched_upgrades:
+            return next(iter(self.active_upgrades_cached), None)
         return self.active_upgrade()
 
     @cached_property
@@ -493,6 +495,12 @@ class VirtualListFighterEquipmentAssignment:
 
     @cached_property
     def active_upgrades_cached(self):
+        if self._has_prefetched_upgrades:
+            return [
+                self._priced_upgrade_stack[upgrade.pk]
+                for upgrade in self._assignment.upgrades_field.all()
+                if upgrade.pk in self._priced_upgrade_stack
+            ]
         return self.active_upgrades()
 
     @cached_property
@@ -525,12 +533,27 @@ class VirtualListFighterEquipmentAssignment:
             )
         return equipment_upgrade_choices(self.fighter, self.equipment, self._assignment)
 
+    @property
+    def _has_prefetched_upgrades(self):
+        return self._assignment is not None and hasattr(
+            self.equipment, "prefetched_upgrade_stack"
+        )
+
     @cached_property
-    def _upgrade_stack_costs(self):
-        return upgrade_stack_costs(self.fighter, self.equipment.pk)
+    def _priced_upgrade_stack(self):
+        return priced_upgrade_stack(self.fighter, self.equipment)
 
     @cached_property
     def upgrades_cached(self):
+        if self._has_prefetched_upgrades and getattr(
+            self.fighter, "_pack_prefetched", False
+        ):
+            retained = {upgrade.pk for upgrade in self.active_upgrades_cached}
+            return [
+                upgrade
+                for upgrade in self._priced_upgrade_stack.values()
+                if upgrade.available_to_list or upgrade.pk in retained
+            ]
         return self.upgrades()
 
     def _calculate_cumulative_upgrade_cost(self, upgrade):
@@ -557,12 +580,14 @@ class VirtualListFighterEquipmentAssignment:
 
         # For MULTI mode, just return the individual cost
         if upgrade.equipment.upgrade_mode == ContentEquipment.UpgradeMode.MULTI:
+            if len(self.fighter.equipment_list_fighters) > 1:
+                return self._priced_upgrade_stack[upgrade.pk].cost_for_fighter
             return getattr(upgrade, "cost_for_fighter", upgrade.cost)
 
         return sum(
-            cost
-            for position, cost in self._upgrade_stack_costs
-            if position <= upgrade.position
+            rung.cost_for_fighter
+            for rung in self._priced_upgrade_stack.values()
+            if rung.position <= upgrade.position
         )
 
     def upgrades_display(self):

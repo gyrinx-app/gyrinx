@@ -11,6 +11,7 @@ from django.core.exceptions import ValidationError
 from django.db import models, transaction
 from django.db.models import (
     Case,
+    Exists,
     F,
     OuterRef,
     Prefetch,
@@ -360,6 +361,17 @@ class ListFighterQuerySet(models.QuerySet):
                 "promoted_content_fighter__rules",
             ]
 
+        upgrade_stack = ContentEquipmentUpgrade.objects.all_content().prefetch_related(
+            "contentfighterequipmentlistupgrade_set"
+        )
+        if packs is not None:
+            permitted = ContentEquipmentUpgrade.objects.with_packs(
+                packs, include_archived_items=True
+            )
+            upgrade_stack = upgrade_stack.annotate(
+                available_to_list=Exists(permitted.filter(pk=OuterRef("pk")))
+            )
+
         return (
             self.prefetch_related(None)  # Clear inherited lookups to prevent
             # doubling when called on a cached queryset (e.g. from
@@ -456,6 +468,16 @@ class ListFighterQuerySet(models.QuerySet):
                     queryset=ContentWeaponAccessory.objects.all_content().prefetch_related(
                         "modifiers"
                     ),
+                ),
+                Prefetch(
+                    "listfighterequipmentassignment_set__content_equipment__upgrades",
+                    queryset=upgrade_stack,
+                    to_attr="prefetched_upgrade_stack",
+                ),
+                Prefetch(
+                    "content_fighter__default_assignments__equipment__upgrades",
+                    queryset=upgrade_stack,
+                    to_attr="prefetched_upgrade_stack",
                 ),
                 # Same all_content() treatment for default-kit upgrades, so a
                 # pack-scoped upgrade chosen on the template is not dropped

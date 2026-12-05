@@ -18,6 +18,7 @@ from n23.content.models import (
     ContentEquipment,
     ContentEquipmentUpgrade,
     ContentFighterDefaultAssignment,
+    ContentFighterEquipmentListUpgrade,
     ContentModFighterStat,
 )
 from n23.core.models.list import ListFighter, PinState
@@ -369,6 +370,91 @@ def test_list_page_upgrade_queries_do_not_grow_with_fighters(
     three = upgrade_queries(3, "Three Gang")
     assert one == three
     assert one > 0
+
+
+@pytest.mark.django_db
+def test_converted_tier_and_menu_prices_load_in_batches(
+    content_house,
+    make_content_fighter,
+    make_equipment,
+    make_list,
+    make_list_fighter,
+    content_equipment_categories,
+):
+    armour = make_equipment(
+        "Tiered armour", category=content_equipment_categories[0], cost=10
+    )
+    first = _upgrade(armour, "First", 5)
+    second = _upgrade(armour, "Second", 7, position=1)
+
+    def measure(count):
+        template = make_content_fighter(
+            f"Tier Ganger {count}", "GANGER", content_house, 40
+        )
+        default = _default(template, armour, second)
+        gang = make_list(f"Tier gang {count}")
+        for i in range(count):
+            fighter = make_list_fighter(gang, f"Fighter {i}", content_fighter=template)
+            fighter.convert_default_assignment(default)
+        default.assigned_upgrades.remove(second)
+        fighters = ListFighter.objects.with_related_data(packs=gang.packs.all()).filter(
+            list=gang
+        )
+        with CaptureQueriesContext(connection) as queries:
+            for fighter in fighters:
+                card = fighter.assignments()[0]
+                assert card.active_upgrade_cost_int == 12
+                assert {
+                    row["upgrade"]: row["cost_int"] for row in card.upgrades_display()
+                } == {first: 5, second: 12}
+        return [q["sql"] for q in queries if "contentequipmentupgrade" in q["sql"]]
+
+    single = measure(1)
+    repeated = measure(3)
+    assert len(single) == len(repeated), repeated
+
+
+@pytest.mark.django_db
+def test_editor_and_card_use_base_upgrade_override_after_promotion(
+    content_house,
+    make_content_fighter,
+    make_equipment,
+    make_list,
+    make_list_fighter,
+    content_equipment_categories,
+):
+    from n23.core.forms.list import ListFighterEquipmentAssignmentUpgradeForm
+
+    gear = make_equipment(
+        "Option rig",
+        category=content_equipment_categories[0],
+        cost=10,
+        upgrade_mode=ContentEquipment.UpgradeMode.MULTI,
+    )
+    extra = _upgrade(gear, "Extra", 20)
+    base = make_content_fighter("Base", "GANGER", content_house, 35)
+    promoted = make_content_fighter("Promoted", "CHAMPION", content_house, 50)
+    default = _default(base, gear)
+    ContentFighterEquipmentListUpgrade.objects.create(
+        fighter=base, upgrade=extra, cost=8
+    )
+    gang, fighter = _hire(make_list, make_list_fighter, base)
+    fighter.promoted_content_fighter = promoted
+    fighter.save()
+    fighter.convert_default_assignment(default)
+    direct = fighter._direct_assignments().get()
+    choice = (
+        ListFighterEquipmentAssignmentUpgradeForm(instance=direct)
+        .fields["upgrades_field"]
+        .queryset.get(pk=extra.pk)
+    )
+    assert direct._upgrade_cost_with_override(choice) == 8
+    for fighters in (
+        ListFighter.objects,
+        ListFighter.objects.with_related_data(packs=gang.packs.all()),
+    ):
+        card = fighters.get(pk=fighter.pk).assignments()[0]
+        assert card.upgrades_display()[0]["cost_int"] == 8
 
 
 @pytest.mark.django_db
