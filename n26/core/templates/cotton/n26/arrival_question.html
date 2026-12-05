@@ -9,10 +9,12 @@ This is the same picker the pick screen draws, so the two screens cannot list di
 A settled question with nothing chosen draws no status line. It asks for nothing, or has nothing to offer.
 The picker is labelled by the heading, so several questions on one page stay distinct.
 A roll link leaves this page. The reader must come back.
+The question is a section card. The block heading and Continue stay outside it.
 {% endcomment %}
 
 <c-vars :question="None" class="" />
-<div {{ attrs }} class="space-y-4 {{ class }}">
+<c-n26.form-section :boxed="True" class="{{ class }}">
+<div {{ attrs }} class="space-y-4">
     <div class="space-y-1">
         <h3 id="{{ question.heading_id }}" class="text-lg font-semibold text-ink-900 dark:text-ink-100">
             {{ question.label }}
@@ -47,3 +49,4 @@ A roll link leaves this page. The reader must come back.
         </c-n26.choice-offer>
     {% endif %}
 </div>
+</c-n26.form-section>

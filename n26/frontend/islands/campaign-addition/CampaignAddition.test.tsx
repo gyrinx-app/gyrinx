@@ -81,6 +81,41 @@ function submitted(name: string) {
     return { form, data: new FormData(form) };
 }
 
+it("keeps the counter fields in a section card", () => {
+    render(<CampaignAddition {...counter} />);
+    const card = screen
+        .getByRole("heading", { name: "The counter", level: 2 })
+        .closest("section");
+    expect(card?.className).toContain("n26-form-section-card");
+    expect(
+        card?.contains(
+            screen.getByRole("heading", { name: "Add a counter", level: 1 }),
+        ),
+    ).toBe(false);
+    expect(
+        card?.contains(screen.getByRole("button", { name: "Add counter" })),
+    ).toBe(false);
+    expect(card?.contains(screen.getByRole("link", { name: "Cancel" }))).toBe(
+        false,
+    );
+});
+
+it("keeps the label fields in a section card", () => {
+    render(<CampaignAddition {...label} />);
+    const card = screen
+        .getByRole("heading", { name: "The label", level: 2 })
+        .closest("section");
+    expect(card?.className).toContain("n26-form-section-card");
+    expect(
+        card?.contains(
+            screen.getByRole("heading", { name: "Add a label", level: 1 }),
+        ),
+    ).toBe(false);
+    expect(
+        card?.contains(screen.getByRole("button", { name: "Add label" })),
+    ).toBe(false);
+});
+
 it("posts a counter name and its starting value", () => {
     render(<CampaignAddition {...counter} />);
     const { form, data } = submitted("Add counter");
