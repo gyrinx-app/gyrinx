@@ -6,6 +6,7 @@ from django.urls import reverse
 
 from n26.core.models import Gang
 from n26.core.operations import operation
+from n26.tests.test_react_helpers import island_props
 
 pytestmark = pytest.mark.django_db
 
@@ -39,6 +40,10 @@ def lore_url(gang):
     return reverse("n26-gang-lore", args=[gang.pk])
 
 
+def lore_props(response):
+    return island_props(response, "gang-writing")
+
+
 class TestReadingTheLore:
     def test_anyone_reads_it_signed_in_or_not(self, client, gang, roster):
         body = client.get(lore_url(gang)).content.decode()
@@ -46,11 +51,11 @@ class TestReadingTheLore:
         assert "Nobody knows where Vex came from" in body
 
     def test_a_model_with_nothing_written_is_left_off(self, client, gang, roster):
-        # Check entry markers because the header roster tally names models without lore
+        # Check entry names because the header roster tally names models without lore
         # too.
-        body = client.get(lore_url(gang)).content.decode()
-        assert 'data-lore-entry="Vex"' in body
-        assert 'data-lore-entry="Sull"' not in body
+        props = lore_props(client.get(lore_url(gang)))
+        assert [entry["name"] for entry in props["entries"]] == ["Vex"]
+        assert props["kind"] == "lore"
 
     def test_hostile_lore_never_reaches_the_page_alive(
         self, client, tester, gang, roster
@@ -64,6 +69,18 @@ class TestReadingTheLore:
 
 
 class TestTheEditAffordance:
+    def test_script_only_gang_lore_keeps_the_edit_link(
+        self, client, tester, gang, roster
+    ):
+        with operation(gang, actor=tester) as op:
+            op.edit_gang_lore("<script>alert(1)</script>")
+        client.force_login(tester)
+        props = lore_props(client.get(lore_url(gang)))
+        assert props["prose"] == []
+        assert props["gap"] == ""
+        assert props["showEdit"] is True
+        assert props["editUrl"].endswith("?tab=notes")
+
     def test_the_owner_gets_edit_links(self, client, tester, gang, roster):
         vex, _ = roster
         client.force_login(tester)
@@ -85,10 +102,18 @@ class TestTheEditAffordance:
             op.edit_lore(vex, "<p>Nobody knows where Vex came from.</p>")
         client.force_login(tester)
         body = client.get(lore_url(gang)).content.decode()
-        assert "No gang-wide Lore yet" in body
+        assert "No gang-wide lore yet" in body
         assert "Nobody knows where Vex came from" in body
         assert reverse("n26-edit-gang", args=[gang.pk]) + "?tab=notes" in body
         assert "Nothing written yet" not in body
+
+    def test_a_gang_with_no_owner_still_renders(self, client, gang, roster):
+        gang.owner = None
+        gang.save(update_fields=["owner"])
+        props = lore_props(client.get(lore_url(gang)))
+        assert props["owner"] is None
+        assert props["editUrl"] == ""
+        assert props["showEdit"] is False
 
     def test_a_reader_gets_none(self, client, gang, roster):
         vex, _ = roster

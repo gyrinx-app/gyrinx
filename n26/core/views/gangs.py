@@ -1174,57 +1174,31 @@ def create_gang(request):
     )
 
 
-def _written_page(request, pk, *, field, template):
-    """Render shared gang and model writing with owner-only editing links.
-
-    Omit models without writing or an image.
-    """
-    from n26.core.render import roster, summarise_roster
+def _written_page(request, pk, *, field):
+    """Render shared gang and model writing with owner-only editing links."""
+    from n26.core.gang_text import writing_props
 
     gang = _any_gang_or_404(request, pk)
-    yours = gang.owner_id == getattr(request.user, "id", None)
-    members = roster(gang)
-    entries = [
-        {
-            "name": model.name,
-            "profile": (
-                str(model.membership.profile)
-                if model.membership
-                and model.membership.profile
-                and str(model.membership.profile) != model.name
-                else ""
-            ),
-            "prose": getattr(model, field),
-            "image_url": model.image.url if model.image else "",
-            "edit_url": reverse("n26-edit-fighter", args=[model.pk]) if yours else "",
-        }
-        for model in members
-        if getattr(model, field) or model.image
-    ]
+    label = "Lore" if field == "lore" else "Notes"
     return render(
         request,
-        template,
+        "n26/gang_writing.html",
         {
             "gang": gang,
-            "gang_prose": getattr(gang, field),
-            "gang_image_url": gang.image.url if gang.image else "",
-            "entries": entries,
-            "yours": yours,
-            "summary": summarise_roster(members),
-            "trade_points_href": trade_points_href(gang, request.user),
-            "credits_href": credits_href(gang, request.user),
+            "page_title": f"{label} of {gang.name}",
+            "writing": writing_props(request, gang, field),
         },
     )
 
 
 def gang_lore(request, pk):
-    """Render public gang and model lore using the shared writing-page builder."""
-    return _written_page(request, pk, field="lore", template="n26/gang_lore.html")
+    """Render public gang and model lore."""
+    return _written_page(request, pk, field="lore")
 
 
 def gang_notes(request, pk):
-    """Render public gang and model notes using the shared writing-page builder."""
-    return _written_page(request, pk, field="notes", template="n26/gang_notes.html")
+    """Render public gang and model notes."""
+    return _written_page(request, pk, field="notes")
 
 
 @login_required
