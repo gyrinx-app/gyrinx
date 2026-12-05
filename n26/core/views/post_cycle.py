@@ -11,15 +11,14 @@ from django.views.decorators.http import require_http_methods
 
 from n26 import flags
 from n26.core import post_cycle
-from n26.core.action_stages import flow_url
+from n26.core.action_stages import flow_url, single_outcome
 from n26.core.card import build_gang_card, build_modifier_index, carriers
 from n26.core.cycle_context import CycleContext
 from n26.core.fields import to_ulid
 from n26.core.models import ActionRecord, Campaign, Gang, Miniature
 from n26.core.models.cycle import CycleIncomeReceipt
 from n26.core.operations import Refusal, operation
-from n26.library.fighter_action_content import TRAIN, is_standard_action
-from n26.library.models import Action, ApplyChanges
+from n26.library.models import Action
 
 
 @login_required
@@ -71,22 +70,12 @@ def sequence(request, pk, gang_pk, cycle_pk):
                 )
                 key = UUID(request.POST["key"])
                 record = op.start_action(fighter, action, key)
-                if (
-                    record.state == ActionRecord.State.STARTED
-                    and record.outcome_id is None
-                    and is_standard_action(action, TRAIN)
-                ):
-                    choices = list(
-                        action.outcomes.select_related("outcome__apply_changes")[:2]
-                    )
-                    if len(choices) == 1 and isinstance(
-                        choices[0].outcome.operation, ApplyChanges
-                    ):
-                        outcome = choices[0].outcome
+                if record.state == ActionRecord.State.STARTED and not record.outcome_id:
+                    outcome = single_outcome(action)
+                    if outcome:
                         record = op.save_action_choices(
                             record, outcome=outcome, terms={}
                         )
-                        record = op.review_action(record, outcome=outcome, terms={})
                 return JsonResponse({"href": flow_url(fighter, record, "resume")})
         except Refusal as exc:
             return JsonResponse({"error": exc.public_message}, status=422)

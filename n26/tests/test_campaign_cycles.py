@@ -2243,7 +2243,6 @@ def test_train_warns_on_repeats_and_undo_leaves_an_audited_result(
     stale = start_train()
     assert not stale["facts"]["post_cycle_warning"]
 
-    from n26.core.cycle_context import CycleContext
     from n26.core.post_cycle import action_warning
 
     glitch = authoring.create_counter("Glitch Count")
@@ -2252,18 +2251,42 @@ def test_train_warns_on_repeats_and_undo_leaves_an_audited_result(
         authoring.apply_changes(authoring.counter_change(glitch, "set", 0)),
     )
     evolve = authoring.create_action("Suit Evolution", "post_cycle", outcomes=[outcome])
-    with operation(
-        gang, actor=player, cycle_context=CycleContext(str(campaign.pk), cycle_id)
-    ) as op:
+    with operation(gang, actor=player) as op:
         op.assign(evolve, miniature=fighter)
         op.tally(op.assign(glitch, miniature=fighter), 1)
-        changed = op.start_action(fighter, evolve, uuid4())
-        changed = op.review_action(changed, outcome=outcome)
-        op.complete_action(
-            changed, revision=changed.revision, review=changed.review, outcome=outcome
+
+    def start_evolution():
+        row = client.get(url).context["props"]["fighters"][0]
+        option = next(
+            option for option in row["actions"] if option["id"] == str(evolve.pk)
         )
-        repeat_evolution = op.start_action(fighter, evolve, uuid4())
-        assert action_warning(repeat_evolution) == ""
+        started = client.post(
+            url,
+            {
+                "command": "start",
+                "fighter": row["id"],
+                "action": option["id"],
+                "key": option["key"],
+            },
+        )
+        assert started.status_code == 200
+        review = client.get(started.json()["href"], follow=True).context["action_props"]
+        assert review["facts"]["stage"] == "review"
+        assert not review["facts"]["outcome_href"]
+        assert [step["label"] for step in review["facts"]["steps"]] == [
+            "Review",
+            "Completed",
+        ]
+        return review
+
+    evolution = start_evolution()
+    assert evolution["facts"]["changes"][0]["before"] == 1
+    assert evolution["facts"]["changes"][0]["after"] == 0
+    assert client.post(evolution["commandHref"], evolution["values"]).status_code == 200
+    start_evolution()
+    assert not action_warning(
+        ActionRecord.objects.get(action=evolve, state=ActionRecord.State.STARTED)
+    )
 
     rejected = client.post(stale["commandHref"], stale["values"])
     assert rejected.status_code == 409
