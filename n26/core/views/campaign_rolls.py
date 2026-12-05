@@ -8,6 +8,7 @@ from django.shortcuts import get_object_or_404, redirect, render
 from django.views.decorators.http import require_GET
 
 from n26.core.campaign_permissions import may_record_campaign
+from n26.core.campaign_records import record_roll_page, recorded_roll_page
 from n26.core.campaigns import campaign_operation
 from n26.core.forms import CampaignRollForm, CampaignRollOutcomeForm
 from n26.core.models import CampaignRoll
@@ -33,60 +34,16 @@ def record_campaign_roll(request, pk):
             form.add_error(None, str(exc))
         else:
             return redirect("n26-campaign-roll", pk=campaign.pk, roll_pk=roll.pk)
-    rolled = form["rolled"].value()
-    attribution = {
-        "gang": str(form["gang"].value() or ""),
-        "miniature": str(form["miniature"].value() or ""),
-        "gangErrors": list(form["gang"].errors),
-        "miniatureErrors": list(form["miniature"].errors),
-        "gangs": [
-            {"value": str(gang.pk), "label": gang.name}
-            for gang in form.fields["gang"].queryset
-        ],
-        "models": [
-            {"value": str(pk), "label": name, "gang": str(gang_id)}
-            for pk, name, gang_id in form.fields["miniature"].queryset.values_list(
-                "pk", "name", "membership__gang_id"
-            )
-        ],
-    }
+    page = record_roll_page(request, campaign, form)
     return render(
         request,
         "n26/record_campaign_roll.html",
         {
             "campaign": campaign,
             "form": form,
-            "roll_attribution": attribution,
-            "dice_choices": [
-                {
-                    "value": value,
-                    "label": label,
-                    "checked": value == form["dice"].value(),
-                }
-                for value, label in form.fields["dice"].choices
-            ],
-            "roll_source": {
-                "requestKey": str(form["request_key"].value()),
-                "source": form["source"].value() or "",
-                "rolled": "" if rolled is None else str(rolled),
-                "choices": [
-                    {"value": value, "label": label}
-                    for value, label in form.fields["source"].choices
-                ],
-                "sourceErrors": list(form["source"].errors),
-                "rolledErrors": list(form["rolled"].errors),
-                "count": str(form["count"].value() or 1),
-                "countErrors": list(form["count"].errors),
-                "maxDice": CampaignRoll.MAX_DICE,
-                "modifier": str(form["modifier"].value() or ""),
-                "modifierErrors": list(form["modifier"].errors),
-                "modifierApplication": form["modifier_application"].value() or "total",
-                "modifierApplicationErrors": list(form["modifier_application"].errors),
-                "modifierChoices": [
-                    {"value": value, "label": label}
-                    for value, label in CampaignRoll.ModifierApplication.choices
-                ],
-            },
+            "record_roll": page,
+            "roll_source": page["source"],
+            "roll_attribution": page["attribution"],
         },
     )
 
@@ -122,16 +79,7 @@ def campaign_roll(request, pk, roll_pk):
         else:
             messages.success(request, "Outcome note saved.")
             return redirect("n26-campaign", pk=campaign.pk)
-    results = roll.results or ([roll.rolled] if roll.count == 1 else [])
-    dice_groups = [
-        {
-            "value": result,
-            "faces": [str(result // 10), str(result % 10)]
-            if roll.dice == CampaignRoll.Dice.D66
-            else [str(result)],
-        }
-        for result in results
-    ]
+    page = recorded_roll_page(request, campaign, roll, form, may_note=may_note)
     return render(
         request,
         "n26/campaign_roll.html",
@@ -140,8 +88,9 @@ def campaign_roll(request, pk, roll_pk):
             "roll": roll,
             "form": form,
             "may_note": may_note,
-            "faces": [face for group in dice_groups for face in group["faces"]],
-            "dice_groups": dice_groups,
+            "faces": page["faces"],
+            "dice_groups": page["groups"],
+            "recorded_roll": page,
         },
     )
 
