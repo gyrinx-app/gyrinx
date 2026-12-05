@@ -371,10 +371,13 @@ def test_transferring_from_a_holding_detail_keeps_the_page_and_updates_its_actio
     soup = BeautifulSoup(response.content, "html.parser")
     dialog = soup.find(id="n26-asset-dialog")
     assert dialog.find("form")["hx-post"] == url
-    assert first.gang.name in dialog.get_text()
-    assert dialog.find("input", {"value": str(second.pk)})
-    assert not dialog.find("input", {"value": str(first.pk)})
-    assert second.gang.owner.username in dialog.get_text()
+    props = island_props(response.content, "asset-gang")
+    assert props["presentation"] == "dialog"
+    assert props["heldBy"] == first.gang.name
+    values = {gang["value"] for gang in props["gangs"]}
+    assert str(second.pk) in values
+    assert str(first.pk) not in values
+    assert second.gang.owner.username in props["gangs"][0]["description"]
     response = client.post(url, {}, HTTP_HX_REQUEST="true")
     assert response.context["form"].errors["membership"]
     holding.refresh_from_db()

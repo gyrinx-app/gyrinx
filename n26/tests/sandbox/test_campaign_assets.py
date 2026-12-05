@@ -611,10 +611,14 @@ class TestTheAssetsOnTheCampaignPage:
         assert response["HX-Replace-Url"] == address
         assert 'id="n26-asset-dialog-host" hx-swap-oob="true"' in html
         assert "hx-post=" in html
-        assert gang.name in html
-        assert gang.gang_type.name in html
-        assert gang.owner.username in html
-        assert html.count("<legend") == 1
+        props = island_props(response.content, "asset-gang")
+        assert props["presentation"] == "dialog"
+        assert props["legend"] == "Gang"
+        assert props["title"] == f"Assign {campaign_assets[0]}"
+        card = props["gangs"][0]
+        assert card["label"] == gang.name
+        assert gang.gang_type.name in card["description"]
+        assert gang.owner.username in card["description"]
         assert "until it is unassigned" not in html
         assert "<!DOCTYPE" not in html
 

@@ -1,15 +1,20 @@
+{% load react %}
+{% comment %}
+Gang choice for assign and transfer. The form posts with htmx so the campaign
+sheet refreshes in place. The island host disables htmx, so the post stays
+on this form.
+{% endcomment %}
 {% if reopened %}<div hx-swap-oob="delete:#n26-asset-dialog"></div>{% endif %}
 <div id="n26-asset-dialog-host" hx-swap-oob="true">
     <c-n26.dialog id="n26-asset-dialog"
-                  title="Assign {{ campaign_asset }}"
+                  title="{{ page.title }}"
                   action="{{ action }}"
                   cancel_url="{{ back }}"
-                  submit_label="Assign"
+                  submit_label="{{ page.verb }}"
                   :redrawn="redrawn"
                   :htmx="True"
                   class="max-h-[calc(100dvh-2rem)] overflow-y-auto">
         {% csrf_token %}
-        {% for error in form.non_field_errors %}<c-ui.alert variant="error">{{ error }}</c-ui.alert>{% endfor %}
-        {% include "n26/includes/campaign_assign_choices.html" %}
+        {% react_island "asset-gang" page %}
     </c-n26.dialog>
 </div>
