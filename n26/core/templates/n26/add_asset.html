@@ -43,7 +43,7 @@ narrows the list; React enhances native checkbox selection and optional names.
                name="request_key"
                value="{{ form.request_key.value|default:'' }}">
         {% if assets %}
-            <c-n26.form-section title="Select {{ adding }}">
+            <c-n26.form-section title="Select {{ adding }}" :boxed="True">
                 <p id="campaign-assets-help"
                    class="text-sm text-muted">Select one or more. Each will be added unclaimed.</p>
                 <div id="campaign-assets-errors">
