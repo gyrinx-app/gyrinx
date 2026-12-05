@@ -4,6 +4,7 @@ from django.core.exceptions import ValidationError
 from django.db import models
 from django.db.models.functions import Lower
 
+from gyrinx.typed_manager import ModelObjects
 from n26.core.constraints import exactly_one_of
 from n26.library.models.assignable import (
     Assignable,
@@ -26,6 +27,8 @@ class RankTable(Content, Assignable):
     counter = models.ForeignKey(
         "library.Counter", on_delete=models.PROTECT, related_name="rank_tables"
     )
+    # Django creates this from RankThreshold.rank_table. Nothing is assigned here.
+    thresholds: ModelObjects[RankThreshold]
 
     class Meta:
         verbose_name = "rank table"
@@ -142,22 +145,26 @@ class Action(Content, Assignable, UsableBy):
 
     subject = models.CharField(max_length=20, choices=Subject, default=Subject.FIGHTER)
     timing = models.CharField(max_length=20, choices=Timing)
-    recruitment_allowance_rule = models.OneToOneField(
+    # Django stores the related row's id beside the field. Nothing is assigned here.
+    recruitment_allowance_rule_id: object | None
+    rank_allowance_rule_id: object | None
+    battle_allowance_rule_id: object | None
+    # The annotation names the loaded row. The assignment is the field.
+    recruitment_allowance_rule: RecruitmentAllowanceRule | None = models.OneToOneField(
         RecruitmentAllowanceRule,
         on_delete=models.PROTECT,
         null=True,
         blank=True,
         related_name="action",
     )
-    rank_allowance_rule = models.OneToOneField(
+    rank_allowance_rule: RankAllowanceRule | None = models.OneToOneField(
         RankAllowanceRule,
         on_delete=models.PROTECT,
         null=True,
         blank=True,
         related_name="action",
     )
-
-    battle_allowance_rule = models.OneToOneField(
+    battle_allowance_rule: BattleAllowanceRule | None = models.OneToOneField(
         BattleAllowanceRule,
         on_delete=models.PROTECT,
         null=True,

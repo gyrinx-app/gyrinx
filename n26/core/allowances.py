@@ -183,7 +183,8 @@ def grant_rank_allowances(
         access.action
         for access in accesses
         if access.action.rank_allowance_rule_id
-        and access.action.rank_allowance_rule.counter_id == counter.pk
+        and access.action.rank_allowance_rule.counter_id  # ty: ignore[missing-union-attribute]  # id is set only when the rule row exists
+        == counter.pk
     ]
     thresholds = list(
         table.thresholds.filter(threshold__gt=before, threshold__lte=after).order_by(
