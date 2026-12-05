@@ -316,6 +316,8 @@ ACCOUNT_LOGIN_ON_EMAIL_CONFIRMATION = True
 ACCOUNT_USERNAME_BLACKLIST = ["admin", "superuser", "staff", "user", "gyrinx"]
 ACCOUNT_CHANGE_EMAIL = True
 ACCOUNT_EMAIL_UNKNOWN_ACCOUNTS = False
+# Preserve password and MFA reauthentication when allauth defaults add email codes.
+ACCOUNT_REAUTHENTICATION_METHODS = {"password", "mfa"}
 ACCOUNT_ADAPTER = "gyrinx.adapter.CustomAccountAdapter"
 ACCOUNT_FORMS = {
     "reset_password": "gyrinx.account_forms.ResetPasswordForm",
