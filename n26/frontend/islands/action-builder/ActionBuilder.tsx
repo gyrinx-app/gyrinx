@@ -9,6 +9,7 @@ import {
     Input,
     NativeSelect,
     InlineGroup,
+    Icon,
 } from "../../ui";
 
 type Option = { value: string; label: string };
@@ -86,6 +87,95 @@ function Select({
                 </option>
             ))}
         </NativeSelect>
+    );
+}
+
+function OutcomeChange({
+    change,
+    outcomeNumber,
+    number,
+    counters,
+    slotTypes,
+    onChange,
+    onRemove,
+}: {
+    change: Change;
+    outcomeNumber: number;
+    number: number;
+    counters: Option[];
+    slotTypes: Option[];
+    onChange: (fields: Partial<Change>) => void;
+    onRemove: () => void;
+}) {
+    const label = `Outcome ${outcomeNumber} change ${number}`;
+    return (
+        <li className="rounded-box border border-box-border p-3">
+            <div className="flex items-start gap-2">
+                <div className="grid min-w-0 flex-1 gap-2 sm:grid-cols-2">
+                    <Select
+                        labelText={`${label} type`}
+                        value={change.kind}
+                        options={[
+                            { value: "counter", label: "Change counter" },
+                            { value: "picks", label: "Remove picks" },
+                            { value: "credits", label: "Give gang credits" },
+                        ]}
+                        onChange={(value) =>
+                            onChange({ kind: value as Change["kind"] })
+                        }
+                    />
+                    {change.kind === "counter" && (
+                        <>
+                            <Select
+                                labelText={`${label} counter`}
+                                value={change.counter}
+                                options={counters}
+                                onChange={(counter) => onChange({ counter })}
+                            />
+                            <Select
+                                labelText={`${label} mode`}
+                                value={change.mode}
+                                options={[
+                                    { value: "set", label: "Set to" },
+                                    { value: "add", label: "Add" },
+                                    { value: "subtract", label: "Subtract" },
+                                ]}
+                                onChange={(value) =>
+                                    onChange({ mode: value as Change["mode"] })
+                                }
+                            />
+                        </>
+                    )}
+                    {change.kind === "picks" ? (
+                        <Select
+                            labelText={`${label} slot type`}
+                            value={change.slotType}
+                            options={slotTypes}
+                            onChange={(slotType) => onChange({ slotType })}
+                        />
+                    ) : (
+                        <Input
+                            aria-label={`${label} amount`}
+                            type="number"
+                            min={change.kind === "credits" ? 1 : 0}
+                            value={change.amount}
+                            onChange={(event) =>
+                                onChange({ amount: event.target.value })
+                            }
+                        />
+                    )}
+                </div>
+                <Button
+                    variant="ghost"
+                    className="shrink-0"
+                    aria-label={`Remove change ${number}`}
+                    title={`Remove change ${number}`}
+                    onClick={onRemove}
+                >
+                    <Icon name="trash-2" />
+                </Button>
+            </div>
+        </li>
     );
 }
 
@@ -1077,35 +1167,31 @@ export function ActionBuilder(props: ActionBuilderProps) {
                                                         level={4}
                                                         variant="emphasis"
                                                     >
-                                                        Changes, in order
+                                                        Changes
                                                     </SectionHeading>
-                                                    {outcome.changes.map(
-                                                        (change, at) => (
-                                                            <div
-                                                                key={at}
-                                                                className="grid gap-2 rounded-box border border-box-border p-3 sm:grid-cols-2"
-                                                            >
-                                                                <Select
-                                                                    labelText={`Outcome ${index + 1} change ${at + 1} type`}
-                                                                    value={
-                                                                        change.kind
+                                                    <ol className="list-decimal space-y-2 pl-5">
+                                                        {outcome.changes.map(
+                                                            (change, at) => (
+                                                                <OutcomeChange
+                                                                    key={at}
+                                                                    change={
+                                                                        change
                                                                     }
-                                                                    options={[
-                                                                        {
-                                                                            value: "counter",
-                                                                            label: "Change counter",
-                                                                        },
-                                                                        {
-                                                                            value: "picks",
-                                                                            label: "Remove picks",
-                                                                        },
-                                                                        {
-                                                                            value: "credits",
-                                                                            label: "Give gang credits",
-                                                                        },
-                                                                    ]}
+                                                                    outcomeNumber={
+                                                                        index +
+                                                                        1
+                                                                    }
+                                                                    number={
+                                                                        at + 1
+                                                                    }
+                                                                    counters={
+                                                                        props.counters
+                                                                    }
+                                                                    slotTypes={
+                                                                        props.slotTypes
+                                                                    }
                                                                     onChange={(
-                                                                        value,
+                                                                        fields,
                                                                     ) =>
                                                                         editOutcome(
                                                                             index,
@@ -1120,174 +1206,14 @@ export function ActionBuilder(props: ActionBuilderProps) {
                                                                                             at
                                                                                                 ? {
                                                                                                       ...row,
-                                                                                                      kind: value as Change["kind"],
+                                                                                                      ...fields,
                                                                                                   }
                                                                                                 : row,
                                                                                     ),
                                                                             },
                                                                         )
                                                                     }
-                                                                />
-                                                                {change.kind ===
-                                                                "counter" ? (
-                                                                    <>
-                                                                        <Select
-                                                                            labelText={`Outcome ${index + 1} change ${at + 1} counter`}
-                                                                            value={
-                                                                                change.counter
-                                                                            }
-                                                                            options={
-                                                                                props.counters
-                                                                            }
-                                                                            onChange={(
-                                                                                value,
-                                                                            ) =>
-                                                                                editOutcome(
-                                                                                    index,
-                                                                                    {
-                                                                                        changes:
-                                                                                            outcome.changes.map(
-                                                                                                (
-                                                                                                    row,
-                                                                                                    i,
-                                                                                                ) =>
-                                                                                                    i ===
-                                                                                                    at
-                                                                                                        ? {
-                                                                                                              ...row,
-                                                                                                              counter:
-                                                                                                                  value,
-                                                                                                          }
-                                                                                                        : row,
-                                                                                            ),
-                                                                                    },
-                                                                                )
-                                                                            }
-                                                                        />
-                                                                        <Select
-                                                                            labelText={`Outcome ${index + 1} change ${at + 1} mode`}
-                                                                            value={
-                                                                                change.mode
-                                                                            }
-                                                                            options={[
-                                                                                {
-                                                                                    value: "set",
-                                                                                    label: "Set to",
-                                                                                },
-                                                                                {
-                                                                                    value: "add",
-                                                                                    label: "Add",
-                                                                                },
-                                                                                {
-                                                                                    value: "subtract",
-                                                                                    label: "Subtract",
-                                                                                },
-                                                                            ]}
-                                                                            onChange={(
-                                                                                value,
-                                                                            ) =>
-                                                                                editOutcome(
-                                                                                    index,
-                                                                                    {
-                                                                                        changes:
-                                                                                            outcome.changes.map(
-                                                                                                (
-                                                                                                    row,
-                                                                                                    i,
-                                                                                                ) =>
-                                                                                                    i ===
-                                                                                                    at
-                                                                                                        ? {
-                                                                                                              ...row,
-                                                                                                              mode: value as Change["mode"],
-                                                                                                          }
-                                                                                                        : row,
-                                                                                            ),
-                                                                                    },
-                                                                                )
-                                                                            }
-                                                                        />
-                                                                    </>
-                                                                ) : change.kind ===
-                                                                  "picks" ? (
-                                                                    <Select
-                                                                        labelText={`Outcome ${index + 1} change ${at + 1} slot type`}
-                                                                        value={
-                                                                            change.slotType
-                                                                        }
-                                                                        options={
-                                                                            props.slotTypes
-                                                                        }
-                                                                        onChange={(
-                                                                            value,
-                                                                        ) =>
-                                                                            editOutcome(
-                                                                                index,
-                                                                                {
-                                                                                    changes:
-                                                                                        outcome.changes.map(
-                                                                                            (
-                                                                                                row,
-                                                                                                i,
-                                                                                            ) =>
-                                                                                                i ===
-                                                                                                at
-                                                                                                    ? {
-                                                                                                          ...row,
-                                                                                                          slotType:
-                                                                                                              value,
-                                                                                                      }
-                                                                                                    : row,
-                                                                                        ),
-                                                                                },
-                                                                            )
-                                                                        }
-                                                                    />
-                                                                ) : null}
-                                                                {change.kind !==
-                                                                    "picks" && (
-                                                                    <Input
-                                                                        aria-label={`Outcome ${index + 1} change ${at + 1} amount`}
-                                                                        type="number"
-                                                                        min={
-                                                                            change.kind ===
-                                                                            "credits"
-                                                                                ? 1
-                                                                                : 0
-                                                                        }
-                                                                        value={
-                                                                            change.amount
-                                                                        }
-                                                                        onChange={(
-                                                                            event,
-                                                                        ) =>
-                                                                            editOutcome(
-                                                                                index,
-                                                                                {
-                                                                                    changes:
-                                                                                        outcome.changes.map(
-                                                                                            (
-                                                                                                row,
-                                                                                                i,
-                                                                                            ) =>
-                                                                                                i ===
-                                                                                                at
-                                                                                                    ? {
-                                                                                                          ...row,
-                                                                                                          amount: event
-                                                                                                              .target
-                                                                                                              .value,
-                                                                                                      }
-                                                                                                    : row,
-                                                                                        ),
-                                                                                },
-                                                                            )
-                                                                        }
-                                                                    />
-                                                                )}
-                                                                <Button
-                                                                    variant="ghost"
-                                                                    onClick={() =>
+                                                                    onRemove={() =>
                                                                         editOutcome(
                                                                             index,
                                                                             {
@@ -1303,13 +1229,10 @@ export function ActionBuilder(props: ActionBuilderProps) {
                                                                             },
                                                                         )
                                                                     }
-                                                                >
-                                                                    Remove
-                                                                    change
-                                                                </Button>
-                                                            </div>
-                                                        ),
-                                                    )}
+                                                                />
+                                                            ),
+                                                        )}
+                                                    </ol>
                                                     <Button
                                                         variant="ghost"
                                                         onClick={() =>
