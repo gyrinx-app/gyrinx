@@ -801,9 +801,7 @@ class ContentFighterDefaultAssignmentAdminForm(forms.ModelForm):
                 # The relation's default manager hides pack upgrades, so the
                 # widget would not show them as already chosen.
                 self.initial["upgrades_field"] = list(
-                    ContentEquipmentUpgrade.objects.all_content()
-                    .filter(default_assignments=self.instance)
-                    .values_list("pk", flat=True)
+                    self.instance.assigned_upgrades.values_list("pk", flat=True)
                 )
 
         self.fields["weapon_profiles_field"].queryset = self.fields[
@@ -840,32 +838,19 @@ class ContentFighterDefaultAssignmentAdminForm(forms.ModelForm):
         # Model.clean() still sees the saved upgrade rows. The form already
         # checked the submitted selection, so skip that second pass.
         self.instance._skip_saved_upgrade_check = True
-        super()._post_clean()
+        try:
+            super()._post_clean()
+        finally:
+            del self.instance._skip_saved_upgrade_check
 
-    def save(self, commit=True):
-        from n23.content.models.default_assignment import (
-            sync_default_assignment_upgrades,
-        )
-
-        upgrades = (
-            list(self.cleaned_data["upgrades_field"])
-            if "upgrades_field" in self.cleaned_data
-            else None
-        )
-        instance = super().save(commit=commit)
-        if upgrades is None:
-            return instance
-        if commit:
-            sync_default_assignment_upgrades(instance, upgrades)
-        else:
-            previous = self.save_m2m
-
-            def save_m2m():
-                previous()
-                sync_default_assignment_upgrades(self.instance, upgrades)
-
-            self.save_m2m = save_m2m
-        return instance
+    def _save_m2m(self):
+        super()._save_m2m()
+        if "upgrades_field" in self.cleaned_data:
+            # ModelForm saves through the library-only manager. Remove any
+            # deselected pack rows through the relation so holders reprice.
+            upgrades = self.instance.assigned_upgrades
+            stale = upgrades.exclude(pk__in=self.cleaned_data["upgrades_field"])
+            upgrades.remove(*stale.values_list("pk", flat=True))
 
 
 @admin.register(ContentFighterDefaultAssignment)

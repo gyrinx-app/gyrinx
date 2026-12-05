@@ -39,24 +39,11 @@ pylist = list
 
 
 def default_assignment_includes_upgrade(default, upgrade) -> bool:
-    """Whether ``upgrade`` is part of this default assignment's kit.
-
-    A prefetched ``upgrades_field`` (loaded with ``all_content()``) is the
-    list-page path, so a pack-scoped upgrade counts. Otherwise query
-    ``all_content()``: the related manager hides pack rows.
-    """
-    if default is None or upgrade is None:
-        return False
-    prefetched = getattr(default, "_prefetched_objects_cache", None)
-    if prefetched is not None and "upgrades_field" in prefetched:
-        cached = prefetched["upgrades_field"]
-        result_cache = getattr(cached, "_result_cache", None)
-        if result_cache is not None:
-            return any(item.pk == upgrade.pk for item in result_cache)
+    """Include pack upgrades and use the card's prefetch when available."""
     return (
-        ContentEquipmentUpgrade.objects.all_content()
-        .filter(pk=upgrade.pk, default_assignments=default)
-        .exists()
+        default is not None
+        and upgrade is not None
+        and default.assigned_upgrades.contains(upgrade)
     )
 
 
@@ -907,14 +894,9 @@ class ListFighterEquipmentAssignment(HistoryMixin, Base, Archived):
         return cumulative_cost
 
     def upgrade_cost_int(self):
-        if not self.upgrades_field.exists():
-            return 0
-
         return sum(
-            [
-                self._upgrade_cost_with_override(upgrade)
-                for upgrade in self.upgrades_field.all()
-            ]
+            self._upgrade_cost_with_override(upgrade)
+            for upgrade in self.upgrades_field(manager="all_objects").all()
         )
 
     @cached_property

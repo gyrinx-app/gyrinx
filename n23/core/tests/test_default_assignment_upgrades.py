@@ -302,7 +302,7 @@ def test_pack_scoped_default_upgrade_shows_on_the_list(
     lst.packs.add(pack)
 
     plain = ListFighter.objects.get(pk=fighter.pk)
-    assert plain.assignments()[0].active_upgrade() is None
+    assert plain.assignments()[0].active_upgrade() == upgrade
 
     prefetched = ListFighter.objects.with_related_data().get(pk=fighter.pk)
     shown = prefetched.assignments()[0]
@@ -664,6 +664,8 @@ def test_copy_to_another_fighter_keeps_default_upgrades(
 
 @pytest.mark.django_db
 def test_admin_save_removes_a_pack_upgrade_that_was_cleared(
+    make_list,
+    make_list_fighter,
     content_house,
     make_content_fighter,
     make_equipment,
@@ -684,6 +686,15 @@ def test_admin_save_removes_a_pack_upgrade_that_was_cleared(
     )
     fighter_type = make_content_fighter("Clear", "GANGER", content_house, 20)
     assignment = _default(fighter_type, armour, upgrade)
+    lst, fighter = _hire(make_list, make_list_fighter, fighter_type)
+    lst.packs.add(pack)
+    fighter.convert_default_assignment(assignment)
+    direct = fighter._direct_assignments().get()
+    lst.facts_from_db(update=True)
+    direct.refresh_from_db()
+    assert direct.rating_current == 0
+    assert not direct.dirty
+
     shown = ContentFighterDefaultAssignmentAdminForm(instance=assignment)
     assert upgrade.pk in shown.initial["upgrades_field"]
 
@@ -697,10 +708,17 @@ def test_admin_save_removes_a_pack_upgrade_that_was_cleared(
         instance=assignment,
     )
     assert cleared.is_valid(), cleared.errors
-    cleared.save()
+    cleared.save(commit=False).save()
+    cleared.save_m2m()
     assert not assignment.upgrades_field.through.objects.filter(
         contentfighterdefaultassignment=assignment
     ).exists()
+    direct.refresh_from_db()
+    assert direct.dirty
+    lst.facts_from_db(update=True)
+    direct.refresh_from_db()
+    assert direct.rating_current == 12
+    assert lst.rating_current == 32
 
 
 @pytest.mark.django_db

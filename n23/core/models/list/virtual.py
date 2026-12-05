@@ -438,16 +438,15 @@ class VirtualListFighterEquipmentAssignment:
             return None
 
         if isinstance(self._assignment, ContentFighterDefaultAssignment):
-            # The price is 0, so the fighter-cost annotation is unused.
-            # .first() reads a prefetched all_content() cache, which is what
-            # keeps a pack-scoped upgrade visible.
-            return self._assignment.upgrades_field.first()
+            return self._assignment.assigned_upgrades.first()
 
         # Get the first upgrade with fighter-specific cost override
         equipment_list_fighter = self.fighter.equipment_list_fighter
-        return self._assignment.upgrades_field.with_cost_for_fighter(
-            equipment_list_fighter
-        ).first()
+        return (
+            self._assignment.upgrades_field(manager="all_objects")
+            .with_cost_for_fighter(equipment_list_fighter)
+            .first()
+        )
 
     @cached_property
     def active_upgrade_cached(self):
@@ -480,13 +479,15 @@ class VirtualListFighterEquipmentAssignment:
             return None
 
         if isinstance(self._assignment, ContentFighterDefaultAssignment):
-            return self._assignment.upgrades_field.all()
+            return self._assignment.assigned_upgrades.all()
 
         # Get upgrades with fighter-specific cost overrides
         equipment_list_fighter = self.fighter.equipment_list_fighter
-        return self._assignment.upgrades_field.with_cost_for_fighter(
-            equipment_list_fighter
-        ).all()
+        return (
+            self._assignment.upgrades_field(manager="all_objects")
+            .with_cost_for_fighter(equipment_list_fighter)
+            .all()
+        )
 
     @cached_property
     def active_upgrades_cached(self):

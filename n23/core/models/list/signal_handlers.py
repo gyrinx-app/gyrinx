@@ -117,6 +117,8 @@ def default_upgrade_membership_marks_assignments_dirty(
     """
     if action not in {"post_add", "post_remove", "post_clear"}:
         return
+    if action != "post_clear" and not pk_set:
+        return
     bulk_mark_assignments_dirty(
         _assignments_masked_by_default_upgrades(
             instance, reverse=reverse, action=action, pk_set=pk_set

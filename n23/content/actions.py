@@ -5,18 +5,18 @@ from django.utils.translation import gettext as _
 
 from gyrinx.models import QuerySetOf
 from n23.content.forms import CopySelectedToFighterForm, CopySelectedToHouseForm
-from n23.content.models import ContentFighter, ContentHouse
+from n23.content.models import (
+    ContentFighter,
+    ContentFighterDefaultAssignment,
+    ContentHouse,
+)
 
 
 def _default_assignment_upgrades(item):
     """Upgrades to copy with a default assignment, including pack-scoped ones."""
-    if not hasattr(item, "upgrades_field"):
-        return None
-    from n23.content.models.equipment import ContentEquipmentUpgrade
-
-    return list(
-        ContentEquipmentUpgrade.objects.all_content().filter(default_assignments=item)
-    )
+    if isinstance(item, ContentFighterDefaultAssignment):
+        return list(item.assigned_upgrades.all())
+    return []
 
 
 @admin.action(description="Copy to another Fighter")

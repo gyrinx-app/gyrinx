@@ -16,37 +16,6 @@ from .base import Content
 from .weapon import VirtualWeaponProfile
 
 
-def sync_default_assignment_upgrades(assignment, upgrades):
-    """Replace the assignment's upgrades, including pack-scoped rows.
-
-    The relation's default manager hides pack upgrades, so ``set()`` cannot
-    remove one that the form no longer has selected.
-    """
-    field = assignment._meta.get_field("upgrades_field")
-    through = field.remote_field.through
-    source = field.m2m_field_name()
-    target = field.m2m_reverse_field_name()
-    wanted = {getattr(upgrade, "pk", upgrade) for upgrade in upgrades}
-    existing = set(
-        through.objects.filter(**{source: assignment}).values_list(
-            f"{target}_id", flat=True
-        )
-    )
-    remove = existing - wanted
-    add = wanted - existing
-    if remove:
-        through.objects.filter(
-            **{source: assignment, f"{target}_id__in": remove}
-        ).delete()
-    if add:
-        through.objects.bulk_create(
-            [
-                through(**{f"{source}_id": assignment.pk, f"{target}_id": pk})
-                for pk in add
-            ]
-        )
-
-
 class ContentFighterDefaultAssignment(CostMixin, Content):
     """
     Associates a fighter with a piece of equipment by default, including weapon profiles.
@@ -81,6 +50,10 @@ class ContentFighterDefaultAssignment(CostMixin, Content):
         default=0, help_text="You typically should not overwrite this."
     )
     history = HistoricalRecords()
+
+    @property
+    def assigned_upgrades(self):
+        return self.upgrades_field(manager="all_objects")
 
     def is_weapon(self):
         return self.equipment.is_weapon()
@@ -136,7 +109,7 @@ class ContentFighterDefaultAssignment(CostMixin, Content):
     def _mods(self):
         accessories = self.weapon_accessories_cached
         mods = [m for a in accessories for m in a.modifiers.all()]
-        mods += [m for u in self.upgrades_field.all() for m in u.modifiers.all()]
+        mods += [m for u in self.assigned_upgrades.all() for m in u.modifiers.all()]
         return mods
 
     # Behaviour
@@ -177,15 +150,9 @@ class ContentFighterDefaultAssignment(CostMixin, Content):
         ):
             return
 
-        from .equipment import ContentEquipment, ContentEquipmentUpgrade
+        from .equipment import ContentEquipment
 
-        # all_content() so a pack-scoped upgrade is still checked. The related
-        # manager's default queryset hides pack rows.
-        upgrades = list(
-            ContentEquipmentUpgrade.objects.all_content().filter(
-                default_assignments=self
-            )
-        )
+        upgrades = list(self.assigned_upgrades.all())
         for upgrade in upgrades:
             if upgrade.equipment_id != self.equipment_id:
                 raise ValidationError("Upgrades must be for the same equipment.")

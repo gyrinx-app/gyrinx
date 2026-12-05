@@ -1901,9 +1901,10 @@ class ListFighter(AppBase):
         equipment,
         weapon_profiles: pylist[ContentWeaponProfile] | None = None,
         weapon_accessories: pylist[ContentWeaponAccessory] | None = None,
-        upgrades: pylist[ContentEquipmentUpgrade] | None = None,
         from_default_assignment: ContentFighterDefaultAssignment | None = None,
         cost_override: int | None = None,
+        *,
+        upgrades: pylist[ContentEquipmentUpgrade] | None = None,
     ) -> ListFighterEquipmentAssignment:
         """
         Assign equipment to the fighter, optionally with weapon profiles, accessories, and upgrades.
@@ -2749,6 +2750,7 @@ class ListFighter(AppBase):
         self.save()
 
     @traced("listfighter_convert_default_assignment")
+    @transaction.atomic
     def convert_default_assignment(
         self,
         assign: VirtualListFighterEquipmentAssignment | ContentFighterDefaultAssignment,
@@ -2765,15 +2767,11 @@ class ListFighter(AppBase):
             )
 
         self.toggle_default_assignment(assignment, enable=False)
-        # all_content() so a pack-scoped default upgrade is copied. Calling
-        # all_content() on the related manager would drop the relation filter.
         self.assign(
             equipment=assignment.equipment,
             weapon_profiles=assignment.weapon_profiles_field.all(),
             weapon_accessories=assignment.weapon_accessories_field.all(),
-            upgrades=ContentEquipmentUpgrade.objects.all_content().filter(
-                default_assignments=assignment
-            ),
+            upgrades=assignment.assigned_upgrades.all(),
             from_default_assignment=assignment,
             cost_override=0,
         )
@@ -3240,13 +3238,7 @@ def _materialise_child_fighter_defaults(list_fighter) -> int:
                     from_default_assignment=assign,
                 )
             )
-            # all_content() so a pack-scoped default upgrade is not dropped.
-            # Pin afterwards: membership leaves these rows unpinned and free.
-            upgrades = list(
-                ContentEquipmentUpgrade.objects.all_content().filter(
-                    default_assignments=assign
-                )
-            )
+            upgrades = list(assign.assigned_upgrades.all())
             if upgrades:
                 created_assignment.upgrades_field.set(upgrades)
                 from n23.core.cost.pinning import pin_assignment
