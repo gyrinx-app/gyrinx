@@ -93,6 +93,7 @@ export type ActionFactsData = {
     }[];
     change_href?: string;
     post_cycle_warning?: string;
+    post_cycle_usage?: string;
     undo_label?: string;
     undo_detail?: string;
     correction?: boolean;
@@ -205,8 +206,9 @@ function ActionSummary({ facts: f }: { facts: ActionFactsData }) {
                         facts={changes.map((row) => ({
                             ...row,
                             sub: "",
-                            ruled: false,
-                            strong: false,
+                            ruled: "kind" in row && row.kind === "credit_total",
+                            strong:
+                                "kind" in row && row.kind === "credit_total",
                         }))}
                     />
                 </div>
@@ -261,7 +263,15 @@ export function ActionFacts({
                         {f.post_cycle_warning}
                     </Alert>
                 )}
+                {f.stage === "done" && f.post_cycle_warning && (
+                    <ActionText tone="note">
+                        Recorded as an exception. {f.post_cycle_warning}
+                    </ActionText>
+                )}
                 <ActionSummary facts={f} />
+                {reviewing && f.post_cycle_usage && (
+                    <ActionText tone="note">{f.post_cycle_usage}</ActionText>
+                )}
                 {f.reviewChoice && changeHref && (
                     <ButtonLink
                         href={changeHref}

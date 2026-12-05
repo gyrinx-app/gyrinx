@@ -96,6 +96,12 @@ def _outcome(spec):
                         _choice(SlotType, change.get("slotType"), "slot type")
                     )
                 )
+            elif change.get("kind") == "credits":
+                changes.append(
+                    authoring.give_gang_credits(
+                        _integer(change.get("amount"), "credits to stash", minimum=1)
+                    )
+                )
             else:
                 raise ValidationError("Choose a change type.")
         if not changes:
@@ -129,6 +135,15 @@ def create_from_draft(raw):
     timing = draft.get("timing")
     if timing not in ("recruitment", "post_cycle"):
         raise ValidationError("Choose when the action starts.")
+    ended_cycle = draft.get("requiresEndedCycle", False)
+    if not isinstance(ended_cycle, bool):
+        raise ValidationError("Choose where the action starts.")
+    raw_limit = draft.get("cycleFighterLimit")
+    limit = (
+        None
+        if raw_limit in (None, "")
+        else _integer(raw_limit, "fighters per gang per cycle")
+    )
     specs = draft.get("outcomes")
     if not isinstance(specs, list) or not specs:
         raise ValidationError("Add at least one outcome.")
@@ -191,6 +206,8 @@ def create_from_draft(raw):
         name,
         timing,
         outcomes=outcomes,
+        requires_ended_cycle=ended_cycle,
+        cycle_fighter_limit=limit,
         use_price=price,
         allowance_rule=allowance,
         price=_integer(draft.get("acquisitionPrice", 0), "acquisition price"),

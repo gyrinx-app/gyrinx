@@ -65,6 +65,7 @@ LEAF_KINDS = {
     "augment-carried-item": "augment_carried_item",
     "resolve-advancement": "resolve_advancement",
     "apply-changes": "apply_changes",
+    "give-gang-credits": "give_gang_credits",
     "counter-change": "counter_change",
     "remove-picks": "remove_picks",
     "recruitment-allowance-rule": "recruitment_allowance_rule",

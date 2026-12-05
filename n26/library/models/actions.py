@@ -142,6 +142,16 @@ class Action(Content, Assignable, UsableBy):
 
     subject = models.CharField(max_length=20, choices=Subject, default=Subject.FIGHTER)
     timing = models.CharField(max_length=20, choices=Timing)
+    requires_ended_cycle = models.BooleanField(
+        default=False,
+        help_text="Start this action from an ended cycle’s post-cycle sequence.",
+    )
+    cycle_fighter_limit = models.PositiveIntegerField(
+        null=True,
+        blank=True,
+        verbose_name="Fighters per gang per cycle",
+        help_text="Warn when another fighter would exceed this limit. Leave blank for no limit.",
+    )
     recruitment_allowance_rule = models.OneToOneField(
         RecruitmentAllowanceRule,
         on_delete=models.PROTECT,
@@ -173,6 +183,21 @@ class Action(Content, Assignable, UsableBy):
                 Lower("name"),
                 Lower("qualifier"),
                 name="action_unique_per_pack",
+            ),
+            models.CheckConstraint(
+                condition=models.Q(requires_ended_cycle=False)
+                | models.Q(
+                    timing="post_cycle",
+                    recruitment_allowance_rule__isnull=True,
+                    battle_allowance_rule__isnull=True,
+                    rank_allowance_rule__isnull=True,
+                ),
+                name="ended_cycle_action_free_of_allowances",
+            ),
+            models.CheckConstraint(
+                condition=models.Q(cycle_fighter_limit__isnull=True)
+                | models.Q(requires_ended_cycle=True),
+                name="cycle_limit_requires_ended_cycle",
             ),
             exclusive_has_no_trade_points("action"),
             models.CheckConstraint(
@@ -472,6 +497,16 @@ class ApplyChanges(Content):
     family = Family.FOUNDATION
 
 
+class GiveGangCredits(Content):
+    """Add credits to the gang’s stash."""
+
+    family = Family.FOUNDATION
+    amount = models.PositiveIntegerField(help_text="Credits the gang receives.")
+
+    def __str__(self):
+        return f"Give the gang {self.amount}¢"
+
+
 class CounterChange(Content):
     """Set, add to or subtract from one fighter counter."""
 
@@ -505,6 +540,13 @@ class ApplyChange(Content):
     apply_changes = models.ForeignKey(
         ApplyChanges, on_delete=models.CASCADE, related_name="changes"
     )
+    give_gang_credits = models.OneToOneField(
+        GiveGangCredits,
+        on_delete=models.PROTECT,
+        null=True,
+        blank=True,
+        related_name="applied_as",
+    )
     counter_change = models.OneToOneField(
         CounterChange,
         on_delete=models.PROTECT,
@@ -525,11 +567,13 @@ class ApplyChange(Content):
         ordering = ["apply_changes", "position", "created"]
         constraints = [
             models.CheckConstraint(
-                condition=exactly_one_of(("counter_change", "remove_picks")),
+                condition=exactly_one_of(
+                    ("counter_change", "remove_picks", "give_gang_credits")
+                ),
                 name="apply_change_exactly_one_change",
             )
         ]
 
     @property
     def change(self):
-        return self.counter_change or self.remove_picks
+        return self.counter_change or self.remove_picks or self.give_gang_credits
