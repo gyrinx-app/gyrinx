@@ -1,10 +1,11 @@
-import { useEffect, useState } from "react";
+import { type ReactNode, useEffect, useState } from "react";
 import { postForm } from "../../http/command";
 import { mount as mountRoot } from "../../runtime/mount";
 import {
     Alert,
     Breadcrumbs,
     Button,
+    ButtonLink,
     Card,
     InlineGroup,
     Link,
@@ -59,6 +60,23 @@ function showingRecordedActions() {
     return new URLSearchParams(location.search).get("actions") === "recorded";
 }
 
+function FighterActionControls({
+    detail,
+    children,
+}: {
+    detail: ReactNode;
+    children: ReactNode;
+}) {
+    return (
+        <div className="max-w-92">
+            <InlineGroup>
+                <div className="min-w-0 flex-1 basis-28">{detail}</div>
+                <div className="ml-auto w-18">{children}</div>
+            </InlineGroup>
+        </div>
+    );
+}
+
 function FighterActionPicker({
     fighter,
     pending,
@@ -76,29 +94,34 @@ function FighterActionPicker({
     );
 
     return (
-        <InlineGroup>
-            <NativeSelect
-                aria-label={`Action for ${fighter.name}`}
-                className="min-w-0 max-w-72 flex-1 basis-32"
-                controlSize="sm"
-                value={selectedId}
-                disabled={pending !== null}
-                onChange={(event) => setSelectedId(event.currentTarget.value)}
-            >
-                {fighter.actions.length > 1 && (
-                    <option value="" disabled>
-                        Select action
-                    </option>
-                )}
-                {fighter.actions.map((action) => (
-                    <option key={action.id} value={action.id}>
-                        {action.name}
-                    </option>
-                ))}
-            </NativeSelect>
+        <FighterActionControls
+            detail={
+                <NativeSelect
+                    aria-label={`Action for ${fighter.name}`}
+                    controlSize="sm"
+                    value={selectedId}
+                    disabled={pending !== null}
+                    onChange={(event) =>
+                        setSelectedId(event.currentTarget.value)
+                    }
+                >
+                    {fighter.actions.length > 1 && (
+                        <option value="" disabled>
+                            Select action
+                        </option>
+                    )}
+                    {fighter.actions.map((action) => (
+                        <option key={action.id} value={action.id}>
+                            {action.name}
+                        </option>
+                    ))}
+                </NativeSelect>
+            }
+        >
             <Button
                 size="sm"
                 variant="primary"
+                className="w-full"
                 aria-label={`Start ${selectedAction?.name ?? "action"} for ${fighter.name}`}
                 disabled={!selectedAction || pending !== null}
                 busy={pending !== null && pending === selectedAction?.key}
@@ -114,7 +137,7 @@ function FighterActionPicker({
             >
                 Start
             </Button>
-        </InlineGroup>
+        </FighterActionControls>
     );
 }
 
@@ -371,23 +394,29 @@ function Sequence(p: Props) {
                                                 </strong>
                                             </th>
                                             <td className="wrap-anywhere">
-                                                <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1">
-                                                    <div>
-                                                        {record.action}
-                                                        <Text
-                                                            as="div"
-                                                            variant="supporting"
-                                                        >
-                                                            {record.state}
-                                                        </Text>
-                                                    </div>
-                                                    <Link
+                                                <FighterActionControls
+                                                    detail={
+                                                        <>
+                                                            {record.action}
+                                                            <Text
+                                                                as="div"
+                                                                variant="supporting"
+                                                            >
+                                                                {record.state}
+                                                            </Text>
+                                                        </>
+                                                    }
+                                                >
+                                                    <ButtonLink
                                                         href={record.href}
+                                                        size="sm"
+                                                        variant="default"
+                                                        className="w-full"
                                                         aria-label={`Resume ${record.action} for ${record.name}`}
                                                     >
                                                         Resume
-                                                    </Link>
-                                                </div>
+                                                    </ButtonLink>
+                                                </FighterActionControls>
                                             </td>
                                         </tr>
                                     ))}

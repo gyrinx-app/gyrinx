@@ -1309,9 +1309,7 @@ def _undo(command, fighter, record):
         try:
             expected = signing.loads(form.cleaned_data["review"], salt=UNDO_SALT)
         except signing.BadSignature:
-            raise Refusal(
-                f"Review this {subject} again before undoing it."
-            ) from None
+            raise Refusal(f"Review this {subject} again before undoing it.") from None
         if expected.get("record") != str(record.pk):
             raise Refusal(f"That confirmation belongs to another {subject}.")
         with nullcontext(command.op) as op:
