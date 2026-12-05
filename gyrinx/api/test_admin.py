@@ -21,7 +21,6 @@ def admin_request():
 
 @pytest.mark.django_db
 def test_webhook_admin_search_by_email(webhook_admin, admin_request):
-    """Test that WebhookRequestAdmin can search by email in the JSON payload."""
     admin_request.user = User.objects.create_superuser(
         "admin",
         "admin@test.com",
@@ -40,7 +39,6 @@ def test_webhook_admin_search_by_email(webhook_admin, admin_request):
             }
         },
     )
-    # Unrelated webhook
     WebhookRequest.objects.create(
         source="patreon",
         event="members:pledge:create",
@@ -62,7 +60,6 @@ def test_webhook_admin_search_by_email(webhook_admin, admin_request):
 
 @pytest.mark.django_db
 def test_webhook_admin_search_by_name(webhook_admin, admin_request):
-    """Test that WebhookRequestAdmin can search by full_name in the JSON payload."""
     admin_request.user = User.objects.create_superuser(
         "admin",
         "admin@test.com",
@@ -91,7 +88,6 @@ def test_webhook_admin_search_by_name(webhook_admin, admin_request):
 def test_webhook_admin_search_still_works_for_source_and_event(
     webhook_admin, admin_request
 ):
-    """Test that the default source/event search still works."""
     admin_request.user = User.objects.create_superuser(
         "admin",
         "admin@test.com",
@@ -111,7 +107,6 @@ def test_webhook_admin_search_still_works_for_source_and_event(
 
 @pytest.mark.django_db
 def test_webhook_admin_list_display_includes_email_and_name(webhook_admin):
-    """Test that list_display includes email and name columns."""
     display_names = []
     for item in webhook_admin.list_display:
         if callable(item):

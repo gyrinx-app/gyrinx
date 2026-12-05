@@ -4,10 +4,6 @@ from gyrinx.models import Base
 
 
 class WebhookRequest(Base):
-    """
-    Webhook is a URL that will receive POST requests when certain events occur.
-    """
-
     source = models.CharField(max_length=150, blank=False, null=False)
     event = models.CharField(max_length=150, blank=True, null=False)
     payload = models.JSONField()
