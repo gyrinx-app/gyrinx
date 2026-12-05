@@ -62,6 +62,7 @@
         </c-ui.card>
         {% if may_note %}
             <c-n26.form-section title="Outcome note"
+                                :boxed="True"
                                 description="Optionally describe what the result means. The dice result is already saved.">
                 <c-ui.field label="Note" :form="form" name="outcome" error="x" for="roll-outcome">
                     {# Keep formatting whitespace out of the saved note. #}

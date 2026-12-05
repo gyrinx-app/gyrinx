@@ -32,7 +32,7 @@ the submitted name.
         {% for field in form %}
             {% if field.name in form.scenario_keys %}{{ field }}{% endif %}
         {% endfor %}
-        <c-n26.form-section title="Scenario">
+        <c-n26.form-section title="Scenario" :boxed="True">
             {% if scenario %}
                 {% include "n26/includes/scenario_summary.html" with results=scenario %}
             {% elif scenario_wrong %}
@@ -43,7 +43,7 @@ the submitted name.
                 <p class="text-sm text-muted">No scenario is attached. Generate one first.</p>
             {% endif %}
         </c-n26.form-section>
-        <c-n26.form-section>
+        <c-n26.form-section :boxed="True">
             <c-ui.field label="Scenario name *"
                         description="{{ form.name.help_text }}"
                         error="x"

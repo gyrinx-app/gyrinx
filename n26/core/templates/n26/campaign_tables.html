@@ -39,7 +39,7 @@ controls.
         </c-slot>
         {% csrf_token %}
         {% for section in sections %}
-            <c-n26.form-section title="{{ section.asset_type.plural }}">
+            <c-n26.form-section title="{{ section.asset_type.plural }}" :boxed="True">
                 <p class="text-muted">{{ section.intro }}</p>
                 {% if section.given %}
                     <div class="flex flex-col gap-2">
