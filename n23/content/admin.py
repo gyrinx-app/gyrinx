@@ -790,11 +790,21 @@ class ContentFighterDefaultAssignmentAdminForm(forms.ModelForm):
             )
         if "upgrades_field" in self.fields:
             # all_content() so a pack-scoped upgrade stays selectable.
-            upgrades = ContentEquipmentUpgrade.objects.all_content()
+            upgrades = ContentEquipmentUpgrade.objects.all_content().select_related(
+                "equipment"
+            )
             equipment_id = self._submitted_equipment_id()
             if equipment_id:
                 upgrades = upgrades.filter(equipment_id=equipment_id)
             self.fields["upgrades_field"].queryset = upgrades
+            if self.instance.pk and not self.is_bound:
+                # The relation's default manager hides pack upgrades, so the
+                # widget would not show them as already chosen.
+                self.initial["upgrades_field"] = list(
+                    ContentEquipmentUpgrade.objects.all_content()
+                    .filter(default_assignments=self.instance)
+                    .values_list("pk", flat=True)
+                )
 
         self.fields["weapon_profiles_field"].queryset = self.fields[
             "weapon_profiles_field"
@@ -831,6 +841,31 @@ class ContentFighterDefaultAssignmentAdminForm(forms.ModelForm):
         # checked the submitted selection, so skip that second pass.
         self.instance._skip_saved_upgrade_check = True
         super()._post_clean()
+
+    def save(self, commit=True):
+        from n23.content.models.default_assignment import (
+            sync_default_assignment_upgrades,
+        )
+
+        upgrades = (
+            list(self.cleaned_data["upgrades_field"])
+            if "upgrades_field" in self.cleaned_data
+            else None
+        )
+        instance = super().save(commit=commit)
+        if upgrades is None:
+            return instance
+        if commit:
+            sync_default_assignment_upgrades(instance, upgrades)
+        else:
+            previous = self.save_m2m
+
+            def save_m2m():
+                previous()
+                sync_default_assignment_upgrades(self.instance, upgrades)
+
+            self.save_m2m = save_m2m
+        return instance
 
 
 @admin.register(ContentFighterDefaultAssignment)

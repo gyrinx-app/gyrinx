@@ -468,8 +468,18 @@ def handle_equipment_upgrade(
             outcome=f"Credits remaining: {lst.credits_current}¢",
         )
 
-    # Update the upgrades
-    assignment.upgrades_field.set(new_upgrades)
+    # Update the upgrades. set() on the filtered relation leaves a
+    # pack-scoped row in place when it is unchecked, so drop through rows
+    # directly and keep the receipts on the ones that stay.
+    wanted = {upgrade.pk for upgrade in new_upgrades}
+    rows = list(assignment.upgrade_rows.all())
+    drop = [row.pk for row in rows if row.contentequipmentupgrade_id not in wanted]
+    have = {row.contentequipmentupgrade_id for row in rows}
+    if drop:
+        assignment.upgrade_rows.filter(pk__in=drop).delete()
+    for upgrade in new_upgrades:
+        if upgrade.pk not in have:
+            assignment.upgrades_field.add(upgrade)
     # Receipts for the new upgrade rows (#1826 Phase 7); removed rows took
     # their pins with them.
     pin_assignment(assignment)

@@ -660,3 +660,125 @@ def test_copy_to_another_fighter_keeps_default_upgrades(
         contentfighterdefaultassignment=copied,
         contentequipmentupgrade=upgrade,
     ).exists()
+
+
+@pytest.mark.django_db
+def test_admin_save_removes_a_pack_upgrade_that_was_cleared(
+    content_house,
+    make_content_fighter,
+    make_equipment,
+    content_equipment_categories,
+    pack,
+):
+    armour = make_equipment(
+        "Clear Armour",
+        category=content_equipment_categories[0],
+        cost=10,
+    )
+    upgrade = _upgrade(armour, "Hidden Plate", 12)
+    CustomContentPackItem.objects.create(
+        pack=pack,
+        content_type=ContentType.objects.get_for_model(upgrade),
+        object_id=upgrade.pk,
+        owner=pack.owner,
+    )
+    fighter_type = make_content_fighter("Clear", "GANGER", content_house, 20)
+    assignment = _default(fighter_type, armour, upgrade)
+    shown = ContentFighterDefaultAssignmentAdminForm(instance=assignment)
+    assert upgrade.pk in shown.initial["upgrades_field"]
+
+    cleared = ContentFighterDefaultAssignmentAdminForm(
+        data={
+            "fighter": fighter_type.pk,
+            "equipment": armour.pk,
+            "cost": 0,
+            "upgrades_field": [],
+        },
+        instance=assignment,
+    )
+    assert cleared.is_valid(), cleared.errors
+    cleared.save()
+    assert not assignment.upgrades_field.through.objects.filter(
+        contentfighterdefaultassignment=assignment
+    ).exists()
+
+
+@pytest.mark.django_db
+def test_default_membership_dirties_the_converted_assignment(
+    content_house,
+    make_content_fighter,
+    make_equipment,
+    make_list,
+    make_list_fighter,
+    content_equipment_categories,
+):
+    """Adding a bought upgrade to the default drops the stored total, not only the card."""
+    armour = make_equipment(
+        "Cached Armour",
+        category=content_equipment_categories[0],
+        cost=10,
+        upgrade_mode=ContentEquipment.UpgradeMode.MULTI,
+    )
+    upgrade = _upgrade(armour, "Cached Plate", 30)
+    fighter_type = make_content_fighter("Cached", "GANGER", content_house, 40)
+    default = _default(fighter_type, armour)
+    lst, fighter = _hire(make_list, make_list_fighter, fighter_type, name="Cache Gang")
+    fighter.convert_default_assignment(default)
+    direct = fighter._direct_assignments().get()
+    direct.upgrades_field.add(upgrade)
+    direct.facts_from_db(update=True)
+    lst.facts_from_db(update=True)
+    direct.refresh_from_db()
+    charged = direct.rating_current
+    assert charged == 30
+
+    default.upgrades_field.add(upgrade)
+    direct.refresh_from_db()
+    assert direct.dirty
+    lst.facts_from_db(update=True)
+    direct.refresh_from_db()
+    assert direct.rating_current == 0
+
+
+@pytest.mark.django_db
+def test_upgrade_editor_can_remove_a_pack_upgrade(
+    client,
+    user,
+    pack,
+    content_house,
+    make_content_fighter,
+    make_equipment,
+    make_list,
+    make_list_fighter,
+    content_equipment_categories,
+):
+    rig = make_equipment(
+        "Remove Rig",
+        category=content_equipment_categories[0],
+        cost=10,
+        upgrade_mode=ContentEquipment.UpgradeMode.MULTI,
+    )
+    included = _upgrade(rig, "Included", 25)
+    extra = _upgrade(rig, "Extra", 15)
+    CustomContentPackItem.objects.create(
+        pack=pack,
+        content_type=ContentType.objects.get_for_model(included),
+        object_id=included.pk,
+        owner=pack.owner,
+    )
+    fighter_type = make_content_fighter("Remove", "GANGER", content_house, 40)
+    default = _default(fighter_type, rig, included)
+    lst, fighter = _hire(make_list, make_list_fighter, fighter_type, name="Remove Gang")
+    lst.packs.add(pack)
+    fighter.convert_default_assignment(default)
+    direct = fighter._direct_assignments().get()
+
+    client.force_login(user)
+    url = reverse(
+        "core:list-fighter-gear-upgrade-edit",
+        args=(lst.id, fighter.id, direct.id),
+    )
+    saved = client.post(url, {"upgrades_field": [str(extra.pk)]})
+    assert saved.status_code == 302
+    assert not direct.upgrade_rows.filter(contentequipmentupgrade=included).exists()
+    assert direct.upgrade_rows.filter(contentequipmentupgrade=extra).exists()

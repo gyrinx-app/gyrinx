@@ -16,6 +16,37 @@ from .base import Content
 from .weapon import VirtualWeaponProfile
 
 
+def sync_default_assignment_upgrades(assignment, upgrades):
+    """Replace the assignment's upgrades, including pack-scoped rows.
+
+    The relation's default manager hides pack upgrades, so ``set()`` cannot
+    remove one that the form no longer has selected.
+    """
+    field = assignment._meta.get_field("upgrades_field")
+    through = field.remote_field.through
+    source = field.m2m_field_name()
+    target = field.m2m_reverse_field_name()
+    wanted = {getattr(upgrade, "pk", upgrade) for upgrade in upgrades}
+    existing = set(
+        through.objects.filter(**{source: assignment}).values_list(
+            f"{target}_id", flat=True
+        )
+    )
+    remove = existing - wanted
+    add = wanted - existing
+    if remove:
+        through.objects.filter(
+            **{source: assignment, f"{target}_id__in": remove}
+        ).delete()
+    if add:
+        through.objects.bulk_create(
+            [
+                through(**{f"{source}_id": assignment.pk, f"{target}_id": pk})
+                for pk in add
+            ]
+        )
+
+
 class ContentFighterDefaultAssignment(CostMixin, Content):
     """
     Associates a fighter with a piece of equipment by default, including weapon profiles.
