@@ -6,8 +6,222 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { test } from "node:test";
 import { compare, counts, scan } from "./check_n26_design.mjs";
+import { scanHooks } from "./check_n26_react_hooks.mjs";
 
 const path = "n26/frontend/islands/test-workflow/Feature.tsx";
+
+test("keeps production islands independent of other islands and build inputs", () => {
+    const { findings } = scan(
+        path,
+        `
+        import { Button } from "../../ui";
+        import { ReorderItem } from "../../ui/reorder";
+        import { Component } from "./Component";
+        import type { Props } from "../other-workflow/types";
+        export { recipes } from "../../tooling/recipes";
+        const legacy = import("../../generated/cotton.json");
+    `,
+    );
+    assert.deepEqual(
+        findings.map(({ rule, details }) => [rule, details[0]]),
+        [
+            ["import-boundary", "../other-workflow/types"],
+            ["import-boundary", "../../tooling/recipes"],
+            ["import-boundary", "../../generated/cotton.json"],
+        ],
+    );
+    const shared = scan(
+        "n26/frontend/ui/Layout.tsx",
+        `
+        import cotton from "../generated/cotton.json";
+        export * from "../islands/test-workflow/Feature";
+    `,
+    );
+    assert.equal(shared.findings.length, 1);
+});
+
+test("requires accessible names on controls whose only child is a decorative icon", () => {
+    const { findings } = scan(
+        path,
+        `
+        const row = (attrs) => <>
+            <Button aria-label="Remove"><Icon name="remove" /></Button>
+            <ButtonLink aria-labelledby="edit"><Glyph name="edit" /></ButtonLink>
+            <Button><Icon name="edit" label="Edit" /></Button>
+            <Button><Icon name="edit" /><span className="sr-only">Edit</span></Button>
+            <Button {...attrs}><Icon name="edit" /></Button>
+            <Button title="Remove"><Icon name="remove" /></Button>
+            <Button aria-label=""><Icon name="remove" /></Button>
+            <Button aria-label={\` \`}><Icon name="remove" /></Button>
+            <Button>{/* Empty JSX expression */}<Icon name="remove" /></Button>
+        </>;
+    `,
+    );
+    assert.deepEqual(
+        findings.map(({ rule }) => rule),
+        ["icon-name", "icon-name", "icon-name", "icon-name"],
+    );
+    const shared = scan(
+        "n26/frontend/ui/Toolbar.tsx",
+        '<Button><Glyph name="remove" /></Button>',
+    );
+    assert.deepEqual(
+        shared.findings.map(({ rule }) => rule),
+        ["icon-name"],
+    );
+});
+
+test("checks static template imports for forbidden dependencies", () => {
+    const { findings } = scan(
+        path,
+        [
+            "const invalid = import(`../../generated/cotton.json`);",
+            "const valid = import(`./Component`);",
+        ].join("\n"),
+    );
+    assert.deepEqual(
+        findings.map(({ rule, details }) => [rule, details]),
+        [["import-boundary", ["../../generated/cotton.json"]]],
+    );
+});
+
+test("reports a statically absent name but accepts dynamic names", () => {
+    const { findings } = scan(
+        path,
+        `
+        const missing = undefined;
+        const absent = void 0;
+        const Row = ({ dynamic }) => <>
+            <Button aria-label={undefined}><Icon name="edit" /></Button>
+            <Button aria-labelledby={void 0}><Glyph name="edit" /></Button>
+            <Button aria-label={missing}><Icon name="edit" /></Button>
+            <Button aria-label={absent}><Icon name="edit" /></Button>
+            <Button><Icon name="edit" label={undefined} /></Button>
+            <Button aria-label={dynamic}><Icon name="edit" /></Button>
+        </>;
+        const WithShadow = (undefined) =>
+            <Button aria-label={undefined}><Icon name="edit" /></Button>;
+    `,
+    );
+    assert.deepEqual(
+        findings.map(({ rule }) => rule),
+        Array(5).fill("icon-name"),
+    );
+});
+
+test("reviews unknown Icon spreads and checks known labels", () => {
+    const { findings, review } = scan(
+        path,
+        `
+        const named = { name: "edit", label: "Edit" };
+        const unnamed = { name: "edit", label: "" };
+        const Row = ({ iconProps }) => <>
+            <Button><Icon {...iconProps} /></Button>
+            <Button><Icon {...iconProps} label={undefined} /></Button>
+            <Button><Icon {...named} /></Button>
+            <Button><Icon {...unnamed} /></Button>
+        </>;
+    `,
+    );
+    assert.deepEqual(
+        findings.map(({ rule, line }) => [rule, line]),
+        [
+            ["icon-name", 6],
+            ["icon-name", 8],
+        ],
+    );
+    assert.deepEqual(
+        review.map(({ attribute, line }) => [attribute, line]),
+        [
+            ["spread", 5],
+            ["spread", 6],
+        ],
+    );
+});
+
+test("checks icon-only controls when explicit props override unknown spreads", () => {
+    const { findings, review } = scan(
+        path,
+        `
+        const Row = (attrs) => <>
+            <Button {...attrs} aria-label=""><Icon name="edit" /></Button>
+            <Button aria-label="" aria-labelledby="" {...attrs}><Icon name="edit" /></Button>
+            <Button {...attrs} aria-label="" aria-labelledby=""><Icon name="edit" /></Button>
+            <Button {...attrs} aria-label="Edit" aria-labelledby=""><Icon name="edit" /></Button>
+        </>;
+    `,
+    );
+    assert.deepEqual(
+        findings.map(({ rule, line }) => [rule, line]),
+        [["icon-name", 5]],
+    );
+    assert.deepEqual(
+        review.map(({ attribute, line }) => [attribute, line]),
+        [3, 4, 5, 6].map((line) => ["spread", line]),
+    );
+});
+
+test("ignores statically blank or non-rendering children alongside a decorative icon", () => {
+    const { findings } = scan(
+        path,
+        `
+        const padding = " ";
+        const Row = ({ text }) => <>
+            <Button><Icon name="edit" />{" "}</Button>
+            <Button><Icon name="edit" />{padding}</Button>
+            <Button><Icon name="edit" />{\` \`}</Button>
+            <Button><Icon name="edit" />{null}</Button>
+            <Button><Icon name="edit" />{false}</Button>
+            <Button><Icon name="edit" />{true}</Button>
+            <Button><Icon name="edit" />{undefined}</Button>
+            <Button><Icon name="edit" />{void 0}</Button>
+            <Button><Icon name="edit" />{0}</Button>
+            <Button><Icon name="edit" />{" Edit "}</Button>
+            <Button><Icon name="edit" />{\`Edit\`}</Button>
+            <Button><Icon name="edit" />{text}</Button>
+        </>;
+    `,
+    );
+    assert.deepEqual(
+        findings.map(({ rule, line }) => [rule, line]),
+        [4, 5, 6, 7, 8, 9, 10, 11].map((line) => ["icon-name", line]),
+    );
+});
+
+test("runs the React Hooks rules on TypeScript and JSX source", () => {
+    const diagnostics = scanHooks(
+        path,
+        `
+        import { useEffect, useState } from "react";
+        export function Panel({ open }: { open: boolean }) {
+            if (open) useState(false);
+            useEffect(() => { console.log(open); }, []);
+            return <div />;
+        }
+    `,
+    );
+    assert.deepEqual(
+        diagnostics.map(({ rule }) => rule),
+        ["hook-order", "hook-deps"],
+    );
+});
+
+test("runs the React Hooks rules on .ts with an angle-bracket assertion", () => {
+    const diagnostics = scanHooks(
+        "n26/frontend/islands/test-workflow/useInput.ts",
+        `
+        import { useEffect } from "react";
+        export function useInput(event: Event) {
+            const input = <HTMLInputElement>event.target;
+            useEffect(() => { console.log(input.value); }, []);
+        }
+    `,
+    );
+    assert.deepEqual(
+        diagnostics.map(({ rule }) => rule),
+        ["hook-deps"],
+    );
+});
 
 test("recognizes shared components, layout utilities and hidden form fields", () => {
     const { findings, review } = scan(
@@ -96,6 +310,9 @@ test("requires shared components for exact static layout recipes", () => {
             <div className="flex flex-wrap items-center justify-between gap-3"><Label /><Button /></div>
             <div className="flex flex-wrap gap-2"><Label /><Button /></div>
             <div className="space-y-2 relative"><Card /><Card /></div>
+            <fieldset className="min-w-0 space-y-6"><Field /><Field /></fieldset>
+            <div className="mt-3 space-y-3"><Field /><Field /></div>
+            <div className="min-w-0 space-y-2 md:space-y-4"><Field /></div>
             <form className="flex flex-wrap items-center gap-3"><Field /><Button /></form>
         </>;
     `,
@@ -111,6 +328,8 @@ test("requires shared components for exact static layout recipes", () => {
             ["layout", 'Stack spacing="compact" as="ul"'],
             ["layout", "SplitRow"],
             ["layout", 'InlineGroup variant="stretch"'],
+            ["layout", 'Stack spacing="spacious" as="fieldset"'],
+            ["layout", "Stack"],
         ],
     );
 });
@@ -395,4 +614,25 @@ test("CLI rejects baseline growth against the target commit and only prunes remo
     write(path, "<h2>Crew</h2>");
     write(newPath, inheritedLayout);
     assert.match(run("--adopt-layout", sha).stderr, /Baseline grew/);
+
+    const scenarioPath = "n26/frontend/scenarios/useScenario.ts";
+    mkdirSync(dirname(join(cwd, scenarioPath)), { recursive: true });
+    write(
+        scenarioPath,
+        `
+        import { useState } from "react";
+        export function useScenario(enabled: boolean) {
+            if (enabled) useState(false);
+        }
+    `,
+    );
+    const scenarioReport = JSON.parse(run("--report").stdout);
+    assert.equal(
+        scenarioReport.byWorkflowAndRule["shared/scenarios"]["hook-order"],
+        1,
+    );
+    assert.match(
+        run("--adopt-coverage", sha).stderr,
+        /Baseline grew: hook-order/,
+    );
 });
