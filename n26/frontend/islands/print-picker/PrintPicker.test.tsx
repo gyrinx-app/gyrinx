@@ -75,8 +75,7 @@ function setup(props: Partial<PrintPickerProps> = {}) {
             };
         },
         marker: () => new FormData(form).getAll("picker"),
-        total: () =>
-            screen.getByText("Crew total", { exact: false }).textContent,
+        total: () => screen.getByRole("status").textContent,
     };
 }
 
