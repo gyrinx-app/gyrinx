@@ -1,4 +1,10 @@
-import { useEffect, useRef, useState, type FormEvent } from "react";
+import {
+    useCallback,
+    useEffect,
+    useRef,
+    useState,
+    type FormEvent,
+} from "react";
 import {
     Badge,
     Button,
@@ -56,6 +62,20 @@ export function inviteHref(action: string, query: string, userId: string) {
     return `${action}?${params}`;
 }
 
+/** Read the players island embedded in a full page response. */
+export function readPlayerPage(html: string): AddPlayerProps | null {
+    const document = new DOMParser().parseFromString(html, "text/html");
+    const host = document.querySelector('[data-react-name="add-player"]');
+    const id = host?.getAttribute("data-react-props");
+    const script = id ? document.getElementById(id) : null;
+    if (!script?.textContent) return null;
+    try {
+        return JSON.parse(script.textContent) as AddPlayerProps;
+    } catch {
+        return null;
+    }
+}
+
 function Named({
     person,
     badges,
@@ -77,9 +97,47 @@ export function AddPlayer({
     ...props
 }: AddPlayerProps) {
     const [query, setQuery] = useState(props.query);
+    const [applied, setApplied] = useState(props.query);
+    const [people, setPeople] = useState(props.people);
+    const [result, setResult] = useState(props.result);
+    const [badges, setBadges] = useState(props.badges);
+    const [players, setPlayers] = useState(props.players);
+    const [empty, setEmpty] = useState(props.empty);
+    const [asking, setAsking] = useState(props.asking);
     const [note, setNote] = useState("");
     const [pending, setPending] = useState(false);
     const submitting = useRef(false);
+    const request = useRef(0);
+    const skipDebounce = useRef(false);
+    const action = useRef(props.action);
+    const navigate = useRef(onNavigate);
+    action.current = props.action;
+    navigate.current = onNavigate;
+
+    const load = useCallback(async (next: string) => {
+        const href = searchHref(action.current, next);
+        const id = ++request.current;
+        try {
+            const response = await fetch(href, { credentials: "same-origin" });
+            const page = readPlayerPage(await response.text());
+            if (id !== request.current) return;
+            if (!response.ok || !page) {
+                navigate.current(href);
+                return;
+            }
+            setPeople(page.people);
+            setResult(page.result);
+            setBadges(page.badges);
+            setPlayers(page.players);
+            setEmpty(page.empty);
+            setAsking(page.asking);
+            setApplied(next.trim());
+            const here = `${window.location.pathname}${window.location.search}`;
+            if (here !== href) history.pushState(null, "", href);
+        } catch {
+            if (id === request.current) navigate.current(href);
+        }
+    }, []);
 
     useEffect(() => {
         function restored(event: PageTransitionEvent) {
@@ -92,16 +150,30 @@ export function AddPlayer({
     }, []);
 
     useEffect(() => {
+        function onPop() {
+            const next =
+                new URLSearchParams(window.location.search).get("q") ?? "";
+            skipDebounce.current = true;
+            setQuery(next);
+            void load(next);
+        }
+        window.addEventListener("popstate", onPop);
+        return () => window.removeEventListener("popstate", onPop);
+    }, [load]);
+
+    useEffect(() => {
+        if (skipDebounce.current) {
+            skipDebounce.current = false;
+            return;
+        }
         const trimmed = query.trim();
-        if (trimmed === props.query) return;
-        const timer = window.setTimeout(() => {
-            onNavigate(searchHref(props.action, trimmed));
-        }, 300);
+        if (trimmed === applied) return;
+        const timer = window.setTimeout(() => void load(trimmed), 300);
         return () => window.clearTimeout(timer);
-    }, [query, props.query, props.action, onNavigate]);
+    }, [query, applied, load]);
 
     function searchNow() {
-        onNavigate(searchHref(props.action, query));
+        void load(query.trim());
     }
 
     function onSubmit(event: FormEvent) {
@@ -120,9 +192,9 @@ export function AddPlayer({
                     <SectionHeading level={2} variant="supporting-label">
                         In this campaign
                     </SectionHeading>
-                    {props.players.length > 0 ? (
+                    {players.length > 0 ? (
                         <ul className="flex flex-col">
-                            {props.players.map((player) => (
+                            {players.map((player) => (
                                 <li
                                     key={player.removeHref}
                                     className="flex items-center gap-3 border-b border-box-border/50 py-2 last:border-b-0"
@@ -130,7 +202,7 @@ export function AddPlayer({
                                     <span className="min-w-0 flex-1">
                                         <Named
                                             person={player.person}
-                                            badges={props.badges}
+                                            badges={badges}
                                         />
                                     </span>
                                     <Badge color={player.state.color}>
@@ -152,7 +224,7 @@ export function AddPlayer({
                             ))}
                         </ul>
                     ) : (
-                        <Text variant="supporting">{props.empty}</Text>
+                        <Text variant="supporting">{empty}</Text>
                     )}
                 </Stack>
             </section>
@@ -186,9 +258,9 @@ export function AddPlayer({
                             Search
                         </Button>
                     </div>
-                    {props.people.length > 0 ? (
+                    {people.length > 0 ? (
                         <ul className="flex flex-col">
-                            {props.people.map((person) => (
+                            {people.map((person) => (
                                 <li
                                     key={person.id}
                                     className="flex items-center gap-3 border-b border-box-border/50 py-2 last:border-b-0"
@@ -196,7 +268,7 @@ export function AddPlayer({
                                     <span className="min-w-0 flex-1">
                                         <Named
                                             person={person.person}
-                                            badges={props.badges}
+                                            badges={badges}
                                         />
                                     </span>
                                     {person.note ? (
@@ -207,7 +279,7 @@ export function AddPlayer({
                                         <ButtonLink
                                             href={inviteHref(
                                                 props.action,
-                                                props.query,
+                                                applied,
                                                 person.id,
                                             )}
                                             size="sm"
@@ -221,17 +293,17 @@ export function AddPlayer({
                             ))}
                         </ul>
                     ) : (
-                        <Text variant="supporting">{props.result}</Text>
+                        <Text variant="supporting">{result}</Text>
                     )}
                 </Stack>
             </section>
-            {props.asking && (
+            {asking && (
                 <Dialog
-                    title={props.asking.title}
-                    lead={props.asking.lead}
+                    title={asking.title}
+                    lead={asking.lead}
                     pending={pending}
                     onDismiss={() =>
-                        onNavigate(searchHref(props.action, props.query))
+                        onNavigate(searchHref(props.action, applied))
                     }
                     onSubmit={onSubmit}
                     formProps={{ method: "post", action: props.action }}
@@ -241,7 +313,7 @@ export function AddPlayer({
                         name="csrfmiddlewaretoken"
                         value={props.csrfToken}
                     />
-                    <input type="hidden" name="user" value={props.asking.id} />
+                    <input type="hidden" name="user" value={asking.id} />
                     <Field label="Message" htmlFor="invite-message">
                         <Textarea
                             name="message"
@@ -252,7 +324,7 @@ export function AddPlayer({
                     </Field>
                     <FormActions>
                         <ButtonLink
-                            href={searchHref(props.action, props.query)}
+                            href={searchHref(props.action, applied)}
                             variant="ghost"
                         >
                             Cancel

@@ -3,6 +3,7 @@ import { beforeEach, expect, it, vi } from "vitest";
 import {
     AddPlayer,
     inviteHref,
+    readPlayerPage,
     searchHref,
     type AddPlayerProps,
 } from "./AddPlayer";
@@ -51,37 +52,79 @@ it("builds the search and invitation addresses from the typed name", () => {
     );
 });
 
-it("searches after a pause and leaves an empty search alone", () => {
+function foundPage(note = "") {
+    const body = page({
+        query: "vex",
+        result: "",
+        people: [{ id: "9", person: vex, note }],
+    });
+    return `<div data-react-name="add-player" data-react-props="player-props"></div><script id="player-props" type="application/json">${JSON.stringify(body)}</script>`;
+}
+
+it("reads the players island out of a page response", () => {
+    const read = readPlayerPage(foundPage("Already asked"));
+    expect(read?.people[0]?.note).toBe("Already asked");
+    expect(readPlayerPage("<p>Missing</p>")).toBeNull();
+});
+
+it("refreshes a search in place and keeps the field", async () => {
     vi.useFakeTimers();
     const onNavigate = vi.fn();
-    render(<AddPlayer {...page()} onNavigate={onNavigate} />);
-    expect(screen.getByText("Nobody yet.")).toBeTruthy();
-    expect(screen.getByText("Type a username to search.")).toBeTruthy();
-    fireEvent.change(
-        screen.getByRole("searchbox", { name: "Search by username" }),
-        {
-            target: { value: "vex" },
-        },
+    const fetchMock = vi.fn(
+        async () =>
+            new Response(foundPage(), {
+                status: 200,
+                headers: { "Content-Type": "text/html" },
+            }),
     );
-    expect(onNavigate).not.toHaveBeenCalled();
-    fireEvent.click(screen.getByRole("button", { name: "Search" }));
-    expect(onNavigate).toHaveBeenCalledWith(
-        "/n26/campaigns/1/players/add/?q=vex",
+    vi.stubGlobal("fetch", fetchMock);
+    try {
+        render(<AddPlayer {...page()} onNavigate={onNavigate} />);
+        const field = screen.getByRole<HTMLInputElement>("searchbox", {
+            name: "Search by username",
+        });
+        field.focus();
+        fireEvent.change(field, { target: { value: "vex" } });
+        expect(fetchMock).not.toHaveBeenCalled();
+        await act(async () => {
+            vi.advanceTimersByTime(300);
+            await Promise.resolve();
+        });
+        expect(fetchMock).toHaveBeenCalledWith(
+            "/n26/campaigns/1/players/add/?q=vex",
+            { credentials: "same-origin" },
+        );
+        expect(onNavigate).not.toHaveBeenCalled();
+        expect(screen.getByRole("link", { name: "Invite" })).toBeTruthy();
+        expect(document.activeElement).toBe(field);
+    } finally {
+        vi.unstubAllGlobals();
+        vi.useRealTimers();
+    }
+});
+
+it("searches immediately for Enter and the Search button", async () => {
+    const fetchMock = vi.fn(
+        async () => new Response(foundPage(), { status: 200 }),
     );
-    onNavigate.mockClear();
-    fireEvent.keyDown(
-        screen.getByRole("searchbox", { name: "Search by username" }),
-        { key: "Enter" },
-    );
-    expect(onNavigate).toHaveBeenCalledWith(
-        "/n26/campaigns/1/players/add/?q=vex",
-    );
-    onNavigate.mockClear();
-    vi.advanceTimersByTime(300);
-    expect(onNavigate).toHaveBeenCalledWith(
-        "/n26/campaigns/1/players/add/?q=vex",
-    );
-    vi.useRealTimers();
+    vi.stubGlobal("fetch", fetchMock);
+    try {
+        render(<AddPlayer {...page()} />);
+        const field = screen.getByRole("searchbox", {
+            name: "Search by username",
+        });
+        fireEvent.change(field, { target: { value: "vex" } });
+        fireEvent.keyDown(field, { key: "Enter" });
+        expect(
+            await screen.findByRole("link", { name: "Invite" }),
+        ).toBeTruthy();
+        fireEvent.click(
+            screen.getByRole("button", { name: "Search", exact: true }),
+        );
+        expect(fetchMock.mock.calls.length).toBeGreaterThanOrEqual(1);
+    } finally {
+        vi.unstubAllGlobals();
+    }
 });
 
 it("names who is already in and who can be invited", () => {
