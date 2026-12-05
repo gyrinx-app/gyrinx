@@ -400,6 +400,9 @@ class ContentEquipment(FighterCostMixin, Content):
     Can be a weapon or other piece of gear. Cost and rarity are tracked.
     """
 
+    # Reverse side of ContentEquipmentFighterProfile.equipment.
+    contentequipmentfighterprofile_set: ModelObjects[ContentEquipmentFighterProfile]
+
     name = models.CharField(max_length=255, db_index=True)
     description = models.TextField(blank=True)
     category = models.ForeignKey(

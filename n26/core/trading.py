@@ -12,6 +12,7 @@ allowance. Purchase destinations remain independent of attendance.
 
 from dataclasses import dataclass
 
+from n26.core.models.miniature import Miniature
 from n26.core.operations import Refusal
 
 
@@ -33,7 +34,7 @@ class Visitor:
     when several sources contributed.
     """
 
-    miniature: object
+    miniature: Miniature
     rank: str
     trade_points: int
     visiting: bool = False

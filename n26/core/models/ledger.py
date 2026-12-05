@@ -13,9 +13,10 @@ corrections also affect spending totals. Reconciliation sums their credit
 deltas alongside events linked to assignments.
 """
 
-from typing import Self
+from typing import ClassVar, Self
 
 from django.db import models
+from django.db.models.options import Options
 
 from gyrinx.typed_manager import ModelObjects
 from n26.core.fields import ULIDField
@@ -39,6 +40,12 @@ class LedgerEntry(Base):
     """One entry per assignment: what it was for and what was paid."""
 
     objects: ModelObjects[Self]
+
+    list_price: int
+    discount: int
+    paid: int
+    trade_points: int
+    rating_contribution: int
 
     assignment = models.OneToOneField(
         "n26.Assignment", on_delete=models.CASCADE, related_name="ledger_entry"
@@ -138,6 +145,9 @@ class LedgerEntry(Base):
 
 
 class LedgerEvent(Base):
+    # Django's model metaclass installs ``_meta``. The annotation is for
+    # type checkers; nothing is assigned at runtime.
+    _meta: ClassVar[Options]
     """An append-only record of one change and who made it.
 
     It is about an assignment when money or kit moved, and about a model

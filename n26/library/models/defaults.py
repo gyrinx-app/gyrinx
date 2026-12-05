@@ -90,6 +90,7 @@ class DefaultAssignmentSet(Content):
     """
 
     name = models.CharField(max_length=200)
+    price: int
     price = models.PositiveIntegerField(
         default=0,
         help_text=(

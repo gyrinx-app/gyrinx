@@ -22,6 +22,8 @@ class StatOverride(Base):
 
     objects: ModelObjects[Self]
 
+    value: str
+
     miniature = models.ForeignKey(
         "n26.Miniature", on_delete=models.CASCADE, related_name="stat_overrides"
     )
