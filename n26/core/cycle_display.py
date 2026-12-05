@@ -2,8 +2,10 @@
 
 from dataclasses import asdict, dataclass
 from datetime import date
+from typing import Protocol, TypedDict, runtime_checkable
 from urllib.parse import urlencode
 
+from django.contrib.auth.models import AbstractBaseUser
 from django.core.paginator import Paginator
 from django.db import transaction
 from django.db.models import Count, F, Max, OuterRef, Q, Subquery, Window
@@ -22,17 +24,150 @@ from n26.core.models import (
     CampaignCycle,
     CampaignPhase,
     CampaignPhaseOccurrence,
+    CampaignPlan,
     CampaignSchedule,
 )
+
+
+def _text(value: object) -> str:
+    # Text fields are declared as field classes. The loaded value is a string.
+    if isinstance(value, str):
+        return value
+    raise TypeError(type(value))
+
+
+def _text_or_none(value: object) -> str | None:
+    if value is None:
+        return None
+    return _text(value)
+
+
+def _whole(value: object) -> int:
+    if isinstance(value, int) and not isinstance(value, bool):
+        return value
+    raise TypeError(type(value))
+
+
+def _whole_or_none(value: object) -> int | None:
+    if value is None:
+        return None
+    return _whole(value)
+
+
+def _flag(value: object) -> bool:
+    if isinstance(value, bool):
+        return value
+    raise TypeError(type(value))
+
+
+def _day(value: object) -> date | None:
+    if value is None or isinstance(value, date):
+        return value
+    raise TypeError(type(value))
+
+
+def _mode(value: object) -> s.Mode:
+    if value == "fixed":
+        return "fixed"
+    if value == "repeating":
+        return "repeating"
+    raise TypeError(type(value))
+
+
+def _annotated(row: object, name: str) -> object:
+    """Read a queryset annotation the model class does not declare."""
+    return getattr(row, name)
+
+
+def _plan(schedule: CampaignSchedule) -> CampaignPlan:
+    plan = schedule.active_plan
+    if isinstance(plan, CampaignPlan):
+        return plan
+    raise TypeError(type(plan))
+
+
+def _saved_cycle(value: object) -> CampaignCycle | None:
+    if value is None or isinstance(value, CampaignCycle):
+        return value
+    raise TypeError(type(value))
+
+
+def _phase(value: object) -> CampaignPhase:
+    if isinstance(value, CampaignPhase):
+        return value
+    raise TypeError(type(value))
+
+
+def _occurrence(value: object) -> CampaignPhaseOccurrence | None:
+    if value is None or isinstance(value, CampaignPhaseOccurrence):
+        return value
+    raise TypeError(type(value))
+
+
+def _value_row(value: object) -> dict[str, object]:
+    if isinstance(value, dict):
+        return value
+    raise TypeError(type(value))
+
+
+def _generated_index(source: s.CycleSource) -> int:
+    """A projected cycle stores the plan position built for that step."""
+    position = source.position
+    if position is None:
+        raise AttributeError
+    return position.index
+
+
+@runtime_checkable
+class _RowQuery(Protocol):
+    """Queryset methods the schedule display uses on a reverse relation."""
+
+    def filter(self, *args: object, **kwargs: object) -> _RowQuery:
+        pass
+
+    def order_by(self, *args: object) -> _RowQuery:
+        pass
+
+    def values(self, *fields: str) -> _RowQuery:
+        pass
+
+    def annotate(self, *args: object, **kwargs: object) -> _RowQuery:
+        pass
+
+
+def _battles(campaign: Campaign) -> _RowQuery:
+    # Campaign does not declare the reverse battle accessor.
+    name = "battles"
+    found = getattr(campaign, name)
+    if not isinstance(found, _RowQuery):
+        raise TypeError(type(found))
+    return found
+
+
+def _block_position(cycle: CampaignCycle | None) -> int:
+    if cycle is None or not cycle.phase_occurrence_id:
+        return 0
+    occurrence = _occurrence(cycle.phase_occurrence)
+    if occurrence is None:
+        raise AttributeError
+    return _whole(occurrence.position)
+
+
+def _count_row(row: dict[str, object]) -> dict[str, int]:
+    stored = {"count": _whole(row["count"]), "last": _whole(row["last"])}
+    if row.get("first") is not None:
+        stored["first"] = _whole(row["first"])
+    return stored
+
 
 SAVED_PAGE_SIZE = 50
 
 
-def schedule_url(campaign):
+def schedule_url(campaign: Campaign) -> str:
     return reverse("n26-campaign-schedule", args=[campaign.pk])
 
 
-def editor_url(campaign, action, **query):
+def editor_url(campaign: Campaign, action: str, **query: str | int) -> str:
     url = reverse("n26-cycle-editor", args=[campaign.pk, action])
     return url + ("?" + urlencode(query) if query else "")
 
@@ -44,11 +179,21 @@ class CurrentCycleSummary:
     href: str
 
 
-def _cycle_name(cycle, *, ordinal, phase_ordinal, number_by_phase):
-    if cycle.custom_name:
-        return cycle.custom_name
+def _cycle_name(
+    cycle: CampaignCycle,
+    *,
+    ordinal: int,
+    phase_ordinal: int,
+    number_by_phase: bool,
+) -> str:
+    custom = _text(cycle.custom_name)
+    if custom:
+        return custom
     if number_by_phase and cycle.phase_occurrence_id:
-        return f"Cycle {cycle.phase_occurrence.position}.{phase_ordinal}"
+        occurrence = _occurrence(cycle.phase_occurrence)
+        if occurrence is None:
+            raise AttributeError
+        return f"Cycle {_whole(occurrence.position)}.{phase_ordinal}"
     return f"Cycle {ordinal}"
 
 
@@ -61,7 +206,9 @@ def _cycle_count(rows):
     )
 
 
-def current_cycle_summary(campaign_id, user):
+def current_cycle_summary(
+    campaign_id: object, user: AbstractBaseUser
+) -> CurrentCycleSummary | None:
     """Show the running cycle on the gang sheet when post-cycle access is enabled."""
     from n26 import flags
 
@@ -94,11 +241,13 @@ def current_cycle_summary(campaign_id, user):
         return None
     name = _cycle_name(
         cycle,
-        ordinal=cycle.ordinal,
-        phase_ordinal=cycle.phase_ordinal,
-        number_by_phase=cycle.number_by_phase,
+        ordinal=_whole(_annotated(cycle, "ordinal")),
+        phase_ordinal=_whole_or_none(_annotated(cycle, "phase_ordinal")) or 0,
+        number_by_phase=_flag(_annotated(cycle, "number_by_phase")),
     )
-    return CurrentCycleSummary(cycle.phase.name, name, cycle.get_absolute_url())
+    return CurrentCycleSummary(
+        _text(_phase(cycle.phase).name), name, _text(cycle.get_absolute_url())
+    )
 
 
 @dataclass(frozen=True)
@@ -158,7 +307,58 @@ def _phase_end(plan, next_position, phase_id, *, saved_count=None):
     return boundary, None
 
 
-def dashboard_summary(campaign, user):
+def _dashboard(fields: dict[str, object]) -> DashboardCycles:
+    """Build the gang-sheet summary from the keys this view actually set."""
+
+    def text(key: str, default: str = "") -> str:
+        if key not in fields:
+            return default
+        return _text(fields[key])
+
+    def whole(key: str) -> int | None:
+        if key not in fields:
+            return None
+        return _whole_or_none(fields[key])
+
+    def flag(key: str, default: bool = False) -> bool:
+        if key not in fields:
+            return default
+        return _flag(fields[key])
+
+    def day(key: str) -> date | None:
+        if key not in fields:
+            return None
+        return _day(fields[key])
+
+    position = whole("phase_position")
+    return DashboardCycles(
+        name=text("name"),
+        phase=text("phase"),
+        cycle_href=text("cycle_href"),
+        schedule_href=text("schedule_href"),
+        setup_href=text("setup_href"),
+        phase_description=text("phase_description"),
+        cycle_description=text("cycle_description"),
+        phase_effects=text("phase_effects"),
+        cycle_effects=text("cycle_effects"),
+        order=whole("order"),
+        cycle_limit=whole("cycle_limit"),
+        phase_position=0 if position is None else position,
+        phase_count=whole("phase_count"),
+        next_phase=text("next_phase"),
+        cycles_until_phase=whole("cycles_until_phase"),
+        starts_on=day("starts_on"),
+        ends_on=day("ends_on"),
+        mode=text("mode"),
+        complete=flag("complete"),
+        action_href=text("action_href"),
+        action_label=text("action_label"),
+    )
+
+
+def dashboard_summary(
+    campaign: Campaign, user: AbstractBaseUser
+) -> DashboardCycles | None:
     from n26 import flags
 
     if not flags.enabled(flags.CYCLE_TRACKING, user):
@@ -194,77 +394,83 @@ def dashboard_summary(campaign, user):
         return DashboardCycles(
             "", "", "", schedule_url(campaign), editor_url(campaign, "setup")
         )
-    revision = header.active_plan
+    revision = _plan(header)
+    next_position = _whole(header.next_position)
     plan = s.Plan(
         str(revision.pk),
-        revision.mode,
+        _mode(revision.mode),
         steps_from_data(revision.steps),
-        revision.starts_after_order,
-        revision.start_position,
+        _whole(revision.starts_after_order),
+        _whole(revision.start_position),
     )
     saved_count = CampaignCycle.objects.filter(
         campaign=campaign, archived=False
     ).count()
     projected = s.project(
-        s.PlanContinuation(plan, header.next_position, saved_count=saved_count), limit=1
+        s.PlanContinuation(plan, next_position, saved_count=saved_count), limit=1
     )
-    current = header.current_cycle
-    complete = campaign.status == Campaign.Status.POST_CAMPAIGN
-    summary = dict(
+    current = _saved_cycle(header.current_cycle)
+    current_phase = _phase(current.phase) if current is not None else None
+    status = _text(campaign.status)
+    complete = status == Campaign.Status.POST_CAMPAIGN
+    summary: dict[str, object] = dict(
         name=current.name if current else "No current cycle",
-        phase=current.phase.name if current else "",
+        phase=current_phase.name if current_phase is not None else "",
         cycle_href=schedule_url(campaign),
         schedule_href=schedule_url(campaign),
         setup_href="",
         mode=plan.mode,
-        cycle_limit=saved_count + plan.length - header.next_position
+        cycle_limit=saved_count + plan.length - next_position
         if plan.mode == "fixed"
         else None,
         complete=complete,
     )
     if manage and not complete:
-        if (campaign.status == Campaign.Status.PRE_CAMPAIGN or current is None) and (
+        if (status == Campaign.Status.PRE_CAMPAIGN or current is None) and (
             saved_count or projected
         ):
             summary.update(
                 action_href=editor_url(campaign, "start"),
                 action_label="Start campaign"
-                if campaign.status == Campaign.Status.PRE_CAMPAIGN
+                if status == Campaign.Status.PRE_CAMPAIGN
                 else "Start cycle"
                 if saved_count > 0
                 else "Start first cycle",
             )
         elif current:
             following = CampaignCycle.objects.filter(
-                campaign=campaign, archived=False, order__gt=current.order
+                campaign=campaign, archived=False, order__gt=_whole(current.order)
             ).exists() or bool(projected)
             summary.update(
                 action_href=editor_url(campaign, "advance" if following else "finish"),
                 action_label="End cycle" if following else "Finish campaign",
             )
     if current:
-        previous = header.previous_phase_order or 0
-        boundary = header.following_phase_order
-        next_phase = header.following_phase_name or ""
+        previous = _whole_or_none(_annotated(header, "previous_phase_order")) or 0
+        following_order = _whole_or_none(_annotated(header, "following_phase_order"))
+        boundary = following_order
+        next_phase = _text_or_none(_annotated(header, "following_phase_name")) or ""
         if boundary is None:
-            occurrence = current.phase_occurrence
+            occurrence = _occurrence(current.phase_occurrence)
             continues = False
             if (
                 projected
                 and occurrence is not None
-                and occurrence.continues_pattern
+                and _flag(occurrence.continues_pattern)
                 and not CampaignPhaseOccurrence.objects.filter(
-                    campaign=campaign, archived=False, position__gt=occurrence.position
+                    campaign=campaign,
+                    archived=False,
+                    position__gt=_whole(occurrence.position),
                 ).exists()
             ):
                 continues = s._can_continue_occurrence(
                     plan=plan,
-                    next_position=header.next_position,
+                    next_position=next_position,
                     occurrence=s.PhaseOccurrence(
                         str(occurrence.pk),
                         str(occurrence.phase_id),
-                        occurrence.position,
-                        continues_pattern=occurrence.continues_pattern,
+                        _whole(occurrence.position),
+                        continues_pattern=_flag(occurrence.continues_pattern),
                     ),
                     continuation_occurrence_id=str(header.continuation_occurrence_id)
                     if header.continuation_occurrence_id
@@ -277,26 +483,27 @@ def dashboard_summary(campaign, user):
             else:
                 boundary, next_id = _phase_end(
                     plan,
-                    header.next_position,
+                    next_position,
                     projected[0].phase_id if projected else str(current.phase_id),
                     saved_count=saved_count,
                 )
             if next_id:
-                next_phase = (
+                next_phase = _text(
                     CampaignPhase.objects.filter(campaign=campaign, pk=next_id)
                     .values_list("name", flat=True)
                     .get()
                 )
+        current_order = _whole(current.order)
         summary.update(
-            phase_description=current.phase.description,
+            phase_description=current_phase.description if current_phase else "",
             cycle_description=current.description,
-            phase_effects=current.phase.effects.strip(),
-            cycle_effects=current.effects.strip(),
-            order=current.order,
-            phase_position=current.order - previous,
+            phase_effects=_text(current_phase.effects).strip() if current_phase else "",
+            cycle_effects=_text(current.effects).strip(),
+            order=current_order,
+            phase_position=current_order - previous,
             phase_count=boundary - previous - 1 if boundary is not None else None,
             next_phase=next_phase if not complete else "",
-            cycles_until_phase=boundary - current.order
+            cycles_until_phase=boundary - current_order
             if next_phase and not complete
             else None,
             starts_on=current.starts_on,
@@ -305,34 +512,34 @@ def dashboard_summary(campaign, user):
     if current:
         active = CampaignCycle.objects.filter(campaign=campaign, archived=False)
         counts = active.aggregate(
-            current=Count("pk", filter=Q(order__lte=current.order)),
+            current=Count("pk", filter=Q(order__lte=current_order)),
             previous=Count("pk", filter=Q(order__lte=previous)),
             boundary=Count("pk", filter=Q(order__lt=boundary))
-            if header.following_phase_order is not None
+            if following_order is not None
             else Count("pk"),
         )
+        counted = _whole(counts["current"])
+        counted_previous = _whole(counts["previous"])
         visible_boundary = (
-            counts["boundary"] + 1
-            if header.following_phase_order is not None
-            else boundary
+            _whole(counts["boundary"]) + 1 if following_order is not None else boundary
         )
         summary.update(
             name=_cycle_name(
                 current,
-                ordinal=counts["current"],
-                phase_ordinal=counts["current"] - counts["previous"],
-                number_by_phase=header.number_cycles_by_phase,
+                ordinal=counted,
+                phase_ordinal=counted - counted_previous,
+                number_by_phase=_flag(header.number_cycles_by_phase),
             ),
-            order=counts["current"],
-            phase_position=counts["current"] - counts["previous"],
-            phase_count=visible_boundary - counts["previous"] - 1
+            order=counted,
+            phase_position=counted - counted_previous,
+            phase_count=visible_boundary - counted_previous - 1
             if visible_boundary is not None
             else None,
-            cycles_until_phase=visible_boundary - counts["current"]
+            cycles_until_phase=visible_boundary - counted
             if next_phase and not complete
             else None,
         )
-    return DashboardCycles(**summary)
+    return _dashboard(summary)
 
 
 @dataclass(frozen=True)
@@ -356,6 +563,15 @@ class CycleLine:
     duplicateHref: str = ""
     editablePreview: bool = False
     phaseNumber: str = ""
+
+
+class _ScheduleCommon(TypedDict):
+    campaignName: str
+    campaignHref: str
+    scheduleHref: str
+    canManage: bool
+    status: str
+    focusId: str
 
 
 @dataclass(frozen=True)
@@ -518,13 +734,27 @@ def _reorder_display(
     }
 
 
-def build(campaign, user, *, page=None, preview=12, focus=None):
+def build(
+    campaign: Campaign,
+    user: AbstractBaseUser,
+    *,
+    page: int | None = None,
+    preview: int = 12,
+    focus: CampaignCycle | None = None,
+) -> ScheduleDisplay:
     with transaction.atomic():
         fresh = Campaign.objects.select_for_update(no_key=True).get(pk=campaign.pk)
         return _build_locked(fresh, user, page=page, preview=preview, focus=focus)
 
 
-def _build_locked(campaign, user, *, page, preview, focus):
+def _build_locked(
+    campaign: Campaign,
+    user: AbstractBaseUser,
+    *,
+    page: int | None,
+    preview: int,
+    focus: CampaignCycle | None,
+) -> ScheduleDisplay:
     base = schedule_url(campaign)
     manage = campaign.owner_id == user.pk
     header = (
@@ -534,14 +764,14 @@ def _build_locked(campaign, user, *, page, preview, focus):
         )
         .first()
     )
-    common = dict(
-        campaignName=campaign.name,
-        campaignHref=reverse("n26-campaign", args=[campaign.pk]),
-        scheduleHref=base,
-        canManage=manage,
-        status=campaign.get_status_display(),
-        focusId=str(focus.pk) if focus else "",
-    )
+    common: _ScheduleCommon = {
+        "campaignName": _text(campaign.name),
+        "campaignHref": reverse("n26-campaign", args=[campaign.pk]),
+        "scheduleHref": base,
+        "canManage": manage,
+        "status": _text(campaign.get_status_display()),
+        "focusId": str(focus.pk) if focus else "",
+    }
     if header is None:
         return ScheduleDisplay(
             **common,
@@ -557,25 +787,26 @@ def _build_locked(campaign, user, *, page, preview, focus):
             nextHref="",
             moreHref="",
         )
-    current = header.current_cycle
-    current_order = current.order if current else 0
+    current = _saved_cycle(header.current_cycle)
     phases = list(
         CampaignPhase.objects.filter(campaign=campaign, archived=False)
         .annotate(saved_count=Count("cycles", filter=Q(cycles__archived=False)))
         .order_by("created", "id")
     )
-    phase_names = {str(phase.pk): phase.name for phase in phases}
+    phase_names: dict[str, str] = {str(phase.pk): _text(phase.name) for phase in phases}
     occurrences = list(
         CampaignPhaseOccurrence.objects.filter(campaign=campaign, archived=False)
         .select_related("phase")
         .order_by("position", "id")
     )
+    revision = _plan(header)
+    next_position = _whole(header.next_position)
     plan = s.Plan(
         str(header.active_plan_id),
-        header.active_plan.mode,
-        steps_from_data(header.active_plan.steps),
-        header.active_plan.starts_after_order,
-        header.active_plan.start_position,
+        _mode(revision.mode),
+        steps_from_data(revision.steps),
+        _whole(revision.starts_after_order),
+        _whole(revision.start_position),
     )
     active_cycles = CampaignCycle.objects.filter(campaign=campaign, archived=False)
     distribution = active_cycles.aggregate(count=Count("pk"), last=Max("order"))
@@ -621,7 +852,7 @@ def _build_locked(campaign, user, *, page, preview, focus):
         return cycle
 
     adopt_cycle(current)
-    current_order = current.order if current else 0
+    current_order = _whole(current.order) if current is not None else 0
     last_recorded = (
         with_cycle_activity(
             CampaignCycle.objects.filter(campaign=campaign, archived=False)
@@ -632,25 +863,26 @@ def _build_locked(campaign, user, *, page, preview, focus):
         .first()
     )
     adopt_cycle(last_recorded)
-    frontier = max(current_order, last_recorded.order if last_recorded else 0)
-    frontier_block = max(
-        current.phase_occurrence.position
-        if current and current.phase_occurrence_id
-        else 0,
-        last_recorded.phase_occurrence.position
-        if last_recorded and last_recorded.phase_occurrence_id
-        else 0,
+    frontier = max(
+        current_order, _whole(last_recorded.order) if last_recorded is not None else 0
     )
-    block_counts = {
-        str(item["phase_occurrence_id"]): item
-        for item in CampaignCycle.objects.filter(campaign=campaign, archived=False)
+    frontier_block = max(
+        _block_position(current),
+        _block_position(last_recorded),
+    )
+    empty_counts: dict[str, int] = {}
+    block_counts: dict[str, dict[str, int]] = {}
+    for item in (
+        CampaignCycle.objects.filter(campaign=campaign, archived=False)
         .values("phase_occurrence_id")
         .annotate(
             count=Count("id"),
             last=Max("order"),
             first=Max("order", filter=Q(order__gt=frontier)),
         )
-    }
+    ):
+        row = _value_row(item)
+        block_counts[str(row["phase_occurrence_id"])] = _count_row(row)
     if metadata is not None:
         block_counts = {}
         for cycle in metadata.cycles:
@@ -670,7 +902,8 @@ def _build_locked(campaign, user, *, page, preview, focus):
                 order_by=F("order").asc(),
             ),
             battle_count=Subquery(
-                campaign.battles.filter(cycle_id=OuterRef("pk"), archived=False)
+                _battles(campaign)
+                .filter(cycle_id=OuterRef("pk"), archived=False)
                 .order_by()
                 .values("cycle_id")
                 .annotate(total=Count("pk"))
@@ -681,7 +914,7 @@ def _build_locked(campaign, user, *, page, preview, focus):
         SAVED_PAGE_SIZE,
     )
     adopt_cycle(focus)
-    anchor = focus.order if focus else current_order or 1
+    anchor = _whole(focus.order) if focus is not None else current_order or 1
     ordinal = (
         sum(not c.archived and c.order <= anchor for c in metadata.cycles)
         if metadata is not None
@@ -694,7 +927,7 @@ def _build_locked(campaign, user, *, page, preview, focus):
     projected = s.project(
         s.PlanContinuation(
             plan,
-            header.next_position,
+            next_position,
             calendar_for_timeline(
                 campaign, header.date_settings, saved_count=saved.count
             ),
@@ -722,12 +955,12 @@ def _build_locked(campaign, user, *, page, preview, focus):
         block = last_occurrence
         matches = block is not None and s._can_continue_occurrence(
             plan=plan,
-            next_position=header.next_position,
+            next_position=next_position,
             occurrence=s.PhaseOccurrence(
                 str(block.pk),
                 str(block.phase_id),
-                block.position,
-                continues_pattern=block.continues_pattern,
+                _whole(block.position),
+                continues_pattern=_flag(block.continues_pattern),
             ),
             continuation_occurrence_id=str(header.continuation_occurrence_id)
             if header.continuation_occurrence_id
@@ -749,12 +982,15 @@ def _build_locked(campaign, user, *, page, preview, focus):
             projected and preview_block(projected[0])[0] in occurrence_names
         )
         numbers = s.PhaseCycleNumbers(
-            (block_counts.get(str(o.pk), {}).get("count", 0) for o in occurrences),
+            (
+                block_counts.get(str(o.pk), empty_counts).get("count", 0)
+                for o in occurrences
+            ),
             plan,
-            header.next_position,
+            next_position,
             continues,
         )
-        if current and not current.custom_name:
+        if current is not None and not _text(current.custom_name):
             current_name = f"Cycle {numbers.number(current_order)}"
 
     rows = []
@@ -821,9 +1057,10 @@ def _build_locked(campaign, user, *, page, preview, focus):
         for cycle in projected:
             block_id, display_phase = preview_block(cycle)
             phase_number = numbers.number(cycle.order) if numbers else ""
+            index = _generated_index(cycle.source)
             rows.append(
                 CycleLine(
-                    f"projected-{cycle.source.position.index}",
+                    f"projected-{index}",
                     f"Cycle {phase_number or cycle.order}",
                     cycle.order,
                     display_phase,
@@ -837,7 +1074,7 @@ def _build_locked(campaign, user, *, page, preview, focus):
                         campaign,
                         "cycle",
                         plan=plan.id,
-                        position=cycle.source.position.index,
+                        position=index,
                     )
                     if manage and plan.mode == "fixed"
                     else "",
@@ -849,9 +1086,9 @@ def _build_locked(campaign, user, *, page, preview, focus):
             )
     phase_display = []
     for occurrence in occurrences:
-        phase = occurrence.phase
+        phase = _phase(occurrence.phase)
         key = str(occurrence.pk)
-        counts = block_counts.get(key, {})
+        counts = block_counts.get(key, empty_counts)
         structural = occurrence.position > frontier_block
         phase_display.append(
             {
@@ -931,7 +1168,7 @@ def _build_locked(campaign, user, *, page, preview, focus):
         action = "advance" if has_following else "finish"
         actions["transition"] = editor_url(campaign, action)
         actions["transitionLabel"] = "End cycle" if has_following else "Finish campaign"
-    following_position = header.next_position + len(projected)
+    following_position = next_position + len(projected)
     has_continuation = not selected.has_next() and (
         plan.mode == "repeating" or following_position < plan.length
     )
@@ -939,8 +1176,8 @@ def _build_locked(campaign, user, *, page, preview, focus):
         **common,
         configured=True,
         currentName=current_name,
-        currentPhase=current.phase.name if current else "",
-        currentPhaseId=str(current.phase_id) if current else "",
+        currentPhase=_text(_phase(current.phase).name) if current is not None else "",
+        currentPhaseId=str(current.phase_id) if current is not None else "",
         rows=tuple(rows),
         phases=phase_display,
         plan={
@@ -953,7 +1190,7 @@ def _build_locked(campaign, user, *, page, preview, focus):
                 )
             ],
             "startsAfter": rows[-1].name,
-            "nextPosition": header.next_position,
+            "nextPosition": next_position,
         }
         if has_continuation
         else None,
