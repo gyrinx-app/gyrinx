@@ -47,7 +47,7 @@ class Backfill(models.Model):
 
         def get_status_display(self) -> str:
             """Django adds this for the status choices. Nothing is assigned at runtime."""
-            ...
+            return ""
 
     id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
     created = models.DateTimeField(auto_now_add=True, db_index=True)
