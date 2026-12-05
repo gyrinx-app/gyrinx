@@ -278,6 +278,15 @@ export function scan(path, content) {
         );
     }
 
+    function isBlankChild(child) {
+        if (child.type === "JSXText") return !child.value.trim();
+        if (child.type !== "JSXExpressionContainer") return false;
+        return (
+            child.expression.type === "JSXEmptyExpression" ||
+            staticString(localValue(child.expression))?.trim() === ""
+        );
+    }
+
     // Visit strings in class-producing positions, excluding condition expressions.
     function strings(node, emit, unknown, seen = new Set()) {
         if (!node || seen.has(node)) return;
@@ -398,20 +407,19 @@ export function scan(path, content) {
                 node.name.name ?? content.slice(node.name.start, node.name.end);
             if (!inIsland && !iconControls.has(tag)) return;
             const attrs = attributes(node);
-            if (iconControls.has(tag) && !review.has(`${node.start}:spread`)) {
+            if (iconControls.has(tag)) {
+                const spreadMaySupplyName =
+                    review.has(`${node.start}:spread`) &&
+                    (!attrs.has("aria-label") || !attrs.has("aria-labelledby"));
                 const children = (parents.get(node)?.children ?? []).filter(
-                    (child) =>
-                        !(child.type === "JSXText" && !child.value.trim()) &&
-                        !(
-                            child.type === "JSXExpressionContainer" &&
-                            child.expression.type === "JSXEmptyExpression"
-                        ),
+                    (child) => !isBlankChild(child),
                 );
                 const icon =
                     children.length === 1 && children[0].openingElement;
                 if (
                     icon &&
                     (icon.name.name === "Icon" || icon.name.name === "Glyph") &&
+                    !spreadMaySupplyName &&
                     !hasName(attrs, "aria-label") &&
                     !hasName(attrs, "aria-labelledby") &&
                     !iconMayHaveName(icon)

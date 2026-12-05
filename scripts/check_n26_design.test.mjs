@@ -139,6 +139,49 @@ test("reviews unknown Icon spreads and checks known labels", () => {
     );
 });
 
+test("checks icon-only controls when explicit props override unknown spreads", () => {
+    const { findings, review } = scan(
+        path,
+        `
+        const Row = (attrs) => <>
+            <Button {...attrs} aria-label=""><Icon name="edit" /></Button>
+            <Button aria-label="" aria-labelledby="" {...attrs}><Icon name="edit" /></Button>
+            <Button {...attrs} aria-label="" aria-labelledby=""><Icon name="edit" /></Button>
+            <Button {...attrs} aria-label="Edit" aria-labelledby=""><Icon name="edit" /></Button>
+        </>;
+    `,
+    );
+    assert.deepEqual(
+        findings.map(({ rule, line }) => [rule, line]),
+        [["icon-name", 5]],
+    );
+    assert.deepEqual(
+        review.map(({ attribute, line }) => [attribute, line]),
+        [3, 4, 5, 6].map((line) => ["spread", line]),
+    );
+});
+
+test("ignores statically blank text alongside a decorative icon", () => {
+    const { findings } = scan(
+        path,
+        `
+        const padding = " ";
+        const Row = ({ text }) => <>
+            <Button><Icon name="edit" />{" "}</Button>
+            <Button><Icon name="edit" />{padding}</Button>
+            <Button><Icon name="edit" />{\` \`}</Button>
+            <Button><Icon name="edit" />{" Edit "}</Button>
+            <Button><Icon name="edit" />{\`Edit\`}</Button>
+            <Button><Icon name="edit" />{text}</Button>
+        </>;
+    `,
+    );
+    assert.deepEqual(
+        findings.map(({ rule, line }) => [rule, line]),
+        [4, 5, 6].map((line) => ["icon-name", line]),
+    );
+});
+
 test("runs the React Hooks rules on TypeScript and JSX source", () => {
     const diagnostics = scanHooks(
         path,
@@ -154,6 +197,23 @@ test("runs the React Hooks rules on TypeScript and JSX source", () => {
     assert.deepEqual(
         diagnostics.map(({ rule }) => rule),
         ["hook-order", "hook-deps"],
+    );
+});
+
+test("runs the React Hooks rules on .ts with an angle-bracket assertion", () => {
+    const diagnostics = scanHooks(
+        "n26/frontend/islands/test-workflow/useInput.ts",
+        `
+        import { useEffect } from "react";
+        export function useInput(event: Event) {
+            const input = <HTMLInputElement>event.target;
+            useEffect(() => { console.log(input.value); }, []);
+        }
+    `,
+    );
+    assert.deepEqual(
+        diagnostics.map(({ rule }) => rule),
+        ["hook-deps"],
     );
 });
 

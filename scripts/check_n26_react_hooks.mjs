@@ -13,7 +13,7 @@ const config = {
             babelOptions: {
                 babelrc: false,
                 configFile: false,
-                parserOpts: { plugins: ["typescript", "jsx"] },
+                parserOpts: { plugins: ["typescript"] },
             },
         },
     },
@@ -24,19 +24,31 @@ const config = {
     },
 };
 
+const tsxConfig = {
+    files: ["**/*.tsx"],
+    languageOptions: {
+        parserOptions: {
+            babelOptions: { parserOpts: { plugins: ["typescript", "jsx"] } },
+        },
+    },
+};
+const configs = [config, tsxConfig];
+
 export function scanHooks(path, content) {
-    return linter.verify(content, config, { filename: path }).map((message) => {
-        if (message.fatal || !message.ruleId)
-            throw new Error(
-                `Cannot lint ${path}:${message.line}: ${message.message}`,
-            );
-        return {
-            rule:
-                message.ruleId === "react-hooks/rules-of-hooks"
-                    ? "hook-order"
-                    : "hook-deps",
-            line: message.line,
-            message: message.message,
-        };
-    });
+    return linter
+        .verify(content, configs, { filename: path })
+        .map((message) => {
+            if (message.fatal || !message.ruleId)
+                throw new Error(
+                    `Cannot lint ${path}:${message.line}: ${message.message}`,
+                );
+            return {
+                rule:
+                    message.ruleId === "react-hooks/rules-of-hooks"
+                        ? "hook-order"
+                        : "hook-deps",
+                line: message.line,
+                message: message.message,
+            };
+        });
 }
