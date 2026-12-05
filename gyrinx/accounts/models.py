@@ -1,4 +1,5 @@
 import uuid
+from typing import TYPE_CHECKING, ClassVar, Self
 
 from django.conf import settings
 from django.core.exceptions import ValidationError
@@ -23,6 +24,9 @@ from gyrinx.badges import (
 )
 from gyrinx.models import Archived, Base
 
+if TYPE_CHECKING:
+    from n26.core.models.typed_manager import ModelObjects
+
 
 class PatreonStatus(models.TextChoices):
     ACTIVE = "active", "Active"
@@ -36,6 +40,9 @@ class Badge(Base, Archived):
     Uploaded artwork is untrusted and is sanitised when rendered. Archiving
     removes eligibility without deleting grant history.
     """
+
+    if TYPE_CHECKING:
+        objects: ClassVar[ModelObjects[Self]]
 
     slug = models.SlugField(
         max_length=50,
@@ -124,6 +131,9 @@ class BadgeGrant(Base):
     selection is resolved on read, so a stored ineligible slug falls back to
     another eligible badge.
     """
+
+    if TYPE_CHECKING:
+        objects: ClassVar[ModelObjects[Self]]
 
     class Audience(models.TextChoices):
         USER = "user", "A single person"
@@ -218,6 +228,9 @@ class UserProfile(Base):
     """
     UserProfile stores additional information about users.
     """
+
+    if TYPE_CHECKING:
+        objects: ClassVar[ModelObjects[Self]]
 
     user = models.OneToOneField(
         settings.AUTH_USER_MODEL,

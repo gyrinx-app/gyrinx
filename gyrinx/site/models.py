@@ -3,6 +3,7 @@
 import logging
 import uuid
 from itertools import islice
+from typing import TYPE_CHECKING, ClassVar, Self
 
 from django.conf import settings
 from django.contrib.contenttypes.fields import GenericForeignKey
@@ -18,6 +19,9 @@ from gyrinx.history_aware_manager import HistoryAwareManager
 from gyrinx.models import Base
 from gyrinx.site import icons as banner_icons
 
+if TYPE_CHECKING:
+    from n26.core.models.typed_manager import ModelObjects
+
 logger = logging.getLogger(__name__)
 
 # Banner visibility differs by edition, so each edition needs a separate cache entry.
@@ -30,6 +34,9 @@ BANNER_CACHE_TIMEOUT = 300  # 5 minutes
 
 class WritePause(Base):
     """Persistent state for one registered domain write scope."""
+
+    if TYPE_CHECKING:
+        objects: ClassVar[ModelObjects[Self]]
 
     class State(models.TextChoices):
         OPEN = "OPEN", "Open"
@@ -670,6 +677,9 @@ class ChangelogEntryTag(Base):
     shared classifications.
     """
 
+    if TYPE_CHECKING:
+        objects: ClassVar[ModelObjects[Self]]
+
     class Colour(models.TextChoices):
         DEFAULT = "default", "Gyrinx default"
         INK = "ink", "Ink"
@@ -766,6 +776,9 @@ class FeatureFlag(Base):
     group. A missing record disables the feature. Editions register the
     slugs in gyrinx.site.flags; the platform stores their access settings.
     """
+
+    if TYPE_CHECKING:
+        objects: ClassVar[ModelObjects[Self]]
 
     slug = models.SlugField(
         unique=True,

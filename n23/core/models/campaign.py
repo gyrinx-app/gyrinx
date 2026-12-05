@@ -1,5 +1,6 @@
 import logging
 import random
+from typing import TYPE_CHECKING, ClassVar, Self
 
 from django.conf import settings
 from django.contrib.auth import get_user_model
@@ -10,6 +11,11 @@ from simple_history.models import HistoricalRecords
 
 from gyrinx.base_models import AppBase
 from n23.core.validators import HTMLTextMaxLengthValidator
+
+if TYPE_CHECKING:
+    from django.core.exceptions import ObjectDoesNotExist
+
+    from n26.core.models.typed_manager import ModelObjects
 
 logger = logging.getLogger(__name__)
 User = get_user_model()
@@ -479,6 +485,14 @@ class CampaignContentPack(models.Model):
     ``packs.add()/.remove()`` go through ``bulk_create``/bulk-delete and fire no
     signals. If we ever want a `required`-flip audit trail, log a
     ``CampaignAction`` instead."""
+
+    # Bare ``models.Model``: Django creates ``objects`` and ``DoesNotExist``
+    # in the metaclass. The declarations are for type checkers only.
+    if TYPE_CHECKING:
+        objects: ClassVar[ModelObjects[Self]]
+
+        class DoesNotExist(ObjectDoesNotExist):
+            pass
 
     campaign = models.ForeignKey(
         Campaign,

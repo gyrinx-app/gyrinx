@@ -1,3 +1,5 @@
+from typing import TYPE_CHECKING, ClassVar, Self
+
 from django.contrib.auth.models import Group
 from django.contrib.flatpages.models import FlatPage
 from django.db import models
@@ -5,11 +7,17 @@ from simple_history.models import HistoricalRecords
 
 from gyrinx.models import Base
 
+if TYPE_CHECKING:
+    from n26.core.models.typed_manager import ModelObjects
+
 
 class FlatPageVisibility(Base):
     """
     FlatPageVisibility dictates which Groups can view a FlatPage.
     """
+
+    if TYPE_CHECKING:
+        objects: ClassVar[ModelObjects[Self]]
 
     page = models.ForeignKey(FlatPage, on_delete=models.CASCADE)
     groups = models.ManyToManyField(
@@ -34,6 +42,9 @@ class FlatPageOptions(Base):
     A sidecar rather than a field on FlatPage, which is Django's own model:
     the same pattern as FlatPageVisibility.
     """
+
+    if TYPE_CHECKING:
+        objects: ClassVar[ModelObjects[Self]]
 
     page = models.OneToOneField(
         FlatPage, on_delete=models.CASCADE, related_name="options"

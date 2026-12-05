@@ -6,11 +6,17 @@ name and existing records when changing the Python package.
 """
 
 import uuid
+from typing import TYPE_CHECKING, ClassVar, Self
 
 from django.contrib.auth import get_user_model
 from django.db import models
 
 from gyrinx.maintenance.registry import operation_label
+
+if TYPE_CHECKING:
+    from django.core.exceptions import ObjectDoesNotExist
+
+    from n26.core.models.typed_manager import ModelObjects
 
 User = get_user_model()
 
@@ -25,6 +31,14 @@ class Backfill(models.Model):
         FAILED = "failed", "Failed"
         # Batch tasks check CANCELLED before starting each batch.
         CANCELLED = "cancelled", "Cancelled"
+
+    # Bare ``models.Model``: Django creates ``objects`` and ``DoesNotExist``
+    # in the metaclass. The declarations are for type checkers only.
+    if TYPE_CHECKING:
+        objects: ClassVar[ModelObjects[Self]]
+
+        class DoesNotExist(ObjectDoesNotExist):
+            pass
 
     id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
     created = models.DateTimeField(auto_now_add=True, db_index=True)
