@@ -1928,6 +1928,14 @@ def gang_founding_action(request, pk):
     return redirect(at)
 
 
+def _live_membership_count(gang):
+    from n26.core.models import Miniature
+
+    return Miniature.objects.filter(
+        membership__gang=gang, membership__archived=False
+    ).count()
+
+
 @login_required
 def delete_gang(request, pk):
     """Confirm and archive an owned gang while preserving assignments and ledger history.
@@ -1938,7 +1946,8 @@ def delete_gang(request, pk):
     """
     from n26.analytics import EventVerb, N26Noun, record
     from n26.core.campaigns import archive_gang
-    from n26.core.models import CampaignMembership, Miniature
+    from n26.core.confirm_page import delete_gang_page
+    from n26.core.models import CampaignMembership
 
     gang = _own_gang_or_404(request, pk)
     playing = (
@@ -1952,15 +1961,17 @@ def delete_gang(request, pk):
         messages.success(request, f"Deleted {gang.name}.")
         return redirect("n26-gangs")
 
+    campaign = playing.campaign if playing else None
+    roster = _live_membership_count(gang)
     return render(
         request,
-        "n26/delete_gang.html",
+        "n26/confirm_action.html",
         {
+            "page": delete_gang_page(request, gang, roster, campaign),
+            "head_title": f"Delete {gang.name}",
+            "nav_here": "gangs",
             "gang": gang,
-            "campaign": playing.campaign if playing else None,
-            # Count only live memberships in the archive confirmation.
-            "roster": Miniature.objects.filter(
-                membership__gang=gang, membership__archived=False
-            ).count(),
+            "campaign": campaign,
+            "roster": roster,
         },
     )

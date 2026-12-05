@@ -5,12 +5,14 @@ export type AlertTone = keyof typeof cotton.alert;
 
 export function Alert({
     tone = "info",
+    title = "",
     children,
     dismissible = true,
     className = "",
     ...props
 }: ComponentProps<"div"> & {
     tone?: AlertTone;
+    title?: string;
     dismissible?: boolean;
 }) {
     const [visible, setVisible] = useState(true);
@@ -38,7 +40,10 @@ export function Alert({
                 />
             </svg>
             <div className={recipe.content}>
-                <div className={recipe.body}>{children}</div>
+                {title ? <div className={recipe.title}>{title}</div> : null}
+                <div className={title ? recipe.titledBody : recipe.body}>
+                    {children}
+                </div>
             </div>
             {dismissible && (
                 <button
