@@ -259,7 +259,7 @@ def handle_equipment_component_removal(
 
     # Remove the component based on type
     if component_type == "upgrade":
-        assignment.upgrades_field.remove(component)
+        assignment.upgrades_field(manager="all_objects").remove(component)
     elif component_type == "profile":
         assignment.weapon_profiles_field.remove(component)
     elif component_type == "accessory":

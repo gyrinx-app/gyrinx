@@ -854,6 +854,41 @@ def test_default_membership_dirties_the_converted_assignment(
 
 
 @pytest.mark.django_db
+def test_delete_converted_pack_tier(
+    client,
+    user,
+    pack,
+    content_house,
+    make_content_fighter,
+    make_equipment,
+    make_list,
+    make_list_fighter,
+    content_equipment_categories,
+):
+    gear = make_equipment(
+        "Tiered rifle", category=content_equipment_categories[0], cost=10
+    )
+    tier = _upgrade(gear, "Enhanced", 12)
+    CustomContentPackItem.objects.create(pack=pack, content_object=tier, owner=user)
+    template = make_content_fighter("Marksman", "GANGER", content_house, 40)
+    default = _default(template, gear, tier)
+    gang, fighter = _hire(make_list, make_list_fighter, template)
+    fighter.convert_default_assignment(default)
+    direct = fighter._direct_assignments().get()
+    url = reverse(
+        "core:list-fighter-gear-upgrade-delete",
+        args=[gang.pk, fighter.pk, direct.pk, tier.pk],
+    )
+    client.force_login(user)
+    page = client.get(url)
+    assert page.status_code == 200
+    assert page.context["upgrade_cost"] == 0
+    assert client.post(url).status_code == 302
+    assert not direct.upgrade_rows.exists()
+    assert client.post(url).status_code == 404
+
+
+@pytest.mark.django_db
 def test_upgrade_editor_can_remove_a_pack_upgrade(
     client,
     user,

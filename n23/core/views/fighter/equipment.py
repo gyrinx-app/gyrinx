@@ -853,14 +853,12 @@ def delete_list_fighter_gear_upgrade(
         list=lst,
         owner=lst.owner,
     )
-    assignment = get_object_or_404(
-        ListFighterEquipmentAssignment.objects.with_related_data(),
-        pk=assign_id,
-        list_fighter=fighter,
-    )
+    assignments = ListFighterEquipmentAssignment.objects.with_related_data()
+    if request.method == "POST":
+        assignments = assignments.select_for_update(of=("self",))
+    assignment = get_object_or_404(assignments, pk=assign_id, list_fighter=fighter)
     upgrade = get_object_or_404(
-        ContentEquipmentUpgrade,
-        pk=upgrade_id,
+        assignment.upgrades_field(manager="all_objects"), pk=upgrade_id
     )
 
     default_url = reverse(back_name, args=(lst.id, fighter.id))
