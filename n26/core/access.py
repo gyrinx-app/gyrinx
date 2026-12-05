@@ -11,22 +11,47 @@ Access informs, never polices: these are the collections purchase controls
 offer. ``Operation.buy`` does not enforce this discovery policy.
 """
 
+from collections.abc import Callable, Iterable
 from dataclasses import dataclass
+from typing import Protocol
 
-from n26.core.card import build_card, build_modifier_index, carriers
-from n26.core.effects import compute
+from n26.core.card import (
+    Card,
+    GangCard,
+    build_card,
+    build_gang_card,
+    build_modifier_index,
+    carriers,
+)
+from n26.core.effects import ComputedCard, ComputedGang, compute, compute_gang
+from n26.core.models import Gang, Miniature
+from n26.library.models import Action, Category, Collection, Counter, Family, RankTable
+
+
+class Grant(Protocol):
+    """One computed grant an access walk reads."""
+
+    thing: object
+    source: str
+
+
+class ComputedGrants(Protocol):
+    """Acquired and echoed grants. ``compute`` results and empty stand-ins match."""
+
+    acquired: Iterable[Grant]
+    echoed: Iterable[Grant]
 
 
 @dataclass(frozen=True)
 class CollectionAccess:
     """One collection a fighter can browse, and why."""
 
-    collection: object
+    collection: Collection
     source: str | None = None  # what brought it: the profile, the territory…
     computed: bool = False
 
     @property
-    def name(self):
+    def name(self) -> str:
         return str(self.collection)
 
 
@@ -34,16 +59,16 @@ class CollectionAccess:
 class ActionAccess:
     """One action a fighter may use, and what provides it."""
 
-    action: object
+    action: Action
     source: str | None = None
     computed: bool = False
 
     @property
-    def name(self):
+    def name(self) -> str:
         return str(self.action)
 
     @property
-    def usability(self):
+    def usability(self) -> str:
         return self.action.usable_by_words()
 
 
@@ -51,32 +76,41 @@ class ActionAccess:
 class RankTableAccess:
     """One rank table a fighter holds, and what provides it."""
 
-    rank_table: object
+    rank_table: RankTable
     source: str | None = None
     computed: bool = False
 
     @property
-    def name(self):
+    def name(self) -> str:
         return str(self.rank_table)
 
 
-def actions_for(miniature, card=None, computed=None):
+def actions_for(
+    miniature: Miniature,
+    card: Card | None = None,
+    computed: ComputedGrants | None = None,
+) -> list[ActionAccess]:
     """Every effective action this fighter holds, with duplicate grants collapsed."""
-    from n26.library.models import Action
-
     return _access_for(miniature, Action, ActionAccess, "action", card, computed)
 
 
-def rank_tables_for(miniature, card=None, computed=None):
+def rank_tables_for(
+    miniature: Miniature,
+    card: Card | None = None,
+    computed: ComputedGrants | None = None,
+) -> list[RankTableAccess]:
     """Every effective rank table this fighter holds, with duplicate grants collapsed."""
-    from n26.library.models import RankTable
-
     return _access_for(
         miniature, RankTable, RankTableAccess, "rank_table", card, computed
     )
 
 
-def rank_table_for(miniature, counter, card=None, computed=None):
+def rank_table_for(
+    miniature: Miniature,
+    counter: Counter,
+    card: Card | None = None,
+    computed: ComputedGrants | None = None,
+) -> RankTableAccess | None:
     """The effective rank table for one counter, or ``None``.
 
     More than one matching table is conflicting content. Refuse explicitly
@@ -97,14 +131,21 @@ def rank_table_for(miniature, counter, card=None, computed=None):
     return matches[0] if matches else None
 
 
-def _access_for(miniature, model, access_type, attribute, card=None, computed=None):
+def _access_for[AccessT: (ActionAccess, RankTableAccess)](
+    miniature: Miniature,
+    model: type[Action] | type[RankTable],
+    access_type: Callable[..., AccessT],
+    attribute: str,
+    card: Card | None = None,
+    computed: ComputedGrants | None = None,
+) -> list[AccessT]:
     """Read one assignable kind from the same stored and computed card sources."""
     if card is None:
         card = build_card(miniature)
     if computed is None:
         computed = compute(card, build_modifier_index(carriers(card)))
 
-    found = {}
+    found: dict[object, AccessT] = {}
     nodes_by_key = {node.key: node for node in card.all_nodes()}
     for node in card.all_nodes():
         if node.suppressed or node.assignment is None:
@@ -126,7 +167,11 @@ def _access_for(miniature, model, access_type, attribute, card=None, computed=No
     return list(found.values())
 
 
-def collections_for(miniature, card=None, computed=None):
+def collections_for(
+    miniature: Miniature,
+    card: Card | None = None,
+    computed: ComputedCard | None = None,
+) -> list[CollectionAccess]:
     """Read effective collections from this fighter's stored and computed card.
 
     First occurrence determines provenance for duplicates. Supply ``card`` and
@@ -142,7 +187,9 @@ def collections_for(miniature, card=None, computed=None):
     return _collections_on(card, computed, miniature.gang)
 
 
-def hidden_categories_for(collection, computed):
+def hidden_categories_for(
+    collection: Collection, computed: ComputedCard
+) -> set[Category]:
     """Combine active restrictions on this collection without querying."""
     return {
         category
@@ -152,14 +199,15 @@ def hidden_categories_for(collection, computed):
     }
 
 
-def gang_collections(gang, card=None, computed=None):
+def gang_collections(
+    gang: Gang,
+    card: GangCard | None = None,
+    computed: ComputedGang | None = None,
+) -> list[CollectionAccess]:
     """Read the gang's assigned and computed collections for hire discovery.
 
     Reuse supplied card and computed state, otherwise build both here.
     """
-    from n26.core.card import build_gang_card
-    from n26.core.effects import compute_gang
-
     if card is None:
         card = build_gang_card(gang, with_statlines=False)
     if computed is None:
@@ -168,18 +216,23 @@ def gang_collections(gang, card=None, computed=None):
     return _collections_on(card, computed, gang, gang_hosted=True)
 
 
-def _collections_on(card, computed, gang, gang_hosted=False):
+def _collections_on(
+    card: Card | GangCard,
+    computed: ComputedCard | ComputedGang,
+    gang: Gang | None,
+    gang_hosted: bool = False,
+) -> list[CollectionAccess]:
     """Merge stored and computed collection access, then order by collection position.
 
     Skip suppressed assignments. First occurrence determines provenance for duplicate
     collections, and equal positions retain discovery order. Gang-hosted sources
     use their cause's name, or the gang when manually assigned.
     """
-    from n26.library.models import Collection
+    found: dict[object, CollectionAccess] = {}
 
-    found = {}
-
-    def add(collection, source, is_computed=False):
+    def add(
+        collection: Collection, source: str | None, is_computed: bool = False
+    ) -> None:
         if collection.pk not in found:
             found[collection.pk] = CollectionAccess(
                 collection=collection, source=source, computed=is_computed
@@ -212,23 +265,23 @@ def _collections_on(card, computed, gang, gang_hosted=False):
     return sorted(found.values(), key=lambda access: access.collection.position)
 
 
-def model_collections():
+def model_collections() -> list[Collection]:
     """Load collections containing selectable model identities or abilities in one query.
 
     Use the library family rather than a fixed kind list. Roster callers share
     this result across cards; equipment placements cannot open a skills listing.
     """
-    from n26.library.models import Collection, Family
-
     return list(Collection.objects.containing(Family.MODEL))
 
 
-def placed_collections(computed):
+def placed_collections(computed: ComputedCard) -> set[str]:
     """Return collection IDs reached by the computed category placements without querying."""
     return {str(placement.section.collection_id) for placement in computed.placements}
 
 
-def selectable_for(computed, among=None):
+def selectable_for(
+    computed: ComputedCard, among: Iterable[Collection] | None = None
+) -> list[Collection]:
     """Restrict placed collections to families holding model abilities or identity.
 
     Require both effective placement and the family test, excluding equipment collections.
