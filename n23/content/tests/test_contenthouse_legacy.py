@@ -12,14 +12,14 @@ def test_contenthouse_legacy_defaults_to_false():
 
 
 @pytest.mark.django_db
-def test_copy_form_lists_current_houses_before_legacy_houses():
+def test_copy_form_lists_current_houses_before_legacy_houses(make_content_house):
     """CopySelectedToHouseForm lists current houses, then legacy ones.
 
     Alpha sorts before Zulu, so dropping the group sort would list the
     legacy house first.
     """
-    older = ContentHouse.objects.create(name="Alpha", legacy=True)
-    current = ContentHouse.objects.create(name="Zulu")
+    older = make_content_house("Alpha", legacy=True)
+    current = make_content_house("Zulu")
     groups = list(CopySelectedToHouseForm().fields["to_houses"].widget.choices)
 
     assert [label for label, _options in groups] == ["House", "Legacy House"]
