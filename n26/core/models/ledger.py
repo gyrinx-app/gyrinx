@@ -13,15 +13,13 @@ corrections also affect spending totals. Reconciliation sums their credit
 deltas alongside events linked to assignments.
 """
 
-from typing import TYPE_CHECKING, ClassVar, Self
+from typing import Self
 
 from django.db import models
 
 from n26.core.fields import ULIDField
 from n26.core.models.abstract import Base
-
-if TYPE_CHECKING:
-    from n26.core.models.typed_manager import ModelObjects
+from n26.core.models.typed_manager import ModelObjects
 
 
 class Reason(models.TextChoices):
@@ -40,8 +38,7 @@ class Reason(models.TextChoices):
 class LedgerEntry(Base):
     """One entry per assignment: what it was for and what was paid."""
 
-    if TYPE_CHECKING:
-        objects: ClassVar[ModelObjects[Self]]
+    objects: ModelObjects[Self]
 
     assignment = models.OneToOneField(
         "n26.Assignment", on_delete=models.CASCADE, related_name="ledger_entry"
@@ -149,8 +146,7 @@ class LedgerEvent(Base):
     gang's whole history is one indexed query.
     """
 
-    if TYPE_CHECKING:
-        objects: ClassVar[ModelObjects[Self]]
+    objects: ModelObjects[Self]
 
     def clean(self):
         from django.core.exceptions import ValidationError

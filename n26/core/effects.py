@@ -28,12 +28,9 @@ from __future__ import annotations
 
 from copy import copy
 from dataclasses import dataclass, field
-from typing import TYPE_CHECKING
 
+from n26.core.models import CampaignAsset
 from n26.library.models.modifier import GANG, MODEL, WEAPON_PROFILE
-
-if TYPE_CHECKING:
-    from n26.core.models import CampaignAsset
 
 #: Limit grant and retraction depth for cyclic or excessively nested content.
 MAX_CHAIN_DEPTH = 5

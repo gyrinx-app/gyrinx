@@ -1,6 +1,6 @@
 """Private working reports and immutable receipts for one gang's battle results."""
 
-from typing import TYPE_CHECKING, ClassVar, Self
+from typing import Self
 from uuid import uuid4
 
 from django.core.exceptions import ValidationError
@@ -8,14 +8,11 @@ from django.db import models
 from django.utils import timezone
 
 from n26.core.models.abstract import Base
-
-if TYPE_CHECKING:
-    from n26.core.models.typed_manager import ModelObjects
+from n26.core.models.typed_manager import ModelObjects
 
 
 class PostBattleReport(Base):
-    if TYPE_CHECKING:
-        objects: ClassVar[ModelObjects[Self]]
+    objects: ModelObjects[Self]
 
     class State(models.TextChoices):
         DRAFT = "draft", "Draft"
@@ -70,8 +67,7 @@ class PostBattleReport(Base):
 class PostBattleRevision(Base):
     """An application and its frozen names, effects and actual ledger movements."""
 
-    if TYPE_CHECKING:
-        objects: ClassVar[ModelObjects[Self]]
+    objects: ModelObjects[Self]
 
     report = models.ForeignKey(
         PostBattleReport, on_delete=models.CASCADE, related_name="revisions"
@@ -108,8 +104,7 @@ class PostBattleRevision(Base):
 class PostBattleCommandReceipt(Base):
     """A command's input and acknowledged draft, retained across later edits."""
 
-    if TYPE_CHECKING:
-        objects: ClassVar[ModelObjects[Self]]
+    objects: ModelObjects[Self]
 
     report = models.ForeignKey(
         PostBattleReport, on_delete=models.CASCADE, related_name="command_receipts"

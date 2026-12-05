@@ -1,21 +1,16 @@
-from typing import TYPE_CHECKING
+from typing import ClassVar
 
+from django.core.exceptions import ObjectDoesNotExist
 from django.db import models
 from django.utils import timezone
 
 from n26.core.fields import ULIDField
 
-if TYPE_CHECKING:
-    from django.core.exceptions import ObjectDoesNotExist
-
 
 class Base(models.Model):
     # Django's metaclass creates ``DoesNotExist`` per concrete model.
     # The declaration is for type checkers; nothing is assigned at runtime.
-    if TYPE_CHECKING:
-
-        class DoesNotExist(ObjectDoesNotExist):
-            pass
+    DoesNotExist: ClassVar[type[ObjectDoesNotExist]]
 
     id = ULIDField(primary_key=True, editable=False)
     created = models.DateTimeField(auto_now_add=True, db_index=True)
