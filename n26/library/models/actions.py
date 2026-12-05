@@ -1,10 +1,13 @@
 """Actions and rank tables: authored capabilities a fighter may hold and use."""
 
+from typing import ClassVar
+
 from django.core.exceptions import ValidationError
 from django.db import models
 from django.db.models.functions import Lower
 
 from n26.core.constraints import exactly_one_of
+from n26.core.models.typed_manager import ModelObjects
 from n26.library.models.assignable import (
     Assignable,
     Family,
@@ -26,6 +29,8 @@ class RankTable(Content, Assignable):
     counter = models.ForeignKey(
         "library.Counter", on_delete=models.PROTECT, related_name="rank_tables"
     )
+    # Django creates this from RankThreshold.rank_table. Nothing is assigned here.
+    thresholds: ClassVar[ModelObjects[RankThreshold]]
 
     class Meta:
         verbose_name = "rank table"
@@ -142,6 +147,14 @@ class Action(Content, Assignable, UsableBy):
 
     subject = models.CharField(max_length=20, choices=Subject, default=Subject.FIGHTER)
     timing = models.CharField(max_length=20, choices=Timing)
+    # Relation values and the ids Django stores beside them. The assignments
+    # below are the fields; these declarations name the loaded values.
+    recruitment_allowance_rule: RecruitmentAllowanceRule | None
+    recruitment_allowance_rule_id: object | None
+    rank_allowance_rule: RankAllowanceRule | None
+    rank_allowance_rule_id: object | None
+    battle_allowance_rule: BattleAllowanceRule | None
+    battle_allowance_rule_id: object | None
     recruitment_allowance_rule = models.OneToOneField(
         RecruitmentAllowanceRule,
         on_delete=models.PROTECT,
@@ -156,7 +169,6 @@ class Action(Content, Assignable, UsableBy):
         blank=True,
         related_name="action",
     )
-
     battle_allowance_rule = models.OneToOneField(
         BattleAllowanceRule,
         on_delete=models.PROTECT,
