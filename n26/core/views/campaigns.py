@@ -1931,6 +1931,47 @@ def add_asset(request, pk):
     )
 
 
+def _render_asset_gang(
+    request, campaign, asset, form, memberships, *, verb, legend, empty, held_by
+):
+    """Draw the assign or transfer form, as a page or as the sheet's dialog."""
+    from n26.core.asset_form_pages import asset_gang_page
+    from n26.core.views.htmx import is_htmx
+
+    back = _asset_back(request, campaign, asset)
+    action = _table_action_href(request)
+    dialog = is_htmx(request)
+    return render(
+        request,
+        "n26/includes/campaign_asset_gang_dialog.html"
+        if dialog
+        else "n26/asset_gang.html",
+        {
+            "form": form,
+            "campaign": campaign,
+            "campaign_asset": asset,
+            "page": asset_gang_page(
+                request,
+                campaign,
+                asset,
+                form,
+                memberships,
+                verb=verb,
+                legend=legend,
+                empty=empty,
+                held_by=held_by,
+                back=back,
+                action=action,
+                dialog=dialog,
+            ),
+            "back": back,
+            "action": action,
+            "redrawn": dialog,
+            "reopened": dialog and request.method == "POST",
+        },
+    )
+
+
 @login_required
 def assign_asset(request, pk, asset_pk):
     """Assign a campaign asset to a selected active gang."""
@@ -1971,24 +2012,16 @@ def assign_asset(request, pk, asset_pk):
         form = AssignAssetForm(playing=playing)
 
     _badge_a_redrawn_page(request, found)
-    response = render(
+    response = _render_asset_gang(
         request,
-        "n26/includes/campaign_assign_dialog.html"
-        if is_htmx(request)
-        else "n26/assign_asset.html",
-        {
-            "form": form,
-            "campaign": found,
-            "campaign_asset": campaign_asset,
-            "choices": [
-                (membership, str(membership.pk) == str(form["membership"].value()))
-                for membership in playing
-            ],
-            "back": _asset_back(request, found, campaign_asset),
-            "action": _table_action_href(request),
-            "redrawn": is_htmx(request),
-            "reopened": is_htmx(request) and request.method == "POST",
-        },
+        found,
+        campaign_asset,
+        form,
+        playing,
+        verb="Assign",
+        legend="Gang",
+        empty="No gangs in this campaign yet.",
+        held_by="",
     )
 
     if is_htmx(request):
@@ -2133,25 +2166,16 @@ def transfer_asset(request, pk, asset_pk):
         form = AssignAssetForm(playing=receiving)
 
     _badge_a_redrawn_page(request, found)
-    response = render(
+    response = _render_asset_gang(
         request,
-        "n26/includes/campaign_transfer_dialog.html"
-        if is_htmx(request)
-        else "n26/transfer_asset.html",
-        {
-            "form": form,
-            "campaign": found,
-            "campaign_asset": campaign_asset,
-            "choices": [
-                (membership, str(membership.pk) == str(form["membership"].value()))
-                for membership in receiving
-            ],
-            "redrawn": is_htmx(request),
-            "reopened": is_htmx(request) and request.method == "POST",
-            "verb": "Transfer" if arbitrating else "Hand over",
-            "back": _asset_back(request, found, campaign_asset),
-            "action": _table_action_href(request),
-        },
+        found,
+        campaign_asset,
+        form,
+        receiving,
+        verb="Transfer" if arbitrating else "Hand over",
+        legend="Receiving gang",
+        empty="No other gangs in this campaign yet.",
+        held_by=campaign_asset.holder.gang.name,
     )
 
     if is_htmx(request):
