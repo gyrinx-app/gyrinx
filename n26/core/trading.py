@@ -12,6 +12,8 @@ allowance. Purchase destinations remain independent of attendance.
 
 from dataclasses import dataclass
 
+from n26.core.models.miniature import Miniature
+
 
 @dataclass(frozen=True)
 class Visitor:
@@ -21,7 +23,7 @@ class Visitor:
     when several sources contributed.
     """
 
-    miniature: object
+    miniature: Miniature
     rank: str
     trade_points: int
     visiting: bool = False

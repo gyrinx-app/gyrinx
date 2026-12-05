@@ -16,10 +16,13 @@ Two consequences follow, both deliberate:
   been forgotten. See ``n26.core.models.assignment``.
 """
 
+from typing import ClassVar
+
 from django.core.exceptions import ValidationError
 from django.core.validators import MaxValueValidator
 from django.db import models
 from django.db.models.functions import Lower
+from django.db.models.options import Options
 
 from n26.library.models.base import Content
 from n26.library.models.modifier import Modifier
@@ -80,6 +83,9 @@ class Assignable(models.Model):
     collection that shows it. Fixed per item, whatever list it appears on.
     """
 
+    # Django's metaclass installs ``_meta`` on each concrete kind.
+    _meta: ClassVar[Options]
+
     name = models.CharField(max_length=200)
     # As long as a name: a weapon profile's annotation defaults to its
     # weapon's name, so a shorter column here would refuse a name the
@@ -131,6 +137,8 @@ class Assignable(models.Model):
         related_name="%(app_label)s_%(class)s_set",
         help_text="What this does once assigned.",
     )
+    price: int
+
     # Signed, because some things are priced below nothing: a Goliath
     # Gene-smithing upgrade that weakens the fighter takes credits off
     # what they are worth. The ledger has always been signed, so this is

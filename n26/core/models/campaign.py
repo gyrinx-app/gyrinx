@@ -5,6 +5,7 @@ from django.utils.dateformat import format as format_date
 
 from gyrinx.typed_manager import ModelObjects
 from n26.core.models.abstract import Archived, Base, Owned
+from n26.core.models.assignment import Assignment
 
 
 class CampaignQuerySet(models.QuerySet):
@@ -299,6 +300,15 @@ class CampaignMembership(Base):
 
     objects: ModelObjects[Self]
 
+    # Assets this membership holds. ``CampaignAsset.holder`` creates it.
+    held: ModelObjects[CampaignAsset]
+    # Declaring ``gang`` would hide the generated id, which departure checks.
+    gang_id: object
+    campaign: Campaign
+    campaign_id: object
+    type_carrier: Assignment | None
+    additions_carrier: Assignment | None
+
     campaign = models.ForeignKey(
         "n26.Campaign",
         on_delete=models.CASCADE,
@@ -387,6 +397,12 @@ class CampaignAsset(Base):
     """
 
     objects: ModelObjects[Self]
+
+    campaign: Campaign
+    campaign_id: object
+    holder: CampaignMembership | None
+    holder_id: object | None
+    ownership_revision: int
 
     #: Where the effects engine finds a campaign asset's modifiers: on the
     #: library asset it stands for, supplemented by an optional income override.

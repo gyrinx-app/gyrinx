@@ -15,23 +15,54 @@ Use it as a context manager::
         op.give_weapon(yolanda, combat_shotgun, paid=60)
 """
 
+from collections.abc import Generator, Iterable
 from contextlib import contextmanager
 from dataclasses import dataclass
 from functools import cached_property
-from uuid import uuid4
+from typing import TYPE_CHECKING
+from uuid import UUID, uuid4
 
+from django.contrib.auth.models import User
 from django.db import transaction
 from django.db.models import Q, Sum
 
+from n26.core.builtins import ReconcileOutcome
 from n26.core.models import (
+    ActionRecord,
+    Activity,
     Assignment,
+    Campaign,
     CampaignAsset,
+    CampaignMembership,
+    EquipReceipt,
+    Gang,
+    HireReceipt,
     LedgerEntry,
     LedgerEvent,
     Miniature,
+    ModelChoiceReceipt,
+    PostBattleRevision,
     ProfileRole,
     Reason,
+    Stash,
 )
+from n26.library.models import (
+    Action,
+    Assignable,
+    CollectionEntry,
+    DefaultAssignment,
+    DefaultAssignmentSet,
+    GangType,
+    OffersChoice,
+    Profile,
+    Slot,
+    Weapon,
+    WeaponProfile,
+)
+
+if TYPE_CHECKING:
+    from n26.core.cycle_context import CycleContext
+    from n26.core.trading import Visitor
 from n26.core.status import Status
 from n26.errors import UserFacingError
 
@@ -44,11 +75,11 @@ class _CloneResult:
     """Destination assignments and models made from a clone plan."""
 
     primary: Miniature | None
-    assignments: dict
-    miniatures: dict
+    assignments: dict[object, Assignment]
+    miniatures: dict[object, Miniature]
 
 
-def proceeds_for(rating):
+def proceeds_for(rating: int) -> int:
     """Return sale proceeds calculated from rating.
 
     Non-negative ratings return half, rounded up, with a minimum of
@@ -60,7 +91,9 @@ def proceeds_for(rating):
     return max(MINIMUM_PROCEEDS, -(-rating // 2))
 
 
-def sale_of(assignment, keeping=()):
+def sale_of(
+    assignment: Assignment, keeping: Iterable[Assignment] = ()
+) -> tuple[list[Assignment], int, int]:
     """Return live assignments to sell, their total rating, and the proceeds.
 
     Confirmation pages and settlement share this calculation. ``keeping``
@@ -76,7 +109,7 @@ def sale_of(assignment, keeping=()):
     return rows, rating, proceeds_for(rating)
 
 
-def detachable_children(assignment):
+def detachable_children(assignment: Assignment) -> list[Assignment]:
     """Return live children that can be kept when selling their parent.
 
     Weapon profiles and equipment granted by the parent cannot be detached.
@@ -91,7 +124,7 @@ def detachable_children(assignment):
     ]
 
 
-def refund_of(assignment):
+def refund_of(assignment: Assignment) -> tuple[list[Assignment], int]:
     """Return live assignments in the subtree and their total paid credits.
 
     Confirmation pages and settlement share this calculation. Trade Points
@@ -107,7 +140,9 @@ def refund_of(assignment):
     return rows, paid
 
 
-def option_grants(carrier, default_set):
+def option_grants(
+    carrier: Assignment, default_set: DefaultAssignmentSet
+) -> list[Assignment]:
     """Find live assignments materialised by a selected set for this carrier.
 
     Provenance includes archived set members, whose surviving copies must
@@ -166,7 +201,9 @@ def _ammo_rows_without_provenance(carrier, default_set, tagged):
     return [row for profile_id in by_profile for row in by_profile[profile_id]]
 
 
-def option_refunds(carrier, default_sets):
+def option_refunds(
+    carrier: Assignment, default_sets: Iterable[DefaultAssignmentSet]
+) -> dict[object, tuple[Assignment, ...]]:
     """Refundable assignments under each held option's grants.
 
     Departing options may share descendants. Keep their identities so a
@@ -214,7 +251,7 @@ def option_refunds(carrier, default_sets):
     return refunds
 
 
-def trade_points_in(assignments):
+def trade_points_in(assignments: Iterable[Assignment]) -> int:
     """Sum Trade Points paid for these assignments.
 
     Accepts the assignments from :func:`refund_of` so a confirmation needing
@@ -227,7 +264,7 @@ def trade_points_in(assignments):
     )
 
 
-def trade_points_refund_of(assignment):
+def trade_points_refund_of(assignment: Assignment) -> int:
     """Return the Trade Points refundable from this assignment's live subtree.
 
     These points return to the purchase's original allowance. Gangs without
@@ -236,19 +273,18 @@ def trade_points_refund_of(assignment):
     return trade_points_in(refund_of(assignment)[0])
 
 
-def trade_points_carried_by(miniature):
+def trade_points_carried_by(miniature: Miniature) -> int:
     """Sum Trade Points paid for all live assignments on this model.
 
     Includes the hire and equipment in one query, for refund availability checks.
     """
     from django.db.models import Sum
 
-    return (
-        Assignment.objects.filter(miniature_root=miniature, archived=False).aggregate(
-            total=Sum("ledger_entry__trade_points")
-        )["total"]
-        or 0
-    )
+    total = Assignment.objects.filter(
+        miniature_root=miniature, archived=False
+    ).aggregate(total=Sum("ledger_entry__trade_points"))["total"]
+    # Sum of an integer column is an int, or None when no row matches.
+    return total if isinstance(total, int) else 0
 
 
 class Refusal(UserFacingError):
@@ -275,7 +311,7 @@ class NotEnoughCredits(Refusal):
     roll back together. Raising or clearing the budget permits the expenditure.
     """
 
-    def __init__(self, gang, shortfall):
+    def __init__(self, gang: Gang, shortfall: int) -> None:
         self.gang = gang
         self.shortfall = shortfall
         super().__init__(
@@ -290,7 +326,7 @@ class AlreadyInACampaign(Refusal):
     A single active membership determines which campaign receives gang events.
     """
 
-    def __init__(self, gang, campaign):
+    def __init__(self, gang: Gang, campaign: Campaign) -> None:
         self.gang = gang
         self.campaign = campaign
         super().__init__(
@@ -306,7 +342,9 @@ class NotOnOffer(Refusal):
     ``n26.core.browse.offered_by`` for the choices presented by the picker.
     """
 
-    def __init__(self, anchor, chosen, message=""):
+    def __init__(
+        self, anchor: Assignment, chosen: Assignable, message: str = ""
+    ) -> None:
         self.anchor = anchor
         self.chosen = chosen
         super().__init__(
@@ -375,18 +413,18 @@ class Operation:
         #: these anchors to find choices introduced by this operation.
         self.written = set()
 
-    def touched(self, miniature):
+    def touched(self, miniature: Miniature | None) -> None:
         if miniature is not None:
             self._miniatures[miniature.pk] = miniature
 
     @cached_property
-    def counter_tracking_active(self):
+    def counter_tracking_active(self) -> bool:
         from n26.core.counter_tracking import is_active
 
         return is_active()
 
     @cached_property
-    def cycle_tracking_active(self):
+    def cycle_tracking_active(self) -> bool:
         from n26 import flags
 
         return flags.enabled(flags.CYCLE_TRACKING, self.actor)
@@ -395,36 +433,36 @@ class Operation:
 
     def assign(
         self,
-        assignable,
+        assignable: Assignable,
         *,
-        gang=None,
-        miniature=None,
-        parent=None,
-        stash=None,
-        caused_by=None,
-        chosen_for=None,
-        chosen_for_slot=None,
-        chosen_for_offer=None,
-        chosen_for_status_revision=None,
-        chosen_for_holding=None,
-        chosen_for_holding_revision=None,
-        materialised_from=None,
-        materialised_for=None,
-        paid=0,
-        list_price=None,
-        discount=0,
-        trade_points=0,
-        rating=None,
-        reason=None,
-        bought_from=None,
-        activity=None,
-        spent_by=None,
-        note="",
-        removes=False,
-        kind=None,
-        roll=None,
-        action_record=None,
-    ):
+        gang: Gang | None = None,
+        miniature: Miniature | None = None,
+        parent: Assignment | None = None,
+        stash: Stash | None = None,
+        caused_by: Assignment | None = None,
+        chosen_for: Assignment | None = None,
+        chosen_for_slot: Slot | None = None,
+        chosen_for_offer: OffersChoice | None = None,
+        chosen_for_status_revision: int | None = None,
+        chosen_for_holding: CampaignAsset | None = None,
+        chosen_for_holding_revision: int | None = None,
+        materialised_from: DefaultAssignment | None = None,
+        materialised_for: Assignment | None = None,
+        paid: int = 0,
+        list_price: int | None = None,
+        discount: int = 0,
+        trade_points: int = 0,
+        rating: int | None = None,
+        reason: str | None = None,
+        bought_from: CollectionEntry | None = None,
+        activity: Activity | None = None,
+        spent_by: Miniature | None = None,
+        note: str = "",
+        removes: bool = False,
+        kind: str | None = None,
+        roll: LedgerEvent | None = None,
+        action_record: ActionRecord | None = None,
+    ) -> Assignment:
         """Create an assignment, ledger entry and opening event together.
 
         ``assignable`` identifies the content; the host is a model, gang, stash
@@ -567,19 +605,23 @@ class Operation:
         finally:
             self._effect_depth -= 1
 
-    def gain_asset(self, holding, **deltas):
+    def gain_asset(self, holding: CampaignAsset, **deltas) -> None:
         """Record a campaign holding's arrival in the gang's history.
 
         The campaign operation has already set the holder under its lock.
         Assigning it to the same holder again does not record another arrival.
         """
-        if self.gang is None or holding.holder.gang_id != self.gang.pk:
+        holder = holding.holder
+        if holder is None:
+            raise AttributeError("'NoneType' object has no attribute 'gang_id'")
+        if self.gang is None or holder.gang_id != self.gang.pk:
             raise ValueError("The holding must have arrived at this operation's gang.")
         self.event(
             holding,
             LedgerEvent.Kind.GAINED,
             note=str(holding),
-            received_asset_type=holding.asset.asset_type_id,
+            # CampaignAsset.asset is a ForeignKey descriptor to the type checker.
+            received_asset_type=holding.asset.asset_type_id,  # ty: ignore[missing-attribute]
             **deltas,
         )
         self._default_holding_picks(holding)
@@ -654,7 +696,7 @@ class Operation:
             members = slot.picklist.available_members(
                 include_staged=include_staged or declared_slot(slot)
             ).filter(pickable__record_only=False)
-            if declared_slot(slot):
+            if declared is not None and declared_slot(slot):
                 members = members.filter(pickable=declared.pickable)
             member = members.first()
             if member is not None:
@@ -676,7 +718,12 @@ class Operation:
             and choice.slot is not None
         ]
 
-    def event(self, about, kind, **deltas):
+    def event(
+        self,
+        about: Assignment | Miniature | CampaignAsset | None,
+        kind: str,
+        **deltas,
+    ) -> LedgerEvent:
         """Append an event linked to its gang and current campaign.
 
         ``about`` may be an assignment, model, campaign asset or None for a gang
@@ -757,7 +804,7 @@ class Operation:
             self._campaign = membership.campaign if membership else None
         return self._campaign
 
-    def join_campaign(self, campaign):
+    def join_campaign(self, campaign: Campaign) -> CampaignMembership:
         """Join a campaign and record its types as granted gang assignments.
 
         A second active campaign raises ``AlreadyInACampaign``. Rejoining the
@@ -809,7 +856,7 @@ class Operation:
         self.reconcile_defaults(carrier, gang=self.gang)
         return carrier
 
-    def leave_campaign(self):
+    def leave_campaign(self) -> CampaignMembership | None:
         """Close the membership and remove the campaign's grants and holdings.
 
         Release each asset with a LOST event, then remove both campaign type
@@ -851,7 +898,7 @@ class Operation:
         self._campaign = None
         return membership
 
-    def archive_gang(self):
+    def archive_gang(self) -> Gang:
         """Archive this gang without overwriting its cached totals.
 
         Update only the archive columns; the caller's other fields may be stale.
@@ -864,7 +911,7 @@ class Operation:
         self.gang.archived_at = now
         return self.gang
 
-    def set_base_rating(self, miniature, rating):
+    def set_base_rating(self, miniature: Miniature, rating: int | None) -> bool:
         """Change the hire's rating contribution, preserving its payment.
 
         Reload the membership under the gang lock so repeated saves compare
@@ -910,7 +957,7 @@ class Operation:
         self.touched(miniature)
         return True
 
-    def rename(self, miniature, name):
+    def rename(self, miniature: Miniature, name: str) -> Miniature:
         """Rename a model and record its old and new names in a journal event."""
         was = miniature.name
         if was == name:
@@ -920,7 +967,9 @@ class Operation:
         self.event(miniature, LedgerEvent.Kind.RENAMED, note=f"{was} → {name}"[:255])
         return miniature
 
-    def set_status(self, miniature, status, note=""):
+    def set_status(
+        self, miniature: Miniature, status: str, note: str = ""
+    ) -> Miniature:
         """Change a model's status and journal the old and new statuses.
 
         The note includes the cause when supplied. Mark the model for rating
@@ -945,7 +994,13 @@ class Operation:
         )
         return miniature
 
-    def transfer(self, to, credits, note="", about=None):
+    def transfer(
+        self,
+        to: Gang | None,
+        credits: int,
+        note: str = "",
+        about: Assignment | Miniature | None = None,
+    ) -> LedgerEvent:
         """Pay credits to another gang and journal both sides atomically.
 
         The payer records a positive spend delta. The recipient's nested
@@ -979,7 +1034,7 @@ class Operation:
                 )
         return paid
 
-    def receive_credits(self, amount, note):
+    def receive_credits(self, amount: int, note: str) -> LedgerEvent | None:
         """Record signed income, including an exact correction of an earlier receipt."""
         if not amount:
             return None
@@ -989,7 +1044,9 @@ class Operation:
             None, LedgerEvent.Kind.INCOME, credits_delta=-amount, note=note[:255]
         )
 
-    def adjust_credits(self, amount, note="", *, request_key=None):
+    def adjust_credits(
+        self, amount: int, note: str = "", *, request_key: UUID | None = None
+    ) -> LedgerEvent:
         """Add credits (positive) or remove them (negative) by hand.
 
         ``settle`` refuses a removal that would leave a gang with a budget
@@ -1006,7 +1063,7 @@ class Operation:
             request_key=request_key,
         )
 
-    def clean_house(self):
+    def clean_house(self) -> list[Miniature]:
         """Return every model In Recovery to Active and return the changed models.
 
         Their events share this operation's batch and form one history entry.
@@ -1024,7 +1081,7 @@ class Operation:
             self.set_status(miniature, Status.ACTIVE, note=CLEAN_HOUSE)
         return cleared
 
-    def rename_gang(self, name):
+    def rename_gang(self, name: str) -> Gang:
         """Rename this operation's gang and record both names in its history."""
         gang = self.gang
         was = gang.name
@@ -1035,7 +1092,7 @@ class Operation:
         self.event(None, LedgerEvent.Kind.RENAMED, note=f"{was} → {name}"[:255])
         return gang
 
-    def set_budget(self, credits):
+    def set_budget(self, credits: int | None) -> Gang:
         """Change the gang's credit budget and journal both values.
 
         ``credits=None`` means unlimited. Settlement recomputes the remaining
@@ -1080,7 +1137,13 @@ class Operation:
                 "before starting another."
             )
 
-    def open_activity(self, kind, trade_points=None, *, miniature=None):
+    def open_activity(
+        self,
+        kind: str,
+        trade_points: int | None = None,
+        *,
+        miniature: Miniature | None = None,
+    ) -> Activity:
         """Open an activity and record its starting Trade Points in the journal.
 
         The activity references its opening event. Purchases record the activity
@@ -1092,8 +1155,12 @@ class Operation:
         gang = self.gang
         if (kind == Activity.Kind.HIRE_TIME) != (miniature is not None):
             raise ValueError("Only hire-time activities have a model target.")
-        if miniature is not None and miniature.membership.gang_id != gang.pk:
-            raise Refusal("That model does not belong to this gang.")
+        if miniature is not None:
+            membership = miniature.membership
+            if membership is None:
+                raise AttributeError("'NoneType' object has no attribute 'gang_id'")
+            if membership.gang_id != gang.pk:
+                raise Refusal("That model does not belong to this gang.")
         self._refuse_if_open(kind, miniature)
         opened = self.event(
             miniature,
@@ -1110,7 +1177,7 @@ class Operation:
         gang.forget_open_activities()
         return activity
 
-    def close_activity(self, activity):
+    def close_activity(self, activity: Activity) -> Activity | None:
         """Close this gang's activity and record its remaining Trade Points.
 
         Reload under the gang lock to prevent duplicate closing events. An
@@ -1131,17 +1198,20 @@ class Operation:
         left = None
         if fresh.trade_points is not None:
             left = fresh.trade_points - trade_points_spent_for(fresh)
+        # Activity.miniature and Activity.closed are ForeignKey descriptors here.
         closed = self.event(
-            fresh.miniature,
+            fresh.miniature,  # ty: ignore[invalid-argument-type]
             LedgerEvent.Kind.ACTION_CLOSED,
             note=note_for(fresh.kind, left),
         )
-        fresh.closed = closed
+        fresh.closed = closed  # ty: ignore[invalid-assignment]
         fresh.save(update_fields=["closed", "modified"])
         self.gang.forget_open_activities()
         return fresh
 
-    def start_hire_time_tp(self, miniature, *, reopen=False):
+    def start_hire_time_tp(
+        self, miniature: Miniature, *, reopen: bool = False
+    ) -> Activity | None:
         """Enable one recruit's existing allowance, retaining lifetime spend."""
         from n26.core.card import build_card, build_modifier_index, carriers
         from n26.core.effects import compute
@@ -1149,7 +1219,12 @@ class Operation:
         from n26.core.models import Activity
 
         miniature = Miniature.objects.select_related("membership").get(pk=miniature.pk)
-        if miniature.membership.gang_id != self.gang.pk:
+        membership = miniature.membership
+        if membership is None:
+            # An unhosted model has no gang. The attribute error is the
+            # existing failure; hire-time spending is only offered for a member.
+            raise AttributeError("'NoneType' object has no attribute 'gang_id'")
+        if membership.gang_id != self.gang.pk:
             raise Refusal("That model does not belong to this gang.")
         card = build_card(miniature)
         folded = compute(card, build_modifier_index(carriers(card)))
@@ -1166,7 +1241,9 @@ class Operation:
             )
         return self.open_activity(Activity.Kind.HIRE_TIME, miniature=miniature)
 
-    def visit_trading_post(self, visitors=(), brought=None):
+    def visit_trading_post(
+        self, visitors: Iterable[Visitor] = (), brought: int | None = None
+    ) -> Gang:
         """Open a Trading Post visit with these fighters and their Trade Points.
 
         A fighter can attend without contributing points. Each attendance event
@@ -1192,7 +1269,7 @@ class Operation:
             )
         return self.gang
 
-    def leave_trading_post(self):
+    def leave_trading_post(self) -> Gang:
         """Close the current Trading Post visit and record its unused allowance.
 
         Purchases made without an open visit remain permitted after confirmation
@@ -1209,14 +1286,16 @@ class Operation:
         self.close_activity(open_now)
         return self.gang
 
-    def edit_notes(self, miniature, notes):
+    def edit_notes(self, miniature: Miniature, notes: str) -> Miniature:
         """Save the model's notes and record that they changed.
 
         The journal omits the notes' contents.
         """
         return self._write_prose(miniature, "notes", notes, LedgerEvent.Kind.NOTED)
 
-    def append_note(self, miniature, paragraph, note=""):
+    def append_note(
+        self, miniature: Miniature, paragraph: str, note: str = ""
+    ) -> Miniature:
         """Append an HTML paragraph already escaped by the caller to the model's notes.
 
         The journal records ``note`` as the reason for the change without
@@ -1231,11 +1310,13 @@ class Operation:
             note=note,
         )
 
-    def edit_lore(self, miniature, lore):
+    def edit_lore(self, miniature: Miniature, lore: str) -> Miniature:
         """Save the model's lore and journal the change without copying the prose."""
         return self._write_prose(miniature, "lore", lore, LedgerEvent.Kind.LORE_EDITED)
 
-    def set_image(self, miniature, upload, clear=False):
+    def set_image(
+        self, miniature: Miniature, upload: object | None, clear: bool = False
+    ) -> Miniature:
         """Give one model a picture, or take it away.
 
         ``upload`` replaces whatever was there; ``clear`` alone removes
@@ -1244,15 +1325,15 @@ class Operation:
         """
         return self._write_picture(miniature, upload, clear)
 
-    def edit_gang_notes(self, notes):
+    def edit_gang_notes(self, notes: str) -> Gang:
         """The gang's own notes, as ``edit_notes`` keeps a model's."""
         return self._write_prose(self.gang, "notes", notes, LedgerEvent.Kind.NOTED)
 
-    def edit_gang_lore(self, lore):
+    def edit_gang_lore(self, lore: str) -> Gang:
         """The gang's story, as ``edit_lore`` keeps a model's."""
         return self._write_prose(self.gang, "lore", lore, LedgerEvent.Kind.LORE_EDITED)
 
-    def set_gang_image(self, upload, clear=False):
+    def set_gang_image(self, upload: object | None, clear: bool = False) -> Gang:
         """The gang's picture, handled as ``set_image`` handles a model's."""
         return self._write_picture(self.gang, upload, clear)
 
@@ -1293,7 +1374,9 @@ class Operation:
         self.event(about, kind, note=note)
         return subject
 
-    def set_stats(self, miniature, changes):
+    def set_stats(
+        self, miniature: Miniature, changes: Iterable[tuple[object, str, str]]
+    ) -> Miniature:
         """Apply characteristic overrides and journal each changed value.
 
         ``changes`` contains ``(type_stat, value, said)`` tuples. An empty value
@@ -1317,7 +1400,7 @@ class Operation:
             self.event(miniature, LedgerEvent.Kind.STAT_SET, note=said)
         return miniature
 
-    def take_away(self, miniature, thing):
+    def take_away(self, miniature: Miniature, thing: Assignable) -> Assignment:
         """The owner removes a subtype or rule from what the model shows.
 
         Stored as an assignment with ``removes`` set — the carrier of
@@ -1336,7 +1419,7 @@ class Operation:
             kind=LedgerEvent.Kind.TOOK_AWAY,
         )
 
-    def reset_edits(self, miniature, field):
+    def reset_edits(self, miniature: Miniature, field: str) -> list[Assignment]:
         """Archive the owner's own edits of one kind, adds and removals
         both, so the model reads as the content says again.
 
@@ -1368,7 +1451,9 @@ class Operation:
             if active is not None:
                 self.close_activity(active)
 
-    def remove(self, assignment, note="", **event_fields):
+    def remove(
+        self, assignment: Assignment, note: str = "", **event_fields
+    ) -> Assignment | None:
         """Archive an assignment and its dependants, preserving their ledger history.
 
         Archived assignments stop contributing to rating. Entries retain their
@@ -1403,7 +1488,9 @@ class Operation:
             )
         return assignment
 
-    def restore(self, assignment, note="", **event_fields):
+    def restore(
+        self, assignment: Assignment, note: str = "", **event_fields
+    ) -> Assignment | None:
         """Restore this archived assignment without restoring its dependants.
 
         Callers restore each required assignment explicitly, since a dependant
@@ -1419,7 +1506,7 @@ class Operation:
         self.event(assignment, LedgerEvent.Kind.RESTORED, note=note, **event_fields)
         return assignment
 
-    def refund(self, assignment, note=""):
+    def refund(self, assignment: Assignment, note: str = "") -> Assignment | None:
         """Archive the assignment's subtree and return its credits and Trade Points.
 
         Zero each refunded entry with a matching event so folding events still
@@ -1469,7 +1556,7 @@ class Operation:
             )
         return assignment
 
-    def sell(self, assignment, note=""):
+    def sell(self, assignment: Assignment, note: str = "") -> int | None:
         """Archive the sold subtree and return proceeds based on its total rating.
 
         Retained children are moved into the stash first. Record the entire
@@ -1505,7 +1592,9 @@ class Operation:
 
     # --- composites ------------------------------------------------------
 
-    def clone_miniature(self, source, *, name=None):
+    def clone_miniature(
+        self, source: Miniature, *, name: str | None = None
+    ) -> Miniature:
         """Copy a model's current state into this operation's gang.
 
         Write fresh assignments and ledger openings without replaying stored
@@ -1518,9 +1607,12 @@ class Operation:
             plan_miniature_clone,
         )
 
-        if source.membership.gang_id != self.gang.pk:
+        membership = source.membership
+        if membership is None:
+            raise AttributeError("'NoneType' object has no attribute 'gang_id'")
+        if membership.gang_id != self.gang.pk:
             raise ValueError("A model can only be cloned within its own gang.")
-        source = (
+        locked = (
             Miniature.objects.select_related(
                 "membership__gang",
                 "membership__caused_by__miniature_root__membership",
@@ -1533,8 +1625,9 @@ class Operation:
             )
             .first()
         )
-        if source is None:
+        if locked is None:
             raise Refusal("That model can no longer be cloned.")
+        source = locked
         try:
             plan = plan_miniature_clone(source)
         except HoldingDependentClone:
@@ -1585,10 +1678,12 @@ class Operation:
             StatOverride,
         )
 
-        assignment_map = {}
-        miniature_map = {}
+        assignment_map: dict[object, Assignment] = {}
+        miniature_map: dict[object, Miniature] = {}
         memberships = {model.membership_id for model in plan.miniatures}
-        rating_overrides = dict(
+        # values_list yields pairs. ValueRows is typed as iterating object,
+        # so dict() has no matching overload.
+        rating_overrides = dict(  # ty: ignore[no-matching-overload]
             LedgerEvent.objects.filter(
                 assignment_id__in=memberships,
                 kind__in=[LedgerEvent.Kind.RATING_SET, LedgerEvent.Kind.RATING_RESET],
@@ -1778,12 +1873,14 @@ class Operation:
                 include_notes=source_config.include_notes,
                 orientation=source_config.orientation,
             )
-            config.miniatures.set(
+            # PrintConfig is already checked. A bare many-to-many annotation
+            # there is an invalid assignment of ManyToManyField.
+            config.miniatures.set(  # ty: ignore[missing-attribute]
                 miniature_map[miniature.pk]
                 for miniature in source_config.miniatures.all()
                 if miniature.pk in miniature_map
             )
-            config.assignments.set(
+            config.assignments.set(  # ty: ignore[missing-attribute]
                 assignment_map[assignment.pk]
                 for assignment in source_config.assignments.all()
                 if assignment.pk in assignment_map
@@ -1870,7 +1967,10 @@ class Operation:
         )
         if neutral:
             rating_override = 0
-        baseline = values["rating_contribution"] - rating_override
+        # The values dict mixes numbers, strings and None, so a lookup is
+        # that union. The contribution used for the baseline is an integer.
+        contribution = 0 if entry is None or neutral else entry.rating_contribution
+        baseline = contribution - rating_override
         if not -(2**31) <= baseline < 2**31:
             raise Refusal(
                 "You cannot clone this model. Its base rating without an override "
@@ -1898,7 +1998,15 @@ class Operation:
             baseline += delta
             rating_override -= delta
 
-    def hire(self, profile, model_name, paid=None, owner=None, option=None, **kwargs):
+    def hire(
+        self,
+        profile: Profile,
+        model_name: str,
+        paid: int | None = None,
+        owner: User | None = None,
+        option: DefaultAssignmentSet | Iterable[DefaultAssignmentSet] | None = None,
+        **kwargs,
+    ) -> Miniature:
         """Hire a model: a gang-hosted assignment naming a profile.
 
         That assignment is the membership — hosted on the gang, pointing
@@ -1945,7 +2053,9 @@ class Operation:
         grant_recruitment_allowances(self, miniature)
         return miniature
 
-    def record_equip_receipt(self, request_key, payload, result):
+    def record_equip_receipt(
+        self, request_key: UUID, payload: object, result: object
+    ) -> EquipReceipt:
         """Commit a write or confirmation decision with its equipment command."""
         from n26.core.models import EquipReceipt
 
@@ -1959,7 +2069,9 @@ class Operation:
             result=result,
         )
 
-    def record_model_choice_receipt(self, request_key, payload, result):
+    def record_model_choice_receipt(
+        self, request_key: UUID, payload: object, result: object
+    ) -> ModelChoiceReceipt:
         """Retain a confirmed model selection inside its write transaction."""
         from n26.core.models import ModelChoiceReceipt
 
@@ -1973,7 +2085,13 @@ class Operation:
             result=result,
         )
 
-    def record_hire_receipt(self, request_key, payload, miniature, profile_name):
+    def record_hire_receipt(
+        self,
+        request_key: UUID,
+        payload: object,
+        miniature: Miniature,
+        profile_name: str,
+    ) -> HireReceipt:
         """Retain the hire result inside the transaction that created it."""
         from n26.core.models import HireReceipt
 
@@ -1993,7 +2111,12 @@ class Operation:
             written=sorted(self.written),
         )
 
-    def found(self, gang_type, taken=(), **kwargs):
+    def found(
+        self,
+        gang_type: GangType,
+        taken: Iterable[DefaultAssignmentSet] = (),
+        **kwargs,
+    ) -> Assignment:
         """Create the gang's free founding assignment and its built-ins.
 
         The gang-hosted carrier supplies equipment lists and gang-wide modifiers.
@@ -2011,7 +2134,7 @@ class Operation:
         self.reconcile_defaults(founding, gang=self.gang)
         return founding
 
-    def refound(self, gang_type):
+    def refound(self, gang_type: GangType) -> Assignment:
         """Change the gang type while preserving the founding's identity and history.
 
         Update the existing founding assignment so its ledger entry and events
@@ -2043,7 +2166,12 @@ class Operation:
         self.reconcile_defaults(founding, gang=self.gang)
         return founding
 
-    def rechoose(self, carrier, option=None, note=""):
+    def rechoose(
+        self,
+        carrier: Assignment,
+        option: DefaultAssignmentSet | Iterable[DefaultAssignmentSet] | None = None,
+        note: str = "",
+    ) -> Assignment:
         """Replace an assignment's selected option sets and adjust its price.
 
         Resolve defaults and validate the selection as at acquisition. An unchanged
@@ -2135,16 +2263,16 @@ class Operation:
 
     def reconcile_defaults(
         self,
-        carrier,
-        kinds=None,
-        gang=None,
-        built_ins=True,
-        strict=True,
-        fresh=(),
-        event_kind=None,
-        omit=(),
-        _chain=(),
-    ):
+        carrier: Assignment,
+        kinds: tuple[type[Assignable], ...] | None = None,
+        gang: Gang | None = None,
+        built_ins: bool = True,
+        strict: bool = True,
+        fresh: Iterable[DefaultAssignmentSet] = (),
+        event_kind: str | None = None,
+        omit: Iterable[object] = (),
+        _chain: tuple[object, ...] = (),
+    ) -> ReconcileOutcome:
         """Materialise missing built-ins and selected options for a carrier.
 
         ``carrier`` is the acquisition assignment, such as a membership or founding.
@@ -2193,14 +2321,8 @@ class Operation:
         )
 
         miniature = None if gang is not None else carrier.miniature_root
-        if gang is not None:
-            host = {"gang": gang}
-        elif miniature is not None:
-            host = {"miniature": miniature}
-        else:
-            # Stashed carriers grant option equipment into the stash. Spawned models
-            # still join the gang's roster.
-            host = {"stash": carrier.stash_root}
+        # One host, passed as its own argument. A dict spread would type every
+        # keyword as the union of gang, model and stash.
 
         created = []
         skipped = []
@@ -2228,7 +2350,12 @@ class Operation:
                 paid=0,
                 reason=Reason.DEFAULT,
                 kind=event_kind,
-                **host,
+                gang=gang,
+                miniature=miniature if gang is None else None,
+                # Stashed carriers grant option equipment into the stash.
+                stash=None
+                if gang is not None or miniature is not None
+                else carrier.stash_root,
             )
             created.append(assignment)
             if isinstance(assignable, Weapon):
@@ -2331,7 +2458,14 @@ class Operation:
             carrier=carrier, plan=plan, created=created, skipped=skipped
         )
 
-    def choose(self, anchor, chosen, slot=None, offer=None, **kwargs):
+    def choose(
+        self,
+        anchor: Assignment | CampaignAsset,
+        chosen: Assignable,
+        slot: Slot | None = None,
+        offer: OffersChoice | None = None,
+        **kwargs,
+    ) -> Assignment:
         """Create a free selection linked to the choice that provided it.
 
         ``anchor`` is the source assignment, or the stored root of a computed
@@ -2555,7 +2689,7 @@ class Operation:
             chosen_for_holding_revision=anchor.ownership_revision if holding else None,
             paid=0,
             reason=Reason.GRANTED,
-            **({"kind": LedgerEvent.Kind.GRANTED} if holding else {}),
+            kind=LedgerEvent.Kind.GRANTED if holding else None,
             **kwargs,
         )
         record = kwargs.get("action_record")
@@ -2592,10 +2726,12 @@ class Operation:
             .filter(pk=holding.pk)
             .first()
         )
+        holder = None if current is None else current.holder
         if (
             current is None
-            or not current.held
-            or current.holder.gang_id != self.gang.pk
+            or holder is None
+            or not holder.playing
+            or holder.gang_id != self.gang.pk
             or current.campaign.archived
             or current.ownership_revision != holding.ownership_revision
         ):
@@ -2607,7 +2743,7 @@ class Operation:
         ):
             raise Refusal("That choice is no longer available for this holding.")
 
-    def remove_holding_picks(self, holding):
+    def remove_holding_picks(self, holding: CampaignAsset) -> None:
         """Archive one ownership period's picks through ordinary removal."""
         roots = Assignment.with_assignables(
             Assignment.objects.filter(
@@ -2745,7 +2881,14 @@ class Operation:
         self.reconcile_defaults(assignment)
         return assignment
 
-    def give_weapon(self, miniature, weapon, paid=0, free_profiles=True, **kwargs):
+    def give_weapon(
+        self,
+        miniature: Miniature,
+        weapon: Weapon,
+        paid: int = 0,
+        free_profiles: bool = True,
+        **kwargs,
+    ) -> Assignment:
         """Assign a weapon to a model, copying its free profiles onto it
         and materialising what it has built in."""
         assignment = self.assign(weapon, miniature=miniature, paid=paid, **kwargs)
@@ -2775,17 +2918,17 @@ class Operation:
 
     def buy(
         self,
-        holder,
+        holder: Miniature | Assignment | Stash,
         line=None,
         *,
-        thing=None,
+        thing: Assignable | None = None,
         entry=None,
-        paid=None,
-        trade_points=None,
-        activity=None,
-        option=None,
+        paid: int | None = None,
+        trade_points: int | None = None,
+        activity: Activity | None = None,
+        option: DefaultAssignmentSet | Iterable[DefaultAssignmentSet] | None = None,
         **kwargs,
-    ):
+    ) -> Assignment:
         """Buy an assignable using listing defaults or explicit purchase terms.
 
         ``line`` supplies the item, effective credits, Trade Points and source
@@ -2807,14 +2950,17 @@ class Operation:
         from n26.library.models import Weapon
         from n26.library.models.collection import price_of
 
+        host_stash: Stash | None = None
+        host_parent: Assignment | None = None
+        host_miniature: Miniature | None = None
         if isinstance(holder, Stash):
             # Stash purchases do not spend a model's allowance.
-            host, buyer = {"stash": holder}, None
+            host_stash, buyer = holder, None
         elif isinstance(holder, Assignment):
             # Charge paid ammunition to the model carrying its weapon.
-            host, buyer = {"parent": holder}, holder.miniature_root
+            host_parent, buyer = holder, holder.miniature_root
         else:
-            host, buyer = {"miniature": holder}, holder
+            host_miniature, buyer = holder, holder
 
         if activity is not None and activity.kind in (
             Activity.Kind.FOUNDING,
@@ -2840,8 +2986,9 @@ class Operation:
         if thing is None:
             raise ValueError("Buying needs a browsed line or a thing.")
 
+        # hasattr does not recover the method's type.
         taken = (
-            thing.resolve_selection(option)
+            thing.resolve_selection(option)  # ty: ignore[not-callable]
             if hasattr(thing, "resolve_selection")
             else []
         )
@@ -2849,7 +2996,7 @@ class Operation:
             if hasattr(thing, "price_with"):
                 # Entry overrides replace only the item's base price.
                 override = entry.price_override if entry is not None else None
-                paid = thing.price_with(taken, base=override)
+                paid = thing.price_with(taken, base=override)  # ty: ignore[not-callable]
             elif line is not None:
                 paid = line.credits
             else:
@@ -2865,7 +3012,9 @@ class Operation:
             activity=activity,
             # Attribute a buyer only when an activity allowance was used.
             spent_by=buyer if activity is not None else None,
-            **host,
+            stash=host_stash,
+            parent=host_parent,
+            miniature=host_miniature,
             **kwargs,
         )
         if isinstance(thing, Weapon):
@@ -2880,7 +3029,9 @@ class Operation:
             self.reconcile_defaults(bought)
         return bought
 
-    def select(self, miniature, thing, note=""):
+    def select(
+        self, miniature: Miniature, thing: Assignable, note: str = ""
+    ) -> Assignment:
         """Grant an earned skill or power and record its reference rating.
 
         No credits move. The assignment has no cause, so removing a profile or
@@ -3049,7 +3200,13 @@ class Operation:
             rng=rng,
         )
 
-    def start_action(self, fighter, action, request_key, allowance=None):
+    def start_action(
+        self,
+        fighter: Miniature,
+        action: Action,
+        request_key: UUID,
+        allowance: object | None = None,
+    ) -> ActionRecord:
         """Start or resume one idempotent fighter action use."""
         from n26.core.action_records import start_action
 
@@ -3077,7 +3234,7 @@ class Operation:
             complete_action, record, revision=revision, review=review, outcome=outcome
         )
 
-    def cancel_action(self, record):
+    def cancel_action(self, record: ActionRecord) -> ActionRecord:
         """Cancel an unpaid action draft."""
         from n26.core.action_records import cancel_action
 
@@ -3175,7 +3332,9 @@ class Operation:
             )
         return held
 
-    def reassign(self, assignment, to):
+    def reassign(
+        self, assignment: Assignment, to: Miniature | Assignment | Stash
+    ) -> Assignment:
         """Redistribute equipment without transferring earned augmentations.
 
         Lifecycle operations use ``move`` directly so death, ransom and
@@ -3200,7 +3359,14 @@ class Operation:
 
         return self.move(assignment, to)
 
-    def move(self, assignment, to, note="", *, action_record=None):
+    def move(
+        self,
+        assignment: Assignment,
+        to: Miniature | Assignment | Stash,
+        note: str = "",
+        *,
+        action_record: ActionRecord | None = None,
+    ) -> Assignment:
         """Move an assignment and its subtree without repricing them.
 
         ``to`` may be a model, stash or parent assignment, such as a weapon
@@ -3210,12 +3376,11 @@ class Operation:
         from n26.core.models import Assignment, LedgerEvent, Miniature, Stash
         from n26.core.owned import is_detachable
 
-        if assignment.parent_id is not None and not is_detachable(
-            assignment.assignable
-        ):
+        parent = assignment.parent
+        if parent is not None and not is_detachable(assignment.assignable):
             raise Refusal(
                 f"{assignment.assignable} is part of "
-                f"{assignment.parent.assignable} — move that instead."
+                f"{parent.assignable} — move that instead."
             )
         self.touched(assignment.miniature_root)
         # Sibling grants use the carrier's root host, including a weapon's
@@ -3258,7 +3423,12 @@ class Operation:
         )
         return assignment
 
-    def buy_weapon_profile(self, weapon_assignment, weapon_profile, **kwargs):
+    def buy_weapon_profile(
+        self,
+        weapon_assignment: Assignment,
+        weapon_profile: WeaponProfile,
+        **kwargs,
+    ) -> Assignment:
         """Buy an extra, paid profile for a weapon already assigned."""
         return self.assign(
             weapon_profile,
@@ -3269,7 +3439,7 @@ class Operation:
 
     # --- boundary --------------------------------------------------------
 
-    def settle(self):
+    def settle(self) -> None:
         """Recompute touched ratings and the gang's available credits.
 
         Refuse rating overflow or overspend so the transaction rolls back all
@@ -3359,7 +3529,7 @@ def _slot_context_under_the_lock(gang, anchor, slot, miniature, message):
     return anchor, miniature
 
 
-def subtree(assignment):
+def subtree(assignment: Assignment) -> list[Assignment]:
     """Everything hanging off an assignment: its children and what it caused."""
     found = {}
     frontier = [assignment]
@@ -3442,7 +3612,9 @@ def _hold(*gangs):
     list(Gang.objects.select_for_update().filter(pk__in=pks).order_by("pk"))
 
 
-def clone_gang(source, *, name, owner, actor=None):
+def clone_gang(
+    source: Gang, *, name: str, owner: User, actor: User | None = None
+) -> Gang:
     """Create an independent snapshot of one live gang.
 
     The source is locked while its plan is read.  A clone carries current
@@ -3454,13 +3626,14 @@ def clone_gang(source, *, name, owner, actor=None):
     from n26.write_pause import write_guard
 
     with transaction.atomic(), write_guard():
-        source = (
+        locked = (
             Gang.objects.select_for_update()
             .filter(pk=source.pk, archived=False)
             .first()
         )
-        if source is None:
+        if locked is None:
             raise Refusal("That gang can no longer be cloned.")
+        source = locked
         plan = plan_gang_clone(source)
         remaining = source.recompute_credits()
         opening_budget = (
@@ -3488,8 +3661,13 @@ def clone_gang(source, *, name, owner, actor=None):
 
 @contextmanager
 def operation(
-    gang, actor=None, batch=None, also=(), post_battle_revision=None, cycle_context=None
-):
+    gang: Gang | None,
+    actor: User | None = None,
+    batch: UUID | None = None,
+    also: Iterable[Gang] = (),
+    post_battle_revision: PostBattleRevision | None = None,
+    cycle_context: CycleContext | None = None,
+) -> Generator[Operation]:
     """Run player-data writes atomically and recompute cached totals on exit.
 
     ``also`` includes every other gang to be modified, such as a transfer

@@ -14,7 +14,7 @@ Save derives gang, miniature and stash roots for indexed subtree reads.
 Membership assignments retain the miniature root set by the hiring operation.
 """
 
-from typing import Self
+from typing import TYPE_CHECKING, Self
 
 from django.core.exceptions import ValidationError
 from django.db import models
@@ -53,9 +53,40 @@ ASSIGNABLE_FIELDS = {
 
 HOST_FIELDS = ("gang", "miniature", "parent", "stash")
 
+if TYPE_CHECKING:
+    from n26.core.models.gang import Gang
+    from n26.core.models.ledger import LedgerEntry
+    from n26.core.models.miniature import Miniature
+    from n26.core.models.settings import ChosenProfileOption
+    from n26.core.models.stash import Stash
+
 
 class Assignment(NamesAnAssignable, Base, Archived):
     objects: ModelObjects[Self]
+
+    # Reverse managers from ``parent`` and ``caused_by``. Django creates them
+    # from related_name; the annotation is the type-checker contract.
+    children: ModelObjects[Self]
+    caused: ModelObjects[Self]
+
+    # Hosts. Declaring the loaded row hides the generated ``*_id``, so each
+    # id is declared beside its relation.
+    gang: Gang | None
+    gang_id: object | None
+    miniature: Miniature | None
+    miniature_id: object | None
+    parent: Self | None
+    parent_id: object | None
+    stash: Stash | None
+    stash_id: object | None
+    miniature_root: Miniature | None
+    miniature_root_id: object | None
+    stash_root: Stash | None
+    stash_root_id: object | None
+    materialised_for: Self | None
+    materialised_for_id: object | None
+    ledger_entry: LedgerEntry
+    chosen_options: ModelObjects[ChosenProfileOption]
 
     profile = models.ForeignKey(
         "library.Profile",

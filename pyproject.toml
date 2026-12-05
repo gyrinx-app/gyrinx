@@ -443,7 +443,6 @@ exclude = [
     "n26/core/models/miniature.py",
     "n26/core/models/settings.py",
     "n26/core/models/stat_override.py",
-    "n26/core/operations.py",
     "n26/core/options_workflow.py",
     "n26/core/owned_actions.py",
     "n26/core/phase_credits.py",
