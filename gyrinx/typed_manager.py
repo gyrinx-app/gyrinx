@@ -633,3 +633,37 @@ class AssignmentObjects[ModelT: models.Model](
 
     def create_with_facts(self, user: object = None, **kwargs: object) -> ModelT:
         raise NotImplementedError
+
+
+class ManyRelatedObjects[ModelT: models.Model](
+    _ManagerView[ModelT, ModelObjects[ModelT]]
+):
+    """Instance access to a many-to-many field.
+
+    Never assign this class as a manager. Annotate the field, then assign
+    the real ``ManyToManyField``::
+
+        assignments: ManyRelatedObjects[Assignment]
+        assignments = models.ManyToManyField(...)
+
+    Django ignores the annotation. ``set`` replaces the related rows.
+    ``filter`` returns ``ModelObjects``, which has no relation-only methods.
+    """
+
+    def add(self, *objs: ModelT, through_defaults: object = None) -> None:
+        raise NotImplementedError
+
+    def remove(self, *objs: ModelT) -> None:
+        raise NotImplementedError
+
+    def clear(self) -> None:
+        raise NotImplementedError
+
+    def set(
+        self,
+        objs: object,
+        *,
+        clear: bool = False,
+        through_defaults: object = None,
+    ) -> None:
+        raise NotImplementedError

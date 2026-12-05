@@ -22,6 +22,9 @@ class Miniature(Base, Owned, Rated):
     # Declaring the loaded assignment hides the generated membership_id.
     membership: Assignment | None
     membership_id: object | None
+    name: str
+    status: str
+    status_revision: int
 
     name = models.CharField(max_length=200)
     #: The model's status between battles. Written only by

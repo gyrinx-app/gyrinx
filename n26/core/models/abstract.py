@@ -1,3 +1,4 @@
+from datetime import datetime
 from typing import ClassVar
 
 from django.core.exceptions import ObjectDoesNotExist
@@ -25,6 +26,10 @@ class Archived(models.Model):
     callers that want them hidden must ask. Subclasses may define
     ``archive_with`` — related objects archived alongside this one.
     """
+
+    # Instance values. The field assignments below are the columns.
+    archived: bool
+    archived_at: datetime | None
 
     archived = models.BooleanField(default=False, db_index=True)
     archived_at = models.DateTimeField(null=True, blank=True)
