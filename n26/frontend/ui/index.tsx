@@ -1295,10 +1295,13 @@ export function UserLink({
     name,
     href,
     badge,
+    tone = "current",
 }: {
     name: string;
     href?: string;
     badge?: BadgeMark | null;
+    /** Accent matches a standalone profile link. Current inherits the line. */
+    tone?: "current" | "accent";
 }) {
     const recipe = cotton.userLink;
     const mark = badge && (
@@ -1311,6 +1314,10 @@ export function UserLink({
             <SvgArt node={badge.svg} />
         </span>
     );
+    const linkClass =
+        tone === "accent"
+            ? `${cotton.link[0]} inline-flex items-center whitespace-nowrap`
+            : recipe.link;
     if (!href)
         return (
             <span className={recipe.plain}>
@@ -1319,7 +1326,7 @@ export function UserLink({
             </span>
         );
     return (
-        <a href={href} className={recipe.link}>
+        <a href={href} className={linkClass}>
             <span className={recipe.text}>{name}</span>
             {mark}
         </a>

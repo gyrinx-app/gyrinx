@@ -56,7 +56,28 @@ const active: CampaignBattlesProps = {
                     typeName: "Outcasts",
                     starting: 2,
                     won: true,
-                    owner: { name: "player", href: "/u/player/", badge: null },
+                    owner: {
+                        name: "player",
+                        href: "/u/player/",
+                        badge: {
+                            label: "Supporter",
+                            svg: {
+                                tag: "svg",
+                                props: { viewBox: "0 0 24 24" },
+                                children: [
+                                    {
+                                        tag: "rect",
+                                        props: {
+                                            x: "1",
+                                            y: "2",
+                                            width: "3",
+                                            height: "4",
+                                        },
+                                    },
+                                ],
+                            },
+                        },
+                    },
                 },
             ],
             stake: {
@@ -86,7 +107,13 @@ it("lists a battle with its winner, stake and sort", () => {
     expect(screen.getByRole("img", { name: "Winner" })).toBeTruthy();
     expect(screen.getByText("The Sump")).toBeTruthy();
     expect(screen.getByText("Territory · to Ashen Choir")).toBeTruthy();
-    expect(screen.getAllByRole("link", { name: "player" })).toHaveLength(2);
+    const players = screen.getAllByRole("link", { name: /player/ });
+    expect(players).toHaveLength(2);
+    const accent = players.find((link) =>
+        link.className.includes("text-accent-text"),
+    );
+    expect(accent?.className).toContain("whitespace-nowrap");
+    expect(accent?.querySelector('[role="img"]')).toBeTruthy();
     expect(
         screen.getByRole("link", { name: /Date/ }).getAttribute("aria-current"),
     ).toBe("true");

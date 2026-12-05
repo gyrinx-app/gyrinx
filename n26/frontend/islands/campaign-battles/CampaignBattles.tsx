@@ -1,6 +1,5 @@
 import type { ComponentProps } from "react";
 import {
-    Artwork,
     Breadcrumbs,
     Button,
     ColorSwatch,
@@ -133,26 +132,13 @@ function Owner({
     accent?: boolean;
 }) {
     if (!person) return <Text variant="muted">—</Text>;
-    // The player column uses the accent name. A name inside gang detail
-    // stays in that line's colour.
-    const body =
-        accent && person.href ? (
-            <>
-                <Link href={person.href}>{person.name}</Link>
-                {person.badge && (
-                    <span
-                        role="img"
-                        aria-label={person.badge.label}
-                        title={person.badge.label}
-                    >
-                        <Artwork node={person.badge.svg} />
-                    </span>
-                )}
-            </>
-        ) : (
-            <UserLink {...person} />
-        );
-    return <span className="relative">{body}</span>;
+    // The player column is an accent profile link. A name inside gang
+    // detail stays in that line's colour. The badge stays in the link.
+    return (
+        <span className="relative">
+            <UserLink {...person} tone={accent ? "accent" : "current"} />
+        </span>
+    );
 }
 
 function GangRow({ gang }: { gang: ActiveGang }) {
