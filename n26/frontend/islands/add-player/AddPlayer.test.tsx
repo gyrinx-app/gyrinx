@@ -127,6 +127,131 @@ it("searches immediately for Enter and the Search button", async () => {
     }
 });
 
+it("drops a failed search once the username has changed", async () => {
+    vi.useFakeTimers();
+    let rejectFirst: (error: unknown) => void = () => {};
+    const onNavigate = vi.fn();
+    let calls = 0;
+    const fetchMock = vi.fn((href: string) => {
+        calls += 1;
+        if (String(href).includes("q=vex")) {
+            return new Promise<Response>((_resolve, reject) => {
+                rejectFirst = reject;
+            });
+        }
+        return Promise.resolve(new Response(foundPage(), { status: 200 }));
+    });
+    vi.stubGlobal("fetch", fetchMock);
+    try {
+        render(<AddPlayer {...page()} onNavigate={onNavigate} />);
+        const field = screen.getByRole("searchbox", {
+            name: "Search by username",
+        });
+        fireEvent.change(field, { target: { value: "vex" } });
+        await act(async () => {
+            vi.advanceTimersByTime(300);
+        });
+        expect(calls).toBe(1);
+        fireEvent.change(field, { target: { value: "nyx" } });
+        await act(async () => {
+            rejectFirst(new Error("down"));
+            await Promise.resolve();
+        });
+        expect(onNavigate).not.toHaveBeenCalled();
+        expect(field).toHaveProperty("value", "nyx");
+        await act(async () => {
+            vi.advanceTimersByTime(300);
+            await Promise.resolve();
+        });
+        expect(fetchMock.mock.calls.map((call) => call[0])).toContain(
+            "/n26/campaigns/1/players/add/?q=nyx",
+        );
+    } finally {
+        vi.unstubAllGlobals();
+        vi.useRealTimers();
+    }
+});
+
+it("runs one search at a time and then reads the latest name", async () => {
+    vi.useFakeTimers();
+    let release: (response: Response) => void = () => {};
+    const fetchMock = vi.fn(
+        () =>
+            new Promise<Response>((resolve) => {
+                release = resolve;
+            }),
+    );
+    vi.stubGlobal("fetch", fetchMock);
+    try {
+        render(<AddPlayer {...page()} />);
+        const field = screen.getByRole("searchbox", {
+            name: "Search by username",
+        });
+        const search = screen.getByRole("button", {
+            name: "Search",
+            exact: true,
+        });
+        fireEvent.change(field, { target: { value: "v" } });
+        await act(async () => {
+            vi.advanceTimersByTime(300);
+        });
+        expect(fetchMock).toHaveBeenCalledTimes(1);
+        expect(search.getAttribute("aria-busy")).toBe("true");
+        fireEvent.change(field, { target: { value: "nyx" } });
+        await act(async () => {
+            vi.advanceTimersByTime(300);
+        });
+        expect(fetchMock).toHaveBeenCalledTimes(1);
+        await act(async () => {
+            release(new Response(foundPage(), { status: 200 }));
+            await Promise.resolve();
+        });
+        expect(fetchMock.mock.calls.map((call) => call[0])).toEqual([
+            "/n26/campaigns/1/players/add/?q=v",
+            "/n26/campaigns/1/players/add/?q=nyx",
+        ]);
+    } finally {
+        vi.unstubAllGlobals();
+        vi.useRealTimers();
+    }
+});
+
+it("restores an invitation address without pushing another entry", async () => {
+    const asking = {
+        id: "9",
+        name: "nyx",
+        title: "Invite nyx",
+        lead: "This will send a notification. They can accept or decline.",
+    };
+    const html = `<div data-react-name="add-player" data-react-props="player-props"></div><script id="player-props" type="application/json">${JSON.stringify(page({ query: "nyx", asking, result: "" }))}</script>`;
+    vi.stubGlobal(
+        "fetch",
+        vi.fn(async () => new Response(html, { status: 200 })),
+    );
+    const push = vi.spyOn(history, "pushState");
+    try {
+        render(<AddPlayer {...page()} />);
+        push.mockClear();
+        window.history.pushState(
+            null,
+            "",
+            "/n26/campaigns/1/players/add/?q=nyx&invite=9",
+        );
+        push.mockClear();
+        await act(async () => {
+            window.dispatchEvent(new PopStateEvent("popstate"));
+            await Promise.resolve();
+        });
+        expect(
+            screen.getByRole("heading", { name: "Invite nyx" }),
+        ).toBeTruthy();
+        expect(push).not.toHaveBeenCalled();
+    } finally {
+        push.mockRestore();
+        vi.unstubAllGlobals();
+    }
+});
+
 it("names who is already in and who can be invited", () => {
     render(
         <AddPlayer

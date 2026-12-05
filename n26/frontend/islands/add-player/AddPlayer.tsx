@@ -106,38 +106,70 @@ export function AddPlayer({
     const [asking, setAsking] = useState(props.asking);
     const [note, setNote] = useState("");
     const [pending, setPending] = useState(false);
+    const [searching, setSearching] = useState(false);
     const submitting = useRef(false);
-    const request = useRef(0);
+    const generation = useRef(0);
+    const inflight = useRef(false);
+    const flying = useRef<string | null>(null);
+    const queued = useRef<{ href: string; push: boolean } | null>(null);
     const skipDebounce = useRef(false);
+    const debounce = useRef(0);
     const action = useRef(props.action);
     const navigate = useRef(onNavigate);
+    const pump = useRef<() => void>(() => {});
     action.current = props.action;
     navigate.current = onNavigate;
 
-    const load = useCallback(async (next: string) => {
-        const href = searchHref(action.current, next);
-        const id = ++request.current;
-        try {
-            const response = await fetch(href, { credentials: "same-origin" });
-            const page = readPlayerPage(await response.text());
-            if (id !== request.current) return;
-            if (!response.ok || !page) {
-                navigate.current(href);
-                return;
-            }
-            setPeople(page.people);
-            setResult(page.result);
-            setBadges(page.badges);
-            setPlayers(page.players);
-            setEmpty(page.empty);
-            setAsking(page.asking);
-            setApplied(next.trim());
-            const here = `${window.location.pathname}${window.location.search}`;
-            if (here !== href) history.pushState(null, "", href);
-        } catch {
-            if (id === request.current) navigate.current(href);
-        }
+    const enqueue = useCallback((href: string, push: boolean) => {
+        if (flying.current === href && !queued.current) return;
+        queued.current = { href, push };
+        pump.current();
     }, []);
+
+    useEffect(() => {
+        pump.current = () => {
+            if (inflight.current) return;
+            const job = queued.current;
+            if (!job) return;
+            queued.current = null;
+            const id = generation.current;
+            inflight.current = true;
+            flying.current = job.href;
+            setSearching(true);
+            void (async () => {
+                try {
+                    const response = await fetch(job.href, {
+                        credentials: "same-origin",
+                    });
+                    const page = readPlayerPage(await response.text());
+                    if (id !== generation.current) return;
+                    if (!response.ok || !page) {
+                        navigate.current(job.href);
+                        return;
+                    }
+                    setPeople(page.people);
+                    setResult(page.result);
+                    setBadges(page.badges);
+                    setPlayers(page.players);
+                    setEmpty(page.empty);
+                    setAsking(page.asking);
+                    setApplied(page.query);
+                    if (job.push) {
+                        const here = `${window.location.pathname}${window.location.search}`;
+                        if (here !== job.href)
+                            history.pushState(null, "", job.href);
+                    }
+                } catch {
+                    if (id === generation.current) navigate.current(job.href);
+                } finally {
+                    inflight.current = false;
+                    flying.current = null;
+                    if (queued.current) pump.current();
+                    else setSearching(false);
+                }
+            })();
+        };
+    });
 
     useEffect(() => {
         function restored(event: PageTransitionEvent) {
@@ -151,15 +183,17 @@ export function AddPlayer({
 
     useEffect(() => {
         function onPop() {
+            const href = `${window.location.pathname}${window.location.search}`;
             const next =
                 new URLSearchParams(window.location.search).get("q") ?? "";
             skipDebounce.current = true;
+            generation.current += 1;
             setQuery(next);
-            void load(next);
+            enqueue(href, false);
         }
         window.addEventListener("popstate", onPop);
         return () => window.removeEventListener("popstate", onPop);
-    }, [load]);
+    }, [enqueue]);
 
     useEffect(() => {
         if (skipDebounce.current) {
@@ -168,12 +202,19 @@ export function AddPlayer({
         }
         const trimmed = query.trim();
         if (trimmed === applied) return;
-        const timer = window.setTimeout(() => void load(trimmed), 300);
-        return () => window.clearTimeout(timer);
-    }, [query, applied, load]);
+        // A newer keystroke retires the previous read before its debounce.
+        generation.current += 1;
+        window.clearTimeout(debounce.current);
+        debounce.current = window.setTimeout(() => {
+            enqueue(searchHref(action.current, trimmed), true);
+        }, 300);
+        return () => window.clearTimeout(debounce.current);
+    }, [query, applied, enqueue]);
 
     function searchNow() {
-        void load(query.trim());
+        window.clearTimeout(debounce.current);
+        generation.current += 1;
+        enqueue(searchHref(action.current, query.trim()), true);
     }
 
     function onSubmit(event: FormEvent) {
@@ -253,6 +294,7 @@ export function AddPlayer({
                             type="button"
                             variant="primary"
                             className="shrink-0"
+                            busy={searching}
                             onClick={searchNow}
                         >
                             Search
