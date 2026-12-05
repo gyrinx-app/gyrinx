@@ -262,7 +262,7 @@ def test_note_align_is_a_prop_not_a_class(render):
 
 
 def test_note_action_slot_stays_a_direct_flex_child(render):
-    """ms-auto only pushes the action when it is a direct child of the row."""
+    """The action and the body are direct flex children, so ms-auto and flex-grow apply."""
     root = _root(
         render(
             '<c-note icon="archive" align="center" heading="Archived.">'
@@ -275,7 +275,8 @@ def test_note_action_slot_stays_a_direct_flex_child(render):
     body = root.find("strong").parent
     assert icon is not None and "bi-archive" in _classes(icon)
     assert link is not None and link.parent is root
-    assert body.name == "div" and body is not root and link not in body.descendants
+    assert body.name == "div" and body.parent is root and link not in body.descendants
+    assert "flex-grow-1" in _classes(body)
     assert body.get_text(strip=True) == "Archived."
 
 
