@@ -13,7 +13,6 @@ from simple_history.models import HistoricalRecords
 from n23.models import CostMixin
 
 from .base import Content
-from .equipment import ContentEquipment
 from .weapon import VirtualWeaponProfile
 
 
@@ -29,7 +28,6 @@ class ContentFighterDefaultAssignment(CostMixin, Content):
         db_index=True,
         related_name="default_assignments",
     )
-    equipment: ContentEquipment
     equipment = models.ForeignKey(
         "ContentEquipment", on_delete=models.CASCADE, db_index=True
     )

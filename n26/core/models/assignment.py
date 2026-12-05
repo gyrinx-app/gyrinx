@@ -22,6 +22,14 @@ from django.db import models
 from gyrinx.typed_manager import ModelObjects
 from n26.core.constraints import NamesAnAssignable, exactly_one_of
 from n26.core.models.abstract import Archived, Base
+from n26.core.models.gang import Gang
+from n26.core.models.ledger import LedgerEntry
+from n26.core.models.settings import ChosenProfileOption
+from n26.core.models.stash import Stash
+
+# Miniature imports Assignment, so a runtime import cycles.
+if TYPE_CHECKING:
+    from n26.core.models.miniature import Miniature
 
 #: Map assignment fields to library models. Adding a kind requires its
 #: nullable foreign key, this registry entry and a migration. Startup checks
@@ -52,13 +60,6 @@ ASSIGNABLE_FIELDS = {
 }
 
 HOST_FIELDS = ("gang", "miniature", "parent", "stash")
-
-if TYPE_CHECKING:
-    from n26.core.models.gang import Gang
-    from n26.core.models.ledger import LedgerEntry
-    from n26.core.models.miniature import Miniature
-    from n26.core.models.settings import ChosenProfileOption
-    from n26.core.models.stash import Stash
 
 
 class Assignment(NamesAnAssignable, Base, Archived):

@@ -46,6 +46,7 @@ from n26.core.models import (
     Reason,
     Stash,
 )
+from n26.core.trading import Visitor
 from n26.library.models import (
     Action,
     Assignable,
@@ -60,9 +61,9 @@ from n26.library.models import (
     WeaponProfile,
 )
 
+# cycle_context imports Refusal from this module, so a runtime import cycles.
 if TYPE_CHECKING:
     from n26.core.cycle_context import CycleContext
-    from n26.core.trading import Visitor
 from n26.core.status import Status
 from n26.errors import UserFacingError
 
@@ -1876,8 +1877,9 @@ class Operation:
                 include_notes=source_config.include_notes,
                 orientation=source_config.orientation,
             )
-            # PrintConfig is already checked. A bare many-to-many annotation
-            # there is an invalid assignment of ManyToManyField.
+            # PrintConfig is already checked. Annotating its many-to-many
+            # fields as ManyRelatedObjects is an invalid assignment of
+            # ManyToManyField, so the relation methods stay ignored here.
             config.miniatures.set(  # ty: ignore[missing-attribute]
                 miniature_map[miniature.pk]
                 for miniature in source_config.miniatures.all()
