@@ -343,17 +343,20 @@ class NotOnOffer(Refusal):
     """
 
     def __init__(
-        self, anchor: Assignment, chosen: Assignable, message: str = ""
+        self,
+        anchor: Assignment | CampaignAsset,
+        chosen: Assignable,
+        message: str = "",
     ) -> None:
         self.anchor = anchor
         self.chosen = chosen
-        super().__init__(
-            message
-            or (
-                f"{anchor.assignable} does not offer a choice of "
+        if not message:
+            offered_by = anchor.assignable if isinstance(anchor, Assignment) else anchor
+            message = (
+                f"{offered_by} does not offer a choice of "
                 f"{type(chosen)._meta.verbose_name}."
             )
-        )
+        super().__init__(message)
 
 
 #: Distinguish an unqueried campaign from a cached absence of membership.
