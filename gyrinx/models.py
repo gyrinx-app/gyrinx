@@ -2,12 +2,15 @@
 
 import logging
 import uuid
-from typing import TypeVar
+from typing import TYPE_CHECKING, TypeVar
 from uuid import UUID
 
 from django.db import models
 from django.db.models import QuerySet
 from django.utils import timezone
+
+if TYPE_CHECKING:
+    from django.core.exceptions import ObjectDoesNotExist
 
 logger = logging.getLogger(__name__)
 
@@ -79,6 +82,13 @@ class Owned(models.Model):
 
 
 class Base(models.Model):
+    # Django's metaclass creates ``DoesNotExist`` per concrete model.
+    # The declaration is for type checkers; nothing is assigned at runtime.
+    if TYPE_CHECKING:
+
+        class DoesNotExist(ObjectDoesNotExist):
+            pass
+
     id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
     created = models.DateTimeField(auto_now_add=True, db_index=True)
     modified = models.DateTimeField(auto_now=True, db_index=True)

@@ -1,4 +1,5 @@
 import logging
+from typing import TYPE_CHECKING, ClassVar, Self
 
 from django.core.exceptions import ValidationError
 from django.db import models
@@ -10,12 +11,18 @@ from n23.content.models import (
 )
 from n23.core.models.list.fighter import ListFighter
 
+if TYPE_CHECKING:
+    from n26.core.models.typed_manager import ModelObjects
+
 logger = logging.getLogger(__name__)
 pylist = list
 
 
 class ListFighterPsykerPowerAssignment(Base, Archived):
     """A ListFighterPsykerPowerAssignment is a link between a ListFighter and a Psyker Power."""
+
+    if TYPE_CHECKING:
+        objects: ClassVar[ModelObjects[Self]]
 
     help_text = "A ListFighterPsykerPowerAssignment is a link between a ListFighter and a Psyker Power."
     list_fighter = models.ForeignKey(

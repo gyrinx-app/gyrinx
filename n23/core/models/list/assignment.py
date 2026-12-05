@@ -1,4 +1,5 @@
 import logging
+from typing import TYPE_CHECKING, ClassVar, Self
 
 from django.contrib import admin
 from django.core.exceptions import ValidationError
@@ -27,6 +28,11 @@ from n23.core.models.facts import AssignmentFacts
 from n23.core.models.list._common import preferred_equipment_list_override
 from n23.core.models.list.fighter import ListFighter
 from n23.models import format_cost_display
+
+if TYPE_CHECKING:
+    from django.core.exceptions import ObjectDoesNotExist
+
+    from n26.core.models.typed_manager import ModelObjects
 
 logger = logging.getLogger(__name__)
 pylist = list
@@ -1042,6 +1048,14 @@ class ListFighterEquipmentAssignmentProfile(models.Model):
     working because every extra field is nullable or defaulted.
     """
 
+    # Bare ``models.Model``: Django creates ``objects`` and ``DoesNotExist``
+    # in the metaclass. The declarations are for type checkers only.
+    if TYPE_CHECKING:
+        objects: ClassVar[ModelObjects[Self]]
+
+        class DoesNotExist(ObjectDoesNotExist):
+            pass
+
     listfighterequipmentassignment = models.ForeignKey(
         "ListFighterEquipmentAssignment",
         on_delete=models.CASCADE,
@@ -1144,6 +1158,12 @@ class ListFighterEquipmentAssignmentAccessory(models.Model):
     same purpose.
     """
 
+    if TYPE_CHECKING:
+        objects: ClassVar[ModelObjects[Self]]
+
+        class DoesNotExist(ObjectDoesNotExist):
+            pass
+
     listfighterequipmentassignment = models.ForeignKey(
         "ListFighterEquipmentAssignment",
         on_delete=models.CASCADE,
@@ -1212,6 +1232,12 @@ class ListFighterEquipmentAssignmentUpgrade(models.Model):
     See ListFighterEquipmentAssignmentProfile — same in-place declaration,
     same purpose.
     """
+
+    if TYPE_CHECKING:
+        objects: ClassVar[ModelObjects[Self]]
+
+        class DoesNotExist(ObjectDoesNotExist):
+            pass
 
     listfighterequipmentassignment = models.ForeignKey(
         "ListFighterEquipmentAssignment",
