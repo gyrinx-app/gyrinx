@@ -134,11 +134,25 @@
                     <tbody>
                         <tr class="fs-6 align-middle">
                             <td class="py-0 bg-transparent">
-                                {% if list.has_reduced_equipment_selection %}
+                                {% if list.has_reduced_equipment_selection and not print %}
+                                    <span data-bs-toggle="tooltip"
+                                          title="Rating of the fighters' selected equipment sets, of {{ list.selected_rating_max_display }} maximum">
+                                        {{ list.selected_rating_display }}
+                                        <span class="text-secondary">(<a href="{% url 'core:list-receipt' list.id %}"
+                                                                         class="linked"
+                                                                         aria-label="Rating breakdown">{{ list.selected_rating_max_display }}</a>)</span>
+                                    </span>
+                                {% elif list.has_reduced_equipment_selection %}
                                     <span data-bs-toggle="tooltip"
                                           title="Rating of the fighters' selected equipment sets, of {{ list.selected_rating_max_display }} maximum">
                                         {{ list.selected_rating_display }} <span class="text-secondary">({{ list.selected_rating_max_display }})</span>
                                     </span>
+                                {% elif not print %}
+                                    <a href="{% url 'core:list-receipt' list.id %}"
+                                       class="linked"
+                                       data-bs-toggle="tooltip"
+                                       title="Rating breakdown"
+                                       aria-label="Rating breakdown">{{ list.rating_display }}</a>
                                 {% else %}
                                     {{ list.rating_display }}
                                 {% endif %}

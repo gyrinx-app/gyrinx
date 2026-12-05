@@ -122,9 +122,9 @@
                         <td class="num">{{ fighter.cached_rating }}¢</td>
                     </tr>
                     <tr class="component-row">
-                        <td>base + advancements</td>
+                        <td>base + advancements{% if fighter.roll_results %} + roll results{% endif %}</td>
                         <td></td>
-                        <td class="num">{{ fighter.base }}¢ + {{ fighter.advancements }}¢</td>
+                        <td class="num">{{ fighter.base }}¢ + {{ fighter.advancements }}¢{% if fighter.roll_results %} + {{ fighter.roll_results }}¢{% endif %}</td>
                         <td class="num muted">—</td>
                     </tr>
                     {% for assignment in fighter.assignments %}

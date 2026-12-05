@@ -157,6 +157,23 @@ class AssignmentBalance:
 
 
 @dataclass(frozen=True)
+class ReceiptRow:
+    """One line of a fighter receipt. Amounts on a fighter sum to ``computed``."""
+
+    label: str
+    amount: int
+    depth: int = 0
+    note: str = ""
+
+
+_PART_LABELS = {
+    KIND_PROFILES: "Weapon profiles",
+    KIND_ACCESSORIES: "Accessories",
+    KIND_UPGRADES: "Upgrades",
+}
+
+
+@dataclass(frozen=True)
 class FighterBalance:
     fighter_id: UUID
     name: str
@@ -168,6 +185,81 @@ class FighterBalance:
     computed: int  # what cost_int() returns for this fighter
     cached_rating: int
     dirty: bool
+    # Roll-result rating increases are part of cost_int(). Leaving them out
+    # makes this sheet disagree with the fighter total.
+    roll_results: int = 0
+    base_is_override: bool = False
+    linked_parent: str = ""
+    zero_reason: str = ""
+
+    def receipt_rows(self) -> tuple[ReceiptRow, ...]:
+        """Itemise this fighter. The amounts add up to ``computed``."""
+        if self.zero_costed:
+            return (ReceiptRow(self.zero_reason or "Rating", 0),)
+
+        rows: list[ReceiptRow] = []
+        # Fighters always show a base line. The stash hides a zero base so the
+        # receipt is the gear it holds.
+        show_base = (
+            not self.is_stash
+            or self.base != 0
+            or self.base_is_override
+            or bool(self.linked_parent)
+        )
+        if show_base:
+            if self.base_is_override:
+                label = "Base cost override"
+            elif self.linked_parent:
+                label = f"Linked to {self.linked_parent}"
+            else:
+                label = "Base"
+            rows.append(ReceiptRow(label, self.base))
+
+        for assignment in self.assignments:
+            if assignment.computed == 0 and assignment.total_cost_override is None:
+                continue
+            if assignment.total_cost_override is not None:
+                rows.append(
+                    ReceiptRow(
+                        assignment.equipment_name,
+                        assignment.computed,
+                        note="Cost override",
+                    )
+                )
+                continue
+            parts = [line for line in assignment.lines if line.amount]
+            if len(parts) <= 1:
+                note = ""
+                if parts and parts[0].pricing == PRICING_USER_OVERRIDE:
+                    note = "Cost override"
+                rows.append(
+                    ReceiptRow(
+                        assignment.equipment_name, assignment.computed, note=note
+                    )
+                )
+                continue
+            base = next((line for line in parts if line.kind == KIND_BASE), None)
+            if base is not None:
+                note = "Cost override" if base.pricing == PRICING_USER_OVERRIDE else ""
+                rows.append(
+                    ReceiptRow(assignment.equipment_name, base.amount, note=note)
+                )
+            else:
+                rows.append(ReceiptRow(assignment.equipment_name, 0))
+            for line in parts:
+                if line.kind == KIND_BASE:
+                    continue
+                rows.append(
+                    ReceiptRow(
+                        _PART_LABELS.get(line.kind, line.kind), line.amount, depth=1
+                    )
+                )
+
+        if self.advancements:
+            rows.append(ReceiptRow("Advancements", self.advancements))
+        if self.roll_results:
+            rows.append(ReceiptRow("Roll results", self.roll_results))
+        return tuple(rows)
 
     @property
     def is_mismatch(self) -> bool:
@@ -242,6 +334,11 @@ class ListBalance:
     @property
     def computed_stash(self) -> int:
         return self.stash.computed if self.stash else 0
+
+    @property
+    def computed_wealth(self) -> int:
+        """Gang rating, stash and credits — the same total as ``List.cost_int()``."""
+        return self.computed_rating + self.computed_stash + self.cached_credits
 
     def reconcile(self) -> list[str]:
         """Return human-readable reconciliation problems; [] == clean."""
@@ -415,11 +512,24 @@ def _fighter_balance(fighter) -> FighterBalance:
     assignments = tuple(_assignment_balance(v) for v in fighter.assignments())
     base = fighter._base_cost_int
     advancements = fighter._advancement_cost_int
+    roll_results = fighter._roll_result_cost_int
+    parent = fighter.parent_list_fighter
+
+    if fighter.is_dead:
+        zero_reason = "Dead"
+    elif fighter.is_captured:
+        zero_reason = "Captured"
+    elif fighter.is_sold_to_guilders:
+        zero_reason = "Sold"
+    else:
+        zero_reason = ""
 
     if zero_costed:
         computed = 0
     else:
-        computed = base + advancements + sum(a.computed for a in assignments)
+        computed = (
+            base + advancements + roll_results + sum(a.computed for a in assignments)
+        )
 
     return FighterBalance(
         fighter_id=fighter.id,
@@ -432,6 +542,10 @@ def _fighter_balance(fighter) -> FighterBalance:
         computed=computed,
         cached_rating=fighter.rating_current,
         dirty=fighter.dirty,
+        roll_results=roll_results,
+        base_is_override=fighter.cost_override is not None and not zero_costed,
+        linked_parent=parent.name if parent is not None else "",
+        zero_reason=zero_reason,
     )
 
 
