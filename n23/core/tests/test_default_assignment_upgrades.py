@@ -62,6 +62,7 @@ def test_virtual_assignment_shows_default_upgrade_at_zero_cost(
         upgrade_mode=ContentEquipment.UpgradeMode.SINGLE,
     )
     tier = _upgrade(armour, "Light", 25, position=0)
+    heavier = _upgrade(armour, "Heavy", 40, position=1)
     mod = ContentModFighterStat.objects.create(
         stat="movement", mode="improve", value="1"
     )
@@ -81,6 +82,10 @@ def test_virtual_assignment_shows_default_upgrade_at_zero_cost(
     ]
     assert virtual.cost_int() == 0
     assert mod in virtual.mods
+    # The upgrade that is not part of the kit still shows its stack price.
+    catalog = {row["upgrade"]: row["cost_int"] for row in virtual.upgrades_display()}
+    assert catalog[tier] == 0
+    assert catalog[heavier] == 65
 
 
 @pytest.mark.django_db

@@ -532,7 +532,10 @@ class VirtualListFighterEquipmentAssignment:
         # booking path, so display must show it too. Unpinned rows keep the
         # annotation-based walk below (no extra queries).
         if isinstance(self._assignment, ContentFighterDefaultAssignment):
-            return 0
+            # Only the upgrade named on the default is free. The rest of the
+            # catalog still shows what it would cost.
+            if default_assignment_includes_upgrade(self._assignment, upgrade):
+                return 0
 
         if isinstance(self._assignment, ListFighterEquipmentAssignment):
             # Membership outranks a receipt: an upgrade added to the default
