@@ -355,6 +355,11 @@ changed-file filter.
 severities stay at ty's defaults. Fix a diagnostic in the file. The config
 does not use `ty: ignore` comments.
 
+Declare attributes Django creates, such as `objects` and `DoesNotExist`, as
+bare class-body annotations (`objects: ModelObjects[Self]`,
+`DoesNotExist: ClassVar[type[ObjectDoesNotExist]]`). Django ignores those
+annotations. Use `TYPE_CHECKING` only when a runtime import cycles.
+
 Every Django app in `INSTALLED_APPS` lives under `n26`, `n23`, or `gyrinx`
 (`n26.core`, `n26.library`, `n26.designsystem`, `n23.core`, `n23.content`, and
 the `gyrinx.*` apps, including `gyrinx.devserver`). `analytics` is the

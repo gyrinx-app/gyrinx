@@ -8,19 +8,16 @@ Constraints permit one open activity per gang and kind, or per model and
 kind for hire-time activities, to keep purchase attribution unambiguous.
 """
 
-from typing import TYPE_CHECKING, ClassVar, Self
+from typing import Self
 
 from django.db import models
 
 from n26.core.models.abstract import Base
-
-if TYPE_CHECKING:
-    from n26.core.models.typed_manager import ModelObjects
+from n26.core.models.typed_manager import ModelObjects
 
 
 class Activity(Base):
-    if TYPE_CHECKING:
-        objects: ClassVar[ModelObjects[Self]]
+    objects: ModelObjects[Self]
 
     class Kind(models.TextChoices):
         FOUNDING = "founding", "Spend founding TP"

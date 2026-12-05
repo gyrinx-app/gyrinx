@@ -5,23 +5,20 @@ Other assignments appear on every card. Without a set, show all equipment.
 Selections change no stored rating and use plain saves rather than operations.
 """
 
-from typing import TYPE_CHECKING, ClassVar, Self
+from typing import Self
 
 from django.core.exceptions import ValidationError
 from django.db import models
 from django.db.models.functions import Lower
 
 from n26.core.models.abstract import Base
-
-if TYPE_CHECKING:
-    from n26.core.models.typed_manager import ModelObjects
+from n26.core.models.typed_manager import ModelObjects
 
 SELECTABLE_FIELDS = ("weapon", "wargear")
 
 
 class AssignmentSet(Base):
-    if TYPE_CHECKING:
-        objects: ClassVar[ModelObjects[Self]]
+    objects: ModelObjects[Self]
 
     miniature = models.ForeignKey(
         "n26.Miniature", on_delete=models.CASCADE, related_name="assignment_sets"
