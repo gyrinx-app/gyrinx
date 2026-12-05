@@ -34,7 +34,7 @@ an entry does not remove assets already rolled from it.
             </c-ui.breadcrumbs>
         </c-slot>
         {% csrf_token %}
-        <c-n26.form-section title="{{ table.asset_type.plural }}">
+        <c-n26.form-section title="{{ table.asset_type.plural }}" :boxed="True">
             {% if coverage %}
                 {% include "authoring/_coverage.html" with coverage=coverage.coverage unclaimed_said=coverage.unclaimed_said doubled_said=coverage.doubled_said bandless_said=coverage.bandless_said %}
             {% endif %}
@@ -69,7 +69,7 @@ an entry does not remove assets already rolled from it.
                 <p class="text-sm text-muted">No {{ plural }} yet. Add the {{ plural }} a roll can land on.</p>
             {% endif %}
         </c-n26.form-section>
-        <c-n26.form-section title="Add a {{ label }}">
+        <c-n26.form-section title="Add a {{ label }}" :boxed="True">
             {% if assets %}
                 <c-n26.radio-cards label="{{ table.asset_type.label_singular }}"
                                    description="The {{ plural }} available to this campaign."

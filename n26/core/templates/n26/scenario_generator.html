@@ -36,8 +36,9 @@ and selections so reloads and shared links preserve them.
             <form method="get"
                   id="scenario-components"
                   action="{% url 'n26-scenario-generator' campaign.pk %}"
-                  class="flex scroll-mt-24 flex-col gap-5 rounded-box border border-box-border p-4 sm:p-5">
+                  class="flex scroll-mt-24 flex-col gap-5">
                 <c-n26.form-section title="Scenario components"
+                                    :boxed="True"
                                     description="Leave a component out if you already have it covered.">
                     {% include "n26/includes/scenario_picks.html" %}
                 </c-n26.form-section>
