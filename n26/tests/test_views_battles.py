@@ -331,8 +331,17 @@ class TestBattlePages:
         assert "--color-amber-500" in first.select_one("[style]")["style"]
 
     def test_full_campaign_log_links_to_older_battle(self, client, campaign, battle):
-        drawn = client.get(f"/n26/campaigns/{campaign.pk}/log/").content.decode()
-        assert f'href="{address(campaign, battle)}"' in drawn
+        props = island_props(
+            client.get(f"/n26/campaigns/{campaign.pk}/log/"),
+            "campaign-log",
+        )
+        hrefs = [
+            span["href"]
+            for day in props["days"]
+            for act in day["acts"]
+            for span in act["spans"]
+        ]
+        assert address(campaign, battle) in hrefs
 
     def test_create_redirects_to_permanent_detail(self, client, campaign, gang):
         response = client.post(
