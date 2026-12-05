@@ -126,6 +126,33 @@ it("shows the gang error on the choice", () => {
     ).toBe(false);
 });
 
+it("focuses the selected gang when the dialog opens", () => {
+    render(<AssetGang {...assign} presentation="dialog" />);
+    expect(document.activeElement).toBe(
+        screen.getByRole("radio", { name: /The Rust Kings/ }),
+    );
+});
+
+it("focuses the first gang when the dialog has no selection", () => {
+    render(
+        <AssetGang
+            {...assign}
+            presentation="dialog"
+            gangs={assign.gangs.map((gang) => ({ ...gang, checked: false }))}
+        />,
+    );
+    expect(document.activeElement).toBe(
+        screen.getByRole("radio", { name: /The Ashen Choir/ }),
+    );
+});
+
+it("leaves focus alone on the full page", () => {
+    render(<AssetGang {...assign} />);
+    expect(document.activeElement).not.toBe(
+        screen.getByRole("radio", { name: /The Rust Kings/ }),
+    );
+});
+
 it("draws dialog choices without a second form", () => {
     const { container } = render(
         <AssetGang {...assign} presentation="dialog" heldBy="" />,

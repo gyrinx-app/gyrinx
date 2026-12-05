@@ -49,10 +49,16 @@ export type AssetGangProps = {
     breadcrumbs: Crumb[];
 };
 
-function Choices(props: AssetGangProps) {
+function Choices({
+    focusChoice = false,
+    ...props
+}: AssetGangProps & { focusChoice?: boolean }) {
     const [selected, setSelected] = useState(
         props.gangs.find((gang) => gang.checked)?.value ?? "",
     );
+    const focusValue =
+        props.gangs.find((gang) => gang.checked)?.value ??
+        props.gangs[0]?.value;
     return (
         <>
             {props.errors.length > 0 && <FieldErrors errors={props.errors} />}
@@ -79,6 +85,9 @@ function Choices(props: AssetGangProps) {
                                 description={gang.description}
                                 wrap
                                 checked={selected === gang.value}
+                                autoFocus={
+                                    focusChoice && gang.value === focusValue
+                                }
                                 onChange={() => setSelected(gang.value)}
                             />
                         ))
@@ -103,7 +112,8 @@ export function AssetGang(props: AssetGangProps) {
         return () => window.removeEventListener("pageshow", restored);
     }, []);
 
-    if (props.presentation === "dialog") return <Choices {...props} />;
+    if (props.presentation === "dialog")
+        return <Choices {...props} focusChoice />;
 
     function onSubmit(event: FormEvent) {
         if (submitting.current) {
