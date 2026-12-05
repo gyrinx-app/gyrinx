@@ -6,7 +6,6 @@ applies the same removal to every remaining member gang.
 See design/campaign-assets.md.
 """
 
-import re
 from datetime import date
 from uuid import uuid4
 
@@ -271,25 +270,27 @@ class TestTheConfirmationPage:
     ):
         played(gang, alignment, old_ruins)
         client.force_login(campaign.owner)
-        drawn = client.get(
-            f"/n26/campaigns/{campaign.pk}/gangs/{gang.pk}/remove/"
-        ).content.decode()
+        props = island_props(
+            client.get(f"/n26/campaigns/{campaign.pk}/gangs/{gang.pk}/remove/"),
+            "confirm-action",
+        )
+        sections = {section["title"]: section for section in props["sections"]}
+        removed = sections["Removed from The Ashen Choir"]
+        returned = sections["Returned to Dust Falls"]
 
-        removed, _, returned = drawn.partition("Returned to Dust Falls")
-        removed = removed.partition("Removed from The Ashen Choir")[2]
-        for label, value in (
+        def lines(section):
+            return {(line["label"], line["value"]) for line in section["lines"]}
+
+        lost = lines(removed)
+        for pair in (
             ("Settlement", "Settlement"),
             ("Reputation", "5"),
             ("Alignment", "Outlaw"),
         ):
-            assert re.search(
-                rf"<dt[^>]*>{label}</dt>\s*<dd[^>]*>\s*{value}\s*</dd>", removed
-            ), label
-        assert "Old Ruins" not in removed
-        assert re.search(
-            r"<dt[^>]*>Territory</dt>\s*<dd[^>]*>\s*Old Ruins\s*</dd>", returned
-        )
-        assert "These will be unassigned." in returned
+            assert pair in lost, pair
+        assert "Old Ruins" not in {value for _, value in lost}
+        assert ("Territory", "Old Ruins") in lines(returned)
+        assert returned["note"] == "These will be unassigned."
 
 
 def seat(campaign, user):
