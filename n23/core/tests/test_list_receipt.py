@@ -242,11 +242,17 @@ def test_receipt_permissions_follow_the_list(client, user, make_user, gang):
     assert client.get(missing).status_code == 404
 
 
-def test_list_page_links_the_rating_to_the_receipt(client, user, gang):
+def test_list_actions_menu_links_to_the_receipt(client, user, gang):
+    """The gang actions menu links to the receipt. The rating figure does not."""
     client.force_login(user)
     response = client.get(reverse("core:list", args=[gang.id]))
     assert response.status_code == 200
-    assert _receipt_url(gang) in response.content.decode()
+    content = response.content.decode()
+    url = _receipt_url(gang)
+    assert content.count(url) == 1
+    assert f'href="{url}"' in content
+    assert "bi-receipt" in content
+    assert "Rating breakdown" not in content
 
 
 def _stable_query_count(render):
