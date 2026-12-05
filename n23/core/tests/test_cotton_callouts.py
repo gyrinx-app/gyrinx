@@ -118,6 +118,7 @@ def test_dismissible_alert(render):
     button = alert.find("button")
     assert button is not None and button.get("type") == "button"
     assert button.get("data-bs-dismiss") == "alert"
+    assert "btn-close" in _classes(button)
     assert (button.get("aria-label") or "").strip() or button.get_text(strip=True)
     assert {"alert-dismissible", "fade", "show"} <= _classes(alert)
 
@@ -315,7 +316,8 @@ def test_messages_are_dismissible_and_carry_the_variant_icon(render):
         "show",
     } <= _classes(alert)
     assert "bi-exclamation-triangle" in _classes(alert.find("i"))
-    assert alert.find("button", attrs={"data-bs-dismiss": "alert"}) is not None
+    button = alert.find("button", attrs={"data-bs-dismiss": "alert"})
+    assert button is not None and "btn-close" in _classes(button)
 
 
 def test_messages_render_nothing_when_empty(render):
