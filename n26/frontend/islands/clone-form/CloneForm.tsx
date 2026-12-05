@@ -119,7 +119,7 @@ export function CloneForm({
         >
             <input type="hidden" name="csrfmiddlewaretoken" value={csrfToken} />
             {errors.length > 0 && <FieldErrors errors={errors} />}
-            <FormSection title={sectionTitle}>
+            <FormSection boxed title={sectionTitle}>
                 <Field
                     label={`${name.label} *`}
                     htmlFor={fieldId}

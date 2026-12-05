@@ -421,7 +421,7 @@ function Writing({
                 storageKey={`${recoveryKey}:lore`}
                 reportUnsettled={reportUnsettled}
             />
-            <FormSection title="Picture">
+            <FormSection boxed title="Picture">
                 <PictureEditor
                     {...picture}
                     imageUrl={imageUrl}
@@ -633,7 +633,7 @@ function WritingForm({
         >
             <input type="hidden" name="csrfmiddlewaretoken" value={csrfToken} />
             <input type="hidden" name="act" value={name} />
-            <FormSection title={label}>
+            <FormSection boxed title={label}>
                 <RichTextField
                     {...field}
                     initialValue={restored?.value ?? field.initialValue}
