@@ -74,6 +74,19 @@ class TestNamingAGangClone:
         assert props["breadcrumbs"][0]["person"]["name"] == tester.username
         assert response.context["form"]["name"].value() == ("The Ashen Choir (Clone)")
 
+    def test_a_gang_without_an_owner_still_opens_the_form(self, client, tester, gang):
+        gang.owner = None
+        gang.save(update_fields=["owner", "modified"])
+        client.force_login(tester)
+
+        props = island_props(client.get(gang_clone_url(gang)), "clone-form")
+
+        assert [crumb["label"] for crumb in props["breadcrumbs"]] == [
+            "The Ashen Choir",
+            "Clone",
+        ]
+        assert props["breadcrumbs"][0]["person"] is None
+
     def test_another_player_is_offered_clone(self, client, gang):
         client.force_login(User.objects.create_user("someone-else"))
         body = client.get(reverse("n26-gang", args=[gang.pk])).content.decode()

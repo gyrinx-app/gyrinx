@@ -9,13 +9,23 @@ from n26.core.views.permissions import _any_gang_or_404, _own_miniature_or_404
 
 
 def _owner_crumb(user):
-    """The owner's name and badge, for the first breadcrumb."""
+    """The owner's name and badge, or None when the gang has no owner.
+
+    Gang.owner may be empty. person_link reads the username, so that case
+    stays out of the trail and the page still renders.
+    """
+    if user is None:
+        return None
     from n26.core.people import person_link
 
     badges = {}
     person = person_link(user, badges)
     person["badge"] = badges.get(person.get("badge"))
     return {"label": "", "person": person}
+
+
+def _trail(*crumbs):
+    return [crumb for crumb in crumbs if crumb is not None]
 
 
 def _crumb(label, href=""):
@@ -121,11 +131,11 @@ def clone_gang(request, pk):
                 cancel_url=gang_url,
                 section_title="New gang",
                 field_id="gang-name",
-                breadcrumbs=[
+                breadcrumbs=_trail(
                     _owner_crumb(source.owner),
                     _crumb(source.name, gang_url),
                     _crumb("Clone"),
-                ],
+                ),
             ),
         },
     )
@@ -189,12 +199,12 @@ def clone_fighter(request, pk):
                 cancel_url=edit_url,
                 section_title="New model",
                 field_id="model-name",
-                breadcrumbs=[
+                breadcrumbs=_trail(
                     _owner_crumb(gang.owner),
                     _crumb(gang.name, gang_url),
                     _crumb(source.name, edit_url),
                     _crumb("Clone"),
-                ],
+                ),
             ),
         },
     )
