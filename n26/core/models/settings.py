@@ -12,6 +12,7 @@ from django.db import models
 from gyrinx.typed_manager import ModelObjects
 from n26.core.models.abstract import Base
 
+# Library models import n26.core.models, so a runtime import cycles.
 if TYPE_CHECKING:
     from n26.library.models.defaults import DefaultAssignmentSet
 

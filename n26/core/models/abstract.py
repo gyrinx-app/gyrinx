@@ -24,7 +24,7 @@ class Base(models.Model):
 class Archived(models.Model):
     """Soft-delete flag. Nothing filters archived rows out by default;
     callers that want them hidden must ask. Subclasses may define
-    ``    archive_with`` — related objects archived alongside this one.
+    ``archive_with`` — related objects archived alongside this one.
     """
 
     # Instance values. The field assignments below are the columns.
