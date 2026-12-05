@@ -1,0 +1,266 @@
+"""Tests for the ContentFighter admin change page inlines.
+
+House overrides, equipment-list rows and default assignments used to be
+commented out: each row rendered a ``<select>`` of every house, equipment
+item or weapon profile. These tests pin the restored inlines to a query
+count that does not grow with the number of rows or with the size of the
+unlinked catalogue.
+"""
+
+import pytest
+from django.contrib.admin.sites import AdminSite
+from django.contrib.auth import get_user_model
+from django.test import Client, RequestFactory
+from django.urls import reverse
+
+from gyrinx.query import capture_queries
+from n23.content.admin import (
+    ContentFighterAdmin,
+    ContentFighterEquipmentInline,
+)
+from n23.content.models import (
+    ContentEquipmentCategory,
+    ContentFighter,
+    ContentFighterDefaultAssignment,
+    ContentFighterEquipmentListItem,
+    ContentFighterHouseOverride,
+    ContentHouse,
+)
+
+User = get_user_model()
+
+
+@pytest.fixture
+def admin_user(db):
+    return User.objects.create_superuser(
+        username="admin", email="admin@test.com", password="testpass"
+    )
+
+
+@pytest.fixture
+def gear_category(db):
+    return ContentEquipmentCategory.objects.create(name="Inline Gear", group="Gear")
+
+
+def _render_change_page(admin_user, fighter):
+    request = RequestFactory().get(
+        f"/admin/content/contentfighter/{fighter.pk}/change/"
+    )
+    request.user = admin_user
+    admin = ContentFighterAdmin(ContentFighter, AdminSite())
+    response = admin.change_view(request, str(fighter.pk))
+    if hasattr(response, "render"):
+        response.render()
+    return response
+
+
+def _add_house_override(fighter, name, cost):
+    house = ContentHouse.objects.create(name=name)
+    return ContentFighterHouseOverride.objects.create(
+        fighter=fighter, house=house, cost=cost
+    )
+
+
+def _add_equipment_row(fighter, category, name):
+    from n23.content.models import ContentEquipment, ContentWeaponProfile
+
+    equipment = ContentEquipment.objects.create(name=name, category=category, cost="10")
+    profile = ContentWeaponProfile.objects.create(
+        equipment=equipment, name="Hotshot", cost=5
+    )
+    item = ContentFighterEquipmentListItem.objects.create(
+        fighter=fighter, equipment=equipment, weapon_profile=profile, cost=10
+    )
+    return equipment, profile, item
+
+
+def _add_default_assignment(fighter, category, name):
+    from n23.content.models import (
+        ContentEquipment,
+        ContentWeaponAccessory,
+        ContentWeaponProfile,
+    )
+
+    equipment = ContentEquipment.objects.create(name=name, category=category, cost="10")
+    profile = ContentWeaponProfile.objects.create(
+        equipment=equipment, name="Default Hotshot", cost=5
+    )
+    accessory = ContentWeaponAccessory.objects.create(name=f"{name} sight")
+    assignment = ContentFighterDefaultAssignment.objects.create(
+        fighter=fighter, equipment=equipment, cost=10
+    )
+    assignment.weapon_profiles_field.add(profile)
+    assignment.weapon_accessories_field.add(accessory)
+    return equipment, assignment
+
+
+def _add_unlinked_catalogue(category, count, prefix):
+    """Equipment, profiles, houses and accessories that no fighter row points at."""
+    from n23.content.models import (
+        ContentEquipment,
+        ContentWeaponAccessory,
+        ContentWeaponProfile,
+    )
+
+    created = []
+    for i in range(count):
+        equipment = ContentEquipment.objects.create(
+            name=f"{prefix} gear {i}", category=category, cost="10"
+        )
+        ContentWeaponProfile.objects.create(
+            equipment=equipment, name=f"{prefix} profile {i}", cost=5
+        )
+        ContentHouse.objects.create(name=f"{prefix} house {i}")
+        ContentWeaponAccessory.objects.create(name=f"{prefix} accessory {i}")
+        created.append(equipment)
+    return created
+
+
+def _fighter_with_rows(make_content_fighter, content_house, category, rows, type_name):
+    fighter = make_content_fighter(
+        type=type_name,
+        category="GANGER",
+        house=content_house,
+        base_cost=50,
+    )
+    for i in range(rows):
+        _add_house_override(fighter, f"{type_name} house {i}", 40 + i)
+        _add_equipment_row(fighter, category, f"{type_name} stubber {i}")
+        _add_default_assignment(fighter, category, f"{type_name} knife {i}")
+    return fighter
+
+
+def _stable_count(admin_user, fighter):
+    _render_change_page(admin_user, fighter)
+    _, info = capture_queries(lambda: _render_change_page(admin_user, fighter))
+    return info
+
+
+@pytest.mark.django_db
+def test_change_page_query_count_does_not_scale_with_rows(
+    admin_user, content_house, make_content_fighter, gear_category
+):
+    """More inline rows must not rebuild option lists or refetch each row."""
+    _add_unlinked_catalogue(gear_category, 20, "Catalogue")
+    small = _fighter_with_rows(
+        make_content_fighter, content_house, gear_category, 2, "Few"
+    )
+    large = _fighter_with_rows(
+        make_content_fighter, content_house, gear_category, 8, "Many"
+    )
+
+    small_info = _stable_count(admin_user, small)
+    large_info = _stable_count(admin_user, large)
+
+    assert large_info.count <= small_info.count + 2, (
+        f"queries scale with rows: {small_info.count} at 2 rows, "
+        f"{large_info.count} at 8 rows"
+    )
+    assert large_info.count < 60, f"too many queries: {large_info.count}"
+
+
+@pytest.mark.django_db
+def test_change_page_query_count_does_not_scale_with_unlinked_options(
+    admin_user, content_house, make_content_fighter, gear_category
+):
+    """A larger catalogue of houses, gear and profiles must not add queries."""
+    fighter = _fighter_with_rows(
+        make_content_fighter, content_house, gear_category, 4, "Pinned"
+    )
+    _add_unlinked_catalogue(gear_category, 5, "Smallcat")
+    before = _stable_count(admin_user, fighter)
+
+    unlinked = _add_unlinked_catalogue(gear_category, 30, "Bigcat")
+    after = _stable_count(admin_user, fighter)
+
+    assert after.count <= before.count + 2, (
+        f"queries scale with unlinked options: {before.count} with a small "
+        f"catalogue, {after.count} after adding 30 more of each"
+    )
+
+    response = _render_change_page(admin_user, fighter)
+    assert response.status_code == 200
+    html = response.content.decode()
+    linked = ContentFighterEquipmentListItem.objects.get(
+        fighter=fighter, equipment__name="Pinned stubber 0"
+    )
+    assert f'value="{linked.equipment_id}"' in html
+    assert "Pinned stubber 0" in html
+    assert f'value="{unlinked[0].pk}"' not in html
+    assert "Bigcat gear 0" not in html
+    assert 'name="house_overrides-0-house"' in html
+    assert 'name="contentfighterequipmentlistitem_set-0-equipment"' in html
+    assert 'name="default_assignments-0-equipment"' in html
+    assert 'data-field-name="weapon_profile"' in html
+    assert 'data-field-name="weapon_profiles_field"' in html
+    assert 'data-field-name="weapon_accessories_field"' in html
+    assert "admin-autocomplete" in html
+
+
+@pytest.mark.django_db
+def test_equipment_inline_saves_a_cost_change(
+    admin_user, content_house, make_content_fighter, gear_category
+):
+    """Autocomplete widgets must still submit the row's existing foreign keys."""
+    fighter = _fighter_with_rows(
+        make_content_fighter, content_house, gear_category, 1, "Saver"
+    )
+    item = ContentFighterEquipmentListItem.objects.get(fighter=fighter)
+
+    request = RequestFactory().post("/")
+    request.user = admin_user
+    inline = ContentFighterEquipmentInline(ContentFighter, AdminSite())
+    formset_class = inline.get_formset(request, fighter)
+    blank = formset_class(instance=fighter, queryset=inline.get_queryset(request))
+    prefix = blank.prefix
+    data = {
+        f"{prefix}-{key}": str(value)
+        for key, value in blank.management_form.initial.items()
+    }
+    data[f"{prefix}-0-id"] = str(item.pk)
+    data[f"{prefix}-0-equipment"] = str(item.equipment_id)
+    data[f"{prefix}-0-weapon_profile"] = str(item.weapon_profile_id)
+    data[f"{prefix}-0-cost"] = "25"
+    bound = formset_class(
+        data=data, instance=fighter, queryset=inline.get_queryset(request)
+    )
+
+    assert bound.is_valid(), bound.errors
+    bound.save()
+    item.refresh_from_db()
+    assert item.cost == 25
+
+
+@pytest.mark.django_db
+def test_inline_autocomplete_finds_equipment_and_profiles(
+    admin_user, content_house, make_content_fighter, gear_category
+):
+    """The search behind the inline widgets resolves both targets."""
+    fighter = _fighter_with_rows(
+        make_content_fighter, content_house, gear_category, 1, "Search"
+    )
+    item = ContentFighterEquipmentListItem.objects.select_related(
+        "equipment", "weapon_profile"
+    ).get(fighter=fighter)
+    client = Client()
+    client.force_login(admin_user)
+
+    def search(model_name, field_name, term):
+        response = client.get(
+            reverse("admin:autocomplete"),
+            {
+                "app_label": "content",
+                "model_name": model_name,
+                "field_name": field_name,
+                "term": term,
+            },
+        )
+        assert response.status_code == 200, response.content
+        return {row["id"] for row in response.json()["results"]}
+
+    assert str(item.equipment_id) in search(
+        "contentfighterequipmentlistitem", "equipment", "Search stubber"
+    )
+    assert str(item.weapon_profile_id) in search(
+        "contentfighterequipmentlistitem", "weapon_profile", "Search stubber"
+    )
