@@ -251,6 +251,8 @@ def test_stash_gear_search_form_preserves_implicit_availability(
     assert tower in response.context["equipment"]
     html = BeautifulSoup(response.content, "html.parser")
     assert html.find(id="mal-value")["form"] == "stash-availability"
+    assert html.select_one('button[form="stash-availability"]') is not None
+    assert html.find(id="update-filters") is None
 
     filters = _form_query(html, "search")
     assert "al" not in filters and "mal" not in filters

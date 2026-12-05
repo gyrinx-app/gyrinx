@@ -273,14 +273,22 @@
         {% endif %}
     </div>
     <div class="btn-group align-items-center">
-        <button class="btn btn-link icon-link btn-sm"
-                type="submit"
-                form="search"
-                id="update-filters">
-            <i class="bi-arrow-clockwise"></i>
-            Update
-        </button>
-        •
+        {% if is_stash_gear %}
+            <noscript>
+                <c-btn variant="link" size="sm" type="submit" form="search">
+                    Update exclusives
+                </c-btn>
+            </noscript>
+        {% else %}
+            <button class="btn btn-link icon-link btn-sm"
+                    type="submit"
+                    form="search"
+                    id="update-filters">
+                <i class="bi-arrow-clockwise"></i>
+                Update
+            </button>
+            •
+        {% endif %}
         <a class="btn btn-link linked-secondary icon-link btn-sm"
            href="?cb={% cachebuster %}&#search">Reset</a>
     </div>
