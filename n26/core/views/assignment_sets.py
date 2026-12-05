@@ -217,15 +217,26 @@ def remove_model_card(request, pk, miniature_pk, set_pk):
         else:
             messages.success(request, "Model card removed.")
             return redirect(_back(miniature))
+    from n26.core.confirm_page import remove_model_card_page
+
+    back = _back(miniature)
+    last_card = miniature.assignment_sets.count() == 1
     return render(
         request,
-        "n26/remove_model_card.html",
+        "n26/confirm_action.html",
         {
-            "miniature": miniature,
+            "page": remove_model_card_page(
+                request,
+                miniature.gang,
+                miniature,
+                named,
+                form,
+                back,
+                last_card,
+            ),
+            "head_title": f"Remove {named.name} · {miniature.name}",
+            "nav_here": "gangs",
             "gang": miniature.gang,
-            "assignment_set": named,
             "form": form,
-            "back": _back(miniature),
-            "last_card": miniature.assignment_sets.count() == 1,
         },
     )

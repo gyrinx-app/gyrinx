@@ -927,11 +927,18 @@ class TestTheRollOfGangs:
         add_campaign_counter(campaign, "Infamy", opening=2)
         client.post(f"/n26/campaigns/{campaign.pk}/gangs/add/", {"gang": str(gang.pk)})
         response = client.get(f"/n26/campaigns/{campaign.pk}/gangs/{gang.pk}/remove/")
-        drawn = response.content.decode()
+        props = island_props(response.content, "confirm-action")
         assert response.status_code == 200
-        assert "The Ashen Choir will lose campaign data" in drawn
-        assert "Removed from The Ashen Choir" in drawn
-        assert re.search(r"<dt[^>]*>Infamy</dt>\s*<dd[^>]*>\s*2\s*</dd>", drawn)
+        assert props["alerts"][0]["title"] == "The Ashen Choir will lose campaign data"
+        assert props["submitLabel"] == "Remove gang"
+        assert props["submitVariant"] == "danger"
+        assert props["action"].endswith(f"/gangs/{gang.pk}/remove/")
+        removed = next(
+            section
+            for section in props["sections"]
+            if section["title"] == "Removed from The Ashen Choir"
+        )
+        assert {"label": "Infamy", "value": "2", "muted": False} in removed["lines"]
         assert CampaignMembership.objects.get(gang=gang).playing
 
     def test_the_post_takes_the_gang_out_and_returns_its_things(

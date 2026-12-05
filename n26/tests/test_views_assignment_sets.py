@@ -198,7 +198,13 @@ class TestManagingModelCards:
         response = client.get(address(model, f"{named.pk}/remove/"))
         assert response.status_code == 200
         assert AssignmentSet.objects.filter(pk=named.pk).exists()
-        assert "have only its All equipment card" in response.content.decode()
+        props = island_props(response, "confirm-action")
+        assert props["submitLabel"] == "Remove model card"
+        assert props["submitVariant"] == "danger"
+        assert props["action"] == address(model, f"{named.pk}/remove/")
+        assert props["hidden"][0][0] == "revision"
+        assert props["hidden"][0][1] == named.modified.isoformat()
+        assert "have only its All equipment card" in props["notes"][1]["text"]
 
     def test_removing_the_last_card_leaves_all_equipment(self, client, model, named):
         events = LedgerEvent.objects.count()

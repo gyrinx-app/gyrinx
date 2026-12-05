@@ -778,10 +778,16 @@ class TestTheNamesOnACampaign:
         def remove(person):
             return reverse("n26-campaign-remove-player", args=[table.pk, person.pk])
 
-        body = client.get(remove(badged)).content.decode()
-        question = body[body.index("Choose what happens to their gang") :]
-        assert "vex" in question
-        assert badge_svg(GUILDER).strip() in question
+        from n26.tests.test_react_helpers import island_props
+
+        props = island_props(client.get(remove(badged)), "confirm-action")
+        person = props["alerts"][0]["person"]
+        assert props["alerts"][0]["title"].startswith(
+            "Choose what happens to their gang"
+        )
+        assert person["name"] == "vex"
+        assert person["badge"]["label"] == GUILDER.description
+        assert person["badge"]["svg"]["tag"] == "svg"
         badged_queries = self._queries(client, remove(badged))
         plain_queries = self._queries(client, remove(plain))
         assert badged_queries == plain_queries

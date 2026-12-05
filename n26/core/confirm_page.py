@@ -24,6 +24,9 @@ def _blank():
         "notes": [],
         "sections": [],
         "empty": "",
+        "bullets": [],
+        "choice": None,
+        "errors": [],
     }
 
 
@@ -309,4 +312,350 @@ def unarchive_addition_page(
     page["sections"] = sections
     if not returning and not new:
         page["empty"] = f"No gang in {campaign.name} gets {name}."
+    return page
+
+
+def _campaign_crumbs(campaign, here):
+    return _owner_trail(
+        page_owner(campaign.owner),
+        ("Campaigns", reverse("n26-campaigns")),
+        (campaign.name, reverse("n26-campaign", args=[campaign.pk])),
+        (here, ""),
+    )
+
+
+def _warning(title, body, *, person=None):
+    alert = {"tone": "warning", "title": title, "body": body, "aside": None}
+    if person is not None:
+        alert["person"] = person
+    return alert
+
+
+def _pairs(rows):
+    return [
+        {"label": str(label), "value": str(value), "muted": False}
+        for label, value in rows
+    ]
+
+
+def _plural(count, word):
+    return word if count == 1 else f"{word}s"
+
+
+def remove_asset_page(request, campaign, campaign_asset, back):
+    if campaign_asset.held:
+        alert = _warning(
+            f"{campaign_asset.holder.gang.name} holds this asset",
+            (
+                "A held asset cannot be removed. Unassign it first, so the "
+                "gang's history records that it was unassigned."
+            ),
+        )
+    else:
+        alert = _warning(
+            "You cannot undo this",
+            (
+                "Removing takes this asset out of the campaign. The log still "
+                "shows that it was added, and records that it was removed."
+            ),
+        )
+    page = _base(
+        request,
+        title=f"Remove {campaign_asset}?",
+        lead="",
+        action=request.get_full_path(),
+        submit_label="Remove",
+        submit_variant="danger",
+        cancel_url=back,
+        cancel_label="Cancel",
+        breadcrumbs=_campaign_crumbs(campaign, "Remove"),
+    )
+    page["alerts"] = [alert]
+    return page
+
+
+def remove_battle_page(request, campaign, battle):
+    page = _base(
+        request,
+        title=f"Archive {battle.title}?",
+        lead="",
+        action=reverse("n26-campaign-remove-battle", args=[campaign.pk, battle.pk]),
+        submit_label="Archive battle",
+        submit_variant="danger",
+        cancel_url=reverse("n26-battle", args=[campaign.pk, battle.pk]),
+        cancel_label="Cancel",
+        breadcrumbs=_campaign_crumbs(campaign, "Archive a battle"),
+    )
+    page["alerts"] = [
+        _warning(
+            f"Archive this battle in {campaign.name}",
+            (
+                "The battle will be hidden from battle lists. You can restore "
+                "it from Archived battles."
+            ),
+        )
+    ]
+    page["hidden"] = hidden_fields([("revision", str(battle.revision))])
+    page["notes"] = [
+        {
+            "text": (
+                "Saved crews, post-battle reports, dice rolls and gang history "
+                "will be kept. Applied rewards, injuries and stake transfers "
+                "will stay in effect. Restore the battle before changing its "
+                "records."
+            ),
+            "tone": "supporting",
+        }
+    ]
+    return page
+
+
+def remove_gang_page(request, campaign, gang, losing, returning, back):
+    page = _base(
+        request,
+        title=f"Remove {gang.name} from {campaign.name}?",
+        lead="",
+        action=request.get_full_path(),
+        submit_label="Remove gang",
+        submit_variant="danger",
+        cancel_url=back,
+        cancel_label="Cancel",
+        breadcrumbs=_campaign_crumbs(campaign, "Remove a gang"),
+    )
+    page["alerts"] = [
+        _warning(
+            f"{gang.name} will lose campaign data",
+            (
+                f"Its models, gear and credits stay, and its history will still show what it "
+                f"did as part of {campaign.name}. If it is added again, it will reset to "
+                f"its initial values."
+            ),
+        )
+    ]
+    sections = []
+    if losing:
+        sections.append({"title": f"Removed from {gang.name}", "lines": _pairs(losing)})
+    if returning:
+        sections.append(
+            {
+                "title": f"Returned to {campaign.name}",
+                "note": "These will be unassigned.",
+                "lines": _pairs(returning),
+            }
+        )
+    page["sections"] = sections
+    return page
+
+
+def unassign_consequences(campaign_asset):
+    """The four consequences also written in campaign_unassign_summary.html.
+
+    The dialog keeps that template so its static apostrophe is not escaped.
+    """
+    kind = campaign_asset.type_label
+    gang = campaign_asset.holder.gang.name
+    return [
+        f"{gang} stops holding this {kind}.",
+        "Benefits that depend on holding it stop.",
+        "The gang's history and campaign log will record this change.",
+        f"You can immediately reassign this {kind}.",
+    ]
+
+
+def unassign_asset_page(request, campaign, campaign_asset, action, back):
+    page = _base(
+        request,
+        title=f"Unassign {campaign_asset} from {campaign_asset.holder.gang.name}?",
+        lead="",
+        action=action,
+        submit_label="Unassign",
+        submit_variant="danger",
+        cancel_url=back,
+        cancel_label="Cancel",
+        breadcrumbs=_campaign_crumbs(campaign, "Unassign"),
+    )
+    page["alerts"] = []
+    page["bullets"] = unassign_consequences(campaign_asset)
+    return page
+
+
+def remove_player_page(request, campaign, player, gangs):
+    noun = _plural(len(gangs), "gang")
+    person = page_owner(player.user)
+    body = f"will stop being a player in {campaign.name}. They can be invited again."
+    if gangs:
+        alert = _warning(
+            f"Choose what happens to their {noun}",
+            body,
+            person=person,
+        )
+        choice = {
+            "name": "gangs",
+            "legend": f"Their {noun} in {campaign.name}",
+            "items": [gang.name for gang in gangs],
+            "options": [
+                {
+                    "value": "keep",
+                    "label": f"Keep their {noun} in the campaign",
+                    "description": (
+                        "Each gang keeps playing, and you can still record battles for it."
+                    ),
+                    "checked": True,
+                },
+                {
+                    "value": "remove",
+                    "label": f"Remove their {noun} from the campaign",
+                    "description": (
+                        "Each gang loses its campaign data, and any assets it holds are "
+                        f"returned to {campaign.name}. Its models, gear and credits stay."
+                    ),
+                    "checked": False,
+                },
+            ],
+        }
+    else:
+        alert = _warning(
+            f"They have no gangs in {campaign.name}",
+            body,
+            person=person,
+        )
+        choice = None
+    page = _base(
+        request,
+        title=f"Remove {player.user.username} from {campaign.name}?",
+        lead="",
+        action=reverse(
+            "n26-campaign-remove-player", args=[campaign.pk, player.user.pk]
+        ),
+        submit_label="Remove",
+        submit_variant="danger",
+        cancel_url=reverse("n26-campaign-add-player", args=[campaign.pk]),
+        cancel_label="Cancel",
+        breadcrumbs=_campaign_crumbs(campaign, "Remove"),
+    )
+    page["alerts"] = [alert]
+    page["choice"] = choice
+    return page
+
+
+def leave_campaign_page(request, campaign, losses, drafts, unrecorded, back):
+    if losses:
+        noun = _plural(len(losses), "gang")
+        alert = _warning(
+            f"Your {noun} will be removed from {campaign.name}",
+            (
+                f"You will stop being a player in {campaign.name}. Each gang below will lose "
+                f"its campaign data. Its models, gear and credits stay, and its history will still "
+                f"show what it did as part of {campaign.name}. If it is added again, it will "
+                f"reset to its initial values. To play again, you need a new invitation from the "
+                f"arbitrator."
+            ),
+        )
+    else:
+        alert = _warning(
+            f"You will stop being a player in {campaign.name}",
+            (
+                "You have no gangs in this campaign. To play again, you need a new invitation "
+                "from the arbitrator."
+            ),
+        )
+    sections = []
+    for loss in losses:
+        groups = []
+        if loss.losing:
+            groups.append(
+                {"title": "Removed from the gang", "lines": _pairs(loss.losing)}
+            )
+        if loss.returning:
+            groups.append(
+                {
+                    "title": f"Returned to {campaign.name}",
+                    "lines": _pairs(loss.returning),
+                }
+            )
+        sections.append({"title": loss.name, "lines": [], "groups": groups})
+    if drafts:
+        sections.append(
+            {
+                "title": "Post-battle reports in draft",
+                "note": "You can still finish these after you leave.",
+                "lines": [],
+                "links": [
+                    {"label": draft.label, "href": draft.href} for draft in drafts
+                ],
+            }
+        )
+    if unrecorded:
+        sections.append(
+            {
+                "title": "Battles with no result",
+                "note": "Only the arbitrator can record results for these battles.",
+                "lines": [],
+                "links": [
+                    {"label": battle.label, "href": battle.href}
+                    for battle in unrecorded
+                ],
+            }
+        )
+    page = _base(
+        request,
+        title=f"Leave {campaign.name}?",
+        lead="",
+        action=reverse("n26-leave-campaign", args=[campaign.pk]),
+        submit_label="Leave campaign",
+        submit_variant="danger",
+        cancel_url=back,
+        cancel_label="Cancel",
+        breadcrumbs=_campaign_crumbs(campaign, "Leave"),
+    )
+    page["alerts"] = [alert]
+    page["sections"] = sections
+    return page
+
+
+def remove_model_card_page(
+    request, gang, miniature, assignment_set, form, back, last_card
+):
+    revision = form["revision"].value()
+    page = _base(
+        request,
+        title=f"Remove {assignment_set.name}?",
+        lead="",
+        action=request.get_full_path(),
+        submit_label="Remove model card",
+        submit_variant="danger",
+        cancel_url=back,
+        cancel_label="Cancel",
+        breadcrumbs=[
+            {"label": gang.name, "href": reverse("n26-gang", args=[gang.pk])},
+            {
+                "label": miniature.name,
+                "href": reverse("n26-edit-fighter", args=[miniature.pk]),
+            },
+            {"label": "Model cards", "href": back},
+            {"label": "Remove"},
+        ],
+    )
+    page["errors"] = [str(error) for error in form.non_field_errors()]
+    page["hidden"] = hidden_fields(
+        [("revision", "" if revision is None else str(revision))]
+    )
+    page["alerts"] = []
+    notes = [
+        {
+            "text": (
+                "This removes the named card, not the model or its equipment. "
+                "Saved crews keep the card they selected."
+            ),
+            "tone": "body",
+        }
+    ]
+    if last_card:
+        notes.append(
+            {
+                "text": "The model will have only its All equipment card.",
+                "tone": "supporting",
+            }
+        )
+    page["notes"] = notes
     return page

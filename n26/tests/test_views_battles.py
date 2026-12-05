@@ -30,6 +30,7 @@ from n26.tests.sandbox.actions import (
     op_adds_model,
     targets_model,
 )
+from n26.tests.test_react_helpers import island_props
 
 pytestmark = pytest.mark.django_db
 
@@ -472,9 +473,10 @@ class TestBattlePages:
         )
         url = address(campaign, battle, "remove/")
         assert url in client.get(address(campaign, battle)).content.decode()
-        question = client.get(url).content.decode()
-        assert 'type="submit"' in question
-        assert "stake transfers will stay in effect" in question
+        props = island_props(client.get(url), "confirm-action")
+        assert props["submitLabel"] == "Archive battle"
+        assert props["action"] == url
+        assert "stake transfers will stay in effect" in props["notes"][0]["text"]
         response = client.post(url, {"revision": battle.revision}, follow=True)
         assert response.status_code == 200
         battle.refresh_from_db()
@@ -486,8 +488,8 @@ class TestBattlePages:
         self, client, campaign, battle
     ):
         url = address(campaign, battle, "remove/")
-        confirmation = BeautifulSoup(client.get(url).content, "html.parser")
-        revision = confirmation.select_one('input[name="revision"]')["value"]
+        props = island_props(client.get(url), "confirm-action")
+        revision = dict(props["hidden"])["revision"]
         assert revision == str(battle.revision)
         assert client.post(url, {"revision": revision}).status_code == 302
         assert Battle.objects.get(pk=battle.pk).archived
@@ -496,8 +498,8 @@ class TestBattlePages:
         self, client, campaign, battle, gang
     ):
         url = address(campaign, battle, "remove/")
-        confirmation = BeautifulSoup(client.get(url).content, "html.parser")
-        revision = confirmation.select_one('input[name="revision"]')["value"]
+        props = island_props(client.get(url), "confirm-action")
+        revision = dict(props["hidden"])["revision"]
         assert (
             client.post(
                 address(campaign, battle, "edit/"),
@@ -537,7 +539,9 @@ class TestBattlePages:
                 gang, battle=battle, actor=arbitrator, request_key=uuid4()
             )
         url = address(campaign, battle, "remove/")
-        assert 'type="submit"' in client.get(url).content.decode()
+        assert island_props(client.get(url), "confirm-action")["submitLabel"] == (
+            "Archive battle"
+        )
         assert client.post(url, {"revision": battle.revision}).status_code == 302
         battle.refresh_from_db()
         saved.refresh_from_db()
