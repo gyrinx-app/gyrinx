@@ -8,6 +8,7 @@ from n26.library.models.actions import (
     AugmentCarriedItem,
     BattleAllowanceRule,
     CounterChange,
+    GiveGangCredits,
     Outcome,
     RankAllowanceRule,
     RankTable,
@@ -63,6 +64,8 @@ from n26.library.models.defaults import (
 )
 from n26.library.models.gang_type import GangType
 from n26.library.models.modifier import (
+    ActionCreditBonus,
+    ActionLimitBonus,
     AddsAssignable,
     AllowsAtMost,
     ChangesCategory,
@@ -130,6 +133,7 @@ __all__ = [
     "ApplyChange",
     "ApplyChanges",
     "AugmentCarriedItem",
+    "GiveGangCredits",
     "CounterChange",
     "Outcome",
     "RankAllowanceRule",
@@ -158,6 +162,8 @@ __all__ = [
     "Category",
     "Section",
     "ChangesStat",
+    "ActionCreditBonus",
+    "ActionLimitBonus",
     "ContributesToCounter",
     "Collection",
     "CollectionEntry",

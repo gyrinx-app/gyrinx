@@ -1025,6 +1025,8 @@ def create_action(
     price=0,
     qualifier="",
     library_author_help="",
+    requires_ended_cycle=False,
+    cycle_fighter_limit=None,
     **kwargs,
 ):
     """A fighter action with ordered outcomes and a price for each use."""
@@ -1063,7 +1065,15 @@ def create_action(
         }
         field = fields[type(allowance_rule)]
         rule_kwargs[field] = allowance_rule
+    if requires_ended_cycle and (timing != Action.Timing.POST_CYCLE or allowance_rule):
+        raise ValidationError(
+            "An ended-cycle action needs after-cycle timing and cannot use earned allowances."
+        )
+    if cycle_fighter_limit is not None and not requires_ended_cycle:
+        raise ValidationError("A fighter limit needs an ended-cycle action.")
     action = Action.objects.create(
+        requires_ended_cycle=requires_ended_cycle,
+        cycle_fighter_limit=cycle_fighter_limit,
         name=name,
         timing=timing,
         price=price,
@@ -1228,30 +1238,42 @@ def set_promotion_profiles(promotion, *, optional_profiles, stash_weapons_for):
 
 @guarded_write
 def apply_changes(*changes, **kwargs):
-    from n26.library.models import ApplyChange, ApplyChanges, CounterChange
+    from n26.library.models import ApplyChanges
 
     result = ApplyChanges.objects.create(**kwargs)
     for position, change in enumerate(changes):
-        field = (
-            "counter_change" if isinstance(change, CounterChange) else "remove_picks"
-        )
-        ApplyChange.objects.create(
-            apply_changes=result, position=position, **{field: change}, **kwargs
-        )
+        add_apply_change(result, change, position=position, **kwargs)
     return result
 
 
 @guarded_write
 def add_apply_change(apply_changes, change, position=None, **kwargs):
-    """Add one typed mutation to an apply-changes operation."""
-    from n26.library.models import ApplyChange, CounterChange
+    """Add one typed change in execution order."""
+    from n26.library.models import (
+        ApplyChange,
+        CounterChange,
+        GiveGangCredits,
+        RemovePicks,
+    )
 
     if position is None:
         position = apply_changes.changes.count()
-    field = "counter_change" if isinstance(change, CounterChange) else "remove_picks"
+    field = {
+        CounterChange: "counter_change",
+        RemovePicks: "remove_picks",
+        GiveGangCredits: "give_gang_credits",
+    }[type(change)]
     return ApplyChange.objects.create(
         apply_changes=apply_changes, position=position, **{field: change}, **kwargs
     )
+
+
+@guarded_write
+def give_gang_credits(amount, **kwargs):
+    """Give credits to the gang that takes this action."""
+    from n26.library.models import GiveGangCredits
+
+    return GiveGangCredits.objects.create(amount=amount, **kwargs)
 
 
 @guarded_write
@@ -2681,6 +2703,22 @@ def ef_changes_stat(stat, mode="worsen", amount=1):
     from n26.library.models import ChangesStat
 
     return ChangesStat.objects.create(stat=stat, mode=mode, amount=amount)
+
+
+@guarded_write
+def ef_action_credit_bonus(action, amount):
+    """Adds credits when the fighter completes the selected action."""
+    from n26.library.models import ActionCreditBonus
+
+    return ActionCreditBonus.objects.create(action=action, amount=amount)
+
+
+@guarded_write
+def ef_action_limit_bonus(action, amount):
+    """Allows additional fighters to perform the selected action each cycle."""
+    from n26.library.models import ActionLimitBonus
+
+    return ActionLimitBonus.objects.create(action=action, amount=amount)
 
 
 @guarded_write

@@ -2412,7 +2412,7 @@ def _check_train_action():
     if xp is None or action is None:
         return 0, 1
     complete = (
-        _train_definition_matches(action, xp) and _train_grants(xp, action).exists()
+        _train_definition_matches(action, xp) and _action_grants(xp, action).exists()
     )
     return int(complete), 1
 
@@ -2436,17 +2436,28 @@ def _train_definition_matches(action, xp):
     )
 
 
-def _train_grants(xp, action):
+def _action_grants(carrier, action, *, excluded_subtype=None):
     from n26.library.models import TargetsMiniature
 
-    return xp.modifiers.filter(
-        targets_miniature__reach=TargetsMiniature.Reach.BEARER,
-        adds_assignable__action=action,
-        adds_assignable__with_pick__isnull=True,
-        **{
-            f"targets_miniature__{condition}__isnull": True
-            for condition in TargetsMiniature.CONDITIONS
-        },
+    conditions = {
+        f"targets_miniature__{condition}__isnull": True
+        for condition in TargetsMiniature.CONDITIONS
+        if excluded_subtype is None or condition != "has_subtypes"
+    }
+    if excluded_subtype is not None:
+        conditions.update(
+            targets_miniature__has_subtypes__negate=True,
+            targets_miniature__has_subtypes__subtypes=excluded_subtype,
+        )
+    return (
+        carrier.modifiers.unarchived()
+        .live()
+        .filter(
+            targets_miniature__reach=TargetsMiniature.Reach.BEARER,
+            adds_assignable__action=action,
+            adds_assignable__with_pick__isnull=True,
+            **conditions,
+        )
     )
 
 
@@ -2457,7 +2468,7 @@ def train_action_grant_modifiers():
     xp, action = _train_action_parts()
     if xp is None or action is None or not _train_definition_matches(action, xp):
         return Q(pk__in=())
-    return Q(pk__in=_train_grants(xp, action).values("pk"))
+    return Q(pk__in=_action_grants(xp, action).values("pk"))
 
 
 def _create_train_action():
@@ -2478,13 +2489,212 @@ def _create_train_action():
         raise ValidationError(
             "Another Train action in the default pack conflicts with this setup."
         )
-    if not _train_grants(xp, action).exists():
+    if not _action_grants(xp, action).exists():
         authoring.modifier(
             "Train for models with XP",
             authoring.targets_model(),
             authoring.ef_adds(action),
             attach_to=xp,
         )
+
+
+def _territory_action_content():
+    from n26.library.fighter_action_content import (
+        TERRITORY_ACTIONS,
+        TERRORISE_TERRITORY,
+    )
+    from n26.library.models import Action, Profile, Subtype
+
+    actions = {
+        action.name.casefold(): action
+        for action in Action.objects.in_default_pack().filter(qualifier="")
+    }
+    subtypes = Subtype.objects.in_default_pack().unarchived().live()
+    profiles = Profile.objects.in_default_pack().unarchived().live()
+    spyrer = subtypes.filter(name__iexact="Spyrer", qualifier="").first()
+    for name, definition in TERRITORY_ACTIONS.items():
+        carriers = [
+            *subtypes.filter(name__in=definition.subtypes, qualifier=""),
+            *profiles.filter(name__in=definition.profiles),
+        ]
+        excluded_subtype = spyrer if name != TERRORISE_TERRITORY else None
+        yield name, definition, actions.get(name.casefold()), carriers, excluded_subtype
+
+
+def _work_territory_adjustments(action, *, create=False):
+    from n26.library import authoring
+    from n26.library.gang_supertypes import supertype_pick
+    from n26.library.models import GangType, Skill
+
+    marker = supertype_pick("Orlock")
+    native = (
+        GangType.objects.in_default_pack()
+        .unarchived()
+        .live()
+        .filter(name__iexact="Orlock", qualifier="")
+        .first()
+    )
+    skill = (
+        Skill.objects.in_default_pack()
+        .unarchived()
+        .live()
+        .filter(name__iexact="Tireless Worker", qualifier="")
+        .first()
+    )
+    complete = True
+    for carriers, label, effect, amount, scope, bonus in (
+        (
+            [skill],
+            "Tireless Worker",
+            "action_credit_bonus",
+            10,
+            authoring.targets_model,
+            authoring.ef_action_credit_bonus,
+        ),
+        (
+            [native, marker],
+            "Drudging Classes",
+            "action_limit_bonus",
+            1,
+            authoring.targets_gang_alone,
+            authoring.ef_action_limit_bonus,
+        ),
+    ):
+        available = [carrier for carrier in carriers if carrier is not None]
+        if not available:
+            continue
+        # A House rule can reach the same gang through its type and its House pick.
+        rules = [
+            carrier.modifiers.unarchived()
+            .live()
+            .filter(
+                **{f"{effect}__action": action, f"{effect}__amount": amount}, name=label
+            )
+            .first()
+            for carrier in available
+        ]
+        existing = next((rule for rule in rules if rule is not None), None)
+        for carrier, rule in zip(available, rules, strict=True):
+            if rule is None:
+                complete = False
+                if create:
+                    if existing is None:
+                        existing = authoring.modifier(
+                            label, scope(), bonus(action, amount)
+                        )
+                    authoring.attach_modifiers_to(carrier, [existing])
+    return complete
+
+
+def _territory_definition_matches(action, definition):
+    outcomes = list(action.outcomes.select_related("outcome__apply_changes"))
+    configured = outcomes[0].outcome.apply_changes if len(outcomes) == 1 else None
+    return (
+        configured is not None
+        and configured.changes.count() == 1
+        and configured.changes.filter(
+            give_gang_credits__amount=definition.credits
+        ).exists()
+        and action.requires_ended_cycle
+        and action.cycle_fighter_limit == definition.model_limit
+        and action.timing == "post_cycle"
+        and not action.archived
+        and not action.staged
+        and not action.allowance_rule
+        and not action.use_price.exists()
+    )
+
+
+def _check_territory_actions():
+    from n26.library.fighter_action_content import TERRITORY_ACTIONS, WORK_TERRITORY
+
+    return sum(
+        action is not None
+        and _territory_definition_matches(action, definition)
+        and (name != WORK_TERRITORY or _work_territory_adjustments(action))
+        and all(
+            _action_grants(carrier, action, excluded_subtype=excluded_subtype).exists()
+            for carrier in carriers
+        )
+        for name, definition, action, carriers, excluded_subtype in _territory_action_content()
+    ), len(TERRITORY_ACTIONS)
+
+
+def _create_territory_actions():
+    from django.db import transaction
+
+    from n26.library import authoring
+    from n26.library.fighter_action_content import WORK_TERRITORY
+    from n26.library.models import Subtype
+
+    with transaction.atomic():
+        spyrer = Subtype.objects.in_default_pack().filter(
+            name__iexact="Spyrer", qualifier=""
+        )
+        if not spyrer.exists():
+            authoring.create_subtype("Spyrer")
+        elif not spyrer.unarchived().live().exists():
+            raise ValidationError(
+                "Put the Spyrer subtype live before setting up these actions."
+            )
+        for (
+            name,
+            definition,
+            action,
+            carriers,
+            excluded_subtype,
+        ) in _territory_action_content():
+            if action is None:
+                outcome = authoring.create_outcome(
+                    f"{name} credits",
+                    authoring.apply_changes(
+                        authoring.give_gang_credits(definition.credits)
+                    ),
+                )
+                action = authoring.create_action(
+                    name,
+                    "post_cycle",
+                    outcomes=[outcome],
+                    requires_ended_cycle=True,
+                    cycle_fighter_limit=definition.model_limit,
+                )
+            if not _territory_definition_matches(action, definition):
+                raise ValidationError(
+                    f"The existing {name} action conflicts with this setup."
+                )
+            if name == WORK_TERRITORY:
+                _work_territory_adjustments(action, create=True)
+            missing = [
+                carrier
+                for carrier in carriers
+                if not _action_grants(
+                    carrier, action, excluded_subtype=excluded_subtype
+                ).exists()
+            ]
+            if missing:
+                grant = next(
+                    (
+                        rule
+                        for carrier in carriers
+                        for rule in _action_grants(
+                            carrier, action, excluded_subtype=excluded_subtype
+                        ).filter(name=f"{name} for eligible fighters")[:1]
+                    ),
+                    None,
+                )
+                if grant is None:
+                    conditions = (
+                        [authoring.has_subtypes(excluded_subtype, negate=True)]
+                        if excluded_subtype
+                        else []
+                    )
+                    grant = authoring.modifier(
+                        f"{name} for eligible fighters",
+                        authoring.targets_model(*conditions),
+                        authoring.ef_adds(action),
+                    )
+                for carrier in missing:
+                    authoring.attach_modifiers_to(carrier, [grant])
 
 
 STANDARD_CONTENT = {
@@ -2496,6 +2706,13 @@ STANDARD_CONTENT = {
             help="Give models with XP the Train post-cycle action.",
             check=_check_train_action,
             create=_create_train_action,
+        ),
+        StandardContent(
+            key="territory-credit-actions",
+            name="Territory credit actions",
+            help="Set up Work Territory, Terrorise Territory and Grub’s Up for eligible models.",
+            check=_check_territory_actions,
+            create=_create_territory_actions,
         ),
         StandardContent(
             key="fighter-actions",

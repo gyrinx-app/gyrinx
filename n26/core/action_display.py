@@ -81,6 +81,7 @@ def page_data(request, page, target, *, errors=None, conflict=False):
         "show_outcome",
         "outcome_description",
         "post_cycle_warning",
+        "post_cycle_usage",
         "retained_payment",
         "retained_roll",
         "hold_reason",
@@ -144,7 +145,9 @@ def page_data(request, page, target, *, errors=None, conflict=False):
         + urlencode({**target.query, "recover": "1", "gang_id": str(fighter.gang.pk)})
     )
     return {
-        "title": str(context["action"]),
+        "title": record.review.get("action_name", str(context["action"]))
+        if record and context["stage"] in {"done", "undo"}
+        else str(context["action"]),
         "modelName": fighter.name,
         "gangName": fighter.gang.name,
         "gangHref": reverse("n26-gang", args=[fighter.gang.pk]),
