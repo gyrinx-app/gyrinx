@@ -8,8 +8,10 @@ import {
     Alert,
     Breadcrumbs,
     Button,
+    Checkbox,
     FormActions,
     Icon,
+    Link,
     Spinner,
     WorkflowLayout,
     SplitRow,
@@ -133,12 +135,14 @@ export function PostBattle(props: PostBattleProps) {
                                 the difference from the previous report is
                                 applied to today's totals.
                             </Text>
-                            <a
-                                className="mt-2 inline-block text-sm text-accent"
+                            <Link
+                                className="mt-2 inline-block"
                                 href={d.receiptHref}
                             >
-                                View recorded results
-                            </a>
+                                <Text as="span" variant="small">
+                                    View recorded results
+                                </Text>
+                            </Link>
                         </div>
                     )}
                     {(form.notice || form.conflict || d.errors.length > 0) && (
@@ -239,15 +243,16 @@ export function PostBattle(props: PostBattleProps) {
                                         </details>
                                         {form.conflict.applied ? (
                                             <Stack spacing="compact">
-                                                <a
-                                                    className="text-accent underline"
+                                                <Link
                                                     href={
                                                         form.conflict
                                                             .receiptHref
                                                     }
                                                 >
-                                                    View recorded results
-                                                </a>
+                                                    <span className="underline">
+                                                        View recorded results
+                                                    </span>
+                                                </Link>
                                                 <p>
                                                     Open the recorded results to
                                                     start a correction.
@@ -478,14 +483,13 @@ export function PostBattle(props: PostBattleProps) {
                                     className="flex min-h-11 items-center gap-3"
                                     htmlFor="participation-check"
                                 >
-                                    <input
+                                    <Checkbox
                                         id="participation-check"
                                         name="participation_confirmed"
-                                        type="checkbox"
                                         aria-label="I have checked which models took part."
                                         aria-required="true"
                                         aria-describedby="participation-help"
-                                        className="size-5 shrink-0 accent-[var(--color-accent)]"
+                                        className="size-5!"
                                         disabled={form.frozen}
                                         checked={
                                             value(

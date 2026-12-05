@@ -4,9 +4,11 @@ import {
     Text,
     Badge,
     Button,
+    Checkbox,
     Field,
     HelpPopover,
     Input,
+    Link,
     NativeSelect,
     Textarea,
 } from "../../ui";
@@ -55,15 +57,16 @@ export function ModelResults({
                         </Text>
                     )}
                 </div>
-                <label
-                    className="flex min-h-11 items-center gap-3 text-sm font-medium"
+                <Text
+                    as="label"
+                    variant="small-label"
+                    className="flex min-h-11 items-center gap-3"
                     htmlFor={`${p}-participated`}
                 >
-                    <input
+                    <Checkbox
                         id={`${p}-participated`}
                         name={`${p}-participated`}
-                        type="checkbox"
-                        className="size-5 shrink-0 accent-[var(--color-accent)]"
+                        className="size-5!"
                         checked={value(form, `${p}-participated`) === "on"}
                         onChange={(event) =>
                             form.change(
@@ -74,17 +77,19 @@ export function ModelResults({
                         aria-label={`${model.name} took part`}
                     />
                     Took part
-                </label>
+                </Text>
             </div>
             {form.showErrors && model.errors.length > 0 && (
-                <ul
+                <Text
+                    as="ul"
+                    variant="small-error"
                     id={`${p}-errors`}
-                    className="mt-3 list-disc space-y-1 pl-5 text-sm text-red-700 dark:text-red-300"
+                    className="mt-3 list-disc space-y-1 pl-5"
                 >
                     {model.errors.map((error) => (
                         <li key={error}>{error}</li>
                     ))}
-                </ul>
+                </Text>
             )}
             <div className="mt-4 max-w-xl space-y-4">
                 <Stack spacing="roomy">
@@ -123,12 +128,19 @@ export function ModelResults({
                     </Field>
                     <div id={`${p}-xp-help`}>
                         {form.showErrors && model.errors.length > 0 && (
-                            <a
+                            <Link
+                                tone="danger"
                                 href={`#${p}-errors`}
-                                className="block text-xs text-red-700 underline dark:text-red-300"
+                                className="block"
                             >
-                                Check this model's results
-                            </a>
+                                <Text
+                                    as="span"
+                                    variant="fine"
+                                    className="underline"
+                                >
+                                    Check this model's results
+                                </Text>
+                            </Link>
                         )}
                     </div>
                     {model.counters.length > 0 && (
