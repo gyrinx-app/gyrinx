@@ -9,6 +9,7 @@ from n26.core.models.action_record import (
 from n26.core.models.activity import Activity
 from n26.core.models.assignment import Assignment
 from n26.core.models.assignment_set import AssignmentSet
+from n26.core.models.battle_command import BattleCommand
 from n26.core.models.built_in_propagation import BuiltInPropagationTask
 from n26.core.models.campaign import (
     Battle,
@@ -20,12 +21,31 @@ from n26.core.models.campaign import (
 )
 from n26.core.models.campaign_roll import CampaignRoll
 from n26.core.models.counter_tracking import CounterTracking
-from n26.core.models.crew import BattleCrew, CrewMember
+from n26.core.models.crew import BattleCrew, CrewCommandReceipt, CrewMember
+from n26.core.models.cycle import (
+    CampaignCycle,
+    CampaignCycleCommand,
+    CampaignCycleDelivery,
+    CampaignCycleTransition,
+    CampaignPhase,
+    CampaignPhaseOccurrence,
+    CampaignPlan,
+    CampaignSchedule,
+    CampaignScheduleTemplate,
+    PhaseCreditReceipt,
+)
 from n26.core.models.dismissed_offer import DismissedOffer
+from n26.core.models.equip_receipt import EquipReceipt
 from n26.core.models.gang import Gang
+from n26.core.models.hire_receipt import HireReceipt
 from n26.core.models.ledger import LedgerEntry, LedgerEvent, Reason
 from n26.core.models.miniature import Miniature
-from n26.core.models.post_battle import PostBattleReport, PostBattleRevision
+from n26.core.models.model_choice_receipt import ModelChoiceReceipt
+from n26.core.models.post_battle import (
+    PostBattleCommandReceipt,
+    PostBattleReport,
+    PostBattleRevision,
+)
 from n26.core.models.print_config import PrintConfig
 from n26.core.models.settings import (
     SETTING_GROUPS,
@@ -48,11 +68,23 @@ __all__ = [
     "Base",
     "BuiltInPropagationTask",
     "Battle",
+    "BattleCommand",
     "BattleCrew",
+    "CrewCommandReceipt",
     "Campaign",
     "CampaignAsset",
     "CampaignEvent",
     "CampaignRoll",
+    "CampaignCycle",
+    "CampaignCycleCommand",
+    "CampaignCycleDelivery",
+    "CampaignCycleTransition",
+    "CampaignPhase",
+    "CampaignPhaseOccurrence",
+    "CampaignPlan",
+    "CampaignSchedule",
+    "CampaignScheduleTemplate",
+    "PhaseCreditReceipt",
     "CampaignMembership",
     "CampaignParticipant",
     "ChosenProfileOption",
@@ -60,11 +92,15 @@ __all__ = [
     "CounterTracking",
     "CrewMember",
     "DismissedOffer",
+    "EquipReceipt",
     "Gang",
+    "HireReceipt",
     "LedgerEntry",
     "LedgerEvent",
     "Miniature",
+    "ModelChoiceReceipt",
     "Owned",
+    "PostBattleCommandReceipt",
     "PostBattleReport",
     "PostBattleRevision",
     "PrintConfig",

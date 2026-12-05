@@ -1,4 +1,4 @@
-"""Where a player lands, what they own, and founding one more."""
+"""Read gang dashboards and shared sheets, and manage owner-authorised gang actions."""
 
 import json
 from dataclasses import dataclass
@@ -9,13 +9,16 @@ from django.contrib.auth.decorators import login_required
 from django.core.paginator import Paginator
 from django.db.models import Count, OuterRef, Subquery
 from django.db.models.functions import Coalesce
-from django.http import Http404
+from django.http import Http404, JsonResponse
 from django.shortcuts import redirect, render
 from django.urls import reverse
-from django.utils.safestring import mark_safe
-from django.views.decorators.http import require_POST
+from django.views.decorators.cache import never_cache
+from django.views.decorators.http import require_http_methods, require_POST
+from django.views.decorators.vary import vary_on_headers
 
+from n26.core.cycle_display import current_cycle_summary
 from n26.core.listing import DANGER, LINK, SECONDARY, Action
+from n26.core.post_cycle import links as post_cycle_links
 from n26.core.status import Status
 from n26.core.status import explains as status_explains
 from n26.core.views.changelog import CHANGELOG_TAG, changelog_entries
@@ -31,23 +34,10 @@ from n26.core.views.permissions import (
     trade_points_href,
 )
 
-#: How many gangs a page of the list holds. A row carries a name, a
-#: type, a strip of money and its controls, so this is about a screen
-#: and a half of scrolling — enough to read down, few enough that the
-#: page is not the whole table.
 GANGS_PER_PAGE = 25
 
 
-#: Drawn beside the Campaigns tab's label when something is waiting there.
-#: Safe because it is ours: no part of it comes from anybody's input, and the
-#: tab strip takes markup as a string because it is built in the browser.
-CAMPAIGNS_WAITING = mark_safe(  # nosec B703 B308 - literal, no user input
-    '<span aria-hidden="true" class="inline-block size-2 rounded-full'
-    ' bg-accent align-middle"></span>'
-)
-
-#: Query names the home page's tab strip will honour. Anything else falls
-#: back to Gangs so an unknown ?tab= cannot hide every panel.
+#: Allowlisted dashboard tabs; unknown values fall back to Gangs.
 DASHBOARD_TABS = ("Gangs", "Campaigns", "Content Packs")
 
 
@@ -74,7 +64,7 @@ def _active_campaign_membership(gang):
 
 
 def _budget_notice_signature(gang, membership):
-    # A new membership or either changed budget needs a fresh decision.
+    # Invalidate the dismissed notice when membership or either budget changes.
     return [str(membership.pk), membership.campaign.budget, gang.starting_credits]
 
 
@@ -114,19 +104,11 @@ def _campaign_budget_notice(request, gang):
 
 @login_required
 def dashboard(request):
-    """The edition's front page: your gangs, and what changed lately.
+    """Show the signed-in user's gangs, campaigns, invitations and N26 release notes.
 
-    Assembled entirely from the design system's components — the view
-    supplies rows and the components draw them, so this page and the
-    gallery's shell can only drift by someone editing the library. The
-    type filter is the gang-table's own — the rows just register their
-    facets — and its search box lands on the gangs page, so a query
-    typed here and submitted is answered by the same view that answers
-    ``/n26/gangs/?q=``.
-
-    The changelog is the site's, narrowed to the entries tagged for this
-    edition.
+    Use the shared gang-table context; submitted search goes to the gangs page.
     """
+    from n26.core.dashboard_display import dashboard_panels
     from n26.core.models import Campaign
     from n26.core.views.campaigns import campaign_rows, invitations_for
 
@@ -137,44 +119,33 @@ def dashboard(request):
         .prefetch_related("owner__badge_grants")
         .order_by("name", "pk"),
     )
-    # An invitation waiting is the one thing on this page worth interrupting
-    # for, so the tab wears a mark and the rows sit above the reader's own.
-    # The mark is markup rather than a flag because the tab strip is built in
-    # the browser from a registered string, and a string is what it can take.
     invitations = list(invitations_for(request.user))
     tab = request.GET.get("tab", "Gangs")
+    selected = tab if tab in DASHBOARD_TABS else "Gangs"
+    table = _record_table_context(request)
 
     return render(
         request,
         "n26/dashboard.html",
         {
-            **_record_table_context(request),
+            **table,
             "changelog": changelog_entries()[:5],
             "changelog_tag": CHANGELOG_TAG,
             "campaigns": campaigns,
+            "campaign_count": len(campaigns),
             "invitations": invitations,
             "waiting_invitations": len(invitations),
-            "campaigns_mark": CAMPAIGNS_WAITING if invitations else "",
-            "dashboard_tab": tab if tab in DASHBOARD_TABS else "Gangs",
+            "dashboard_tab": selected,
+            "dashboard_panels": dashboard_panels(
+                request, table, campaigns, invitations, DASHBOARD_TABS, selected
+            ),
         },
     )
 
 
 @login_required
 def gangs(request):
-    """Every gang you own, on a page of its own — or everybody's.
-
-    The dashboard's gangs tab shows the same rows in two thirds of a
-    column beside the changelog; this is where the bar's Gangs link
-    lands, so the list gets the whole width and nothing else competes
-    with it. Same context, same component — the two cannot disagree
-    about what a gang row looks like.
-
-    ``?everyone=1`` widens it to every gang on the site, which is the
-    way to somebody else's roster: a sheet is readable by whoever holds
-    its address, and this is where an address is found. Your own is the
-    default, because that is what the link in the bar is for.
-    """
+    """List the viewer's gangs, or all live gangs when everyone is requested."""
     return render(
         request,
         "n26/gangs.html",
@@ -187,23 +158,11 @@ def gangs(request):
 
 
 def _record_table_context(request, everyone=False, per_page=None):
-    """The rows and facets <c-n26.record-table> needs: gangs — the
-    viewer's own, or everybody's — narrowed by ``?q=`` when there is
-    one, and the types present among what survives.
+    """Build gang-table rows, facets and optional pagination under URL search state.
 
-    Name and gang type are searched because they are the two things a row
-    shows, and the two the table's own in-page filter reads — a query that
-    works in the box works after clicking Search.
-
-    The matching is the platform's ``search_queryset``: full-text plus a
-    substring fallback on every field, so "scav" finds "Scavvies". It
-    knows nothing about either edition, and writing a second one here is
-    how the two come to disagree about what a search means.
-
-    ``per_page`` cuts the answer into pages. Without it the caller gets
-    the whole list, which is what a reader's own gangs on the dashboard
-    are; the gangs page passes one, because every gang on the site is
-    not a page anybody should be sent.
+    Search name and type through the platform search_queryset helper. Annotate
+    live roster counts and expose campaign links only for campaigns involving
+    the viewer. Without per_page, return the complete matching list.
     """
     from gyrinx.querysets import search_queryset
     from n26.core.models import Campaign, CampaignMembership, Gang, Miniature
@@ -212,9 +171,8 @@ def _record_table_context(request, everyone=False, per_page=None):
     listed = Gang.objects.filter(archived=False)
     if not everyone:
         listed = listed.filter(owner=request.user)
-    # The gang page's roster count: models still in the gang and not
-    # dead, pets and vehicles included. A subquery rather than a join, so
-    # it runs per listed row and never aggregates over every gang.
+    # Count active, non-dead members, including pets and vehicles, through a correlated
+    # subquery rather than aggregating all gangs in a join.
     living = (
         Miniature.objects.filter(
             membership__gang=OuterRef("pk"), membership__archived=False
@@ -239,8 +197,7 @@ def _record_table_context(request, everyone=False, per_page=None):
         pages = _pages(request, page) if page.paginator.num_pages > 1 else None
         found = page.object_list
     found = list(found)
-    # An index may list everybody's public gangs. Only expose campaigns
-    # this reader runs or has accepted, and fetch all displayed links once.
+    # Expose campaign links only for campaigns the viewer runs or has joined.
     campaigns = {}
     if found:
         campaigns = {
@@ -262,22 +219,12 @@ def _record_table_context(request, everyone=False, per_page=None):
     return {
         "gangs": found,
         "query": query,
-        # How many rows this page carries, for a reader with no script:
-        # the live count is Alpine's, and without it the number beside
-        # the noun would be blank.
         "listed": len(found),
-        # What the whole answer holds, where this is one page of it, so
-        # the count can say "8 of 143" rather than leaving a reader to
-        # wonder what the pager is for.
         "total": total,
         "pages": pages,
-        # A row says whose it is only where that can differ; a page of
-        # your own would print your name down the side of it.
         "show_owners": everyone,
         "everyone": everyone,
         "mine_only": not everyone,
-        # Deduplicated in order rather than sorted: the filter reads
-        # better in the order the reader saw the types down the list.
         "gang_type_options": [
             {"value": name, "label": name}
             for name in dict.fromkeys(str(gang.gang_type) for gang in found)
@@ -286,17 +233,7 @@ def _record_table_context(request, everyone=False, per_page=None):
 
 
 def _pages(request, page):
-    """The numbered links under a paged list, addresses and all.
-
-    Built here rather than by the kit's own automatic mode, which writes
-    ``?page=2`` and nothing else: a reader who has searched, or asked
-    for everybody's gangs, would lose the question they asked by turning
-    the page. Every other parameter rides along.
-
-    Django picks which numbers to draw and elides the middle of a long
-    run, handing back a string where the gap goes; a gap is marked
-    rather than linked, because there is no one page it leads to.
-    """
+    """Build elided pagination links while preserving every other query parameter."""
 
     def address(number):
         asked = request.GET.copy()
@@ -326,32 +263,14 @@ def _pages(request, page):
 
 
 def gang_sheet(request, pk):
-    """One gang, whole: what it is worth, what it owns, who is in it.
+    """Render a public live-gang sheet with management controls for its owner.
 
-    The design system's gang sheet over real rows. ``render_gang``
-    already does the derivation — the gang's own lines, its choices and
-    counters, the stash, a card per member — in a fixed number of
-    queries however big the roster, so this view is the lookup and
-    nothing else, and the page draws the same component the gallery's
-    shell does.
+    Derive the gang and link displayed facts to permitted actions. Hide dismissed
+    offers for every reader. Signed-in non-owners retain read, print and clone
+    navigation but receive no owner equipment or status controls.
 
-    Anyone may read a roster, signed in or not — the address one player
-    sends another shows the same gang to whoever opens it. Owning it is
-    what adds the controls: the reader who does not gets the sheet with
-    every button, dialog and picker left off, and choices nobody has
-    made read as words rather than as something to click. An
-    archived gang is nobody's to read.
-
-    Every choice slot on the sheet — the gang's own and every member's —
-    is pointed at its picker here, in one pass over what has already been
-    derived. No queries, so a roster of sixteen costs what a roster of one
-    does.
-
-    The way into a fighter's skills is pointed the same way, and costs
-    one query for the whole roster: which collections hold what a model
-    selects is asked once, and each card already carries the collections
-    its own grid reaches. A fighter with no grid gets no control, which
-    is a content gap showing rather than a screen being withheld.
+    URL parameters select one confirmation; owner htmx status requests can return
+    only that panel. Common card and stash links use already-derived identities.
     """
     from django.template.response import TemplateResponse
 
@@ -367,17 +286,10 @@ def gang_sheet(request, pk):
     gang = _any_gang_or_404(request, pk)
     yours = gang.owner_id == getattr(request.user, "id", None)
     at = reverse("n26-gang", args=[gang.pk])
-    # The act lands where it was asked from: the model's own page when
-    # the address says so, this sheet otherwise. A named place, never a
-    # URL, so there is nothing for an open redirect to ride.
+    # Use the fixed back=edit destination rather than accepting a submitted status URL.
     status_back = "edit" if request.GET.get("back") == "edit" else ""
     may_mark = may_mark_status(gang, request.user)
     if may_mark and request.method == "GET" and is_htmx(request):
-        # A badge or menu asking for a status question over htmx gets the
-        # panel alone, in its host, and the page underneath stays as it
-        # is. The address is corrected to the one that draws the panel on
-        # a plain visit, so a reload shows it again — unless the ask came
-        # from the model's own page, whose address this is not.
         marking = _marking(request, gang)
         ransoming = None if marking else _ransoming(request, gang)
         if marking or ransoming:
@@ -399,15 +311,10 @@ def gang_sheet(request, pk):
                 response["HX-Replace-Url"] = request.get_full_path()
             return response
     card = build_gang_card(gang)
-    # Signed in as well as the owner: ``yours`` alone is true for a visitor
-    # reading a gang that has no owner.
+    # Require authentication as well as matching ownership, including ownerless gangs.
     signed_in_owner = may_see_founding(gang, request.user)
-    # for_owner puts the founding figures on the cards — what a model has
-    # left of its founding Trade Points — for the owner, and is what keeps
-    # everyone else's read from paying for figures they are not shown.
-    # The owner's stash lines each carry a menu naming one assignment,
-    # so theirs stay one to an assignment; everyone else reads repeats
-    # stacked as one line with a count.
+    # Compute founding details only for an authenticated owner.
+    # Keep owner copies separate for assignment-specific menus; other viewers can collapse repeats.
     sheet = render_gang(
         gang, card=card, for_owner=signed_in_owner, collapse_repeats=not yours
     )
@@ -420,9 +327,7 @@ def gang_sheet(request, pk):
         else None
     )
     link_owners(sheet)
-    # The offers the owner has dismissed come off every card and the
-    # gang's own strip, whoever is reading: one query. Restore controls
-    # belong on the gang's or model's Edit page.
+    # Hide dismissed choices with one shared read; restoration controls belong on Edit pages.
     settle_dismissed(
         gang,
         hide_only=(sheet, *sheet.models, *sheet.dead),
@@ -459,16 +364,11 @@ def gang_sheet(request, pk):
             sheet, at, refunds=not gang.credits_unlimited, bound_items=host.bound_items
         )
         if sheet.campaign:
-            # The campaign's counters only. A model's counter is moved on
-            # the model's own page; a campaign counter is drawn here and
-            # nowhere else, so here is the only place its controls can be
-            # offered. The gang's own counters stay settled facts.
             link_counters(sheet.campaign, back=at, adjust=True)
             for choice in sheet.campaign.choices:
                 if choice.href and not choice.holding_name:
                     choice.href = with_query(choice.href, dialog="campaign")
-    # One question at a time: a URL naming two dialogs draws the leaving
-    # one, because two open modals is not a state the page can mean.
+    # Give departure confirmation priority so only one modal opens.
     leaving = _leaving(request, gang) if yours else None
     renaming = None if leaving or not yours else _renaming(request, gang)
     marking = None if leaving or renaming or not may_mark else _marking(request, gang)
@@ -495,11 +395,13 @@ def gang_sheet(request, pk):
             "yours": yours,
             "trade_points_href": trade_points_href(gang, request.user),
             "credits_href": credits_href(gang, request.user),
-            # Whether the stash card's way into a visit is shut for now.
-            # Free where the square below was drawn: that read which
-            # actions the gang has open, and the gang holds the reading.
             "founding_blocks_visit": founding_blocks_visit(gang, signed_in_owner),
-            # The square is the owner's: everything in it acts on the gang.
+            "post_cycle_links": post_cycle_links(request.user, gang=gang, card=card),
+            "campaign_current_cycle": (
+                current_cycle_summary(sheet.campaign.campaign_id, request.user)
+                if sheet.campaign
+                else None
+            ),
             "activities_square": (
                 activities_square(
                     gang,
@@ -510,8 +412,6 @@ def gang_sheet(request, pk):
                     clean_house_at=reverse("n26-clean-house", args=[gang.pk])
                     if may_mark
                     else "",
-                    # Every model held for ransom, by name: an unpaid one
-                    # dies, so it is the first thing the square asks for.
                     ransoms=tuple(
                         (model.name, f"{at}?ransom={model.id}")
                         for model in sheet.models
@@ -522,24 +422,15 @@ def gang_sheet(request, pk):
                 if signed_in_owner
                 else None
             ),
-            # Printing follows reading rather than owning, so a reader
-            # who does not own the gang is still offered it — but a
-            # visitor who has not signed in is not.
             "may_print": request.user.is_authenticated,
             "more_actions": more_actions(
                 gang, yours=yours, signed_in=request.user.is_authenticated
             ),
-            # A reader who does not own this gang reads it and nothing
-            # more: the cards drop every control, and a choice still to
-            # be made is the words alone.
             "card_mode": "gang" if yours else "view",
             "renaming": renaming,
             "leaving": leaving,
             "marking": marking,
             "ransoming": ransoming,
-            # Whether the cards offer a model's status at all: the badge
-            # leads to the dialog, and an Active model gets a quiet way in
-            # of its own. Shut, every status is drawn as words.
             "may_mark": may_mark,
             "status_back": status_back,
             "status_cancel_url": _status_cancel_url(
@@ -552,13 +443,10 @@ def gang_sheet(request, pk):
 
 
 def more_actions(gang, *, yours, signed_in):
-    """The links in the gang sheet header's More actions menu.
+    """Build whole-gang navigation for the viewer's access level.
 
-    The owner gets every whole-gang detour, Delete gang last. A signed-in
-    reader who does not own the gang gets only the pages that change
-    nothing of the owner's: Notes, Lore and Clone gang. A visitor who has
-    not signed in gets no menu; the sheet draws Notes and Lore as buttons.
-    No separators, in either menu.
+    Owners receive management and read links, with Delete last. Signed-in readers
+    receive Notes, Lore and Clone; anonymous readers receive no menu.
     """
 
     def link(label, route, tone=SECONDARY):
@@ -571,9 +459,6 @@ def more_actions(gang, *, yours, signed_in):
             link("Notes", "n26-gang-notes"),
             link("Lore", "n26-gang-lore"),
             link("Clone gang", "n26-clone-gang"),
-            # A page that asks, not the act: following this link deletes
-            # nothing. The POST it leads to does, behind a second click,
-            # because it cannot be undone.
             link("Delete gang", "n26-delete-gang", DANGER),
         ]
     if signed_in:
@@ -587,33 +472,26 @@ def more_actions(gang, *, yours, signed_in):
 
 @dataclass(frozen=True)
 class Marking:
-    """The status question ``?status=`` opened: whose, what they are now,
-    and what a death would do with their kit."""
+    """A model status confirmation with choices and kit-disposal defaults."""
 
     miniature: object
     current: str
-    #: ``(value, label, what it means, checked)`` per status — checked
-    #: worked out here because a cotton ``:checked`` takes a variable and
-    #: not a comparison.
     choices: tuple
-    #: True when the model carries kit money was paid for, so a death
-    #: has a stash to offer.
     stashable: bool
-    #: Whether the kit is lost rather than stashed by default — a
-    #: Vehicle's, a Brute's, a Hanger-on's — and its opposite, for the
-    #: two radios.
     kit_lost_by_default: bool
     kit_stashed: bool
 
 
 def _marking(request, gang):
-    """The model ``?status=`` says is being marked, if it is on this roster."""
+    """Build status choices for a named live gang member, including vehicle labels."""
+    miniature = _fighter_named(request, gang, "status")
+    return _marking_for(miniature) if miniature is not None else None
+
+
+def _marking_for(miniature):
     from n26.core.operations import refund_of
     from n26.core.status import label_for
 
-    miniature = _fighter_named(request, gang, "status")
-    if miniature is None:
-        return None
     profile = miniature.membership.profile
     vehicle = profile.profile_type.name == "Vehicle"
     lost = vehicle or _kit_is_lost_on_death(profile)
@@ -637,23 +515,19 @@ def _marking(request, gang):
 
 @dataclass(frozen=True)
 class Ransoming:
-    """The ransom question ``?ransom=`` opened: whose, who could be paid,
-    and what the gang has to pay with."""
+    """Ransom confirmation data with eligible payees, available credits and allowed amounts."""
 
     miniature: object
-    #: ``(pk, name)`` for each other gang in the campaign; empty for a
-    #: gang playing none, who can still pay somebody not on Gyrinx.
     payees: tuple
-    #: What the gang has left, or None where it spends freely.
     credits: object
-    #: The D6 × 10 figures, for the radio.
     amounts: tuple = tuple(range(10, 70, 10))
 
 
 def _payees(gang):
-    """``(pk, name)`` for each other gang in this gang's campaign — the
-    only gangs a ransom may be paid to. A gang playing no campaign has
-    none, and pays somebody not on Gyrinx."""
+    """List other active gangs in the same campaign as eligible in-app ransom recipients.
+
+    An empty list still permits payment to a recipient outside the app.
+    """
     from n26.core.models import CampaignMembership
 
     membership = (
@@ -675,12 +549,15 @@ def _payees(gang):
 
 
 def _ransoming(request, gang):
-    """The model ``?ransom=`` says is being paid for, if it is on this
-    roster and held for ransom."""
+    """Build a ransom dialog only for a named live member currently held for ransom."""
+    miniature = _fighter_named(request, gang, "ransom")
+    return _ransoming_for(gang, miniature) if miniature is not None else None
+
+
+def _ransoming_for(gang, miniature):
     from n26.core.status import Status
 
-    miniature = _fighter_named(request, gang, "ransom")
-    if miniature is None or miniature.status != Status.RANSOMED:
+    if miniature.status != Status.RANSOMED:
         return None
     return Ransoming(
         miniature=miniature,
@@ -690,16 +567,14 @@ def _ransoming(request, gang):
 
 
 def _status_cancel_url(gang, asking, back):
-    """Where dismissing a status question goes: the model's own page when
-    the question was asked from there, the sheet otherwise."""
+    """Return a status dialog to Edit when requested, otherwise to the gang sheet."""
     if back == "edit" and asking is not None:
         return reverse("n26-edit-fighter", args=[asking.miniature.pk])
     return reverse("n26-gang", args=[gang.pk])
 
 
 def _kit_is_lost_on_death(profile):
-    """Whether the rules delete this model's kit with it: a Brute's or a
-    Hanger-on's gear is deleted where a fighter's goes to the stash."""
+    """Read Brute and Hanger-on built-ins to determine the default kit-loss choice."""
     from n26.library.models import Subtype
 
     if profile.built_ins_id is None:
@@ -712,30 +587,17 @@ def _kit_is_lost_on_death(profile):
 
 
 def _renaming(request, gang):
-    """The model ``?rename=`` says is being renamed, if it is on this roster.
-
-    Open is a server state: the sheet draws the rename dialog only when
-    the URL names one of the gang's own live members. Anything else — a
-    stale link, somebody else's fighter, a pk that is not a ULID — is a
-    page without a dialog rather than an error worth a screen.
-    """
+    """Resolve the named live gang member for a rename dialog, or return None."""
     return _fighter_named(request, gang, "rename")
 
 
-#: What a model's card anchor opens with — ``<c-n26.model-card>`` puts
-#: ``id="model-<pk>"`` on a stored card's header band.
 MODEL_ANCHOR = "#model-"
 
 
 def link_owners(sheet):
-    """Point each pet's owner line at the owner's card, where the sheet
-    draws one.
+    """Link pet-owner labels only when the referenced card appears on this sheet.
 
-    A pet can outlive its owner's place on the roster — the collar stays
-    live when its bearer leaves — and the pet's card still names them.
-    Only an owner the sheet draws, alive or dead, gets a link; anyone
-    else is named in words, since a link to a card that is not on the
-    page lands nowhere.
+    Preserve names without anchors when the owner's card is absent.
     """
     cards = [*sheet.models, *sheet.dead]
     drawn = {card.id for card in cards}
@@ -745,11 +607,7 @@ def link_owners(sheet):
 
 
 def _fighter_named(request, gang, param):
-    """The live member ``param`` names in this gang, or None.
-
-    The same shrug as ``_renaming``'s: a stale link, somebody else's
-    fighter, or a pk that is not a ULID is a page without a dialog.
-    """
+    """Resolve a query-named live member, returning None for malformed, missing or unrelated IDs."""
     from django.core.exceptions import ValidationError
 
     from n26.core.models import Miniature
@@ -766,8 +624,7 @@ def _fighter_named(request, gang, param):
 
 
 def _kit_roots(miniature):
-    """The live root assignments the model carries — its own kit, not
-    the parts hanging off it."""
+    """Load live top-level equipment assignments carried by this model."""
     from n26.core.models import Assignment
 
     return list(
@@ -778,23 +635,14 @@ def _kit_roots(miniature):
 
 
 def _leaving(request, gang):
-    """The delete or refund question ``?delete=``/``?refund=`` says is open.
+    """Build delete or refund confirmation from the shared departure calculation.
 
-    The dialog quotes its own arithmetic, so everything it says is
-    computed here from the same functions the act will use: what a full
-    refund returns, what the fighter alone returns, and how many kit
-    lines a stash disposal would move — only lines money was paid for,
-    because a built-in knife moved to the stash is clutter the next hire
-    re-arms for free.
-
-    Trade Points are counted beside the credits because a refund gives
-    both back. A gang founded without a budget returns nothing else, so
-    the points are also what decides whether the question is a refund at
-    all.
+    Show complete and stash-first returns, including founding trade points.
+    Unlimited-credit gangs with no refundable points use deletion wording.
     """
     from n26.core.departure import departure_for
     from n26.core.operations import Refusal
-    from n26.core.views.owned import refund_words
+    from n26.core.owned_actions import refund_words
 
     for kind in ("delete", "refund"):
         miniature = _fighter_named(request, gang, kind)
@@ -810,10 +658,7 @@ def _leaving(request, gang):
         return None
     full_paid, full_points = departure.refund
     fighter_paid, fighter_points = departure.stash_refund
-    # A gang founded without a budget pays no credits, so unless a
-    # founding allowance paid for something this model carries there is
-    # nothing to give back: a refund asked of it is a deletion, and the
-    # dialog says so rather than offering 0¢.
+    # Use deletion wording when an unlimited-credit departure returns no founding points.
     if kind == "refund" and gang.starting_credits is None and not full_points:
         kind = "delete"
 
@@ -826,28 +671,16 @@ def _leaving(request, gang):
             else ""
         ),
         "models": ", ".join(model.name for model in departure.models),
-        # What the whole departure hands back, credits and Trade Points
-        # together: a figure naming only the credits would promise
-        # nothing to a gang that counts none.
+        # Read refunds before archiving because archived assignments are excluded from refund totals.
         "full_returned": refund_words(gang, full_paid, full_points),
-        # And what the model alone hands back, for the button that
-        # stashes the kit first.
         "stash_label": _stash_label(gang, kind, fighter_paid, fighter_points),
         "stashable": bool(departure.stashable),
     }
 
 
 def _stash_label(gang, kind, paid, trade_points):
-    """The second button on a leaving dialog: put the kit in the stash
-    first, then do the thing.
-
-    It names what the model alone hands back, where that is something.
-    Where it is nothing — a hire that was free, or a gang whose credits
-    count for nothing and whose allowance paid only for the kit being
-    stashed — a figure would promise a zero, so the button says what it
-    does and leaves the arithmetic out.
-    """
-    from n26.core.views.owned import refund_words, refunded_credits
+    """Name the stash-first departure option and any remaining refundable payment."""
+    from n26.core.owned_actions import refund_words, refunded_credits
 
     if kind != "refund":
         return "Stash their kit, then delete"
@@ -858,36 +691,27 @@ def _stash_label(gang, kind, paid, trade_points):
 
 @login_required
 def delete_fighter(request, pk):
-    """Delete one model: the fighter goes, and what was paid stays spent."""
+    """Remove the model through its shared departure flow without refunding payment."""
     return _dismiss(request, pk, kind="delete")
 
 
 @login_required
 def refund_fighter(request, pk):
-    """Refund one model: the fighter goes, and what was paid comes back.
-
-    Paid, not worth: a refund undoes purchases, so what returns is the
-    ledger's own figure — free and granted things return nothing.
-    """
+    """Refund the model through its shared departure flow using recorded payments."""
     return _dismiss(request, pk, kind="refund")
 
 
 def _dismiss(request, pk, kind):
-    """The act behind both leaving dialogs.
+    """Perform a confirmed departure using its current purchase roots.
 
-    ``kit=stash`` first moves every kit line money was paid for to the
-    stash — where each keeps its pinned rating, because a move never
-    re-prices — and then the fighter leaves with whatever is left: the
-    built-ins, and anything their gear brought in. GET reopens the
-    dialog instead of acting.
-
-    A refusal from the operation unwinds the whole departure, so the
-    fighter is still there afterwards and the sheet says why.
+    GET redirects to confirmation. Under the gang lock, recalculate departure,
+    optionally stash paid equipment and then remove or refund the remaining roots.
+    Any refusal rolls back the entire move and departure.
     """
     from n26.analytics import EventVerb, N26Noun, record
     from n26.core.departure import departure_for
     from n26.core.operations import Refusal, operation
-    from n26.core.views.owned import refund_words, refunded_credits
+    from n26.core.owned_actions import refund_words, refunded_credits
     from n26.core.views.permissions import _own_miniature_or_404
 
     miniature = _own_miniature_or_404(request, pk)
@@ -900,8 +724,7 @@ def _dismiss(request, pk, kind):
     stash_kit = request.POST.get("kit") == "stash"
     try:
         with operation(gang, actor=request.user) as op:
-            # Resolve the source again under the gang's lock: a purchase
-            # may have moved since the confirmation was drawn.
+            # Recalculate the purchase scope under the gang lock before departure.
             miniature.refresh_from_db()
             departure = departure_for(miniature)
             moved = 0
@@ -910,9 +733,7 @@ def _dismiss(request, pk, kind):
                     op.move(root, gang.stash, note=f"{was} left it behind")
                     moved += 1
                 departure = departure_for(miniature)
-            # What the whole departure returns, asked before anything is
-            # archived: refund_of skips archived assignments, so asking
-            # afterwards would answer zero.
+            # Read refunds before archiving because archived assignments are excluded from refund totals.
             paid_back = points_back = 0
             if (
                 kind == "refund"
@@ -940,10 +761,7 @@ def _dismiss(request, pk, kind):
         trade_points=points_back,
     )
     stashed = f" Their kit is in the stash ({moved} line{'s' if moved != 1 else ''})."
-    # What came back, worked out after the stash move rather than before
-    # it: kit put in the stash keeps what was paid for it, so a departure
-    # that stashed everything the allowance bought returns nothing, and a
-    # refund is what the deletion it turned out to be says it is.
+    # Calculate the final refund after stashing gear, whose payments remain with the gang.
     if kind == "refund" and (refunded_credits(gang, paid_back) or points_back):
         messages.success(
             request,
@@ -957,14 +775,10 @@ def _dismiss(request, pk, kind):
 
 @login_required
 def mark_fighter(request, pk):
-    """Put one model into a status by hand: the act behind the sheet's
-    ``?status=`` dialog.
+    """Set an owned model's status through an operation.
 
-    Nothing is priced, but a status is part of the gang's story, so it
-    goes through an operation and the history says what changed. A
-    death asks once about the kit: ``kit=stash`` moves what money was
-    paid for to the stash, ``kit=lost`` removes it, and nothing leaves it
-    on the body. GET reopens the dialog instead of acting.
+    GET opens confirmation. On death, a submitted kit choice can move paid gear
+    to the stash or remove it. Validate status against the declared values.
     """
     from n26.analytics import EventVerb, N26Noun, record
     from n26.core.operations import Refusal, operation, refund_of
@@ -1005,9 +819,7 @@ def mark_fighter(request, pk):
 
 
 def _back_url(request, miniature, sheet_url):
-    """Where an act on a model's status lands: its own page when the
-    address says ``back=edit``, the sheet otherwise. A named place, never
-    a URL, so there is nothing here for an open redirect to ride."""
+    """Select the model edit page only for back=edit; otherwise use the fixed gang sheet."""
     if request.GET.get("back") == "edit":
         return reverse("n26-edit-fighter", args=[miniature.pk])
     return sheet_url
@@ -1022,13 +834,11 @@ def status_label_for(miniature):
 
 @login_required
 def pay_ransom(request, pk):
-    """Settle a ransom: pay it and the model comes back into Recovery, or
-    say it could not be paid and the model dies, kit to the stash.
+    """Pay a validated ransom and mark Recovery, or mark an unpaid model Dead.
 
-    The payment is a transfer to the gang named, or to nobody the app
-    knows; either way the credits leave and the history says why. A
-    payment the gang cannot afford is refused whole and the model stays
-    held for ransom — the owner then chooses the other button.
+    Limit in-app payees to other campaign gangs and amounts to the offered values.
+    Lock payer and payee together and recheck ransom status before transferring.
+    Unpaid departures stash paid equipment; refusal rolls back the transaction.
     """
     from n26.analytics import EventVerb, N26Noun, record
     from n26.core.models import Gang
@@ -1052,9 +862,7 @@ def pay_ransom(request, pk):
     try:
         credits = to = None
         if outcome == "paid":
-            # Only what the dialog offered: a figure off the D6 × 10
-            # table, and a gang from the same campaign — a stranger's
-            # ledger is not this owner's to write to.
+            # Validate offered ransom amounts and same-campaign recipients before writing another gang's ledger.
             try:
                 credits = int(request.POST.get("credits", ""))
             except ValueError:
@@ -1066,9 +874,7 @@ def pay_ransom(request, pk):
                 if payee not in {pk for pk, _ in _payees(gang)}:
                     raise Refusal("Select who was paid from the list.")
                 to = Gang.objects.get(pk=payee)
-        # The payee's line is taken with the payer's, and whether the
-        # model is still held is read under it: the check above ran on a
-        # row that two clicks on Pay can both have read as Ransomed.
+        # Lock payer and payee together, then recheck ransom status to prevent duplicate payment.
         with operation(gang, actor=request.user, also=[to]) as op:
             miniature.refresh_from_db(fields=["status"])
             if miniature.status != Status.RANSOMED:
@@ -1079,10 +885,7 @@ def pay_ransom(request, pk):
                 )
                 op.set_status(miniature, Status.RECOVERY, note="Ransom paid")
             elif outcome == "unpaid":
-                # The Escape table names where an unpaid model's kit goes:
-                # all of it to the owner's stash, so nothing is asked. The
-                # deletion a Brute or Hanger-on suffers is the general
-                # Clean House rule, which is what Mark as… pre-ticks.
+                # Unpaid-ransom kit goes to the stash independently of ordinary death defaults.
                 for root in _kit_roots(miniature):
                     if refund_of(root)[1] > 0:
                         op.move(root, gang.stash, note=f"{miniature.name} died")
@@ -1104,7 +907,7 @@ def pay_ransom(request, pk):
 
 @login_required
 def clean_house(request, pk):
-    """Clear In Recovery across the gang: the end of the cycle, by hand."""
+    """Clear Recovery statuses through an owner-authorised operation and report affected models."""
     from n26.analytics import EventVerb, N26Noun, record
     from n26.core.operations import operation
 
@@ -1131,14 +934,19 @@ def clean_house(request, pk):
 
 @login_required
 def rename_fighter(request, pk):
-    """Rename one model: the act behind the model's own-page dialog.
+    """Rename an owned model through an operation, recording the previous name.
 
-    No rating moves and nothing is priced, but a rename is part of the
-    gang's story, so it goes through an operation and the history keeps
-    both names. GET reopens the dialog instead of acting, so the
-    address can be followed, sent, or reloaded without renaming anyone.
+    GET opens confirmation. Retain validated Edit-page navigation state and return
+    htmx dialog or saved-header partials when requested from that surface.
     """
+    from django.http import JsonResponse
+
     from n26.analytics import EventVerb, N26Noun, record
+    from n26.core.fighter_edit_commands import completed, wants_fighter_json
+    from n26.core.fighter_edit_versions import (
+        save_fighter_details_version,
+        stale_fighter_details,
+    )
     from n26.core.forms import RenameFighterForm
     from n26.core.operations import operation
     from n26.core.views.edit import dialog_url, request_edit_dialog_addresses
@@ -1146,15 +954,13 @@ def rename_fighter(request, pk):
     from n26.core.views.permissions import _own_miniature_or_404
 
     miniature = _own_miniature_or_404(request, pk)
-    # The model's own page carries the rename pencil; the sheet still
-    # draws the dialog when ``?rename=`` names a member. The act lands
-    # back on whichever asked. Edit-page state is rebuilt from its allowed
-    # query parameters, and the sheet remains a fixed destination.
+    # Rebuild allowed Edit-page return state; the gang sheet remains a fixed destination.
     if request.GET.get("back") == "edit":
         addresses = request_edit_dialog_addresses(request, miniature)
         back_url = addresses.back
     else:
         back_url = reverse("n26-gang", args=[miniature.membership.gang_id])
+    as_json = request.GET.get("back") == "edit" and wants_fighter_json(request)
     partial = request.GET.get("back") == "edit" and is_htmx(request)
     form = RenameFighterForm(
         request.POST if request.method == "POST" else None,
@@ -1175,16 +981,25 @@ def rename_fighter(request, pk):
         return redirect(dialog_url(back_url, rename=miniature.pk))
 
     if not form.is_valid():
+        if as_json:
+            return JsonResponse({"errors": dict(form.errors)}, status=422)
         messages.error(request, "A model needs a name.")
         return redirect(dialog_url(back_url, rename=miniature.pk))
 
-    was = miniature.name
     name = form.cleaned_data["name"]
-    if name != was:
-        with operation(miniature.membership.gang, actor=request.user) as op:
+    with operation(miniature.membership.gang, actor=request.user) as op:
+        miniature = _own_miniature_or_404(request, pk)
+        if conflict := stale_fighter_details(request, miniature, as_json=as_json):
+            return conflict
+        was = miniature.name
+        if name != was:
             op.rename(miniature, name)
+        revision = save_fighter_details_version(miniature)
+    if name != was:
         record(request, N26Noun.MODEL, EventVerb.UPDATE, miniature, renamed_from=was)
         messages.success(request, f"Renamed {was} to {miniature.name}.")
+    if as_json:
+        return completed(request, revision=revision)
     if partial:
         from n26.core.navigation import fighter_switcher
         from n26.core.rating import read_rating_receipt
@@ -1241,14 +1056,57 @@ def rename_dialog_props(request, miniature, form=None):
     }
 
 
+def _create_gang_form_props(request, form):
+    """Project the founding form's values and validation for the create-gang island.
+
+    Artwork is an allowlisted element tree. The island posts the same field
+    names the form validates.
+    """
+    from django.middleware.csrf import get_token
+
+    from n26.badges import svg_tree
+    from n26.core.templatetags.artwork import safe_artwork
+
+    def field_props(name):
+        field = form[name]
+        return {
+            "label": field.label,
+            "description": field.help_text,
+            "errors": list(field.errors),
+        }
+
+    def text_props(name):
+        value = form[name].value()
+        return {**field_props(name), "value": "" if value is None else str(value)}
+
+    return {
+        "action": reverse("n26-create-gang"),
+        "submitLabel": "Create gang",
+        "csrfToken": get_token(request),
+        "errors": list(form.non_field_errors()),
+        "name": text_props("name"),
+        "gangType": field_props("gang_type"),
+        "gangTypes": [
+            {
+                "value": choice["value"],
+                "label": choice["label"],
+                "description": choice["description"],
+                "checked": choice["checked"],
+                "icon": svg_tree(safe_artwork(choice["icon"])),
+            }
+            for choice in form.gang_type_choices()
+        ],
+        "startingCredits": text_props("starting_credits"),
+        "colour": text_props("colour"),
+    }
+
+
 @login_required
 def create_gang(request):
-    """Found a gang: the design system's create form, wired to write.
+    """Create a gang and its founding assignment in one transaction.
 
-    POST founds for real — the Gang itself, then its founding assignment
-    and whatever the type's built-ins bring, in one operation — and
-    lands on the new gang's own sheet, or first on the screen for what
-    the founding brought, where any of it asks for one.
+    Validate gang-type staging access and the starting budget. After founding,
+    show only gang-hosted arrival questions before opening the new sheet.
     """
     from n26.analytics import EventVerb, N26Noun, record
     from n26.core.arrivals import onward
@@ -1258,9 +1116,7 @@ def create_gang(request):
     from n26.core.render import GANG_SLOT_HOST
     from n26.library.staged import sees_staged
 
-    # Staged gang types are on the cards for whoever may see staged content
-    # — an author checking a type before players meet it — and for nobody
-    # else.
+    # Use the same staged-type access in initial choices and submitted form validation.
     shown = sees_staged(request.user)
     if request.method == "POST":
         form = CreateGangForm(request.POST, include_staged=shown)
@@ -1284,8 +1140,7 @@ def create_gang(request):
                 )
                 with operation(gang, actor=request.user) as op:
                     op.found(gang_type)
-            # Recorded after the founding has committed: an event written
-            # inside the operation would vanish with it if it unwound.
+            # Record analytics after the founding transaction succeeds.
             record(
                 request,
                 N26Noun.GANG,
@@ -1295,16 +1150,8 @@ def create_gang(request):
                 starting_credits=budget,
             )
             messages.success(request, f"Founded {gang.name}.")
-            # To the new gang's own sheet: hiring is the next thing a
-            # founder does, and the dashboard is a detour past every
-            # gang they already have. By way of the screen for what the
-            # founding brought, where any of it asks for one.
-            #
-            # Only the gang's own questions: founding is where somebody
-            # says what the gang is, and a model's question belongs to
-            # the hire that brings the model. A gang type whose built-ins
-            # bring a model would otherwise put that model's questions on
-            # this screen; they stand unresolved on its card instead.
+            # Route founding through gang-hosted interstitials only.
+            # Model questions belong to the acquisition that introduces each model.
             return redirect(
                 onward(
                     request,
@@ -1320,16 +1167,17 @@ def create_gang(request):
     return render(
         request,
         "n26/create_gang.html",
-        {"form": form, "gang_types": form.gang_type_choices()},
+        {
+            "form": form,
+            "create_gang": _create_gang_form_props(request, form),
+        },
     )
 
 
 def _written_page(request, pk, *, field, template):
-    """The gang's writing in ``field``, then every model's.
+    """Render shared gang and model writing with owner-only editing links.
 
-    Anyone may read it, as anyone may read the sheet. Owning the gang
-    adds the Edit links and nothing else. Models with nothing written
-    and no picture are left off rather than listed as empty headings.
+    Omit models without writing or an image.
     """
     from n26.core.render import roster, summarise_roster
 
@@ -1339,9 +1187,6 @@ def _written_page(request, pk, *, field, template):
     entries = [
         {
             "name": model.name,
-            # The library entry beside the owner's name, as the card
-            # header says it — and skipped the same way when nobody has
-            # renamed the model, so it is not named twice.
             "profile": (
                 str(model.membership.profile)
                 if model.membership
@@ -1373,25 +1218,12 @@ def _written_page(request, pk, *, field, template):
 
 
 def gang_lore(request, pk):
-    """The gang's story, then every model's — the written half of a roster.
-
-    Anyone may read it, as anyone may read the sheet: lore is what a
-    player shows people. Owning the gang adds the Edit links and nothing
-    else. Models with nothing written and no picture are left off rather
-    than listed as empty headings.
-    """
+    """Render public gang and model lore using the shared writing-page builder."""
     return _written_page(request, pk, field="lore", template="n26/gang_lore.html")
 
 
 def gang_notes(request, pk):
-    """The gang's notes, then every model's — the working half of a roster.
-
-    Anyone may read it, as anyone may read the sheet: notes are written
-    for the table and shown to whoever holds the address. Owning the
-    gang adds the Edit links and nothing else. Models with nothing
-    written and no picture are left off rather than listed as empty
-    headings.
-    """
+    """Render public gang and model notes using the shared writing-page builder."""
     return _written_page(request, pk, field="notes", template="n26/gang_notes.html")
 
 
@@ -1410,7 +1242,7 @@ def use_campaign_budget(request, pk):
     if not gang.credits_unlimited:
         return redirect("n26-gang", pk=gang.pk)
     try:
-        # Campaign writers take the campaign lock before the gang lock.
+        # Acquire campaign locks before the gang lock.
         with campaign_operation(membership.campaign, actor=request.user):
             with operation(gang, actor=request.user) as op:
                 current = _active_campaign_membership(gang)
@@ -1420,8 +1252,7 @@ def use_campaign_budget(request, pk):
                     or current.campaign.budget is None
                 ):
                     raise Http404("No campaign budget")
-                # The operation refreshes the budget under the gang's lock, so
-                # a repeated submission cannot reset credits that now exist.
+                # Recheck unlimited status and campaign budget under lock to avoid resetting established credits.
                 if not gang.credits_unlimited:
                     return redirect("n26-gang", pk=gang.pk)
                 op.set_budget(current.campaign.budget)
@@ -1453,110 +1284,79 @@ def dismiss_campaign_budget(request, pk):
     return redirect("n26-gang", pk=gang.pk)
 
 
-@login_required
+@never_cache
+@vary_on_headers("Accept")
+@require_http_methods(["GET", "POST"])
 def edit_gang(request, pk):
-    """Edit a standing gang: name, colour, and the credits budget.
+    """Edit one owned gang, returning JSON for independent writing and picture saves."""
+    from django.contrib.auth.views import redirect_to_login
+    from django.middleware.csrf import get_token
 
-    The create form's shape without the one answer that cannot change —
-    the type fixed who could be hired and what the founding brought, so
-    it is shown as the fact it is.
-
-    The budget edit is the interesting part. Its floor is the gang's
-    wealth (see ``EditGangForm``), and the write happens inside an
-    operation so ``settle`` recomputes the credits from the ledger —
-    the budget less everything actually spent — and refuses a budget
-    the spending history cannot fit, unwinding the whole change.
-
-    Notes and lore each have their own form and save. htmx leaves the
-    page as drawn so typing in one box survives saving the other; a
-    full submit lands back on this tab.
-    """
     from n26.analytics import EventVerb, N26Noun, record
-    from n26.core.forms import EditGangForm, GangLoreForm, GangNotesForm, PictureForm
+    from n26.core.edit_revisions import edit_snapshot
+    from n26.core.forms import EditGangForm, GangLoreForm, GangNotesForm
     from n26.core.images import LANDSCAPE, MAX_PX
     from n26.core.operations import NotEnoughCredits, operation
-    from n26.core.views.htmx import stay_or_redirect
+    from n26.core.widgets import rich_text_field_props
+
+    json_requested = (
+        request.get_preferred_type(["text/html", "application/json"])
+        == "application/json"
+    )
+    if not request.user.is_authenticated:
+        if json_requested:
+            return JsonResponse(
+                {"error": "Sign in again to edit this gang."}, status=401
+            )
+        return redirect_to_login(request.get_full_path())
 
     gang = _own_gang_or_404(request, pk)
     at = reverse("n26-edit-gang", args=[gang.pk])
+    notes_at = f"{at}?tab=notes"
     tab = request.GET.get("tab", "general")
     if tab not in {"general", "notes", "dismissed"}:
         tab = "general"
-    if request.method == "POST" and request.POST.get("act") == "picture":
-        form = PictureForm(request.POST, request.FILES, ratio=LANDSCAPE)
-        if form.is_valid():
-            new_picture = bool(form.cleaned_data["image"])
-            dropped_picture = (
-                form.cleaned_data["remove_image"]
-                and bool(gang.image)
-                and not new_picture
-            )
-            with operation(gang, actor=request.user) as op:
-                op.set_gang_image(
-                    form.cleaned_data["image"],
-                    clear=form.cleaned_data["remove_image"],
-                )
-            record(
-                request,
-                N26Noun.GANG,
-                EventVerb.UPDATE,
-                gang,
-                image=new_picture or dropped_picture,
-            )
-            if new_picture:
-                messages.success(request, "Picture saved.")
-            elif dropped_picture:
-                messages.success(request, "Picture removed.")
-            else:
-                messages.success(request, "Nothing changed.")
-        else:
-            # The one field that can refuse — a file that is not an
-            # image. The reason travels as a message to the page this
-            # redirects back to.
-            for wrong in form.errors.get("image", []):
-                messages.error(request, wrong)
-        return redirect(f"{at}?tab=notes")
-    elif request.method == "POST" and request.POST.get("act") == "notes":
-        form = GangNotesForm(request.POST)
-        if form.is_valid():
-            with operation(gang, actor=request.user) as op:
-                op.edit_gang_notes(form.cleaned_data["notes"])
-            record(request, N26Noun.GANG, EventVerb.UPDATE, gang, notes=True)
-            messages.success(request, "Notes saved.")
-        return stay_or_redirect(request, f"{at}?tab=notes")
-    elif request.method == "POST" and request.POST.get("act") == "lore":
-        form = GangLoreForm(request.POST)
-        if form.is_valid():
-            with operation(gang, actor=request.user) as op:
-                op.edit_gang_lore(form.cleaned_data["lore"])
-            record(request, N26Noun.GANG, EventVerb.UPDATE, gang, lore=True)
-            messages.success(request, "Lore saved.")
-        return stay_or_redirect(request, f"{at}?tab=notes")
-    elif request.method == "POST" and not request.POST.get("act"):
-        form = EditGangForm(gang, request.POST)
-        if form.is_valid():
+    action = request.POST.get("act")
+    if request.method == "POST" and action in {"notes", "lore", "picture"}:
+        return _save_gang_detail(request, gang, action, notes_at, json_requested)
+    if json_requested:
+        if request.method == "POST" and action == "check-edit":
+            return _check_gang_detail(request, gang)
+        if request.method == "GET" and tab == "notes":
+            return JsonResponse(_gang_writing_state(edit_snapshot(gang)))
+        return JsonResponse(
+            {"errors": {"__all__": ["Choose a gang edit to save."]}}, status=422
+        )
+
+    if request.method == "POST":
+        tab = "general"
+    props = None
+    form = None
+    notes_form = None
+    if tab == "general":
+        initial = {
+            "name": gang.name,
+            "starting_credits": gang.starting_credits,
+            "colour": gang.colour,
+        }
+        form = EditGangForm(
+            gang,
+            request.POST if request.method == "POST" and not action else None,
+            initial=initial,
+        )
+        if form.is_bound and form.is_valid():
             try:
                 with operation(gang, actor=request.user) as op:
-                    # The name and the budget are the gang's story and
-                    # go through their own verbs, which record them. The
-                    # colour is how a reader draws it and is nobody's
-                    # history, so it is a plain save.
+                    _check_gang_edit_owner(gang, request.user)
                     op.rename_gang(form.cleaned_data["name"])
                     op.set_budget(form.cleaned_data["starting_credits"])
                     gang.colour = form.cleaned_data["colour"]
                     gang.save(update_fields=["colour", "modified"])
                     op.settle()
             except NotEnoughCredits as refusal:
-                # The ledger's own floor: a budget the spending history
-                # cannot fit. The wealth floor usually refuses first, but
-                # the two figures part company where money was spent on
-                # things worth less than was paid.
-                #
-                # The database rolled back, so this instance is holding
-                # figures nothing ever took — a heading and a wealth line
-                # drawn from it would state a change that did not happen.
+                # Display the persisted wealth after the transaction rolls back.
                 gang.refresh_from_db()
-                form.add_error("starting_credits", str(refusal))
+                form.add_error("starting_credits", refusal.public_message)
             else:
                 record(
                     request,
@@ -1567,23 +1367,44 @@ def edit_gang(request, pk):
                 )
                 messages.success(request, f"Saved {gang.name}.")
                 return redirect("n26-gang", pk=gang.pk)
-    elif tab in {"notes", "dismissed"}:
-        form = None
-    else:
-        form = EditGangForm(
-            gang,
-            initial={
-                "name": gang.name,
-                "starting_credits": gang.starting_credits,
-                "colour": gang.colour,
+        props = {
+            "tab": tab,
+            "action": at,
+            "csrfToken": get_token(request),
+            "cancelUrl": reverse("n26-gang", args=[gang.pk]),
+            "name": _gang_field_value(form["name"]),
+            "nameMaxLength": form.fields["name"].max_length,
+            "gangType": str(gang.gang_type),
+            "budget": _gang_field_value(form["starting_credits"]),
+            "wealth": gang.wealth,
+            "colour": _gang_field_value(form["colour"]),
+            "errors": _gang_form_errors(form),
+        }
+    elif tab == "notes":
+        saved = edit_snapshot(gang)
+        notes_form = GangNotesForm(initial={"notes": saved.subject.notes})
+        lore_form = GangLoreForm(initial={"lore": saved.subject.lore})
+        props = {
+            "tab": tab,
+            "action": at,
+            "readUrl": notes_at,
+            "recoveryKey": f"gang-edit:{request.user.pk}:{gang.pk}",
+            "csrfToken": get_token(request),
+            "revisions": saved.revisions,
+            "notes": rich_text_field_props(
+                notes_form["notes"], description=notes_form.fields["notes"].help_text
+            ),
+            "lore": rich_text_field_props(
+                lore_form["lore"], description=lore_form.fields["lore"].help_text
+            ),
+            "picture": {
+                "id": "gang-image",
+                "alt": f"A picture of {gang.name}",
+                "ratio": str(LANDSCAPE),
+                "maxPx": MAX_PX,
+                "imageUrl": _gang_image_url(saved.subject),
             },
-        )
-
-    # A failed save re-renders on the tab its form lives on, whatever
-    # the address said. Notes and lore each redirect (or stay, under
-    # htmx) and never reach here.
-    if request.method == "POST":
-        tab = "general"
+        }
 
     return render(
         request,
@@ -1591,16 +1412,10 @@ def edit_gang(request, pk):
         {
             "gang": gang,
             "form": form,
-            "notes_form": GangNotesForm(initial={"notes": gang.notes}),
-            "lore_form": GangLoreForm(initial={"lore": gang.lore}),
-            "wealth": gang.wealth,
+            "notes_form": notes_form,
+            "edit_props": props,
+            "edit_url": at,
             "tab": tab,
-            # The crop spec the picture box stamps onto the browser's
-            # dialog — handed from the same constants the server crops
-            # with, so the two cannot disagree.
-            "picture_shape": LANDSCAPE,
-            "picture_max": MAX_PX,
-            "picture_url": gang.image.url if gang.image else "",
             "edit_tabs": _edit_tabs(gang, tab),
             "dismissed_choices": (
                 _dismissed_gang_choices(gang) if tab == "dismissed" else []
@@ -1609,20 +1424,149 @@ def edit_gang(request, pk):
     )
 
 
-#: The most a visit may be worth. No table in the book comes near it;
-#: the figure is typed by hand, so a slip on the keyboard is refused
-#: rather than stored.
+def _gang_field_value(field):
+    value = field.value()
+    return "" if value is None else str(value)
+
+
+def _gang_form_errors(form):
+    return {name: list(errors) for name, errors in form.errors.items()}
+
+
+def _gang_image_url(gang):
+    return gang.image.url if gang.image else ""
+
+
+def _check_gang_edit_owner(gang, actor, *fields):
+    gang.refresh_from_db(fields=["owner", "archived", *fields])
+    if gang.owner_id != actor.pk or gang.archived:
+        raise Http404("No such gang")
+
+
+def _gang_detail_state(snapshot, field):
+    return {
+        "revision": snapshot.revisions[field],
+        **(
+            {"imageUrl": _gang_image_url(snapshot.subject)}
+            if field == "picture"
+            else {field: getattr(snapshot.subject, field)}
+        ),
+    }
+
+
+def _gang_writing_state(saved):
+    return {
+        "notes": saved.subject.notes,
+        "lore": saved.subject.lore,
+        "imageUrl": _gang_image_url(saved.subject),
+        "revisions": saved.revisions,
+    }
+
+
+def _check_gang_detail(request, gang):
+    from n26.core.edit_revisions import confirm_edit_version, edit_snapshot
+    from n26.core.operations import operation
+
+    field = request.POST.get("field")
+    expected = request.POST.get("revision")
+    if field not in {"notes", "lore", "picture"} or not expected:
+        return JsonResponse(
+            {"errors": {"__all__": ["Choose a gang edit to check."]}}, status=422
+        )
+    with operation(gang, actor=request.user):
+        _check_gang_edit_owner(gang, request.user, "edit_versions")
+        unchanged, _ = confirm_edit_version(gang, field, expected)
+        data = _gang_writing_state(edit_snapshot(gang))
+    return JsonResponse({**data, "unchanged": unchanged})
+
+
+def _save_gang_detail(request, gang, action, notes_at, json_requested):
+    """Run one independent edit for the HTML and JSON transports."""
+    from n26.analytics import EventVerb, N26Noun, record
+    from n26.core.edit_revisions import edit_snapshot
+    from n26.core.forms import GangLoreForm, GangNotesForm, PictureForm
+    from n26.core.images import LANDSCAPE
+    from n26.core.operations import operation
+    from n26.core.views.htmx import stay_or_redirect
+
+    if action == "picture":
+        form = PictureForm(request.POST, request.FILES, ratio=LANDSCAPE)
+    else:
+        form = (GangNotesForm if action == "notes" else GangLoreForm)(request.POST)
+    if not form.is_valid():
+        if json_requested:
+            return JsonResponse({"errors": _gang_form_errors(form)}, status=422)
+        for error_list in form.errors.values():
+            for message in error_list:
+                messages.error(request, message)
+        return stay_or_redirect(request, notes_at)
+
+    with operation(gang, actor=request.user) as op:
+        _check_gang_edit_owner(
+            gang, request.user, "image" if action == "picture" else action
+        )
+        saved = edit_snapshot(gang)
+        current = saved.revisions[action]
+        expected = request.POST.get("revision")
+        # Cached HTML forms can submit before the first save of this field.
+        if expected != current and (expected or json_requested or current != "v2:0"):
+            if not json_requested:
+                messages.error(request, "Reload the editor before saving this change.")
+                return stay_or_redirect(request, notes_at)
+            label = {"notes": "Notes", "lore": "Lore", "picture": "The picture"}[action]
+            return JsonResponse(
+                {
+                    "errors": {
+                        "__all__": [
+                            f"{label} changed. Review your draft before saving again."
+                        ]
+                    },
+                    **_gang_detail_state(saved, action),
+                },
+                status=409,
+            )
+        if action == "picture":
+            image = form.cleaned_data["image"]
+            clear = form.cleaned_data["remove_image"]
+            removed = bool(gang.image and clear and not image)
+            op.set_gang_image(image, clear=clear)
+            tracked = {"image": bool(image or removed)}
+            if image:
+                message = "Picture saved."
+            elif removed:
+                message = "Picture removed."
+            else:
+                message = "Nothing changed."
+        else:
+            if action == "notes":
+                op.edit_gang_notes(form.cleaned_data["notes"])
+                message = "Notes saved."
+            else:
+                op.edit_gang_lore(form.cleaned_data["lore"])
+                message = "Lore saved."
+            tracked = {action: True}
+        if json_requested:
+            result = {
+                "message": message,
+                **_gang_detail_state(edit_snapshot(gang), action),
+            }
+    record(request, N26Noun.GANG, EventVerb.UPDATE, gang, **tracked)
+    if json_requested:
+        return JsonResponse(result)
+    messages.success(request, message)
+    if action == "picture":
+        return redirect(notes_at)
+    return stay_or_redirect(request, notes_at)
+
+
+#: Bound manually entered visit points before storage.
 TRADE_POINT_CEILING = 999
 
 
 def _brought(data, ticked):
-    """What the visit is worth: the ticks, or a figure typed over them.
+    """Use an explicit bounded trade-point amount when supplied, otherwise the selected-model total.
 
-    The box opens empty. Left empty, the ticks decide. A figure typed
-    there is the amount, even nought — nought is a number somebody
-    meant, not an empty box.
-
-    Raises ValueError on a figure that is not a whole number in range.
+    Zero is explicit. Raise ValueError for non-digits or values above the ceiling.
     """
     typed = (data.get("brought") or "").strip()
     if not typed:
@@ -1633,10 +1577,7 @@ def _brought(data, ticked):
 
 
 def _trade_points_form(offered, offer, amount_label, empty_message):
-    """The tick list and amount box, as JSON the start form's island reads.
-
-    Points ride on each option. The running total is their sum.
-    """
+    """Build visit-selection props with each model's contribution and an optional total override."""
     points = {visitor.key: visitor.trade_points for visitor in offered}
     return {
         "amountLabel": amount_label,
@@ -1662,19 +1603,14 @@ def _trade_points_form(offered, offer, amount_label, empty_message):
 
 
 def _start_help(offered):
-    """What the start form says to do, for the state the gang is in."""
+    """Describe the available model-selection or amount-only visit form."""
     if offered:
         return "Select models to add their Trade Points, or enter the total yourself."
     return "Enter the Trade Points available for this visit."
 
 
 def _the_trading_post():
-    """The standard Trading Post, or None where the library has none.
-
-    Pinned to the default pack, as the equipping screens pin it: names
-    are unique per pack, so a homebrew pack's own "Trading Post" must
-    not shadow the standard one.
-    """
+    """Resolve the standard Trading Post in the default pack, excluding same-named custom posts."""
     from n26.library.models import Collection, get_default_pack
     from n26.library.standard_content import TRADING_POST_COLLECTION
 
@@ -1685,6 +1621,8 @@ def _the_trading_post():
 
 def _dismissed_gang_choices(gang):
     """The gang's live dismissed choices, without loading its models or stash."""
+    from uuid import uuid4
+
     from n26.core.card import (
         build_gang_cards,
         build_modifier_index,
@@ -1693,6 +1631,7 @@ def _dismissed_gang_choices(gang):
     )
     from n26.core.effects import compute
     from n26.core.models import DismissedOffer
+    from n26.core.owned import with_query
     from n26.core.render import GANG_SLOT_HOST, choice_lines, hide_dismissed_choices
 
     card = build_gang_cards([gang], {gang.pk: held_assets(gang)})[gang.pk]
@@ -1701,19 +1640,14 @@ def _dismissed_gang_choices(gang):
     dismissed = []
     hide_dismissed_choices(DismissedOffer.keys_for(gang), choices, removed=dismissed)
     for line in dismissed:
-        line.restore_href = reverse("n26-restore-offer", args=[gang.pk, line.key])
+        line.restore_href = with_query(
+            reverse("n26-restore-offer", args=[gang.pk, line.key]), request_key=uuid4()
+        )
     return dismissed
 
 
 def _edit_tabs(gang, current):
-    """The strip every screen that edits a gang's own facts carries.
-
-    Trade Points sit here rather than on a page of their own because a
-    reader looking for what a gang *has* looks in one place. It keeps its
-    own address all the same: it is a different act with its own two
-    forms, and a strip is a set of links, not a claim that one view
-    answers them all.
-    """
+    """Build gang edit navigation, showing Trade Points only when relevant or already open."""
     at = reverse("n26-edit-gang", args=[gang.pk])
     tabs = [
         {"label": "General", "href": at, "current": current == "general"},
@@ -1762,30 +1696,14 @@ def gang_other_actions(request, pk):
 
 @login_required
 def gang_trade_points(request, pk):
-    """The Visit Trading Post action: the one open, and starting another.
+    """Start or finish the gang's Visit Trading Post activity through operations.
 
-    One act per post. Starting names the fighters who perform it and
-    takes what they add between them; finishing shuts the post and
-    loses whatever is left, which is the book's own rule rather than
-    this screen's idea. Both go through an operation, and the event each
-    writes is what the spending is measured against.
+    Starting uses selected models' points or an explicit bounded amount, including
+    zero. Reject an empty unconfigured visit and a second open visit. Completing
+    discards unspent points. Purchases separately confirm permitted overspending.
 
-    The figures are not a form. A visit adds what its fighters add, and
-    the box beneath the ticks is for an owner who would rather say the
-    figure outright. Empty, the ticks decide; a number there is the
-    amount. The screen stays two plain posts and no query string.
-
-    Two things are refused, and both are refusals a reader cannot reach
-    from the page as drawn. An empty visit: with neither a ticked
-    fighter nor a typed amount there is nothing to start. And a second
-    visit while one is open: the form is shut then, so a start arriving
-    anyway is a stale page rather than an intention. The operation
-    refuses that one too, under the gang's own line, because two clicks
-    on one button arrive together often enough for a state read before
-    the line was taken to be stale by the time the second writes.
-
-    Spending past what a visit added is not among them — the purchase
-    asks whether that was meant, and then does it.
+    Reuse roster and contribution reads for the picker; read any existing receipt
+    separately from its recorded attendance and spending.
     """
     from n26.analytics import EventVerb, N26Noun, record
     from n26.core.activities import founding_card, visit_card
@@ -1822,18 +1740,14 @@ def gang_trade_points(request, pk):
         return redirect(at)
 
     if request.method == "POST":
-        # One action at a time. The form is shut while one is open, so a
-        # start arriving here is a stale page — and silently discarding
-        # the open action's remaining Trade Points is not what whoever
-        # sent it meant.
+        # Do not replace an open visit or silently discard its remaining points.
         if gang.visiting_trading_post:
             messages.error(
                 request,
                 "Complete the open Visit Trading Post action before starting another.",
             )
             return redirect(at)
-        # Ticked boxes name models; anything else names nothing on this
-        # roster, so a tampered form simply sends nobody.
+        # Resolve visiting model keys only against this gang's current roster.
         going = visitors(gang, set(request.POST.getlist("visiting")))
         performing = [visitor for visitor in going if visitor.visiting]
         typed = (request.POST.get("brought") or "").strip()
@@ -1872,9 +1786,7 @@ def gang_trade_points(request, pk):
         )
         return redirect(at)
 
-    # The roster is read once and handed to both readers of it: the page
-    # draws every fighter, and the offer is the few of them who add
-    # something.
+    # Reuse one roster read for the displayed models and contribution offer.
     members = roster(gang)
     completed = gang.founding_completed_at()
     founding_at = ""
@@ -1904,13 +1816,7 @@ def gang_trade_points(request, pk):
             "visit_excluded": visit_excluded,
             "gang": gang,
             "action": at,
-            # Each fighter on the receipt gets a way to their own equip
-            # screen, opened on the post itself: having sent them there,
-            # spending what they added is the next thing an owner
-            # wants. Empty where the library has no post, which leaves
-            # the buttons off rather than sending anybody nowhere.
             "post": _the_trading_post(),
-            # The current visit replaces the start form until completed.
             "visit_card": visit_card(receipt, at) if receipt else None,
             "founding_card": founding_card(gang, founding_at) if founding_at else None,
             "start_founding": founding_at
@@ -1922,8 +1828,6 @@ def gang_trade_points(request, pk):
             else None,
             "visitors": offered,
             "start_help": _start_help(offered),
-            # The box is an alternative to the ticks only where there are
-            # ticks. On its own it is simply the amount.
             "amount_label": amount_label,
             "trade_points_form": _trade_points_form(
                 offered,
@@ -1931,9 +1835,7 @@ def gang_trade_points(request, pk):
                 amount_label,
                 f"No model in {gang.name} adds Trade Points.",
             ),
-            # Every fighter, not only those who performed the action:
-            # what a visit added is the gang's, and it is spent on
-            # whoever it was for. Who went is the ranks on the receipt.
+            # Visit points belong to the gang and can be spent on models beyond its performers.
             "roster": members,
             "offer": offer,
             "edit_tabs": _edit_tabs(gang, "trade-points"),
@@ -1943,29 +1845,12 @@ def gang_trade_points(request, pk):
 
 @login_required
 def gang_founding_action(request, pk):
-    """Start or complete the Spend founding TP action.
+    """Start, reopen or complete founding trade-point activity under the gang lock.
 
-    The card lives on the gang page; this is only the act behind it, so
-    a GET here is somebody following a link and lands back on the page
-    having changed nothing. ``act`` says which of the two was clicked,
-    and both go through an operation, which is what writes the event the
-    history reads.
-
-    Which action is open is read inside the operation, under the gang's
-    own line: two clicks on one button arrive together often enough, and
-    a state read before the line is taken can already be stale by the
-    time the second click writes. Starting a second while one is open is
-    refused there too
-    (``n26.core.operations.Operation.open_activity``). The card offers the
-    one control the state allows, so a post that lands the wrong way
-    round is a stale page rather than an intention.
-
-    Both clicks catch a refusal, not just the one with a rule of its own.
-    Every operation ends by rewriting the gang's credits, and that is
-    where a gang spending past a budget is refused — so a gang whose
-    budget was lowered under what it had already spent refuses even an
-    act that moves no money. The reader gets the sentence and the page
-    back rather than a server error.
+    Validate expected activity identifiers for completion and reopening.
+    Reopening requires completed founding with original grants still available.
+    Repeated starts of an already open activity change nothing. GET only redirects.
+    Report operation refusals, including budget reconciliation, on the source page.
     """
     from n26.analytics import EventVerb, N26Noun, record
     from n26.core.models import Activity
@@ -2043,36 +1928,26 @@ def gang_founding_action(request, pk):
     return redirect(at)
 
 
+def _live_membership_count(gang):
+    from n26.core.models import Miniature
+
+    return Miniature.objects.filter(
+        membership__gang=gang, membership__archived=False
+    ).count()
+
+
 @login_required
 def delete_gang(request, pk):
-    """Deleting a gang: the question at its own address, then the act.
+    """Confirm and archive an owned gang while preserving assignments and ledger history.
 
-    GET asks and changes nothing; the POST from that page archives. Two
-    steps rather than one because the click is not reversible by the
-    player who made it, and because a link that deleted what it pointed
-    at would be deleted by anything that follows links.
-
-    Archiving is the whole of it — the gang stops being listed, stops
-    being searched, stops being drawn in the drawer, and its own pages
-    stop opening, because every one of those readers already asks for
-    live gangs only. Nothing underneath is touched: an assignment's
-    rating and a ledger entry's paid credits are true statements about
-    what happened, and they stay true whether or not the roster they
-    describe is still on show.
-
-    The confirmation counts the roster because the name alone is a weak
-    thing to check a decision against, and a reader with two gangs of
-    similar names deserves a second fact.
-
-    A gang still playing a campaign is taken out of it first, in the same
-    transaction, as the campaign's own Remove from campaign does: the
-    assets it holds go back to the campaign and what the campaign gave it
-    goes, so nothing in the campaign points at a gang nobody can open. The
-    page names the campaign so the owner knows before they click.
+    POST removes active campaign membership and returns campaign assets within
+    the archive transaction. GET shows the live roster count and active campaign
+    before confirmation.
     """
     from n26.analytics import EventVerb, N26Noun, record
     from n26.core.campaigns import archive_gang
-    from n26.core.models import CampaignMembership, Miniature
+    from n26.core.confirm_page import delete_gang_page
+    from n26.core.models import CampaignMembership
 
     gang = _own_gang_or_404(request, pk)
     playing = (
@@ -2082,22 +1957,21 @@ def delete_gang(request, pk):
     )
     if request.method == "POST":
         archive_gang(gang, actor=request.user)
-        # Recorded as a deletion, which is what the player did. That the gang
-        # survives is how the ledger stays true, not something they asked for.
         record(request, N26Noun.GANG, EventVerb.DELETE, gang)
         messages.success(request, f"Deleted {gang.name}.")
         return redirect("n26-gangs")
 
+    campaign = playing.campaign if playing else None
+    roster = _live_membership_count(gang)
     return render(
         request,
-        "n26/delete_gang.html",
+        "n26/confirm_action.html",
         {
+            "page": delete_gang_page(request, gang, roster, campaign),
+            "head_title": f"Delete {gang.name}",
+            "nav_here": "gangs",
             "gang": gang,
-            "campaign": playing.campaign if playing else None,
-            # Live memberships only: a fighter already off the roster is
-            # not one of the things this click takes away.
-            "roster": Miniature.objects.filter(
-                membership__gang=gang, membership__archived=False
-            ).count(),
+            "campaign": campaign,
+            "roster": roster,
         },
     )

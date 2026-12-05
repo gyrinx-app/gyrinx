@@ -1,16 +1,15 @@
-"""Rendering rich text without trusting it.
+"""Sanitise stored editor HTML whenever it is displayed.
 
-Adapted from ``safe_rich_text`` in the main gyrinx app. Anything a rich text
-editor produces is user input that has been round-tripped through a database, so
-it is sanitised at render time rather than on the way in: the stored value stays
-faithful to what the author wrote, and a change to the allowlist takes effect on
-existing content instead of only on whatever is saved next.
+Keep the authored value in storage. Rendering with the current allowlist
+protects existing content when sanitisation rules change.
 """
 
 import re
 
 import bleach
+import tinycss2
 from bleach.css_sanitizer import CSSSanitizer
+from bs4 import BeautifulSoup, NavigableString
 from django import template
 from django.utils.safestring import mark_safe
 
@@ -158,14 +157,13 @@ _DROP_WITH_CONTENT = re.compile(
 
 @register.filter
 def safe_rich_text(value):
-    """Sanitise editor HTML and mark the result safe.
+    """Sanitise editor HTML and return a safe string.
 
     Usage::
 
         {{ page.body|safe_rich_text }}
 
-    No trailing ``|safe`` — the return is already marked, and adding one to the
-    *unsanitised* value by mistake is exactly the failure this exists to prevent.
+    Do not mark the raw value safe; this filter performs the required sanitisation.
     """
     if not value:
         return ""
@@ -183,3 +181,65 @@ def safe_rich_text(value):
             strip_comments=True,
         )
     )
+
+
+_REACT_ATTRIBUTES = {
+    "class": "className",
+    "colspan": "colSpan",
+    "rowspan": "rowSpan",
+    "cellpadding": "cellPadding",
+    "cellspacing": "cellSpacing",
+    "valign": "vAlign",
+}
+
+
+def _rich_text_style(value):
+    result = {}
+    for declaration in tinycss2.parse_declaration_list(
+        value, skip_comments=True, skip_whitespace=True
+    ):
+        if (
+            declaration.type == "declaration"
+            and declaration.lower_name in ALLOWED_STYLES
+        ):
+            first, *rest = declaration.lower_name.split("-")
+            result[first + "".join(word.capitalize() for word in rest)] = (
+                tinycss2.serialize(declaration.value).strip()
+            )
+    return result
+
+
+def _rich_text_node(node):
+    if isinstance(node, NavigableString):
+        return str(node)
+    attributes = {
+        _REACT_ATTRIBUTES.get(name, name): (
+            " ".join(value) if isinstance(value, list) else value
+        )
+        for name, value in node.attrs.items()
+        if name != "style"
+    }
+    if "style" in node.attrs:
+        attributes["style"] = _rich_text_style(node["style"])
+    return {
+        "tag": node.name,
+        "attributes": attributes,
+        "children": [_rich_text_node(child) for child in node.children],
+    }
+
+
+def rich_text_nodes(value):
+    """Project sanitised editor content as React elements and text."""
+    html = str(safe_rich_text(value)).strip()
+    if not html:
+        return []
+    soup = BeautifulSoup(html, "html.parser")
+    return [_rich_text_node(node) for node in soup.children]
+
+
+@register.simple_tag
+def rich_text_widget(field, description):
+    """Connect the editor to the help text rendered by the Cotton component."""
+    if description and field.auto_id:
+        return field.as_widget(attrs={"aria-describedby": f"{field.auto_id}_helptext"})
+    return field.as_widget()

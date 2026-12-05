@@ -1,0 +1,2303 @@
+"""Campaign schedule commands preserve history and deliver committed transitions once."""
+
+import importlib
+from concurrent.futures import ThreadPoolExecutor
+from dataclasses import replace
+from datetime import UTC, date, datetime, timedelta
+from threading import Barrier, Event, Lock, local
+from unittest.mock import patch
+from uuid import uuid4
+
+import pytest
+from django.apps import apps
+from django.contrib.auth.models import User
+from django.core.exceptions import ValidationError
+from django.db import close_old_connections, connection, connections, transaction
+from django.test.utils import CaptureQueriesContext
+from django.utils import timezone
+
+from gyrinx.site.models import Availability, FeatureFlag, Notification
+from n26.core import cycles
+from n26.core import schedule as s
+from n26.core.campaigns import campaign_operation
+from n26.core.cycle_data import template_data
+from n26.core.models import (
+    Assignment,
+    Campaign,
+    CampaignCycle,
+    CampaignCycleCommand,
+    CampaignCycleDelivery,
+    CampaignCycleTransition,
+    CampaignPhase,
+    CampaignPlan,
+    CampaignSchedule,
+    CampaignScheduleTemplate,
+    LedgerEvent,
+)
+from n26.core.operations import Refusal
+from n26.core.reconcile import assert_reconciled
+from n26.flags import CYCLE_TRACKING, POST_CYCLE_SEQUENCE
+from n26.notifications import (
+    deliver_cycle_transition,
+    retry_pending_cycle_notifications,
+)
+from n26.tests.sandbox.actions import found_campaign, found_gang, join_campaign
+
+pytestmark = pytest.mark.django_db
+
+
+@pytest.fixture
+def owner():
+    return User.objects.create_user("cycle-arbitrator")
+
+
+@pytest.fixture
+def campaign(owner, campaign_type):
+    return found_campaign("Ash Road", campaign_type, owner=owner)
+
+
+@pytest.fixture
+def opened():
+    return FeatureFlag.objects.create(
+        slug=CYCLE_TRACKING, name="Campaign cycles", availability=Availability.EVERYONE
+    )
+
+
+@pytest.fixture
+def post_cycle_flag():
+    return FeatureFlag.objects.create(
+        slug=POST_CYCLE_SEQUENCE,
+        name="Post-cycle sequence",
+        availability=Availability.EVERYONE,
+    )
+
+
+@pytest.fixture
+def template():
+    return CampaignScheduleTemplate.objects.create(
+        name=s.DEFAULT_TEMPLATE.name,
+        system_key=cycles.DEFAULT_TEMPLATE_KEY,
+        definition=template_data(s.DEFAULT_TEMPLATE),
+    )
+
+
+@pytest.fixture
+def configured(campaign, owner, template, opened):
+    cycles.configure(
+        campaign,
+        actor=owner,
+        template_id=template.pk,
+        current_position=0,
+        mode="repeating",
+        request_key=uuid4(),
+        calendar=s.CycleCalendar(date(2026, 11, 1)),
+    )
+    return cycles.load(campaign)
+
+
+@pytest.fixture
+def player(campaign, owner):
+    player = User.objects.create_user("cycle-player")
+    with campaign_operation(campaign, actor=owner) as act:
+        act.invite(player)
+    with campaign_operation(campaign, actor=player) as act:
+        act.answer_invitation(player, True)
+    return player
+
+
+def start_campaign(campaign, owner):
+    with campaign_operation(campaign, actor=owner) as act:
+        act.set_status(Campaign.Status.IN_PROGRESS)
+    return cycles.load(campaign)
+
+
+def advance(campaign, owner, before, *, key=None):
+    return cycles.advance(
+        campaign,
+        actor=owner,
+        expected_current=before.current_cycle_id,
+        expected_revision=before.revision,
+        request_key=key or uuid4(),
+    )
+
+
+def concurrent(work):
+    barrier = Barrier(2)
+
+    def run():
+        close_old_connections()
+        try:
+            with connection.cursor() as cursor:
+                cursor.execute("SET lock_timeout = '5s'")
+            barrier.wait(timeout=10)
+            return work()
+        finally:
+            connections.close_all()
+
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        futures = [pool.submit(run) for _ in range(2)]
+        return [future.result(timeout=20) for future in futures]
+
+
+class TestSetupAndAccess:
+    def test_only_authors_can_create_or_export_templates(
+        self, owner, configured, campaign, opened
+    ):
+        count = CampaignScheduleTemplate.objects.count()
+        with pytest.raises(Refusal, match="content authors"):
+            cycles.create_template(
+                actor=owner,
+                name="Not authored",
+                definition=template_data(s.DEFAULT_TEMPLATE),
+            )
+        with pytest.raises(Refusal, match="content authors"):
+            cycles.save_template(
+                campaign,
+                actor=owner,
+                name="Not authored",
+                expected_revision=configured.revision,
+                request_key=uuid4(),
+            )
+        assert CampaignScheduleTemplate.objects.count() == count
+
+    def test_author_admin_keeps_templates_flagged_and_publishes_new_definitions(
+        self, client, owner, opened
+    ):
+        import json
+
+        from django.urls import reverse
+
+        owner.is_staff = True
+        owner.save(update_fields=["is_staff"])
+        client.force_login(owner)
+        url = reverse("admin:n26_campaignscheduletemplate_add")
+        assert client.get(url).status_code == 200
+        response = client.post(
+            url,
+            {
+                "name": "Authored opening",
+                "definition": json.dumps(template_data(s.DEFAULT_TEMPLATE)),
+                "_save": "Save",
+            },
+        )
+        assert response.status_code == 302
+        authored = CampaignScheduleTemplate.objects.get(name="Authored opening")
+        assert authored.owner is None
+        assert (
+            cycles.templates_for(User.objects.create_user("template-reader"))
+            .filter(pk=authored.pk)
+            .exists()
+        )
+        opened.availability = Availability.OFF
+        opened.save()
+        assert client.get(url).status_code == 403
+
+    def test_custom_setup_without_a_definition_is_refused(
+        self, campaign, owner, opened
+    ):
+        with pytest.raises(Refusal, match="custom schedule"):
+            cycles.configure(
+                campaign,
+                actor=owner,
+                template_id="",
+                current_position=None,
+                mode="fixed",
+                request_key=uuid4(),
+                calendar=s.CycleCalendar(date(2026, 11, 1)),
+            )
+        assert not CampaignSchedule.objects.filter(campaign=campaign).exists()
+
+    def test_new_setup_can_save_cycles_without_planning_dates(
+        self, campaign, owner, opened, template
+    ):
+        cycles.configure(
+            campaign,
+            actor=owner,
+            template_id=template.pk,
+            current_position=0,
+            mode="fixed",
+            request_key=uuid4(),
+        )
+        state = cycles.load(campaign)
+        assert state.calendar is None
+        assert state.current.details.starts_on is None
+        assert state.current.details.ends_on is None
+
+    def test_seeding_the_template_is_repeatable_and_does_not_opt_existing_campaigns_in(
+        self, campaign
+    ):
+        before = (campaign.pk, campaign.name, campaign.status)
+        migration = importlib.import_module(
+            "n26.core.migrations.0084_campaign_cycles_and_plans"
+        )
+        migration.seed_schedule_template(apps, None)
+        migration.seed_schedule_template(apps, None)
+        template = CampaignScheduleTemplate.objects.get(
+            system_key=cycles.DEFAULT_TEMPLATE_KEY
+        )
+        assert [step["count"] for step in template.definition["steps"]] == [3, 1, 3]
+        assert not CampaignCycle.objects.exists()
+        assert not CampaignSchedule.objects.exists()
+        campaign.refresh_from_db()
+        assert (campaign.pk, campaign.name, campaign.status) == before
+
+    @pytest.mark.parametrize("occupation", ["Occupation Phase", "Ash Road"])
+    def test_shortening_default_phase_names_preserves_campaign_copies_and_custom_names(
+        self, campaign, owner, template, opened, occupation
+    ):
+        template.definition["phases"][0]["details"]["name"] = occupation
+        template.definition["phases"][2]["details"]["name"] = "Takeover Phase"
+        template.save(update_fields=["definition"])
+        authored = CampaignScheduleTemplate.objects.create(
+            name="Authored schedule", definition=template.definition
+        )
+        cycles.configure(
+            campaign,
+            actor=owner,
+            template_id=template.pk,
+            current_position=0,
+            mode="fixed",
+            request_key=uuid4(),
+            calendar=s.CycleCalendar(date(2026, 11, 1)),
+        )
+        before = cycles.load(campaign)
+        migration = importlib.import_module(
+            "n26.core.migrations.0088_shorten_default_schedule_phase_names"
+        )
+        migration.shorten_phase_names(apps, None)
+        migration.shorten_phase_names(apps, None)
+        template.refresh_from_db()
+        authored.refresh_from_db()
+        assert [
+            phase["details"]["name"] for phase in template.definition["phases"]
+        ] == [
+            "Occupation" if occupation == "Occupation Phase" else occupation,
+            "Downtime",
+            "Takeover",
+        ]
+        assert authored.definition["phases"][0]["details"]["name"] == occupation
+        assert authored.definition["phases"][2]["details"]["name"] == "Takeover Phase"
+        assert cycles.load(campaign) == before
+
+    def test_foreign_template_and_malformed_template_ids_are_refused(
+        self, campaign, owner, template, opened
+    ):
+        foreign_owner = User.objects.create_user("other-author", is_staff=True)
+        foreign = cycles.create_template(
+            actor=foreign_owner, name="Private", definition=template.definition
+        )
+        for identity in (foreign.pk, "not-an-id"):
+            with pytest.raises(Refusal, match="your schedule templates"):
+                cycles.configure(
+                    campaign,
+                    actor=owner,
+                    template_id=identity,
+                    current_position=0,
+                    mode="fixed",
+                    request_key=uuid4(),
+                )
+        assert not CampaignSchedule.objects.exists()
+
+    def test_missing_flag_refuses_setup_without_writing(
+        self, campaign, owner, template
+    ):
+        with pytest.raises(Refusal, match="not available"):
+            cycles.configure(
+                campaign,
+                actor=owner,
+                template_id=template.pk,
+                current_position=0,
+                mode="fixed",
+                request_key=uuid4(),
+            )
+        assert not CampaignSchedule.objects.exists()
+        assert not CampaignCycle.objects.exists()
+        assert not CampaignCycleCommand.objects.exists()
+
+    def test_initial_setup_copies_the_template_without_starting(
+        self, campaign, owner, template, opened
+    ):
+        cycles.configure(
+            campaign,
+            actor=owner,
+            template_id=template.pk,
+            current_position=3,
+            mode="fixed",
+            request_key=uuid4(),
+        )
+        configured = cycles.load(campaign)
+        assert len(configured.cycles) == 7
+        assert configured.current == configured.cycles[3]
+        assert configured.current_phase.details.name == "Downtime"
+        assert s.project(configured) == ()
+        assert configured.status == "pre_campaign"
+        assert not CampaignCycleTransition.objects.exists()
+        assert not CampaignCycleDelivery.objects.exists()
+        assert len(configured.phases) == 3
+        assert CampaignPlan.objects.count() == 1
+
+    def test_an_accepted_player_can_select_but_cannot_manage(
+        self, campaign, configured, player
+    ):
+        target = s.project(configured, limit=2)[-1]
+        with pytest.raises(Refusal, match="Only the arbitrator"):
+            cycles.edit_cycle(
+                campaign,
+                actor=player,
+                target=target.ref,
+                details=s.CycleDetails(target.phase_id),
+                expected_revision=configured.revision,
+                request_key=uuid4(),
+            )
+        with campaign_operation(campaign, actor=player) as act:
+            selected = cycles.resolve_selection(act, target.ref)
+        assert selected.order == 3
+        assert CampaignCycle.objects.count() == 3
+        assert cycles.load(campaign).current_cycle_id == configured.current_cycle_id
+        assert not CampaignCycleTransition.objects.exists()
+
+    def test_disabling_the_flag_preserves_data_and_existing_status_actions(
+        self, campaign, owner, configured, opened
+    ):
+        opened.availability = Availability.OFF
+        opened.save()
+        with pytest.raises(Refusal, match="not available"):
+            advance(campaign, owner, configured)
+        with campaign_operation(campaign, actor=owner) as act:
+            act.set_status(Campaign.Status.IN_PROGRESS)
+        retained = cycles.load(campaign)
+        assert retained.current_cycle_id == configured.current_cycle_id
+        assert retained.status == "in_progress"
+        assert not CampaignCycleTransition.objects.exists()
+        opened.availability = Availability.EVERYONE
+        opened.save()
+        advance(campaign, owner, retained)
+        assert cycles.load(campaign).current.order == 2
+
+    def test_status_changes_while_disabled_invalidate_old_phase_reassignments(
+        self, campaign, owner, configured, opened
+    ):
+        opened.availability = Availability.OFF
+        opened.save()
+        with campaign_operation(campaign, actor=owner) as act:
+            act.set_status(Campaign.Status.IN_PROGRESS)
+        retained = cycles.load(campaign)
+        assert retained.revision == configured.revision + 1
+        assert retained.current_cycle_id == configured.current_cycle_id
+        opened.availability = Availability.EVERYONE
+        opened.save()
+        with pytest.raises(cycles.CycleConflict, match="schedule changed"):
+            cycles.edit_cycle(
+                campaign,
+                actor=owner,
+                target=s.SavedCycleRef(configured.current_cycle_id),
+                details=s.CycleDetails(configured.phases[1].id),
+                expected_revision=configured.revision,
+                request_key=uuid4(),
+            )
+        after = cycles.load(campaign)
+        assert after == retained
+        assert not CampaignCycleTransition.objects.exists()
+        assert not CampaignCycleDelivery.objects.exists()
+        assert CampaignCycleCommand.objects.count() == 1
+
+
+class TestMaterialisation:
+    @pytest.mark.parametrize("identity", ["", "x" * 27])
+    def test_invalid_step_identities_cannot_be_committed_as_a_replacement_plan(
+        self, campaign, owner, configured, identity
+    ):
+        with pytest.raises(Refusal):
+            cycles.replace_plan(
+                campaign,
+                actor=owner,
+                steps=(s.PlanStep(identity, configured.current_phase.id, 1),),
+                mode="fixed",
+                expected_revision=configured.revision,
+                request_key=uuid4(),
+            )
+        assert cycles.load(campaign) == configured
+        assert CampaignPlan.objects.count() == 1
+
+    def test_editing_cycle_six_saves_the_prefix_without_starting(
+        self, campaign, owner, configured
+    ):
+        target = s.project(configured, limit=5)[-1]
+        result = cycles.edit_cycle(
+            campaign,
+            actor=owner,
+            target=target.ref,
+            details=s.CycleDetails(target.phase_id, custom_name="The crossing"),
+            expected_revision=configured.revision,
+            request_key=uuid4(),
+        )
+        after = cycles.load(campaign)
+        assert len(after.cycles) == 6
+        assert after.current_cycle_id == configured.current_cycle_id
+        assert after.cycles[-1].id == result.cycle_id
+        assert after.cycles[-1].name == "The crossing"
+        assert after.next_position == 6
+        assert not CampaignCycleTransition.objects.exists()
+
+    def test_exact_replay_returns_the_receipt_before_checking_a_stale_revision(
+        self, campaign, owner, configured
+    ):
+        target = s.project(configured, limit=3)[-1]
+        arguments = dict(
+            actor=owner,
+            target=target.ref,
+            details=s.CycleDetails(target.phase_id),
+            expected_revision=configured.revision,
+            request_key=uuid4(),
+        )
+        first = cycles.edit_cycle(campaign, **arguments)
+        replay = cycles.edit_cycle(campaign, **arguments)
+        assert replay.replayed
+        assert replay.cycle_id == first.cycle_id
+        assert replay.revision == first.revision
+        assert CampaignCycle.objects.count() == 4
+        assert CampaignCycleCommand.objects.count() == 2
+        with pytest.raises(cycles.CycleConflict, match="different change"):
+            cycles.edit_cycle(
+                campaign,
+                **{**arguments, "details": s.CycleDetails(target.phase_id, "Other")},
+            )
+
+    def test_an_outer_rollback_removes_the_prefix_and_command_receipt(
+        self, campaign, owner, configured
+    ):
+        target = s.project(configured, limit=5)[-1]
+        with pytest.raises(RuntimeError, match="cancel"):
+            with transaction.atomic():
+                cycles.edit_cycle(
+                    campaign,
+                    actor=owner,
+                    target=target.ref,
+                    details=s.CycleDetails(target.phase_id),
+                    expected_revision=configured.revision,
+                    request_key=uuid4(),
+                )
+                raise RuntimeError("cancel")
+        assert cycles.load(campaign) == configured
+        assert CampaignCycleCommand.objects.count() == 1
+
+    def test_date_edits_and_replacement_preserve_sources_and_the_saved_tail(
+        self, campaign, owner, configured, template
+    ):
+        target = s.project(configured, limit=4)[-1]
+        cycles.edit_cycle(
+            campaign,
+            actor=owner,
+            target=target.ref,
+            details=s.CycleDetails(target.phase_id),
+            expected_revision=configured.revision,
+            request_key=uuid4(),
+        )
+        before = cycles.load(campaign)
+        cycles.edit_cycle(
+            campaign,
+            actor=owner,
+            target=s.SavedCycleRef(before.cycles[0].id),
+            details=replace(
+                before.cycles[0].details,
+                starts_on=date(2020, 1, 1),
+                ends_on=date(2020, 1, 7),
+            ),
+            expected_revision=before.revision,
+            request_key=uuid4(),
+        )
+        dated = cycles.load(campaign)
+        cycles.apply_template(
+            campaign,
+            actor=owner,
+            template_id=template.pk,
+            mode="repeating",
+            expected_revision=dated.revision,
+            request_key=uuid4(),
+        )
+        after = cycles.load(campaign)
+        assert after.cycles == dated.cycles
+        assert [c.source for c in after.cycles] == [c.source for c in before.cycles]
+        assert after.current_cycle_id == configured.current_cycle_id
+        assert after.next_position == 0
+        assert s.project(after, limit=1)[0].order == 6
+        assert CampaignPlan.objects.count() == 2
+
+
+class TestAdvancement:
+    def test_entering_a_reward_phase_only_pays_the_entry_award(
+        self, campaign, owner, configured, player, gang_type, post_cycle_flag
+    ):
+        gang = found_gang("Ash choir", gang_type, owner=player, budget=1000)
+        join_campaign(gang, campaign)
+        downtime = configured.phases[1]
+        cycles.edit_phase(
+            campaign,
+            actor=owner,
+            phase_id=downtime.id,
+            details=replace(
+                downtime.details,
+                rewards=s.RewardSettings(
+                    win=s.Reward(s.CreditAmount(100), 10),
+                    entry_credits=s.CreditAmount(1000),
+                ),
+            ),
+            expected_revision=configured.revision,
+            request_key=uuid4(),
+        )
+        before = start_campaign(campaign, owner)
+        held = list(Assignment.objects.filter(gang_root=gang).order_by("id").values())
+        events = LedgerEvent.objects.filter(gang=gang).count()
+        credits, rating = gang.credits, gang.rating
+        for _ in range(3):
+            advance(campaign, owner, before)
+            before = cycles.load(campaign)
+        gang.refresh_from_db()
+        assert before.current_phase.details.name == "Downtime"
+        assert (gang.credits, gang.rating) == (credits + 1000, rating)
+        assert (
+            list(Assignment.objects.filter(gang_root=gang).order_by("id").values())
+            == held
+        )
+        assert LedgerEvent.objects.filter(gang=gang).count() == events + 1
+        assert_reconciled(gang)
+
+    def test_phase_entry_remains_claimable_without_post_cycle_flag(
+        self, campaign, owner, configured, player, gang_type
+    ):
+        from n26.core.models import PhaseCreditReceipt
+        from n26.core.phase_credits import offers, settle
+
+        gang = found_gang("Ash choir", gang_type, owner=player, budget=1000)
+        join_campaign(gang, campaign)
+        phase = configured.phases[1]
+        cycles.edit_phase(
+            campaign,
+            actor=owner,
+            phase_id=phase.id,
+            details=replace(
+                phase.details,
+                rewards=s.RewardSettings(entry_credits=s.CreditAmount(250)),
+            ),
+            expected_revision=configured.revision,
+            request_key=uuid4(),
+        )
+        start_campaign(campaign, owner)
+        for _ in range(3):
+            advance(campaign, owner, cycles.load(campaign))
+        assert not PhaseCreditReceipt.objects.filter(gang=gang).exists()
+        (award,) = offers(campaign, gang)
+        settle(campaign, gang, player, award.entry, "collect")
+        gang.refresh_from_db()
+        assert gang.credits == 1250
+
+    def test_saved_future_activation_does_not_consume_another_position(
+        self, campaign, owner, configured
+    ):
+        target = s.project(configured, limit=2)[-1]
+        cycles.edit_cycle(
+            campaign,
+            actor=owner,
+            target=target.ref,
+            details=s.CycleDetails(target.phase_id),
+            expected_revision=configured.revision,
+            request_key=uuid4(),
+        )
+        before = start_campaign(campaign, owner)
+        result = advance(campaign, owner, before)
+        after = cycles.load(campaign)
+        assert after.current.order == 2
+        assert len(after.cycles) == len(before.cycles)
+        assert after.next_position == before.next_position
+        assert result.transition_id
+        assert CampaignCycleTransition.objects.count() == 2
+
+    def test_advancement_replay_and_stale_submissions_cannot_skip_a_cycle(
+        self, campaign, owner, configured
+    ):
+        before = start_campaign(campaign, owner)
+        key = uuid4()
+        first = advance(campaign, owner, before, key=key)
+        replay = advance(campaign, owner, before, key=key)
+        assert replay.replayed
+        assert replay.transition_id == first.transition_id
+        with pytest.raises(cycles.CycleConflict, match="schedule changed"):
+            advance(campaign, owner, before)
+        assert cycles.load(campaign).current.order == 2
+        assert CampaignCycleTransition.objects.count() == 2
+
+    def test_finishing_retains_the_final_cycle_and_existing_campaign_status(
+        self, campaign, owner, configured
+    ):
+        before = start_campaign(campaign, owner)
+        cycles.replace_plan(
+            campaign,
+            actor=owner,
+            steps=(),
+            mode="fixed",
+            expected_revision=before.revision,
+            request_key=uuid4(),
+        )
+        before = cycles.load(campaign)
+        cycles.finish(
+            campaign,
+            actor=owner,
+            expected_current=before.current_cycle_id,
+            expected_revision=before.revision,
+            request_key=uuid4(),
+        )
+        campaign.refresh_from_db()
+        assert campaign.status == Campaign.Status.POST_CAMPAIGN
+        assert cycles.load(campaign).current == before.current
+        assert (
+            CampaignCycleTransition.objects.order_by("created").last().kind
+            == "finished"
+        )
+
+
+class TestTransitionDelivery:
+    def test_a_committed_transition_notifies_once_across_task_redelivery(
+        self, campaign, owner, configured, player, task_queue
+    ):
+        with task_queue.capture():
+            start_campaign(campaign, owner)
+        assert CampaignCycleDelivery.objects.count() == 1
+        assert Notification.objects.count() == 0
+        task_queue.deliver_all()
+        first = CampaignCycleDelivery.objects.get()
+        assert first.notification_id
+        assert first.delivered_at
+        assert Notification.objects.get(pk=first.notification_id).owner == player
+        task_queue.redeliver_last("deliver_cycle_transition")
+        assert Notification.objects.count() == 1
+
+
+@pytest.mark.django_db(transaction=True)
+class TestConcurrentWriters:
+    def test_a_snapshot_cannot_mix_its_header_with_a_concurrent_saved_prefix(
+        self, campaign, owner, configured
+    ):
+        locked, writing = Event(), Event()
+        marker = local()
+        original = cycles._load_locked
+        target = s.project(configured, limit=3)[-1].ref
+
+        def read_locked(fresh):
+            if getattr(marker, "reader", False):
+                locked.set()
+                assert writing.wait(timeout=10)
+            return original(fresh)
+
+        def read():
+            close_old_connections()
+            marker.reader = True
+            try:
+                return cycles.load(Campaign.objects.get(pk=campaign.pk))
+            finally:
+                connections.close_all()
+
+        def write():
+            close_old_connections()
+            try:
+                assert locked.wait(timeout=10)
+                writing.set()
+                with campaign_operation(
+                    Campaign.objects.get(pk=campaign.pk),
+                    actor=User.objects.get(pk=owner.pk),
+                ) as act:
+                    cycles.resolve_selection(act, target)
+            finally:
+                connections.close_all()
+
+        with patch("n26.core.cycles._load_locked", side_effect=read_locked):
+            with ThreadPoolExecutor(max_workers=2) as pool:
+                reader = pool.submit(read)
+                writer = pool.submit(write)
+                before = reader.result(timeout=20)
+                writer.result(timeout=20)
+        assert len(before.cycles) == before.next_position == 1
+        after = cycles.load(campaign)
+        assert len(after.cycles) == after.next_position == 4
+
+    def test_two_selections_materialise_the_same_prefix_once(
+        self, campaign, owner, configured
+    ):
+        target = s.project(configured, limit=5)[-1].ref
+
+        def select():
+            fresh = Campaign.objects.get(pk=campaign.pk)
+            actor = User.objects.get(pk=owner.pk)
+            with campaign_operation(fresh, actor=actor) as act:
+                return cycles.resolve_selection(act, target).pk
+
+        first, second = concurrent(select)
+        assert first == second
+        assert CampaignCycle.objects.count() == 6
+        assert cycles.load(campaign).current_cycle_id == configured.current_cycle_id
+        assert not CampaignCycleTransition.objects.exists()
+
+    def test_two_advancements_with_one_request_key_commit_one_transition(
+        self, campaign, owner, configured
+    ):
+        before = start_campaign(campaign, owner)
+        key = uuid4()
+
+        def submit():
+            return advance(
+                Campaign.objects.get(pk=campaign.pk),
+                User.objects.get(pk=owner.pk),
+                before,
+                key=key,
+            )
+
+        results = concurrent(submit)
+        assert sum(result.replayed for result in results) == 1
+        assert len({result.transition_id for result in results}) == 1
+        assert cycles.load(campaign).current.order == 2
+        assert CampaignCycleTransition.objects.count() == 2
+
+    def test_two_different_advancements_from_one_baseline_cannot_skip_a_cycle(
+        self, campaign, owner, configured
+    ):
+        before = start_campaign(campaign, owner)
+
+        def submit():
+            try:
+                advance(
+                    Campaign.objects.get(pk=campaign.pk),
+                    User.objects.get(pk=owner.pk),
+                    before,
+                )
+            except cycles.CycleConflict:
+                return "conflict"
+            return "saved"
+
+        assert sorted(concurrent(submit)) == ["conflict", "saved"]
+        assert cycles.load(campaign).current.order == 2
+        assert CampaignCycle.objects.count() == 2
+
+
+class TestSnapshotQueries:
+    def test_more_saved_cycles_do_not_add_queries(self, campaign, owner, configured):
+        with CaptureQueriesContext(connection) as small:
+            cycles.load(campaign)
+        target = s.project(configured, limit=6)[-1]
+        cycles.edit_cycle(
+            campaign,
+            actor=owner,
+            target=target.ref,
+            details=s.CycleDetails(target.phase_id),
+            expected_revision=configured.revision,
+            request_key=uuid4(),
+        )
+        with CaptureQueriesContext(connection) as large:
+            cycles.load(campaign)
+        assert len(large) == len(small)
+
+
+class TestRetainedDelivery:
+    def test_later_flag_changes_and_departure_do_not_retract_committed_delivery(
+        self, campaign, owner, configured, player, opened, task_queue
+    ):
+        with task_queue.capture():
+            start_campaign(campaign, owner)
+        opened.availability = Availability.OFF
+        opened.save()
+        campaign.participants.filter(user=player).delete()
+        task_queue.deliver_all()
+        assert Notification.objects.count() == 1
+        assert CampaignCycleDelivery.objects.get().notification_id
+
+    def test_a_failure_after_notification_creation_rolls_back_both_records(
+        self, campaign, owner, configured, player, task_queue
+    ):
+        with task_queue.capture():
+            start_campaign(campaign, owner)
+        delivery = CampaignCycleDelivery.objects.get()
+        with patch.object(
+            CampaignCycleDelivery, "save", side_effect=RuntimeError("crash")
+        ):
+            with pytest.raises(RuntimeError, match="crash"):
+                deliver_cycle_transition.func(str(delivery.transition_id))
+        assert Notification.objects.count() == 0
+        delivery.refresh_from_db()
+        assert delivery.notification_id is None
+        deliver_cycle_transition.func(str(delivery.transition_id))
+        assert Notification.objects.count() == 1
+
+    def test_pending_delivery_recovers_when_publish_fails_after_commit(
+        self, campaign, owner, configured, player, task_queue
+    ):
+        with patch("n26.notifications.deliver_cycle_transition") as task:
+            task.enqueue.side_effect = RuntimeError("publish failed")
+            with task_queue.capture():
+                start_campaign(campaign, owner)
+        assert (
+            CampaignCycleDelivery.objects.filter(delivered_at__isnull=True).count() == 1
+        )
+        assert Notification.objects.count() == 0
+        retry_pending_cycle_notifications.func()
+        assert Notification.objects.count() == 1
+
+
+def test_phase_correction_receipt_keeps_the_previous_cycle_number(
+    campaign, owner, template, opened
+):
+    cycles.configure(
+        campaign,
+        actor=owner,
+        template_id=template.pk,
+        current_position=1,
+        mode="fixed",
+        number_cycles_by_phase=True,
+        request_key=uuid4(),
+    )
+    before = start_campaign(campaign, owner)
+    next_phase = next(
+        p for p in before.phases if p.id != before.current.details.phase_id
+    )
+    cycles.edit_cycle(
+        campaign,
+        actor=owner,
+        target=s.SavedCycleRef(before.current_cycle_id),
+        details=replace(before.current.details, phase_id=next_phase.id),
+        expected_revision=before.revision,
+        request_key=uuid4(),
+    )
+    receipt = campaign.cycle_transitions.get(kind="phase_changed").receipt
+    assert receipt["previous_cycle"] == "Cycle 1.2"
+    assert receipt["current_cycle"] == "Cycle 2.1"
+
+
+class TestCrossCampaignValidation:
+    def test_a_phase_kept_only_by_transition_history_is_archived(
+        self, campaign, owner, configured
+    ):
+        cycles.duplicate_phase(
+            campaign,
+            actor=owner,
+            phase_id=configured.current_phase.id,
+            name="Interlude",
+            expected_revision=configured.revision,
+            request_key=uuid4(),
+        )
+        copied = cycles.load(campaign)
+        phase_id = copied.phases[-1].id
+        cycles.edit_cycle(
+            campaign,
+            actor=owner,
+            target=s.SavedCycleRef(copied.current_cycle_id),
+            details=replace(copied.current.details, phase_id=phase_id),
+            expected_revision=copied.revision,
+            request_key=uuid4(),
+        )
+        before = start_campaign(campaign, owner)
+        cycles.edit_cycle(
+            campaign,
+            actor=owner,
+            target=s.SavedCycleRef(before.current_cycle_id),
+            details=replace(
+                before.current.details, phase_id=configured.current_phase.id
+            ),
+            expected_revision=before.revision,
+            request_key=uuid4(),
+        )
+        after = cycles.load(campaign)
+        transitions = list(
+            CampaignCycleTransition.objects.values_list(
+                "pk", "current_phase_id", "previous_phase_id"
+            )
+        )
+        cycles.delete_phase(
+            campaign,
+            actor=owner,
+            phase_id=phase_id,
+            expected_revision=after.revision,
+            request_key=uuid4(),
+        )
+        assert CampaignPhase.objects.get(pk=phase_id).archived
+        assert (
+            list(
+                CampaignCycleTransition.objects.values_list(
+                    "pk", "current_phase_id", "previous_phase_id"
+                )
+            )
+            == transitions
+        )
+
+    def test_a_cycle_cannot_take_a_foreign_phase(
+        self, campaign, owner, configured, campaign_type
+    ):
+        other = found_campaign("Other road", campaign_type, owner=owner)
+        foreign = CampaignPhase.objects.create(campaign=other, name="Foreign")
+        cycle = CampaignCycle.objects.get(pk=configured.current_cycle_id)
+        cycle.phase = foreign
+        with pytest.raises(ValidationError, match="phase from this campaign"):
+            cycle.full_clean()
+        assert cycles.load(campaign) == configured
+
+
+class TestDatesFromProgression:
+    @pytest.fixture
+    def undated(self, campaign, owner, template, opened):
+        cycles.configure(
+            campaign,
+            actor=owner,
+            template_id=template.pk,
+            current_position=0,
+            mode="repeating",
+            request_key=uuid4(),
+        )
+        return cycles.load(campaign)
+
+    def test_start_advance_and_finish_fill_dates_and_replays_keep_them(
+        self, campaign, owner, undated
+    ):
+        with patch(
+            "n26.core.cycles.timezone.now",
+            return_value=datetime(2026, 11, 1, 12, tzinfo=UTC),
+        ):
+            state = start_campaign(campaign, owner)
+        assert state.current.details.starts_on == date(2026, 11, 1)
+        assert state.current.details.ends_on is None
+        key = uuid4()
+        with patch(
+            "n26.core.cycles.timezone.now",
+            return_value=datetime(2026, 11, 8, 12, tzinfo=UTC),
+        ):
+            first = advance(campaign, owner, state, key=key)
+        saved = cycles.load(campaign)
+        assert saved.cycles[0].details.ends_on == date(2026, 11, 8)
+        assert saved.current.details.starts_on == date(2026, 11, 8)
+        assert advance(campaign, owner, state, key=key).replayed
+        assert cycles.load(campaign) == saved
+        assert campaign.cycle_transitions.filter(pk=first.transition_id).count() == 1
+        with patch(
+            "n26.core.cycles.timezone.now",
+            return_value=datetime(2026, 11, 15, 12, tzinfo=UTC),
+        ):
+            cycles.finish(
+                campaign,
+                actor=owner,
+                expected_current=saved.current_cycle_id,
+                expected_revision=saved.revision,
+                request_key=uuid4(),
+            )
+        assert cycles.load(campaign).current.details.ends_on == date(2026, 11, 15)
+
+    def test_same_day_progression_keeps_the_schedule_editable(
+        self, campaign, owner, undated
+    ):
+        with patch(
+            "n26.core.cycles.timezone.now",
+            return_value=datetime(2026, 11, 8, 12, tzinfo=UTC),
+        ):
+            state = start_campaign(campaign, owner)
+            for _ in range(3):
+                advance(campaign, owner, state)
+                state = cycles.load(campaign)
+        s.validate_cycle_dates(state.cycles)
+        assert all(c.details.starts_on == date(2026, 11, 8) for c in state.cycles)
+        assert all(c.details.ends_on == date(2026, 11, 8) for c in state.cycles[:-1])
+        cycles.edit_cycle(
+            campaign,
+            actor=owner,
+            target=s.SavedCycleRef(state.current.id),
+            details=replace(
+                state.current.details,
+                custom_name="The siege",
+                ends_on=date(2026, 11, 9),
+            ),
+            expected_revision=state.revision,
+            request_key=uuid4(),
+        )
+        assert cycles.load(campaign).current.details.custom_name == "The siege"
+
+    def test_start_uses_the_local_day_and_finishing_via_campaign_status_fills_the_end(
+        self, campaign, owner, undated
+    ):
+        with (
+            timezone.override("Pacific/Auckland"),
+            patch(
+                "n26.core.cycles.timezone.now",
+                return_value=datetime(2026, 11, 1, 23, 30, tzinfo=UTC),
+            ),
+        ):
+            cycles.start(
+                campaign,
+                actor=owner,
+                expected_current=undated.current_cycle_id,
+                expected_revision=undated.revision,
+                request_key=uuid4(),
+            )
+            with campaign_operation(campaign, actor=owner) as act:
+                act.set_status(Campaign.Status.POST_CAMPAIGN)
+        current = cycles.load(campaign).current
+        assert current.details.starts_on == current.details.ends_on == date(2026, 11, 2)
+
+    def test_existing_planned_dates_are_preserved(self, campaign, owner, configured):
+        original = configured.current.details
+        state = start_campaign(campaign, owner)
+        advance(campaign, owner, state)
+        assert cycles.load(campaign).cycles[0].details == original
+
+    @pytest.mark.parametrize("day", [8, 16])
+    def test_mixed_planned_and_blank_dates_keep_later_advances_possible(
+        self, campaign, owner, configured, day
+    ):
+        cycles.edit_cycle(
+            campaign,
+            actor=owner,
+            target=s.SavedCycleRef(configured.current.id),
+            details=replace(
+                configured.current.details,
+                starts_on=None if day == 8 else configured.current.details.starts_on,
+                ends_on=None,
+            ),
+            expected_revision=configured.revision,
+            request_key=uuid4(),
+        )
+        with patch(
+            "n26.core.cycles.timezone.now",
+            return_value=datetime(2026, 11, day, 12, tzinfo=UTC),
+        ):
+            before = start_campaign(campaign, owner)
+            key = uuid4()
+            advance(campaign, owner, before, key=key)
+            state = cycles.load(campaign)
+            assert advance(campaign, owner, before, key=key).replayed
+            assert cycles.load(campaign) == state
+            advance(campaign, owner, state)
+        after = cycles.load(campaign)
+        assert after.current.order == 3
+        assert after.cycles[0].details.ends_on == (
+            date(2026, 11, 8) if day == 8 else None
+        )
+        s.validate_cycle_dates(after.cycles)
+
+    def test_configuring_a_running_campaign_dates_only_the_current_cycle(
+        self, campaign, owner, template, opened
+    ):
+        with campaign_operation(campaign, actor=owner) as act:
+            act.set_status(Campaign.Status.IN_PROGRESS)
+        with patch(
+            "n26.core.cycles.timezone.now",
+            return_value=datetime(2026, 11, 8, 12, tzinfo=UTC),
+        ):
+            cycles.configure(
+                campaign,
+                actor=owner,
+                template_id=template.pk,
+                current_position=2,
+                mode="fixed",
+                request_key=uuid4(),
+            )
+        state = cycles.load(campaign)
+        assert state.current.details.starts_on == date(2026, 11, 8)
+        assert all(
+            c.details.starts_on is None
+            for c in state.cycles
+            if c.id != state.current.id
+        )
+        assert all(c.details.ends_on is None for c in state.cycles)
+
+    @pytest.mark.parametrize(
+        "bound,value", [("starts_on", date(2099, 1, 1)), ("ends_on", date(2000, 1, 1))]
+    )
+    def test_incompatible_planned_bounds_do_not_block_progression(
+        self, campaign, owner, undated, bound, value
+    ):
+        cycles.edit_cycle(
+            campaign,
+            actor=owner,
+            target=s.SavedCycleRef(undated.current.id),
+            details=replace(undated.current.details, **{bound: value}),
+            expected_revision=undated.revision,
+            request_key=uuid4(),
+        )
+        state = start_campaign(campaign, owner)
+        advance(campaign, owner, state)
+        original = cycles.load(campaign).cycles[0].details
+        assert getattr(original, bound) == value
+        assert (
+            getattr(original, "ends_on" if bound == "starts_on" else "starts_on")
+            is None
+        )
+
+
+class TestStoredCycleDates:
+    def test_settings_preserve_saved_dates_and_materialisation_stores_future_ranges(
+        self, campaign, owner, configured
+    ):
+        original = configured.cycles
+        start = original[-1].details.ends_on + timedelta(days=8)
+        cycles.replace_plan(
+            campaign,
+            actor=owner,
+            steps=s.editable_steps(configured),
+            mode="repeating",
+            calendar=s.CycleCalendar(start, 2),
+            expected_revision=configured.revision,
+            request_key=uuid4(),
+        )
+        state = cycles.load(campaign)
+        assert state.cycles == original
+        selected = s.project(state)[2]
+        cycles.edit_cycle(
+            campaign,
+            actor=owner,
+            target=selected.ref,
+            details=s.CycleDetails(
+                selected.phase_id,
+                starts_on=selected.starts_on,
+                ends_on=selected.ends_on,
+            ),
+            expected_revision=state.revision,
+            request_key=uuid4(),
+        )
+        saved = list(campaign.cycles.order_by("order"))
+        assert all(cycle.starts_on and cycle.ends_on for cycle in saved)
+        assert saved[-1].starts_on == selected.starts_on
+        assert saved[-1].ends_on == selected.ends_on
+        assert campaign.cycle_transitions.count() == 0
+
+    def test_overlap_refusal_rolls_back_the_prefix_and_receipt(
+        self, campaign, owner, configured
+    ):
+        target = s.project(configured)[2]
+        original = configured.current.details
+        count = campaign.cycle_commands.count()
+        with pytest.raises(Refusal, match="overlap"):
+            cycles.edit_cycle(
+                campaign,
+                actor=owner,
+                target=target.ref,
+                details=s.CycleDetails(
+                    target.phase_id,
+                    starts_on=original.starts_on,
+                    ends_on=original.ends_on,
+                ),
+                expected_revision=configured.revision,
+                request_key=uuid4(),
+            )
+        assert cycles.load(campaign) == configured
+        assert campaign.cycle_commands.count() == count
+
+    def test_unchanged_settings_preserve_monthly_anchor_and_revision(
+        self, campaign, owner, configured
+    ):
+        first_start = configured.current.details.ends_on + timedelta(days=8)
+        cycles.replace_plan(
+            campaign,
+            actor=owner,
+            steps=s.editable_steps(configured),
+            mode="repeating",
+            calendar=s.CycleCalendar(first_start, unit="months"),
+            expected_revision=configured.revision,
+            request_key=uuid4(),
+        )
+        before = cycles.load(campaign)
+        cycles.replace_plan(
+            campaign,
+            actor=owner,
+            steps=s.editable_steps(before),
+            mode="repeating",
+            calendar=s.CycleCalendar(s.project(before)[0].starts_on, unit="months"),
+            expected_revision=before.revision,
+            request_key=uuid4(),
+        )
+        assert cycles.load(campaign) == before
+
+
+class TestIndependentlyOptionalCycleDates:
+    @pytest.mark.parametrize(
+        "start,end",
+        [
+            (None, None),
+            (date(2026, 11, 1), None),
+            (None, date(2026, 11, 7)),
+            (date(2026, 11, 1), date(2026, 11, 7)),
+        ],
+    )
+    def test_each_date_state_persists_and_exact_retries_keep_identity(
+        self, campaign, owner, configured, start, end
+    ):
+        selected = configured.current
+        args = dict(
+            actor=owner,
+            target=s.SavedCycleRef(selected.id),
+            details=replace(selected.details, starts_on=start, ends_on=end),
+            expected_revision=configured.revision,
+            request_key=uuid4(),
+        )
+        result = cycles.edit_cycle(campaign, **args)
+        after = cycles.load(campaign)
+        assert (after.current.details.starts_on, after.current.details.ends_on) == (
+            start,
+            end,
+        )
+        assert after.current.id == selected.id
+        assert after.current.source == selected.source
+        assert cycles.edit_cycle(campaign, **args).replayed
+        assert cycles.load(campaign) == after
+        assert result.transition_id is None
+        assert campaign.cycle_transitions.count() == 0
+        with pytest.raises(cycles.CycleKeyConflict):
+            cycles.edit_cycle(
+                campaign,
+                **{**args, "details": replace(args["details"], custom_name="Changed")},
+            )
+
+    def test_manual_end_date_alignment_shifts_only_known_later_bounds_atomically(
+        self, campaign, owner, configured
+    ):
+        cycles.replace_plan(
+            campaign,
+            actor=owner,
+            steps=configured.plan.steps,
+            mode="repeating",
+            clear_calendar=True,
+            expected_revision=configured.revision,
+            request_key=uuid4(),
+        )
+        state = cycles.load(campaign)
+        target = s.project(state)[1]
+        cycles.edit_cycle(
+            campaign,
+            actor=owner,
+            target=target.ref,
+            details=s.CycleDetails(target.phase_id, ends_on=date(2026, 11, 20)),
+            expected_revision=state.revision,
+            request_key=uuid4(),
+        )
+        state = cycles.load(campaign)
+        second = state.cycles[1]
+        cycles.edit_cycle(
+            campaign,
+            actor=owner,
+            target=s.SavedCycleRef(second.id),
+            details=replace(second.details, starts_on=date(2026, 11, 10)),
+            expected_revision=state.revision,
+            request_key=uuid4(),
+        )
+        state = cycles.load(campaign)
+        first = state.current
+        cycles.edit_cycle(
+            campaign,
+            actor=owner,
+            target=s.SavedCycleRef(first.id),
+            details=replace(first.details, ends_on=None),
+            expected_revision=state.revision,
+            request_key=uuid4(),
+        )
+        state = cycles.load(campaign)
+        args = dict(
+            actor=owner,
+            target=s.SavedCycleRef(first.id),
+            details=replace(state.current.details, ends_on=date(2026, 11, 12)),
+            expected_revision=state.revision,
+            request_key=uuid4(),
+        )
+        count = campaign.cycle_commands.count()
+        with pytest.raises(Refusal, match="overlap"):
+            cycles.edit_cycle(campaign, **args)
+        assert cycles.load(campaign) == state
+        assert campaign.cycle_commands.count() == count
+        cycles.edit_cycle(campaign, **args, shift_later=True)
+        after = cycles.load(campaign)
+        assert after.cycles[1].details.starts_on == date(2026, 11, 13)
+        assert after.cycles[1].details.ends_on is None
+        assert after.cycles[2].details.starts_on is None
+        assert after.cycles[2].details.ends_on == date(2026, 11, 23)
+        assert [(c.id, c.source) for c in after.cycles] == [
+            (c.id, c.source) for c in state.cycles
+        ]
+        assert after.current.id == state.current.id
+        assert after.calendar is None
+        assert cycles.edit_cycle(campaign, **args, shift_later=True).replayed
+        assert cycles.load(campaign) == after
+
+
+@pytest.mark.django_db(transaction=True)
+def test_concurrent_date_edits_cannot_commit_overlapping_ranges(
+    campaign, owner, configured
+):
+    target = s.project(configured)[1]
+    cycles.edit_cycle(
+        campaign,
+        actor=owner,
+        target=target.ref,
+        details=s.CycleDetails(
+            target.phase_id, starts_on=target.starts_on, ends_on=target.ends_on
+        ),
+        expected_revision=configured.revision,
+        request_key=uuid4(),
+    )
+    before = cycles.load(campaign)
+    targets = iter(before.cycles[1:])
+    selection = Lock()
+    start = before.cycles[-1].details.ends_on + timedelta(days=8)
+
+    def edit():
+        with selection:
+            selected = next(targets)
+        try:
+            cycles.edit_cycle(
+                campaign,
+                actor=owner,
+                target=s.SavedCycleRef(selected.id),
+                details=replace(
+                    selected.details, starts_on=start, ends_on=start + timedelta(days=6)
+                ),
+                expected_revision=before.revision,
+                request_key=uuid4(),
+                shift_later=True,
+            )
+            return "saved"
+        except cycles.CycleConflict:
+            return "stale"
+
+    assert sorted(concurrent(edit)) == ["saved", "stale"]
+    s.validate_cycle_dates(cycles.load(campaign).cycles)
+
+
+@pytest.mark.django_db(transaction=True)
+def test_concurrent_workers_create_one_inbox_notification(
+    campaign, owner, configured, player, task_queue
+):
+    start_campaign(campaign, owner)
+    delivery = CampaignCycleDelivery.objects.get()
+    baseline = Notification.objects.count()
+    results = concurrent(
+        lambda: deliver_cycle_transition.func(str(delivery.transition_id))
+    )
+    delivery.refresh_from_db()
+    assert sum(results) == 1
+    assert delivery.notification_id
+    assert Notification.objects.count() == baseline + 1
+
+
+class TestScheduleDeletion:
+    def test_recorded_cycle_deletion_refuses_atomically_and_unused_deletion_replays(
+        self, campaign, owner, configured
+    ):
+        from n26.core.cycle_context import CycleContext, lock_campaign
+        from n26.core.models import Battle
+
+        before = start_campaign(campaign, owner)
+        selected = before.current
+        with campaign_operation(campaign, actor=owner) as act:
+            battle = act.record_battle(date=date(2026, 11, 4), scenario="Deletion QA")
+            battle.result = Battle.Result.DRAW
+            battle.save(update_fields=["result"])
+        battle.refresh_from_db()
+        revision = battle.revision
+        transitions = list(CampaignCycleTransition.objects.values())
+        commands = CampaignCycleCommand.objects.count()
+        inputs = dict(
+            actor=owner,
+            target=s.SavedCycleRef(selected.id),
+            no_current=True,
+            expected_revision=before.revision,
+            request_key=uuid4(),
+        )
+        for _ in range(2):
+            with pytest.raises(Refusal, match="recorded activity"):
+                cycles.delete_cycle(campaign, **inputs)
+        battle.refresh_from_db()
+        assert str(battle.cycle_id) == selected.id
+        assert battle.result == Battle.Result.DRAW
+        assert battle.revision == revision
+        assert cycles.load(campaign) == before
+        assert CampaignCycleCommand.objects.count() == commands
+        assert list(CampaignCycleTransition.objects.values()) == transitions
+        context = CycleContext(str(campaign.pk), selected.id)
+        with transaction.atomic():
+            assert str(lock_campaign(context, owner).pk) == selected.id
+
+        future = s.project(before)[0]
+        unused_inputs = dict(
+            inputs, target=future.ref, no_current=False, request_key=uuid4()
+        )
+        first = cycles.delete_cycle(campaign, **unused_inputs)
+        assert cycles.delete_cycle(campaign, **unused_inputs).replayed
+        assert first.transition_id is None
+        assert CampaignCycle.objects.get(
+            source_plan_id=future.source.position.plan_id,
+            source_position=future.source.position.index,
+        ).archived
+        with pytest.raises(cycles.CycleKeyConflict):
+            cycles.delete_cycle(campaign, **dict(unused_inputs, no_current=True))
+        battle.refresh_from_db()
+        assert str(battle.cycle_id) == selected.id and battle.revision == revision
+        assert list(CampaignCycleTransition.objects.values()) == transitions
+
+    def test_global_phase_deletion_archives_saved_occurrences_and_filters_future_without_deliveries(
+        self, campaign, owner, configured
+    ):
+        state = start_campaign(campaign, owner)
+        target = s.project(state, limit=6)[-1]
+        cycles.edit_cycle(
+            campaign,
+            actor=owner,
+            target=target.ref,
+            details=s.CycleDetails(target.phase_id),
+            expected_revision=state.revision,
+            request_key=uuid4(),
+        )
+        state = cycles.load(campaign)
+        before = (
+            CampaignCycleTransition.objects.count(),
+            CampaignCycleDelivery.objects.count(),
+            LedgerEvent.objects.count(),
+        )
+        cycles.delete_phase(
+            campaign,
+            actor=owner,
+            phase_id=state.phases[2].id,
+            expected_revision=state.revision,
+            request_key=uuid4(),
+        )
+        after = cycles.load(campaign)
+        assert [c.id for c in after.cycles if c.archived] == [
+            c.id for c in state.cycles[4:]
+        ]
+        assert after.current == state.current
+        assert after.cycles[:4] == state.cycles[:4]
+        assert all(p.phase_id != state.phases[2].id for p in s.project(after))
+        assert (
+            CampaignCycleTransition.objects.count(),
+            CampaignCycleDelivery.objects.count(),
+            LedgerEvent.objects.count(),
+        ) == before
+
+    def test_stale_and_unauthorised_deletions_write_nothing(
+        self, campaign, owner, configured
+    ):
+        other = User.objects.create_user("deletion-intruder")
+        inputs = dict(
+            target=s.SavedCycleRef(configured.current_cycle_id),
+            no_current=True,
+            expected_revision=configured.revision,
+            request_key=uuid4(),
+        )
+        with pytest.raises(Refusal):
+            cycles.delete_cycle(campaign, actor=other, **inputs)
+        with pytest.raises(cycles.CycleConflict):
+            cycles.delete_cycle(
+                campaign,
+                actor=owner,
+                **{**inputs, "expected_revision": configured.revision + 1},
+            )
+        assert not CampaignCycle.objects.filter(archived=True).exists()
+        assert cycles.load(campaign) == configured
+
+
+def test_unchanged_schedule_save_keeps_deletion_continuation(
+    campaign, owner, template, opened
+):
+    cycles.configure(
+        campaign,
+        actor=owner,
+        template_id=template.pk,
+        current_position=3,
+        mode="repeating",
+        request_key=uuid4(),
+    )
+    state = cycles.load(campaign)
+    cycles.delete_phase(
+        campaign,
+        actor=owner,
+        phase_id=state.current_phase.id,
+        no_current=True,
+        expected_revision=state.revision,
+        request_key=uuid4(),
+    )
+    state = cycles.load(campaign)
+    following = s.project(state)
+    assert following[0].phase_id == state.phases[2].id
+    result = cycles.replace_plan(
+        campaign,
+        actor=owner,
+        steps=state.plan.steps,
+        mode="repeating",
+        expected_revision=state.revision,
+        request_key=uuid4(),
+    )
+    assert result.revision == state.revision
+    assert cycles.load(campaign) == state
+    assert s.project(cycles.load(campaign)) == following
+
+
+class TestPhaseCredits:
+    @pytest.fixture
+    def downtime(self, configured, campaign, owner):
+        phase = configured.phases[1]
+        cycles.edit_phase(
+            campaign,
+            actor=owner,
+            phase_id=phase.id,
+            details=replace(
+                phase.details,
+                rewards=s.RewardSettings(
+                    entry_credits=s.CreditAmount(25, s.DiceAmount(2, 3, 10))
+                ),
+            ),
+            expected_revision=configured.revision,
+            request_key=uuid4(),
+        )
+        before = start_campaign(campaign, owner)
+        for _ in range(3):
+            advance(campaign, owner, before)
+            before = cycles.load(campaign)
+        return before
+
+    def test_join_during_downtime_then_collect_afterwards_once(
+        self, downtime, campaign, owner, player, gang_type, client
+    ):
+        from django.urls import reverse
+
+        from n26.core.models import PhaseCreditReceipt
+        from n26.core.phase_credits import offers
+
+        gang = found_gang("Ash choir", gang_type, owner=player, budget=1000)
+        join_campaign(gang, campaign)
+        advance(campaign, owner, downtime)
+        (award,) = offers(campaign, gang)
+        assert award.eligible
+        url = reverse("n26-phase-credits", args=[campaign.pk, gang.pk])
+        client.force_login(player)
+        player_props = client.get(url).context["props"]
+        assert player_props["awards"][0]["eligible"]
+        data = {"entry": str(award.entry.pk), "method": "collect"}
+        assert client.post(url, data).status_code == 200
+        client.force_login(owner)
+        assert (
+            client.get(url).context["props"]["recoveryKey"]
+            != player_props["recoveryKey"]
+        )
+        assert client.post(url, data).status_code == 200
+        receipt = PhaseCreditReceipt.objects.get()
+        assert receipt.actor == player and sum(receipt.rolls) == 2
+        amount = 25 + sum(n * i for i, n in enumerate(receipt.rolls, 1)) * 10
+        gang.refresh_from_db()
+        assert gang.credits == 1000 + amount
+        assert receipt.payment.cycle_id == award.entry.current_cycle_id
+        assert_reconciled(gang)
+
+    def test_pending_grant_uses_current_timeline_and_paid_grant_keeps_history(
+        self, downtime, campaign, owner, player, gang_type, client
+    ):
+        from django.urls import reverse
+
+        advance(campaign, owner, downtime)
+        gang = found_gang("Late gang", gang_type, owner=player, budget=1000)
+        join_campaign(gang, campaign)
+        url = reverse("n26-phase-credits", args=[campaign.pk, gang.pk])
+        client.force_login(owner)
+
+        def award():
+            (row,) = client.get(url).context["props"]["awards"]
+            return row
+
+        row = award()
+        assert not row["eligible"] and row["cycle"] == "Cycle 4"
+        entry = campaign.cycle_transitions.get(pk=row["entry"])
+        # Archived cycles leave gaps in the stored order.
+        campaign.cycles.filter(order=2).update(archived=True)
+        assert award()["cycle"] == "Cycle 3"
+        CampaignSchedule.objects.filter(campaign=campaign).update(
+            number_cycles_by_phase=True
+        )
+        assert award()["cycle"] == "Cycle 2.1"
+        campaign.cycles.filter(pk=entry.current_cycle_id).update(
+            custom_name="Market week"
+        )
+        assert award()["cycle"] == "Market week"
+        assert (
+            client.post(
+                url, {"entry": row["entry"], "method": "grant", "note": "Late arrival"}
+            ).status_code
+            == 200
+        )
+        assert award()["cycle"] == entry.receipt["current_cycle"] == "Cycle 4"
+
+    def test_legacy_grant_uses_live_cycle_when_block_is_available(
+        self, downtime, campaign, owner, player, gang_type, client
+    ):
+        from django.urls import reverse
+
+        gang = found_gang("Late gang", gang_type, owner=player, budget=1000)
+        join_campaign(gang, campaign)
+        campaign.cycle_transitions.filter(
+            current_cycle_id=downtime.current_cycle_id
+        ).update(phase_occurrence_id=None)
+        CampaignSchedule.objects.filter(campaign=campaign).update(
+            number_cycles_by_phase=True
+        )
+        client.force_login(owner)
+        url = reverse("n26-phase-credits", args=[campaign.pk, gang.pk])
+        (row,) = client.get(url).context["props"]["awards"]
+        assert not row["eligible"] and row["cycle"] == "Cycle 2.1"
+        campaign.cycles.filter(pk=downtime.current_cycle_id).update(
+            phase_occurrence_id=None
+        )
+        (row,) = client.get(url).context["props"]["awards"]
+        assert row["cycle"] == "Cycle 4"
+
+    def test_late_join_requires_noted_grant_or_matching_manual_payment(
+        self, downtime, campaign, owner, player, gang_type, client
+    ):
+        from django.urls import reverse
+
+        from n26.core.models import PhaseCreditReceipt
+        from n26.core.operations import operation
+        from n26.core.phase_credits import offers
+
+        advance(campaign, owner, downtime)
+        for method in ["grant", "paid"]:
+            gang = found_gang(method, gang_type, owner=player, budget=1000)
+            join_campaign(gang, campaign)
+            (award,) = offers(campaign, gang)
+            assert not award.eligible
+            url = reverse("n26-phase-credits", args=[campaign.pk, gang.pk])
+            data = {"entry": str(award.entry.pk), "method": method}
+            client.force_login(player)
+            assert client.get(url).context["props"]["awards"] == []
+            assert client.post(url, data).status_code == 422
+            client.force_login(owner)
+            assert client.post(url, data).status_code == 422
+            data["note"] = "Agreed catch-up payment"
+            if method == "paid":
+                with operation(gang, actor=owner) as op:
+                    payment = op.adjust_credits(65, "Downtime")
+                data["payment"] = str(payment.pk)
+            assert client.post(url, data).status_code == 200
+            receipt = PhaseCreditReceipt.objects.get(gang=gang)
+            assert receipt.method == method and receipt.note == data["note"]
+            gang.refresh_from_db()
+            if method == "paid":
+                assert gang.credits == 1065 and receipt.payment == payment
+            assert_reconciled(gang)
+
+    def test_a_recorded_award_survives_cycle_archival(
+        self, downtime, campaign, player, owner, gang_type
+    ):
+        from n26.core.cycle_context import CycleContext
+        from n26.core.operations import operation
+        from n26.core.phase_credits import offers, settle
+
+        gang = found_gang("Ash Choir", gang_type, owner=player, budget=1000)
+        join_campaign(gang, campaign)
+        (award,) = offers(campaign, gang)
+        advance(campaign, owner, downtime)
+        cycle = award.entry.current_cycle
+        cycle.archived = True
+        cycle.save(update_fields=["archived"])
+        with pytest.raises(Refusal, match="deleted"):
+            with operation(
+                gang, actor=player, cycle_context=CycleContext.from_cycle(cycle)
+            ):
+                pass
+        receipt = settle(campaign, gang, player, award.entry, "collect")
+        assert receipt.payment.cycle_id == cycle.pk
+        assert settle(campaign, gang, player, award.entry, "collect") == receipt
+        gang.refresh_from_db()
+        assert_reconciled(gang)
+
+    def test_destroying_a_gang_removes_the_phase_receipt_and_its_payment(
+        self, downtime, campaign, player, gang_type
+    ):
+        from n26.core.deletion import destroy_gang
+        from n26.core.models import PhaseCreditReceipt
+        from n26.core.phase_credits import offers, settle
+
+        gang = found_gang("Ash Choir", gang_type, owner=player, budget=1000)
+        join_campaign(gang, campaign)
+        (award,) = offers(campaign, gang)
+        receipt = settle(campaign, gang, player, award.entry, "collect")
+        destroy_gang(gang)
+        assert not PhaseCreditReceipt.objects.filter(pk=receipt.pk).exists()
+        assert not LedgerEvent.objects.filter(pk=receipt.payment_id).exists()
+
+    @pytest.mark.parametrize("method", ["collect", "grant", "paid"])
+    def test_destroying_a_campaign_preserves_its_gang_payment(
+        self, downtime, campaign, owner, player, gang_type, method
+    ):
+        from n26.core.deletion import destroy_campaign
+        from n26.core.models import PhaseCreditReceipt
+        from n26.core.operations import operation
+        from n26.core.phase_credits import offers, settle
+
+        gang = found_gang("Ash Choir", gang_type, owner=player, budget=1000)
+        join_campaign(gang, campaign)
+        payment_id = ""
+        if method == "paid":
+            with operation(gang, actor=owner) as op:
+                payment_id = str(op.adjust_credits(65, "Downtime").pk)
+        (award,) = offers(campaign, gang)
+        receipt = settle(
+            campaign,
+            gang,
+            owner,
+            award.entry,
+            method,
+            "Paid at the table",
+            payment_id,
+        )
+        payment = receipt.payment
+        destroy_campaign(campaign)
+        assert not PhaseCreditReceipt.objects.filter(pk=receipt.pk).exists()
+        payment.refresh_from_db()
+        assert payment.campaign_id is None and payment.gang_id == gang.pk
+        gang.refresh_from_db()
+        assert payment.cycle_id is None
+        assert gang.credits == 1000 - payment.credits_delta
+        assert_reconciled(gang)
+
+    @pytest.mark.django_db(transaction=True)
+    def test_simultaneous_collections_share_the_roll_and_payment(
+        self, downtime, campaign, owner, player, gang_type
+    ):
+        from n26.core.phase_credits import offers, settle
+
+        gang = found_gang("Ash choir", gang_type, owner=player, budget=1000)
+        join_campaign(gang, campaign)
+        (award,) = offers(campaign, gang)
+
+        def collect():
+            local_gang = type(gang).objects.get(pk=gang.pk)
+            return settle(campaign, local_gang, player, award.entry, "collect")
+
+        a, b = concurrent(collect)
+        assert a == b and a.payment_id == b.payment_id
+        gang.refresh_from_db()
+        assert_reconciled(gang)
+
+    @pytest.mark.parametrize("tracking", [True, False])
+    def test_gangs_joining_after_play_stops_need_a_grant(
+        self, downtime, campaign, owner, player, gang_type, opened, tracking
+    ):
+        from n26.core.phase_credits import offers
+
+        active = found_gang("Active gang", gang_type, owner=player, budget=1000)
+        join_campaign(active, campaign)
+        if not tracking:
+            opened.delete()
+        with campaign_operation(campaign, actor=owner) as act:
+            act.set_status(
+                Campaign.Status.PRE_CAMPAIGN
+                if tracking
+                else Campaign.Status.POST_CAMPAIGN
+            )
+        late = found_gang("Late gang", gang_type, owner=player, budget=1000)
+        join_campaign(late, campaign)
+        assert offers(campaign, active)[0].eligible
+        assert not offers(campaign, late)[0].eligible
+
+    def test_resuming_without_tracking_reopens_the_original_phase_award(
+        self, downtime, campaign, owner, player, gang_type, opened
+    ):
+        from n26.core.phase_credits import offers, settle
+
+        active = found_gang("Active gang", gang_type, owner=player, budget=1000)
+        join_campaign(active, campaign)
+        (award,) = offers(campaign, active)
+        receipt = settle(campaign, active, player, award.entry, "collect")
+        opened.delete()
+        for status in [Campaign.Status.PRE_CAMPAIGN, Campaign.Status.IN_PROGRESS]:
+            with campaign_operation(campaign, actor=owner) as act:
+                act.set_status(status)
+        late = found_gang("Late gang", gang_type, owner=player, budget=1000)
+        join_campaign(late, campaign)
+        FeatureFlag.objects.create(
+            slug=CYCLE_TRACKING,
+            name="Campaign cycles",
+            availability=Availability.EVERYONE,
+        )
+        (reopened,) = offers(campaign, late)
+        assert reopened.eligible and reopened.entry == award.entry
+        assert settle(campaign, active, player, reopened.entry, "collect") == receipt
+        assert (
+            settle(campaign, late, player, reopened.entry, "collect").entry
+            == award.entry
+        )
+
+    def test_recurring_downtimes_keep_distinct_awards_with_constant_read_queries(
+        self, downtime, campaign, owner, player, gang_type
+    ):
+        from n26.core.phase_credits import offers, pending_cycle_names
+
+        gang = found_gang("Ash choir", gang_type, owner=player, budget=1000)
+        join_campaign(gang, campaign)
+        with CaptureQueriesContext(connection) as first:
+            (original,) = offers(campaign, gang)
+        before = downtime
+        for _ in range(7):
+            advance(campaign, owner, before)
+            before = cycles.load(campaign)
+        with CaptureQueriesContext(connection) as repeated:
+            earlier, later = offers(campaign, gang)
+        assert earlier.entry == original.entry and later.entry != original.entry
+        assert earlier.eligible and later.eligible
+        assert len(first) == len(repeated)
+
+        CampaignSchedule.objects.filter(campaign=campaign).update(
+            number_cycles_by_phase=True
+        )
+        state = cycles.load(campaign)
+        expected = {c.id: state.cycle_name(c) for c in state.cycles if not c.archived}
+        for awards in [(earlier,), (earlier, later)]:
+            ids = {award.entry.current_cycle_id for award in awards}
+            fresh = Campaign.objects.get(pk=campaign.pk)
+            with CaptureQueriesContext(connection) as queries:
+                names = pending_cycle_names(fresh, ids)
+            assert len(queries) == 2
+            assert names == {pk: expected[str(pk)] for pk in ids}
+
+    def test_campaign_table_shows_collection_receipts_and_arbitrator_grants(
+        self, downtime, campaign, owner, player, gang_type
+    ):
+        from n26.core.phase_credits import offers, settle, table_actions
+
+        active = found_gang("Ash Choir", gang_type, owner=player, budget=1000)
+        join_campaign(active, campaign)
+        ids = [str(active.pk)]
+        with CaptureQueriesContext(connection) as one:
+            assert (
+                table_actions(campaign, ids, arbitrator=False)[ids[0]]
+                == "Collect phase credits"
+            )
+        (award,) = offers(campaign, active)
+        settle(campaign, active, player, award.entry, "collect")
+        advance(campaign, owner, downtime)
+        late = found_gang("Furnace Hounds", gang_type, owner=player, budget=1000)
+        join_campaign(late, campaign)
+        ids.append(str(late.pk))
+        with CaptureQueriesContext(connection) as two:
+            assert table_actions(campaign, ids, arbitrator=True) == {
+                ids[0]: "View phase receipts",
+                ids[1]: "Review phase credits",
+            }
+        assert len(one) == len(two)
+        assert table_actions(campaign, ids, arbitrator=False) == {
+            ids[0]: "View phase receipts"
+        }
+        active.refresh_from_db()
+        assert_reconciled(active)
+
+    def test_another_gang_payment_cannot_settle_an_award_and_feature_access_is_required(
+        self, downtime, campaign, owner, player, gang_type, opened, client
+    ):
+        from django.urls import reverse
+
+        from n26.core.models import PhaseCreditReceipt
+        from n26.core.operations import operation
+        from n26.core.phase_credits import offers
+
+        gang = found_gang("Ash Choir", gang_type, owner=player, budget=1000)
+        other = found_gang("Furnace Hounds", gang_type, owner=player, budget=1000)
+        for member in [gang, other]:
+            join_campaign(member, campaign)
+        with operation(other, actor=owner) as op:
+            payment = op.adjust_credits(55, "Downtime payment")
+        (award,) = offers(campaign, gang)
+        url = reverse("n26-phase-credits", args=[campaign.pk, gang.pk])
+        client.force_login(owner)
+        data = {
+            "entry": str(award.entry.pk),
+            "method": "paid",
+            "payment": str(payment.pk),
+            "note": "Paid earlier",
+        }
+        assert client.post(url, data).status_code == 422
+        client.force_login(User.objects.create_user("other-player"))
+        assert client.get(url).status_code == 404
+        client.force_login(player)
+        opened.delete()
+        assert client.post(url, {**data, "method": "collect"}).status_code == 404
+        assert not PhaseCreditReceipt.objects.exists()
+        gang.refresh_from_db()
+        assert gang.credits == 1000
+        assert_reconciled(gang)
+
+
+@pytest.mark.parametrize(
+    ("number_by_phase", "custom_name", "expected"),
+    [
+        (False, "", "Cycle 5"),
+        (True, "", "Cycle 3.1"),
+        (True, "Last stand", "Last stand"),
+    ],
+)
+def test_gang_sheet_cycle_name_matches_the_dashboard_after_an_archive(
+    campaign,
+    owner,
+    template,
+    opened,
+    post_cycle_flag,
+    number_by_phase,
+    custom_name,
+    expected,
+):
+    from n26.core.cycle_display import current_cycle_summary, dashboard_summary
+
+    cycles.configure(
+        campaign,
+        actor=owner,
+        template_id=template.pk,
+        current_position=5,
+        mode="fixed",
+        number_cycles_by_phase=number_by_phase,
+        request_key=uuid4(),
+    )
+    state = start_campaign(campaign, owner)
+    # Leave a gap in stored order within the current phase.
+    campaign.cycles.filter(order=5).update(archived=True)
+    campaign.cycles.filter(pk=state.current_cycle_id).update(custom_name=custom_name)
+    campaign.refresh_from_db()
+
+    summary = current_cycle_summary(campaign.pk, owner)
+    assert summary.name == dashboard_summary(campaign, owner).name == expected
+    assert summary.phase == "Takeover"
+
+
+def test_post_cycle_handoff(
+    post_cycle_flag,
+    configured,
+    campaign,
+    owner,
+    player,
+    gang_type,
+    client,
+    make_profile,
+    counter_tracking,
+):
+    from bs4 import BeautifulSoup
+    from django.urls import reverse
+
+    from n26.core.action_stages import record_home
+    from n26.core.deletion import destroy_campaign
+    from n26.core.models import ActionRecord
+    from n26.core.models.cycle import CycleIncomeReceipt, PhaseCreditReceipt
+
+    phase = configured.phases[1]
+    cycles.edit_phase(
+        campaign,
+        actor=owner,
+        phase_id=phase.id,
+        details=replace(
+            phase.details, rewards=s.RewardSettings(entry_credits=s.CreditAmount(250))
+        ),
+        expected_revision=configured.revision,
+        request_key=uuid4(),
+    )
+    gang = found_gang("Ash Lanterns", gang_type, owner=player, budget=1000)
+    join_campaign(gang, campaign)
+    from n26.core.operations import operation
+    from n26.library import authoring
+    from n26.tests.sandbox.actions import hire
+
+    fighter = hire(gang, make_profile("Hunter"), "Vesper")
+    glitches = authoring.create_counter("Glitches")
+    outcome = authoring.create_outcome(
+        "Evolve suit",
+        authoring.apply_changes(authoring.counter_change(glitches, "set", 0)),
+    )
+    offered = authoring.create_action(
+        "Suit evolution", "post_cycle", outcomes=[outcome]
+    )
+    income = authoring.create_counter("Income")
+    with operation(gang, actor=player) as op:
+        op.assign(offered, miniature=fighter)
+        op.tally(op.assign(glitches, miniature=fighter), 1)
+        op.tally(op.assign(income, gang=gang), 5)
+    client.force_login(player)
+    gang_url = reverse("n26-gang", args=[gang.pk])
+    assert client.get(gang_url).context["campaign_current_cycle"] is None
+    state = start_campaign(campaign, owner)
+    for _ in range(3):
+        state = cycles.load(campaign)
+        advance(campaign, owner, state)
+    receipt = PhaseCreditReceipt.objects.get(gang=gang)
+    assert receipt.method == "automatic"
+    assert receipt.payment.credits_delta == -250
+    gang_page = client.get(gang_url)
+    gang_html = BeautifulSoup(gang_page.content, "html.parser")
+    first = gang_html.select_one("#n26-campaign-state dl > div")
+    assert first is not None
+    assert first.dt.get_text(strip=True) == "Phase and cycle"
+    assert first.dd.get_text(" ", strip=True) == "Downtime Cycle 4"
+    current_cycle = cycles.load(campaign).current
+    assert first.a["href"] == reverse(
+        "n26-campaign-cycle", args=[campaign.pk, current_cycle.id]
+    )
+    post_cycle = gang_html.select_one("#n26-campaign-state #post-cycle")
+    assert post_cycle is not None
+    assert [label.get_text(strip=True) for label in post_cycle.select("dt")] == [
+        "Cycle income",
+        "Fighter actions",
+        "Phase entry credits",
+    ]
+    assert "250¢ received" in post_cycle.get_text()
+    late = found_gang("Sump Saints", gang_type, owner=player, budget=500)
+    with campaign_operation(campaign, actor=owner) as act:
+        act.add_gang(late)
+        act.add_gang(late)
+    late.refresh_from_db()
+    assert late.credits == 750
+    assert PhaseCreditReceipt.objects.filter(gang=late).count() == 1
+    url = reverse("n26-post-cycle", args=[campaign.pk, gang.pk, state.current.id])
+    client.force_login(owner)
+    response = client.get(url)
+    assert response.status_code == 200
+    props = response.context["props"]
+    assert props["arbitrator"]
+    assert props["income"]["amount"] == 5
+    assert sum(source["value"] for source in props["income"]["sources"]) == 5
+    (row,) = props["fighters"]
+    (option,) = row["actions"]
+    start = {
+        "command": "start",
+        "fighter": row["id"],
+        "action": option["id"],
+        "key": option["key"],
+    }
+    result = client.post(url, start)
+    assert result.status_code == 200
+    resume = result.json()["href"]
+    assert client.get(resume, follow=True).status_code == 200
+    assert client.post(url, start).json()["href"] == resume
+    older = client.get(props["history"][-1]["href"]).context["props"]
+    assert older["otherDrafts"][0]["href"] == resume
+    assert not older["fighters"][0]["actions"]
+    assert older["records"] == []
+    record = ActionRecord.objects.get(fighter=fighter, action=offered)
+    with operation(gang, actor=player) as op:
+        record = op.review_action(record, outcome=outcome)
+        record = op.complete_action(
+            record, revision=record.revision, review=record.review, outcome=outcome
+        )
+    model_row = client.get(url).context["props"]["fighters"][0]
+    assert model_row["completedCount"] == 1
+    assert [option["id"] for option in model_row["actions"]] == [str(offered.pk)]
+    assert client.post(url, {**start, "key": str(uuid4())}).status_code == 200
+
+    data = {"command": "income", "quote": props["quote"]}
+    assert client.post(url, data).status_code == 200
+    client.force_login(player)
+    assert client.post(url, data).status_code == 200
+    assert client.get(url).context["props"]["paid"]
+    assert CycleIncomeReceipt.objects.filter(gang=gang).count() == 1
+    client.force_login(User.objects.create_user("outside-sequence"))
+    assert client.get(url).status_code == 404
+    gang.refresh_from_db()
+    assert_reconciled(gang)
+
+    post_cycle_flag.delete()
+    client.force_login(player)
+    assert client.get(gang_url).context["campaign_current_cycle"] is None
+    assert client.get(url).status_code == 404
+    assert client.post(url, data).status_code == 404
+    assert (
+        client.get(
+            reverse("n26-phase-credits", args=[campaign.pk, gang.pk])
+        ).status_code
+        == 200
+    )
+    post_cycle_flag.availability = Availability.EVERYONE
+    post_cycle_flag.save(force_insert=True)
+    payment = CycleIncomeReceipt.objects.get(gang=gang).payment
+    with operation(gang, actor=player) as op:
+        op.leave_campaign()
+    assert record_home(fighter, record, player) == reverse(
+        "n26-edit-fighter", args=[fighter.pk]
+    )
+    destroy_campaign(campaign)
+    payment.refresh_from_db()
+    assert payment.cycle_id is None
+    assert not CycleIncomeReceipt.objects.filter(gang=gang).exists()
+    gang.refresh_from_db()
+    assert_reconciled(gang)
+
+
+def test_train_warns_on_repeats_and_undo_leaves_an_audited_result(
+    post_cycle_flag,
+    configured,
+    campaign,
+    owner,
+    player,
+    gang_type,
+    client,
+    make_profile,
+    counter_tracking,
+):
+    from django.urls import reverse
+
+    from n26.core.models import ActionRecord
+    from n26.core.operations import operation
+    from n26.library import authoring
+    from n26.library.models import Action, Counter
+    from n26.library.standard_content import STANDARD_CONTENT
+    from n26.tests.sandbox.actions import hire
+
+    foundation = STANDARD_CONTENT["train-action"]
+    foundation.create()
+    foundation.create()
+    assert foundation.status() == "complete"
+    xp = Counter.objects.in_default_pack().get(name="XP")
+    train = Action.objects.in_default_pack().get(name="Train")
+    gang = found_gang("Ash Lanterns", gang_type, owner=player, budget=1000)
+    join_campaign(gang, campaign)
+    fighter = hire(gang, make_profile("Hunter"), "Vesper")
+    with operation(gang, actor=player) as op:
+        xp_assignment = op.assign(xp, miniature=fighter)
+        op.tally(xp_assignment, 3)
+    ended = start_campaign(campaign, owner)
+    advance(campaign, owner, ended)
+    cycle_id = ended.current_cycle_id
+    url = reverse("n26-post-cycle", args=[campaign.pk, gang.pk, cycle_id])
+
+    def xp_value():
+        xp_assignment.refresh_from_db()
+        return xp_assignment.counter_value.value
+
+    def start_train():
+        row = client.get(url).context["props"]["fighters"][0]
+        (option,) = row["actions"]
+        assert option["name"] == "Train"
+        payload = {
+            "command": "start",
+            "fighter": row["id"],
+            "action": option["id"],
+            "key": option["key"],
+        }
+        response = client.post(url, payload)
+        assert response.status_code == 200
+        assert client.post(url, payload).json() == response.json()
+        start_href = response.json()["href"]
+        review = client.get(start_href, follow=True).context["action_props"]
+        assert review["facts"]["stage"] == "review"
+        return review
+
+    client.force_login(player)
+    normal = start_train()
+    assert normal["facts"]["submit_label"] == "Confirm"
+    assert normal["facts"]["changes"][0]["after"] == 5
+    assert xp_value() == 3
+    saved = client.post(normal["commandHref"], normal["values"])
+    assert saved.status_code == 200
+    assert client.post(normal["commandHref"], normal["values"]).json()["replayed"]
+    assert xp_value() == 5
+
+    client.force_login(owner)
+    repeat = start_train()
+    assert repeat["facts"]["submit_label"] == "Continue anyway"
+    assert (
+        "Vesper has already taken a post-cycle action"
+        in repeat["facts"]["post_cycle_warning"]
+    )
+    saved = client.post(repeat["commandHref"], repeat["values"])
+    assert saved.status_code == 200
+    assert xp_value() == 7
+    sequence = client.get(url).context["props"]
+    assert sequence["fighters"][0]["completedCount"] == 2
+    assert [row["outcome"] for row in sequence["records"]] == ["Gain 2 XP", "Gain 2 XP"]
+
+    result = client.get(saved.json()["nextUrl"]).context["action_props"]
+    undo = client.get(result["facts"]["undo_href"]).context["action_props"]
+    assert undo["facts"]["undo_label"] == "Undo training"
+    assert undo["facts"]["changes"] == [
+        {"kind": "counter", "name": "XP", "before": 7, "after": 5}
+    ]
+    with patch("n26.core.counter_tracking.is_active", return_value=False):
+        refused = client.post(undo["commandHref"], undo["values"])
+    assert refused.status_code == 422
+    assert refused.json()["errors"]["__all__"] == [
+        "Training cannot be undone while counter tracking is paused."
+    ]
+    assert xp_value() == 7
+    assert not ActionRecord.objects.filter(
+        action=train, fighter=fighter, state=ActionRecord.State.UNDONE
+    ).exists()
+
+    undone = client.post(undo["commandHref"], undo["values"])
+    assert undone.status_code == 200
+    with patch("n26.core.counter_tracking.is_active", return_value=False):
+        assert client.post(undo["commandHref"], undo["values"]).json()["replayed"]
+    assert xp_value() == 5
+    sequence = client.get(url).context["props"]
+    assert sequence["fighters"][0]["completedCount"] == 1
+    assert [row["state"] for row in sequence["records"]] == ["Undone", "Completed"]
+    record = ActionRecord.objects.get(action=train, state=ActionRecord.State.UNDONE)
+    assert str(record.cycle_id) == cycle_id
+    assert {
+        str(event_cycle)
+        for event_cycle in record.ledger_events.values_list("cycle_id", flat=True)
+    } == {cycle_id}
+
+    first_result = client.get(sequence["records"][1]["href"]).context["action_props"]
+    undo = client.get(first_result["facts"]["undo_href"]).context["action_props"]
+    assert client.post(undo["commandHref"], undo["values"]).status_code == 200
+    assert xp_value() == 3
+    stale = start_train()
+    assert not stale["facts"]["post_cycle_warning"]
+
+    from n26.core.post_cycle import action_warning
+
+    glitch = authoring.create_counter("Glitch Count")
+    outcome = authoring.create_outcome(
+        "Clear glitches",
+        authoring.apply_changes(authoring.counter_change(glitch, "set", 0)),
+    )
+    evolve = authoring.create_action("Suit Evolution", "post_cycle", outcomes=[outcome])
+    with operation(gang, actor=player) as op:
+        op.assign(evolve, miniature=fighter)
+        op.tally(op.assign(glitch, miniature=fighter), 1)
+
+    def start_evolution():
+        row = client.get(url).context["props"]["fighters"][0]
+        option = next(
+            option for option in row["actions"] if option["id"] == str(evolve.pk)
+        )
+        started = client.post(
+            url,
+            {
+                "command": "start",
+                "fighter": row["id"],
+                "action": option["id"],
+                "key": option["key"],
+            },
+        )
+        assert started.status_code == 200
+        review = client.get(started.json()["href"], follow=True).context["action_props"]
+        assert review["facts"]["stage"] == "review"
+        assert not review["facts"]["outcome_href"]
+        assert [step["label"] for step in review["facts"]["steps"]] == [
+            "Review",
+            "Completed",
+        ]
+        return review
+
+    evolution = start_evolution()
+    assert evolution["facts"]["changes"][0]["before"] == 1
+    assert evolution["facts"]["changes"][0]["after"] == 0
+    assert client.post(evolution["commandHref"], evolution["values"]).status_code == 200
+    start_evolution()
+    assert not action_warning(
+        ActionRecord.objects.get(action=evolve, state=ActionRecord.State.STARTED)
+    )
+
+    rejected = client.post(stale["commandHref"], stale["values"])
+    assert rejected.status_code == 409
+    fresh = client.get(rejected.json()["reviewUrl"]).context["action_props"]
+    assert fresh["facts"]["submit_label"] == "Continue anyway"
+    assert xp_value() == 3
+
+    records = client.get(url).context["props"]["records"]
+    assert any(row["state"] == "Completed" and row["href"] for row in records)
+    with operation(gang, actor=player) as op:
+        op.remove(fighter.membership)
+    archived_records = client.get(url).context["props"]["records"]
+    assert {row["id"] for row in archived_records} == {row["id"] for row in records}
+    assert all(not row["href"] for row in archived_records)

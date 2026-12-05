@@ -7,9 +7,11 @@ No allowance is granted and no draft is opened while rendering a page.
 from collections import defaultdict
 from dataclasses import dataclass, field
 from datetime import datetime
+from uuid import uuid4
 
 from django.db.models import Case, F, Q, When, Window
 from django.db.models.functions import RowNumber
+from django.urls import reverse
 
 from n26.core.access import actions_for
 from n26.core.action_payments import Balance, Quote, QuotedLine, Resource
@@ -17,6 +19,7 @@ from n26.core.allowances import allowance_hold_reason
 from n26.core.confirm import Fact
 from n26.core.flow import PaymentFigures
 from n26.core.models import ActionAllowance, ActionRecord, Assignment
+from n26.library.fighter_action_content import TRAIN, is_standard_action
 from n26.library.models import Action, ActionPriceComponent
 
 
@@ -32,11 +35,15 @@ class ActionUseLink:
     #: Settled outside Gyrinx: there is no receipt, only an undo.
     applied_by_hand: bool = False
     reopen_href: str = ""
+    command_key: str = ""
+    revision: int = 0
     undo_href: str = ""
     undoable: bool = False
     problem: str = ""
     variant: str = "primary"
     earned_threshold: str = ""
+    report_href: str = ""
+    suspended: bool = False
 
 
 @dataclass
@@ -65,6 +72,7 @@ class ActionPanel:
 class ReceiptLine:
     label: str
     value: str
+    kind: str
 
 
 @dataclass(frozen=True)
@@ -76,6 +84,8 @@ class PaymentTally:
 
 def earned_threshold(allowance):
     """Name the original threshold, even after the model's progression changes."""
+    if allowance is not None and allowance.source_kind == ActionAllowance.Source.BATTLE:
+        return f"{allowance.threshold}+ XP in one battle"
     if allowance is None or allowance.source_kind != ActionAllowance.Source.RANK:
         return ""
     return f"{allowance.threshold} {allowance.rank_table.counter}"
@@ -331,7 +341,9 @@ def action_panels(fighter, *, card, computed, counter_tracking_active=True):
         return []
     actions = list(
         Action.objects.filter(pk__in=action_ids)
-        .select_related("recruitment_allowance_rule", "rank_allowance_rule")
+        .select_related(
+            "recruitment_allowance_rule", "rank_allowance_rule", "battle_allowance_rule"
+        )
         .prefetch_related("use_price__counter")
         .order_by("name", "pk")
     )
@@ -350,6 +362,9 @@ def action_panels(fighter, *, card, computed, counter_tracking_active=True):
         by_action[record.action_id].append(record)
     panels = []
     for action in actions:
+        sequence_only = is_standard_action(action, TRAIN)
+        if sequence_only and not by_action[action.pk]:
+            continue
         granted = available[action.pk]
         panel = ActionPanel(
             action_id=str(action.pk),
@@ -366,7 +381,9 @@ def action_panels(fighter, *, card, computed, counter_tracking_active=True):
         )
         if quote is not None:
             panel.prices = payment_figures(quote)
-        if action.pk not in effective_ids and not granted:
+        if sequence_only:
+            panel.problem = "Start Train from an ended cycle’s post-cycle sequence."
+        elif action.pk not in effective_ids and not granted:
             panel.problem = "This model cannot start another flow."
         elif not counter_tracking_active and not panel.problem:
             panel.problem = "This flow is temporarily unavailable."
@@ -387,6 +404,12 @@ def action_panels(fighter, *, card, computed, counter_tracking_active=True):
                         when=record.created,
                         earned=record.allowance_id is not None,
                         problem=problem,
+                        suspended=bool(
+                            record.allowance_id
+                            and draft_allowances[record.allowance_id].source_kind
+                            == ActionAllowance.Source.BATTLE
+                            and not draft_allowances[record.allowance_id].is_active
+                        ),
                         variant="default" if problem else "primary",
                         earned_threshold=earned_threshold(
                             draft_allowances.get(record.allowance_id)
@@ -403,7 +426,17 @@ def action_panels(fighter, *, card, computed, counter_tracking_active=True):
                         "Applied by hand",
                         when=record.modified,
                         applied_by_hand=True,
+                        command_key=str(uuid4()),
+                        revision=record.revision,
                         earned_threshold=earned_threshold(record.allowance),
+                        report_href=(
+                            reverse(
+                                "n26-post-battle-receipt",
+                                args=[record.allowance.report_id],
+                            )
+                            if record.allowance and record.allowance.report_id
+                            else ""
+                        ),
                     )
                 )
             elif (
@@ -420,6 +453,14 @@ def action_panels(fighter, *, card, computed, counter_tracking_active=True):
                         and record.outcome.resolve_advancement_id is not None,
                         when=record.created,
                         earned_threshold=earned_threshold(record.allowance),
+                        report_href=(
+                            reverse(
+                                "n26-post-battle-receipt",
+                                args=[record.allowance.report_id],
+                            )
+                            if record.allowance and record.allowance.report_id
+                            else ""
+                        ),
                     )
                 )
         panel.flagged = any(not draft.problem for draft in panel.drafts) or (
@@ -491,12 +532,16 @@ def receipt_lines(record):
 
     changes = action_changes(record)
     lines = [
-        ReceiptLine(movement.name, f"{movement.before} → {movement.after}")
+        ReceiptLine(
+            movement.name,
+            f"{movement.before} → {movement.after}",
+            "payment" if movement.payment else "counter",
+        )
         for movement in changes.counters
         if movement.before != movement.after
     ]
     if changes.credits_paid:
-        lines.append(ReceiptLine("Credits paid", f"{changes.credits_paid}¢"))
+        lines.append(ReceiptLine("Credits paid", f"{changes.credits_paid}¢", "payment"))
     if changes.rating_delta:
-        lines.append(ReceiptLine("Rating", f"{changes.rating_delta:+}¢"))
+        lines.append(ReceiptLine("Rating", f"{changes.rating_delta:+}¢", "rating"))
     return tuple(lines)

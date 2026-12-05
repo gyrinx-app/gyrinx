@@ -3,17 +3,8 @@
 {% block head_title %}
     {{ thing }}
 {% endblock head_title %}
-{% comment %}
-No nav_heading: the bar says where you are standing — Collections,
-carried by its switcher's leading link — and the collection itself is
-the page heading's to name.
-{% endcomment %}
 {% block content %}
     <c-n26.page-header title="{{ thing }}">
-        {% comment %}
-        The other collections, for the same reason the rest of the detail
-        pages offer theirs: a definition is read against its neighbours.
-        {% endcomment %}
         <c-slot name="trailing">
             {% siblings_switcher 'collection' thing as siblings_ %}
             <c-n26.quick-switcher.of :switcher="siblings_" hotkey="r" />
@@ -35,7 +26,7 @@ the page heading's to name.
             <p>{{ thing.library_author_help }}</p>
         </c-n26.prose>
     {% endif %}
-    <c-n26.form-section title="This collection" class="mt-8">
+    <c-n26.form-section title="This collection" class="mt-8" :boxed="True">
         <form method="post" class="max-w-xl space-y-5">
             {% csrf_token %}
             <input type="hidden" name="act" value="edit">
@@ -50,7 +41,7 @@ the page heading's to name.
             </c-n26.link>
         </div>
     </c-n26.form-section>
-    <c-n26.form-section title="Definition" class="mt-8">
+    <c-n26.form-section title="Definition" class="mt-8" :boxed="True">
         {% if sweeps or entries %}
             {% if sweeps %}
                 <c-n26.prose>
@@ -67,11 +58,7 @@ the page heading's to name.
                                 <td class="whitespace-nowrap">{{ entry.label }}</td>
                                 <td class="w-full text-right text-muted">
                                     {{ entry.notes|join:" · " }}
-                                    {% comment %}
-                                    The item's own restriction holds wherever it is
-                                    listed and is changed on the item's page, so the
-                                    note links there rather than to this entry.
-                                    {% endcomment %}
+                                    {# Item-wide restrictions are edited on the item page; link the note there. #}
                                     {% if entry.item_restriction %}
                                         <div class="text-xs">
                                             The item itself is usable by {{ entry.item_restriction.words }} only, on every list.
@@ -104,7 +91,8 @@ the page heading's to name.
     </c-n26.form-section>
     <c-n26.form-section title="Add an entry"
                         description="{{ entry_description }}"
-                        class="mt-10">
+                        class="mt-10"
+                        :boxed="True">
         {% if entry_help %}
             <c-n26.prose class="max-w-2xl">
                 {% for paragraph in entry_help %}<p>{{ paragraph }}</p>{% endfor %}
@@ -119,7 +107,8 @@ the page heading's to name.
     </c-n26.form-section>
     <c-n26.form-section title="Sections"
                         description="The collection's schema: the tiers placements point at, and where a pick-list's options live. Most collections need none."
-                        class="mt-10">
+                        class="mt-10"
+                        :boxed="True">
         {% if schema_sections %}
             <c-ui.table>
                 <tbody>
@@ -145,7 +134,8 @@ the page heading's to name.
     </c-n26.form-section>
     <c-n26.form-section title="Preview ({{ line_count }} line{{ line_count|pluralize }})"
                         description="{{ preview_description }}"
-                        class="mt-10">
+                        class="mt-10"
+                        :boxed="True">
         {% for section in sections %}
             <c-ui.table class="mt-2">
                 <thead>

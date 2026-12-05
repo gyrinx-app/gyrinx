@@ -9,6 +9,8 @@ import {
     Input,
     RadioCard,
     RadioCards,
+    Text,
+    Stack,
 } from "../../ui";
 
 export type CampaignRollProps = {
@@ -64,7 +66,7 @@ export function CampaignRoll(props: CampaignRollProps) {
             {only ? (
                 <>
                     <input type="hidden" name="table" value={only.value} />
-                    <dl className="space-y-1">
+                    <Stack spacing="tight" as="dl">
                         <dt className="text-base font-semibold text-ink-900 dark:text-ink-100">
                             Table
                         </dt>
@@ -72,7 +74,7 @@ export function CampaignRoll(props: CampaignRollProps) {
                             {only.label}{" "}
                             <span className="text-muted">· {only.die}</span>
                         </dd>
-                    </dl>
+                    </Stack>
                     {props.tableErrors.length > 0 && (
                         <FieldErrors errors={props.tableErrors} />
                     )}
@@ -100,11 +102,11 @@ export function CampaignRoll(props: CampaignRollProps) {
                 </RadioCards>
             )}
             {props.allocating && selected && (
-                <p className="text-sm text-muted">
+                <Text variant="supporting">
                     {selected.availableCount
                         ? `${selected.availableCount} matching territories available in the pool.`
                         : "No unclaimed territories from this table in the pool."}
-                </p>
+                </Text>
             )}
             <Field
                 label={props.rolled.label}
@@ -112,7 +114,7 @@ export function CampaignRoll(props: CampaignRollProps) {
                 errors={props.rolled.errors}
                 descriptionPlacement="before"
                 description={
-                    <div className="text-sm text-muted">
+                    <>
                         {props.rolled.helpText}{" "}
                         {selected && (
                             <span className="block">
@@ -120,7 +122,7 @@ export function CampaignRoll(props: CampaignRollProps) {
                                 {selected.highest}.
                             </span>
                         )}
-                    </div>
+                    </>
                 }
             >
                 <Input

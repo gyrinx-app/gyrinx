@@ -100,6 +100,19 @@ Random results record a D6 roll within the chosen skill set or power family;
 select results let the player select one. The any-skill result leaves the
 section blank: it offers all skills and the power families placed for this model.
 
+## Roll Chancer skill advancements randomly
+
+Open the **Chancer** pickable and add a modifier targeting **The model carrying it**.
+Choose **Rolls skill advancements randomly** and select **Primary (Skills &
+Powers)**. Add a second modifier for **Secondary (Skills & Powers)**.
+
+A fighter carrying Chancer still has access to those sets. When an advancement
+normally lets them select a Primary or Secondary skill, they select a set and
+roll D6 for the skill instead. Existing random results work in the same way.
+The modifier only affects the selected sections; an any-skill advancement is
+unchanged. Removing Chancer restores selection for future advancements and
+keeps completed results and rolls in history.
+
 ## Create an advancement action
 
 Open **Foundations**. Under **Standard content**, create **Fighter actions and
@@ -315,7 +328,7 @@ The fighter and stash swaps need separate pairs. Changing only the gang's collec
 
 Entries can be staged from the authoring pages. Staff and players with staged-content access can preview them. Collections and their sections also support staging, although their authoring forms do not offer a staging control.
 
-**Put all required content live before adding the house collection to the real gang type.** Open **Staged content** from the library index and use **Put live** for this setup's new fighters, equipment, collection entries, pickables and picklist members. Review the list before using **Put everything live**, because it also releases other authors' staged work. Slots, picklists and modifiers have no staging control; test them before attaching them to a live gang type. A live main collection with all its entries staged or archived gives players an empty hire list. A staged collection is hidden from players without staged-content access, so it does not replace their gang-type fallback.
+**Put all required content live before adding the house collection to the real gang type.** Open **Staged content** from the library index. Select this setup's new fighters, equipment, collection entries, pickables and picklist members, then use **Put selected live**. Review the selected names before confirming. Slots, picklists and modifiers have no staging control; test them before attaching them to a live gang type. A live main collection with all its entries staged or archived gives players an empty hire list. A staged collection is hidden from players without staged-content access, so it does not replace their gang-type fallback.
 
 Check these steps on your test gang:
 
@@ -675,6 +688,13 @@ When a later tier replaces an earlier effect, attach only the final version
 of that effect to the later tier. A tier must contain every effect that still
 applies, including benefits recorded as special rules.
 
+## Train after a cycle
+
+On **Foundations**, create **Train**. Models with the shared XP counter can
+Train from the post-cycle sequence and gain 2 XP. The same grant covers
+Spyrers. Give a model the shared XP counter through its built-ins to make
+Train available to it.
+
 ## Suit Evolution and Suit Maintenance actions
 
 The shared actions already contain their outcomes and prices. Suit Evolution
@@ -991,6 +1011,24 @@ campaign type: counter Income, amount 10, per counter Reputation. Its income
 contribution follows the gang’s current reputation, including territory boons.
 Collect credits manually.
 
+## Make an Orlock advancement table
+
+1. Open **Content library → Picklists → Fighter advancement table**.
+2. Click **Clone this picklist…**, enter **Orlock advancement table**, and click
+   **Clone**. The copy keeps the standard results and their thresholds.
+3. Create a pickable of the **Advancement** slot type for the legendary name
+   result. Give it a modifier that offers the legendary name choice.
+4. Open the copied table's results and add that pickable with a lowest and
+   highest roll of **6**. Threshold selection makes it available on 6 or more,
+   alongside the standard results available at that roll.
+5. Create a separate advancement slot using the copied table, then an
+   advancement outcome and action using that slot. Reuse the standard XP rank
+   table for the action's rank allowance.
+
+Adding, removing or reordering results on the copy leaves the original table
+unchanged. The result definitions and their modifiers stay shared; editing one
+of those definitions changes every table that uses it.
+
 ## Configure Trading Post visits
 
 Visit Trading Post is a built-in action: it has its own screen for choosing
@@ -1037,3 +1075,117 @@ The standard setup already includes these conditions. When authoring another
 exception, change the contribution modifiers only if the rules also change
 what the visitors contribute. Use the built-in action settings when only its
 default visibility needs to change.
+
+## Orlock legendary names
+
+Use one set of names and three slots. The names and their effects are shared;
+each slot sets the rating for its own route. Recruitment adds 0 rating, choosing
+a name as an advancement adds 10, and choosing a battle-earned name adds 5.
+None of these choices spends gang credits.
+
+### Create the shared names
+
+1. Create a **slot type** named **Legendary name**.
+2. Add each name as a **pickable** on that slot type. Set **Rating contribution**
+   to **0** on every name. Attach each name's modifiers to that pickable.
+3. Create a picklist named **Legendary names**. Set **Dice** to **2D6** and
+   **Roll selects** to **Every row at or below the roll**.
+4. Add every name to the picklist, with **Roll low** and **Roll high** both
+   **2**. Every roll then offers all the names.
+
+Create the following slots with that slot type and picklist. Set **Assigned to**
+to **The bearer**, **Min picks** and **Max picks** to **1**, and leave **Hidden**
+off. Give each slot the label **Legendary name**.
+
+- **Legendary name at recruitment**: set **Rating per pick** to **0**.
+- **Legendary name from advancement**: set **Rating per pick** to **0**.
+- **Legendary name from battle**: set **Rating per pick** to **5**.
+
+Blank **Rating per pick** uses the pickable's own rating contribution. Enter
+the explicit values above so these routes keep their intended ratings even if
+the shared names are edited later.
+
+### Recruitment: 0 rating
+
+Open each eligible Orlock Leader and Champion fighter entry. Under **Add a
+built-in**, select **slot → Legendary name at recruitment**. Leave its starting
+pick blank. A newly hired fighter receives the name choice; choosing a name adds
+no rating. Do not give this recruitment slot to entries that do not receive a
+name at recruitment.
+
+### Advancement on 6+: 10 rating
+
+1. Open **Fighter advancement table** and use **Clone** to create **Orlock
+   advancement table**. Keep its existing results.
+2. Under the **Advancement** slot type, create a pickable named **Gain a legendary
+   name**. Set **Rating contribution** to **10** and turn **Record only** on.
+3. On that pickable, attach a modifier: **The model carrying it → Gives
+   something → slot → Legendary name from advancement**.
+4. Add **Gain a legendary name** to the Orlock advancement table, with **Roll
+   low** and **Roll high** both **6**.
+5. Create an **Orlock advancement** slot with slot type **Advancement** and the
+   copied table. Set **Min picks** and **Max picks** to **1**, turn **Hidden** on,
+   and leave **Rating per pick** blank. The selected advancement result supplies
+   its rating, including the 10 on **Gain a legendary name**.
+6. In **Actions → New action**, create **Orlock advancement** with **Earn uses
+   from a rank table**. Select **XP** and **Standard fighter ranks**. Create a
+   **Resolve advancement** outcome using the Orlock advancement slot.
+7. For eligible Orlock fighter entries, replace the standard Advancement action
+   grant with this action. Keep their XP counter and Standard fighter ranks.
+   Check built-ins and modifiers so they receive only one advancement action.
+
+On a roll of 6 or more, the player can pick **Gain a legendary name** instead of
+another advancement result. This adds 10 rating and opens the name choice.
+Picking the name adds 0 more. The player does not also receive a normal
+advancement result. If the player later needs to undo the advancement, remove
+its dependent name pick first.
+
+### Earn a legendary name from battle XP
+
+In **Actions → New action**, create **Choose a legendary name from battle**.
+Choose **Earn a use from battle XP**, set **Minimum XP in one battle** to **5**,
+and create a **Resolve advancement** outcome using **Legendary name from
+battle**. Leave the action's prices empty. Grant this action to the eligible
+Orlock fighter entries.
+
+Applying a post-battle report grants one use when the fighter's total XP award
+is at least 5, including XP from injury results and other recorded effects.
+Lifetime XP and the size of a correction do not affect this award. Each later
+qualifying report can grant another use. The model's action
+history links a selected name back to its report.
+
+Correcting an award below 5 puts an unresolved choice on hold. Correcting it
+back to 5 or more restores the same choice. If the choice has already been used,
+undo the result first. A result with later dependent changes must be corrected
+in that order; lowering the report's XP never removes those changes. You can
+record a separate XP adjustment if the completed result should stay.
+
+### Check all three routes
+
+Use a test gang. Hire an eligible Leader or Champion and pick a recruitment
+name: rating stays the same. Earn an advancement, record a roll of 6 and pick
+**Gain a legendary name**, then pick a name: rating increases by 10 in total.
+Apply a report awarding at least 5 XP, complete its earned name choice, and
+check a further increase of 5. Check the gang's rating and credits after each
+choice; credits must stay the same.
+
+On the battle-earned choice, check the displayed rating, confirmation and
+receipt. Undo it and check that exactly 5 rating is removed. Restore the same
+choice and check that exactly 5 returns. Editing a slot changes new acquisitions;
+it does not reprice completed names or corrected and restored results from the
+same action.
+
+## Create a side-job set
+
+Open **Scenario tables** and create a side-job set. Give it a name and add one
+entry for each D6 result, from 1 to 6. Each entry needs a name and description.
+Put asterisks around words to display them in bold. You can also upload a diagram;
+add a description for players who cannot see it.
+
+Once all six entries are complete, use **Preview in generator** to check the
+set. It remains staged while you check it. Use **Put live** when it is ready;
+players can then select it in the scenario generator and on battles.
+
+Corrections to live wording also appear on saved scenarios. Use **Retire set**
+to stop offering a set while keeping existing results readable. Use **Restore set**
+to offer it again.

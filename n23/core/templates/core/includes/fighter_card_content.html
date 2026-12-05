@@ -275,7 +275,9 @@
                     {% if fighter.is_child_fighter %}
                         {% include "core/includes/parent_fighter_link.html" with fighter=fighter print=print %}
                     {% endif %}
-                    <div class="fs-3">{% include "core/includes/fighter_card_cost.html" with fighter=fighter print=print %}</div>
+                    <div class="fs-3">
+                        {% include "core/includes/fighter_card_cost.html" with fighter=fighter print=print %}
+                    </div>
                 </div>
             </div>
         {% elif compact %}

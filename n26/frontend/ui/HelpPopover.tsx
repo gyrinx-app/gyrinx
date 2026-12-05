@@ -10,16 +10,6 @@ import {
 import cotton from "../generated/cotton.json";
 import { useAnchoredPlacement, useDismiss } from "./anchoredPanel";
 
-const OPEN_DELAY = 120;
-const CLOSE_DELAY = 200;
-
-/**
- * A question-mark button that opens a short explanation.
- *
- * Hovering opens the panel and leaving closes it. A click keeps it open until
- * the next click, Escape, or a click or focus outside, so touch and keyboard
- * readers can open it too.
- */
 const TONES = {
     help: {
         icon: "circle-question-mark",
@@ -39,15 +29,24 @@ export function HelpPopover({
     tone = "help",
     cta,
     triggerContent,
+    inline = false,
+    clampHeight = false,
+    placement = "bottom",
     children,
 }: {
     label: string;
     triggerId?: string;
     tone?: keyof typeof TONES;
-    /** A link under the explanation, for what the reader can do next. */
+    /** Optional link below the explanation. */
     cta?: { label: string; href: string };
     /** Text that opens the explanation, with a dashed underline. */
     triggerContent?: ReactNode;
+    /** Preserve the text baseline when help sits within a sentence or card fact. */
+    inline?: boolean;
+    /** Keep long content scrollable within the available viewport space. */
+    clampHeight?: boolean;
+    /** Preferred side, with a fallback when the viewport has less room. */
+    placement?: "top" | "bottom";
     children: ReactNode;
 }) {
     const look = TONES[tone];
@@ -55,32 +54,18 @@ export function HelpPopover({
     const root = useRef<HTMLSpanElement>(null);
     const trigger = useRef<HTMLButtonElement>(null);
     const panel = useRef<HTMLDivElement>(null);
-    const timer = useRef<number | undefined>(undefined);
     const focusPanel = useRef(false);
     const [open, setOpen] = useState(false);
-    const [pinned, setPinned] = useState(false);
 
     function close() {
-        window.clearTimeout(timer.current);
         setOpen(false);
-        setPinned(false);
     }
-
-    function later(next: boolean, delay: number) {
-        window.clearTimeout(timer.current);
-        timer.current = window.setTimeout(
-            () => (next ? setOpen(true) : close()),
-            delay,
-        );
-    }
-
-    useEffect(() => () => window.clearTimeout(timer.current), []);
 
     useEffect(() => {
         if (!open || !focusPanel.current) return;
         focusPanel.current = false;
         panel.current?.focus();
-    }, [open, pinned]);
+    }, [open]);
 
     useDismiss(root, trigger, open, close);
     const panelStyle = useAnchoredPlacement({
@@ -89,31 +74,25 @@ export function HelpPopover({
         panel,
         width: 288,
         gap: 8,
+        clampHeight,
+        preferredSide: placement,
     });
 
     function onClick(event: MouseEvent<HTMLButtonElement>) {
-        window.clearTimeout(timer.current);
-        if (open && pinned) {
+        if (open) {
             close();
             return;
         }
-        // A keyboard press reports no click count. Moving focus into the
-        // panel is what tells a screen reader the explanation has opened.
+        // Keyboard activation has detail 0. Focus the panel to announce its
+        // content to screen readers.
         focusPanel.current = event.detail === 0;
         setOpen(true);
-        setPinned(true);
     }
 
     return (
         <span
             ref={root}
-            className="inline-flex align-middle"
-            onMouseEnter={() => {
-                if (!pinned) later(true, OPEN_DELAY);
-            }}
-            onMouseLeave={() => {
-                if (!pinned) later(false, CLOSE_DELAY);
-            }}
+            className={inline ? "inline-block" : "inline-flex align-middle"}
         >
             <button
                 ref={trigger}

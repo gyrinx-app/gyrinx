@@ -17,13 +17,15 @@ from n26.library import authoring as a
 from n26.library.models import Slot
 from n26.tests.fixtures import library_setup
 from n26.tests.sandbox.actions import buy, found_gang, hire
+from n26.tests.sandbox.test_action_client import post_action
+from n26.tests.test_react_helpers import equip_props, fighter_edit_props
 
 pytestmark = pytest.mark.django_db
 
 
 @library_setup
 def _hunt_action_content(fighter_stats):
-    """The rig ladder and priced actions, authored before the player uses them."""
+    """Author item tier choices and priced actions before using the player flow."""
     kills = a.create_counter("Kill Count")
     glitches = a.create_counter("Glitch Count")
     augmentation = a.create_slot_type("Augmentation", allows_repeats=False)
@@ -112,7 +114,7 @@ def start(client, hunt, outcome):
     client.force_login(hunt.owner)
     url = reverse("n26-action-start", args=[hunt.fighter.pk, hunt.action.pk])
     payload = {"request_key": str(uuid4()), "outcome": str(outcome.pk), "allowance": ""}
-    response = client.post(url, payload)
+    response = post_action(client, url, payload)
     assert response.status_code == 302
     return ActionRecord.objects.get(fighter=hunt.fighter), url, payload
 
@@ -148,7 +150,8 @@ class TestSuitEvolutionForms:
         self, client, hunt
     ):
         client.force_login(hunt.owner)
-        response = client.post(
+        response = post_action(
+            client,
             reverse("n26-action-start", args=[hunt.fighter.pk, hunt.action.pk]),
             {"request_key": "not-a-request", "outcome": str(hunt.clear.pk)},
         )
@@ -163,8 +166,6 @@ class TestSuitEvolutionForms:
     def test_more_action_panels_do_not_add_queries_per_action(
         self, client, hunt, screen
     ):
-        from bs4 import BeautifulSoup
-
         client.force_login(hunt.owner)
         url = reverse(screen, args=[hunt.fighter.pk])
 
@@ -172,35 +173,48 @@ class TestSuitEvolutionForms:
             client.get(url)
             with CaptureQueriesContext(connection) as queries:
                 response = client.get(url)
-            assert response.status_code == 200
-            assert len(response.context["action_panels"]) == expected_panels
-            panel = next(
-                panel
-                for panel in response.context["action_panels"]
-                if panel.action_id == str(hunt.action.pk)
-            )
-            assert panel.name == "Suit Evolution"
-            assert panel.timing == "after a cycle"
-            assert [(price.label, price.price) for price in panel.prices] == [
-                ("Kill Count", "4")
-            ]
-            actions = BeautifulSoup(response.content, "html.parser").find(
-                id="n26-action-panels"
-            )
-            link = actions.find("a", attrs={"aria-label": "Start Suit Evolution flow"})
-            assert link["href"] == panel.start_href
-            assert link.get_text(" ", strip=True) == "Start →"
-            if screen == "n26-edit-fighter":
-                page = BeautifulSoup(response.content, "html.parser")
-                assert page.find(attrs={"aria-label": "More for Hunting rig"})
+            if screen == "n26-equip":
+                panels = equip_props(response)["model"]["panels"]
+            else:
+                props = fighter_edit_props(response)
+                panels = props["activity"]["panels"]
+                rig = next(
+                    line
+                    for row in props["card"]["details"]
+                    for part in row["parts"]
+                    if part["kind"] == "gear"
+                    for line in part["lines"]
+                    if line["key"] == str(hunt.item.pk)
+                )
+                assert rig["text"].startswith("Hunting rig")
+                assert rig["actions"]
                 tier_slot = hunt.item.caused.get(slot__mode=Slot.Mode.TIER_LADDER)
                 tier_key = f"{hunt.fighter.pk}:{tier_slot.pk}:{tier_slot.slot_id}"
                 tier_href = with_query(
                     reverse("n26-choose", args=[hunt.gang.pk, tier_key]),
                     **{"return": url},
                 )
-                tier_link = page.find("a", href=tier_href)
-                assert tier_link.get_text(" ", strip=True) == "Choose tier"
+                assert len(rig["tiers"]) == 1
+                assert rig["tiers"][0]["href"] == tier_href
+                assert not rig["tiers"][0]["resolved"]
+
+            assert len(panels) == expected_panels
+            panel = next(
+                panel for panel in panels if panel["key"] == str(hunt.action.pk)
+            )
+            assert panel["name"] == "Suit Evolution"
+            assert panel["timing"] == "After a cycle"
+            assert panel["prices"] == [
+                {
+                    "label": "Kill Count",
+                    "available": "6",
+                    "price": "4",
+                    "remaining": "2",
+                }
+            ]
+            assert panel["startHref"].startswith(
+                reverse("n26-action-start", args=[hunt.fighter.pk, hunt.action.pk])
+            )
             return len(queries)
 
         one = measure(1)
@@ -218,8 +232,6 @@ class TestSuitEvolutionForms:
     def test_the_edit_page_keeps_only_three_recent_results_per_action(
         self, client, hunt
     ):
-        from bs4 import BeautifulSoup
-
         records = [
             ActionRecord.objects.create(
                 gang=hunt.gang,
@@ -246,34 +258,37 @@ class TestSuitEvolutionForms:
 
         response = client.get(reverse("n26-edit-fighter", args=[hunt.fighter.pk]))
 
-        panel = next(
+        activity = fighter_edit_props(response)["activity"]
+        history = next(
             panel
-            for panel in response.context["action_history_panels"]
-            if panel.action_id == str(hunt.action.pk)
+            for panel in activity["actionHistory"]
+            if panel["id"] == str(hunt.action.pk)
         )
-        assert [result.key for result in panel.completed] == [
+        results = history["results"]
+        assert [result["id"] for result in results] == [
             str(record.pk) for record in reversed(records[-3:])
         ]
-        assert [result.label for result in panel.completed] == [
+        assert [result["label"] for result in results] == [
             "Augment a carried item",
             "Clear all glitches",
             "Clear all glitches",
         ]
-        assert panel.completed[0].detail == "Hunting rig: Tier 2. Improve S by 2"
-        page = BeautifulSoup(response.content, "html.parser")
-        actions = page.find(id="n26-action-panels")
-        history = page.find(id="n26-action-history")
-        for result, record in zip(panel.completed, reversed(records[-3:]), strict=True):
-            assert result.href == reverse(
+        assert results[0]["detail"] == "Hunting rig: Tier 2. Improve S by 2"
+        active_hrefs = {
+            href
+            for panel in activity["panels"]
+            for href in [
+                panel["startHref"],
+                *(draft["href"] for draft in panel["drafts"]),
+            ]
+        }
+        for result, record in zip(results, reversed(records[-3:]), strict=True):
+            assert result["href"] == reverse(
                 "n26-action-flow", args=[hunt.fighter.pk, record.pk, "done"]
             )
-            assert result.when is not None
-            assert actions.find("a", href=result.href) is None
-            link = history.find("a", href=result.href)
-            assert link.get_text(" ", strip=True) == result.label
-            timestamp = link.find_next("time")
-            assert timestamp.get("datetime")
-            assert timestamp.get("title")
+            assert result["href"] not in active_hrefs
+            assert result["time"]["iso"]
+            assert result["time"]["absolute"]
 
     def test_an_action_with_no_available_use_is_not_actionable(self):
         from n26.core.action_flow import ActionPanel
@@ -296,8 +311,6 @@ class TestSuitEvolutionForms:
     def test_existing_duplicate_drafts_remain_resumable_without_another_start(
         self, client, hunt
     ):
-        from bs4 import BeautifulSoup
-
         records = [
             ActionRecord.objects.create(
                 gang=hunt.gang,
@@ -309,47 +322,56 @@ class TestSuitEvolutionForms:
         ]
         client.force_login(hunt.owner)
         response = client.get(reverse("n26-edit-fighter", args=[hunt.fighter.pk]))
-        actions = BeautifulSoup(response.content, "html.parser").find(
-            id="n26-action-panels"
-        )
+        [panel] = fighter_edit_props(response)["activity"]["panels"]
+        assert panel["key"] == str(hunt.action.pk)
+        assert not panel["startHref"]
+        assert {draft["href"] for draft in panel["drafts"]} == {
+            reverse("n26-action-flow", args=[hunt.fighter.pk, record.pk, "resume"])
+            for record in records
+        }
+        assert all(draft["when"] and draft["whenLabel"] for draft in panel["drafts"])
 
-        assert not actions.find("a", attrs={"aria-label": "Start Suit Evolution flow"})
-        for record in records:
-            assert actions.find(
-                "a",
-                href=reverse(
-                    "n26-action-flow", args=[hunt.fighter.pk, record.pk, "resume"]
-                ),
+    def _tally_and_read_panels(self, client, fighter, screen, assignment, change):
+        at = reverse(screen, args=[fighter.pk])
+        payload = {
+            "assignment": str(assignment.pk),
+            "change": change,
+            "request_key": str(uuid4()),
+        }
+        if screen == "n26-equip":
+            response = client.post(
+                reverse("n26-equip-fighter-command", args=[fighter.pk]),
+                {**payload, "action": "tally"},
             )
-        assert len(actions.find_all("time")) == 2
+            assert response.status_code == 200
+            return response.json()["page"]["model"]["panels"]
+
+        response = client.post(
+            at, {**payload, "act": "counter-amount"}, HTTP_ACCEPT="application/json"
+        )
+        assert response.status_code == 200, response.json()
+        assert response.json()["outcome"] == "completed"
+        assert response.json()["requestKey"] == payload["request_key"]
+        refreshed = client.get(at, HTTP_ACCEPT="application/json")
+        assert refreshed.status_code == 200
+        return refreshed.json()["page"]["activity"]["panels"]
 
     @pytest.mark.parametrize("screen", ["n26-edit-fighter", "n26-equip"])
     def test_counter_updates_refresh_available_flows_on_both_model_pages(
         self, client, hunt, screen
     ):
-        from bs4 import BeautifulSoup
-
         client.force_login(hunt.owner)
-        back = reverse(screen, args=[hunt.fighter.pk])
-        response = client.post(
-            reverse("n26-tally", args=[hunt.kills.pk]),
-            {"change": "-3", "back": back},
-            HTTP_HX_REQUEST="true",
+        panels = self._tally_and_read_panels(
+            client, hunt.fighter, screen, hunt.kills, "-3"
         )
-        assert response.status_code == 200
-        actions = BeautifulSoup(response.content, "html.parser").find(
-            id="n26-action-panels"
-        )
-        assert actions["hx-swap-oob"] == "outerHTML"
-        assert "This flow needs 1 more Kill Count." not in response.content.decode()
-        assert "Start Suit Evolution flow" not in str(actions)
+        assert all(panel["key"] != str(hunt.action.pk) for panel in panels)
+        hunt.kills.refresh_from_db()
+        assert hunt.kills.counter_value.value == 3
 
     @pytest.mark.parametrize("screen", ["n26-edit-fighter", "n26-equip"])
     def test_the_first_earned_advancement_populates_an_initially_empty_panel(
         self, client, hunt, screen
     ):
-        from bs4 import BeautifulSoup
-
         from n26.core.models import ActionAllowance
 
         xp = a.create_counter("XP")
@@ -384,25 +406,22 @@ class TestSuitEvolutionForms:
         client.force_login(hunt.owner)
         back = reverse(screen, args=[hunt.fighter.pk])
         page = client.get(back)
-        assert page.context["action_panels"] == []
-        host = BeautifulSoup(page.content, "html.parser").find(id="n26-action-panels")
-        assert host is not None
-        assert not host.find("a")
+        panels = (
+            equip_props(page)["model"]["panels"]
+            if screen == "n26-equip"
+            else fighter_edit_props(page)["activity"]["panels"]
+        )
+        assert panels == []
         assert not ActionAllowance.objects.filter(fighter=hunt.fighter).exists()
 
-        update = client.post(
-            reverse("n26-tally", args=[counted.pk]),
-            {"change": "1", "back": back},
-            HTTP_HX_REQUEST="true",
+        [panel] = self._tally_and_read_panels(
+            client, hunt.fighter, screen, counted, "1"
         )
-        assert update.status_code == 200
-        actions = BeautifulSoup(update.content, "html.parser").find(
-            id="n26-action-panels"
+        assert panel["name"] == "Advancement"
+        assert panel["availableUses"] == 1
+        assert panel["startHref"].startswith(
+            reverse("n26-action-start", args=[hunt.fighter.pk, advancement.pk])
         )
-        assert actions["hx-swap-oob"] == "outerHTML"
-        assert actions.find("a", attrs={"aria-label": "Start Advancement flow"})
-        assert "1 use available" in actions.get_text(" ", strip=True)
-        assert not actions.find("a", attrs={"aria-label": "Start Maintenance flow"})
         assert (
             ActionAllowance.objects.filter(
                 fighter=hunt.fighter, action=advancement, threshold=4
@@ -442,13 +461,14 @@ class TestSuitEvolutionForms:
         edit = reverse("n26-edit-fighter", args=[hunt.fighter.pk])
 
         def edit_mark():
-            page = client.get(edit)
-            panels = BeautifulSoup(page.content, "html.parser").find(
-                id="n26-action-panels"
+            panels = fighter_edit_props(client.get(edit))["activity"]["panels"]
+            return any(
+                panel["flagged"]
+                for panel in panels
+                if panel["key"] == str(hunt.action.pk)
             )
-            return panels.find("svg", attrs={"aria-label": "Waiting"})
 
-        assert edit_mark() is not None
+        assert edit_mark()
 
         with operation(hunt.gang, actor=hunt.owner) as op:
             op.tally(hunt.kills, -3)
@@ -457,11 +477,11 @@ class TestSuitEvolutionForms:
         assert not BeautifulSoup(roster.content, "html.parser").find(
             "a", class_="bg-blue-50"
         )
-        assert edit_mark() is None
+        assert not edit_mark()
 
         with operation(hunt.gang, actor=hunt.owner) as op:
             op.tally(hunt.kills, 3)
-        assert edit_mark() is not None
+        assert edit_mark()
         client.logout()
         roster = client.get(url)
         assert roster.context["sheet"].models[0].action_names == ()
@@ -470,9 +490,7 @@ class TestSuitEvolutionForms:
         )
 
     def test_a_credits_only_action_is_never_marked(self, client, hunt):
-        """Maintenance is always there to buy, so it stays on Edit alone."""
-        from bs4 import BeautifulSoup
-
+        """Offer affordable credit-priced maintenance on Edit without marking it as an available action on the roster."""
         maintenance = a.create_action(
             "Suit Maintenance",
             "post_cycle",
@@ -487,22 +505,21 @@ class TestSuitEvolutionForms:
         roster = client.get(reverse("n26-gang", args=[hunt.gang.pk]))
         assert roster.context["sheet"].models[0].action_names == ()
         page = client.get(reverse("n26-edit-fighter", args=[hunt.fighter.pk]))
-        panels = BeautifulSoup(page.content, "html.parser").find(id="n26-action-panels")
-        assert panels.find("a", attrs={"aria-label": "Start Suit Maintenance flow"})
-        assert panels.find("svg", attrs={"aria-label": "Waiting"}) is None
-        assert panels.find(class_="bg-blue-50") is None
-
-        panel = next(
-            panel
-            for panel in page.context["action_panels"]
-            if panel.action_id == str(maintenance.pk)
+        [panel] = fighter_edit_props(page)["activity"]["panels"]
+        assert panel["key"] == str(maintenance.pk)
+        assert panel["startHref"].startswith(
+            reverse("n26-action-start", args=[hunt.fighter.pk, maintenance.pk])
         )
         available = hunt.gang.recompute_credits()
-        assert panel.flagged is False
-        assert panel.prices[0].label == ""
-        assert panel.prices[0].available == f"{available}¢"
-        assert panel.prices[0].price == "20¢"
-        assert panel.prices[0].remaining == f"{available - 20}¢"
+        assert not panel["flagged"]
+        assert panel["prices"] == [
+            {
+                "label": "",
+                "available": f"{available}¢",
+                "price": "20¢",
+                "remaining": f"{available - 20}¢",
+            }
+        ]
 
     def test_available_actions_share_a_blue_mark_independent_of_gang_colour(
         self, client, hunt
@@ -519,12 +536,9 @@ class TestSuitEvolutionForms:
         strip = card.parent.find("a", class_="bg-blue-50")
         assert "text-blue-600" in strip.find("svg")["class"]
         page = client.get(reverse("n26-edit-fighter", args=[hunt.fighter.pk]))
-        panels = BeautifulSoup(page.content, "html.parser").find(id="n26-action-panels")
-        mark = panels.find("svg", attrs={"aria-label": "Waiting"})
-        assert mark is not None
-        assert "text-blue-600" in mark.parent["class"]
-        assert panels.find(class_="bg-blue-50") is not None
-        assert [panel.flagged for panel in page.context["action_panels"]] == [True]
+        [panel] = fighter_edit_props(page)["activity"]["panels"]
+        assert panel["key"] == str(hunt.action.pk)
+        assert panel["flagged"]
 
         extra = a.create_action(
             "Advancement",
@@ -625,16 +639,14 @@ class TestSuitEvolutionForms:
         counter_tracking.delete()
         client.force_login(hunt.owner)
         edit = client.get(reverse("n26-edit-fighter", args=[hunt.fighter.pk]))
-        html = edit.content.decode()
-        assert edit.status_code == 200
-        assert "This flow is temporarily unavailable." not in html
-        assert "Start Suit Evolution flow" not in html
+        assert fighter_edit_props(edit)["activity"]["panels"] == []
 
         url = reverse("n26-action-start", args=[hunt.fighter.pk, hunt.action.pk])
         start_page = client.get(url)
         assert start_page.status_code == 200
         assert "This flow is temporarily unavailable." in start_page.content.decode()
-        posted = client.post(
+        posted = post_action(
+            client,
             url,
             {
                 "request_key": str(uuid4()),
@@ -652,16 +664,21 @@ class TestSuitEvolutionForms:
         counter_tracking.delete()
 
         edit = client.get(reverse("n26-edit-fighter", args=[hunt.fighter.pk]))
-        assert edit.status_code == 200
-        assert "Resume Suit Evolution flow" in edit.content.decode()
+        [panel] = fighter_edit_props(edit)["activity"]["panels"]
+        [draft] = panel["drafts"]
+        assert not panel["startHref"]
+        assert draft["label"] == "Resume Suit Evolution flow"
+        assert draft["href"] == reverse(
+            "n26-action-flow", args=[hunt.fighter.pk, record.pk, "resume"]
+        )
 
         cancel_url = reverse(
             "n26-action-flow", args=[hunt.fighter.pk, record.pk, "cancel"]
         )
         cancel_page = client.get(cancel_url).content.decode()
         assert "Save and return later" in cancel_page
-        assert "Your saved choices will be discarded." in cancel_page
-        cancelled = client.post(cancel_url)
+        assert 'data-react-name="action-workflow"' in cancel_page
+        cancelled = post_action(client, cancel_url)
         assert cancelled.status_code == 302
         record.refresh_from_db()
         assert record.state == ActionRecord.State.CANCELLED
@@ -683,9 +700,9 @@ class TestSuitEvolutionForms:
         assert "Hidden maintenance" not in response.content.decode()
 
     def test_a_carried_item_is_reviewed_before_any_kills_are_spent(self, client, hunt):
-        from bs4 import BeautifulSoup
 
         from n26.core.render import option_key
+        from n26.tests.fixtures import island_props
 
         record, _, _ = start(client, hunt, hunt.upgrade)
         choose = reverse("n26-action-flow", args=[hunt.fighter.pk, record.pk, "choose"])
@@ -703,8 +720,8 @@ class TestSuitEvolutionForms:
         )
         assert response.context["submit_label"] == "Review"
         assert hunt.kills.counter_value.value == 6
-        response = client.post(
-            choose, {"selection": f"{hunt.item.pk}|{hunt.tiers[0].pk}"}
+        response = post_action(
+            client, choose, {"selection": f"{hunt.item.pk}|{hunt.tiers[0].pk}"}
         )
         assert response.status_code == 302
         review = client.get(response.url)
@@ -720,7 +737,7 @@ class TestSuitEvolutionForms:
             ("Remaining", "2 Kill Count"),
         ]
         token = review.context["form"]["review"].value()
-        confirmed = client.post(response.url, {"review": token})
+        confirmed = post_action(client, response.url, {"review": token})
         assert confirmed.status_code == 302
         receipt = client.get(confirmed.url)
         assert receipt.status_code == 200
@@ -736,19 +753,16 @@ class TestSuitEvolutionForms:
             "n26-edit-fighter", args=[hunt.fighter.pk]
         )
         assert receipt.context["stage"] == "done"
-        completed = BeautifulSoup(receipt.content, "html.parser")
+        rendered = receipt.context["action_props"]["facts"]
         assert (
-            completed.find(
-                "a", string=lambda value: value and value.strip() == "Change result"
-            )["href"]
-            == receipt.context["back_href"]
+            rendered["reviewChoice"]
+            == review.context["action_props"]["facts"]["reviewChoice"]
         )
         assert (
-            completed.find("a", string=lambda value: value and value.strip() == "Done")[
-                "href"
-            ]
-            == receipt.context["done_href"]
+            rendered["payments"] == review.context["action_props"]["facts"]["payments"]
         )
+        assert rendered["back_href"] == receipt.context["back_href"]
+        assert rendered["done_href"] == receipt.context["done_href"]
         assert (
             ActionRecord.objects.get(pk=record.pk).state == ActionRecord.State.COMPLETED
         )
@@ -757,9 +771,16 @@ class TestSuitEvolutionForms:
         )
         key = f"{hunt.fighter.pk}:{tier_slot.pk}:{tier_slot.slot_id}"
         picker = reverse("n26-choose", args=[hunt.gang.pk, key])
-        assert client.post(picker, {"thing": "none"}).status_code == 302
+        props = island_props(client.get(picker).content, "choice-workflow")
         assert (
-            client.post(picker, {"thing": option_key(hunt.tiers[0])}).status_code == 302
+            client.post(picker, {**props["values"], "thing": "none"}).status_code == 302
+        )
+        props = island_props(client.get(picker).content, "choice-workflow")
+        assert (
+            client.post(
+                picker, {**props["values"], "thing": option_key(hunt.tiers[0])}
+            ).status_code
+            == 302
         )
         hunt.kills.refresh_from_db()
         assert hunt.kills.counter_value.value == 2
@@ -775,9 +796,15 @@ class TestSuitEvolutionForms:
         )
         review = client.get(review_url)
         token = review.context["form"]["review"].value()
-        assert client.post(review_url, {"review": token}).status_code == 302
-        assert client.post(review_url, {"review": token}).status_code == 302
-        assert client.post(start_url, payload).status_code == 302
+        confirmed = post_action(client, review_url, {"review": token})
+        assert confirmed.status_code == 302
+        done = client.get(confirmed.url).context["action_props"]["facts"]
+        assert {"kind": "counter", "label": "Glitch Count", "value": "2 → 0"} in done[
+            "receipt"
+        ]
+        assert done["payments"] == review.context["action_props"]["facts"]["payments"]
+        assert post_action(client, review_url, {"review": token}).status_code == 302
+        assert post_action(client, start_url, payload).status_code == 302
         hunt.kills.counter_value.refresh_from_db()
         hunt.glitches.counter_value.refresh_from_db()
         assert hunt.kills.counter_value.value == 2
@@ -847,8 +874,8 @@ class TestSuitEvolutionForms:
             payload = {"to": "stash"}
         else:
             payload = {"to": "weapon", "weapon": str(weapon.pk)}
-        refused = client.post(
-            reverse("n26-reassign", args=[moved_item.pk]), payload, follow=True
+        refused = post_action(
+            client, reverse("n26-reassign", args=[moved_item.pk]), payload, follow=True
         )
         assert (
             "It has earned augmentations that cannot be transferred."
@@ -894,7 +921,7 @@ class TestSuitEvolutionForms:
         else:
             url = reverse("n26-mark-fighter", args=[hunt.fighter.pk])
             payload = {"status": "dead", "kit": "stash"}
-        response = client.post(url, payload, follow=True)
+        response = post_action(client, url, payload, follow=True)
         assert response.status_code == 200
         hunt.fighter.refresh_from_db()
         item.refresh_from_db()
@@ -906,7 +933,8 @@ class TestSuitEvolutionForms:
             reverse("n26-reassign", args=[item.pk])
             not in client.get(f"{sheet}?reassign={item.pk}").content.decode()
         )
-        refused = client.post(
+        refused = post_action(
+            client,
             reverse("n26-reassign", args=[item.pk]),
             {"miniature": str(other.pk)},
             follow=True,
@@ -927,22 +955,24 @@ class TestSuitEvolutionForms:
         token = client.get(url).context["form"]["review"].value()
         with operation(hunt.gang, actor=hunt.owner) as op:
             op.tally(hunt.kills, 1)
-        response = client.post(url, {"review": token})
+        response = post_action(client, url, {"review": token})
         assert response.status_code == 200
         assert response.context["form"].non_field_errors()
         record.refresh_from_db()
         assert record.state == ActionRecord.State.STARTED
         assert not record.payment_id
-        revisit = client.post(
+        revisit = post_action(
+            client,
             response.context["change_href"],
             {"outcome": str(hunt.clear.pk)},
             follow=True,
         )
         assert revisit.status_code == 200
-        assert "Glitch Count: 2 → 0" in revisit.content.decode()
+        assert revisit.context["action_props"]["facts"]["changes"][0]["before"] == 2
+        assert revisit.context["action_props"]["facts"]["changes"][0]["after"] == 0
         assert revisit.context["payment_tallies"][0].facts[0].value == "7 Kill Count"
         fresh_token = revisit.context["form"]["review"].value()
-        assert client.post(url, {"review": fresh_token}).status_code == 302
+        assert post_action(client, url, {"review": fresh_token}).status_code == 302
         hunt.kills.counter_value.refresh_from_db()
         assert hunt.kills.counter_value.value == 3
         hunt.gang.refresh_from_db()
@@ -965,18 +995,19 @@ class TestSuitEvolutionForms:
             reverse("n26-action-flow", args=[hunt.fighter.pk, record.pk, "resume"]),
             follow=True,
         )
-        assert "Glitch Count: 1 → 0" in resumed.content.decode()
+        assert resumed.context["action_props"]["facts"]["changes"][0]["before"] == 1
+        assert resumed.context["action_props"]["facts"]["changes"][0]["after"] == 0
         assert resumed.context["payment_tallies"][0].facts[0].value == "7 Kill Count"
         record.refresh_from_db()
         assert record.review == original_review
         fresh_token = resumed.context["form"]["review"].value()
 
-        refused = client.post(url, {"review": old_token})
+        refused = post_action(client, url, {"review": old_token})
         assert refused.context["form"].non_field_errors()
         record.refresh_from_db()
         assert not record.payment_id
-        assert client.post(url, {"review": fresh_token}).status_code == 302
-        assert client.post(url, {"review": fresh_token}).status_code == 302
+        assert post_action(client, url, {"review": fresh_token}).status_code == 302
+        assert post_action(client, url, {"review": fresh_token}).status_code == 302
         hunt.glitches.counter_value.refresh_from_db()
         hunt.kills.counter_value.refresh_from_db()
         assert hunt.glitches.counter_value.value == 0
@@ -998,7 +1029,7 @@ class TestSuitEvolutionForms:
         record, _, _ = start(client, hunt, hunt.clear)
         url = reverse("n26-action-flow", args=[hunt.fighter.pk, record.pk, "review"])
         token = client.get(url).context["form"]["review"].value()
-        refused = client.post(url, {"review": token})
+        refused = post_action(client, url, {"review": token})
         assert "This model has no glitches to clear." in refused.content.decode()
         record.refresh_from_db()
         hunt.kills.counter_value.refresh_from_db()
@@ -1011,8 +1042,9 @@ class TestSuitEvolutionForms:
     def test_changing_the_outcome_keeps_one_unpaid_record(self, client, hunt):
         record, _, _ = start(client, hunt, hunt.upgrade)
         choose = reverse("n26-action-flow", args=[hunt.fighter.pk, record.pk, "choose"])
-        client.post(choose, {"selection": f"{hunt.item.pk}|{hunt.tiers[0].pk}"})
-        changed = client.post(
+        post_action(client, choose, {"selection": f"{hunt.item.pk}|{hunt.tiers[0].pk}"})
+        changed = post_action(
+            client,
             reverse("n26-action-flow", args=[hunt.fighter.pk, record.pk, "outcome"]),
             {"outcome": str(hunt.clear.pk)},
             follow=True,
@@ -1042,12 +1074,12 @@ class TestSuitEvolutionForms:
     ):
         record, _, _ = start(client, hunt, hunt.upgrade)
         choose = reverse("n26-action-flow", args=[hunt.fighter.pk, record.pk, "choose"])
-        review_url = client.post(
-            choose, {"selection": f"{hunt.item.pk}|{hunt.tiers[0].pk}"}
+        review_url = post_action(
+            client, choose, {"selection": f"{hunt.item.pk}|{hunt.tiers[0].pk}"}
         ).url
         review = client.get(review_url)
-        confirmed = client.post(
-            review_url, {"review": review.context["form"]["review"].value()}
+        confirmed = post_action(
+            client, review_url, {"review": review.context["form"]["review"].value()}
         )
         assert confirmed.status_code == 302
         hunt.item.archived = True
@@ -1071,13 +1103,15 @@ class TestSuitEvolutionForms:
         spare_item = buy(hunt.fighter, thing=spare, paid=0)
         record, _, _ = start(client, hunt, hunt.upgrade)
         choose = reverse("n26-action-flow", args=[hunt.fighter.pk, record.pk, "choose"])
-        review_url = client.post(
-            choose, {"selection": f"{hunt.item.pk}|{hunt.tiers[0].pk}"}
+        review_url = post_action(
+            client, choose, {"selection": f"{hunt.item.pk}|{hunt.tiers[0].pk}"}
         ).url
         reviewed = client.get(review_url)
         assert (
-            client.post(
-                review_url, {"review": reviewed.context["form"]["review"].value()}
+            post_action(
+                client,
+                review_url,
+                {"review": reviewed.context["form"]["review"].value()},
             ).status_code
             == 302
         )
@@ -1086,13 +1120,14 @@ class TestSuitEvolutionForms:
             page = client.get(reverse("n26-edit-fighter", args=[hunt.fighter.pk]))
             panel = next(
                 panel
-                for panel in page.context["action_history_panels"]
-                if panel.action_id == str(hunt.action.pk)
+                for panel in fighter_edit_props(page)["activity"]["actionHistory"]
+                if panel["id"] == str(hunt.action.pk)
             )
-            return panel.completed[0].detail
+            return panel["results"][0]["detail"]
 
         assert history_detail().startswith("Hunting rig: Tier 1. ")
-        correction_url = client.post(
+        correction_url = post_action(
+            client,
             reverse("n26-action-flow", args=[hunt.fighter.pk, record.pk, "correct"]),
             {"selection": f"{spare_item.pk}|{hunt.tiers[0].pk}"},
         ).url
@@ -1100,7 +1135,8 @@ class TestSuitEvolutionForms:
         assert history_detail() == "Hunting rig: Tier 1"
 
         assert (
-            client.post(
+            post_action(
+                client,
                 correction_url,
                 {"review": correction.context["form"]["review"].value()},
             ).status_code
@@ -1116,7 +1152,7 @@ class TestSuitEvolutionForms:
         client.force_login(stranger)
         url = reverse("n26-action-flow", args=[hunt.fighter.pk, record.pk, "review"])
         assert client.get(url).status_code == 404
-        assert client.post(url, {"review": "anything"}).status_code == 404
+        assert post_action(client, url, {"review": "anything"}).status_code == 404
         record.refresh_from_db()
         assert record.state == ActionRecord.State.STARTED
 
@@ -1124,7 +1160,7 @@ class TestSuitEvolutionForms:
         self, client, hunt
     ):
         record, start_url, payload = start(client, hunt, hunt.upgrade)
-        assert client.post(start_url, payload).status_code == 302
+        assert post_action(client, start_url, payload).status_code == 302
         resume = reverse("n26-action-flow", args=[hunt.fighter.pk, record.pk, "resume"])
         response = client.get(resume, follow=True)
         assert response.status_code == 200
@@ -1161,18 +1197,81 @@ class TestSuitEvolutionForms:
             assert not record.ledger_events.filter(
                 kind=LedgerEvent.Kind.ROLLED
             ).exists()
-        replay = client.post(
+        replay = post_action(
+            client,
             reverse("n26-action-start", args=[hunt.fighter.pk, hunt.action.pk]),
             {"request_key": str(record.request_key)},
             follow=True,
         )
         assert replay.status_code == 200
         assert replay.context["stage"] == "start"
-        chosen = client.post(outcome_url, {"outcome": str(hunt.upgrade.pk)})
+        chosen = post_action(client, outcome_url, {"outcome": str(hunt.upgrade.pk)})
         assert chosen.status_code == 302
         record.refresh_from_db()
         assert record.outcome_id == hunt.upgrade.pk
         assert ActionRecord.objects.filter(fighter=hunt.fighter).count() == 1
+
+    @pytest.mark.parametrize("resume_draft", [False, True])
+    @pytest.mark.parametrize("outcome_name", ["clear", "upgrade"])
+    def test_a_single_result_opens_at_the_first_real_step(
+        self, client, hunt, resume_draft, outcome_name
+    ):
+        outcome = getattr(hunt, outcome_name)
+        action = a.create_action("Maintain suit", "post_cycle", outcomes=[outcome])
+        with operation(hunt.gang, actor=hunt.owner) as op:
+            op.assign(action, miniature=hunt.fighter)
+            draft = (
+                op.start_action(hunt.fighter, action, uuid4()) if resume_draft else None
+            )
+        client.force_login(hunt.owner)
+        entry = (
+            reverse("n26-action-flow", args=[hunt.fighter.pk, draft.pk, "resume"])
+            if draft
+            else reverse("n26-action-start", args=[hunt.fighter.pk, action.pk])
+        )
+
+        first = client.get(entry, follow=True)
+        props = first.context["action_props"]
+        assert props["facts"]["stage"] == (
+            "review" if outcome_name == "clear" else "choose"
+        )
+        assert not props["facts"]["outcomes"]
+        assert not props["facts"]["outcome_href"]
+        assert "Choice" not in {step["label"] for step in props["facts"]["steps"]}
+        if draft:
+            draft.refresh_from_db()
+            assert draft.outcome_id is None
+        else:
+            assert not ActionRecord.objects.filter(action=action).exists()
+
+        if outcome_name == "clear":
+            assert props["facts"]["changes"][0]["after"] == 0
+            if not draft:
+                mixed_request = {**props["values"], "request_key": str(uuid4())}
+                assert (
+                    client.post(props["commandHref"], mixed_request).status_code == 422
+                )
+                assert not ActionRecord.objects.filter(action=action).exists()
+        else:
+            response = client.post(
+                props["commandHref"],
+                {
+                    **props["values"],
+                    "selection": f"{hunt.item.pk}|{hunt.tiers[0].pk}",
+                },
+            )
+            assert response.status_code == 200
+            props = client.get(response.json()["nextUrl"]).context["action_props"]
+            assert props["facts"]["stage"] == "review"
+            assert props["facts"]["reviewChoice"]["title"] == "Hunting rig: Tier 1"
+
+        assert client.post(props["commandHref"], props["values"]).status_code == 200
+        assert client.post(props["commandHref"], props["values"]).json()["replayed"]
+        record = ActionRecord.objects.get(action=action)
+        assert record.state == ActionRecord.State.COMPLETED
+        assert record.outcome_id == outcome.pk
+        if draft:
+            assert record.pk == draft.pk
 
     @pytest.mark.parametrize("outcome_name", ["upgrade", "clear"])
     def test_the_roll_route_keeps_non_advancement_flows_in_their_own_forms(

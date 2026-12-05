@@ -1,81 +1,38 @@
-"""Selecting a skill — the standing half of the skills surface.
+"""Select skills and powers through a model's placed grids or checkbox editor.
 
-A founding pick is a question somebody asked ("a Leader starts with a
-Primary skill") and it is chosen for at its own address. This is the other
-half: what a fighter may select at any time, which nobody asked and which
-is not a question at all — it is their **grid**, the placements their
-profile and subtypes carry, read as a list.
+The dedicated skills page limits offers to placed tiers. The edit-page offer
+includes every skill and power set, grouped into placed or already-held sets
+and the remaining options. These partitions affect presentation only.
 
-So the address names a fighter rather than a slot::
-
-    /fighters/<model>/skills/?list=<collection>
-
-and the screen is the same shape the choose page draws: the fighter's
-own view of a collection, resectioned by their placements, with the
-unplaced tier dropped — a skill nobody placed for them is not theirs to
-select, however visible it is on a browse (``n26.core.browse`` keeps it
-there deliberately, and the roll-anything pick wants exactly that).
-
-A fighter whose grid places nothing gets the screen anyway, saying
-there is nothing for them to select. The grid is the access and an
-unauthored one is a content gap, but the address names a fighter rather
-than the gap: it is theirs whether or not anybody has graded them, so
-the switcher on the next fighter's screen can offer it without knowing
-which of them have a grid.
-
-What clicking writes is usually ``Operation.select``: free, recorded, and
-caused by nothing, so what a fighter earned survives the assignment that
-opened the set up to them.
-
-If the card is still asking for a starting skill, and the thing selected
-is on that question's Choose list, the click is that answer — written the
-way Choose writes it. A Secondary skill is not a Primary skill, so it
-stays a standing selection and the question stays open. Otherwise the
-card would keep asking beside a skill the owner just picked from the
-list, and a later Choose would hand out a second starting skill.
-
-A listing is offered a second way, as a box to tick on the fighter's own
-edit page (``skills_offer`` and ``apply_ticks``). One screen selects a
-thing at a time and the other settles the whole list at once, and the
-two draw different lists: this screen keeps to the fighter's own
-placements, while the edit page offers every set the library holds.
-
-The difference is in what each offers, not in what either may write:
-both make the same assignment, at no price and caused by nothing, and a
-skill selected on one is indistinguishable from the same skill selected
-on the other. What separates them is who is reading. This screen is the
-fighter's own view — theirs, tier by tier, one click at a time — and
-offering every set here would bury the two that are actually theirs
-under every set that is not. The edit page is where an owner settles
-what a model is, beside the boxes for their subtypes and special rules,
-and there the answer to "may I take a skill from another house's tree"
-is yes: the game allows it, and a skill already held from such a set can
-be cleared nowhere else.
+Normally selections are free assignments with no cause. When a selected skill
+matches an unresolved starting-skill offer, settle that offer instead so it
+stops requesting a duplicate starting skill. Removing that selection reopens it.
+Computed grants remain fixed because no stored assignment can be removed.
 """
 
 import dataclasses
+from urllib.parse import urlencode
+from uuid import uuid4
 
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required
+from django.http import Http404, JsonResponse
+from django.middleware.csrf import get_token
 from django.shortcuts import redirect, render
 from django.urls import reverse
+from django.views.decorators.cache import never_cache
+from django.views.decorators.http import require_http_methods, require_POST
 
-from n26.core.views.permissions import _own_miniature_or_404
-from n26.library.staged import sees_staged
+from n26.core import skill_selection, skills_workflow
+from n26.core.skill_selection import content_key as _key
+from n26.core.views.permissions import _own_gang_or_404, _own_miniature_or_404
 
 
 def link_skills(*cards, among=None):
-    """Point every card's Skills control at the fighter's checkbox editor.
+    """Link placed card skill grids to the model's checkbox editor.
 
-    One query for a whole roster, and none per card: which collections
-    hold what a model selects is asked once, and each card already knows
-    which collections its own grid reaches. A card depicting nobody — a
-    hire preview, a gallery sample — keeps an empty href and draws no
-    control, which is what a print sheet wants too.
-
-    ``among`` is that answer, where the caller has already asked for it —
-    a page drawing a listing of the same collections has, and asking
-    twice on one request would be the same query twice.
+    Read selectable collections once for all cards, or reuse ``among``.
+    Preview cards without model identifiers remain unlinked.
     """
     from n26.core.access import model_collections
 
@@ -90,21 +47,8 @@ def link_skills(*cards, among=None):
             )
 
 
-def _key(thing):
-    """How a pick list keys its options: the table and the key, because a
-    bare primary key is ambiguous across the assignable tables."""
-    return f"{thing._meta.label_lower}:{thing.pk}"
-
-
 def _rows_on(card):
-    """The stored assignment behind each thing this model holds, keyed the
-    way a pick list keys its options — so a tick list can find what a
-    cleared box refers to.
-
-    The model's own assignments only: what the gang holds rides every member's
-    card and is not one fighter's to give up, and a line something has
-    taken away is not held at all.
-    """
+    """Index unsuppressed, non-broadcast root assignments by content identity."""
     rows = {}
     for node in card.roots:
         if node.broadcast or node.suppressed or node.assignment is None:
@@ -114,12 +58,7 @@ def _rows_on(card):
 
 
 def _grants_on(computed):
-    """What a modifier gives this model and what gives it — skills and
-    powers alike, keyed the same way.
-
-    Nothing stored is behind these, so a surface offering things to tick
-    draws them fixed rather than as boxes an owner could clear.
-    """
+    """Index computed skill and power grants with their granting sources."""
     return {
         _key(contribution.thing): contribution.source
         for contribution in (*computed.skills, *computed.powers)
@@ -128,46 +67,25 @@ def _grants_on(computed):
 
 @dataclasses.dataclass(frozen=True)
 class SkillsOffer:
-    """One derivation, in the three shapes the edit page draws it in.
+    """One complete offer and its presentation partitions.
 
-    ``everything`` is the whole of it and the only one a save is applied
-    against. ``own`` and ``rest`` are the same options partitioned for
-    reading, so which tab a click came from can never decide what it is
-    allowed to do.
+    Apply saves against ``everything``; ``own`` and ``rest`` only organise display.
     """
 
-    #: Every set, grouped, tier by tier — the All sets tab.
+    #: Complete grouped offer used for saving and the All sets tab.
     everything: object
-    #: The sets this model's placements name, plus any they already hold
-    #: something in, so a skill from elsewhere can be cleared without
-    #: going looking for it.
+    #: Placed or already-held sets, including skills from outside the model's grid.
     own: object
-    #: The other sets' options, flat, for the panel that searches them.
+    #: Flattened remaining options for search.
     rest: list
 
 
 def _sets_on_offer(card, computed, among=None, *, include_staged=False):
-    """Every set a model could hold something from, one group each, said
-    with whether their placements name the tier it sits in.
+    """Browse all skill and power collections, retaining fallback tiers.
 
-    Every collection holding what a model is, resectioned by their
-    placements and kept whole: the fallback tier the unplaced gather
-    under stays on the listing, because a set nobody placed for them is
-    still a set they may take from.
-
-    That is not free. A screen keeping to the placements browses only
-    the collections those reach; this one browses all of them, and each
-    is a fixed handful of queries — so a model placed into one of two
-    collections pays for the second as well. The price buys the panel
-    that searches what the first tab does not draw, which has to know
-    the whole library to offer it.
-
-    Built a section at a time so each group knows which tier it came
-    from. A one-section view is not tiered and ``offer_from_view`` writes
-    no caption for it, so the caption is put back here where the whole
-    listing spans more than one — the reader is being told Primary from
-    Secondary, and that is a fact about the listing rather than about the
-    slice it is being built in.
+    Mark tiers reached by placements and preserve section captions when the
+    collection has several tiers. Query each collection independently so the
+    editor can also offer unplaced sets.
     """
     from n26.core.access import model_collections
     from n26.core.browse import (
@@ -190,12 +108,8 @@ def _sets_on_offer(card, computed, among=None, *, include_staged=False):
         placed = {placement.section.name for placement in placements.values()}
         listed = with_use_notes(
             regrouped_by_placement(
-                # Skills and powers, and nothing else a model can be.
-                # Subtypes are of the same family and a collection may
-                # perfectly well hold them, but they are the edits box's
-                # to settle: were one on this list, a save that did not
-                # tick it would take it away — by the wrong write, and
-                # from a box the owner was not looking at.
+                # Exclude subtypes because their checkbox editor uses a different write path.
+                # Including them here could remove subtypes absent from this form's submitted skills.
                 narrow(
                     browse(collection, EQUIPMENT_LIST, include_staged=include_staged),
                     kinds=(Skill, Power),
@@ -222,30 +136,11 @@ def _sets_on_offer(card, computed, among=None, *, include_staged=False):
 
 
 def skills_offer(card, computed, among=None, *, include_staged=False):
-    """What this model may hold, as a list to tick rather than to click.
+    """Build the complete checkbox offer and its placed, held and remaining partitions.
 
-    Every set the library holds for a model, skills and powers alike —
-    not only the ones their placements reach. A set nobody placed for
-    them is still a set the game has, and an owner reaching for one is
-    doing something the rules allow; the placements say which are
-    *theirs*, which is worth drawing, and not much more.
-
-    So the tiers are drawn as the placements name them, and everything
-    unplaced keeps the heading the browse filed it under — the
-    collection's own default section, or "Other" last of all.
-
-    Ticked where the model already holds the thing, by any route. What a
-    modifier grants says what grants it and is fixed: no assignment is
-    behind it, so there is nothing a click here could take away.
-
-    The partition is a reading aid, never a permission: a set the model
-    holds something in is drawn among their own so it can be cleared
-    where they will look for it, and everything else is on the same
-    listing one tab or one search away.
-
-    ``among`` is the collections to read, for a caller that has already
-    asked which they are — the same answer :func:`link_skills` wants,
-    and one query rather than two where a page needs both.
+    Existing picks are checked; computed grants are fixed. Keep sets containing
+    held skills in the main partition so their assignments can be cleared.
+    Reuse ``among`` when the caller already loaded selectable collections.
     """
     from n26.core.render import ChoiceOffer
 
@@ -265,42 +160,8 @@ def skills_offer(card, computed, among=None, *, include_staged=False):
     )
 
 
-def _offered_keys(slot, computed, *, include_staged=False):
-    """What the Choose page lists for this question, keyed as the tick
-    list keys its options.
-
-    That list is the match: a Secondary skill is not a Primary skill,
-    even though both are skills and both appear on the edit page.
-    """
-    from n26.core.browse import offered_by
-
-    listed = offered_by(slot, computed, include_staged=include_staged)
-    if listed is None:
-        return frozenset()
-    if hasattr(listed, "all_lines"):
-        things = (line.thing for line in listed.all_lines())
-    else:
-        things = (getattr(item, "thing", item) for item in listed)
-    return frozenset(_key(thing) for thing in things if thing is not None)
-
-
-def _open_questions(computed):
-    """Founding questions this card still asks, with what Choose lists
-    for each.
-
-    A slot of pickables is not one of these: this surface never writes
-    those. Only a modifier's offer is — the Leader's starting skill, a
-    Haunt's first power.
-    """
-    return [
-        slot
-        for slot in computed.choices
-        if not slot.is_resolved and slot.offer is not None
-    ]
-
-
-def _answered_by(computed):
-    """Which held thing currently answers which founding question."""
+def _settled_by(computed):
+    """Map assigned content to the starting-skill offers it currently settles."""
     found = {}
     for slot in computed.choices:
         if slot.offer is None:
@@ -312,311 +173,308 @@ def _answered_by(computed):
     return found
 
 
-def _question_for(thing, questions, lists):
-    """The first open question whose Choose list names this thing."""
-    key = _key(thing)
-    for slot in questions:
-        if key in lists[id(slot)]:
-            return slot
-    return None
-
-
-def _answer_with(op, miniature, thing, questions, lists):
-    """Write ``thing`` as the answer to an open founding question if it
-    is on that question's Choose list, otherwise as a standing selection.
-
-    A tick on the edit page and a click on the skills screen are the
-    same write. Selecting a second skill, or a skill the Choose page
-    would not have listed, stays a standing selection — caused by
-    nothing, surviving a profile swap — because it is not the starting
-    pick.
-    """
-    slot = _question_for(thing, questions, lists)
-    if slot is None:
-        return op.select(miniature, thing)
-    anchor = getattr(slot.anchor, "assignment", None)
-    if anchor is None:
-        return op.select(miniature, thing)
-    questions.remove(slot)
-    host = {}
-    if getattr(slot.anchor, "broadcast", False):
-        host["miniature"] = miniature
-    return op.choose(anchor, thing, offer=slot.offer, **host)
-
-
 def apply_ticks(op, miniature, card, computed, ticked, *, include_staged=False):
-    """Make what a model holds match what was ticked, and say what moved.
+    """Make stored skill selections match the complete current checkbox offer.
 
-    The listing is derived again here rather than trusted from the page,
-    so a stale form or a hand-made click can only name things that are on
-    the list now. That listing is the whole of it, never the half a tab
-    is showing: both tabs draw the same options and the panel searches
-    the rest of them, so which one a save came from settles nothing and
-    is not asked. What follows is that a form submitted from a page
-    drawn long ago clears whatever has been selected since, across the
-    whole library rather than one corner of it.
+    Rebuild the offer server-side. A stale submission can clear newer selections
+    across the whole offer, independently of its displayed tab. Ignore fixed grants
+    on both sides of the comparison.
 
-    A newly ticked thing is selected — free, and caused by nothing, the
-    same write the skills screen makes — unless the card is still asking
-    for a starting skill and this thing is on that question's Choose
-    list. Then the tick is that answer, written the way Choose writes
-    it, so the question leaves the card rather than sitting beside the
-    skill as if nobody had picked. A Secondary skill cannot answer
-    "Primary skill". Clearing the skill that answered a question opens
-    it again; a replacement ticked in the same save answers it afresh
-    if it is on the list.
-
-    Granted things are on neither side of the difference, because a
-    fixed box submits nothing and reading its silence as a clearing
-    would take away the assignment of anything a modifier also grants.
+    Remove old selections first so a reopened starting-skill offer can receive a
+    replacement in the same operation. Use standing selection when no offer matches.
     """
     offer = skills_offer(card, computed, include_staged=include_staged).everything
     rows = _rows_on(card)
     granted = _grants_on(computed)
-    questions = _open_questions(computed)
+    offers = skill_selection.open_offers(computed)
     lists = {
-        id(slot): _offered_keys(slot, computed, include_staged=include_staged)
-        for slot in questions
+        id(slot): skill_selection.offered_keys(
+            slot, computed, include_staged=include_staged
+        )
+        for slot in offers
     }
-    answered = _answered_by(computed)
+    settled = _settled_by(computed)
 
-    # One entry per thing: two collections may both list a skill, and a
-    # second sighting of a ticked one must not select it twice.
+    # Deduplicate skill identities shared by multiple collections before selecting.
     options = {}
     for group in offer.groups:
         for option in group.options:
             options.setdefault(option.key, option)
 
-    # Removals first: clearing the skill that answered a question opens
-    # it again, so a replacement ticked in the same save can answer it
-    # rather than land as a second starting skill beside a fresh Choose.
+    # Remove old selections first so a reopened offer can receive its replacement.
     selected, cleared = [], []
     for key, option in options.items():
         if key in granted or key in ticked or key not in rows:
             continue
         op.remove(rows[key])
         cleared.append(option.name)
-        slot = answered.get(key)
-        if slot is not None and slot not in questions:
-            questions.append(slot)
+        slot = settled.get(key)
+        if slot is not None and slot not in offers:
+            offers.append(slot)
             lists.setdefault(
-                id(slot), _offered_keys(slot, computed, include_staged=include_staged)
+                id(slot),
+                skill_selection.offered_keys(
+                    slot, computed, include_staged=include_staged
+                ),
             )
 
     for key, option in options.items():
         if key in granted:
             continue
         if key in ticked and key not in rows:
-            _answer_with(op, miniature, option.thing, questions, lists)
+            skill_selection.select_from_offer(
+                op, miniature, option.thing, offers, lists
+            )
             selected.append(option.name)
     return selected, cleared
 
 
-def _known_on(card):
-    """What this model already has, keyed the way a pick list keys its
-    options — so a listing can say "already known" rather than let
-    somebody select the same skill twice in silence."""
+def _display(request, miniature, screen, form):
+    """Project one current placed offer for both initial and refused submissions."""
+    from n26.core.navigation import fighter_switcher, switcher_props
+    from n26.core.people import person_link
+    from n26.core.views.equip import collection_tabs
+
+    gang = miniature.gang
+    here = reverse("n26-skills", args=[miniature.pk])
+    action = here + (
+        "?" + urlencode({"list": str(screen.chosen.pk)}) if screen.chosen else ""
+    )
+    badges = {}
+    owner = person_link(gang.owner, badges)
+    owner["badge"] = badges.get(owner.get("badge"))
     return {
-        f"{node.assignable._meta.label_lower}:{node.assignable.pk}"
-        for node in card.roots
-        if not node.broadcast
+        "name": miniature.name,
+        "lead": f"Select skills for {miniature.name}.",
+        "gangName": gang.name,
+        "gangHref": reverse("n26-gang", args=[gang.pk]),
+        "owner": owner,
+        "back": reverse("n26-edit-fighter", args=[miniature.pk]),
+        "switcher": switcher_props(
+            fighter_switcher(gang, miniature, route="n26-skills"), hotkey="r"
+        ),
+        "collections": collection_tabs(screen.collections, screen.chosen),
+        "nothingToSelect": not screen.collections,
+        "groups": [
+            {
+                "name": group.name,
+                "caption": group.caption,
+                "options": [
+                    {
+                        "key": option.key,
+                        "name": option.name,
+                        "remark": option.remark,
+                        "summary": option.summary,
+                        "rating": option.rating,
+                    }
+                    for option in group.options
+                ],
+            }
+            for group in screen.offer.groups
+        ]
+        if screen.offer
+        else [],
+        "values": {
+            "gang": str(gang.pk),
+            "collection": form["collection"].value() or "",
+            "thing": form["thing"].value() or "",
+            "thing_label": str(form.data.get("thing_label", ""))[:2000]
+            if form.is_bound
+            else "",
+            "request_key": str(form["request_key"].value() or ""),
+        },
+        "errors": dict(form.errors),
+        "action": action,
+        "recoveryHref": action + ("&" if "?" in action else "?") + "recover=1",
+        "commandHref": reverse("n26-skills-command", args=[miniature.pk]),
+        "signInHref": reverse("account_login")
+        + "?"
+        + urlencode({"next": action + ("&" if "?" in action else "?") + "recover=1"}),
+        "csrfToken": get_token(request),
+        "recoveryKey": f"model-skills:{request.user.pk}:{gang.pk}:{miniature.pk}",
+        "messages": [
+            {
+                "text": str(message),
+                "tone": message.level_tag
+                if message.level_tag in {"success", "error", "warning"}
+                else "info",
+            }
+            for message in messages.get_messages(request)
+        ],
     }
 
 
-def _marked(offer, known):
-    """The same offer, with the things this model already has said so.
+def _feedback(request, result):
+    if not result.replayed:
+        from n26.analytics import EventVerb, N26Noun, record
 
-    Said, never dropped: a known skill keeps its place in the listing so
-    the reader can see it is covered, and the mark is why the POST's
-    refusal of a second copy never surprises anyone.
-    """
-    for group in offer.groups:
-        group.options = [
-            option
-            if option.key not in known
-            else dataclasses.replace(
-                option,
-                detail="; ".join(filter(None, [option.detail, "already known"])),
-            )
-            for option in group.options
-        ]
-    return offer
-
-
-@login_required
-def skills(request, pk):
-    """What this fighter may select, and the click that selects it.
-
-    GET asks and writes nothing. POST names one thing from the list the
-    server has just re-derived — never a price, and never a free-text
-    identity — and writes it as the fighter's own, at no charge.
-
-    Nothing is removed from the listing: a skill the fighter's Type may
-    not use keeps its place with a note on it, exactly as it does on the
-    equip page, and a skill they already have is marked rather than
-    hidden.
-    The one click refused is a second copy of something they hold — by
-    any route, a grant and a settled choice included — because a
-    duplicate skill means nothing and a card reading "Marksman,
-    Marksman" is a bug however honestly it got there.
-    """
-    from n26.analytics import EventVerb, N26Noun, record
-    from n26.core.access import selectable_for
-    from n26.core.browse import (
-        EQUIPMENT_LIST,
-        browse,
-        narrow,
-        placements_for,
-        regrouped_by_placement,
-        usability_for,
-        with_use_notes,
-    )
-    from n26.core.card import build_card, build_modifier_index, carriers
-    from n26.core.effects import compute
-    from n26.core.operations import Refusal, operation
-    from n26.core.render import offer_from_view
-    from n26.core.views.equip import collection_tabs
-
-    miniature = _own_miniature_or_404(request, pk)
-    gang = miniature.gang
-    # Whether this reader is offered staged skills, on the listing and on
-    # the click that selects from it alike.
-    shown = sees_staged(request.user)
-
-    # One card build serves the whole page: the grid that decides which
-    # collections are theirs, and how usable each line is, are both read
-    # off the same computed card.
-    card = build_card(miniature)
-    index = build_modifier_index(carriers(card))
-    computed = compute(card, index)
-
-    back = reverse("n26-gang", args=[gang.pk])
-    # The model's own page is the way out, because it is the only screen
-    # the skills control is drawn on: a reader who cancels, or who selects
-    # something, is put back where they clicked rather than a level above
-    # it. The gang is still the breadcrumb's parent, one step further up.
-    their_page = reverse("n26-edit-fighter", args=[miniature.pk])
-
-    collections = selectable_for(computed)
-    if not collections:
-        # Nobody has graded this fighter in a category, so there is
-        # nothing they could select — a gap in the content, and a page
-        # that says so. Refusing instead would put a dead row in the
-        # switcher every other fighter's skills screen draws.
-        return render(
-            request,
-            "n26/skills.html",
-            {
-                "gang": gang,
-                "miniature": miniature,
-                "nothing_to_select": True,
-                "action": request.path,
-                "back": back,
-                "their_page": their_page,
-                # No act and no way out at the foot of the page: there is
-                # nothing to submit, and a lone Cancel under a page that
-                # asked nothing cancels nothing. The breadcrumb is the
-                # way back, to the model and to the gang beyond them.
-                "submit_label": "",
-                "cancel_url": "",
-                "pick_lead": "",
-            },
-        )
-
-    chosen = next(
-        (c for c in collections if str(c.pk) == request.GET.get("list")),
-        collections[0],
-    )
-    placements = placements_for(computed, chosen)
-    listed = narrow(
-        with_use_notes(
-            regrouped_by_placement(
-                browse(chosen, EQUIPMENT_LIST, include_staged=shown),
-                placements,
-                fallback=chosen.default_section(),
-                name=str(chosen),
-            ),
-            usability_for(computed),
-        ),
-        # Only the tiers their grid names. The browse keeps every
-        # unplaced category under the fallback so nothing is hidden from
-        # a reader buying from a list; here the tiers *are* the offer, and
-        # another house's sets are not this fighter's to select.
-        sections=[placement.section.name for placement in placements.values()],
-    )
-    offer = _marked(offer_from_view(listed, label=str(chosen)), _known_on(card))
-    here = f"{request.path}?list={chosen.pk}"
-
-    if request.method == "POST":
-        wanted = request.POST.get("thing", "")
-        picked = next(
-            (
-                option
-                for group in offer.groups
-                for option in group.options
-                if option.key == wanted
-            ),
-            None,
-        )
-        if picked is None:
-            # Not on this list — a stale page, or a click with nothing
-            # selected. The list itself is the reply either way.
-            messages.error(request, "That is not one of the things available to pick.")
-            return redirect(here)
-        # A skill the model already has, by any route — selected, granted,
-        # or chosen for a founding choice. A second copy means nothing
-        # in the game and reads as a bug on the card, so this is refused
-        # like a stale click rather than left to the owner: it is not a
-        # judgement about the rules, there is simply nothing it could add.
-        if picked.key in _known_on(card):
-            messages.error(request, f"{miniature.name} already has {picked.name}.")
-            return redirect(here)
-        try:
-            with operation(gang, actor=request.user) as op:
-                questions = _open_questions(computed)
-                lists = {
-                    id(slot): _offered_keys(slot, computed, include_staged=shown)
-                    for slot in questions
-                }
-                selected = _answer_with(op, miniature, picked.thing, questions, lists)
-        except Refusal as refusal:
-            messages.error(request, str(refusal))
-            return redirect(here)
         record(
             request,
             N26Noun.ASSIGNMENT,
             EventVerb.CREATE,
-            selected,
-            gang_id=str(gang.pk),
-            miniature_id=str(miniature.pk),
-            thing=picked.name,
-            collection=chosen.name,
+            result.subject,
+            **result.facts,
         )
-        messages.success(request, f"{miniature.name} selected {picked.name}.")
-        return redirect(their_page)
+    tag = f"model-skills-{result.form.cleaned_data['request_key']}"
+    storage = messages.get_messages(request)
+    queued = any(tag in (message.extra_tags or "").split() for message in storage)
+    storage.used = False
+    if not queued:
+        message = (
+            result.message + " This selection was already saved."
+            if result.replayed
+            else result.message
+        )
+        messages.success(request, message, extra_tags=tag)
 
+
+def _destination(gang, model_key):
+    from n26.core.models import Miniature
+
+    live = Miniature.objects.filter(
+        pk=model_key, membership__gang=gang, membership__archived=False
+    ).exists()
+    return (
+        reverse("n26-edit-fighter", args=[model_key])
+        if live
+        else reverse("n26-gang", args=[gang.pk])
+    )
+
+
+def _recovery_display(request, pk, result=None):
+    from n26.core.model_choice_recovery import target_for
+    from n26.core.people import person_link
+
+    target = target_for(pk, request.user, action="skill")
+    if target is None:
+        raise Http404("No such model")
+    gang = target.gang
+    here = reverse("n26-skills", args=[pk])
+    collection = (
+        result.form.data.get("collection", "")
+        if result
+        else request.GET.get("list", "")
+    )
+    recovery = (
+        here
+        + "?"
+        + urlencode({"recover": "1", **({"list": collection} if collection else {})})
+    )
+    badges = {}
+    owner = person_link(gang.owner, badges)
+    owner["badge"] = badges.get(owner.get("badge"))
+    values = {
+        "gang": str(gang.pk),
+        "collection": collection,
+        "thing": "",
+        "thing_label": "",
+        "request_key": str(uuid4()),
+    }
+    if result is not None:
+        values.update({name: str(result.form.data.get(name, "")) for name in values})
+    props = {
+        "recoveryOnly": True,
+        "removed": bool(result and result.removed),
+        "name": target.name,
+        "lead": "",
+        "gangName": gang.name,
+        "gangHref": reverse("n26-gang", args=[gang.pk]),
+        "owner": owner,
+        "back": reverse("n26-gang", args=[gang.pk]),
+        "switcher": None,
+        "collections": [],
+        "nothingToSelect": False,
+        "groups": [],
+        "values": values,
+        "errors": dict(result.form.errors) if result else {},
+        "action": recovery,
+        "recoveryHref": recovery,
+        "commandHref": reverse("n26-skills-command", args=[pk]),
+        "signInHref": reverse("account_login") + "?" + urlencode({"next": recovery}),
+        "csrfToken": get_token(request),
+        "recoveryKey": f"model-skills:{request.user.pk}:{gang.pk}:{pk}",
+        "messages": [
+            {
+                "text": str(message),
+                "tone": message.level_tag
+                if message.level_tag in {"success", "error", "warning"}
+                else "info",
+            }
+            for message in messages.get_messages(request)
+        ],
+    }
+    return {
+        "gang": gang,
+        "recovery_name": target.name,
+        "skills_title": "Recover skill selection",
+        "skills_props": props,
+    }
+
+
+@login_required
+@never_cache
+@require_http_methods(["GET", "POST"])
+def skills(request, pk):
+    """Only the signed-in gang owner may inspect or select placed skills and powers."""
+    result = None
+    if request.method == "POST":
+        gang = _own_gang_or_404(request, request.POST.get("gang", ""))
+        result = skills_workflow.change(gang, request.user, pk, request.POST)
+        if result.saved:
+            _feedback(request, result)
+            return redirect(_destination(gang, pk))
+    if result and result.removed:
+        return render(
+            request,
+            "n26/skills.html",
+            _recovery_display(request, pk, result),
+            status=409,
+        )
+    try:
+        miniature = _own_miniature_or_404(request, pk)
+    except Http404:
+        if request.GET.get("recover") != "1":
+            raise
+        return render(
+            request,
+            "n26/skills.html",
+            _recovery_display(request, pk, result),
+            status=409 if result else 200,
+        )
+    collection_key = (
+        request.POST.get("collection", "") if result else request.GET.get("list", "")
+    )
+    screen = skills_workflow.prepare(miniature, request.user, collection_key)
+    form = result.form if result else skills_workflow.initial(miniature.gang, screen)
+    props = _display(request, miniature, screen, form)
     return render(
         request,
         "n26/skills.html",
         {
-            "gang": gang,
+            "gang": miniature.gang,
             "miniature": miniature,
-            "nothing_to_select": False,
-            "chosen": chosen,
-            "offer": offer,
-            "action": here,
-            "back": back,
-            "their_page": their_page,
-            "submit_label": "Select",
-            "cancel_url": their_page,
-            # Which collection, when a fighter's grid reaches more than
-            # one. Drawn as tabs only then: with a single collection
-            # there is nothing to choose, and the heading names it.
-            "collection_tabs": collection_tabs(collections, chosen),
-            # Not "lead". A cotton slot is a context variable, and any
-            # component on the page with a slot of that name — the site
-            # footer's columns have one — draws whatever the page
-            # happens to have under it.
-            "pick_lead": (f"Select skills for {miniature.name}."),
+            "skills_title": str(screen.chosen) if screen.chosen else "Skills",
+            "skills_props": props,
         },
+        status=422 if result else 200,
     )
+
+
+@require_POST
+@never_cache
+def skills_command(request, pk):
+    """Share native skill selection, locked access and receipt replay with React."""
+    if not request.user.is_authenticated:
+        return JsonResponse(
+            {"error": "Sign in again to select a skill or power."}, status=401
+        )
+    gang = _own_gang_or_404(request, request.POST.get("gang", ""))
+    result = skills_workflow.change(gang, request.user, pk, request.POST)
+    if result.saved:
+        _feedback(request, result)
+        return JsonResponse({"nextUrl": _destination(gang, pk)})
+    if result.removed:
+        return JsonResponse(
+            {"code": "model_removed", "errors": dict(result.form.errors)}, status=409
+        )
+    return JsonResponse({"errors": dict(result.form.errors)}, status=422)

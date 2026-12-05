@@ -1,28 +1,7 @@
 {% comment %}
-One buyable row: the picker's item, with the action the row says it offers.
-Expects `row` — an n26.core.listing.Listing — and `price_cap` from the page.
-
-`htmx` from the page says the screen receives partial updates, and `redrawn`
-that this render is one — both flow through to the row shell and its acts.
-
-An include rather than repeated inline, because the equip page draws it from
-three places: categorised rows, uncategorised rows, and nested under a row for
-something the fighter already owns, where it is how they buy another. A drifted
-copy would be a different purchase.
-
-The row carries its own Buy, so nothing here decides that buying is a submit or
-that it is green — see n26/includes/row_action.html.
-
-  --- the price is a box ---
-
-The catalogue is a price list, not a tariff: a table that has agreed a discount
-types it in and buys. So the price column holds an input, and what is in it is
-what the gang is charged. The server bounds it — the min and max here only save
-a reader the round trip.
-
-The number the row arrived quoting is kept beside it, so a changed box can say
-by how much. The delta grows leftwards out of the price column, which leaves
-every input in the list on the same column however many rows have one.
+Render a priced Listing in categorised, uncategorised or buy-another contexts. The
+submitted base payment excludes option surcharges, which the server adds; htmx and
+redrawn configure partial updates.
 {% endcomment %}
 <c-n26.collection-picker.item name="{{ row.marked_name }}"
                               :price="row.price"
@@ -32,26 +11,21 @@ every input in the list on the same column however many rows have one.
                               :disclosure="False"
                               row_key="{{ row.key }}"
                               :redrawn="redrawn">
-    <c-slot name="price_control">
-        {% include "n26/includes/equip_price.html" with field=row.price_field quoted=row.price label=row.marked_name %}
-    </c-slot>
-    {% comment %}
-    Both kinds of extra row go in the one slot: the choices buying this asks
-    for, then the parts that ride along with it. Nothing carries both today —
-    a weapon has ammo and a wargear has options — and one slot means neither
-    has to know about the other if something ever does.
-    {% endcomment %}
-    {% if row.choices or row.options %}
-        <c-slot name="rows">
-            {% if row.choices %}
-                {% include "n26/includes/equip_choices.html" with choices=row.choices %}
-            {% endif %}
-            {% if row.options %}
-                {% include "n26/includes/equip_options.html" %}
-            {% endif %}
+    {% if row.choices %}
+        <c-slot name="body">
+            {% include "n26/includes/equip_purchase.html" with repeat=False %}
+        </c-slot>
+    {% else %}
+        <c-slot name="price_control">
+            {% include "n26/includes/equip_price.html" with field=row.price_field quoted=row.price label=row.marked_name %}
+        </c-slot>
+        <c-slot name="actions">
+            {% include "n26/includes/row_action.html" with action=row.buy %}
         </c-slot>
     {% endif %}
-    <c-slot name="actions">
-        {% include "n26/includes/row_action.html" with action=row.buy %}
-    </c-slot>
+    {% if row.options %}
+        <c-slot name="rows">
+            {% include "n26/includes/equip_options.html" %}
+        </c-slot>
+    {% endif %}
 </c-n26.collection-picker.item>

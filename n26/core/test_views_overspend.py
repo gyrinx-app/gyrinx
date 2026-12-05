@@ -1,20 +1,11 @@
-"""Spending Trade Points a gang has not got: the question, then the act.
+"""Confirm Trade Point overspending before repeating the requested purchase.
 
-The third answer a click can get. A note says something and lets it
-through; a refusal stops it dead; this stops it until the reader says
-they meant it. Credits stay the only enforced resource — nothing here
-refuses, and confirming buys exactly what the first click asked for.
+Finite credit budgets still enforce affordability. Trade Point overspend
+requires explicit agreement through the shared Confirmation structure.
 
-Where nothing is updating the page, the question is a navigation: Back is
-a real answer and a reload does not lose it. Where the screen updates in
-place it is a panel delivered into that page's dialog host, because
-throwing a reader out of a list they are buying from is a worse answer
-than asking them where they stand. Both ask the same question off the
-same ``Confirmation``.
-
-What makes the second post identical to the first is that it carries the
-first one's fields, and what makes that safe is that the view re-derives
-the whole click from the listing anyway.
+Full-page flows navigate to confirmation; partial-update flows render a panel
+in the existing host. Both preserve submitted fields and rederive purchase
+terms from the listing on the confirming submission.
 """
 
 import pytest
@@ -24,6 +15,7 @@ from django.urls import reverse
 from n26.core.models import Assignment, Gang
 from n26.core.operations import operation
 from n26.library.authoring import create_trading_post, create_wargear
+from n26.tests.test_react_helpers import island_props
 
 pytestmark = pytest.mark.django_db
 
@@ -119,7 +111,7 @@ class TestWhenItDoesNot:
 
         assert answer.status_code == 200
         assert b"Buy Mesh armour anyway" in answer.content
-        assert b"Not enough Trade Points" in answer.content
+        assert b"Not enough trade points" in answer.content
 
     def test_nothing_is_bought_by_asking(self, client, gang, fighter, post, buying):
         client.post(equip_url(fighter, post), buying)
@@ -147,7 +139,7 @@ class TestWhenItDoesNot:
         ):
             assert label in body
         assert "-2" in body
-        assert "You don&#x27;t have enough TP" in body or "don't have enough TP" in body
+        assert "Not enough trade points for this purchase" in body
         assert "You can buy it anyway." in body
 
     def test_confirming_records_no_action(self, client, gang, fighter, post, buying):
@@ -175,19 +167,23 @@ class TestWhenItDoesNot:
     ):
         """The confirming form re-sends what was submitted, so the second
         post is the first one with a yes attached."""
-        body = client.post(equip_url(fighter, post), buying).content.decode()
+        answer = client.post(equip_url(fighter, post), buying)
+        props = island_props(answer, "confirm-action")
+        carried = [tuple(field) for field in props["hidden"]]
 
-        assert buying["thing"] in body
-        assert 'name="confirmed"' in body
+        assert ("thing", buying["thing"]) in carried
+        assert ("confirmed", "tp-overspend") in carried
 
     def test_the_csrf_token_is_not_carried_forward(
         self, client, gang, fighter, post, buying
     ):
         """The token belongs to the form being drawn now, and Django puts a
         fresh one in it; re-emitting the old one would put two in the page."""
-        body = client.post(equip_url(fighter, post), buying).content.decode()
+        answer = client.post(equip_url(fighter, post), buying)
+        props = island_props(answer, "confirm-action")
 
-        assert body.count('name="csrfmiddlewaretoken"') == 1
+        assert props["csrfToken"]
+        assert answer.content.decode().count('name="csrfmiddlewaretoken"') == 0
 
 
 class TestWhenNoPointsAreCharged:
@@ -252,7 +248,7 @@ class TestTheQuestionOnAScreenThatUpdatesInPlace:
         # it replace whatever that host holds rather than land nowhere.
         assert 'id="n26-dialog-host"' in body
         assert 'hx-swap-oob="true"' in body
-        assert "Not enough Trade Points" in body
+        assert "Not enough trade points" in body
 
     def test_it_asks_the_same_arithmetic_as_the_page_does(
         self, client, gang, fighter, post, buying
@@ -284,7 +280,7 @@ class TestTheQuestionOnAScreenThatUpdatesInPlace:
 
         assert answer.status_code == 200
         assert held(gang) == 1
-        assert "Not enough Trade Points" not in answer.content.decode()
+        assert "Not enough trade points" not in answer.content.decode()
 
     def test_confirming_closes_the_panel_that_asked(
         self, client, gang, fighter, post, buying
@@ -299,9 +295,7 @@ class TestTheQuestionOnAScreenThatUpdatesInPlace:
     def test_the_money_it_delivers_keeps_its_way_to_the_action(
         self, client, gang, fighter, post, buying
     ):
-        """The update redraws the wealth strip, so the Trade Points and
-        Credits figures it delivers must still lead to their pages —
-        otherwise a purchase silently costs the reader the links."""
+        """Updated balance controls retain their Trade Point and credit destinations."""
         body = client.post(
             equip_url(fighter, post), {**buying, "confirmed": "tp-overspend"}, **self.HX
         ).content.decode()

@@ -1,5 +1,14 @@
 import { useId, useState } from "react";
-import { Button, CheckboxCard, Field, Input } from "../../ui";
+import {
+    InlineGroup,
+    Button,
+    CheckboxCard,
+    Field,
+    Input,
+    StatusText,
+    Text,
+    Stack,
+} from "../../ui";
 
 type Option = {
     value: string;
@@ -39,8 +48,8 @@ export function AssetSelection({
         );
     }
     return (
-        <div className="space-y-6">
-            <div className="flex flex-wrap items-center gap-2">
+        <Stack spacing="spacious">
+            <InlineGroup>
                 <Button
                     type="button"
                     size="sm"
@@ -53,10 +62,8 @@ export function AssetSelection({
                 <Button type="button" size="sm" onClick={() => setSelected([])}>
                     Clear
                 </Button>
-                <p role="status" className="text-sm text-muted">
-                    {selected.length} selected
-                </p>
-            </div>
+                <StatusText>{selected.length} selected</StatusText>
+            </InlineGroup>
             <fieldset
                 aria-describedby="campaign-assets-help campaign-assets-errors"
                 aria-invalid={invalid || undefined}
@@ -85,11 +92,11 @@ export function AssetSelection({
                 </div>
             </fieldset>
             {selectedOptions.length > 1 && (
-                <p className="text-sm text-muted">
+                <Text variant="supporting">
                     When you select several assets, they keep their catalogue
                     names. Select one asset to give it a custom name in this
                     campaign.
-                </p>
+                </Text>
             )}
             {selectedOptions.length === 1 &&
                 selectedOptions.map((item) => (
@@ -116,6 +123,6 @@ export function AssetSelection({
                         />
                     </Field>
                 ))}
-        </div>
+        </Stack>
     );
 }

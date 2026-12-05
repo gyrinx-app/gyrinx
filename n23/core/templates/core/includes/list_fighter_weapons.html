@@ -55,7 +55,9 @@
             {% if mode == "add" %}
                 {% if assign.upgrades_display|length > 0 %}
                     <tr>
-                        <td colspan="9">{% include "core/includes/list_fighter_weapon_assign_upgrade_form.html" with assign=assign %}</td>
+                        <td colspan="9">
+                            {% include "core/includes/list_fighter_weapon_assign_upgrade_form.html" with assign=assign %}
+                        </td>
                     </tr>
                 {% endif %}
             {% endif %}

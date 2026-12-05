@@ -104,8 +104,16 @@ def invite_user(request, username):
         if campaign.invitation_state
         in {CampaignParticipant.State.INVITED, CampaignParticipant.State.ACCEPTED}
     ]
+    from n26.core.invite_pages import invite_page
+
     return render(
         request,
         "n26/invite_user.html",
-        {"person": person, "form": form, "options": options, "existing": existing},
+        {
+            "person": person,
+            "form": form,
+            "options": options,
+            "existing": existing,
+            "invite_user": invite_page(request, person, form, options, existing),
+        },
     )

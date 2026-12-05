@@ -21,29 +21,51 @@ from gyrinx.impersonation import (
     can_impersonate,
     can_impersonate_target,
 )
+from gyrinx.security_events import record_security_rejection
 from gyrinx.site.models import ImpersonationLog
 
 
 @login_required
 @require_POST
 def start_impersonation(request, user_id):
-    """Begin impersonating the user with id ``user_id`` (superuser only).
-
-    ``request.user`` here is the real admin — the middleware never swaps on this
-    request because no overlay is active yet.
-    """
-    # No nesting: if an overlay is already active, refuse. Checked first because
-    # while impersonating ``request.user`` is the target, not the admin.
+    """Begin a superuser impersonation session, rejecting nested sessions first."""
+    # Check the existing session before permissions because request.user may
+    # already be the impersonated account.
     if request.session.get(IMPERSONATE_KEY):
+        record_security_rejection(
+            request,
+            "impersonation",
+            "nested_session",
+            response_status=302,
+            surface="admin",
+            principal_kind="user",
+            actor=getattr(request, "impersonator", None),
+        )
         messages.error(request, "You are already impersonating a user.")
         return safe_redirect(request, request.POST.get("next"))
 
     if not can_impersonate(request.user):
+        record_security_rejection(
+            request,
+            "impersonation",
+            "superuser_required",
+            response_status=403,
+            surface="admin",
+            principal_kind="user",
+        )
         return HttpResponseForbidden("You are not allowed to impersonate users.")
 
     target = get_object_or_404(get_user_model(), pk=user_id)
 
     if not can_impersonate_target(request.user, target):
+        record_security_rejection(
+            request,
+            "impersonation",
+            "target_not_allowed",
+            response_status=403,
+            surface="admin",
+            principal_kind="user",
+        )
         return HttpResponseForbidden("You cannot impersonate this user.")
 
     log = ImpersonationLog.objects.create(owner=request.user, target=target)
@@ -62,11 +84,10 @@ def start_impersonation(request, user_id):
 @login_required
 @require_POST
 def stop_impersonation(request):
-    """Stop impersonating and return to the admin's own session.
+    """End impersonation by closing its audit record and clearing the session keys.
 
-    Works regardless of the overlay: while impersonating ``request.user`` is the
-    target, but this view only reads and clears the session, so the next request
-    resolves back to the admin.
+    Do not rely on request.user, which may still be the impersonated user
+    until the next request.
     """
     was_impersonating = bool(request.session.get(IMPERSONATE_KEY))
     log_id = request.session.get(IMPERSONATE_LOG_KEY)

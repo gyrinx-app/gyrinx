@@ -36,6 +36,14 @@ class StartActionForm(ActionOutcomeForm):
         ]
 
 
+def with_start_fields(form, start_form):
+    if start_form is not None:
+        form.fields.update(start_form.fields)
+        form.fields["outcome"].widget = forms.HiddenInput()
+        form.initial.update(start_form.initial)
+    return form
+
+
 class ActionSelectionForm(forms.Form):
     selection = forms.ChoiceField(label="Choose tier")
 

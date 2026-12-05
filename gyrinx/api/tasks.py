@@ -1,11 +1,3 @@
-"""Background tasks for the platform's outward integrations.
-
-``trigger_discord_issue_action`` bridges Discord to GitHub: it turns a message in
-the project's Discord into a GitHub issue on this repository. That is project
-tooling, not game content, which is why it lives beside the API views that
-receive the Discord interaction rather than in an edition package.
-"""
-
 import logging
 
 import requests
@@ -28,16 +20,6 @@ def trigger_discord_issue_action(
     message_author: str,
     requesting_user: str,
 ):
-    """
-    Trigger a GitHub Action to create an issue from a Discord message.
-
-    Adds a 👀 reaction to the original message, then sends a repository_dispatch
-    event to gyrinx-app/gyrinx. The GitHub Action fetches the full thread/reply
-    chain, calls Claude to summarise, creates the issue, posts a visible reply
-    with the link, and deletes the ephemeral "thinking" message (or updates it
-    on failure).
-    """
-    # React with 👀 to signal the message is being processed
     _add_discord_reaction(channel_id, message_id)
 
     token = settings.GITHUB_DISPATCH_TOKEN
@@ -99,7 +81,6 @@ def trigger_discord_issue_action(
 
 
 def _add_discord_reaction(channel_id: str, message_id: str):
-    """Add a 👀 reaction to a Discord message to signal processing."""
     bot_token = settings.DISCORD_BOT_TOKEN
     if not bot_token:
         logger.warning("No DISCORD_BOT_TOKEN configured, skipping reaction")
@@ -120,7 +101,6 @@ def _add_discord_reaction(channel_id: str, message_id: str):
 
 
 def _update_discord_message(application_id: str, interaction_token: str, content: str):
-    """Update a deferred Discord interaction response."""
     try:
         requests.patch(
             f"https://discord.com/api/v10/webhooks/{application_id}/{interaction_token}/messages/@original",
@@ -131,7 +111,6 @@ def _update_discord_message(application_id: str, interaction_token: str, content
         logger.error(f"Failed to update Discord message: {e}")
 
 
-# Declared for the platform to discover (see gyrinx/tasks/discovery.py).
 task_routes = [
     TaskRoute(trigger_discord_issue_action),
 ]

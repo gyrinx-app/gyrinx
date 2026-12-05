@@ -1,0 +1,8 @@
+{# title: Compact row actions #}
+{# note: Use the dots and chevron together for row actions. The inline-ellipsis trigger fits beside other controls in a dense row. #}
+{% load action_menu %}
+{% link_actions "Move" "#" "Duplicate" "#" as items %}
+<c-n26.action-menu :items="items"
+                   label="More actions for Cycle 1"
+                   trigger="inline-ellipsis"
+                   align="end" />

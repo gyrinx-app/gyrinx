@@ -8,6 +8,7 @@ import {
     type ReactNode,
 } from "react";
 import {
+    Stack,
     ActionBar,
     Badge,
     Button,
@@ -225,7 +226,7 @@ export function NotificationInbox(props: NotificationInboxProps) {
     const bucketUrl = (bucket: string) =>
         `${inboxUrl}?${new URLSearchParams({ ...filters, bucket })}`;
     return (
-        <div className="space-y-4" aria-busy={pending}>
+        <Stack spacing="roomy" aria-busy={pending}>
             <ActionBar
                 className="flex-wrap"
                 trailing={
@@ -483,6 +484,6 @@ export function NotificationInbox(props: NotificationInboxProps) {
                     )}
                 </div>
             </nav>
-        </div>
+        </Stack>
     );
 }

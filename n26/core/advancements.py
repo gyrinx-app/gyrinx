@@ -1,5 +1,6 @@
 """Persist and resolve fighter advancement rolls and skill or power choices."""
 
+from copy import copy
 from dataclasses import dataclass
 from types import SimpleNamespace
 
@@ -7,8 +8,10 @@ from django.db import transaction
 from django.db.models import Prefetch, Q
 
 from n26.core.card import Node, build_card, build_modifier_index, carriers
+from n26.core.choice_ratings import rating_for_pick
 from n26.core.effects import compute
 from n26.core.models import (
+    ActionAllowance,
     ActionRecord,
     AdvancementSelection,
     Assignment,
@@ -39,6 +42,7 @@ class AdvancementOption:
     roll_minimum: int | None = None
     landed: bool = True
     choice_noun: str = "skill"
+    forced_random: bool = False
 
     @property
     def choice_set_noun(self):
@@ -178,6 +182,10 @@ def advancement_undo_snapshot(record):
             state=ActionRecord.State.STARTED,
         )
         .exclude(pk=record.pk)
+        .exclude(
+            allowance__source_kind=ActionAllowance.Source.BATTLE,
+            allowance__is_active=False,
+        )
         .exists()
     ):
         raise Refusal(
@@ -217,7 +225,11 @@ def undo_advancement_result(op, record):
     selection.pick_assignment = None
     selection.promotion_assignment = None
     selection.save(
-        update_fields=["pick_assignment", "promotion_assignment", "modified"]
+        update_fields=[
+            "pick_assignment",
+            "promotion_assignment",
+            "modified",
+        ]
     )
     if skill is not None:
         skill.skill_assignment = None
@@ -305,7 +317,7 @@ def _fighter_state(record, additions=()):
     }
 
 
-def _skill_offer(pickable):
+def _skill_offer(pickable, *, record=None, computed=None):
     from n26.library.models import OffersChoice, Power, Skill
 
     found = [
@@ -316,7 +328,44 @@ def _skill_offer(pickable):
     ]
     if len(found) > 1:
         raise ValueError(f"{pickable} offers more than one skill choice.")
-    return found[0] if found else None
+    if not found:
+        return None
+    offer = found[0]
+    if record is None:
+        return offer
+    mode = offer.mode
+    selection = (
+        getattr(record, "skill_selection", None)
+        if record.state == ActionRecord.State.COMPLETED
+        else None
+    )
+    if (
+        record.state == ActionRecord.State.COMPLETED
+        and selection is not None
+        and selection.skill_assignment_id
+        and record.advancement_selection.intended_pick_id == pickable.pk
+    ):
+        # A completed result retains the resolution method it recorded,
+        # even after the fighter loses the modifier that required it.
+        mode = selection.mode
+    elif (
+        offer.mode != offer.Mode.RANDOM
+        and offer.of_kind.model_class() is Skill
+        and offer.from_section_id is not None
+    ):
+        if computed is None:
+            card, _selection, _skill_selection = _counterfactual_card(record)
+            computed = compute(card, build_modifier_index(carriers(card)))
+        if any(
+            effect.from_section_id == offer.from_section_id
+            for effect in computed.random_skill_advancements
+        ):
+            mode = offer.Mode.RANDOM
+    if mode == offer.mode:
+        return offer
+    effective = copy(offer)
+    effective.mode = mode
+    return effective
 
 
 def _choice_noun(offer):
@@ -425,11 +474,10 @@ def _listed_skills(
     ]
 
 
-def _gainable(record, pickable, *, evaluation=None, skills_for=None):
+def _gainable(record, pickable, *, offer, evaluation=None, skills_for=None):
     stat = _stat_gainable(record.fighter, pickable, evaluation=evaluation)
     if stat is not None:
         return stat
-    offer = _skill_offer(pickable)
     return (
         bool(skills_for(offer) if skills_for else _listed_skills(record, offer))
         if offer
@@ -501,6 +549,12 @@ def _roll_table(configured):
     state = {
         "slot_id": str(configured.slot_id),
         "slot_modified": configured.slot.modified.isoformat(),
+        "slot_configuration": {
+            field.attname: str(getattr(configured.slot, field.attname))
+            for field in configured.slot._meta.concrete_fields
+            if field.name not in {"created", "modified", "pick_rating_override"}
+        },
+        "pick_rating_override": configured.slot.pick_rating_override,
         "picklist_id": str(configured.slot.picklist_id),
         "picklist_modified": configured.slot.picklist.modified.isoformat(),
         "members": [
@@ -527,8 +581,23 @@ def _roll_table(configured):
     return members, state
 
 
-def _same_roll_table(stored, current):
-    """Keep a saved roll valid when its offer gains the power substitution field."""
+def _same_roll_table(stored, current, *, allow_rating_change=False):
+    """Preserve recorded acquisitions through rating-only slot edits."""
+    from copy import deepcopy
+
+    current = deepcopy(current)
+    if isinstance(stored, dict):
+        if (
+            "slot_configuration" not in stored
+            and current.get("pick_rating_override") is None
+        ):
+            current.pop("slot_configuration", None)
+            current.pop("pick_rating_override", None)
+        elif allow_rating_change and stored.get("slot_configuration") == current.get(
+            "slot_configuration"
+        ):
+            current["slot_modified"] = stored.get("slot_modified")
+            current["pick_rating_override"] = stored.get("pick_rating_override")
     if stored == current:
         return True
     if not isinstance(stored, dict):
@@ -549,8 +618,6 @@ def _same_roll_table(stored, current):
         for name, _value in configuration[1]
     ):
         return False
-    from copy import deepcopy
-
     legacy = deepcopy(current)
     for configuration in offers(legacy):
         configuration[1] = [
@@ -675,9 +742,9 @@ def record_action_roll(
     return selection
 
 
-def _effect_text(pickable, index=None, seen=None):
+def advancement_effect_text(pickable, index=None, seen=None, *, legacy_card=False):
     """Describe fixed hidden choices by their effects, not their container slot."""
-    from n26.library.prose import CARD, sentence_for
+    from n26.library.prose import Carriage, legacy_card_sentence_for, sentence_for
 
     seen = set() if seen is None else seen
     if pickable.pk in seen:
@@ -689,14 +756,38 @@ def _effect_text(pickable, index=None, seen=None):
     for modifier, _ in index.for_thing(pickable):
         grant = modifier.adds_assignable
         if grant and grant.slot_id and grant.slot.hidden and grant.with_pick_id:
-            sentences.append(_effect_text(grant.with_pick, index, seen))
+            sentences.append(
+                advancement_effect_text(
+                    grant.with_pick, index, seen, legacy_card=legacy_card
+                )
+            )
+        elif legacy_card:
+            sentences.append(legacy_card_sentence_for(modifier, pickable).text)
         else:
-            sentences.append(sentence_for(modifier, carriage=CARD, thing=pickable).text)
+            sentences.append(sentence_for(modifier, Carriage.CARD, thing=pickable).text)
     return " ".join(dict.fromkeys(filter(None, sentences)))
 
 
+def reviewed_advancement_effect(target):
+    from n26.library.models import Pickable
+
+    effect = target["effect"]
+    if "effect_text_version" in target:
+        return effect
+    pickable = Pickable.objects.filter(pk=target["pickable_id"]).first()
+    if pickable:
+        index = build_modifier_index([pickable])
+        current = advancement_effect_text(pickable, index)
+        if (
+            current == effect
+            or advancement_effect_text(pickable, index, legacy_card=True) == effect
+        ):
+            return current
+    return effect
+
+
 def advancement_options(record, configured):
-    options, _skills_for = _advancement_read(record, configured)
+    options, _skills_for, _offers = _advancement_read(record, configured)
     return options
 
 
@@ -721,7 +812,11 @@ def _advancement_read(record, configured):
         if not selection.roll_event_id:
             raise Refusal("Roll 2D6 for this advancement first.")
         members, table_state = _roll_table(configured)
-        if not _same_roll_table(record.terms.get("advancement_table"), table_state):
+        if not _same_roll_table(
+            record.terms.get("advancement_table"),
+            table_state,
+            allow_rating_change=bool(record.completed_event_id),
+        ):
             raise Refusal("This advancement table changed after the roll was recorded.")
         landed = configured.slot.picklist.landing(selection.roll_event.roll, members)
     card, _selection, _skill_selection = _counterfactual_card(record)
@@ -770,14 +865,20 @@ def _advancement_read(record, configured):
             )
         return skill_cache[offer.pk]
 
-    offers = {member.pk: _skill_offer(member.pickable) for member in members}
+    offers = {
+        member.pickable_id: _skill_offer(
+            member.pickable, record=record, computed=computed
+        )
+        for member in members
+    }
 
     gainable = {}
     for member in members:
-        offer = offers[member.pk]
+        offer = offers[member.pickable_id]
         can_gain = _gainable(
             record,
             member.pickable,
+            offer=offer,
             evaluation=evaluation,
             skills_for=skills_for,
         )
@@ -787,7 +888,9 @@ def _advancement_read(record, configured):
             and offer is not None
             and offer.mode == offer.Mode.RANDOM
         ):
-            recorded = recorded_skill(record, configured, member.pickable_id)
+            recorded = recorded_skill(
+                record, configured, member.pickable_id, offer=offer
+            )
             can_gain = recorded is not None and any(
                 skill.pk == recorded.pk for skill in skills_for(offer)
             )
@@ -795,23 +898,35 @@ def _advancement_read(record, configured):
 
     gainable_members = [member for member in landed if gainable[member.pk]]
     offered = gainable_members or members
+    slot = result_slot(record, configured)
+    bonus_slot, bonus_pick = _bonus_promotion_result(record, configured)
+    bonus_rating = (
+        rating_for_pick(bonus_slot, bonus_pick, record=record) if bonus_pick else 0
+    )
     options = tuple(
         AdvancementOption(
             str(member.pickable_id),
             str(member.pickable),
-            member.pickable.rating_contribution,
+            rating_for_pick(slot, member.pickable, record=record) + bonus_rating,
             gainable[member.pk],
-            offers[member.pk] is not None,
-            offers[member.pk].mode if offers[member.pk] else "",
-            _effect_text(member.pickable, index),
+            offers[member.pickable_id] is not None,
+            offers[member.pickable_id].mode if offers[member.pickable_id] else "",
+            advancement_effect_text(member.pickable, index),
             member.roll_low,
             member in landed,
-            _choice_noun(offers[member.pk]) if offers[member.pk] else "skill",
+            _choice_noun(offers[member.pickable_id])
+            if offers[member.pickable_id]
+            else "skill",
+            bool(
+                offers[member.pickable_id]
+                and offers[member.pickable_id].mode == "random"
+                and _skill_offer(member.pickable).mode == "select"
+            ),
         )
         for member in offered
     )
 
-    return options, skills_for
+    return options, skills_for, offers
 
 
 def skill_options(record, configured, pickable_id):
@@ -820,19 +935,14 @@ def skill_options(record, configured, pickable_id):
 
 
 def _skill_options(record, configured, pickable_id, *, read):
-    options, skills_for = read
+    options, skills_for, offers = read
     option = next(
         (option for option in options if option.id == str(pickable_id)),
         None,
     )
     if option is None or not option.gainable:
         raise Refusal("That result is not available for this advancement.")
-    pickable = (
-        result_slot(record, configured)
-        .picklist.members.get(pickable_id=pickable_id)
-        .pickable
-    )
-    offer = _skill_offer(pickable)
+    offer = next(offer for key, offer in offers.items() if str(key) == str(pickable_id))
     if offer is None:
         return {}
     grouped = {}
@@ -851,14 +961,19 @@ def _skill_access(record, configured, pickable_id):
     return "any" if offer.from_section_id is None else offer.from_section.name.lower()
 
 
-def recorded_skill(record, configured, pickable_id):
+def recorded_skill(record, configured, pickable_id, *, offer=None):
     """Return the immutable random result only when it belongs to this choice."""
+    result = recorded_skill_result(record, configured, pickable_id, offer=offer)
+    return result[0] if result else None
+
+
+def recorded_skill_result(record, configured, pickable_id, *, offer=None):
     pickable = (
         result_slot(record, configured)
         .picklist.members.get(pickable_id=pickable_id)
         .pickable
     )
-    offer = _skill_offer(pickable)
+    offer = offer or _skill_offer(pickable, record=record)
     if offer is None or offer.mode != offer.Mode.RANDOM:
         return None
     selection = getattr(record, "skill_selection", None)
@@ -875,15 +990,19 @@ def recorded_skill(record, configured, pickable_id):
             or selection.skill_set_id != skill.category_id
         ):
             return None
-        accepted = any(
-            attempt.get("is_available")
-            and attempt.get("pickable_id") == str(pickable.pk)
-            and attempt.get("skill_id") == str(skill.pk)
-            and attempt.get("skill_kind", "skill") == skill._meta.model_name
-            and attempt.get("skill_set_id") == str(skill.category_id)
-            for attempt in selection.random_attempts
+        accepted = next(
+            (
+                attempt
+                for attempt in reversed(selection.random_attempts)
+                if attempt.get("is_available")
+                and attempt.get("pickable_id") == str(pickable.pk)
+                and attempt.get("skill_id") == str(skill.pk)
+                and attempt.get("skill_kind", "skill") == skill._meta.model_name
+                and attempt.get("skill_set_id") == str(skill.category_id)
+            ),
+            None,
         )
-        return skill if accepted else None
+        return (skill, accepted) if accepted else None
     accepted = next(
         (
             attempt
@@ -898,11 +1017,12 @@ def recorded_skill(record, configured, pickable_id):
     )
     if accepted is None:
         return None
-    return (
+    skill = (
         _attempt_kind(accepted)
         .objects.filter(pk=accepted["skill_id"], category_id=accepted["skill_set_id"])
         .first()
     )
+    return (skill, accepted) if skill is not None else None
 
 
 def _attempt_kind(attempt):
@@ -1007,7 +1127,8 @@ def record_skill_roll(
     )
     if member is None:
         raise Refusal("That result is not available for this advancement.")
-    offer = _skill_offer(member.pickable)
+    read = _advancement_read(record, configured)
+    offer = read[2].get(member.pickable_id)
     if offer is None or offer.mode != offer.Mode.RANDOM:
         raise Refusal("That advancement result does not use a random skill roll.")
     selection, _ = SkillSelection.objects.select_for_update().get_or_create(
@@ -1027,7 +1148,7 @@ def record_skill_roll(
                 )
             return attempt
     selection.mode = SkillSelection.Mode.RANDOM
-    options = skill_options(record, configured, pickable_id)
+    options = _skill_options(record, configured, pickable_id, read=read)
     category = next((row for row in options if str(row.pk) == str(skill_set_id)), None)
     if category is None:
         raise Refusal("That skill set is not available for this advancement.")
@@ -1128,12 +1249,12 @@ def _resolved(record, configured, terms):
         .picklist.members.get(pickable_id=pickable_id)
         .pickable
     )
-    offer, skill = _skill_offer(pickable), None
+    offer, skill = read[2][pickable.pk], None
     if offer is not None:
         kind_name = _choice_noun(offer)
         options = _skill_options(record, configured, pickable_id, read=read)
         if offer.mode == offer.Mode.RANDOM:
-            skill = recorded_skill(record, configured, pickable_id)
+            skill = recorded_skill(record, configured, pickable_id, offer=offer)
             available = {row.pk for rows in options.values() for row in rows}
             if skill is None or skill.pk not in available:
                 raise Refusal(f"Roll D6 again for an available {kind_name}.")
@@ -1157,17 +1278,26 @@ def _resolved(record, configured, terms):
     return pickable, offer, skill
 
 
+def _bonus_promotion_result(record, configured):
+    promotion = promotion_for(record, configured)
+    if promotion is None or promotion.replaces_advancement:
+        return None, None
+    members = list(promotion.slot.picklist.available_members())
+    if len(members) != 1:
+        raise Refusal("This promotion needs one configured result.")
+    return promotion.slot, members[0].pickable
+
+
 def preview_advancement(record, configured, terms):
     pickable, offer, skill = _resolved(record, configured, terms)
     selection = record.advancement_selection
-    promotion = promotion_for(record, configured)
-    bonus = (
-        list(promotion.slot.picklist.available_members())
-        if promotion and not promotion.replaces_advancement
-        else []
+    bonus_slot, bonus_pick = _bonus_promotion_result(record, configured)
+    pick_rating = rating_for_pick(
+        result_slot(record, configured), pickable, record=record
     )
-    if promotion and not promotion.replaces_advancement and len(bonus) != 1:
-        raise Refusal("This promotion needs one configured result.")
+    bonus_rating = (
+        rating_for_pick(bonus_slot, bonus_pick, record=record) if bonus_pick else 0
+    )
     snapshot = {
         "roll": selection.roll_event.roll if selection.roll_event_id else None,
         "roll_event_id": str(selection.roll_event_id)
@@ -1176,8 +1306,10 @@ def preview_advancement(record, configured, terms):
         "slot_assignment_id": str(selection.slot_assignment_id),
         "pickable_id": str(pickable.pk),
         "result": str(pickable),
-        "effect": _effect_text(pickable),
-        "rating": pickable.rating_contribution,
+        "effect": advancement_effect_text(pickable),
+        "effect_text_version": 2,
+        "rating": pick_rating + bonus_rating,
+        "pick_rating": pick_rating,
         "skill_id": str(skill.pk) if skill else None,
         "skill_kind": skill._meta.model_name if skill else None,
         "skill": str(skill) if skill else None,
@@ -1190,11 +1322,11 @@ def preview_advancement(record, configured, terms):
             [
                 pickable,
                 *([skill] if skill is not None else []),
-                *(member.pickable for member in bonus),
+                *([bonus_pick] if bonus_pick else []),
             ],
         ),
         "promotion": promotion_state(record, configured),
-        "promotion_result": str(bonus[0].pickable) if bonus else "",
+        "promotion_result": str(bonus_pick) if bonus_pick else "",
     }
     original, original_skill = _correction_result(record)
     if original is not None:
@@ -1232,9 +1364,16 @@ def apply_advancement(op, record, configured, terms):
         slot=result_slot(record, configured),
         roll=selection.roll_event,
         action_record=record,
+        rating=snapshot["pick_rating"],
     )
     selection.intended_pick, selection.pick_assignment = pickable, pick
-    selection.save(update_fields=["intended_pick", "pick_assignment", "modified"])
+    selection.save(
+        update_fields=[
+            "intended_pick",
+            "pick_assignment",
+            "modified",
+        ]
+    )
     apply_bonus_promotion(op, record, selection, pick)
     if skill is not None:
         skill_pick = op.choose(
@@ -1276,9 +1415,16 @@ def correct_advancement(op, record, configured, terms):
         miniature=record.fighter,
         action_record=record,
         roll=selection.roll_event,
+        rating=snapshot["pick_rating"],
     )
     selection.intended_pick, selection.pick_assignment = pickable, replacement
-    selection.save(update_fields=["intended_pick", "pick_assignment", "modified"])
+    selection.save(
+        update_fields=[
+            "intended_pick",
+            "pick_assignment",
+            "modified",
+        ]
+    )
     apply_bonus_promotion(op, record, selection, replacement)
     if skill_selection is not None:
         skill_selection.skill_set = None

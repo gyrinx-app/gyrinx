@@ -1,7 +1,12 @@
+from typing import TYPE_CHECKING, ClassVar, Self
+
 from django.db import models
 
 from n26.core.models.abstract import Base, Owned, Rated
 from n26.core.status import Status
+
+if TYPE_CHECKING:
+    from n26.core.models.typed_manager import ModelObjects
 
 
 class Miniature(Base, Owned, Rated):
@@ -13,6 +18,9 @@ class Miniature(Base, Owned, Rated):
     Being in a gang is itself an assignment — ``membership`` points at the
     gang-hosted assignment whose assignable is the model's primary profile.
     """
+
+    if TYPE_CHECKING:
+        objects: ClassVar[ModelObjects[Self]]
 
     name = models.CharField(max_length=200)
     #: The model's status between battles. Written only by
@@ -32,27 +40,19 @@ class Miniature(Base, Owned, Rated):
             "Ranks table once ranks are modelled."
         ),
     )
-    #: The owner's own words about this model. Editor HTML, stored as
-    #: written and sanitised on the way out
-    #: (n26.core.templatetags.richtext), so a tightened allowlist reaches
-    #: what was already saved.
+    #: Store editor HTML unchanged and sanitise through the richtext filter
+    #: when rendering, so allowlist updates also apply to saved content.
     notes = models.TextField(blank=True, default="")
     #: The model's story. Same treatment as notes.
     lore = models.TextField(blank=True, default="")
-    #: A picture of the painted model. Surfaces read its URL and never
-    #: the bytes.
+    #: Read the uploaded model image through its URL.
     image = models.ImageField(upload_to="model-images/", blank=True, default="")
-    #: The gang-hosted assignment that brought this model in.
-    #:
-    #: CASCADE because a model with no gang is unreachable: every route
-    #: to one goes through its gang. Leaving a gang archives the
-    #: membership (the roster reads ``membership__archived=False``); the
-    #: cascade fires only when the assignment is genuinely deleted, which
-    #: in practice means the gang was.
-    #:
-    #: Nullable so a miniature can exist without a gang (``gang`` is then
-    #: None), and no cascade reaches it. Hire and clone write the membership
-    #: first, then create the miniature already pointing at it.
+    #: Per-field generations for explicit editor saves, including unchanged values.
+    edit_versions = models.JSONField(default=dict, db_default={}, editable=False)
+    #: The gang-hosted membership assignment links the model to its gang. Deleting that
+    #: assignment cascades to the model; roster removal archives it instead.
+    #: A nullable membership also permits unhosted models. Hire and clone create
+    #: the membership first, then create the model pointing to it.
     membership = models.OneToOneField(
         "n26.Assignment",
         on_delete=models.CASCADE,
@@ -76,10 +76,10 @@ class Miniature(Base, Owned, Rated):
 
     @property
     def owned_by(self):
-        """The model whose purchase brought this one in — a pet's owner.
+        """Return the owning model from the membership's cause, or None.
 
-        Derived, not stored: the fact already exists in the graph, so there
-        is no second copy to drift.
+        Derive this relationship so moving the granting purchase changes the owner
+        without updating a second stored relationship.
         """
         cause = self.membership.caused_by if self.membership else None
         return cause.miniature_root if cause else None

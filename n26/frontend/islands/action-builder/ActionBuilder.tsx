@@ -1,5 +1,15 @@
 import { useEffect, useRef, useState } from "react";
-import { Button, ButtonLink, Input, NativeSelect } from "../../ui";
+import {
+    Stack,
+    Text,
+    SectionHeading,
+    Button,
+    ButtonLink,
+    Field,
+    Input,
+    NativeSelect,
+    InlineGroup,
+} from "../../ui";
 
 type Option = { value: string; label: string };
 type RankOption = Option & { counter: string };
@@ -29,7 +39,8 @@ type Draft = {
     name: string;
     timing: "recruitment" | "post_cycle";
     acquisitionPrice: string;
-    useMode: "paid" | "recruitment" | "rank" | "free";
+    useMode: "paid" | "recruitment" | "rank" | "battle" | "free";
+    minimumXp: string;
     prices: Price[];
     rankCounter: string;
     rankTable: string;
@@ -45,7 +56,6 @@ export type ActionBuilderProps = {
 };
 
 const field = "space-y-1.5";
-const label = "block text-sm font-semibold text-ink-900 dark:text-ink-100";
 const panel = "rounded-box border border-box-border bg-box p-5";
 
 function Select({
@@ -83,6 +93,7 @@ function defaultDraft(props: ActionBuilderProps): Draft {
         timing: "post_cycle",
         acquisitionPrice: "0",
         useMode: "paid",
+        minimumXp: "5",
         prices: [
             { resource: "credits", payer: "gang", counter: "", amount: "" },
         ],
@@ -163,12 +174,14 @@ function readDraft(props: ActionBuilderProps): Draft {
             useMode:
                 draft.useMode === "recruitment" ||
                 draft.useMode === "rank" ||
+                draft.useMode === "battle" ||
                 draft.useMode === "free"
                     ? draft.useMode
                     : "paid",
             prices: Array.isArray(draft.prices)
                 ? draft.prices.map(readPrice).filter((price) => price !== null)
                 : defaults.prices,
+            minimumXp: string(draft.minimumXp, defaults.minimumXp),
             rankCounter: string(draft.rankCounter, defaults.rankCounter),
             rankTable: string(draft.rankTable),
             outcomes: Array.isArray(draft.outcomes)
@@ -185,6 +198,8 @@ function readDraft(props: ActionBuilderProps): Draft {
 function priceText(draft: Draft, props: ActionBuilderProps): string {
     if (draft.useMode === "recruitment") return "One use at recruitment";
     if (draft.useMode === "rank") return "Uses earned from ranks";
+    if (draft.useMode === "battle")
+        return `One use for ${draft.minimumXp}+ XP in one battle`;
     if (draft.useMode === "free") return "No use price";
     if (
         !draft.prices.length ||
@@ -224,8 +239,11 @@ function issues(draft: Draft): string[] {
     if (!draft.name.trim()) found.push("Name the action.");
     if (draft.useMode === "recruitment" && draft.timing !== "recruitment")
         found.push("Recruitment uses need recruitment timing.");
-    if (draft.useMode === "rank" && draft.timing !== "post_cycle")
-        found.push("Rank uses need after-cycle timing.");
+    if (
+        (draft.useMode === "rank" || draft.useMode === "battle") &&
+        draft.timing !== "post_cycle"
+    )
+        found.push("Rank and battle XP uses need after-cycle timing.");
     if (!draft.outcomes.length) found.push("Add at least one outcome.");
     draft.outcomes.forEach((outcome, index) => {
         if (outcome.existing) return;
@@ -265,6 +283,11 @@ function issues(draft: Draft): string[] {
             ))
     )
         found.push("Set every part of the use price, or choose no use price.");
+    if (
+        draft.useMode === "battle" &&
+        (!/^\d+$/.test(draft.minimumXp) || Number(draft.minimumXp) < 1)
+    )
+        found.push("Enter a battle XP threshold of at least 1.");
     if (draft.useMode === "rank" && !draft.rankTable)
         found.push("Choose a rank table.");
     return found;
@@ -334,10 +357,12 @@ export function ActionBuilder(props: ActionBuilderProps) {
                 </nav>
                 <div className={`${panel} space-y-6`}>
                     <div>
-                        <p className="text-xs font-semibold uppercase tracking-wide text-muted">
-                            Step {step + 1} of 4
-                        </p>
-                        <h2 className="mt-1 text-xl font-semibold">
+                        <Text variant="eyebrow">Step {step + 1} of 4</Text>
+                        <SectionHeading
+                            level={2}
+                            variant="prominent"
+                            className="mt-1"
+                        >
                             {
                                 [
                                     "Name and timing",
@@ -346,14 +371,11 @@ export function ActionBuilder(props: ActionBuilderProps) {
                                     "Review action",
                                 ][step]
                             }
-                        </h2>
+                        </SectionHeading>
                     </div>
                     {step === 0 && (
                         <>
-                            <div className={field}>
-                                <label className={label} htmlFor="action-name">
-                                    Action name
-                                </label>
+                            <Field label="Action name" htmlFor="action-name">
                                 <Input
                                     id="action-name"
                                     value={draft.name}
@@ -362,11 +384,15 @@ export function ActionBuilder(props: ActionBuilderProps) {
                                     }
                                     placeholder="e.g. Suit Evolution"
                                 />
-                            </div>
+                            </Field>
                             <fieldset className={field}>
-                                <legend className={label}>
+                                <Text
+                                    as="legend"
+                                    variant="compact"
+                                    className="block"
+                                >
                                     When can it start?
-                                </legend>
+                                </Text>
                                 <div className="grid gap-3 sm:grid-cols-2">
                                     {(
                                         [
@@ -398,51 +424,60 @@ export function ActionBuilder(props: ActionBuilderProps) {
                                                 <strong className="block">
                                                     {title}
                                                 </strong>
-                                                <span className="text-sm text-muted">
+                                                <Text
+                                                    as="span"
+                                                    variant="supporting"
+                                                >
                                                     {description}
-                                                </span>
+                                                </Text>
                                             </span>
                                         </label>
                                     ))}
                                 </div>
                             </fieldset>
                             <details>
-                                <summary className="cursor-pointer text-sm font-medium">
+                                <Text
+                                    as="summary"
+                                    variant="small-label"
+                                    className="cursor-pointer"
+                                >
                                     Acquisition price
-                                </summary>
+                                </Text>
                                 <div className="mt-3 max-w-xs">
-                                    <label
-                                        className={label}
+                                    <Field
+                                        label="Price to acquire (¢)"
                                         htmlFor="acquisition-price"
                                     >
-                                        Price to acquire (¢)
-                                    </label>
-                                    <Input
-                                        id="acquisition-price"
-                                        type="number"
-                                        min="0"
-                                        value={draft.acquisitionPrice}
-                                        onChange={(event) =>
-                                            update({
-                                                acquisitionPrice:
-                                                    event.target.value,
-                                            })
-                                        }
-                                    />
-                                    <p className="mt-1 text-xs text-muted">
-                                        This is separate from the price paid
-                                        each time the action is used.
-                                    </p>
+                                        <Input
+                                            id="acquisition-price"
+                                            type="number"
+                                            min="0"
+                                            value={draft.acquisitionPrice}
+                                            onChange={(event) =>
+                                                update({
+                                                    acquisitionPrice:
+                                                        event.target.value,
+                                                })
+                                            }
+                                        />
+                                        <Text
+                                            variant="caption"
+                                            className="mt-1"
+                                        >
+                                            This is separate from the price paid
+                                            each time the action is used.
+                                        </Text>
+                                    </Field>
                                 </div>
                             </details>
                         </>
                     )}
                     {step === 1 && (
                         <>
-                            <p className="text-sm text-muted">
+                            <Text variant="supporting">
                                 Choose whether a fighter pays for each use or
                                 earns a limited allowance.
-                            </p>
+                            </Text>
                             <div className="grid gap-3 sm:grid-cols-2">
                                 {(
                                     [
@@ -460,6 +495,11 @@ export function ActionBuilder(props: ActionBuilderProps) {
                                             "rank",
                                             "Earn uses from a rank table",
                                             "One use per threshold crossed.",
+                                        ],
+                                        [
+                                            "battle",
+                                            "Earn a use from battle XP",
+                                            "One use for a qualifying XP award in one battle.",
                                         ],
                                         [
                                             "free",
@@ -482,7 +522,10 @@ export function ActionBuilder(props: ActionBuilderProps) {
                                                     timing:
                                                         value === "recruitment"
                                                             ? "recruitment"
-                                                            : value === "rank"
+                                                            : value ===
+                                                                    "rank" ||
+                                                                value ===
+                                                                    "battle"
                                                               ? "post_cycle"
                                                               : draft.timing,
                                                 })
@@ -492,27 +535,30 @@ export function ActionBuilder(props: ActionBuilderProps) {
                                             <strong className="block">
                                                 {title}
                                             </strong>
-                                            <span className="text-sm text-muted">
+                                            <Text
+                                                as="span"
+                                                variant="supporting"
+                                            >
                                                 {description}
-                                            </span>
+                                            </Text>
                                         </span>
                                     </label>
                                 ))}
                             </div>
                             {draft.useMode === "paid" && (
                                 <section className="space-y-4 border-t border-box-border pt-5">
-                                    <h3 className="font-semibold">
+                                    <SectionHeading level={3} variant="strong">
                                         Price per use
-                                    </h3>
+                                    </SectionHeading>
                                     {draft.prices.map((item, index) => (
                                         <div
                                             key={index}
                                             className="grid items-end gap-3 rounded-box border border-box-border p-3 sm:grid-cols-2 lg:grid-cols-4"
                                         >
-                                            <div className={field}>
-                                                <label className={label}>
-                                                    Resource
-                                                </label>
+                                            <Field
+                                                label="Resource"
+                                                htmlFor={`price-${index}-resource`}
+                                            >
                                                 <Select
                                                     labelText={`Price ${index + 1} resource`}
                                                     value={item.resource}
@@ -538,12 +584,12 @@ export function ActionBuilder(props: ActionBuilderProps) {
                                                         })
                                                     }
                                                 />
-                                            </div>
+                                            </Field>
                                             {item.resource === "counter" ? (
-                                                <div className={field}>
-                                                    <label className={label}>
-                                                        Counter
-                                                    </label>
+                                                <Field
+                                                    label="Counter"
+                                                    htmlFor={`price-${index}-counter`}
+                                                >
                                                     <Select
                                                         labelText={`Price ${index + 1} counter`}
                                                         value={item.counter}
@@ -554,21 +600,28 @@ export function ActionBuilder(props: ActionBuilderProps) {
                                                             })
                                                         }
                                                     />
-                                                </div>
+                                                </Field>
                                             ) : (
                                                 <div className={field}>
-                                                    <label className={label}>
+                                                    <Text
+                                                        as="span"
+                                                        variant="compact"
+                                                        className="block"
+                                                    >
                                                         Paid by
-                                                    </label>
-                                                    <p className="py-2 text-sm">
+                                                    </Text>
+                                                    <Text
+                                                        variant="small"
+                                                        className="py-2"
+                                                    >
                                                         Gang
-                                                    </p>
+                                                    </Text>
                                                 </div>
                                             )}
-                                            <div className={field}>
-                                                <label className={label}>
-                                                    Amount
-                                                </label>
+                                            <Field
+                                                label="Amount"
+                                                htmlFor={`price-${index}-amount`}
+                                            >
                                                 <Input
                                                     aria-label={`Price ${index + 1} amount`}
                                                     type="number"
@@ -582,7 +635,7 @@ export function ActionBuilder(props: ActionBuilderProps) {
                                                     }
                                                     placeholder="Enter amount"
                                                 />
-                                            </div>
+                                            </Field>
                                             <div className="flex gap-2">
                                                 {item.resource ===
                                                     "counter" && (
@@ -642,10 +695,35 @@ export function ActionBuilder(props: ActionBuilderProps) {
                                     </Button>
                                 </section>
                             )}
+                            {draft.useMode === "battle" && (
+                                <Field
+                                    label="Minimum XP in one battle"
+                                    htmlFor="minimum-battle-xp"
+                                >
+                                    <Input
+                                        id="minimum-battle-xp"
+                                        type="number"
+                                        min="1"
+                                        value={draft.minimumXp}
+                                        onChange={(event) =>
+                                            update({
+                                                minimumXp: event.target.value,
+                                            })
+                                        }
+                                    />
+                                    <Text variant="supporting">
+                                        Corrections below this award put an
+                                        unused choice on hold. Undo a completed
+                                        result before lowering its award.
+                                    </Text>
+                                </Field>
+                            )}
                             {draft.useMode === "rank" && (
                                 <div className="grid gap-4 sm:grid-cols-2">
-                                    <div className={field}>
-                                        <label className={label}>Counter</label>
+                                    <Field
+                                        label="Counter"
+                                        htmlFor={"rank-counter"}
+                                    >
                                         <Select
                                             labelText="Rank counter"
                                             value={draft.rankCounter}
@@ -657,11 +735,11 @@ export function ActionBuilder(props: ActionBuilderProps) {
                                                 })
                                             }
                                         />
-                                    </div>
-                                    <div className={field}>
-                                        <label className={label}>
-                                            Rank table
-                                        </label>
+                                    </Field>
+                                    <Field
+                                        label="Rank table"
+                                        htmlFor={"rank-table"}
+                                    >
                                         <Select
                                             labelText="Rank table"
                                             value={draft.rankTable}
@@ -674,27 +752,33 @@ export function ActionBuilder(props: ActionBuilderProps) {
                                                 update({ rankTable: value })
                                             }
                                         />
-                                    </div>
-                                    <p className="sm:col-span-2 text-sm text-muted">
+                                    </Field>
+                                    <Text
+                                        variant="supporting"
+                                        className="sm:col-span-2"
+                                    >
                                         The action tracks this counter. Each
                                         fighter earns uses from the rank table
                                         it holds. Selecting a table here does
                                         not grant it to anyone.
-                                    </p>
+                                    </Text>
                                 </div>
                             )}
                         </>
                     )}
                     {step === 2 && (
                         <>
-                            <p className="text-sm text-muted">
+                            <Text variant="supporting">
                                 Add what the action can do. If there is more
                                 than one outcome, the player chooses one.
-                            </p>
+                            </Text>
                             {draft.outcomes.length === 0 && (
-                                <p className="rounded-box border border-dashed border-box-border p-4 text-sm text-muted">
+                                <Text
+                                    variant="supporting"
+                                    className="rounded-box border border-dashed border-box-border p-4"
+                                >
                                     No outcomes yet. Add at least one result.
-                                </p>
+                                </Text>
                             )}
                             {draft.outcomes.map((outcome, index) => (
                                 <section
@@ -703,10 +787,13 @@ export function ActionBuilder(props: ActionBuilderProps) {
                                 >
                                     <div className="flex items-start justify-between gap-3">
                                         <div>
-                                            <p className="text-xs font-semibold uppercase text-muted">
+                                            <Text variant="eyebrow">
                                                 Outcome {index + 1}
-                                            </p>
-                                            <h3 className="font-semibold">
+                                            </Text>
+                                            <SectionHeading
+                                                level={3}
+                                                variant="strong"
+                                            >
                                                 {outcome.existing
                                                     ? props.outcomes.find(
                                                           (row) =>
@@ -715,7 +802,7 @@ export function ActionBuilder(props: ActionBuilderProps) {
                                                       )?.label
                                                     : outcome.name ||
                                                       "New outcome"}
-                                            </h3>
+                                            </SectionHeading>
                                         </div>
                                         <div className="flex flex-wrap gap-1">
                                             <Button
@@ -778,10 +865,10 @@ export function ActionBuilder(props: ActionBuilderProps) {
                                         </div>
                                     </div>
                                     {outcome.existing ? (
-                                        <div className={field}>
-                                            <label className={label}>
-                                                Existing outcome
-                                            </label>
+                                        <Field
+                                            label="Existing outcome"
+                                            htmlFor={`outcome-${index}-existing`}
+                                        >
                                             <Select
                                                 labelText={`Outcome ${index + 1} existing result`}
                                                 value={outcome.existing}
@@ -792,16 +879,16 @@ export function ActionBuilder(props: ActionBuilderProps) {
                                                     })
                                                 }
                                             />
-                                            <p className="text-sm text-muted">
+                                            <Text variant="supporting">
                                                 {outcomeDetail(outcome, props)}
-                                            </p>
-                                        </div>
+                                            </Text>
+                                        </Field>
                                     ) : (
                                         <>
-                                            <div className={field}>
-                                                <label className={label}>
-                                                    Outcome name
-                                                </label>
+                                            <Field
+                                                label="Outcome name"
+                                                htmlFor={`outcome-${index}-name`}
+                                            >
                                                 <Input
                                                     aria-label={`Outcome ${index + 1} name`}
                                                     value={outcome.name}
@@ -813,16 +900,16 @@ export function ActionBuilder(props: ActionBuilderProps) {
                                                     }
                                                     placeholder="e.g. Clear glitches"
                                                 />
-                                                <p className="text-xs text-muted">
+                                                <Text variant="caption">
                                                     Shown when the action has
                                                     more than one possible
                                                     result.
-                                                </p>
-                                            </div>
-                                            <div className={field}>
-                                                <label className={label}>
-                                                    What happens?
-                                                </label>
+                                                </Text>
+                                            </Field>
+                                            <Field
+                                                label="What happens?"
+                                                htmlFor={`outcome-${index}-operation`}
+                                            >
                                                 <Select
                                                     labelText={`Outcome ${index + 1} operation`}
                                                     value={outcome.operation}
@@ -847,13 +934,13 @@ export function ActionBuilder(props: ActionBuilderProps) {
                                                         })
                                                     }
                                                 />
-                                            </div>
+                                            </Field>
                                             {outcome.operation ===
                                                 "augment" && (
-                                                <div className={field}>
-                                                    <label className={label}>
-                                                        Tier slot type
-                                                    </label>
+                                                <Field
+                                                    label="Tier slot type"
+                                                    htmlFor={`outcome-${index}-tier-slot`}
+                                                >
                                                     <Select
                                                         labelText={`Outcome ${index + 1} tier slot type`}
                                                         value={outcome.slotType}
@@ -866,14 +953,14 @@ export function ActionBuilder(props: ActionBuilderProps) {
                                                             })
                                                         }
                                                     />
-                                                </div>
+                                                </Field>
                                             )}
                                             {outcome.operation ===
                                                 "advancement" && (
-                                                <div className={field}>
-                                                    <label className={label}>
-                                                        Advancement slot
-                                                    </label>
+                                                <Field
+                                                    label="Advancement slot"
+                                                    htmlFor={`outcome-${index}-advancement-slot`}
+                                                >
                                                     <Select
                                                         labelText={`Outcome ${index + 1} advancement slot`}
                                                         value={outcome.slot}
@@ -884,14 +971,17 @@ export function ActionBuilder(props: ActionBuilderProps) {
                                                             })
                                                         }
                                                     />
-                                                </div>
+                                                </Field>
                                             )}
                                             {outcome.operation ===
                                                 "changes" && (
-                                                <div className="space-y-3">
-                                                    <h4 className="font-medium">
+                                                <Stack>
+                                                    <SectionHeading
+                                                        level={4}
+                                                        variant="emphasis"
+                                                    >
                                                         Changes, in order
-                                                    </h4>
+                                                    </SectionHeading>
                                                     {outcome.changes.map(
                                                         (change, at) => (
                                                             <div
@@ -1131,13 +1221,13 @@ export function ActionBuilder(props: ActionBuilderProps) {
                                                     >
                                                         + Add change
                                                     </Button>
-                                                </div>
+                                                </Stack>
                                             )}
                                         </>
                                     )}
                                 </section>
                             ))}
-                            <div className="flex flex-wrap gap-2">
+                            <InlineGroup variant="stretch">
                                 <Button
                                     variant="primary"
                                     onClick={() =>
@@ -1180,36 +1270,36 @@ export function ActionBuilder(props: ActionBuilderProps) {
                                 >
                                     Use existing outcome
                                 </Button>
-                            </div>
+                            </InlineGroup>
                         </>
                     )}
                     {step === 3 && (
                         <>
-                            <p className="text-sm text-muted">
+                            <Text variant="supporting">
                                 Check the action, its uses and what each outcome
                                 does. You can grant it after creating it.
-                            </p>
+                            </Text>
                             <div className="divide-y divide-box-border rounded-box border border-box-border">
                                 <section className="p-4">
-                                    <h3 className="text-sm font-semibold text-muted">
+                                    <SectionHeading level={3} variant="summary">
                                         Action
-                                    </h3>
-                                    <p className="mt-2 font-semibold">
+                                    </SectionHeading>
+                                    <Text variant="strong" className="mt-2">
                                         {draft.name || "Unnamed action"}
-                                    </p>
-                                    <p className="text-sm">
+                                    </Text>
+                                    <Text variant="small">
                                         {draft.timing === "recruitment"
                                             ? "At recruitment"
                                             : "After a cycle"}
                                         {Number(draft.acquisitionPrice) > 0
                                             ? ` · ${draft.acquisitionPrice}¢ to acquire`
                                             : ""}
-                                    </p>
+                                    </Text>
                                 </section>
                                 <section className="p-4">
-                                    <h3 className="text-sm font-semibold text-muted">
+                                    <SectionHeading level={3} variant="summary">
                                         Uses
-                                    </h3>
+                                    </SectionHeading>
                                     <p className="mt-2">
                                         {draft.useMode === "paid"
                                             ? price
@@ -1219,17 +1309,17 @@ export function ActionBuilder(props: ActionBuilderProps) {
                                     </p>
                                 </section>
                                 <section className="p-4">
-                                    <h3 className="text-sm font-semibold text-muted">
+                                    <SectionHeading level={3} variant="summary">
                                         Outcomes
-                                    </h3>
+                                    </SectionHeading>
                                     {draft.outcomes.map((outcome, index) => (
                                         <div
                                             key={index}
                                             className="mt-3 flex gap-3"
                                         >
-                                            <span className="text-muted">
+                                            <Text as="span" variant="muted">
                                                 {index + 1}.
-                                            </span>
+                                            </Text>
                                             <div>
                                                 <strong className="block">
                                                     {outcome.existing
@@ -1241,12 +1331,16 @@ export function ActionBuilder(props: ActionBuilderProps) {
                                                         : outcome.name ||
                                                           "Unnamed outcome"}
                                                 </strong>
-                                                <span className="block text-sm text-muted">
+                                                <Text
+                                                    as="span"
+                                                    variant="supporting"
+                                                    className="block"
+                                                >
                                                     {outcomeDetail(
                                                         outcome,
                                                         props,
                                                     )}
-                                                </span>
+                                                </Text>
                                             </div>
                                         </div>
                                     ))}
@@ -1258,17 +1352,21 @@ export function ActionBuilder(props: ActionBuilderProps) {
                                     className="rounded-box border border-amber-500 p-4"
                                 >
                                     <strong>Finish before creating</strong>
-                                    <ul className="mt-2 list-inside list-disc text-sm">
+                                    <Text
+                                        as="ul"
+                                        variant="small"
+                                        className="mt-2 list-inside list-disc"
+                                    >
                                         {problems.map((problem) => (
                                             <li key={problem}>{problem}</li>
                                         ))}
-                                    </ul>
+                                    </Text>
                                 </div>
                             ) : (
-                                <p className="text-sm">
+                                <Text variant="small">
                                     Create this action, then grant it to fighter
                                     entries.
-                                </p>
+                                </Text>
                             )}
                             <input
                                 type="hidden"
@@ -1319,27 +1417,27 @@ export function ActionBuilder(props: ActionBuilderProps) {
                 </div>
             </div>
             <aside className="self-start rounded-box border border-box-border p-5 xl:sticky xl:top-6">
-                <p className="text-xs font-semibold uppercase tracking-wide text-muted">
-                    Player view · approximate
-                </p>
-                <h2 className="mt-1 font-semibold">Action on fighter edit</h2>
+                <Text variant="eyebrow">Player view · approximate</Text>
+                <SectionHeading level={2} variant="strong" className="mt-1">
+                    Action on fighter edit
+                </SectionHeading>
                 <div className="mt-4 rounded-box border border-box-border p-4">
                     <div className="flex justify-between gap-3">
                         <strong>{draft.name || "Action name"}</strong>
-                        <span className="text-xs text-muted">
+                        <Text as="span" variant="caption">
                             {draft.timing === "recruitment"
                                 ? "At recruitment"
                                 : "After a cycle"}
-                        </span>
+                        </Text>
                     </div>
                     {price && (
-                        <p className="mt-4 text-sm">
-                            <span className="text-muted">
+                        <Text variant="small" className="mt-4">
+                            <Text as="span" variant="muted">
                                 {draft.useMode === "paid"
                                     ? "Price"
                                     : "Available"}
                                 :{" "}
-                            </span>
+                            </Text>
                             <strong>
                                 {draft.useMode === "free"
                                     ? "Free"
@@ -1349,15 +1447,19 @@ export function ActionBuilder(props: ActionBuilderProps) {
                                         ? "From ranks"
                                         : price}
                             </strong>
-                        </p>
+                        </Text>
                     )}
-                    <span className="mt-4 inline-block text-sm font-semibold text-muted">
+                    <Text
+                        as="span"
+                        variant="summary"
+                        className="mt-4 inline-block"
+                    >
                         Start →
-                    </span>
+                    </Text>
                 </div>
-                <p className="mt-3 text-xs text-muted">
+                <Text variant="caption" className="mt-3">
                     This preview does not check grants or outcomes.
-                </p>
+                </Text>
             </aside>
         </div>
     );

@@ -19,7 +19,7 @@
                 {% if field.help_text or field.errors %}
                     <div class="pl-6">
                         {% if field.help_text %}<c-ui.description id="{{ field.auto_id }}_helptext"
-                  class="[&_a]:text-accent-text [&_a]:underline [&_a]:underline-offset-2">{{ field.help_text|stringformat:"s"|safe_rich_text }}</c-ui.description>{% endif %}
+                                                                  class="[&_a]:text-accent-text [&_a]:underline [&_a]:underline-offset-2">{{ field.help_text|stringformat:"s"|safe_rich_text }}</c-ui.description>{% endif %}
                         {% if field.errors %}
                             <div id="{{ field.auto_id }}_error" role="alert">
                                 <c-ui.error :form="attrs.form" name="{{ field.name }}" />
@@ -35,7 +35,7 @@
                         name="{{ field.name }}">
                 {{ field|n26_widget }}
                 {% if field.help_text %}<c-ui.description id="{{ field.auto_id }}_helptext"
-                  class="[&_a]:text-accent-text [&_a]:underline [&_a]:underline-offset-2">{{ field.help_text|stringformat:"s"|safe_rich_text }}</c-ui.description>{% endif %}
+                                                          class="[&_a]:text-accent-text [&_a]:underline [&_a]:underline-offset-2">{{ field.help_text|stringformat:"s"|safe_rich_text }}</c-ui.description>{% endif %}
                 {% if field.errors %}
                     <div id="{{ field.auto_id }}_error" role="alert">
                         <c-ui.error :form="attrs.form" name="{{ field.name }}" />

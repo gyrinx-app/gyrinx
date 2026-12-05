@@ -1,0 +1,30 @@
+{% extends "n26/layouts/base.html" %}
+{% load navigation %}
+{% block head_title %}Edit {{ gang.name }}{% endblock head_title %}
+{% block nav_switcher %}
+    {% gang_switcher gang as gang_switcher_ %}
+    <c-n26.quick-switcher.of :switcher="gang_switcher_" hotkey="f" />
+{% endblock nav_switcher %}
+{% block nav_items %}
+    {% include "n26/_nav.html" with here="gangs" %}
+{% endblock nav_items %}
+{% block content %}
+    <div class="max-w-3xl space-y-8">
+        <c-n26.page-header title="Edit {{ gang.name }}">
+            <c-slot name="breadcrumb">
+                <c-ui.breadcrumbs>
+                    <c-ui.breadcrumbs.item>
+                        <c-n26.user-link :user="gang.owner" tone="current" />
+                    </c-ui.breadcrumbs.item>
+                    <c-ui.breadcrumbs.item href="{% url 'n26-gang' gang.pk %}">{{ gang.name }}</c-ui.breadcrumbs.item>
+                    <c-ui.breadcrumbs.item :current="True">
+                        Edit
+                    </c-ui.breadcrumbs.item>
+                </c-ui.breadcrumbs>
+            </c-slot>
+        </c-n26.page-header>
+        <c-n26.tab-links label="What to edit" :tabs="edit_tabs" />
+        {% block edit_panel %}
+        {% endblock edit_panel %}
+    </div>
+{% endblock content %}

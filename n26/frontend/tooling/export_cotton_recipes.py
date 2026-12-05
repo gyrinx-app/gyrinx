@@ -8,6 +8,7 @@ import json
 import os
 import re
 from html.parser import HTMLParser
+from itertools import batched
 from pathlib import Path
 
 import django
@@ -39,6 +40,758 @@ def class_name(attrs):
     return " ".join(attrs.get("class", "").split())
 
 
+def alert_recipe():
+    variants = {}
+    for tone in ("info", "success", "warning", "error"):
+        source = (
+            f'<c-ui.alert variant="{tone}" :dismissible="True">Message</c-ui.alert>'
+        )
+        rendered = Template(CottonCompiler().process(source)).render(Context())
+        elements = Elements(rendered).elements
+        divs = [attrs for tag, attrs in elements if tag == "div"]
+        svgs = [attrs for tag, attrs in elements if tag == "svg"]
+        paths = [attrs for tag, attrs in elements if tag == "path"]
+        buttons = [attrs for tag, attrs in elements if tag == "button"]
+        if (
+            len(divs) != 3
+            or len(svgs) != 2
+            or len(paths) != 2
+            or len(buttons) != 1
+            or divs[0].get("role") != "alert"
+        ):
+            raise ValueError("Cotton alert structure changed")
+        titled = Template(
+            CottonCompiler().process(
+                f'<c-ui.alert variant="{tone}" title="Title" :dismissible="False">Message</c-ui.alert>'
+            )
+        ).render(Context())
+        titled_divs = [
+            attrs for tag, attrs in Elements(titled).elements if tag == "div"
+        ]
+        if len(titled_divs) != 4:
+            raise ValueError("Cotton alert title structure changed")
+        variants[tone] = {
+            "root": class_name(divs[0]),
+            "content": class_name(divs[1]),
+            "body": class_name(divs[2]),
+            "title": class_name(titled_divs[2]),
+            "titledBody": class_name(titled_divs[3]),
+            "icon": class_name(svgs[0]),
+            "path": paths[0]["d"],
+            "dismiss": class_name(buttons[0]),
+            "close": class_name(svgs[1]),
+            "closePath": paths[1]["d"],
+        }
+    return variants
+
+
+def tooltip_recipe():
+    source = (
+        '<c-ui.tooltip><button type="button">Info</button>'
+        '<c-slot name="content">Help</c-slot></c-ui.tooltip>'
+    )
+    rendered = Template(CottonCompiler().process(source)).render(Context())
+    panels = [
+        attrs
+        for tag, attrs in Elements(rendered).elements
+        if tag == "div" and attrs.get("role") == "tooltip"
+    ]
+    if len(panels) != 1:
+        raise ValueError("Cotton tooltip panel changed")
+    small = Elements(
+        Template(
+            CottonCompiler().process(
+                '<c-ui.tooltip size="sm">Help<c-slot name="content">Text</c-slot></c-ui.tooltip>'
+            )
+        ).render(Context())
+    ).elements
+    return {
+        "panel": _without(class_name(panels[0]), "absolute", "pointer-events-none"),
+        "small": _without(
+            class_name(
+                next(attrs for tag, attrs in small if attrs.get("role") == "tooltip")
+            ),
+            "absolute",
+            "pointer-events-none",
+        ),
+        "arrow": class_name(
+            next(
+                attrs
+                for tag, attrs in small
+                if "w-2" in attrs.get("class", "").split()
+                and "h-2" in attrs.get("class", "").split()
+            )
+        ),
+    }
+
+
+def gang_figures_recipe():
+    from types import SimpleNamespace
+    from unittest import mock
+
+    from n26.core.render import RosterGroup, RosterLine, RosterSummary
+
+    summary = RosterSummary(
+        groups=[RosterGroup(profile="Ganger", category="Fighter", count=1)],
+        models=[RosterLine(name="Vex", rating=60)],
+        count=1,
+        rating=60,
+    )
+    sheet = SimpleNamespace(
+        trade_points_left=0,
+        visiting_trading_post=False,
+        rating=60,
+        credits=40,
+        stash_rating=0,
+        wealth=100,
+        credits_unlimited=False,
+    )
+    # The roster fallback supplies its classes before Vite writes the manifest.
+    with mock.patch(
+        "n26.core.templatetags.react._entry", return_value=("/island.js", "")
+    ):
+        rendered = Template(
+            CottonCompiler().process(
+                '<c-n26.gang-figures :gang="sheet" :summary="summary" />'
+            )
+        ).render(Context({"sheet": sheet, "summary": summary}))
+    elements = Elements(rendered).elements
+
+    def find(tag, *tokens, without=()):
+        found = {
+            class_name(attrs)
+            for name, attrs in elements
+            if name == tag
+            and set(tokens) <= set(attrs.get("class", "").split())
+            and not set(without) & set(attrs.get("class", "").split())
+        }
+        if len(found) != 1:
+            raise ValueError(f"Gang figures recipe changed: {tag}, {tokens}: {found}")
+        return found.pop()
+
+    return {
+        "root": find("div", "flex", "items-center", "gap-3"),
+        "wealth": find("div", "border-l", "border-box-border"),
+        "scroll": find("div", "overflow-x-auto"),
+        "list": find("dl"),
+        "figure": find(
+            "div", "flex-col", "items-center", "px-3", without=("border-r",)
+        ),
+        "firstFigure": find("div", "flex-col", "items-center", "border-r"),
+        "label": find("dt"),
+        "value": find("dd", "tabular-nums"),
+        "absent": find("dd", "text-muted"),
+        "rosterBody": find("div", "px-3", "py-2"),
+        "table": find("table"),
+        "name": find("td", "pr-3", "text-ink-900"),
+        "category": find("td", "pr-3", "text-muted"),
+        "number": find("td", "py-0.5", "text-right"),
+        "totalRow": find("tr", "border-t", "font-semibold"),
+        "totalLabel": find("td", "pt-1", without=("text-right",)),
+        "totalNumber": find("td", "pt-1", "text-right"),
+    }
+
+
+def panel_tabs_recipe():
+    variants = {}
+    compact_buttons = {}
+    for variant in ("default", "segmented"):
+        buttons = {}
+        for size in ("sm", "md", "lg"):
+            elements = Elements(
+                Template(
+                    CottonCompiler().process(
+                        f'<c-ui.tabs variant="{variant}" size="{size}" :narrow_tabs="3">'
+                        '<c-ui.tabs.tab name="Panel">Content</c-ui.tabs.tab>'
+                        "</c-ui.tabs>"
+                    )
+                ).render(Context())
+            ).elements
+            tab = next(
+                attrs
+                for tag, attrs in elements
+                if tag == "button" and "isActive(tab.name)" in attrs.get(":class", "")
+            )
+            buttons[size] = class_name(tab)
+            if variant == "default":
+                narrow = next(
+                    attrs
+                    for tag, attrs in elements
+                    if tag == "button"
+                    and attrs.get("x-show", "").startswith("tabs.length <=")
+                )
+                compact_buttons[size] = class_name(narrow)
+
+        active = re.search(r"'([^']+)'\s*:\s*isActive", tab[":class"])
+        inactive = re.search(r"'([^']+)'\s*:\s*!isActive", tab[":class"])
+        if active is None or inactive is None:
+            raise ValueError(f"{variant} panel tab states changed")
+        strip_token = "no-scrollbar" if variant == "segmented" else "sm:flex"
+        strip = next(
+            class_name(attrs)
+            for tag, attrs in elements
+            if tag == "div" and strip_token in attrs.get("class", "").split()
+        )
+        variants[variant] = {
+            "list": strip
+            if variant == "segmented"
+            else f"{_without(strip, 'hidden', 'sm:flex')} flex",
+            "button": buttons,
+            "active": active[1],
+            "inactive": inactive[1],
+            "icon": next(
+                class_name(attrs)
+                for tag, attrs in elements
+                if tag == "span" and attrs.get("x-html") == "tab.icon"
+            ),
+        }
+        if variant == "default":
+            end = next(
+                class_name(attrs)
+                for tag, attrs in elements
+                if tag == "span"
+                and "min-w-0 flex-1 border-b-2" in attrs.get("class", "")
+            )
+    panel = next(
+        class_name(attrs)
+        for tag, attrs in elements
+        if tag == "div" and attrs.get("role") == "tabpanel"
+    )
+    return {
+        "variants": variants,
+        "end": end,
+        "panel": panel,
+        "compactButton": compact_buttons,
+    }
+
+
+def hire_catalogue_recipe():
+    from types import SimpleNamespace
+
+    from n26.core.hire import HireEntry, HireGroup, HireOption
+
+    profile = SimpleNamespace(
+        pk="profile", name="Ganger", profile_type=SimpleNamespace(name="Fighter")
+    )
+    entry = HireEntry(
+        profile=profile,
+        card_url="/preview/",
+        groups=[
+            HireGroup(
+                "one",
+                [
+                    HireOption(
+                        "Plain",
+                        0,
+                        60,
+                        True,
+                        None,
+                        default_set=SimpleNamespace(pk="plain"),
+                        card_url="/preview/",
+                    ),
+                    HireOption(
+                        "Equipped",
+                        25,
+                        85,
+                        False,
+                        None,
+                        default_set=SimpleNamespace(pk="equipped"),
+                        card_url="/preview/",
+                    ),
+                ],
+            ),
+            HireGroup(
+                "any",
+                [
+                    HireOption(
+                        "Extra",
+                        10,
+                        70,
+                        False,
+                        None,
+                        default_set=SimpleNamespace(pk="extra"),
+                    )
+                ],
+            ),
+        ],
+    )
+    source = (
+        '<c-n26.profile-picker :categories="categories" :sections="sections">'
+        '<c-n26.collection-picker.section name="Fighters">'
+        '<c-n26.collection-picker.category name="Gangers">'
+        '<c-n26.profile-picker.row :entry="entry" value="profile" />'
+        "</c-n26.collection-picker.category></c-n26.collection-picker.section>"
+        "</c-n26.profile-picker>"
+    )
+    rendered = Template(CottonCompiler().process(source)).render(
+        Context(
+            {
+                "entry": entry,
+                "categories": ["Gangers"],
+                "sections": ["Fighters"],
+            }
+        )
+    )
+    elements = Elements(rendered).elements
+
+    def find(tag, *tokens, role=None, without=()):
+        found = {
+            class_name(attrs)
+            for name, attrs in elements
+            if name == tag
+            and set(tokens) <= set(attrs.get("class", "").split())
+            and not set(without) & set(attrs.get("class", "").split())
+            and (role is None or attrs.get("role") == role)
+        }
+        if len(found) != 1:
+            raise ValueError(f"Hire catalogue recipe changed: {tag}, {tokens}: {found}")
+        return found.pop()
+
+    tab = next(
+        attrs
+        for tag, attrs in elements
+        if tag == "button" and attrs.get("role") == "tab"
+    )
+    states = re.search(r"\?\s*'([^']+)'\s*:\s*'([^']+)'", tab.get(":class", ""))
+    if states is None:
+        raise ValueError("Collection picker tab states changed")
+    scope_source = (
+        '<c-n26.tab-links :tabs="tabs" label="Who can be hired" :narrow_tabs="3" />'
+    )
+    scope_elements = Elements(
+        Template(CottonCompiler().process(scope_source)).render(
+            Context(
+                {
+                    "tabs": [
+                        {"label": "Gang list", "href": "/", "current": True},
+                        {"label": "All profiles", "href": "/all/", "current": False},
+                    ],
+                }
+            )
+        )
+    ).elements
+
+    def scope_link(current):
+        found = {
+            class_name(attrs)
+            for tag, attrs in scope_elements
+            if tag == "a"
+            and (attrs.get("aria-current") == "page") == current
+            and "px-3" in attrs.get("class", "").split()
+        }
+        if len(found) != 1:
+            raise ValueError("Scope link classes changed")
+        return found.pop()
+
+    return {
+        "sticky": find("div", "sticky", "z-20"),
+        "summary": find("div", "min-h-6", "gap-x-3"),
+        "summaryCount": find("span", "font-semibold", "tabular-nums"),
+        "summaryActions": find("span", "ml-auto", "gap-3"),
+        "filterButton": find(
+            "button", "rounded", "text-accent-text", "hover:underline"
+        ),
+        "tab": class_name(tab),
+        "tabActive": states[1],
+        "tabInactive": states[2],
+        "tabCount": find("span", "rounded-full", "px-1.5", "tabular-nums"),
+        "tabEnd": find("span", "order-last", "flex-1", "border-b-2"),
+        "empty": find("div", "py-10", "text-center"),
+        "category": find("button", "min-h-9", "w-full", "py-1"),
+        "categoryName": find("span", "flex-1", "uppercase"),
+        "categoryCount": find("span", "shrink-0", "tabular-nums", "text-muted"),
+        "gutter": find("span", "n26-cp-gutter"),
+        "row": find("div", "min-h-11", "px-1", "py-1"),
+        "rowHeader": find("div", "min-h-9", "flex", "gap-2"),
+        "nameBlock": find("span", "flex", "min-w-0", "flex-1"),
+        "rail": find("span", "n26-cp-rail"),
+        "name": find("span", "min-w-0", "font-semibold", "sm:truncate"),
+        "disclosure": find("button", "shrink-0", "rounded-control", "text-xs"),
+        "price": find("div", "n26-cp-price"),
+        "inset": find("div", "n26-cp-inset"),
+        "optionLabel": find("label", "min-h-9", "rounded-control"),
+        "optionInput": find("input", "size-4", "focus-ring"),
+        "optionName": find("span", "min-w-0", "text-sm", "sm:truncate"),
+        "optionPrice": find(
+            "span", "shrink-0", "text-xs", "text-muted", without=("tabular-nums",)
+        ),
+        "groupHeader": find("div", "min-h-8", "border-t"),
+        "groupName": find(
+            "span", "text-xs", "font-semibold", "uppercase", without=("flex-1",)
+        ),
+        "details": find("div", "pb-2", "pt-1"),
+        "scopeActive": f"{_without(scope_link(True), 'px-3')} px-2 sm:px-3",
+        "scopeInactive": f"{_without(scope_link(False), 'px-3')} px-2 sm:px-3",
+    }
+
+
+def tally_recipe():
+    from n26.core.confirm import Fact
+
+    result = {}
+    for ruled in (False, True):
+        for strong in (False, True):
+            source = '<c-n26.tally :facts="facts" />'
+            rendered = Template(CottonCompiler().process(source)).render(
+                Context(
+                    {
+                        "facts": [
+                            Fact(
+                                "Remaining",
+                                "3",
+                                sub="Open action",
+                                ruled=ruled,
+                                strong=strong,
+                            )
+                        ]
+                    }
+                )
+            )
+            elements = Elements(rendered).elements
+            if tuple(tag for tag, _ in elements) != ("dl", "div", "dt", "span", "dd"):
+                raise ValueError("Cotton tally structure changed")
+            result[f"{int(ruled)}{int(strong)}"] = dict(
+                zip(
+                    ("root", "row", "label", "sub", "value"),
+                    (class_name(attrs) for _, attrs in elements),
+                    strict=True,
+                )
+            )
+    return result
+
+
+def equipment_rail_recipe():
+    rendered = Template('{% include "n26/includes/equip_rail.html" %}').render(
+        Context(
+            {
+                "collection_tabs": [
+                    {
+                        "label": "In stash",
+                        "href": "?list=stash",
+                        "title": "",
+                        "current": True,
+                    },
+                    {
+                        "label": "Trading Post",
+                        "href": "?list=post",
+                        "title": "",
+                        "current": False,
+                    },
+                ]
+            }
+        )
+    )
+    elements = Elements(rendered).elements
+    nav = [attrs for tag, attrs in elements if tag == "nav"]
+    links = [attrs for tag, attrs in elements if tag == "a"]
+    if len(nav) != 1 or len(links) != 2:
+        raise ValueError("Equipment list navigation changed")
+    return {
+        "root": class_name(nav[0]),
+        "active": class_name(links[0]),
+        "inactive": class_name(links[1]),
+    }
+
+
+def equipment_recipe():
+    from types import SimpleNamespace
+    from unittest import mock
+
+    from n26.core.listing import Action, Listing, OwnedCopyRow, OwnedPartRow
+
+    action = Action("Sell", "link", "/?sell=copy", "danger")
+    row = Listing(
+        key="gear",
+        name="Sword",
+        price=35,
+        trade_points=2,
+        is_exclusive=False,
+        notes=(SimpleNamespace(text="Check the equipment list.", level="warning"),),
+        price_field="gear:price",
+        parts_field="gear:parts",
+        options=(),
+        buy=Action("Buy", "submit", "gear", "primary"),
+    )
+    copy = OwnedCopyRow(
+        id="copy",
+        key="gear",
+        name="Sword",
+        rating=35,
+        parts=(OwnedPartRow("part", "part", "Sight", 10, action, ()),),
+        sell=action,
+        more=(),
+        chosen=("Equipped",),
+    )
+    source = (
+        '{% include "n26/includes/equip_line.html" %}'
+        '<c-n26.owned-lines :copies="copies" />'
+    )
+    with mock.patch(
+        "n26.core.templatetags.react._entry", return_value=("/island.js", "")
+    ):
+        rendered = Template(CottonCompiler().process(source)).render(
+            Context({"row": row, "copies": [copy], "price_cap": 100000})
+        )
+    elements = Elements(rendered).elements
+
+    def find(tag, *tokens, without=()):
+        found = {
+            class_name(attrs)
+            for name, attrs in elements
+            if name == tag
+            and set(tokens) <= set(attrs.get("class", "").split())
+            and not set(without) & set(attrs.get("class", "").split())
+        }
+        if len(found) != 1:
+            raise ValueError(
+                f"Equipment presentation changed: {tag}, {tokens}: {found}"
+            )
+        return found.pop()
+
+    return {
+        "priceInput": find("input", "w-16", "text-right"),
+        "copyList": find("div", "flex-col", "gap-1"),
+        "copyLine": find("div", "min-h-9", "gap-2", without=("pl-4",)),
+        "partLine": find("div", "min-h-9", "pl-4"),
+        "copyNameBlock": find("span", "flex-col", "justify-center"),
+        "copyName": find(
+            "span", "text-sm", "text-ink-900", without=("shrink-0", "flex-1")
+        ),
+        "partName": find("span", "min-w-0", "flex-1", without=("flex",)),
+        "rating": find("span", "n26-cp-price"),
+        "chosen": find("span", "text-xs", "text-muted"),
+        "note": find("div", "n26-cp-inset", "pb-1"),
+        "tradePoints": find("span", "shrink-0", "text-xs", "tabular-nums"),
+    }
+
+
+def model_preview_recipe():
+    from n26.core.render import (
+        AssignableLine,
+        ChoiceLine,
+        CounterLine,
+        ModelCard,
+        Provenance,
+        StatCell,
+        Statline,
+        WeaponLine,
+        WeaponProfileLine,
+    )
+
+    def render(source, **context):
+        return Elements(
+            Template(CottonCompiler().process(source)).render(Context(context))
+        ).elements
+
+    card = ModelCard(
+        "Name",
+        125,
+        Statline(
+            [
+                StatCell("M", "Movement", "5", modified_by=[Provenance(source="Gear")]),
+                StatCell("T", "Toughness", "4", first_of_group=True),
+            ]
+        ),
+        profile_name="Profile",
+        skills=[
+            AssignableLine("Skill", provenance=Provenance(source="Gear", computed=True))
+        ],
+        skill_choices=[ChoiceLine("Skills", None)],
+        counters=[CounterLine("Tally", 0)],
+        equipment=[AssignableLine("Gear", choices=[ChoiceLine("Setting", "Blue")])],
+        weapons=[
+            WeaponLine(
+                "Weapon",
+                20,
+                profiles=[
+                    WeaponProfileLine(
+                        "",
+                        0,
+                        Statline([StatCell("S", "Strength", "4")]),
+                        traits=[AssignableLine("Trait")],
+                    ),
+                    WeaponProfileLine(
+                        "Focused", 0, Statline([StatCell("S", "Strength", "6")])
+                    ),
+                ],
+                accessories=[AssignableLine("Sight")],
+                choices=[ChoiceLine("Channel", "Blue")],
+            ),
+            WeaponLine("Without stats", 0),
+        ],
+    )
+    elements = render('<c-n26.model-card :card="card" />', card=card)
+
+    def find(tag, *tokens, without=()):
+        found = {
+            class_name(attrs)
+            for name, attrs in elements
+            if name == tag
+            and set(tokens) <= set(attrs.get("class", "").split())
+            and not set(without) & set(attrs.get("class", "").split())
+        }
+        if len(found) != 1:
+            raise ValueError(f"Model preview recipe changed: {tag}, {tokens}: {found}")
+        return found.pop()
+
+    stats = {}
+    for group in (False, True):
+        for highlighted in (False, True):
+            cells = [
+                StatCell("M", "Movement", "5"),
+                StatCell(
+                    "T", "Toughness", "4", first_of_group=group, highlighted=highlighted
+                ),
+            ]
+            source = '<table><tr><c-n26.statline.header :cells="cells" /></tr><tr><c-n26.statline.cells :cells="cells" /></tr></table>'
+            rendered = render(source, cells=cells)
+            stats[f"{int(group)}{int(highlighted)}"] = {
+                tag: class_name([attrs for name, attrs in rendered if name == tag][1])
+                for tag in ("th", "td")
+            }
+    return {
+        "root": find("div", "rounded-box"),
+        "header": find("div", "border-b"),
+        "headerGrid": find("div", "grid-cols-[minmax(0,1fr)_auto]"),
+        "heading": find("div", "min-w-0", without=("col-start-1", "col-start-2")),
+        "name": find("div", "font-semibold"),
+        "profilePosition": find("div", "col-start-1", "row-start-2"),
+        "profile": find("div", "text-sm", "text-muted"),
+        "figures": find("div", "col-start-2", "tabular-nums"),
+        "statRoot": find("div", "overflow-x-auto", without=("border-t",)),
+        "table": find("table"),
+        "statRowDivider": find("tr", "border-b"),
+        "typeHeader": find("th", "border-l"),
+        "typeCell": find("td", "border-l", without=("tabular-nums",)),
+        "xpCell": find("td", "border-l", "tabular-nums"),
+        "muted": find("span", "text-muted", without=("text-xs",)),
+        "changed": find("span", "text-accent-text"),
+        "information": find("span", "cursor-help", "underline", "decoration-dotted"),
+        "details": find("dl"),
+        "detailLabel": find("dt"),
+        "detailValue": find("dd"),
+        "part": find("span", "max-w-full", "items-baseline"),
+        "names": find("span", "min-w-0", without=("flex",)),
+        "gearPart": find("div", "max-w-full", "align-baseline"),
+        "separator": find("span", "me-2"),
+        "prompt": find("span", "text-xs", "text-muted"),
+        "counter": find("span", "tabular-nums"),
+        "itemChoice": find("span", "block", "pl-2"),
+        "weaponRoot": find("div", "overflow-x-auto", "border-t"),
+        "weaponHeaderRow": find("thead"),
+        "weaponHeader": find("th", "text-left"),
+        "weaponBody": find("tbody", "[&>tr:last-child>td]:pb-2"),
+        "weaponDivider": find("tr", "border-t"),
+        "weaponName": find("td", "px-4", "py-1.5"),
+        "weaponNameGroup": find("span", "inline-flex", "flex-wrap", "gap-1"),
+        "weaponNoStats": find("td", "px-4", "pt-2"),
+        "weaponProfileName": find("span", "flex", "pl-2"),
+        "weaponProfileText": find("span", "flex", "min-w-0", "gap-1"),
+        "weaponTraits": find("td", "px-2", "text-xs"),
+        "weaponExtra": find("td", "px-4", "pb-2"),
+        "accessories": find("span", "pl-2", without=("flex", "block")),
+        "weaponChoices": find("ul", "pl-2"),
+        "stats": stats,
+    }
+
+
+def model_card_recipe():
+    from n26.core.listing import Action
+    from n26.core.render import CounterLine
+
+    controls = Elements(
+        Template(
+            CottonCompiler().process(
+                '<c-n26.owned-actions :sell="sell" layout="menu" label="Weapon" />'
+                '<c-n26.counter-controls :counter="counter" />'
+                '{% include "n26/includes/row_edit.html" %}'
+            )
+        ).render(
+            Context(
+                {
+                    "sell": Action("Sell", "link", "/sell/", "danger"),
+                    "counter": CounterLine("XP", 1, tallied=1, href="/counter/"),
+                    "row": {"edit_href": "/skills/"},
+                    "mode": "edit",
+                }
+            )
+        )
+    ).elements
+
+    def control(label):
+        return class_name(
+            next(
+                attrs
+                for tag, attrs in controls
+                if tag in ("a", "button") and attrs.get("aria-label") == label
+            )
+        )
+
+    tabs = [
+        {"label": "Edit", "href": "/edit/", "current": False},
+        {"label": "Equip", "href": "/equip/", "current": True},
+    ]
+    source = '<c-n26.tab-links :tabs="tabs" :narrow_tabs="3" label="Model screens" />'
+    rendered = Template(CottonCompiler().process(source)).render(
+        Context({"tabs": tabs})
+    )
+    elements = Elements(rendered).elements
+    return {
+        "menuTrigger": control("More for Weapon"),
+        "counterStep": control("Add one to XP"),
+        "editLink": control("Edit skills & powers"),
+        "compactLink": classes(
+            '<c-ui.button href="/" size="xs" variant="ghost" :compact="True">Active</c-ui.button>',
+            "a",
+        )[0],
+        "pictureTrigger": classes(
+            '<c-ui.button size="xs" variant="ghost" :compact="True">Picture</c-ui.button>',
+            "button",
+        )[0],
+        "status": {
+            colour: classes(
+                f'<c-ui.badge color="{colour}" size="sm" href="/">Status</c-ui.badge>',
+                "a",
+            )[0]
+            for colour in ("ink", "amber", "red")
+        },
+        "panels": classes('<c-ui.card padding="none" />', "div")[0],
+        "foundingMark": classes("<c-n26.founding-mark />", "span")[0],
+        "tabStrip": _without(
+            class_name(
+                next(
+                    attrs
+                    for tag, attrs in elements
+                    if tag == "div" and "sm:hidden" in attrs.get("class", "").split()
+                )
+            ),
+            "sm:hidden",
+        ),
+        "tabEnd": class_name(
+            next(
+                attrs
+                for tag, attrs in elements
+                if tag == "span" and "order-last" in attrs.get("class", "").split()
+            )
+        ),
+        "tab": {
+            str(current).lower(): _without(
+                class_name(
+                    next(
+                        attrs
+                        for tag, attrs in elements
+                        if tag == "a"
+                        and (attrs.get("aria-current") == "page") == current
+                    )
+                ),
+                "px-3",
+            )
+            + " px-2 sm:px-3"
+            for current in (False, True)
+        },
+    }
+
+
 def classes(source, *tags):
     return [class_name(attrs) for attrs in attributes(source, *tags)]
 
@@ -67,12 +820,22 @@ def sortable_group_recipe():
     }
 
 
-def native_select_recipe(size=""):
+def native_select_recipe(size="", *, multiple=False):
     size_attribute = f'size="{size}"' if size else ""
+    multiple_attribute = ':multiple="True"' if multiple else ""
     (select,) = attributes(
-        f'<c-ui.select.native placeholder="" {size_attribute} />', "select"
+        f'<c-ui.select.native placeholder="" {size_attribute} {multiple_attribute} />',
+        "select",
     )
     style = select.get("style", "").strip()
+    if multiple:
+        if (
+            style
+            or "multiple" not in select
+            or "n26-select-multiple" not in class_name(select)
+        ):
+            raise ValueError("Native multiple-select styles changed.")
+        return {"className": class_name(select), "style": {}}
     match = re.fullmatch(
         r"background-image:\s*(url\('[^']*'\));\s*background-size:\s*([^;]+);?",
         style,
@@ -85,9 +848,10 @@ def native_select_recipe(size=""):
     }
 
 
-def radio_option_recipe():
+def radio_option_recipe(grouped=False):
+    variant = ' :grouped="True"' if grouped else ""
     root, control, content, label, description = classes(
-        '<c-n26.radio-option label="Income" description="Income contribution." />',
+        f'<c-n26.radio-option label="Income" description="Income contribution."{variant} />',
         "label",
         "input",
         "span",
@@ -103,9 +867,150 @@ def radio_option_recipe():
     )
 
 
-def input_recipe():
-    root, control = classes('<c-ui.input type="text" />', "div", "input")
-    return {"root": root, "control": control}
+def input_recipe(size=""):
+    size_attribute = f'size="{size}"' if size else ""
+    root, control = classes(
+        f'<c-ui.input type="text" {size_attribute} />', "div", "input"
+    )
+    addon_root, addon_control, addon = classes(
+        f'<c-ui.input type="number" {size_attribute}><c-slot name="right_addon">¢</c-slot></c-ui.input>',
+        "div",
+        "input",
+        "div",
+    )
+    return {
+        "root": root,
+        "control": control,
+        "addonRoot": addon_root,
+        "addonControl": addon_control,
+        "addon": addon,
+    }
+
+
+def workflow_page_recipe():
+    header = classes(
+        '<c-n26.page-header title="Title" lead="Lead"><c-slot name="breadcrumb">Trail</c-slot>'
+        '<c-slot name="actions">Action</c-slot></c-n26.page-header>',
+        "div",
+        "div",
+        "div",
+        "div",
+        "div",
+        "h1",
+        "p",
+        "div",
+    )
+    section = classes(
+        '<c-n26.form-section title="Section" description="Help">Fields</c-n26.form-section>',
+        "section",
+        "div",
+        "h2",
+        "p",
+        "div",
+    )
+    trail = attributes(
+        '<c-ui.breadcrumbs><c-ui.breadcrumbs.item href="/">Gang</c-ui.breadcrumbs.item>'
+        '<c-ui.breadcrumbs.item :current="True">Current</c-ui.breadcrumbs.item></c-ui.breadcrumbs>',
+        "ol",
+        "li",
+        "a",
+        "li",
+        "span",
+    )
+    form = attributes(
+        '<c-n26.form-page title="Title" submit_label="Save" />',
+        "form",
+        "div",
+        "div",
+        "div",
+        "div",
+        "div",
+    )
+    flow_root, flow_columns, flow_body = classes(
+        "<c-n26.flow-layout>Fields</c-n26.flow-layout>", "div", "div", "div"
+    )
+    return {
+        "root": class_name(form[0]),
+        "wideRoot": _without(class_name(form[0]), "max-w-3xl"),
+        "footer": class_name(form[-2]),
+        "flowLayout": {"root": flow_root, "columns": flow_columns, "body": flow_body},
+        "header": header,
+        "section": section,
+        "breadcrumb": {
+            "list": class_name(trail[0]),
+            "style": trail[0]["style"],
+            "item": class_name(trail[1]),
+            "link": class_name(trail[2]),
+            "current": class_name(trail[4]),
+        },
+    }
+
+
+def model_header_recipe():
+    from types import SimpleNamespace
+    from unittest import mock
+
+    source = '<c-n26.model-header :miniature="miniature" />'
+    # The narrow tab overflow is an island, but recipes precede its Vite build.
+    with mock.patch(
+        "n26.core.templatetags.react._entry", return_value=("/island.js", "")
+    ):
+        rendered = Template(CottonCompiler().process(source)).render(
+            Context({"miniature": SimpleNamespace(pk="model", name="Model")})
+        )
+    elements = Elements(rendered).elements
+    if not elements or elements[0][0] != "div":
+        raise ValueError("Model header no longer starts with its layout container")
+    return class_name(elements[0][1])
+
+
+def tab_links_recipe():
+    from unittest import mock
+
+    tabs = [
+        {"label": "One", "href": "/one/", "current": False},
+        {"label": "Two", "href": "/two/", "current": True},
+        {"label": "Three", "href": "/three/", "current": False},
+    ]
+    source = '<c-n26.tab-links :tabs="tabs" label="Which list" />'
+    # Overflow composes an island before the manifest exists during a clean build.
+    with mock.patch(
+        "n26.core.templatetags.react._entry", return_value=("/island.js", "")
+    ):
+        rendered = Template(CottonCompiler().process(source)).render(
+            Context({"tabs": tabs})
+        )
+    elements = Elements(rendered).elements
+
+    def find(tag, *tokens, href=None):
+        found = {
+            class_name(attrs)
+            for name, attrs in elements
+            if name == tag
+            and set(tokens) <= set(attrs.get("class", "").split())
+            and (href is None or attrs.get("href") == href)
+        }
+        if len(found) != 1:
+            raise ValueError(f"Tab-link recipe changed: {tag}, {tokens}: {found}")
+        return found.pop()
+
+    link_index = next(
+        index
+        for index, (tag, attrs) in enumerate(elements)
+        if tag == "a" and "border-b-2" in attrs.get("class", "").split()
+    )
+    label_tag, label_attrs = elements[link_index + 1]
+    if label_tag != "span":
+        raise ValueError("Tab-link text no longer has its own span")
+    return {
+        "full": find("div", "sm:flex", "gap-x-1"),
+        "narrow": find("div", "sm:hidden", "gap-x-1"),
+        "current": find("a", "border-b-2", href="/two/"),
+        "other": find("a", "border-b-2", href="/one/"),
+        "label": class_name(label_attrs),
+        "end": find("span", "order-last"),
+        "overflow": find("span", "shrink-0", "border-b-2"),
+    }
 
 
 def name_list_recipe():
@@ -382,10 +1287,11 @@ def callout_recipe():
 
 def radio_cards_recipe():
     """Extract the wrapping group and the card states used by the composer."""
-    fieldset, legend, grid = attributes(
-        '<c-n26.radio-cards label="Kind" min="var(--radio-card-min)" />',
+    fieldset, legend, description, grid = attributes(
+        '<c-n26.radio-cards label="Kind" description="Help" min="var(--radio-card-min)" />',
         "fieldset",
         "legend",
+        "p",
         "div",
     )
     style = grid.get("style", "").strip()
@@ -393,11 +1299,13 @@ def radio_cards_recipe():
     if not match or "var(--radio-card-min)" not in match[1]:
         raise ValueError(f"Radio-card grid style changed: {style}")
 
-    enabled = attributes(
+    enabled_source = (
         '<c-n26.radio-cards.card name="kind" value="one" label="One" '
         'description="Description" example="Example" :wrap="True">'
         '<c-slot name="flair"><c-ui.badge color="amber" size="sm">'
-        "Deprecated</c-ui.badge></c-slot></c-n26.radio-cards.card>",
+        "Deprecated</c-ui.badge></c-slot></c-n26.radio-cards.card>"
+    )
+    enabled_tags = (
         "label",
         "input",
         "span",
@@ -410,6 +1318,24 @@ def radio_cards_recipe():
         "svg",
         "span",
     )
+    enabled = attributes(enabled_source, *enabled_tags)
+    unwrapped = attributes(
+        enabled_source.replace(':wrap="True"', ':wrap="False"'), *enabled_tags
+    )
+    detail_source = (
+        '<c-n26.radio-cards.card label="One">Details</c-n26.radio-cards.card>'
+    )
+    detail_elements = Elements(
+        Template(CottonCompiler().process(detail_source)).render(Context())
+    ).elements
+    detail = [
+        attrs
+        for tag, attrs in detail_elements
+        if tag == "span"
+        and {"mt-2", "border-t", "pt-2"} <= set(attrs.get("class", "").split())
+    ]
+    if len(detail) != 1:
+        raise ValueError("Radio-card detail slot changed")
     disabled = attributes(
         '<c-n26.radio-cards.card name="kind" value="one" label="One" '
         'reason="Reason" :wrap="True" :disabled="True" />',
@@ -427,6 +1353,7 @@ def radio_cards_recipe():
         "group": {
             "root": class_name(fieldset),
             "legend": class_name(legend),
+            "description": class_name(description),
             "grid": class_name(grid),
             "gridTemplateColumns": match[1],
         },
@@ -436,9 +1363,14 @@ def radio_cards_recipe():
             "input": class_name(enabled[1]),
             "content": class_name(enabled[2]),
             "label": class_name(enabled[3]),
+            "labelUnwrapped": class_name(unwrapped[3]),
             "flairText": class_name(enabled[4]),
+            "flairTextUnwrapped": class_name(unwrapped[4]),
             "flair": class_name(enabled[5]),
+            "flairUnwrapped": class_name(unwrapped[5]),
             "description": class_name(enabled[7]),
+            "descriptionUnwrapped": class_name(unwrapped[7]),
+            "details": class_name(detail[0]),
             "reason": class_name(disabled[5]),
             "example": class_name(enabled[8]),
             "exampleIcon": class_name(enabled[9]),
@@ -769,6 +1701,9 @@ def pick_list_recipe():
     legend, caption = classes(
         '<c-n26.pick-list.legend name="Name" caption="Caption" />', "legend", "span"
     )
+    muted_legend = classes(
+        '<c-n26.pick-list.legend name="Name" tone="muted" />', "legend"
+    )[0]
     return {
         "box": class_name(free[0][1]),
         "boxFixed": class_name(held[0][1]),
@@ -777,7 +1712,73 @@ def pick_list_recipe():
         "name": class_name(free[3][1]),
         "remark": class_name(free[4][1]),
         "legend": legend,
+        "mutedLegend": muted_legend,
         "caption": caption,
+    }
+
+
+def flow_progress_recipe():
+    from bs4 import BeautifulSoup
+
+    from n26.core.flow import FlowStep
+
+    def draw(steps, layout="inline"):
+        source = f'<c-n26.flow-progress :steps="steps" layout="{layout}" />'
+        return BeautifulSoup(
+            Template(CottonCompiler().process(source)).render(
+                Context({"steps": steps})
+            ),
+            "html.parser",
+        )
+
+    short = draw([FlowStep("First"), FlowStep("Next")])
+    long = draw([FlowStep("Step") for _ in range(5)])
+    sidebar = draw(
+        [
+            FlowStep("First"),
+            FlowStep("Second"),
+            FlowStep("Current", current=True),
+            FlowStep("Next"),
+        ],
+        "sidebar",
+    )
+    states = {}
+    sidebar_dots = {}
+
+    def classes(node):
+        return " ".join(node.get("class", []))
+
+    for name in ("current", "complete", "skipped", "future"):
+        options = {name: True} if name != "future" else {}
+        plain = draw([FlowStep("Step", **options)])
+        linked = draw([FlowStep("Step", href="/", **options)])
+
+        states[name] = {
+            "circle": classes(plain.select_one("li > span")),
+            "label": classes(plain.select("li > span")[1]),
+            "link": classes(linked.select_one("li > a")) if name != "skipped" else "",
+        }
+        sidebar_dots[name] = classes(
+            draw([FlowStep("Step", **options)], "sidebar").select_one("[data-flow-dot]")
+        )
+    return {
+        "shortList": " ".join(short.ol["class"]),
+        "longList": " ".join(long.ol["class"]),
+        "shortItem": " ".join(short.li["class"]),
+        "longItem": " ".join(long.li["class"]),
+        "separator": " ".join(short.select_one("li > span[aria-hidden]")["class"]),
+        "states": states,
+        "sidebar": {
+            "root": classes(sidebar.nav),
+            "list": classes(sidebar.ol),
+            "item": classes(sidebar.li),
+            "currentItem": classes(sidebar.select_one('[aria-current="step"]')),
+            "pastMarker": classes(sidebar.select_one("[data-flow-past]")),
+            "currentMarker": classes(sidebar.select_one("[data-flow-current]")),
+            "nextMarker": classes(sidebar.select_one("[data-flow-next]")),
+            "connector": classes(sidebar.select_one("[data-flow-connector]")),
+            "dots": sidebar_dots,
+        },
     }
 
 
@@ -906,7 +1907,18 @@ def range_menu_recipe():
     def at(index):
         return " ".join(elements[index][1].get("class", "").split())
 
+    single = Elements(
+        Template(
+            CottonCompiler().process(
+                '<c-n26.range-slider model="value" min="0" max="100" />'
+            )
+        ).render(Context())
+    ).elements
+    inputs = [attrs for tag, attrs in single if tag == "input"]
+    if len(inputs) != 1:
+        raise ValueError("Cotton single range slider changed")
     return {
+        "valueLabel": inputs[0]["aria-label"],
         "root": at(0),
         "anchor": at(1),
         "trigger": at(3),
@@ -1015,6 +2027,43 @@ def dropdown_group_recipe():
     return {"root": root, "label": label}
 
 
+def colour_picker_recipe():
+    from n26.core.colours import GANG_COLOURS
+
+    values = ("", *GANG_COLOURS)
+    control_tags = ("label", "input", "span", "span")
+    _, legend, description, grid, *controls = attributes(
+        '<c-n26.colour-picker label="Colour" description="Help" />',
+        "fieldset",
+        "legend",
+        "p",
+        "div",
+        *(control_tags * len(values)),
+    )
+    choices = []
+    for value, (label, field, tile, text) in zip(
+        values, batched(controls, len(control_tags), strict=True), strict=True
+    ):
+        if field.get("value") != value or field.get("type") != "radio":
+            raise ValueError(f"Cotton gang colour picker does not offer {value!r}")
+        choices.append(
+            {
+                "value": value,
+                "label": label["title"],
+                "labelClass": class_name(label),
+                "inputClass": class_name(field),
+                "tileClass": class_name(tile),
+                "textClass": class_name(text),
+            }
+        )
+    return {
+        "legend": class_name(legend),
+        "description": class_name(description),
+        "grid": class_name(grid),
+        "choices": choices,
+    }
+
+
 def count_badge_recipe():
     """The red count pill, with its visible face and its spoken words."""
     root, face, spoken = attributes(
@@ -1088,8 +2137,112 @@ def button_link_by_size():
     }
 
 
+def action_facts_recipe():
+    context = {
+        "changes": [{"label": "XP", "value": "4 → 0"}],
+        "attempts": [
+            {
+                "roll": 2,
+                "result_name": "Dodge",
+                "is_available": False,
+                "unavailable_reason": "Already selected",
+            }
+        ],
+    }
+    source = '<c-n26.action-facts stage="{stage}" model_name="Mara" outcome="Advance" :show_outcome="True" description="Description" selection_title="Dodge" selection_description="Effect" selection_meta="Rating +5¢" change_href="/" :changes="changes" :correction="True" :retained_payment="True" :retained_roll="True" hold_reason="On hold" roll_value="12" roll_explanation="Choose a result" :attempts="attempts">Rating</c-n26.action-facts>'
+    result = {}
+    for stage in (
+        "review",
+        "done",
+        "on-hold",
+        "undo",
+        "by-hand",
+        "cancel",
+        "roll",
+        "attempts",
+        "detail",
+        "back",
+        "danger",
+    ):
+        rendered = Template(
+            CottonCompiler().process(source.format(stage=stage))
+        ).render(Context(context))
+        for _, attrs in Elements(rendered).elements:
+            if key := attrs.get("data-action-part"):
+                value = class_name(attrs)
+                if key in result and result[key] != value:
+                    raise ValueError(f"Cotton action facts variant changed: {key}")
+                result[key] = value
+    ghost = class_name(
+        attributes('<c-ui.button href="/" variant="ghost">Back</c-ui.button>', "a")[0]
+    )
+    for key in ("back", "danger"):
+        result[key] = _without(result[key], *ghost.split())
+    expected = {
+        "summary",
+        "outcome",
+        "caption",
+        "muted",
+        "selection",
+        "title",
+        "description",
+        "changes",
+        "note",
+        "cancel",
+        "rollValue",
+        "explanation",
+        "attempts",
+        "attemptValue",
+        "detail",
+        "back",
+        "danger",
+    }
+    if result.keys() != expected:
+        raise ValueError(
+            f"Cotton action fact parts changed: {result.keys() ^ expected}"
+        )
+    return result
+
+
+def payment_figures_recipe():
+    from n26.core.flow import PaymentFigures
+
+    figures = PaymentFigures(label="XP", available="0", price="2", remaining="0")
+    rendered = Template(
+        CottonCompiler().process('<c-n26.payment-figures :figures="figures" />')
+    ).render(Context({"figures": figures}))
+    elements = Elements(rendered).elements
+    expected = (
+        "div",
+        "dl",
+        "div",
+        "dt",
+        "dd",
+        "span",
+        "span",
+        "div",
+        "dt",
+        "dd",
+        "span",
+        "span",
+    )
+    if tuple(tag for tag, _ in elements) != expected:
+        raise ValueError("Cotton payment figures structure changed")
+    parts = [class_name(attrs) for _, attrs in elements]
+    if parts[2:7] != parts[7:12]:
+        raise ValueError("Cotton payment figures columns no longer share a recipe")
+    return dict(
+        zip(
+            ("root", "list", "figure", "label", "value", "number", "unit"),
+            parts[:7],
+            strict=True,
+        )
+    )
+
+
 def recipes():
     from n26.core.icons import resolve
+    from n26.frontend.tooling.export_choice_recipes import choice_recipes
 
     button_link_by_size_recipes = button_link_by_size()
 
@@ -1112,6 +2265,22 @@ def recipes():
         "text",
         "text-danger",
     )
+
+    def buttons(size):
+        return {
+            **{
+                variant: classes(
+                    f'<c-ui.button variant="{variant}" size="{size}">Save</c-ui.button>',
+                    "button",
+                )[0]
+                for variant in button_variants
+            },
+            "danger-outlined": classes(
+                f'<c-ui.button variant="danger" size="{size}" :outlined="True">Decline</c-ui.button>',
+                "button",
+            )[0],
+        }
+
     field = classes(
         '<c-ui.field label="Name" description_trailing="Help" for="recipe-field">Control</c-ui.field>',
         "div",
@@ -1147,19 +2316,13 @@ def recipes():
         raise ValueError("Cotton toggle field no longer reuses the block field recipe")
     return {
         "dialog": dialog_recipe(),
-        "button": {
-            variant: classes(
-                f'<c-ui.button variant="{variant}">Save</c-ui.button>', "button"
-            )[0]
-            for variant in button_variants
-        },
-        "buttonSmall": {
-            variant: classes(
-                f'<c-ui.button variant="{variant}" size="sm">Save</c-ui.button>',
-                "button",
-            )[0]
-            for variant in button_variants
-        },
+        "flowProgress": flow_progress_recipe(),
+        "paymentFigures": payment_figures_recipe(),
+        "actionFacts": action_facts_recipe(),
+        "choice": choice_recipes(Elements, class_name),
+        "button": buttons("md"),
+        "buttonSmall": buttons("sm"),
+        "buttonExtraSmall": buttons("xs"),
         "buttonLink": {
             variant: button_link_by_size_recipes["md"][variant]
             for variant in button_variants
@@ -1167,12 +2330,35 @@ def recipes():
         "buttonLinkBySize": button_link_by_size_recipes,
         "checkboxCard": checkbox_card_recipe(),
         "callout": callout_recipe(),
+        "alert": alert_recipe(),
         "radioCards": radio_cards_recipe(),
         "radioOption": radio_option_recipe(),
+        "groupedRadioOption": radio_option_recipe(grouped=True),
         "input": input_recipe(),
+        "inputLarge": input_recipe("lg"),
+        "textarea": classes("<c-ui.textarea />", "textarea")[0],
+        "workflowPage": workflow_page_recipe(),
+        "modelHeader": model_header_recipe(),
+        "tabLinks": tab_links_recipe(),
+        "modelPreview": model_preview_recipe(),
+        "modelCard": model_card_recipe(),
+        "spinner": classes(
+            '<c-ui.spinner size="xs" color="ink" />', "svg", "circle", "path"
+        ),
+        "gangFigures": gang_figures_recipe(),
+        "panelTabs": panel_tabs_recipe(),
+        "hireCatalogue": hire_catalogue_recipe(),
+        "equipment": equipment_recipe(),
+        "equipmentRail": equipment_rail_recipe(),
+        "tally": tally_recipe(),
+        "tooltip": tooltip_recipe(),
         "nameList": name_list_recipe(),
         "nativeSelect": native_select_recipe(),
         "nativeSelectSmall": native_select_recipe("sm"),
+        "nativeSelectLarge": native_select_recipe("lg"),
+        "nativeSelectMultiple": native_select_recipe(multiple=True),
+        "nativeSelectMultipleSmall": native_select_recipe("sm", multiple=True),
+        "nativeSelectMultipleLarge": native_select_recipe("lg", multiple=True),
         "field": {
             **dict(
                 zip(
@@ -1195,11 +2381,100 @@ def recipes():
             "<c-n26.rating-receipt />", "dl", "div", "dt", "dd", "div", "dt", "dd"
         ),
         "card": classes('<c-ui.card padding="sm" />', "div")[0],
+        "cardWithHeader": classes(
+            '<c-ui.card><c-slot name="header">Heading</c-slot>Content</c-ui.card>',
+            "div",
+            "div",
+            "div",
+        ),
+        "flushCardWithHeader": classes(
+            '<c-ui.card padding="none"><c-slot name="header">Heading</c-slot>Content</c-ui.card>',
+            "div",
+            "div",
+            "div",
+        ),
         "table": classes("<c-ui.table />", "div", "table"),
+        "tableStatic": classes('<c-ui.table :hover="False" />', "div", "table"),
         "sortableGroup": sortable_group_recipe(),
+        "layout": {
+            variant: classes(f'<c-n26.layout variant="{variant}" />', "div")[0]
+            for variant in (
+                "tight-stack",
+                "compact-stack",
+                "stack",
+                "roomy-stack",
+                "generous-stack",
+                "spacious-stack",
+                "page-stack",
+                "inline",
+                "inline-stretch",
+                "inline-roomy",
+                "split",
+            )
+        },
+        "typography": {
+            "heading": {
+                variant: classes(
+                    f'<c-n26.typography element="h2" variant="{variant}">Title</c-n26.typography>',
+                    "h2",
+                )[0]
+                for variant in (
+                    "section",
+                    "compact",
+                    "card",
+                    "prominent",
+                    "group",
+                    "model",
+                    "step",
+                    "strong",
+                    "emphasis",
+                    "summary",
+                    "supporting-label",
+                    "hidden",
+                )
+            },
+            "text": {
+                variant: classes(
+                    f'<c-n26.typography variant="{variant}">Copy</c-n26.typography>',
+                    "p",
+                )[0]
+                for variant in (
+                    "body",
+                    "small",
+                    "supporting",
+                    "muted",
+                    "caption",
+                    "fine",
+                    "compactLabel",
+                    "emphasis",
+                    "strong",
+                    "eyebrow",
+                    "figure",
+                    "small-label",
+                    "small-emphasis",
+                    "supporting-label",
+                    "compact",
+                    "summary",
+                    "prominent",
+                    "section",
+                    "caption-label",
+                    "name",
+                    "small-strong",
+                    "fine-strong",
+                    "inherit",
+                    "error",
+                )
+            },
+        },
         "link": classes('<c-n26.link href="/">Name</c-n26.link>', "a", "span"),
         "linkCurrent": classes(
             '<c-n26.link href="/" tone="current">Name</c-n26.link>', "a", "span"
+        ),
+        "linkMuted": classes(
+            '<c-n26.link href="/" tone="muted">Name</c-n26.link>', "a", "span"
+        ),
+        "linkDanger": classes(
+            '<c-n26.link href="/" tone="danger">Delete</c-n26.link>', "a", "span"
         ),
         "explanationTrigger": classes(
             '<c-n26.link href="/" tone="current" underline="dashed">Rating</c-n26.link>',
@@ -1209,8 +2484,17 @@ def recipes():
         "badge": classes(
             '<c-ui.badge color="amber" size="sm">Staged</c-ui.badge>', "span"
         )[0],
+        "badgeRed": classes(
+            '<c-ui.badge color="red" size="sm">Dead</c-ui.badge>', "span"
+        )[0],
         "badgeInk": classes(
             '<c-ui.badge color="ink" size="sm">In a campaign</c-ui.badge>', "span"
+        )[0],
+        "badgeGreen": classes(
+            '<c-ui.badge color="green" size="sm">Accepted</c-ui.badge>', "span"
+        )[0],
+        "badgeOrange": classes(
+            '<c-ui.badge color="orange" size="sm">Invited</c-ui.badge>', "span"
         )[0],
         "actionBar": classes(
             '<c-n26.action-bar :surface="True"><c-slot name="trailing">Action</c-slot></c-n26.action-bar>',
@@ -1241,6 +2525,7 @@ def recipes():
         "svgProps": svg_props(),
         "rangeMenu": range_menu_recipe(),
         "userLink": user_link_recipe(),
+        "colourPicker": colour_picker_recipe(),
         "colorSwatch": classes('<c-n26.color-swatch color="red" />', "span")[0],
         "toggle": toggle_recipe(),
         "popover": {
@@ -1263,12 +2548,17 @@ def recipes():
                 "share-2",
                 "x",
                 "chevron-down",
+                "chevron-right",
+                "users",
                 "ellipsis-vertical",
+                "grip-vertical",
                 "info",
                 "check",
                 "check-check",
                 "loader-circle",
                 "circle-question-mark",
+                "circle",
+                "circle-check",
                 "triangle-alert",
                 "external-link",
                 "sun",
@@ -1278,6 +2568,14 @@ def recipes():
                 "arrow-down",
                 "arrow-right",
                 "pencil",
+                "copy",
+                "image",
+                "layers",
+                "flag",
+                "circle-fading-arrow-up",
+                "trash-2",
+                "printer",
+                "dices",
             )
         },
     }

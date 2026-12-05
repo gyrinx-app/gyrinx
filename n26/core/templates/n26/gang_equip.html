@@ -1,14 +1,5 @@
 {% extends "n26/layouts/base.html" %}
-{% load navigation %}
-{% comment %}
-Equipping the gang's stash — buy into it and manage what it holds. The rows are
-the shared ones (n26/includes/equip_row.html), so a change to either page's
-chrome still wants a look at the fighter's equip page.
-
-Which list is URL state (?list=<pk>, ?list=all, or ?list=stash), so a list is
-linkable and the back button walks the choices. Gear the current list does not
-sell is managed from the In stash tab.
-{% endcomment %}
+{% load navigation react %}
 {% block head_title %}Equip{% endblock head_title %}
 {% block nav_switcher %}
     {% gang_switcher gang as gang_switcher_ %}
@@ -16,96 +7,9 @@ sell is managed from the In stash tab.
 {% endblock nav_switcher %}
 {% block nav_items %}
     {% include "n26/_nav.html" with here="gangs" %}
-{% endblock %}
-{% block extra_head %}
-    {% comment %}
-    URL parameters every htmx request from this screen carries along —
-    which section tab is on screen, which row stands open. Read by
-    n26/core/static/n26/htmx_support.js.
-    {% endcomment %}
-    <meta name="n26-carry" content="section owned">
-{% endblock extra_head %}
+{% endblock nav_items %}
+{% block messages %}
+{% endblock messages %}
 {% block content %}
-    {% include "n26/includes/equip_hosts.html" %}
-    {% comment %}
-    The header spans the page and keeps the gang's figures at its far end, the
-    way a model's own equip screen does — a catalogue is a wide thing, and the
-    numbers a purchase is decided against belong in the corner rather than
-    above a column of rows.
-    {% endcomment %}
-    <c-n26.page-header title="Equip"
-                       lead="Buy into the stash and manage what the gang already holds. Hand gear to a fighter from here, or buy on a fighter's own page to arm them directly.">
-        <c-slot name="breadcrumb">
-            <c-ui.breadcrumbs>
-                <c-ui.breadcrumbs.item>
-                    <c-n26.user-link :user="gang.owner" tone="current" />
-                </c-ui.breadcrumbs.item>
-                <c-ui.breadcrumbs.item href="{% url 'n26-gang' gang.pk %}">{{ gang.name }}</c-ui.breadcrumbs.item>
-                <c-ui.breadcrumbs.item :current="True">
-                    Equip
-                </c-ui.breadcrumbs.item>
-            </c-ui.breadcrumbs>
-        </c-slot>
-        <c-slot name="actions">
-            <div class="flex flex-col items-end gap-1">
-                <c-n26.gang-figures :gang="gang"
-                                    :summary="summary"
-                                    trade_points_href="{{ trade_points_href }}"
-                                    credits_href="{{ credits_href }}" />
-                {% comment %}
-                Under the figures, and only while no action is open: with one open the
-                TP figure is a number that already leads here, and this would be asking
-                for a second of something a gang performs one of at a time.
-                {% endcomment %}
-                {% if trade_points_href and not gang.visiting_trading_post and not post_is_shut %}
-                    <c-n26.link href="{{ trade_points_href }}" class="text-sm">
-                        Track TP spend by starting an action →
-                    </c-n26.link>
-                {% endif %}
-            </div>
-        </c-slot>
-    </c-n26.page-header>
-    <div class="mt-6 grid grid-cols-1 gap-x-6 gap-y-4 md:grid-cols-[11rem_minmax(0,1fr)]">
-        {% comment %}
-        Which list is a place you can be, so the rail is links the server
-        answers — beside the catalogue rather than pinned over it, matching a
-        model's own screen.
-
-        The rail and what sits under it are one grid cell, so the block below
-        the lists needs no placement of its own.
-        {% endcomment %}
-        <div class="flex flex-col gap-4 self-start">
-            {% include "n26/includes/equip_rail.html" %}
-            {% if everything %}
-                {% include "n26/includes/unrestricted_note.html" %}
-            {% endif %}
-            {% if post_is_shut %}
-                {% include "n26/includes/not_tracking_tp.html" %}
-            {% endif %}
-        </div>
-        {% if catalogue %}
-            {% comment %}
-            A purchase submitted by htmx gets back only the elements it
-            changed, so the filters and the section on screen survive it.
-            Nothing is targeted from here: which elements an act updates is
-            decided server-side, in n26/includes/equip_update.html. The rail
-            sits outside, because HTML has no nested forms and a list is a
-            link rather than a submit.
-            {% endcomment %}
-            <form method="post"
-                  id="equip-catalogue"
-                  action="{{ action }}"
-                  hx-post="{{ action }}"
-                  hx-swap="none">
-                {% csrf_token %}
-                {% include "n26/includes/gang_equip_catalogue.html" %}
-            </form>
-        {% else %}
-            <p class="text-muted">
-                No equipment lists yet. Lists arrive with the gang's own content.
-                Every item in the library is on the Unrestricted tab, and
-                everything the gang holds is on the In stash tab.
-            </p>
-        {% endif %}
-    </div>
+    {% react_island "equip" equip_props %}
 {% endblock content %}

@@ -1,11 +1,19 @@
 """A battle's saved model selection, separate from actual participation."""
 
+from typing import TYPE_CHECKING, ClassVar, Self
+
 from django.db import models
 
 from n26.core.models.abstract import Base
 
+if TYPE_CHECKING:
+    from n26.core.models.typed_manager import ModelObjects
+
 
 class BattleCrew(Base):
+    if TYPE_CHECKING:
+        objects: ClassVar[ModelObjects[Self]]
+
     battle = models.ForeignKey(
         "n26.Battle", on_delete=models.CASCADE, related_name="crews"
     )
@@ -29,6 +37,9 @@ class BattleCrew(Base):
 
 
 class CrewMember(Base):
+    if TYPE_CHECKING:
+        objects: ClassVar[ModelObjects[Self]]
+
     class Role(models.TextChoices):
         STARTING = "starting", "Starting crew"
         RESERVE = "reserve", "Reinforcements"
@@ -75,4 +86,31 @@ class CrewMember(Base):
                 condition=models.Q(role__in=["starting", "reserve"]),
                 name="crew_member_valid_role",
             ),
+        ]
+
+
+class CrewCommandReceipt(Base):
+    """A saved crew command and its original result across later edits."""
+
+    if TYPE_CHECKING:
+        objects: ClassVar[ModelObjects[Self]]
+
+    gang = models.ForeignKey(
+        "n26.Gang", on_delete=models.CASCADE, related_name="crew_commands"
+    )
+    battle = models.ForeignKey(
+        "n26.Battle", on_delete=models.CASCADE, related_name="crew_commands"
+    )
+    actor = models.ForeignKey(
+        "auth.User", on_delete=models.SET_NULL, null=True, related_name="+"
+    )
+    request_key = models.UUIDField()
+    inputs = models.JSONField()
+    result = models.JSONField()
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(
+                fields=["gang", "request_key"], name="crew_command_once"
+            )
         ]

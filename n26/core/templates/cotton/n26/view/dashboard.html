@@ -17,6 +17,7 @@ default_tab is the open panel. The home page reads it from ?tab=.
     campaigns=""
     campaigns_mark=""
     content_packs=""
+    panels=""
     changelog=""
     default_tab="Gangs"
     class=""
@@ -59,6 +60,9 @@ default_tab is the open panel. The home page reads it from ?tab=.
 
     <div class="grid grid-cols-1 items-start gap-8 lg:grid-cols-3">
         <div class="min-w-0 lg:col-span-2">
+            {% if panels %}
+                {{ panels }}
+            {% else %}
             <c-ui.tabs default_tab="{{ default_tab }}" param="tab" :narrow_tabs="3">
                 {# Gangs has no empty state. An empty slot is a blank tab. #}
                 <c-ui.tabs.tab name="Gangs">{{ gangs }}</c-ui.tabs.tab>
@@ -75,6 +79,7 @@ default_tab is the open panel. The home page reads it from ?tab=.
                     {% endif %}
                 </c-ui.tabs.tab>
             </c-ui.tabs>
+            {% endif %}
         </div>
 
         {% if changelog %}<div class="min-w-0">{{ changelog }}</div>{% endif %}

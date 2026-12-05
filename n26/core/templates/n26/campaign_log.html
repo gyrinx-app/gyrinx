@@ -2,21 +2,10 @@
 {% load navigation %}
 {% load humanize %}
 {% comment %}
-The campaign's whole log — everything done in it, newest first, a
-screenful at a time. The campaign's own page draws only the newest acts
-and this is where the rest are read.
-
-One line per act, in plain words, with the gang it happened to above
-it where a gang was involved. The full timestamp rides on each time as a
-title, so hovering shows the exact time without spending a column on
-it. Dice recording opens on a separate page.
+Paginate campaign actions newest first. Exact timestamps remain available in time
+titles, while dice recording opens separately.
 {% endcomment %}
 {% block head_title %}Log of {{ campaign.name }}{% endblock head_title %}
-{% comment %}
-The bar names the campaign through the switcher, as the campaign's own
-page does: the name is a link back to it, and the chevron beside it
-offers the reader's other campaigns.
-{% endcomment %}
 {% block nav_switcher %}
     {% campaign_switcher campaign as campaign_switcher_ %}
     <c-n26.quick-switcher.of :switcher="campaign_switcher_" hotkey="f" />
@@ -64,13 +53,13 @@ offers the reader's other campaigns.
                             for="log-player">
                     <c-ui.select.native id="log-player" name="player" placeholder="">
                         {% for value, label in filters.fields.player.choices %}<option value="{{ value }}"
-        {% if value|stringformat:'s' == filters.player.value|stringformat:'s' %}selected{% endif %}>{{ label }}</option>{% endfor %}
+                                                                                       {% if value|stringformat:'s' == filters.player.value|stringformat:'s' %}selected{% endif %}>{{ label }}</option>{% endfor %}
                     </c-ui.select.native>
                 </c-ui.field>
                 <c-ui.field label="Gang" :form="filters" name="gang" error="x" for="log-gang">
                     <c-ui.select.native id="log-gang" name="gang" placeholder="">
                         {% for value, label in filters.fields.gang.choices %}<option value="{{ value }}"
-        {% if value|stringformat:'s' == filters.gang.value|stringformat:'s' %}selected{% endif %}>{{ label }}</option>{% endfor %}
+                                                                                     {% if value|stringformat:'s' == filters.gang.value|stringformat:'s' %}selected{% endif %}>{{ label }}</option>{% endfor %}
                     </c-ui.select.native>
                 </c-ui.field>
                 <c-ui.field label="Action type"
@@ -80,7 +69,7 @@ offers the reader's other campaigns.
                             for="log-kind">
                     <c-ui.select.native id="log-kind" name="kind" placeholder="">
                         {% for value, label in filters.fields.kind.choices %}<option value="{{ value }}"
-        {% if value|stringformat:'s' == filters.kind.value|stringformat:'s' %}selected{% endif %}>{{ label }}</option>{% endfor %}
+                                                                                     {% if value|stringformat:'s' == filters.kind.value|stringformat:'s' %}selected{% endif %}>{{ label }}</option>{% endfor %}
                     </c-ui.select.native>
                 </c-ui.field>
                 <div class="grid grid-cols-2 gap-4">
@@ -111,7 +100,7 @@ offers the reader's other campaigns.
                     Apply filters
                 </c-ui.button>
                 {% if narrowed %}<c-n26.link href="{% url 'n26-campaign-log' campaign.pk %}"
-            class="text-sm">Clear filters</c-n26.link>{% endif %}
+                                             class="text-sm">Clear filters</c-n26.link>{% endif %}
                 <p class="text-sm text-muted">{{ matched }} of {{ total }} entries</p>
             </div>
         </form>
@@ -158,10 +147,8 @@ offers the reader's other campaigns.
             {% if narrowed %}<p class="text-sm text-muted">No activity matches these filters.</p>{% else %}<p class="text-muted">Nothing recorded yet. Every change to the campaign is added here.</p>{% endif %}
         {% endif %}
         {% comment %}
-        The ends are drawn as two cases rather than one with a computed
-        `disabled`: a component attribute takes a variable, not an
-        expression, so `not pages.next` would evaluate to nothing and
-        the control would draw as a live link with nowhere to go.
+        Render disabled page controls separately because Cotton attributes cannot
+        evaluate boolean expressions.
         {% endcomment %}
         {% if pages %}
             <div class="flex flex-wrap items-center justify-between gap-3">

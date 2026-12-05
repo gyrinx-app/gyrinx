@@ -26,7 +26,7 @@
         </c-slot>
         {% csrf_token %}
         {{ form.revision }}
-        <c-n26.form-section title="The card">
+        <c-n26.form-section title="The card" :boxed="True">
             <c-ui.field label="Card name *"
                         description="{{ form.name.help_text }}"
                         error="x"

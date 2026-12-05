@@ -6,15 +6,68 @@ import cotton from "../generated/cotton.json";
 import {
     Button,
     ButtonLink,
+    BusyControlScope,
     Callout,
     CheckboxCard,
     Field,
     FormActions,
     Input,
+    Link,
     NativeSelect,
     RadioCards,
     Switch,
+    Table,
 } from "./index";
+
+it("keeps a text link's label while its shared busy scope supplies the spinner", () => {
+    const view = render(
+        <BusyControlScope value={null}>
+            <Link href="/cycles/">Cycle dates</Link>
+        </BusyControlScope>,
+    );
+    const link = screen.getByRole("link", { name: "Cycle dates" });
+    const id = link.getAttribute("data-busy-id");
+    view.rerender(
+        <BusyControlScope value={id}>
+            <Link href="/cycles/">Cycle dates</Link>
+        </BusyControlScope>,
+    );
+    expect(link.getAttribute("data-busy")).toBe("on");
+    expect(link.getAttribute("aria-busy")).toBe("true");
+    expect(link.textContent).toBe("Cycle dates");
+    view.rerender(
+        <BusyControlScope value={null}>
+            <Link href="/cycles/">Cycle dates</Link>
+        </BusyControlScope>,
+    );
+    expect(link.getAttribute("data-busy")).toBeNull();
+});
+
+it("keeps row hover optional through the Cotton table recipe", () => {
+    const view = render(
+        <Table hover={false}>
+            <tbody>
+                <tr>
+                    <td>Cycle 1</td>
+                </tr>
+            </tbody>
+        </Table>,
+    );
+    expect(screen.getByRole("table").className).toContain(
+        cotton.tableStatic[1],
+    );
+    expect(screen.getByRole("table").className).not.toContain("tr:hover");
+    view.rerender(
+        <Table>
+            <tbody>
+                <tr>
+                    <td>Cycle 1</td>
+                </tr>
+            </tbody>
+        </Table>,
+    );
+    expect(screen.getByRole("table").className).toContain("tr:hover");
+});
 
 describe("radio cards", () => {
     it("associates styled errors with the group and clears their attributes", () => {
@@ -298,73 +351,100 @@ describe("form controls", () => {
         expect(document.getElementById(descriptions[1])).toBeNull();
     });
 
-    it("keeps native select values, events, disabled state and the Cotton chevron", async () => {
-        const changed = vi.fn();
-        const user = userEvent.setup();
-        const { container } = render(
-            <form>
-                <NativeSelect
-                    name="role"
-                    aria-label="Crew role"
-                    defaultValue="starting"
-                    onChange={changed}
-                    required
-                    className="test-select"
-                >
-                    <option value="starting">Starting crew</option>
-                    <option value="reserve">Reinforcements</option>
-                </NativeSelect>
-                <NativeSelect
-                    name="ignored"
-                    aria-label="Unavailable card"
-                    disabled
-                >
-                    <option value="full">Full equipment</option>
-                </NativeSelect>
-            </form>,
-        );
-        const select = screen.getByRole("combobox", {
-            name: "Crew role",
-        }) as HTMLSelectElement;
-        await user.selectOptions(select, "reserve");
-        expect(changed).toHaveBeenCalledOnce();
-        const values = new FormData(container.querySelector("form")!);
-        expect(values.get("role")).toBe("reserve");
-        expect(values.has("ignored")).toBe(false);
-        expect(select.required).toBe(true);
-        expect(select.className).toContain(cotton.nativeSelect.className);
-        expect(select.classList.contains("test-select")).toBe(true);
-        expect(select.style.backgroundImage).toContain("data:image/svg+xml");
-        expect(select.style.backgroundSize).toBe(
-            cotton.nativeSelect.style.backgroundSize,
-        );
-    });
+    it.each(["default", "lg"] as const)(
+        "keeps %s native select values, events, disabled state and the Cotton chevron",
+        async (controlSize) => {
+            const changed = vi.fn();
+            const user = userEvent.setup();
+            const { container } = render(
+                <form>
+                    <NativeSelect
+                        name="role"
+                        controlSize={controlSize}
+                        aria-label="Crew role"
+                        defaultValue="starting"
+                        onChange={changed}
+                        required
+                        className="test-select"
+                    >
+                        <option value="starting">Starting crew</option>
+                        <option value="reserve">Reinforcements</option>
+                    </NativeSelect>
+                    <NativeSelect
+                        name="ignored"
+                        aria-label="Unavailable card"
+                        disabled
+                    >
+                        <option value="full">Full equipment</option>
+                    </NativeSelect>
+                </form>,
+            );
+            const select = screen.getByRole("combobox", {
+                name: "Crew role",
+            }) as HTMLSelectElement;
+            await user.selectOptions(select, "reserve");
+            expect(changed).toHaveBeenCalledOnce();
+            const values = new FormData(container.querySelector("form")!);
+            expect(values.get("role")).toBe("reserve");
+            expect(values.has("ignored")).toBe(false);
+            expect(select.required).toBe(true);
+            const recipe =
+                controlSize === "lg"
+                    ? cotton.nativeSelectLarge
+                    : cotton.nativeSelect;
+            expect(select.className).toContain(recipe.className);
+            expect(select.hasAttribute("controlSize")).toBe(false);
+            expect(select.classList.contains("test-select")).toBe(true);
+            expect(select.style.backgroundImage).toContain(
+                "data:image/svg+xml",
+            );
+            const expectedStyle = document.createElement("select").style;
+            expectedStyle.backgroundSize = recipe.style.backgroundSize;
+            expect(select.style.backgroundSize).toBe(
+                expectedStyle.backgroundSize,
+            );
+        },
+    );
 
-    it("associates a Cotton text input with trailing help and errors", () => {
-        render(
-            <Field
-                label="Name"
-                htmlFor="name"
-                description="Leave blank to use the generated name."
-                errors={["Use a shorter name."]}
-            >
-                <Input id="name" name="name" defaultValue="Berserker" />
-            </Field>,
-        );
+    it.each(["default", "lg"] as const)(
+        "associates a %s Cotton text input with trailing help and errors",
+        (controlSize) => {
+            render(
+                <Field
+                    label="Name"
+                    htmlFor="name"
+                    description="Leave blank to use the generated name."
+                    errors={["Use a shorter name."]}
+                >
+                    <Input
+                        id="name"
+                        name="name"
+                        defaultValue="Berserker"
+                        controlSize={controlSize}
+                    />
+                </Field>,
+            );
 
-        const input = screen.getByRole("textbox", {
-            name: "Name",
-        }) as HTMLInputElement;
-        expect(input.value).toBe("Berserker");
-        expect(input.className).toContain(cotton.input.control);
-        const descriptions = input.getAttribute("aria-describedby")!.split(" ");
-        expect(document.getElementById(descriptions[0])?.textContent).toBe(
-            "Leave blank to use the generated name.",
-        );
-        expect(document.getElementById(descriptions[1])?.textContent).toBe(
-            "Use a shorter name.",
-        );
-    });
+            const input = screen.getByRole("textbox", {
+                name: "Name",
+            }) as HTMLInputElement;
+            expect(input.value).toBe("Berserker");
+            expect(input.className).toContain(
+                (controlSize === "lg" ? cotton.inputLarge : cotton.input)
+                    .control,
+            );
+            expect(input.hasAttribute("controlSize")).toBe(false);
+            const descriptions = input
+                .getAttribute("aria-describedby")!
+                .split(" ");
+            expect(document.getElementById(descriptions[0])?.textContent).toBe(
+                "Leave blank to use the generated name.",
+            );
+            expect(document.getElementById(descriptions[1])?.textContent).toBe(
+                "Use a shorter name.",
+            );
+        },
+    );
 
     it("submits the Cotton switch only while it is on", async () => {
         const user = userEvent.setup();
@@ -432,3 +512,44 @@ describe("form actions", () => {
         ).toBe("submit");
     });
 });
+
+it.each(["default", "sm", "lg"] as const)(
+    "uses the Cotton %s multiple-select recipe and preserves selected values",
+    async (controlSize) => {
+        const changed = vi.fn();
+        const user = userEvent.setup();
+        render(
+            <form>
+                <NativeSelect
+                    aria-label="Locations"
+                    name="locations"
+                    multiple
+                    controlSize={controlSize}
+                    defaultValue={["arm"]}
+                    onChange={changed}
+                >
+                    <option value="arm">Arm</option>
+                    <option value="leg">Leg</option>
+                </NativeSelect>
+            </form>,
+        );
+        const select = screen.getByRole("listbox", {
+            name: "Locations",
+        }) as HTMLSelectElement;
+        await user.selectOptions(select, ["arm", "leg"]);
+        const variants = {
+            default: cotton.nativeSelectMultiple,
+            sm: cotton.nativeSelectMultipleSmall,
+            lg: cotton.nativeSelectMultipleLarge,
+        };
+        expect(select.className).toContain(variants[controlSize].className);
+        expect(select.classList.contains("n26-select-multiple")).toBe(true);
+        expect(select.classList.contains("appearance-none")).toBe(false);
+        expect(select.style.backgroundImage).toBe("");
+        expect(new FormData(select.form!).getAll("locations")).toEqual([
+            "arm",
+            "leg",
+        ]);
+        expect(changed).toHaveBeenCalled();
+    },
+);

@@ -7,10 +7,15 @@ Library references use labels to preserve the library-to-core dependency
 direction described in ``n26/AGENTS.md``.
 """
 
+from typing import TYPE_CHECKING, ClassVar, Self
+
 from django.core.exceptions import ValidationError
 from django.db import models
 
 from n26.core.models.abstract import Base
+
+if TYPE_CHECKING:
+    from n26.core.models.typed_manager import ModelObjects
 
 #: Record states that use up an allowance: it cannot back another record.
 RESERVING_STATES = ["started", "completed", "applied_by_hand"]
@@ -40,10 +45,14 @@ class ActionAllowanceQuerySet(models.QuerySet):
         return self.annotate(progression_value=models.Subquery(values))
 
     def eligible(self):
-        """Earned uses whose original rank threshold is still met."""
-        return self.with_progression_value().filter(
-            ~models.Q(source_kind="rank")
-            | models.Q(progression_value__gte=models.F("threshold"))
+        """Return active earned uses whose original rank threshold, if any, is still met."""
+        return (
+            self.with_progression_value()
+            .filter(is_active=True)
+            .filter(
+                ~models.Q(source_kind="rank")
+                | models.Q(progression_value__gte=models.F("threshold"))
+            )
         )
 
     def unused(self):
@@ -61,6 +70,7 @@ class ActionAllowance(Base):
     class Source(models.TextChoices):
         RECRUITMENT = "recruitment", "Recruitment"
         RANK = "rank", "Rank"
+        BATTLE = "battle", "Battle XP"
 
     action = models.ForeignKey(
         "library.Action", on_delete=models.PROTECT, related_name="allowances"
@@ -88,6 +98,15 @@ class ActionAllowance(Base):
         related_name="granted_allowances",
     )
 
+    report = models.ForeignKey(
+        "n26.PostBattleReport",
+        on_delete=models.PROTECT,
+        null=True,
+        blank=True,
+        related_name="action_allowances",
+    )
+    is_active = models.BooleanField(default=True)
+
     objects = ActionAllowanceQuerySet.as_manager()
 
     class Meta:
@@ -98,14 +117,23 @@ class ActionAllowance(Base):
                 condition=(
                     models.Q(
                         source_kind="recruitment",
+                        report__isnull=True,
                         threshold__isnull=True,
                         rank_table__isnull=True,
                     )
                     | models.Q(
                         source_kind="rank",
+                        report__isnull=True,
                         threshold__isnull=False,
                         threshold__gt=0,
                         rank_table__isnull=False,
+                    )
+                    | models.Q(
+                        source_kind="battle",
+                        report__isnull=False,
+                        threshold__isnull=False,
+                        threshold__gt=0,
+                        rank_table__isnull=True,
                     )
                 ),
                 name="action_allowance_source_is_whole",
@@ -120,10 +148,21 @@ class ActionAllowance(Base):
                 condition=models.Q(source_kind="rank"),
                 name="action_allowance_rank_once",
             ),
+            models.UniqueConstraint(
+                fields=["action", "fighter", "report"],
+                condition=models.Q(source_kind="battle"),
+                name="action_allowance_battle_once",
+            ),
         ]
 
     def clean(self):
         super().clean()
+        if self.report_id and self.fighter_id:
+            membership = self.fighter.membership
+            if membership is None or self.report.gang_id != membership.gang_id:
+                raise ValidationError(
+                    {"report": "The report must belong to this model's gang."}
+                )
         if self.fighter_id and self.source_id:
             if self.fighter.membership_id != self.source_id:
                 raise ValidationError(
@@ -134,16 +173,27 @@ class ActionAllowance(Base):
 class ActionRecord(Base):
     """One started, completed, cancelled or applied-by-hand use of an action."""
 
+    if TYPE_CHECKING:
+        objects: ClassVar[ModelObjects[Self]]
+
     class State(models.TextChoices):
         STARTED = "started", "Started"
         COMPLETED = "completed", "Completed"
         CANCELLED = "cancelled", "Cancelled"
+        UNDONE = "undone", "Undone"
         #: The player gave the fighter the result outside Gyrinx. The earned
         #: use stays spent; nothing on the fighter changed here.
         APPLIED_BY_HAND = "applied_by_hand", "Applied by hand"
 
     gang = models.ForeignKey(
         "n26.Gang", on_delete=models.CASCADE, related_name="action_records"
+    )
+    cycle = models.ForeignKey(
+        "n26.CampaignCycle",
+        on_delete=models.RESTRICT,
+        null=True,
+        blank=True,
+        related_name="action_records",
     )
     fighter = models.ForeignKey(
         "n26.Miniature", on_delete=models.CASCADE, related_name="action_records"
@@ -180,6 +230,8 @@ class ActionRecord(Base):
     source = models.JSONField(default=dict, blank=True)
     review = models.JSONField(default=dict, blank=True)
     terms = models.JSONField(default=dict, blank=True)
+    # Applied acquisition settings survive correction and Undo of any outcome.
+    recorded_ratings = models.JSONField(default=dict, blank=True)
     payment_id = models.UUIDField(null=True, blank=True, unique=True)
     started_event = models.ForeignKey(
         "n26.LedgerEvent",
@@ -232,6 +284,9 @@ class ActionRecord(Base):
 class SlotSelection(Base):
     """The slot and exact picks recorded for an action, with an optional item."""
 
+    if TYPE_CHECKING:
+        objects: ClassVar[ModelObjects[Self]]
+
     action_record = models.OneToOneField(
         ActionRecord, on_delete=models.CASCADE, related_name="slot_selection"
     )
@@ -274,6 +329,9 @@ class SlotSelection(Base):
 
 class AdvancementSelection(Base):
     """The recorded roll and exact assignments for one advancement."""
+
+    if TYPE_CHECKING:
+        objects: ClassVar[ModelObjects[Self]]
 
     action_record = models.OneToOneField(
         ActionRecord, on_delete=models.CASCADE, related_name="advancement_selection"
@@ -324,6 +382,9 @@ class AdvancementSelection(Base):
 
 class SkillSelection(Base):
     """The mode, access, set and selected skill or power for an advancement."""
+
+    if TYPE_CHECKING:
+        objects: ClassVar[ModelObjects[Self]]
 
     class Mode(models.TextChoices):
         SELECT = "select", "Select"

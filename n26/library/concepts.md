@@ -201,6 +201,11 @@ A **Gives something** modifier can grant wargear as free kit. Each grant gives a
 
 A skill's set is its home category — the same catalogue every collection shares — and its D6 number in the book is its position within that category. A power has the same shape: its home is a category too. Category placements determine whether its family is Primary or Secondary for a model. Skill offers with **Also offers powers from** set to that collection allow its placed power families as substitutes, including in advancements. Skill-only and power-only offers remain separate choices. A power's annotation carries what the book prints in brackets ("(Free)", "Continuous Effect").
 
+A **Rolls skill advancements randomly** modifier replaces skill selection with
+a D6 roll for one collection section, such as Primary. It keeps access to the
+section's sets and applies only while its carrier is held. Completed
+advancements retain their recorded selection method.
+
 Both print on the card under their own headings. They arrive built in, given by a modifier, or chosen through an offered choice, and reach whoever holds them.
 
 ### Other types
@@ -315,6 +320,14 @@ One specific, named use of a slot type. Assigning one to a model or gang — bui
 
 **Allow dismissal** lets players hide the choice while it has no picks. Turn it off for choices that should stay available, such as an injury table or a required patron choice. Earlier dismissals are ignored while it is off. Hidden slots still stay hidden.
 
+**Rating per pick** replaces the chosen option's rating contribution for this
+slot. Blank uses the option's contribution; 0 adds no rating. This lets several
+slots offer the same options at different ratings. No credits are spent. A
+completed pick keeps its recorded rating when the slot is edited. Correcting or
+restoring a completed action keeps that action's rating setting. New action
+uses take the edited setting.
+Gang-held picks add no model rating.
+
 ### Interstitial
 
 > Draft, for review.
@@ -347,7 +360,7 @@ An **action** is an assignable capability a fighter may use at recruitment or af
 
 An action lists one or more **outcomes** in order. Each outcome has one typed operation: augment one carried item's tier ladder, resolve an advancement slot, or apply an ordered set of counter changes and pick removals. Several actions may list the same outcome.
 
-An optional **allowance rule** says when one use is earned. Recruitment grants one use when recruitment completes. A rank rule grants uses when an increase to its counter crosses thresholds in the fighter's effective rank table. An action with an allowance has no use price.
+An optional **allowance rule** says when one use is earned. Recruitment grants one use when recruitment completes. A rank rule grants uses when an increase to its counter crosses thresholds in the fighter's effective rank table. A battle rule grants one use when a post-battle report awards at least its minimum XP to the fighter. Each qualifying report grants independently. Corrections below the minimum hold unresolved uses; completed results must be undone first. The original report remains linked to the earned use. An action with an allowance has no use price.
 
 A **rank table** is an assignable progression schedule for one counter. It may name an initial title, shown before the first threshold. Its positive thresholds are unique and ordered by their numeric value; each may name the title shown from that value until the next threshold. Profiles may bring actions and rank tables as built-ins, and modifiers may give or take them away like other assignables.
 
@@ -503,3 +516,16 @@ subtype modifiers still determine what each visitor contributes.
 
 Clearing an import preserves the gang types selected here and the subtype
 conditions used by the standard contribution rules.
+
+## Scenario table
+
+A scenario table has six D6 results. Deployment, Objective and Crew describe
+parts of a battle; side-job sets provide extra goals. Each entry has a result
+number, a name, a description and an optional diagram with a description for
+players who cannot see it.
+
+Authors can edit the existing tables and create new side-job sets. A new set
+starts staged and must have all six entries before it can be previewed or put
+live. Editing live wording also updates saved scenarios. Result numbers stay
+fixed. Retiring a set removes it from new choices while existing results remain
+readable.

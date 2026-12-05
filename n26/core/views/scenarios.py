@@ -1,16 +1,8 @@
-"""The scenario generator outside a campaign, from the N26 menu, for
-campaign and skirmish play alike. The campaign-specific generator is ``n26.core.views.campaigns.scenario_generator``; both draw
-the same tables and results.
+"""Standalone scenario generation, sharing and printing.
 
-Any signed-in reader may generate, share and print a scenario, because
-standalone generation saves nothing. Connecting a scenario to an existing
-battle is restricted to arbitrators.
-Creating a battle is offered to arbitrators and accepted players. Both
-actions ask for the campaign in a dialog on the generator page.
-
-The page's whole state is in the query string: each table's result under
-its key, each pick that is not a roll under ``<key>_pick``, and the open
-dialog, if any, under ``dialog``.
+Keep results, picks and open dialogs in the query string. Connecting a
+scenario to a battle requires its campaign arbitrator; accepted players
+may also create battles from a generated scenario.
 """
 
 from urllib.parse import urlencode
@@ -21,29 +13,135 @@ from django.http import Http404, JsonResponse
 from django.shortcuts import redirect, render
 from django.urls import reverse
 
+from n26.library.scenario_tables import request_catalogue
+
 SAVE = "save"
 RECORD = "record"
 DIALOGS = (SAVE, RECORD)
 
 
 def _generator_url(query):
-    """The generator's address for a query, with the scenario in view."""
+    """Link to the generator with encoded state and the scenario anchor."""
     here = reverse("n26-generate-scenario")
     return f"{here}?{urlencode(query)}#scenario" if query else here
 
 
+def side_job_changes(request, form, here, extra=None):
+    """Handle side-job additions, removals and rerolls without regenerating the scenario."""
+    from n26.core.scenarios import parse, rolls_of
+
+    if "generate" in request.GET:
+        return None
+    form.is_valid()
+    if any(key != "__all__" for key in form.errors):
+        return None
+    if "add_side_job" in request.GET:
+        picks = form.with_side_job_added()
+    elif "remove_side_job" in request.GET:
+        try:
+            place = int(request.GET["remove_side_job"])
+        except ValueError:
+            place = 0
+        picks = form.with_side_job_removed(place)
+    elif "reroll_set" in request.GET:
+        return _rerolled(request, form, here, extra)
+    else:
+        return None
+    found, wrong = parse(request.GET, request_catalogue(request))
+    rolls = {} if wrong else rolls_of(found)
+    query = urlencode({**picks, **rolls, **(extra or {})})
+    return redirect(f"{here}?{query}#scenario-components")
+
+
+REROLL_REFUSED = (
+    "That side job could not be rolled again. Reload the page and try again."
+)
+
+
+def rerolled_rolls(data, catalogue=None):
+    """Reroll the named side job on the selected set, or return None for invalid input."""
+    from n26.core.scenarios import parse, reroll_side_job
+
+    found, wrong = parse(data, catalogue)
+    if wrong:
+        return None
+    return reroll_side_job(
+        found, data.get("reroll", ""), data.get("reroll_set", ""), catalogue=catalogue
+    )
+
+
+def _rerolled(request, form, here, extra):
+    """Redirect with one side job rerolled and the remaining picks and rolls preserved."""
+    from n26.core.scenarios import parse, rolls_of
+    from n26.library.scenario_tables import SIDE_JOB_KEYS
+
+    found, wrong = parse(request.GET, request_catalogue(request))
+    key = request.GET.get("reroll", "")
+    set_key = request.GET["reroll_set"]
+    rolls = rerolled_rolls(request.GET, request_catalogue(request))
+    if rolls is None:
+        picks, rolls = form.chosen_picks(), ({} if wrong else rolls_of(found))
+    else:
+        side_jobs = sum(1 for result in found if result.table.side_job_set)
+        picks = form.with_side_job_set(SIDE_JOB_KEYS.index(key) + 1, set_key, side_jobs)
+    query = urlencode({**picks, **rolls, **(extra or {})})
+    return redirect(f"{here}?{query}#scenario")
+
+
+def reroll_dialog(request, here, rolls, extra=None):
+    """Build reroll links and dialog props for a valid selected side job.
+
+    Carry current picks and rolls into the request handled by side_job_changes.
+    """
+    from n26.core.forms import ScenarioGeneratorForm
+    from n26.core.scenarios import parse
+    from n26.library.scenario_tables import SIDE_JOB_KEYS
+
+    form = ScenarioGeneratorForm(request.GET, catalogue=request_catalogue(request))
+    if not form.catalogue.side_job_sets:
+        return None, {}
+    state = {
+        **(form.chosen_picks() if form.is_valid() else {}),
+        **rolls,
+        **(extra or {}),
+    }
+    links = {
+        key: f"{here}?{urlencode({**state, 'reroll': key})}#scenario"
+        for key in rolls
+        if key in SIDE_JOB_KEYS
+    }
+    key = request.GET.get("reroll", "")
+    if key not in links:
+        return None, links
+    found, _ = parse(rolls, request_catalogue(request))
+    (result,) = [r for r in found if r.table.key == key]
+    return {
+        "title": f"Reroll {result.table.name.lower()}",
+        "action": here,
+        "cancelUrl": f"{here}?{urlencode(state)}#scenario",
+        "fields": [
+            [name, str(value)] for name, value in {**state, "reroll": key}.items()
+        ],
+        "sets": [
+            {"value": s.key, "label": s.label} for s in form.catalogue.side_job_sets
+        ],
+        "set": result.table.side_job_set.key,
+    }, links
+
+
 def _picks(request):
-    """The non-default picks the address carries, so actions keep them."""
+    """Return valid non-default scenario picks from the query string."""
     from n26.core.forms import ScenarioGeneratorForm
 
-    form = ScenarioGeneratorForm(request.GET)
+    form = ScenarioGeneratorForm(request.GET, catalogue=request_catalogue(request))
     return form.chosen_picks() if form.is_valid() else {}
 
 
 def _render_generator(request, *, dialog=None, dialog_form=None, data=None):
-    """Draw the generator for the scenario ``data`` names, with an action
-    dialog open when ``dialog`` is set. A dialog form posted with an error
-    is passed in bound, so the reader's entries are kept."""
+    """Render a scenario and an authorised action dialog.
+
+    A supplied bound dialog form reopens with its submitted values and errors.
+    """
     from n26.core.campaign_permissions import recording_campaigns
     from n26.core.forms import (
         ConnectScenarioToBattleForm,
@@ -53,9 +151,11 @@ def _render_generator(request, *, dialog=None, dialog_form=None, data=None):
     from n26.core.scenarios import parse, rolls_of
 
     data = request.GET if data is None else data
-    form = ScenarioGeneratorForm(request.GET)
+    from n26.core.views.scenario_props import scenario_picks_props
+
+    form = ScenarioGeneratorForm(request.GET, catalogue=request_catalogue(request))
     valid = form.is_valid()
-    scenario, wrong = parse(data)
+    scenario, wrong = parse(data, request_catalogue(request))
     if wrong:
         scenario = []
     rolls = rolls_of(scenario)
@@ -69,9 +169,7 @@ def _render_generator(request, *, dialog=None, dialog_form=None, data=None):
     connecting_campaigns = campaigns.filter(owner=request.user)
     may_connect = bool(scenario) and connecting_campaigns.exists()
 
-    # A dialog posted with an error reopens whatever it was refused for, so
-    # the reader sees why; one asked for in the address opens only when
-    # there is a scenario and a campaign to use it in.
+    # Reopen a bound form with its errors; validate URL-requested dialogs against permissions.
     if dialog_form is None and (
         dialog not in DIALOGS or not (may_connect if dialog == SAVE else may_record)
     ):
@@ -81,10 +179,16 @@ def _render_generator(request, *, dialog=None, dialog_form=None, data=None):
             ConnectScenarioToBattleForm if dialog == SAVE else ScenarioCampaignForm
         )
         dialog_form = form_class(
+            catalogue=request_catalogue(request),
             campaigns=connecting_campaigns if dialog == SAVE else campaigns,
             initial={**rolls, **connection},
         )
 
+    reroll, reroll_links = (
+        reroll_dialog(request, reverse("n26-generate-scenario"), rolls, connection)
+        if not dialog
+        else (None, {})
+    )
     picks_query = f"?{urlencode(picks)}" if picks else ""
     action = (
         reverse(
@@ -138,8 +242,10 @@ def _render_generator(request, *, dialog=None, dialog_form=None, data=None):
         "n26/generate_scenario.html",
         {
             "form": form,
+            "scenario_picks": scenario_picks_props(form),
             "scenario": scenario,
             "wrong": wrong,
+            "rolls": rolls,
             "share_url": _generator_url(state).removesuffix("#scenario"),
             "print_url": f"{reverse('n26-scenario-print')}?{urlencode(rolls)}",
             "save_url": _generator_url({**state, **connection, "dialog": SAVE}),
@@ -147,6 +253,8 @@ def _render_generator(request, *, dialog=None, dialog_form=None, data=None):
             "may_record": may_record,
             "may_connect": may_connect,
             "scenario_dialog": dialog_props,
+            "scenario_reroll": reroll,
+            "reroll_links": reroll_links,
             "dialog": dialog,
             "dialog_form": dialog_form,
             "dialog_action": action,
@@ -157,27 +265,32 @@ def _render_generator(request, *, dialog=None, dialog_form=None, data=None):
 
 @login_required
 def generate_scenario(request):
-    """For each scenario table, roll a D6, leave it out, or use a named
-    entry, then see the scenario.
+    """Generate or reroll scenario components as JSON or shareable URL state.
 
-    Generate scenario (``?generate``) rolls once and redirects to an
-    address holding the result and the picks, so a reload or a shared link
-    shows the same scenario, and generating again keeps the picks and
-    rolls afresh. ``?dialog=save`` or ``?dialog=record`` opens the dialog
-    that asks which campaign the scenario is for.
+    Preserve explicit picks across generation. Save and record dialogs select
+    the campaign for the resulting scenario.
     """
     from n26.core.forms import ScenarioGeneratorForm
 
-    form = ScenarioGeneratorForm(request.GET)
+    form = ScenarioGeneratorForm(request.GET, catalogue=request_catalogue(request))
+    connection = {
+        key: request.GET[key] for key in ("campaign", "battle") if request.GET.get(key)
+    }
+    # The battle form requests a single side-job reroll as JSON.
+    if "reroll_set" in request.GET and request.GET.get("format") == "json":
+        rolls = rerolled_rolls(request.GET, request_catalogue(request))
+        if rolls is None:
+            return JsonResponse({"errors": [REROLL_REFUSED]}, status=400)
+        return JsonResponse({"rolls": rolls})
+    changed = side_job_changes(
+        request, form, reverse("n26-generate-scenario"), connection
+    )
+    if changed:
+        return changed
     if "generate" in request.GET and form.is_valid():
         rolls = form.generate()
         if request.GET.get("format") == "json":
             return JsonResponse({"rolls": rolls})
-        connection = {
-            key: request.GET[key]
-            for key in ("campaign", "battle")
-            if request.GET.get(key)
-        }
         return redirect(_generator_url({**form.chosen_picks(), **rolls, **connection}))
     if "generate" in request.GET and request.GET.get("format") == "json":
         return JsonResponse(
@@ -193,10 +306,10 @@ def generate_scenario(request):
 
 @login_required
 def save_scenario_to_campaign(request):
-    """Connect generated components to an existing battle.
+    """Attach scenario components to an existing battle on POST.
 
-    POST only, from the connection dialog or saved-battle island. The latter
-    sends table picks to generate and attach in one request. A dialog error redraws the generator with the dialog open and the entries kept.
+    Support generation or one side-job reroll in the same request. Return JSON
+    for battle islands or redisplay a refused generator dialog with its values.
     """
     from n26.core.campaign_permissions import recording_campaigns
     from n26.core.campaigns import campaign_operation
@@ -207,7 +320,9 @@ def save_scenario_to_campaign(request):
         raise Http404("Nothing to save")
     data = request.POST
     if request.POST.get("generate") == "1":
-        generator = ScenarioGeneratorForm(request.POST)
+        generator = ScenarioGeneratorForm(
+            request.POST, catalogue=request_catalogue(request)
+        )
         if not generator.is_valid():
             return JsonResponse(
                 {
@@ -220,14 +335,27 @@ def save_scenario_to_campaign(request):
                 status=400,
             )
         data = request.POST.copy()
-        from n26.library.scenario_tables import TABLES
+        from n26.library.scenario_tables import PRIMARY_KEYS, SIDE_JOB_KEYS
 
-        for table in TABLES:
-            data.pop(table.key, None)
+        for key in list(PRIMARY_KEYS) + list(SIDE_JOB_KEYS):
+            data.pop(key, None)
         data.update(generator.generate())
+    elif request.POST.get("reroll_set"):
+        rolls = rerolled_rolls(request.POST, request_catalogue(request))
+        if rolls is None:
+            return JsonResponse({"errors": [REROLL_REFUSED]}, status=400)
+        data = request.POST.copy()
+        from n26.library.scenario_tables import PRIMARY_KEYS, SIDE_JOB_KEYS
+
+        for key in list(PRIMARY_KEYS) + list(SIDE_JOB_KEYS):
+            data.pop(key, None)
+        data.update(rolls)
     form = ConnectScenarioToBattleForm(
         data,
-        campaigns=recording_campaigns(request.user).filter(owner=request.user),
+        catalogue=request_catalogue(request),
+        # Players in a battle may change its scenario too, so the campaign
+        # is any they record in; connect_scenario checks the battle.
+        campaigns=recording_campaigns(request.user),
     )
     if form.is_valid():
         campaign = form.cleaned_data["campaign"]
@@ -269,16 +397,16 @@ def save_scenario_to_campaign(request):
 
 @login_required
 def record_scenario_battle(request):
-    """Take the scenario to Record a battle in a campaign the reader
-    chooses. POST only, from the generator's Record a battle dialog; the
-    battle form carries the scenario on from there."""
+    """Redirect a valid scenario to the selected campaign's battle creation form."""
     from n26.core.campaign_permissions import recording_campaigns
     from n26.core.forms import ScenarioCampaignForm
 
     if request.method != "POST":
         raise Http404("Nothing to record")
     form = ScenarioCampaignForm(
-        request.POST, campaigns=recording_campaigns(request.user)
+        request.POST,
+        catalogue=request_catalogue(request),
+        campaigns=recording_campaigns(request.user),
     )
     if form.is_valid():
         campaign = form.cleaned_data["campaign"]
@@ -292,11 +420,13 @@ def record_scenario_battle(request):
 
 
 def _print(request, back_url):
-    """The scenario the address names, on paper, with a way back to the
-    generator it came from. A missing or wrong scenario is not found."""
+    """Render a valid scenario with a return URL from the back_url(scenario) callback.
+
+    Reject missing results.
+    """
     from n26.core.scenarios import parse
 
-    scenario, wrong = parse(request.GET)
+    scenario, wrong = parse(request.GET, request_catalogue(request))
     if wrong or not scenario:
         raise Http404("No scenario to print")
     return render(
@@ -308,9 +438,7 @@ def _print(request, back_url):
 
 @login_required
 def print_scenario(request):
-    """The scenario on paper: one card per component, in the order the
-    generator shows them, with the deployment map. A bare document, like
-    a gang's print, so what a phone opens is what turns into a PDF."""
+    """Print scenario components and deployment map with a return link to the generator."""
     from n26.core.scenarios import rolls_of
 
     return _print(
@@ -321,8 +449,7 @@ def print_scenario(request):
 
 @login_required
 def campaign_print_scenario(request, pk):
-    """The same print from a campaign's own generator, for whoever can read
-    the campaign. Back to scenario returns to that campaign's generator."""
+    """Print a campaign scenario for any reader allowed to view the campaign."""
     from n26.core.scenarios import rolls_of
     from n26.core.views.permissions import _any_campaign_or_404
 

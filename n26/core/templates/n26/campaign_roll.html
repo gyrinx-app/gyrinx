@@ -40,7 +40,9 @@
                     <div class="flex flex-wrap gap-4">
                         {% for group in dice_groups %}
                             <div class="flex gap-2">
-                                {% for face in group.faces %}<c-n26.die value="{{ face }}" class="text-4xl" />{% endfor %}
+                                {% for face in group.faces %}
+                                    <c-n26.die value="{{ face }}" class="text-4xl" />
+                                {% endfor %}
                             </div>
                         {% endfor %}
                     </div>
@@ -60,6 +62,7 @@
         </c-ui.card>
         {% if may_note %}
             <c-n26.form-section title="Outcome note"
+                                :boxed="True"
                                 description="Optionally describe what the result means. The dice result is already saved.">
                 <c-ui.field label="Note" :form="form" name="outcome" error="x" for="roll-outcome">
                     {# Keep formatting whitespace out of the saved note. #}

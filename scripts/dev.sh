@@ -12,6 +12,10 @@
 #                                   # per-worktree .venv and node_modules in
 #                                   # child worktrees if missing.
 #   ./scripts/dev.sh --no-watch     # Skip npm watch (CSS already built)
+#   ./scripts/dev.sh --background   # Persist beyond the launching tool call
+#   ./scripts/dev.sh --status       # Show this worktree's server and owner
+#   ./scripts/dev.sh --stop         # Stop this worktree's server and watchers
+#   ./scripts/dev.sh --prune        # Clean abandoned managed servers in this repo
 #   ./scripts/dev.sh --setup-only   # Prepare dependencies, database and CSS,
 #                                   # then exit without starting Django or
 #                                   # npm run watch
@@ -23,6 +27,28 @@ set -euo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 source "$SCRIPT_DIR/lib/worktree.sh"
+
+# Lifecycle commands must work before provisioning and after a venv is removed.
+# Setup-only remains synchronous and leaves no supervisor behind.
+if [ "${1:-}" = "--managed-child" ]; then
+  shift
+elif [[ " $* " != *" --setup-only "* ]] \
+  || [[ " $* " == *" --background "* || " $* " == *" --status "* \
+    || " $* " == *" --stop "* || " $* " == *" --prune "* ]]; then
+  DEV_PYTHON=$(worktree_python 2>/dev/null) || DEV_PYTHON=""
+  if [ -n "$DEV_PYTHON" ] \
+    && "$DEV_PYTHON" -c 'import sys; sys.exit(sys.version_info < (3, 14))'; then
+    exec "$DEV_PYTHON" "$SCRIPT_DIR/dev_server.py" "$@"
+  fi
+  # Bootstrap just the pinned interpreter, without syncing Django dependencies.
+  if command -v uv >/dev/null 2>&1; then
+    exec uv run --no-project --python "$(cat "$SCRIPT_DIR/../.python-version")" \
+      "$SCRIPT_DIR/dev_server.py" "$@"
+  fi
+  echo "Python 3.14 or uv is required for dev-server lifecycle commands." >&2
+  echo "Install uv, then rerun ./scripts/dev.sh." >&2
+  exit 1
+fi
 
 # ---------------------------------------------------------------------------
 # Parse arguments
@@ -68,28 +94,21 @@ MAIN_WT=$(_main_worktree)
 # ---------------------------------------------------------------------------
 # Provision the worktree venv
 # ---------------------------------------------------------------------------
-# Each child worktree gets its own .venv with gyrinx editable-installed from
-# that worktree, so `import gyrinx` resolves to worktree-local code (including
-# new migrations, new models, etc.).  Without this, every Python invocation
-# from a child worktree would resolve gyrinx from the main worktree's editable
-# install — see issue #1772.
+# Each worktree needs its own editable install so imports resolve to its code.
 WT_VENV="${WT_ROOT}/.venv"
 if [ "$WT_ROOT" != "$MAIN_WT" ] && [ "$RESET_VENV" = true ]; then
   provision_worktree_venv "$WT_ROOT" true || exit 1
 else
   provision_worktree_venv "$WT_ROOT" || exit 1
 fi
-# Always (re-)ensure the activate hook is present. Idempotent — no-op if the
-# marker is already there. Catches venvs created before this hook existed.
+# Ensure existing venvs also have the activation hook; duplicate installs are skipped.
 install_worktree_venv_hook "$WT_VENV/bin/activate" || true
 
 # ---------------------------------------------------------------------------
 # Provision per-worktree node_modules (child worktrees only)
 # ---------------------------------------------------------------------------
-# `npm run watch` needs Bootstrap's SCSS partials from node_modules; without
-# this, sass fails with `Can't find stylesheet to import` and the dev server
-# serves unstyled pages.  Mirrors the venv block above — main worktree is
-# assumed to be set up by the initial install steps.
+# The watcher needs Bootstrap SCSS from node_modules. Provision missing child
+# dependencies before starting it.
 if [ "$WT_ROOT" != "$MAIN_WT" ] && [ ! -d "${WT_ROOT}/node_modules" ]; then
   if ! command -v npm >/dev/null 2>&1; then
     echo "ERROR: \`npm\` is required to provision frontend deps but isn't on PATH." >&2
@@ -216,23 +235,13 @@ mkdir -p "$LOG_DIR"
 # ---------------------------------------------------------------------------
 # Ensure frontend toolchain is installed and CSS is built
 # ---------------------------------------------------------------------------
-# `node_modules` is gitignored, so child worktrees (and fresh clones) start
-# without it. `npm run watch` only rebuilds on file *changes* — it never does
-# an initial build — so without these two steps the dev server boots against
-# a missing or stale styles.css and templates render unstyled.
-#
-# One generated stylesheet per edition, both produced by `npm run css` and both
-# gitignored: n23 compiles SCSS with sass, n26 builds Tailwind from its design
-# system's input file. They are checked together because the build command is
-# one command — a worktree holding a fresh styles.css and a stale app.css would
-# otherwise pass this and serve n26 unstyled.
+# The watcher rebuilds changed files, so build missing or stale CSS before
+# startup. Both edition stylesheets are generated by npm run css.
 CSS_FILE="${WT_ROOT}/n23/core/static/core/css/styles.css"
 SCSS_DIR="${WT_ROOT}/n23/core/static/core/scss"
 N26_CSS_FILE="${WT_ROOT}/n26/designsystem/static/designsystem/app.css"
 
-# `npm` is needed for the install step, the one-shot CSS build, and the
-# background watcher — so fail fast up front rather than letting any of those
-# emit a vague "command not found" later.
+# Check npm before installing dependencies, building assets or starting watchers.
 if ! command -v npm >/dev/null 2>&1; then
   echo "ERROR: \`npm\` is required to install frontend deps and build CSS, but isn't on PATH." >&2
   exit 1
@@ -264,10 +273,8 @@ if [ -f "$CSS_FILE" ] && [ -d "$SCSS_DIR" ]; then
   fi
 fi
 
-# Tailwind reads the templates it scans as well as its own input files, so an
-# edited template dates app.css exactly as an edited stylesheet does — a class
-# used for the first time has no rule until the next build. Include React source
-# and generated recipes, excluding the CSS output so it never dates itself.
+# Tailwind must rebuild when scanned templates, React source or recipes change.
+# Exclude the generated CSS from the freshness check.
 n26_changed=false
 if [ -f "$N26_CSS_FILE" ]; then
   if [ -n "$(find "${WT_ROOT}/n26" -type f \( -name '*.html' -o -name '*.css' -o -name '*.tsx' -o -name '*.ts' -o -path '*/frontend/generated/cotton.json' \) \
@@ -323,27 +330,13 @@ fi
 export DJANGO_PORT="$resolved_port"
 
 # ---------------------------------------------------------------------------
-# Background process management
-# ---------------------------------------------------------------------------
-PIDS=()
-cleanup() {
-  echo
-  echo "Shutting down..."
-  for pid in "${PIDS[@]}"; do
-    kill "$pid" 2>/dev/null || true
-  done
-  wait 2>/dev/null || true
-}
-trap cleanup EXIT INT TERM
-
-# ---------------------------------------------------------------------------
 # Start npm watch (background)
 # ---------------------------------------------------------------------------
 if [ "$NO_WATCH" = false ]; then
   echo "Starting npm watch..."
   cd "$WT_ROOT"
   npm run watch > "$LOG_DIR/npm-watch.log" 2>&1 &
-  PIDS+=($!)
+  WATCH_PID=$!
   cd - >/dev/null
 fi
 
@@ -361,7 +354,7 @@ echo "  Logs:      ${LOG_DIR}/"
 echo "  CSS file:  ${CSS_FILE} (${CSS_SIZE} bytes)"
 echo "             ${N26_CSS_FILE} (${N26_CSS_SIZE} bytes)"
 if [ "$NO_WATCH" = false ]; then
-echo "  CSS watch: running (PID ${PIDS[0]:-?}) → ${LOG_DIR}/npm-watch.log"
+echo "  CSS watch: running (PID ${WATCH_PID}) → ${LOG_DIR}/npm-watch.log"
 fi
 echo "=========================================="
 echo
@@ -369,4 +362,5 @@ echo
 # ---------------------------------------------------------------------------
 # Start Django runserver (foreground)
 # ---------------------------------------------------------------------------
+printf '%s\n' "$DJANGO_PORT" > "$LOG_DIR/dev-ready"
 manage runserver "0.0.0.0:${DJANGO_PORT}" 2>&1 | tee "$LOG_DIR/runserver.log"

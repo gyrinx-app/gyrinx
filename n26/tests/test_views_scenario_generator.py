@@ -17,7 +17,7 @@ from n26.core.models import Battle, CampaignEvent
 from n26.library.scenario_tables import table
 from n26.tests.sandbox.actions import found_campaign
 
-pytestmark = pytest.mark.django_db
+pytestmark = [pytest.mark.django_db, pytest.mark.usefixtures("scenario_content")]
 
 
 def name_of(key, roll):
@@ -65,7 +65,9 @@ def generated(client, campaign, **picks):
     return location, parse_qs(urlparse(location).query)
 
 
-def test_the_page_opens_with_the_four_components_set_to_roll(client, campaign):
+def test_the_page_opens_with_three_components_to_roll_and_a_side_job_to_choose(
+    client, campaign
+):
     response = client.get(generator_url(campaign))
     assert response.status_code == 200
     assert response.context["scenario"] == []
@@ -73,15 +75,16 @@ def test_the_page_opens_with_the_four_components_set_to_roll(client, campaign):
     assert [field.label for field in form] == [
         "Deployment",
         "Objective",
-        "Side job",
         "Crew",
+        "Side job set",
+        "Side job 1",
     ]
     assert form.picks() == {
         "deployment": "roll",
         "objective": "roll",
-        "side_job": "roll",
         "crew": "roll",
     }
+    assert form.side_job_picks() == [""]
     body = response.content.decode()
     assert "Roll a D6" in body and "Leave out" in body
     assert 'aria-label="Share result"' not in body
@@ -94,14 +97,13 @@ def test_a_signed_out_reader_is_sent_to_sign_in(client, campaign):
     assert response.url == f"/accounts/login/?next={generator_url(campaign)}"
 
 
-def test_generating_rolls_every_table_by_default(client, campaign):
+def test_generating_rolls_every_table_and_no_side_job_by_default(client, campaign):
     location, query = generated(client, campaign)
-    assert set(query) == {"deployment", "objective", "side_job", "crew"}
+    assert set(query) == {"deployment", "objective", "crew"}
     response = client.get(location)
     assert [result.table.key for result in response.context["scenario"]] == [
         "deployment",
         "objective",
-        "side_job",
         "crew",
     ]
     body = response.content.decode()
@@ -123,7 +125,7 @@ def test_a_pick_can_choose_an_entry_or_leave_a_table_out(client, campaign):
 
     form = client.get(location).context["form"]
     assert form.picks()["deployment"] == "3"
-    assert form.picks()["side_job"] == "leave"
+    assert form.side_job_picks() == ["leave"]
 
 
 def test_sharing_keeps_query_separators_and_reproduces_the_complete_result(
@@ -143,7 +145,7 @@ def test_sharing_keeps_query_separators_and_reproduces_the_complete_result(
         int(query[key][0]) for key in ("deployment", "objective", "crew")
     ]
     assert shared.context["form"].picks()["deployment"] == "3"
-    assert shared.context["form"].picks()["side_job"] == "leave"
+    assert shared.context["form"].side_job_picks() == ["leave"]
 
 
 def test_leaving_every_table_out_explains_that_a_component_is_needed(client, campaign):
@@ -246,7 +248,7 @@ class TestSaving:
         assert parse_qs(urlparse(saved.url).query) == query
         again = client.get(saved.url)
         assert again.context["form"].picks()["deployment"] == "3"
-        assert again.context["form"].picks()["side_job"] == "leave"
+        assert again.context["form"].side_job_picks() == ["leave"]
 
     def test_the_save_page_shows_the_scenario_and_asks_for_a_name(
         self, client, campaign, player
@@ -356,13 +358,12 @@ class TestRecordingTheResult:
     ):
         response = client.get(self.add_url(campaign), {"deployment": "6", "crew": "2"})
         assert response.status_code == 200
-        assert [r.roll for r in response.context["scenario_results"]] == [6, 2]
+        props = response.context["battle_editor"]
+        assert props["values"]["deployment"] == "6"
+        assert props["values"]["crew"] == "2"
+        assert props["scenario"]["rolls"]["deployment"] == "6"
         assert not response.context["form"]["scenario"].value()
-        body = response.content.decode()
-        assert "Scenario" in body
-        assert "Full details" in body
-        assert 'type="hidden" name="deployment" value="6"' in body
-        assert "Generate scenario" not in body
+        assert 'data-react-name="battle-editor"' in response.content.decode()
 
     def test_recording_saves_the_rolls_with_the_battle(self, client, campaign, player):
         response = client.post(
@@ -400,7 +401,7 @@ class TestRecordingTheResult:
         assert response.status_code == 200
         body = response.content.decode()
         assert "A scenario component is not on its table." in body
-        assert 'value="Stand-off"' in body
+        assert response.context["battle_editor"]["values"]["scenario"] == "Stand-off"
         assert not Battle.objects.exists()
 
     def test_an_invalid_component_cannot_disappear_on_a_second_submit(
@@ -415,13 +416,7 @@ class TestRecordingTheResult:
                 "crew": "2",
             },
         )
-        form = BeautifulSoup(response.content, "html.parser").select_one(
-            "form[method=post]"
-        )
-        hidden = {
-            field["name"]: field.get("value", "")
-            for field in form.select("input[type=hidden][name]")
-        }
+        hidden = response.context["battle_editor"]["values"]
         assert hidden["deployment"] == "9"
         assert hidden["crew"] == "2"
         repeated = client.post(
@@ -436,13 +431,7 @@ class TestRecordingTheResult:
         self, client, campaign
     ):
         response = client.get(self.add_url(campaign), {"deployment": "7", "crew": "2"})
-        assert response.context["scenario_results"] == []
-        assert "not on its table" in response.content.decode()
-        soup = BeautifulSoup(response.content, "html.parser")
-        fields = {
-            field["name"]: field.get("value", "")
-            for field in soup.select("form[method=post] input[type=hidden][name]")
-        }
+        fields = response.context["battle_editor"]["values"]
         assert fields["deployment"] == "7"
         assert fields["crew"] == "2"
         submitted = client.post(
@@ -450,6 +439,7 @@ class TestRecordingTheResult:
             {**fields, "scenario": "Stand-off", "date": "2026-10-06"},
         )
         assert submitted.status_code == 200
+        assert "not on its table" in str(submitted.context["form"].non_field_errors())
         assert not Battle.objects.exists()
 
     def test_an_error_keeps_the_scenario_and_what_was_entered(self, client, campaign):
@@ -458,10 +448,10 @@ class TestRecordingTheResult:
             {"scenario": "Stand-off", "date": "", "deployment": "6", "crew": "2"},
         )
         assert response.status_code == 200
-        body = response.content.decode()
-        assert 'value="Stand-off"' in body
-        assert 'type="hidden" name="deployment" value="6"' in body
-        assert [r.roll for r in response.context["scenario_results"]] == [6, 2]
+        values = response.context["battle_editor"]["values"]
+        assert values["scenario"] == "Stand-off"
+        assert values["deployment"] == "6"
+        assert values["crew"] == "2"
         assert not Battle.objects.exists()
 
     @pytest.mark.parametrize("value", [7, 3.5, True])

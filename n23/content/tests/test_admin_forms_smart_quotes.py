@@ -1,215 +1,139 @@
-"""Tests for smart quote validation in content admin forms."""
+"""Smart-quote checks on content admin forms.
+
+Curly quotes make the form invalid and stay out of cleaned_data. Straight
+quotes are kept as typed. Posted non-strings are coerced by CharField.
+A non-string already in cleaned_data is returned unchanged.
+"""
 
 import pytest
 
 from gyrinx.models import SMART_QUOTES
 from n23.content.admin import ContentStatlineStatForm, ContentWeaponProfileAdminForm
 
+WEAPON_STAT_FIELDS = (
+    "range_short",
+    "range_long",
+    "accuracy_short",
+    "accuracy_long",
+    "strength",
+    "armour_piercing",
+    "damage",
+    "ammo",
+)
 
-@pytest.mark.django_db
-def test_content_weapon_profile_admin_form_rejects_smart_quotes(
-    content_books, make_equipment
-):
-    """Test that ContentWeaponProfileAdminForm rejects smart quotes in stat fields."""
-    equipment = make_equipment("Test Equipment", category="Test Category")
-    # Test with left double smart quote
-    form_data = {
+
+def _weapon_form(equipment, **overrides):
+    data = {
         "equipment": equipment.id,
         "name": "Test Weapon",
         "cost": "100",
-        "range_short": f"12{SMART_QUOTES['LEFT_DOUBLE']}",  # Smart quote (left double)
-        "range_long": '24"',
-        "accuracy_short": "+1",
-        "accuracy_long": "-1",
-        "strength": "4",
-        "armour_piercing": "-1",
-        "damage": "1",
-        "ammo": "4+",
         "traits": [],
+        **{field: "1" for field in WEAPON_STAT_FIELDS},
     }
-    form = ContentWeaponProfileAdminForm(data=form_data)
-    assert not form.is_valid()
-    assert "range_short" in form.errors
-    assert "Smart quotes are not allowed" in str(form.errors["range_short"])
+    data.update(overrides)
+    return ContentWeaponProfileAdminForm(data=data)
 
-    # Test with right double smart quote
-    form_data["range_short"] = (
-        f"12{SMART_QUOTES['RIGHT_DOUBLE']}"  # Smart quote (right double)
-    )
-    form = ContentWeaponProfileAdminForm(data=form_data)
-    assert not form.is_valid()
-    assert "range_short" in form.errors
 
-    # Test with left single smart quote
-    form_data["range_short"] = (
-        f"12{SMART_QUOTES['LEFT_SINGLE']}"  # Smart quote (left single)
-    )
-    form = ContentWeaponProfileAdminForm(data=form_data)
-    assert not form.is_valid()
-    assert "range_short" in form.errors
+def _assert_smart_quote_rejected(form, field):
+    assert not form.is_valid(), (field, form.data.get(field))
+    assert "Smart quotes are not allowed" in str(form.errors[field])
+    assert field not in form.cleaned_data
 
-    # Test with right single smart quote
-    form_data["range_short"] = (
-        f"12{SMART_QUOTES['RIGHT_SINGLE']}"  # Smart quote (right single)
+
+def _movement_stat(content_fighter, make_statline):
+    return make_statline(content_fighter).stats.get(
+        statline_type_stat__stat__field_name="movement"
     )
-    form = ContentWeaponProfileAdminForm(data=form_data)
-    assert not form.is_valid()
-    assert "range_short" in form.errors
+
+
+def _statline_form(stat, value):
+    return ContentStatlineStatForm(
+        data={
+            "statline": stat.statline_id,
+            "statline_type_stat": stat.statline_type_stat_id,
+            "value": value,
+        },
+        instance=stat,
+    )
 
 
 @pytest.mark.django_db
-def test_content_weapon_profile_admin_form_accepts_simple_quotes(
-    content_books, make_equipment
-):
-    """Test that ContentWeaponProfileAdminForm accepts simple quotes."""
+def test_content_weapon_profile_admin_form_rejects_smart_quotes(make_equipment):
     equipment = make_equipment("Test Equipment", category="Test Category")
-    form_data = {
-        "equipment": equipment.id,
-        "name": "Test Weapon",
-        "cost": "100",
-        "range_short": '12"',  # Simple quote
-        "range_long": '24"',
-        "accuracy_short": "+1",
-        "accuracy_long": "-1",
-        "strength": "4",
-        "armour_piercing": "-1",
-        "damage": "1",
-        "ammo": "4+",
-        "traits": [],
-    }
-    form = ContentWeaponProfileAdminForm(data=form_data)
-    # Note: Form may not be valid due to other required fields,
-    # but it shouldn't have smart quote errors
-    if not form.is_valid():
-        assert "range_short" not in form.errors or "Smart quotes" not in str(
-            form.errors.get("range_short", "")
+    for quote in SMART_QUOTES.values():
+        _assert_smart_quote_rejected(
+            _weapon_form(equipment, range_short=f"12{quote}"), "range_short"
+        )
+    for field in WEAPON_STAT_FIELDS:
+        _assert_smart_quote_rejected(
+            _weapon_form(equipment, **{field: f"1{SMART_QUOTES['LEFT_DOUBLE']}"}),
+            field,
         )
 
 
 @pytest.mark.django_db
-def test_content_weapon_profile_admin_form_checks_multiple_fields(
-    content_books, make_equipment
-):
-    """Test that all stat fields are checked for smart quotes."""
+def test_content_weapon_profile_admin_form_keeps_straight_quotes(make_equipment):
     equipment = make_equipment("Test Equipment", category="Test Category")
-    fields_to_check = [
-        "range_short",
-        "range_long",
-        "accuracy_short",
-        "accuracy_long",
-        "strength",
-        "armour_piercing",
-        "damage",
-        "ammo",
-    ]
+    form = _weapon_form(equipment, range_short='12"', accuracy_short="3'")
 
-    for field_name in fields_to_check:
-        form_data = {
-            "equipment": equipment.id,
-            "name": "Test Weapon",
-            "cost": "100",
-            "range_short": "12",
-            "range_long": "24",
-            "accuracy_short": "+1",
-            "accuracy_long": "-1",
-            "strength": "4",
-            "armour_piercing": "-1",
-            "damage": "1",
-            "ammo": "4+",
-            "traits": [],
-        }
-        # Add smart quote to specific field
-        form_data[field_name] = (
-            f"{SMART_QUOTES['LEFT_DOUBLE']}test{SMART_QUOTES['RIGHT_DOUBLE']}"
-        )
-        form = ContentWeaponProfileAdminForm(data=form_data)
-        assert not form.is_valid()
-        assert field_name in form.errors
-        assert "Smart quotes are not allowed" in str(form.errors[field_name])
+    assert form.is_valid(), form.errors
+    assert form.cleaned_data["range_short"] == '12"'
+    assert form.cleaned_data["accuracy_short"] == "3'"
 
 
 @pytest.mark.django_db
-def test_content_weapon_profile_admin_form_handles_non_string_values(
-    content_books, make_equipment
+def test_content_weapon_profile_admin_form_leaves_non_strings_unchanged(
+    make_equipment,
 ):
-    """Test that form handles non-string values without crashing."""
     equipment = make_equipment("Test Equipment", category="Test Category")
-    form_data = {
-        "equipment": equipment.id,
-        "name": "Test Weapon",
-        "cost": "100",
-        "range_short": None,  # None value
-        "range_long": 24,  # Integer value
-        "accuracy_short": "+1",
-        "accuracy_long": "-1",
-        "strength": "4",
-        "armour_piercing": "-1",
-        "damage": "1",
-        "ammo": "4+",
-        "traits": [],
-    }
-    form = ContentWeaponProfileAdminForm(data=form_data)
-    # Should not raise TypeError when checking for smart quotes
-    form.is_valid()  # This should not crash
+    posted = _weapon_form(equipment, range_short=None, range_long=24)
+    assert posted.is_valid(), posted.errors
+    assert posted.cleaned_data["range_short"] == ""
+    assert posted.cleaned_data["range_long"] == "24"
+
+    # CharField has already coerced the values above. The guard itself
+    # returns a non-string only when cleaned_data holds one.
+    form = ContentWeaponProfileAdminForm()
+    form.cleaned_data = {"range_short": None, "range_long": 24}
+    assert form.clean() == {"range_short": None, "range_long": 24}
 
 
 @pytest.mark.django_db
-def test_content_statline_stat_form_rejects_smart_quotes():
-    """Test that ContentStatlineStatForm rejects smart quotes in value field."""
-    # Test with left double smart quote
-    form_data = {
-        "value": f"6{SMART_QUOTES['LEFT_DOUBLE']}",  # Smart quote (left double)
-    }
-    form = ContentStatlineStatForm(data=form_data)
-    form.is_valid()
-    assert "value" in form.errors
-    assert "Smart quotes are not allowed" in str(form.errors["value"])
-
-    # Test with right double smart quote
-    form_data["value"] = (
-        f"6{SMART_QUOTES['RIGHT_DOUBLE']}"  # Smart quote (right double)
-    )
-    form = ContentStatlineStatForm(data=form_data)
-    form.is_valid()
-    assert "value" in form.errors
-
-    # Test with left single smart quote
-    form_data["value"] = f"6{SMART_QUOTES['LEFT_SINGLE']}"  # Smart quote (left single)
-    form = ContentStatlineStatForm(data=form_data)
-    form.is_valid()
-    assert "value" in form.errors
-
-    # Test with right single smart quote
-    form_data["value"] = (
-        f"6{SMART_QUOTES['RIGHT_SINGLE']}'"  # Smart quote (right single)
-    )
-    form = ContentStatlineStatForm(data=form_data)
-    form.is_valid()
-    assert "value" in form.errors
+def test_content_statline_stat_form_rejects_smart_quotes(
+    content_fighter, make_statline
+):
+    stat = _movement_stat(content_fighter, make_statline)
+    for quote in SMART_QUOTES.values():
+        _assert_smart_quote_rejected(_statline_form(stat, f"6{quote}"), "value")
 
 
 @pytest.mark.django_db
-def test_content_statline_stat_form_accepts_simple_quotes():
-    """Test that ContentStatlineStatForm accepts simple quotes."""
-    form_data = {
-        "value": '6"',  # Simple quote
-    }
-    form = ContentStatlineStatForm(data=form_data)
-    form.is_valid()
-    # Should not have smart quote error
-    if "value" in form.errors:
-        assert "Smart quotes" not in str(form.errors["value"])
+def test_content_statline_stat_form_keeps_straight_quotes(
+    content_fighter, make_statline
+):
+    stat = _movement_stat(content_fighter, make_statline)
+    for value in ('6"', "6'"):
+        form = _statline_form(stat, value)
+        assert form.is_valid(), (value, form.errors)
+        assert form.cleaned_data["value"] == value
 
 
 @pytest.mark.django_db
-def test_content_statline_stat_form_handles_non_string_values():
-    """Test that form handles non-string values without crashing."""
-    # Test with None
-    form_data = {"value": None}
-    form = ContentStatlineStatForm(data=form_data)
-    form.is_valid()  # Should not raise TypeError
+def test_content_statline_stat_form_leaves_non_strings_unchanged(
+    content_fighter, make_statline
+):
+    stat = _movement_stat(content_fighter, make_statline)
+    missing = _statline_form(stat, None)
+    assert not missing.is_valid()
+    assert missing.errors["value"] == ["This field is required."]
+    assert "value" not in missing.cleaned_data
 
-    # Test with integer (though this would normally be converted to string)
-    form_data = {"value": 42}
-    form = ContentStatlineStatForm(data=form_data)
-    form.is_valid()  # Should not raise TypeError
+    number = _statline_form(stat, 42)
+    assert number.is_valid(), number.errors
+    assert number.cleaned_data["value"] == "42"
+
+    form = ContentStatlineStatForm()
+    form.cleaned_data = {"value": None}
+    assert form.clean_value() is None
+    form.cleaned_data = {"value": 42}
+    assert form.clean_value() == 42

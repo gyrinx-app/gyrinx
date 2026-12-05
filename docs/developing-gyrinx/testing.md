@@ -273,6 +273,15 @@ Tests are configured to use `StaticFilesStorage` instead of `CompressedManifestS
 
 Tests use a separate test database created by pytest-django. In local development, each worktree has its own database (`gyrinx_wt_{hash}`) and its own set of test databases. The schema is rebuilt from current model definitions on every run via `--nomigrations` (configured in `pyproject.toml`), so model changes are picked up automatically. Pass `--reuse-db` explicitly if you want to skip the rebuild for a tight focused-test loop — be aware this reintroduces the stale-schema risk if you then change a model.
 
+`--nomigrations` also stops `MigrationLoader` from reading migration files. `django.apps.apps.get_model(...)` is therefore the current model: it already has a field a migration is about to add, and its field order can differ from the historical declaration. A test of that declaration uses `historical_state` in `gyrinx/historical_state.py` and passes `.apps` into the migration function. The helper does not apply the migrations. Name every node the state should include when an app has more than one leaf.
+
+```python
+from gyrinx.historical_state import historical_state
+
+state = historical_state([("library", "0128_battle_xp_action_allowances")])
+slot = state.apps.get_model("library", "Slot")
+```
+
 ### Fixtures
 
 Use fixtures for common test data:
@@ -332,6 +341,44 @@ def test_campaign_creation():
 ## Integration with CI/CD
 
 Tests are automatically run in GitHub Actions on every pull request and push to main. The test suite must pass before code can be merged.
+
+### Type checking
+
+`uv run ty check` type-checks first-party Python by default. `[tool.ty.src]
+include` in `pyproject.toml` is the package roots `n26`, `n23`, `gyrinx`, and
+`analytics`. A new module under those roots is checked with no edit to that
+list. The `ci-checks` job runs the same command on every pull request, with no
+changed-file filter.
+
+`exclude` wins over `include`. `respect-ignore-files` stays at ty's default
+(`true`), so a `.gitignore` rule still keeps generated trees out. Rule
+severities stay at ty's defaults. Fix a diagnostic in the file. The config
+does not use `ty: ignore` comments.
+
+Every Django app in `INSTALLED_APPS` lives under `n26`, `n23`, or `gyrinx`
+(`n26.core`, `n26.library`, `n26.designsystem`, `n23.core`, `n23.content`, and
+the `gyrinx.*` apps, including `gyrinx.devserver`). `analytics` is the
+warehouse dashboard package. `scripts/` is tooling, so it is outside `include`.
+
+Three exclude groups come before the per-file backlog:
+
+- `**/migrations/**` — historical, generated migration modules. 547 files: 546
+  are clean on ty 1.1.0, and one is not. The group stays excluded.
+- `**/tests/**` and `**/test_*.py` — test modules. 702 files match. 356 fail
+  and 346 are clean. The failures are mostly Django model attributes such as
+  `.objects`, because the project has no Django stubs. Clean modules stay in
+  the group. A `tests.py` or `conftest.py` outside a `tests/` directory does
+  not match these patterns: a clean one is checked, and a failing one is a
+  backlog line.
+- `analytics` — third-party stub limits (streamlit, pandas, plotly). All 9
+  modules fail. sqlalchemy does not resolve in that package either. This is
+  the warehouse tree, not the `gyrinx.analytics` Django app.
+
+Every other file with a diagnostic is one path in `[tool.ty.src] exclude`,
+under the backlog comment (260 paths on ty 1.1.0). Those entries are files,
+not directory globs, so a new file is always checked. 442 modules are checked
+and clean. Fixing a backlog file means removing its line in the same pull
+request.
 
 ### Reading a failed job while the run is still going
 

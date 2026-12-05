@@ -1,10 +1,8 @@
 {% extends "n26/layouts/base.html" %}
-{% load navigation %}
+{% load navigation react %}
 {% comment %}
-Giving every gang in the campaign a new counter. The counter is written into
-the campaign's pack and built into the campaign's own campaign type at the
-opening value, so gangs joining from now on start there and gangs already
-playing catch up within moments. It shows as a column of the gangs table.
+Add a counter every gang tracks. The island posts this view's form.
+Cancel returns to counters and labels without writing.
 {% endcomment %}
 {% block head_title %}Add a counter to {{ campaign.name }}{% endblock head_title %}
 {% block nav_switcher %}
@@ -15,52 +13,5 @@ playing catch up within moments. It shows as a column of the gangs table.
     {% include "n26/_nav.html" with here="campaigns" %}
 {% endblock %}
 {% block content %}
-    <c-n26.form-page action="{% url 'n26-campaign-add-counter' campaign.pk %}"
-                     title="Add a counter"
-                     lead="A value every gang in the campaign tracks, such as Reputation."
-                     :form="form"
-                     submit_label="Add counter"
-                     cancel_url="{{ back }}">
-        <c-slot name="breadcrumb">
-            <c-ui.breadcrumbs>
-                <c-ui.breadcrumbs.item>
-                    <c-n26.user-link :user="campaign.owner" tone="current" />
-                </c-ui.breadcrumbs.item>
-                <c-ui.breadcrumbs.item href="{% url 'n26-campaigns' %}">Campaigns</c-ui.breadcrumbs.item>
-                <c-ui.breadcrumbs.item href="{% url 'n26-campaign' campaign.pk %}">{{ campaign.name }}</c-ui.breadcrumbs.item>
-                <c-ui.breadcrumbs.item href="{{ back }}">
-                    Counters and labels
-                </c-ui.breadcrumbs.item>
-                <c-ui.breadcrumbs.item :current="True">
-                    Add a counter
-                </c-ui.breadcrumbs.item>
-            </c-ui.breadcrumbs>
-        </c-slot>
-        {% csrf_token %}
-        <c-n26.form-section title="The counter">
-            <c-ui.field label="Name *"
-                        description="{{ form.name.help_text }}"
-                        error="x"
-                        :form="form"
-                        name="name"
-                        for="counter-name">
-                <c-ui.input id="counter-name"
-                            name="name"
-                            autocomplete="off"
-                            value="{{ form.name.value|default:'' }}" />
-            </c-ui.field>
-            <c-ui.field label="Starting value *"
-                        error="x"
-                        :form="form"
-                        name="opening"
-                        for="counter-opening">
-                <c-ui.input id="counter-opening"
-                            name="opening"
-                            type="number"
-                            min="0"
-                            inputmode="numeric"
-                            value="{{ form.opening.value|default_if_none:'' }}" />
-            </c-ui.field>
-        </c-n26.form-section>
-    </c-n26.form-page>
+    {% react_island "campaign-addition" addition %}
 {% endblock content %}

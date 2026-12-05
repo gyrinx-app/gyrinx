@@ -59,10 +59,10 @@ pytestmark = [
 
 @pytest.fixture(scope="module")
 def _prepared_advancement_catalogue(django_db_setup, django_db_blocker):
-    """Real content for ordinary rollback cases, with no shared player state.
+    """Seed content in a rollback-only outer transaction without sharing player
+    state.
 
-    Transactional, sequence-reset and live-server cases cannot use this outer
-    transaction and must remain outside this module's shared catalogue.
+    Transactional, sequence-reset and live-server tests need separate fixtures.
     """
     with django_db_blocker.unblock(), transaction.atomic():
         _seed_fighter_actions()
@@ -74,7 +74,7 @@ def _prepared_advancement_catalogue(django_db_setup, django_db_blocker):
 
 @pytest.fixture
 def make_stat(default_pack):
-    """The fresh Person shape reuses the real catalogue's three matching stats."""
+    """Retrieve the requested stat from the seeded catalogue."""
 
     def make(short_name, full_name, **kwargs):
         if "pack" not in kwargs and "pack_id" not in kwargs:
@@ -86,7 +86,7 @@ def make_stat(default_pack):
 
 @pytest.fixture
 def person_type(person_statline_type):
-    """Each fighter keeps the original three-stat shape on the real Fighter type."""
+    """Use the fixture statline on the catalogue's Fighter profile type."""
     kind = ProfileType.objects.get(name="Fighter", pack_id=person_statline_type.pack_id)
     kind.statline_type = person_statline_type
     kind.save(update_fields=["statline_type", "modified"])
@@ -667,7 +667,7 @@ def test_a_recorded_skill_roll_refuses_a_number_a_d6_cannot_make(fighter):
     assert record.ledger_events.filter(kind=LedgerEvent.Kind.ROLLED).count() == 1
 
 
-def test_revisiting_random_access_restores_its_accepted_attempt(fighter):
+def test_revisiting_random_access_restores_its_accepted_attempt(client, fighter):
     action, outcome, allowance = _advancement(fighter)
     primary = _primary_agility(fighter)
     secondary = _secondary_cunning(fighter)
@@ -707,19 +707,30 @@ def test_revisiting_random_access_restores_its_accepted_attempt(fighter):
             skill_set_id=secondary.pk,
             rolled=5,
         )
-        restored_primary = op.record_skill_roll(
-            record,
-            configured,
-            uuid4(),
-            pickable_id=random_primary.id,
-            skill_set_id=primary.pk,
-            rolled=6,
+        record = op.save_action_choices(
+            record, outcome=outcome, terms={"pickable_id": random_primary.id}
         )
 
     assert unavailable_secondary["roll"] == primary_attempt["roll"] == 1
     assert unavailable_secondary["is_available"] is False
     assert accepted_secondary["roll"] == 5
-    assert restored_primary == primary_attempt
+    client.force_login(fighter.gang.owner)
+    page = client.get(reverse("n26-action-flow", args=[fighter.pk, record.pk, "skill"]))
+    props = page.context["action_props"]
+    payload = {**props["values"], "skill_set_id": str(primary.pk)}
+    saved = client.post(props["commandHref"], payload)
+    assert saved.status_code == 200
+    facts = saved.json()["facts"]
+    assert facts["skill_attempt"] == {
+        "roll": 1,
+        "result_name": primary_attempt["result_name"],
+        "is_available": True,
+    }
+    assert facts["attempts"][-1] == accepted_secondary
+    replayed = client.post(props["commandHref"], payload).json()
+    assert replayed["replayed"]
+    assert replayed["facts"] == facts
+    record.refresh_from_db()
     assert recorded_skill(record, configured, random_primary.id) == primary.skills.get(
         position=1
     )
@@ -1414,7 +1425,10 @@ def test_completed_skill_is_available_to_its_own_correction(fighter):
     assert correction.review
 
 
-def test_completed_characteristic_advancement_only_changes_the_statline(fighter):
+@pytest.mark.parametrize("old_copy", [False, True])
+def test_completed_characteristic_advancement_only_changes_the_statline(
+    client, fighter, old_copy
+):
     action, outcome, allowance = _advancement(fighter)
     configured = outcome.resolve_advancement
     before = _rendered_card(fighter)
@@ -1433,6 +1447,19 @@ def test_completed_characteristic_advancement_only_changes_the_statline(fighter)
         reviewed = op.review_action(
             record, outcome=outcome, terms={"pickable_id": toughness.id}
         )
+    if old_copy:
+        del reviewed.review["target"]["effect_text_version"]
+        reviewed.review["target"]["effect"] = (
+            "Their Toughness is 1 better, while they have it."
+        )
+        ActionRecord.objects.filter(pk=reviewed.pk).update(review=reviewed.review)
+    client.force_login(fighter.gang.owner)
+    review_url = reverse("n26-action-flow", args=[fighter.pk, record.pk, "review"])
+    review = client.get(review_url)
+    assert review.status_code == 200
+    assert review.context["review_choice"]["description"] == (
+        "Their Toughness is improved by one."
+    )
     with operation(fighter.gang) as op:
         op.complete_action(
             reviewed,
@@ -1448,6 +1475,64 @@ def test_completed_characteristic_advancement_only_changes_the_statline(fighter)
     assert after_toughness != before_toughness
     assert rendered.choices == []
     assert "Toughness" not in {line.name for line in rendered.equipment}
+
+
+@pytest.mark.parametrize("changed", [False, True])
+def test_an_earlier_advancement_review_checks_the_original_rule_grant(fighter, changed):
+    action, outcome, allowance = _advancement(fighter)
+    configured = outcome.operation
+    result = configured.slot.picklist.members.get(pickable__name="Toughness").pickable
+    before = authoring.create_rule("First rule")
+    after = authoring.create_rule("Second rule")
+    kind = authoring.create_slot_type("Additional rules")
+    grant = adds(before)
+    hidden_pick = authoring.create_pickable(
+        "Additional rule", kind, effects=[(targets_model(), grant)]
+    )
+    picklist = authoring.create_picklist(
+        "Additional rules", kind, members=[hidden_pick]
+    )
+    slot = authoring.create_slot("Additional rule", kind, picklist, hidden=True)
+    modifier(
+        "Give an additional rule",
+        targets_model(),
+        authoring.ef_adds(slot, with_pick=hidden_pick),
+        carried_by=result,
+    )
+    with operation(fighter.gang) as op:
+        record = op.start_action(fighter, action, uuid4(), allowance)
+        op.record_action_roll(record, configured, uuid4(), rolled=10)
+        reviewed = op.review_action(
+            record, outcome=outcome, terms={"pickable_id": str(result.pk)}
+        )
+    effect = reviewed.review["target"]["effect"]
+    assert "Their Toughness is improved by one." in effect
+    assert "They gain First rule." in effect
+    del reviewed.review["target"]["effect_text_version"]
+    reviewed.review["target"]["effect"] = effect.replace(
+        "Their Toughness is improved by one.",
+        "Their Toughness is 1 better, while they have it.",
+    ).replace("They gain First rule.", "They gain First rule, while they have it.")
+    ActionRecord.objects.filter(pk=reviewed.pk).update(review=reviewed.review)
+    if changed:
+        authoring.revise(grant, rule=after)
+    with operation(fighter.gang) as op:
+        if changed:
+            with pytest.raises(Refusal, match="Review this action again"):
+                op.complete_action(
+                    reviewed,
+                    revision=reviewed.revision,
+                    review=reviewed.review,
+                    outcome=outcome,
+                )
+        else:
+            completed = op.complete_action(
+                reviewed,
+                revision=reviewed.revision,
+                review=reviewed.review,
+                outcome=outcome,
+            )
+            assert completed.state == ActionRecord.State.COMPLETED
 
 
 def test_completed_skill_moved_to_another_fighter_cannot_be_corrected(fighter):
@@ -1564,8 +1649,9 @@ def test_select_any_skill_lists_a_skill_with_no_set(client, user, fighter):
 def test_stat_previews_keep_skill_eligibility_until_a_real_assignment_is_removed(
     fighter,
 ):
-    """Considering a result that removes a rank leaves the current rank intact.
-    A later operation does, and the next options read sees that change."""
+    """Previewing a stat result retains the current subtype and its skill eligibility
+    until an operation removes that assignment.
+    """
     from n26.core.reconcile import assert_reconciled
 
     action, outcome, allowance = _advancement(fighter)

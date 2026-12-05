@@ -1,10 +1,8 @@
 {% extends "n26/layouts/base.html" %}
 {% load navigation %}
 {% comment %}
-Declaring a new asset type for one campaign. The asset type lands on the
-campaign's own campaign type, so the shared type is untouched and no other
-campaign sees it. Native radios for the ownership, as the campaign type cards
-are, so the form posts with no script and a redisplay keeps the pick.
+Add an asset type to the campaign's own campaign type without changing the shared
+definition. Native ownership radios preserve selection after validation errors.
 {% endcomment %}
 {% block head_title %}Add an asset type to {{ campaign.name }}{% endblock head_title %}
 {% block nav_switcher %}
@@ -34,7 +32,7 @@ are, so the form posts with no script and a redisplay keeps the pick.
             </c-ui.breadcrumbs>
         </c-slot>
         {% csrf_token %}
-        <c-n26.form-section title="The asset type">
+        <c-n26.form-section title="The asset type" :boxed="True">
             <c-ui.field label="Label *"
                         description='What one of these is called, e.g. "Territory".'
                         error="x"
@@ -69,8 +67,11 @@ are, so the form posts with no script and a redisplay keeps the pick.
                             value="{{ form.display_group.value|default:'' }}" />
             </c-ui.field>
         </c-n26.form-section>
-        <c-n26.form-section title="Ownership">
-            <c-n26.radio-cards label="Ownership *" :form="form" name="ownership">
+        <c-n26.form-section title="Ownership" :boxed="True">
+            <c-n26.radio-cards label="Ownership *"
+                               :form="form"
+                               name="ownership"
+                               min="min(14rem, 100%)">
                 {% for ownership in ownerships %}
                     <c-n26.radio-cards.card name="ownership"
                                             value="{{ ownership.value }}"

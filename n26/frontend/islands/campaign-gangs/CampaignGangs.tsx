@@ -1,5 +1,6 @@
 import { useEffect, useId, useRef, useState, type MouseEvent } from "react";
 import {
+    Text,
     ActionMenu,
     Artwork,
     Badge,
@@ -175,13 +176,13 @@ export function CampaignGangs(
                         className="w-64 min-w-48 max-w-64 align-middle font-normal! whitespace-normal! [overflow-wrap:anywhere] max-md:col-span-2 max-md:row-start-1 max-md:w-auto max-md:min-w-0 max-md:max-w-none"
                     >
                         <div className="flex flex-col">
-                            <span className="font-semibold text-ink-900 dark:text-ink-100">
+                            <Text as="span" variant="name">
                                 <Link href={gang.href} tone="current">
                                     <ColorSwatch color={gang.colour} />
                                     {gang.name}
                                 </Link>
-                            </span>
-                            <span className="text-xs text-muted">
+                            </Text>
+                            <Text as="span" variant="caption">
                                 {gang.type}
                                 {props.artwork[gang.artwork] && (
                                     <Artwork
@@ -205,27 +206,37 @@ export function CampaignGangs(
                                         />
                                     </>
                                 )}
-                            </span>
+                            </Text>
                         </div>
                     </th>
                     <td
                         headers={headers(1)}
                         className="align-middle tabular-nums whitespace-nowrap max-md:block"
                     >
-                        <span className="block text-xs font-medium text-muted md:hidden">
+                        <Text
+                            as="span"
+                            variant="caption-label"
+                            className="block md:hidden"
+                        >
                             Rating
-                        </span>
+                        </Text>
                         {gang.rating}¢
                     </td>
                     <td
                         headers={headers(2)}
                         className="align-middle tabular-nums whitespace-nowrap max-md:block"
                     >
-                        <span className="block text-xs font-medium text-muted md:hidden">
+                        <Text
+                            as="span"
+                            variant="caption-label"
+                            className="block md:hidden"
+                        >
                             Credits
-                        </span>
+                        </Text>
                         {gang.credits === null ? (
-                            <span className="text-muted">—</span>
+                            <Text as="span" variant="muted">
+                                —
+                            </Text>
                         ) : gang.creditsHref ? (
                             <Link
                                 href={actionHref(gang.creditsHref, view, back)}
@@ -235,14 +246,29 @@ export function CampaignGangs(
                         ) : (
                             `${gang.credits}¢`
                         )}
+                        {gang.phaseCreditsHref && (
+                            <Text
+                                as="div"
+                                variant="small"
+                                className="whitespace-normal"
+                            >
+                                <Link href={gang.phaseCreditsHref}>
+                                    {gang.phaseCreditsLabel}
+                                </Link>
+                            </Text>
+                        )}
                     </td>
                     <td
                         headers={headers(3)}
                         className="align-middle tabular-nums whitespace-nowrap max-md:block"
                     >
-                        <span className="block text-xs font-medium text-muted md:hidden">
+                        <Text
+                            as="span"
+                            variant="caption-label"
+                            className="block md:hidden"
+                        >
                             Wealth
-                        </span>
+                        </Text>
                         {gang.wealth}¢
                     </td>
                     {gang.counters.map((counter, index) => {
@@ -255,9 +281,13 @@ export function CampaignGangs(
                                 headers={headers(index + 4)}
                                 className="align-middle tabular-nums whitespace-nowrap max-md:block"
                             >
-                                <span className="block text-xs font-medium text-muted whitespace-normal [overflow-wrap:anywhere] md:hidden">
+                                <Text
+                                    as="span"
+                                    variant="caption-label"
+                                    className="block whitespace-normal [overflow-wrap:anywhere] md:hidden"
+                                >
                                     {props.counters[index].label}
-                                </span>
+                                </Text>
                                 {counter ? (
                                     <span className="inline-flex items-center gap-2">
                                         {counter.income ? (
@@ -301,7 +331,9 @@ export function CampaignGangs(
                                         )}
                                     </span>
                                 ) : (
-                                    <span className="text-muted">—</span>
+                                    <Text as="span" variant="muted">
+                                        —
+                                    </Text>
                                 )}
                             </td>
                         );
@@ -336,16 +368,20 @@ export function CampaignGangs(
                             colSpan={columns.length + 1}
                             className="pt-0! pb-3! whitespace-normal! max-md:block"
                         >
-                            <div className="flex flex-wrap items-baseline gap-x-5 gap-y-1.5 text-xs">
+                            <Text
+                                as="div"
+                                variant="fine"
+                                className="flex flex-wrap items-baseline gap-x-5 gap-y-1.5"
+                            >
                                 {gang.overBudget && <Badge>Over budget</Badge>}
                                 {details.map((detail, index) => (
                                     <div
                                         key={index}
                                         className="inline-flex min-w-0 max-w-full flex-wrap gap-x-2 [overflow-wrap:anywhere]"
                                     >
-                                        <span className="text-muted">
+                                        <Text as="span" variant="muted">
                                             {detail.label}
-                                        </span>
+                                        </Text>
                                         {detail.names?.length ? (
                                             <NameList
                                                 names={detail.names}
@@ -355,9 +391,12 @@ export function CampaignGangs(
                                             <span className="min-w-0 break-words">
                                                 {("text" in detail &&
                                                     detail.text) || (
-                                                    <span className="text-muted">
+                                                    <Text
+                                                        as="span"
+                                                        variant="muted"
+                                                    >
                                                         —
-                                                    </span>
+                                                    </Text>
                                                 )}
                                             </span>
                                         )}
@@ -387,7 +426,7 @@ export function CampaignGangs(
                                         </ButtonLink>
                                     );
                                 })}
-                            </div>
+                            </Text>
                         </td>
                     </tr>
                 )}

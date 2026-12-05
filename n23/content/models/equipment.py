@@ -13,7 +13,7 @@ This module contains:
 - ContentEquipmentEquipmentProfile: Links equipment to other equipment
 """
 
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, ClassVar, Self
 
 from django.core.exceptions import ValidationError
 from django.db import models
@@ -44,6 +44,10 @@ AUTO_EQUIPMENT_CATEGORY_BY_FIGHTER_CATEGORY = {
 }
 
 if TYPE_CHECKING:
+    from django.core.exceptions import ObjectDoesNotExist
+
+    from n26.core.models.typed_manager import ModelObjects
+
     from .weapon import ContentWeaponProfile
 
 
@@ -95,6 +99,14 @@ class ContentEquipmentCategory(Content):
 
 
 class ContentEquipmentCategoryFighterRestriction(models.Model):
+    # Bare ``models.Model``: Django creates ``objects`` and ``DoesNotExist``
+    # in the metaclass. The declarations are for type checkers only.
+    if TYPE_CHECKING:
+        objects: ClassVar[ModelObjects[Self]]
+
+        class DoesNotExist(ObjectDoesNotExist):
+            pass
+
     equipment_category = models.ForeignKey(
         ContentEquipmentCategory,
         on_delete=models.CASCADE,
@@ -754,6 +766,12 @@ class ContentEquipmentFighterProfile(models.Model):
     Links ContentEquipment to a ContentFighter for assigning Exotic Beasts and Vehicles.
     """
 
+    if TYPE_CHECKING:
+        objects: ClassVar[ModelObjects[Self]]
+
+        class DoesNotExist(ObjectDoesNotExist):
+            pass
+
     equipment = models.ForeignKey(
         ContentEquipment, on_delete=models.CASCADE, verbose_name="Equipment"
     )
@@ -778,6 +796,12 @@ class ContentEquipmentEquipmentProfile(models.Model):
     """
     Links ContentEquipment to another ContentEquipment for auto-assigns.
     """
+
+    if TYPE_CHECKING:
+        objects: ClassVar[ModelObjects[Self]]
+
+        class DoesNotExist(ObjectDoesNotExist):
+            pass
 
     equipment = models.ForeignKey(
         ContentEquipment,

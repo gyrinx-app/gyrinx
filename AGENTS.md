@@ -28,11 +28,15 @@ additional instructions:
 Reusable specialist guidance lives in [`.agents/skills/`](.agents/skills/).
 Load the relevant skill before working in its area. Use `gyrinx-conventions`
 for Django and domain changes, `microcopy` for user-facing text,
-`design-system` for UI, `n26-react` for N26 interactions, `sql-performance` for
+`design-system` for UI, `feature-review` for changed user flows,
+`design-refinement` for the final rendered design pass,
+`n26-react` for N26 interactions, `sql-performance` for
 database-backed pages, `worktree-db` for database lifecycle work,
 `dev-server` for local browser testing, `ci-job-logs` when a GitHub Actions job
 fails while the run is still going, and `canvas-viewer` for `.canvas.tsx`
-artifacts when the IDE Canvas surface is unavailable.
+artifacts when the IDE Canvas surface is unavailable. Use
+`one-complete-slice` when work spans outcomes or grows beyond its original
+scope, and `preview-proof` for a verified UI preview handoff.
 
 ## Working in the repository
 
@@ -52,6 +56,24 @@ artifacts when the IDE Canvas surface is unavailable.
 - Start the app with `./scripts/dev.sh`. It provisions the worktree environment,
   database, migrations, frontend dependencies, initial CSS build, Django server,
   and watchers. Confirm the printed `CSS ready:` and `CSS file:` lines.
+- For agent previews, use `./scripts/dev.sh --background`. Check
+  `./scripts/dev.sh --status` until it reports `running`, and confirm the CSS
+  lines in `logs/dev-supervisor.log` before sharing its URL. Leave the server
+  running when a turn finishes so the user can review it hours later. The
+  supervisor retains the agent PID, process start time and available session
+  identifier before detaching; it stops Django and all watchers when that
+  owning process exits. A live owner's server has no idle cutoff. Servers
+  without a verified owner expire after 24 idle hours by default.
+- Use `./scripts/dev.sh --stop` to stop this worktree's managed server and
+  `./scripts/dev.sh --prune` to clean abandoned managed servers across this
+  repository's worktrees. Check ownership before stopping a preview. These
+  commands need permission to inspect processes; a restricted sandbox may
+  require rerunning them with the shell tool's normal approval flow. Do not
+  replace ownership checks with broad `pkill` commands. `.codex/cleanup.sh`
+  stops the managed server before removing this worktree's databases.
+  Unverified surviving groups retain their recovery records and make cleanup
+  fail. Without a compatible local interpreter, lifecycle commands use the
+  pinned Python through `uv` without syncing project dependencies.
 - Run Django commands with `manage`, never `python manage.py`.
 - For Codex shells, run direct Python and Django commands through
   `.codex/run.sh`, for example `.codex/run.sh manage check` or
@@ -70,7 +92,10 @@ artifacts when the IDE Canvas surface is unavailable.
   works when PATH has no interpreter.
 - Use `./scripts/test.sh` for the full suite, or build React with `npm run js`
   before direct pytest runs on a clean checkout. `pyproject.toml` already runs
-  pytest with xdist and `--nomigrations`.
+  pytest with xdist and `--nomigrations`. The test database is built from the
+  current models, so a migration test that needs an earlier declaration uses
+  `historical_state` in `gyrinx/historical_state.py` rather than
+  `django.apps.apps`.
 - Run pytest via this worktree's interpreter: `.venv/bin/python -m pytest`. A
   sibling worktree's `pytest` on PATH imports that checkout's code. The root
   conftest exits if it detects that mismatch. pytest also exits when another
@@ -88,7 +113,8 @@ artifacts when the IDE Canvas surface is unavailable.
   cleanup is needed. Leave `max_locks_per_transaction` alone when the cluster
   is already tuned.
 - Format with `./scripts/fmt.sh`. It skips `logs/*.html`, so an HTTP capture
-  saved there is left alone.
+  saved there is left alone. It also leaves Markdown under any `node_modules`
+  directory alone, including `tools/canvas-viewer/node_modules`.
 - Build SCSS with `npm run css`; never commit generated CSS under
   `n23/core/static/core/css/`.
 - See [`.codex/README.md`](.codex/README.md) for worktree lifecycle and database
@@ -146,9 +172,13 @@ pytest `FAILURES` excerpt.
   choice set belongs in the URL and is rendered by the server. JavaScript may
   enhance the page, but the server must decide which fields and choices the
   form uses.
-- Use React only for self-contained N26 interactions. Put shareable navigation
-  state in the URL. React may hold temporary control state and unsaved drafts.
-  Read [`docs/developing-gyrinx/react.md`](docs/developing-gyrinx/react.md).
+- Use React for N26 interactions and complete workflow page bodies. When
+  changing an interactive task, assess migration of its reads, commands,
+  confirmations and errors together. Add task-specific APIs and extract shared
+  behaviour when needed. Report it as already React, migrated, or deferred
+  with a concrete blocker under the [migration plan](docs/developing-gyrinx/react.md).
+  Review migrated copy and comments, including copied text. Keep shareable
+  state in the URL; Django retains permissions, validation and domain writes.
 - Prefer existing Cotton components to hand-written framework markup. Design
   for mobile screens first, then add layouts for wider screens.
 - Validate any user-provided return target with `safe_redirect`,
@@ -195,10 +225,23 @@ that has not been fast-forwarded makes `git diff main...HEAD` include weeks
 of already-merged files. `scripts/check_microcopy.py --diff` uses
 `origin/main` when that ref exists.
 
-Read [`.github/COMMIT_STYLE.md`](.github/COMMIT_STYLE.md) before committing or
-opening a PR. Give commit and PR titles a conventional prefix and name the
-affected component or path. Mark completed work ready for review unless the
-user requested a draft.
+For stacked PRs, prefer `gh stack` to manual merge, retarget and squash
+workarounds that can cause conflicts and redundant CI runs. Inspect with
+`gh stack view`; adopt existing branches in bottom-to-top order with
+`gh stack init branch1 branch2`, or link existing PRs with
+`gh stack link <bottom-pr> <top-pr>`. When authorised to merge, use
+`gh stack merge <top-pr>` to atomically merge through the selected PR.
+Branch protections, required CI and reviews still apply; do not bypass them.
+
+Keep review fixes scoped to introduced regressions and blockers to the PR.
+Track pre-existing or unrelated issues separately. Batch related fixes and
+verification before pushing; avoid repeatedly expanding the task and
+restarting full CI. Run the checks required for the final change.
+
+Read [`.github/COMMIT_STYLE.md`](.github/COMMIT_STYLE.md) before committing,
+creating a PR, or updating its description. Give commit and PR titles a
+conventional prefix and name the affected component or path. Mark completed work
+ready for review unless the user requested a draft.
 
 Assume the technical lead has no prior context. Start with the resulting
 behaviour, name the affected page, model or command, and explain internal terms
@@ -208,33 +251,10 @@ inaccurate.
 
 ### Visual evidence
 
-Attach visual evidence to PRs that change rendered UI, including N23 pages,
-N26 pages and React islands, authoring screens, and design-system components.
-This applies to local and cloud agents. Capture a screenshot for a static change
-or a short video (about 5–15 seconds) for an interaction. Small and copy-only UI
-changes still need evidence; automated tests do not replace it. If the change
-cannot be rendered with the available data, login or services, explain the
-limitation in the PR.
-
-Use the [`pr-screenshots`](.agents/skills/pr-screenshots/SKILL.md) skill for local
-capture and GitHub attachments. Use synthetic or local data and never commit
-generated screenshots or videos.
-
-For comparisons, match the viewport, zoom, theme and crop so both images have
-the same pixel size. Crop to the changed area while keeping enough context to
-understand it. Use a side-by-side Markdown table for narrow, matching captures
-(about 450px wide or less), such as a menu, card or mobile view:
-
-```markdown
-| Before | After |
-| --- | --- |
-| ![Equipment menu before](./screenshots/equipment/before.png) | ![Equipment menu after](./screenshots/equipment/after.png) |
-```
-
-Stack wider captures under separate `Before` and `After` headings, with a short
-line explaining what to look at. Wide images in a table shrink until the detail
-is hard to read. Keep videos outside tables so they play correctly.
-
-Keep evidence visible in the PR body. Only capture metadata or lengthy supporting
-notes belong in a collapsed `<details>` block. When editing the PR, preserve
-existing attachment URLs or replace evidence that no longer matches the UI.
+Every draft or review-ready PR that changes rendered UI needs visible evidence in
+its body, including small and copy-only changes. Use the
+[`pr-screenshots`](.agents/skills/pr-screenshots/SKILL.md) skill in local and cloud
+sessions. For static changes, default to matched screenshots in a Markdown table
+with `Before` and `After` columns when both images are readable side by side.
+Use a short video for interactions. If a capture or upload is blocked, explain
+the specific limitation in the PR body and include any evidence you can publish.

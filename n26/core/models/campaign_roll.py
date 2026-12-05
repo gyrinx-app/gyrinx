@@ -1,11 +1,19 @@
 """Campaign dice rolls retain the raw result separately from its modifier."""
 
+from typing import TYPE_CHECKING, ClassVar, Self
+
 from django.db import models
 
 from n26.core.models.abstract import Base
 
+if TYPE_CHECKING:
+    from n26.core.models.typed_manager import ModelObjects
+
 
 class CampaignRoll(Base):
+    if TYPE_CHECKING:
+        objects: ClassVar[ModelObjects[Self]]
+
     class Dice(models.TextChoices):
         D3 = "d3", "D3"
         D6 = "d6", "D6"

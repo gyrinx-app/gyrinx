@@ -1,6 +1,6 @@
-"""Setting a campaign up, and the arbitrator's pages for one.
+"""Campaign setup, membership, assets and arbitrator controls.
 
-Every view here asks the reader to sign in.
+All views require sign-in; each write checks its own campaign role.
 """
 
 from dataclasses import dataclass
@@ -15,65 +15,43 @@ from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
 
 from n26.core.listing import DANGER, LINK, SECONDARY, Action
+from n26.core.post_cycle import links as post_cycle_links
 from n26.core.views.permissions import (
     _any_campaign_or_404,
     _own_campaign_or_404,
     _recording_campaign_or_404,
 )
+from n26.library.scenario_tables import request_catalogue
 from n26.library.staged import sees_staged
 
-#: Campaigns per page in the searchable listing.
 CAMPAIGNS_PER_PAGE = 25
 
-#: How many accounts a search for somebody to invite offers at once. Enough
-#: to find the person, few enough that the page is not a directory.
+#: Maximum account matches in an invitation search.
 PEOPLE_FOUND = 10
 
-#: How many battles the campaign's page lists, newest first. A campaign
-#: played for a year has more than a page wants; the campaign's battles
-#: page lists the rest.
+#: Recent battles shown on the campaign page.
 BATTLES_ON_THE_PAGE = 10
 
-#: How many acts the campaign's own page shows before saying there are more.
-#: Enough to see what happened since last time without burying the page.
+#: Recent acts shown before linking to the full log.
 LOG_ON_THE_PAGE = 10
 
-#: How many acts one screenful of the full log holds. The same as a gang's
-#: history page, which reads the same shape of act.
+#: Complete acts per log page, matching gang history.
 LOG_PER_PAGE = 50
 
 
 @login_required
 def campaigns(request):
-    """Every campaign this reader is in, narrowed by ``?q=``.
-
-    Both kinds together: the campaigns they arbitrate and the ones they
-    were asked into and accepted. Somebody looking for a campaign does not
-    first decide which sort it was, and a page that held only one sort
-    would leave the other reachable by nothing but the invitation that has
-    already been answered.
-
-    Drawn by the same table the gangs list uses, so the two pages search the
-    same way and count the same way. The matching is the platform's
-    ``search_queryset`` for the same reason the gangs list uses it: a second
-    search written here is how two lists come to disagree about what a query
-    means.
-    """
-    # The gangs list builds the numbered links the same way, and a second
-    # copy of that would be a second set of addresses to keep in step.
+    """List campaigns the reader owns or has joined, with shared search and paging."""
     from gyrinx.querysets import search_queryset
     from n26.core.models import Campaign
     from n26.core.views.gangs import _pages
 
     query = request.GET.get("q", "").strip()
-    # Ordered by name and then by key: two campaigns may share a name now
-    # that the list holds other people's, and tied rows under a name-only
-    # sort are free to swap places from one page to the next.
+    # Use the key to keep equal names stable across pages.
     listed = (
         Campaign.objects.involving(request.user)
         .filter(archived=False)
-        # A row names its arbitrator with the badge they hold, which reads
-        # their profile and their grants.
+        # Load profile and grants for the arbitrator badge.
         .select_related("owner", "owner__profile", "campaign_type")
         .prefetch_related("owner__badge_grants")
         .order_by("name", "pk")
@@ -89,25 +67,17 @@ def campaigns(request):
             "invitations": invitations_for(request.user),
             "campaigns": rows,
             "query": query,
-            # How many rows this page carries, for a reader with no script:
-            # the live count is Alpine's, and without it the number beside
-            # the noun would be blank.
+            # Provide the count for readers without JavaScript.
             "listed": len(rows),
             "total": page.paginator.count,
-            # Drawn only where there is more than one, so a short list is a
-            # list rather than a list with a pager saying "1 of 1".
             "pages": _pages(request, page) if page.paginator.num_pages > 1 else None,
-            # Kept for the pager tests, which read the page itself.
             "page": page,
         },
     )
 
 
 def campaign_rows(listed):
-    """Campaign facts shared by the dashboard and the campaigns list.
-
-    Count memberships and battles independently so their rows do not multiply.
-    """
+    """Build dashboard and list rows, counting memberships and battles separately."""
     from n26.core.models import Battle, CampaignMembership
 
     memberships = (
@@ -136,22 +106,68 @@ def campaign_rows(listed):
     return rows
 
 
+def _campaign_form_props(request, form, *, action, cancel_href, submit_label):
+    """Project the value and validation state of the bound Django form."""
+    from django.middleware.csrf import get_token
+
+    from n26.core.widgets import rich_text_field_props
+
+    def field_props(name):
+        field = form[name]
+        return {
+            "label": field.label,
+            "description": field.help_text,
+            "errors": list(field.errors),
+        }
+
+    def text_props(name):
+        value = form[name].value()
+        return {**field_props(name), "value": "" if value is None else str(value)}
+
+    props = {
+        "action": action,
+        "cancelHref": cancel_href,
+        "submitLabel": submit_label,
+        "csrfToken": get_token(request),
+        "errors": list(form.non_field_errors()),
+        "name": text_props("name"),
+        "budget": text_props("budget"),
+        "summary": rich_text_field_props(form["summary"]),
+    }
+    if "campaign_type" in form.fields:
+        props["campaignType"] = {
+            **field_props("campaign_type"),
+            "options": [
+                {
+                    "pk": option.pk,
+                    "name": option.name,
+                    "description": option.description,
+                    "details": [*option.kinds, option.starts_with, *option.rules],
+                    "checked": option.checked,
+                }
+                for option in form.campaign_type_choices()
+            ],
+        }
+    if "status" in form.fields:
+        props["status"] = {
+            **text_props("status"),
+            "options": list(form.fields["status"].choices),
+        }
+        props["startingFromPool"] = {
+            **field_props("starting_from_pool"),
+            "checked": bool(form["starting_from_pool"].value()),
+        }
+    return props
+
+
 @login_required
 def create_campaign(request):
-    """Set a campaign up on a type. POST founds it and lands on its page.
-
-    Founding writes the campaign, its own pack and its own campaign type,
-    and the line that opens its log in one operation: a log whose first
-    entry is missing cannot be filled in afterwards, because nothing here
-    is ever rewritten.
-    """
+    """Found a campaign, its private content and its opening log entry atomically."""
     from n26.analytics import EventVerb, N26Noun, record
     from n26.core.campaigns import campaign_operation
     from n26.core.forms import FoundCampaignForm
     from n26.core.models import Campaign
 
-    # Staged campaign types are on the cards for whoever may see staged
-    # content and for nobody else.
     shown = sees_staged(request.user)
     if request.method == "POST":
         form = FoundCampaignForm(request.POST, include_staged=shown)
@@ -179,37 +195,36 @@ def create_campaign(request):
     return render(
         request,
         "n26/create_campaign.html",
-        {"form": form, "campaign_types": form.campaign_type_choices()},
+        {
+            "form": form,
+            "campaign_form": _campaign_form_props(
+                request,
+                form,
+                action=reverse("n26-create-campaign"),
+                cancel_href=reverse("n26-campaigns"),
+                submit_label="Set up campaign",
+            ),
+        },
     )
 
 
 @login_required
 def campaign(request, pk):
-    """One campaign, whoever is reading it.
+    """Render a campaign for any signed-in reader.
 
-    An arbitrator can send the address round the table, and everybody who
-    opens it reads the same campaign — the same facts, the same gangs, the
-    same battles, the same log. Accepted players can record battles and
-    dice rolls. Campaign management remains with the arbitrator.
-
-    Who the address reaches is the decorator's answer rather than this
-    one's: anybody signed in.
-
-    The log reads newest first and is cut to the most recent acts: the page
-    is a campaign, not its history, and a log that grew without bound would
-    push everything else off the bottom.
+    Management controls require the arbitrator; accepted players may record
+    battles and rolls. Roll dialogs can be returned without the full page.
     """
     from django.urls import reverse
 
+    from n26.core.cycle_display import dashboard_summary
     from n26.core.models import CampaignParticipant
     from n26.core.render import CampaignPlayerLine, load_owner_badges, render_campaign
     from n26.core.views.htmx import is_htmx
 
     accepted = CampaignParticipant.State.ACCEPTED
 
-    # A roll dialog asked for over htmx is sent on its own and names nobody
-    # — not the arbitrator, not a gang's owner — so only the whole page
-    # reads their badge data with the campaign and the sheet.
+    # Standalone dialogs show no owner badges, so defer those queries.
     asked_for_a_dialog = (
         request.method == "GET"
         and is_htmx(request)
@@ -221,10 +236,6 @@ def campaign(request, pk):
     sheet = render_campaign(
         found, viewer=request.user, with_owner_badges=not asked_for_a_dialog
     )
-    # The two roll questions the address may ask — ``?roll=`` for the pool,
-    # ``?starting=`` for one gang — and only the arbitrator's to ask. Over
-    # htmx the panel alone is sent, in its host, and the page underneath
-    # stays as it is; the address is corrected so a reload draws it again.
     rolling = _rolling(found, sheet, request.GET.get("roll", "")) if yours else None
     starting = (
         _starting(sheet, request.GET.get("starting", ""), request.GET.get("type", ""))
@@ -241,15 +252,12 @@ def campaign(request, pk):
         response["HX-Replace-Url"] = _table_action_href(request)
         return response
     if asked_for_a_dialog:
-        # Asked for a dialog that cannot be drawn — a stale or withdrawn
-        # question — so the whole page is served, and it names everybody.
+        # A stale dialog falls back to the full page, which needs owner badges.
         load_owner_badges(found.owner, *(line.owner for line in sheet.gangs))
     acts, more_acts = _recent_acts(found, request.user)
     battles = found.battles.filter(archived=False).prefetch_related("gangs", "winners")[
         :BATTLES_ON_THE_PAGE
     ]
-    # Read once and asked twice: the page draws the players, and whether
-    # this reader is one of them decides what it offers them.
     players = list(_players(found))
     player_lines = []
     for player in players:
@@ -277,17 +285,28 @@ def campaign(request, pk):
         player.user_id == reading and player.state == accepted for player in players
     )
 
+    from n26.core.campaign_setup import setup_checklist
+
+    cycle_summary = dashboard_summary(found, request.user)
     return render(
         request,
         "n26/campaign.html",
         {
             "campaign": found,
             "sheet": sheet,
+            "post_cycle_links": post_cycle_links(request.user, campaign=found),
+            "cycle_summary": cycle_summary,
+            "campaign_setup": setup_checklist(
+                found, sheet, players, cycle_summary, actor=request.user
+            ),
             "yours": yours,
             "log_href": reverse("n26-campaign-log", args=[found.pk]),
-            "more_actions": more_actions(found, yours=yours, playing=at_the_table),
-            # A player at the table brings their own gangs; the arbitrator
-            # brings anybody's. Both reach the same screen.
+            "more_actions": more_actions(
+                found,
+                yours=yours,
+                playing=at_the_table,
+                schedule_href=cycle_summary.schedule_href if cycle_summary else "",
+            ),
             "may_add_gang": yours or at_the_table,
             "may_record": yours or at_the_table,
             "players": players,
@@ -296,7 +315,6 @@ def campaign(request, pk):
             "invitation_count": invitation_count,
             "invitations": invitations,
             "battles": battles,
-            "battles_cut": sheet.battles_fought > BATTLES_ON_THE_PAGE,
             "acts": acts,
             "more_acts": more_acts,
             **_roll_context(
@@ -306,49 +324,64 @@ def campaign(request, pk):
     )
 
 
-def more_actions(campaign, *, yours, playing=False):
-    """The links in the campaign header's More actions menu.
-
-    Every player at the table may read the log. Only the arbitrator manages
-    the campaign's counters, labels and asset types, or archives it. Only a
-    player may leave: the arbitrator is never one. No separators.
-    """
-    actions = [
-        Action(
-            "View log",
-            LINK,
-            reverse("n26-campaign-log", args=[campaign.pk]),
-            SECONDARY,
-        )
-    ]
+def more_actions(campaign, *, yours, playing=False, schedule_href=""):
+    """Order campaign settings, destination pages and actions in separate groups."""
+    actions = []
     if yours:
+        edit = reverse("n26-edit-campaign", args=[campaign.pk])
         actions += [
+            Action("Campaign settings", LINK, edit, SECONDARY),
             Action(
                 "Counters and labels",
                 LINK,
-                reverse("n26-edit-campaign", args=[campaign.pk])
-                + "?tab=counters-and-labels",
+                edit + "?tab=counters-and-labels",
                 SECONDARY,
             ),
-            Action(
-                "Asset types",
-                LINK,
-                reverse("n26-edit-campaign", args=[campaign.pk]) + "?tab=asset-types",
-                SECONDARY,
-            ),
+            Action("Asset types", LINK, edit + "?tab=asset-types", SECONDARY),
             Action(
                 "Gang grouping",
                 LINK,
                 reverse("n26-campaign-grouping", args=[campaign.pk]),
                 SECONDARY,
             ),
+        ]
+    pages = []
+    if schedule_href:
+        pages.append(
+            Action(
+                "Phases & cycles",
+                LINK,
+                schedule_href,
+                SECONDARY,
+                separator_before=bool(actions),
+            )
+        )
+    pages += [
+        Action(
+            "Battles",
+            LINK,
+            reverse("n26-campaign-battles", args=[campaign.pk]),
+            SECONDARY,
+            separator_before=bool(actions) and not pages,
+        ),
+        Action(
+            "Activity log",
+            LINK,
+            reverse("n26-campaign-log", args=[campaign.pk]),
+            SECONDARY,
+        ),
+    ]
+    actions += pages
+    if yours:
+        actions.append(
             Action(
                 "Archive campaign",
                 LINK,
                 reverse("n26-archive-campaign", args=[campaign.pk]),
-                SECONDARY,
-            ),
-        ]
+                DANGER,
+                separator_before=True,
+            )
+        )
     if playing:
         actions.append(
             Action(
@@ -356,15 +389,14 @@ def more_actions(campaign, *, yours, playing=False):
                 LINK,
                 reverse("n26-leave-campaign", args=[campaign.pk]),
                 DANGER,
+                separator_before=not yours,
             )
         )
     return actions
 
 
 def _fill_addresses(sheet, campaign, *, yours, viewer, request=None, current_url=""):
-    """Put the addresses on a campaign sheet. The structure says who may
-    act; only the view knows where each act is asked, so the same filling
-    serves the page and the partial update a roll delivers."""
+    """Add role-specific URLs to a sheet for full-page and partial responses."""
     from django.urls import reverse
 
     from n26.core.owned import with_query
@@ -376,22 +408,37 @@ def _fill_addresses(sheet, campaign, *, yours, viewer, request=None, current_url
 
         prepare_gang_table(sheet, request, here, current_url=current_url)
         preferences = table_query(request, current_url=sheet.table_href)
+    from n26 import flags
+    from n26.core.phase_credits import table_actions
+
+    gang_ids = [
+        line.gang_id
+        for line in sheet.gangs
+        if (line.yours or yours) and not line.credits_unlimited
+    ]
+    phase_actions = {}
+    if (
+        gang_ids
+        and not campaign.archived
+        and flags.enabled(flags.CYCLE_TRACKING, viewer)
+    ):
+        phase_actions = table_actions(campaign, gang_ids, arbitrator=yours)
     for line in sheet.gangs:
+        line.phase_credits_label = phase_actions.get(str(line.gang_id), "")
+        if line.phase_credits_label:
+            line.phase_credits_href = reverse(
+                "n26-phase-credits", args=[campaign.pk, line.gang_id]
+            )
         line.href = reverse("n26-gang", args=[line.gang_id])
-        # The arbitrator of a campaign still being played may change any
-        # gang's credits here, and an owner their own.
         if not line.credits_unlimited and (
             line.yours or (yours and not campaign.archived)
         ):
             line.credits_href = reverse("n26-gang-credits", args=[line.gang_id])
-        # The arbitrator may take any gang out, and an owner their own.
         if yours or line.yours:
             line.remove_href = reverse(
                 "n26-campaign-remove-gang", args=[campaign.pk, line.gang_id]
             )
-        # The arbitrator may move a campaign counter on any gang in the
-        # campaign, and a gang's owner their own — the same act the gang
-        # sheet offers, posted from here and landing back here.
+        # Counter controls follow the same owner/arbitrator permissions as gang sheets.
         if yours or line.yours:
             for counter in line.counters:
                 if counter is not None and counter.assignment_id:
@@ -399,17 +446,12 @@ def _fill_addresses(sheet, campaign, *, yours, viewer, request=None, current_url
                     counter.back = (sheet.table_href or here) + "#gangs"
                     counter.adjust_href = with_query(counter.href, back=counter.back)
     if yours:
-        # What the arbitrator adds sits where it will show: an asset type
-        # becomes a table under Assets, a counter or a label becomes a
-        # column of the gangs table.
         sheet.add_asset_type_href = reverse(
             "n26-campaign-add-asset-type", args=[campaign.pk]
         )
         sheet.add_counter_href = reverse("n26-campaign-add-counter", args=[campaign.pk])
         sheet.add_label_href = reverse("n26-campaign-add-label", args=[campaign.pk])
         sheet.tables_href = reverse("n26-campaign-tables", args=[campaign.pk])
-        # A starting roll is asked on this page, for one gang and one asset
-        # type; the address names both so a reload asks it again.
         for line in sheet.gangs:
             for roll in line.starting_rolls:
                 roll.href = with_query(
@@ -423,8 +465,6 @@ def _fill_addresses(sheet, campaign, *, yours, viewer, request=None, current_url
                 reverse("n26-campaign-add-asset", args=[campaign.pk])
                 + f"?type={table.asset_type_id}"
             )
-            # Only where there is a rolled table: a control for a roll
-            # with nothing to roll from would be a control saying no.
             if table.tables:
                 table.roll_href = with_query(
                     sheet.table_href or here, roll=table.asset_type_id
@@ -474,10 +514,7 @@ def _fill_addresses(sheet, campaign, *, yours, viewer, request=None, current_url
 
 
 def _recent_acts(campaign, viewer):
-    """The acts the campaign page draws, oldest first, and how many more
-    there are. Only the acts that will be drawn are built; the rest are
-    counted rather than read, so a campaign played for a year opens as
-    quickly as one set up this morning."""
+    """Build the latest acts, return them newest first, and count the remainder."""
     from n26.core.history import (
         campaign_history,
         campaign_history_size,
@@ -491,9 +528,7 @@ def _recent_acts(campaign, viewer):
 
 
 def _rolling(campaign, sheet, asked):
-    """The pool roll ``?roll=`` asks for, where ``asked`` names one of the
-    campaign's Holding asset types with a rolled table. Anything else is
-    a page without the panel."""
+    """Resolve ?roll= to a Holding asset type with a campaign-held rolled table."""
     from django.urls import reverse
 
     from n26.library.territory_table import TERRITORY
@@ -501,9 +536,7 @@ def _rolling(campaign, sheet, asked):
     table = next((t for t in sheet.assets if t.asset_type_id == asked), None)
     if table is None or not table.tables:
         return None
-    # Three per gang is the rulebook's figure for Territories. An asset
-    # type the arbitrator declared has no such rule, so its dialog says
-    # nothing about how many to generate.
+    # Territories default to three per gang; custom asset types default to one.
     label = table.plural.lower()
     lead = f"Add unclaimed {label} to the campaign pool."
     count_help = "Choose how many to add to the unclaimed pool, up to 100 at a time."
@@ -528,9 +561,7 @@ def _rolling(campaign, sheet, asked):
 
 
 def _starting(sheet, gang_id, asked):
-    """The starting roll ``?starting=`` asks for: one gang in the
-    campaign, and an asset type of which it holds a rolled table.
-    Anything else is a page without the panel."""
+    """Resolve ?starting= to an active gang and an asset type it can roll for."""
     from django.urls import reverse
 
     from n26.library.territory_table import TERRITORY
@@ -541,8 +572,6 @@ def _starting(sheet, gang_id, asked):
     roll = next((r for r in line.starting_rolls if r.asset_type_id == asked), None)
     if roll is None:
         return None
-    # The type's own word, off the sheet's columns rather than peeled off
-    # the control's wording, so a change to the button cannot reach here.
     column = next(
         column for column in sheet.asset_types if column.asset_type_id == asked
     )
@@ -571,8 +600,7 @@ def _starting(sheet, gang_id, asked):
 
 
 def _island_field(bound):
-    """A form field as a roll island's props: its words, its value as
-    text and its errors."""
+    """Serialise a roll form field with its label, value, help and errors."""
     value = bound.value()
     return {
         "label": bound.label,
@@ -585,16 +613,10 @@ def _island_field(bound):
 def _roll_context(
     campaign, rolling, starting, form=None, *, redrawn=True, cancel_url=""
 ):
-    """What the roll dialogs template draws from: the open question, its
-    form, and which table its cards show as chosen.
+    """Build roll-dialog props from a fresh or refused form.
 
-    ``form`` is the bound form carrying a refusal, for a dialog drawn
-    again; without one the form is fresh, over the tables the dialog
-    offers. The chosen table is the one the form was posted with, or the
-    first offered — decided here rather than in the template, which
-    cannot compare two values inside a component's attribute. A posted
-    value that is not one of the tables offered falls back to the first,
-    so the cards still show one chosen and the script reads a known id.
+    An invalid table selection falls back to the first offered table so the
+    picker always names an available table.
     """
     from n26.core.forms import PoolRollForm, RollAssetForm
     from n26.library.models import AssetTable
@@ -660,7 +682,7 @@ def _roll_context(
                 bands = by_table[table.table_id]
                 if not bands:
                     continue
-                # Count only the assets allocation can reach with this table's die.
+                # Count only assets reachable by the selected table's die.
                 reachable = {
                     entry.asset_id
                     for roll in Dice.rolls(table.dice)
@@ -699,15 +721,13 @@ def _roll_context(
         "form": form,
         "redrawn": redrawn,
         "cancel_url": cancel_url or _campaign_page(campaign),
-        # A dialog drawn again after a refusal replaces one still open.
+        # Replace the refused dialog while keeping it open.
         "reopened": redrawn and form is not None and form.is_bound,
     }
 
 
 def _roll_dialog(request, campaign, rolling, starting, form, *, cancel_url=""):
-    """A refused roll's dialog on its own, in its host, for a page that is
-    not rebuilt: drawn open again with the refusal inside it. ``form`` is
-    the bound form carrying the refusal."""
+    """Return an open roll dialog carrying the bound form and its refusal."""
     return render(
         request,
         "n26/includes/campaign_roll_dialogs.html",
@@ -716,13 +736,11 @@ def _roll_dialog(request, campaign, rolling, starting, form, *, cancel_url=""):
 
 
 def _campaign_update(request, campaign):
-    """What a roll changed on the campaign page, delivered out of band:
-    the figures, the gangs table, the assets section and the log, each
-    redrawn whole from a fresh sheet, plus the dialog host emptied so the
-    panel closes. Whole sections rather than a row, because what a roll
-    adds is a new line, and no partial update can put one where there
-    was none. The address keeps the table’s sorting and grouping, and the
-    queued message rides along as a toast."""
+    """Redraw campaign sections and close the dialog after a roll.
+
+    Keep table sorting and grouping in the URL and deliver queued messages
+    as toasts.
+    """
     from n26.core.render import render_campaign
     from n26.core.views.htmx import with_toasts
 
@@ -735,10 +753,28 @@ def _campaign_update(request, campaign):
         request=request,
     )
     acts, more_acts = _recent_acts(campaign, request.user)
+    guidance = None
+    if campaign.owner_id == request.user.pk:
+        from n26.core.campaign_setup import setup_checklist
+        from n26.core.cycle_display import dashboard_summary
+
+        guidance = setup_checklist(
+            campaign,
+            sheet,
+            campaign.participants.only("state", "campaign_id"),
+            dashboard_summary(campaign, request.user),
+            actor=request.user,
+        )
     response = render(
         request,
         "n26/includes/campaign_update.html",
-        {"campaign": campaign, "sheet": sheet, "acts": acts, "more_acts": more_acts},
+        {
+            "campaign": campaign,
+            "sheet": sheet,
+            "acts": acts,
+            "more_acts": more_acts,
+            "campaign_setup": guidance,
+        },
     )
     response["HX-Replace-Url"] = sheet.table_href or _campaign_page(campaign)
     return with_toasts(request, response)
@@ -746,20 +782,15 @@ def _campaign_update(request, campaign):
 
 @login_required
 def roll_asset(request, pk):
-    """Roll from one of the campaign's tables to add an unclaimed asset:
-    the act behind the ``?roll=`` dialog.
+    """Roll campaign-held tables to add unclaimed assets.
 
-    The tables accepted are the rolled ones the campaign itself holds of
-    the asset type named, the same list the dialog offered. A refusal in
-    words is drawn into the dialog; a roll that happens updates the page
-    in place over htmx, and serves the plain campaign page without it.
-    GET reopens the dialog instead of acting.
+    HTMX receives a dialog refusal or updated sections; ordinary requests
+    redirect to the campaign page.
     """
     from n26.core.campaigns import campaign_operation, tables_in_play
     from n26.core.forms import PoolRollForm
     from n26.core.operations import Refusal
 
-    # Acts and leaves, or draws a dialog that names nobody.
     found = _own_campaign_or_404(request, pk, with_owner_badge=False)
     asked = request.POST.get("type", "") or request.GET.get("type", "")
     asset_type = _asset_type_asked_for(found, asked)
@@ -810,9 +841,7 @@ def roll_asset(request, pk):
 
 
 def _back_to_the_page(request, again):
-    """Leave a roll dialog for the page itself: a plain redirect, or over
-    htmx — where a redirect's body would be swallowed by ``hx-swap="none"``
-    and nothing would move — an ``HX-Redirect`` the browser follows."""
+    """Redirect normally or use HX-Redirect when hx-swap="none" would discard it."""
     from n26.core.views.htmx import is_htmx
 
     if not is_htmx(request):
@@ -823,12 +852,11 @@ def _back_to_the_page(request, again):
 
 
 def _roll_refused(request, campaign, form, again, question):
-    """A roll that did not happen — the form did not hold up, or the
-    operation refused it in words. Over htmx the dialog is drawn back
-    into its host, open, with the reason inside it, and nothing else on
-    the page moves; without htmx the reason is queued and the page with
-    the dialog open is served again. ``question`` builds the dialog's
-    facts from a fresh sheet."""
+    """Redisplay a refused roll against a fresh sheet.
+
+    HTMX replaces the dialog only; ordinary requests queue the error and
+    redirect to the page with the dialog open.
+    """
     from n26.core.campaign_table import prepare_gang_table
     from n26.core.render import render_campaign
     from n26.core.views.htmx import is_htmx
@@ -836,13 +864,11 @@ def _roll_refused(request, campaign, form, again, question):
     if not is_htmx(request):
         messages.error(request, _first_error(form))
         return redirect(again)
-    # A dialog names no gang's owner.
     sheet = render_campaign(campaign, viewer=request.user, with_owner_badges=False)
     prepare_gang_table(sheet, request, _campaign_page(campaign))
     asked = question(sheet)
     if asked is None:
-        # The dialog no longer has anything to offer — the table was
-        # withdrawn since it was drawn. The page is the only answer.
+        # The table was withdrawn, so return to the page instead.
         response = HttpResponse(status=204)
         response["HX-Redirect"] = _campaign_page(campaign)
         return response
@@ -856,9 +882,7 @@ def _roll_refused(request, campaign, form, again, question):
 
 
 def _roll_made(request, campaign):
-    """A roll that happened. Over htmx the page is updated in place and
-    the message shows as a toast; without htmx the plain campaign page
-    is served, with no anchor, so the message at its top is seen."""
+    """Update the campaign over HTMX or redirect to show the queued message."""
     from n26.core.views.htmx import is_htmx
 
     if is_htmx(request):
@@ -868,14 +892,7 @@ def _roll_made(request, campaign):
 
 @login_required
 def roll_starting_asset(request, pk, gang_pk):
-    """Roll one gang's starting asset from a table it holds: the act
-    behind the ``?starting=`` dialog.
-
-    The tables accepted are the rolled ones that gang holds of the asset
-    type named — stored or granted, the same list the dialog offered. The
-    asset lands assigned to the gang, and the gangs table redrawn names it
-    on the gang's line.
-    """
+    """Roll a gang-held table and assign its starting asset to that gang."""
     from django.core.exceptions import ValidationError
     from django.http import Http404
 
@@ -889,9 +906,7 @@ def roll_starting_asset(request, pk, gang_pk):
     from n26.core.operations import Refusal
     from n26.library.models import AssetTable
 
-    # Acts and leaves, or draws a dialog that names nobody.
     found = _own_campaign_or_404(request, pk, with_owner_badge=False)
-    # A key that is not a key at all is a bad link, not a server error.
     try:
         membership = (
             CampaignMembership.objects.filter(
@@ -961,14 +976,9 @@ def _campaign_page(campaign):
 
 
 def _badge_a_redrawn_page(request, campaign):
-    """A POST that did not act draws its page again, and every page under a
-    campaign names the arbitrator in its trail with the badge they hold.
+    """Load the arbitrator badge when a POST must redisplay its page.
 
-    The fetch reads their grants only where the request is a GET, since a
-    POST that acts leaves without drawing anybody. So a redraw reads them
-    here: ahead of the drawing, rather than during it, where it would be a
-    query in the middle of a template. A GET has them already and this
-    costs nothing.
+    GET lookups already include it; successful POSTs redirect without it.
     """
     from n26.core.render import load_owner_badges
 
@@ -977,9 +987,7 @@ def _badge_a_redrawn_page(request, campaign):
 
 
 def _first_error(form):
-    """The first thing wrong with a dialog's form, as the one sentence a
-    message can carry: the dialog is drawn again and the reader tries
-    once more."""
+    """Return the first form error for a queued message."""
     for errors in form.errors.values():
         for error in errors:
             return str(error)
@@ -988,18 +996,10 @@ def _first_error(form):
 
 @login_required
 def campaign_log(request, pk):
-    """The whole of a campaign's log, newest first, a screenful at a time.
+    """Filter and page complete campaign acts, newest first.
 
-    The campaign's own page cuts its log to the most recent acts; this is
-    where the rest are read. It opens for whoever the campaign's page opens
-    for — the arbitrator and the people they sent the address to — because
-    the log is the same story the page tells, told in full. Nothing here
-    changes anything. Accepted players and the arbitrator can open the
-    dice recording page from here.
-
-    Paged, because a campaign played for a year has more acts than one
-    page wants, and every act is built before the page is cut: acts fold
-    what rode with them, so they cannot be counted or cut by row.
+    Build acts before paging because one act may combine several ledger rows.
+    Only the displayed page needs actor badge data.
     """
     from n26.core.campaign_permissions import may_record_campaign
     from n26.core.history import campaign_history, load_actor_badges
@@ -1010,12 +1010,11 @@ def campaign_log(request, pk):
     acts = campaign_history(found, viewer=request.user)
     total = len(acts)
     filters, acts, narrowed = filter_campaign_acts(request, acts)
-    # Newest first before paging, so page one is the latest screenful
-    # rather than the founding.
+    # Sort newest first before paging.
     page = Paginator(list(reversed(acts)), LOG_PER_PAGE).get_page(
         request.GET.get("page")
     )
-    # The badges of the people this page names, and no other page's.
+    # Load actor badges only for the displayed page.
     load_actor_badges(page.object_list)
 
     return render(
@@ -1036,39 +1035,37 @@ def campaign_log(request, pk):
 
 @login_required
 def scenario_generator(request, pk):
-    """The scenario generator for a campaign: for each scenario table, roll
-    a D6, leave it out, or use a named entry, then see the scenario.
+    """Generate a scenario with its complete state in the query string.
 
-    It opens for whoever the campaign's page opens for, because players
-    set up a scenario before their battle, not only the arbitrator.
-    Nothing here is saved. Whoever may record battles can save the result
-    to the log or take it to Record a battle.
-
-    The whole state is in the query string. Generate scenario
-    (``?generate``) rolls once and redirects to an address holding the
-    result, under each table's key, and any pick that is not a roll, so
-    a reload or a shared link shows the same scenario, and generating
-    again keeps the picks and rolls afresh.
+    Generation redirects to fixed rolls and preserves explicit picks, making
+    results reloadable and shareable. Readers with recording permission can
+    save the scenario or use it for a battle.
     """
     from urllib.parse import urlencode
 
     from n26.core.campaign_permissions import may_record_campaign
     from n26.core.forms import ScenarioGeneratorForm
     from n26.core.scenarios import parse, rolls_of
+    from n26.core.views.scenario_props import scenario_picks_props
+    from n26.core.views.scenarios import reroll_dialog, side_job_changes
 
     found = _any_campaign_or_404(request, pk, with_owner_badge=True)
     here = reverse("n26-scenario-generator", args=[found.pk])
-    form = ScenarioGeneratorForm(request.GET)
+    form = ScenarioGeneratorForm(request.GET, catalogue=request_catalogue(request))
+    changed = side_job_changes(request, form, here)
+    if changed:
+        return changed
     valid = form.is_valid()
 
     if "generate" in request.GET and valid:
         query = {**form.chosen_picks(), **form.generate()}
         return redirect(f"{here}?{urlencode(query)}#scenario")
 
-    scenario, wrong = parse(request.GET)
+    scenario, wrong = parse(request.GET, request_catalogue(request))
     if wrong:
         scenario = []
     rolls = rolls_of(scenario)
+    reroll, reroll_links = reroll_dialog(request, here, rolls)
     record_href = save_href = ""
     if scenario and may_record_campaign(found, request.user):
         record_href = (
@@ -1084,12 +1081,16 @@ def scenario_generator(request, pk):
         {
             "campaign": found,
             "form": form,
+            "scenario_picks": scenario_picks_props(form),
             "scenario": scenario,
+            "rolls": rolls,
             "wrong": wrong,
             "share_url": request.get_full_path(),
+            "scenario_reroll": reroll,
+            "reroll_links": reroll_links,
             "record_href": record_href,
             "save_href": save_href,
-            # Print saves nothing, so whoever can read the campaign gets it.
+            # Printing requires read access rather than recording permission.
             "print_url": (
                 f"{reverse('n26-campaign-scenario-print', args=[found.pk])}"
                 f"?{urlencode({**(form.chosen_picks() if valid else {}), **rolls})}"
@@ -1100,12 +1101,9 @@ def scenario_generator(request, pk):
 
 @login_required
 def save_scenario(request, pk):
-    """Give a generated scenario a name and save it to the campaign's log.
+    """Save a named scenario to the log for an arbitrator or accepted player.
 
-    The generator's Save to log opens this page with the scenario in the
-    query string; the form carries it as hidden fields. Whoever may record
-    battles may save one. An error shows on the same page with the name
-    and the scenario kept, and anybody else gets a 404.
+    Carry scenario components in hidden fields and preserve them on errors.
     """
     from urllib.parse import urlencode
 
@@ -1118,18 +1116,20 @@ def save_scenario(request, pk):
         request, pk, with_owner_badge=request.method == "GET"
     )
     data = request.POST if request.method == "POST" else request.GET
-    scenario, wrong = parse(data)
+    scenario, wrong = parse(data, request_catalogue(request))
     if wrong:
         scenario = []
     generator = reverse("n26-scenario-generator", args=[found.pk])
-    picks_form = ScenarioGeneratorForm(request.GET)
+    picks_form = ScenarioGeneratorForm(
+        request.GET, catalogue=request_catalogue(request)
+    )
     picks = picks_form.chosen_picks() if picks_form.is_valid() else {}
     action_url = reverse("n26-save-scenario", args=[found.pk])
     if picks:
         action_url += f"?{urlencode(picks)}"
 
     if request.method == "POST":
-        form = SaveScenarioForm(request.POST)
+        form = SaveScenarioForm(request.POST, catalogue=request_catalogue(request))
         if form.is_valid():
             try:
                 with campaign_operation(found, actor=request.user) as act:
@@ -1144,7 +1144,9 @@ def save_scenario(request, pk):
                 query = {**picks, **form.cleaned_data["scenario_rolls"]}
                 return redirect(f"{generator}?{urlencode(query)}#scenario")
     else:
-        form = SaveScenarioForm(initial=rolls_of(scenario))
+        form = SaveScenarioForm(
+            initial=rolls_of(scenario), catalogue=request_catalogue(request)
+        )
 
     _badge_a_redrawn_page(request, found)
     return render(
@@ -1165,7 +1167,7 @@ def save_scenario(request, pk):
 
 @login_required
 def edit_campaign(request, pk):
-    """The facts an arbitrator may change after setting up."""
+    """Edit campaign settings, custom asset types, counters and labels."""
     from django.db.models import Q
     from django.urls import reverse
 
@@ -1263,8 +1265,7 @@ def edit_campaign(request, pk):
                 item = {"name": member.slot.choice_label}
                 labels.append(item)
                 thing, route = member.slot, "n26-campaign-archive-label"
-            # Only what the arbitrator added can be archived here; what the
-            # shared type gives is named once, under the lists.
+            # Archive only campaign additions; shared definitions remain read-only.
             if (
                 member.default_set_id == found.additions.built_ins_id
                 and thing.pack_id == found.pack_id
@@ -1309,6 +1310,17 @@ def edit_campaign(request, pk):
         {
             "form": form,
             "campaign": found,
+            "campaign_form": (
+                _campaign_form_props(
+                    request,
+                    form,
+                    action=edit_url,
+                    cancel_href=reverse("n26-campaign", args=[found.pk]),
+                    submit_label="Save campaign",
+                )
+                if tab == "general"
+                else None
+            ),
             "tab": tab,
             "edit_tabs": [
                 {"label": "General", "href": edit_url, "current": tab == "general"},
@@ -1336,15 +1348,7 @@ def edit_campaign(request, pk):
 
 @login_required
 def archive_campaign(request, pk):
-    """The question at its own address, then the act.
-
-    GET asks and changes nothing; the POST from that page archives. Archiving
-    is the whole of it, and the word the screen uses: the campaign stops
-    being listed and its pages stop opening, because every reader here asks
-    for live campaigns only. Nothing is destroyed, so nothing here says
-    "delete" — what a campaign recorded stays true whether or not it is
-    still on show.
-    """
+    """Confirm on GET and archive on POST, preserving the campaign records."""
     from n26.analytics import EventVerb, N26Noun, record
     from n26.core.campaigns import campaign_operation
 
@@ -1358,21 +1362,24 @@ def archive_campaign(request, pk):
         messages.success(request, f"Archived {name}.")
         return redirect("n26-campaigns")
 
-    return render(request, "n26/archive_campaign.html", {"campaign": found})
+    from n26.core.confirm_page import archive_campaign_page
+
+    return render(
+        request,
+        "n26/confirm_action.html",
+        {
+            "page": archive_campaign_page(request, found),
+            "head_title": f"Archive {found.name}",
+            "nav_here": "campaigns",
+            "campaign": found,
+        },
+    )
 
 
 def _addable_gangs(campaign, reader, arbitrating):
-    """The gangs this reader may put into this campaign, newest first.
+    """Offer active gangs owned by the reader, or by accepted players to an arbitrator.
 
-    The arbitrator draws on everybody at the table — the people who have
-    accepted a place, and themselves — because a campaign's gangs come
-    from its players and asking for an address is asking somebody to
-    fetch one. A player draws on their own and nobody else's.
-
-    Ordered by the last thing that happened to each, which is the ledger's
-    to answer: the gang somebody is picking is nearly always the one they
-    were last working on. A gang nothing has happened to yet sorts last
-    rather than first, where a null would put it.
+    Order by each gang's latest ledger event, with untouched gangs last.
     """
     from django.db.models import Exists, F, OuterRef, Subquery
 
@@ -1397,10 +1404,8 @@ def _addable_gangs(campaign, reader, arbitrating):
         Gang.objects.filter(owner_id__in=owners, archived=False)
         .select_related("owner", "stash")
         .annotate(
-            # The newest event of this gang's own, read one at a time rather
-            # than aggregated: a Max over the join groups every event
-            # belonging to every gang on the page to produce one sort key
-            # each, where this seeks the gang's own newest and stops.
+            # A correlated subquery reads one latest event per gang without grouping
+            # all joined events.
             last_touched=Subquery(
                 LedgerEvent.objects.filter(gang=OuterRef("pk"))
                 .order_by("-created")
@@ -1418,15 +1423,10 @@ def _addable_gangs(campaign, reader, arbitrating):
 
 @login_required
 def add_gang(request, pk):
-    """Put a gang into this campaign, chosen from the ones at its table.
+    """Add a gang selected from the reader's permitted owners.
 
-    The arbitrator sees every gang belonging to somebody who has accepted
-    a place, and their own; a player sees their own. Both pick from a list
-    rather than naming an address, and the same list decides what the POST
-    will accept — a gang the screen would not offer is not one it takes.
-
-    Nothing about the gang changes but where it plays, and the gang's own
-    history says it happened and who did it.
+    Validate POST against the same list shown by the picker. The operation
+    adds campaign grants and records the membership change.
     """
     from django.http import Http404
 
@@ -1453,10 +1453,6 @@ def add_gang(request, pk):
                 messages.error(request, str(refused))
             else:
                 messages.success(request, f"{gang.name} joined {found.name}.")
-                # Said after the fact, because the budget stops nobody. The
-                # sum is spelled out: a reader comparing this against their
-                # gang sheet should not have to work out which figures it
-                # added together.
                 gang.refresh_from_db()
                 if gang.credits_unlimited:
                     messages.warning(
@@ -1478,13 +1474,10 @@ def add_gang(request, pk):
         form = BringGangForm(gangs=offering)
     _badge_a_redrawn_page(request, found)
 
-    # Drawn here rather than in the template, which cannot ask a gang what
-    # it is worth without a query per row.
+    # Render gang wealth in bulk to avoid a query per picker row.
     drawn = offering
     if arbitrating:
-        # The arbitrator's rows name each gang's owner with their badge,
-        # which reads their profile and their grants: with the rows, never
-        # once per row.
+        # Preload owner badge data for the arbitrator's gang picker.
         drawn = offering.select_related("owner__profile").prefetch_related(
             "owner__badge_grants"
         )
@@ -1498,20 +1491,14 @@ def add_gang(request, pk):
             if row.credits_unlimited and row.owner_id == request.user.pk
             else "",
             "owner": row.owner.username,
-            # The person behind the name the arbitrator's rows draw. Which
-            # badge follows it is the platform's to decide from the person,
-            # so the name alone will not do.
             "owned_by": row.owner,
             "wealth": row.wealth,
-            # The arbitrator's rows draw the owner, so a search that did not
-            # reach it would find nothing for a name the reader can see.
+            # Search owner names because they are visible in the arbitrator's picker.
             "search": f"{row.name} {row.owner.username}".lower(),
             "playing": row.playing_now,
         }
         for row in drawn
     ]
-    # Only where there is somebody to tell apart: a list of one person's
-    # gangs is not narrowed by asking which person.
     players = sorted({row["owner"] for row in gangs})
     badges = {}
     picker = {
@@ -1532,12 +1519,11 @@ def add_gang(request, pk):
             }
             for row in gangs
         ],
-        # Each badge's artwork once, however many rows its holder has.
+        # Deduplicate badge artwork across gangs with the same owner.
         "badges": badges,
         "playerOptions": [{"value": name, "label": name} for name in players]
         if len(players) > 1
         else [],
-        # The ends of the wealth filter, which are also its off positions.
         "wealthCeiling": max((row["wealth"] for row in gangs), default=0),
     }
     return render(
@@ -1556,19 +1542,9 @@ def add_gang(request, pk):
 
 @login_required
 def remove_gang(request, pk, gang_pk):
-    """The question at its own address, then the act.
+    """Confirm and remove a gang, showing campaign grants and holdings it loses.
 
-    A gang that joins is given the campaign's types and everything they
-    bring, so taking it out gives all of it back — the carriers, the
-    Settlement, the counters, the label picks, every asset the gang holds
-    (``CampaignOperation.remove_gang``). The page lists what goes, read
-    off the gangs table's own line for the gang, so the reader sees the
-    same facts the campaign page shows.
-
-    The arbitrator may take out any gang; a gang's owner may take out
-    their own. Anybody else is told there is nothing here, as is a reader
-    asking after a gang not playing this campaign. A gang key that is not
-    a key at all is a bad link, not a server error.
+    The arbitrator may remove any active gang; its owner may remove their own.
     """
     from django.core.exceptions import ValidationError
     from django.http import Http404
@@ -1600,7 +1576,7 @@ def remove_gang(request, pk, gang_pk):
             messages.error(request, f"{gang.name} is not in {found.name}.")
         else:
             messages.success(request, f"Removed {gang.name} from {found.name}.")
-        # The top of the page, not the gangs table, so the message is in view.
+        # Return to the page top so the queued message is visible.
         return redirect(back)
 
     losing, returning = _what_the_gang_loses(found, gang)
@@ -1618,21 +1594,13 @@ def remove_gang(request, pk, gang_pk):
 
 
 def may_remove_gang(campaign, gang, user):
-    """Whether this reader may take this gang out of this campaign: the
-    campaign's arbitrator, or the gang's owner."""
+    """Allow the campaign arbitrator or the gang owner to remove the gang."""
     reading = getattr(user, "id", None)
     return reading is not None and reading in (campaign.owner_id, gang.owner_id)
 
 
 def _what_the_gang_loses(campaign, gang):
-    """What taking the gang out removes from it, and which of the
-    campaign's assets it holds go back unheld.
-
-    Read off the gangs table's line for the gang, so the page lists the
-    same facts the campaign page shows: each counter with its value, each
-    label with its pick, each possession. Empty values are left out,
-    since nothing is lost there.
-    """
+    """Read lost grants and returned holdings from the gang's campaign-sheet row."""
     from n26.core.render import render_campaign
 
     sheet = render_campaign(campaign, with_owner_badges=False)
@@ -1641,7 +1609,7 @@ def _what_the_gang_loses(campaign, gang):
 
 
 def _what_the_line_loses(sheet, line):
-    """``_what_the_gang_loses`` for a line of a sheet already rendered."""
+    """Extract lost grants and returned holdings from an existing sheet row."""
     losing = []
     returning = []
     for column, names in zip(sheet.asset_types, line.assets, strict=True):
@@ -1657,7 +1625,7 @@ def _what_the_line_loses(sheet, line):
 
 
 def _playing(campaign):
-    """The gangs currently in this campaign, for a picker to offer."""
+    """Offer the campaign's active gangs, ordered by name."""
     from n26.core.models import Gang
 
     return Gang.objects.filter(
@@ -1668,64 +1636,15 @@ def _playing(campaign):
 
 @login_required
 def add_battle(request, pk):
-    """Add a battle before it is fought; its outcome is recorded by editing it.
+    """Accepted players and the arbitrator record a battle."""
+    from n26.core.views.battle_editing import editor
 
-    The generator's Record a battle opens this page with the scenario's
-    rolls in the query string. They ride the form as hidden fields, are
-    summarised under the scenario's name, and are saved with the battle.
-    The name is left for the reader to give. Invalid components stay in
-    the hidden fields so submitting cannot silently discard them.
-    """
-    from n26.core.campaigns import campaign_operation
-    from n26.core.forms import BattleForm
-    from n26.core.operations import Refusal
-    from n26.core.scenarios import parse
-    from n26.core.views.scenario_props import battle_scenario_props
-
-    found = _recording_campaign_or_404(
-        request, pk, with_owner_badge=request.method == "GET"
-    )
-    playing = _playing(found)
-
-    if request.method == "POST":
-        form = BattleForm(request.POST, playing=playing)
-        if form.is_valid():
-            try:
-                with campaign_operation(found, actor=request.user) as act:
-                    battle = act.record_battle(**form.cleaned_data)
-            except Refusal as exc:
-                form.add_error(None, str(exc))
-            else:
-                messages.success(request, "Battle recorded.")
-                return redirect("n26-battle", pk=found.pk, battle_pk=battle.pk)
-    scenario, wrong = parse(request.POST if request.method == "POST" else request.GET)
-    if wrong:
-        scenario = []
-    if request.method != "POST":
-        form = BattleForm(playing=playing)
-        form.initial.update(
-            {key: request.GET[key] for key in form.scenario_keys if key in request.GET}
-        )
-
-    _badge_a_redrawn_page(request, found)
-    return render(
-        request,
-        "n26/add_battle.html",
-        {
-            "form": form,
-            "campaign": found,
-            "scenario_results": scenario,
-            "scenario_wrong": bool(wrong),
-            "battle_scenario": battle_scenario_props(
-                request.POST if request.method == "POST" else request.GET
-            ),
-        },
-    )
+    return editor(request, pk)
 
 
 @login_required
 def remove_battle(request, pk, battle_pk):
-    """The question at its own address, then the act."""
+    """Confirm on GET and remove the battle at the submitted revision on POST."""
     from n26.core.campaigns import campaign_operation
     from n26.core.operations import Refusal
     from n26.core.views.battles import battle_or_404
@@ -1763,17 +1682,14 @@ def remove_battle(request, pk, battle_pk):
 
 
 def _holding_assets(campaign, *, include_staged=False):
-    """The assets the Add control offers — ``addable_assets``, which is
-    also the rule ``add_asset`` refuses by."""
+    """Return the catalogue assets allowed by the campaign's add-asset policy."""
     from n26.core.campaigns import addable_assets
 
     return addable_assets(campaign, include_staged=include_staged)
 
 
 def _assets_anchor(campaign):
-    """The campaign page, opened at its assets section — where every act
-    on a campaign asset lands afterwards, since the assets are listed
-    there."""
+    """Link to the campaign's assets section."""
     from django.urls import reverse
 
     return reverse("n26-campaign", args=[campaign.pk]) + "#assets"
@@ -1797,19 +1713,14 @@ def _table_action_href(request, here=""):
 
 
 def _gangs_anchor(campaign):
-    """The campaign page, opened at its gangs table — where a counter or a
-    label the arbitrator adds shows as a column."""
+    """Link to the campaign's gangs table."""
     from django.urls import reverse
 
     return reverse("n26-campaign", args=[campaign.pk]) + "#gangs"
 
 
 def _campaign_asset_or_404(campaign, asset_pk):
-    """One of the campaign's assets, with its library asset and holder
-    along.
-
-    A key that is not a key at all is a bad link, not a server error.
-    """
+    """Load a campaign asset with its library definition and holder; reject bad keys."""
     from django.core.exceptions import ValidationError
     from django.http import Http404
 
@@ -1852,19 +1763,14 @@ def _asset_update(request, campaign, holding):
 
 
 def _holding_owner(campaign_asset, user):
-    """Whether this reader owns the gang holding the asset."""
+    """Check ownership of the gang currently holding this asset."""
     return campaign_asset.held and campaign_asset.holder.gang.owner_id == getattr(
         user, "id", None
     )
 
 
 def _asset_type_asked_for(campaign, value):
-    """The asset type named by ``?type=``, where it is one of this
-    campaign's Holding asset types; otherwise None, and the form offers
-    every asset type. A stray value is a plain link to the unscoped form,
-    not an error: nothing on the page writes one, and nothing is lost by
-    ignoring it.
-    """
+    """Resolve ?type= to a campaign Holding type, or leave the picker unfiltered."""
     from django.core.exceptions import ValidationError
 
     from n26.library.models import AssetType
@@ -1883,14 +1789,7 @@ def _asset_type_asked_for(campaign, value):
 
 @login_required
 def add_asset(request, pk):
-    """Add an asset the campaign deals in, held by nobody.
-
-    ``?type=`` narrows the assets offered to one asset type, which is how
-    the Add beside each type's table reaches here: an arbitrator adding a
-    territory is not choosing between territories and settlements. The asset
-    type rides the form's address too, so a failed submit redisplays the
-    same narrowed list.
-    """
+    """Add unclaimed catalogue assets, optionally filtered by ?type=."""
     if request.GET.get("source") == "custom":
         return new_asset(request, pk)
 
@@ -1941,8 +1840,6 @@ def add_asset(request, pk):
     submitted = set(form["asset"].value() or [])
 
     def card(asset):
-        # Show the type only when the picker is not already narrowed to it.
-        # A redisplay after a failed submit keeps the pick.
         income = income_of(asset)
         description = ", ".join(
             part
@@ -2003,7 +1900,6 @@ def add_asset(request, pk):
             if asset_type
             else "asset",
             "back": back,
-            # Drawn as cards, one per asset.
             "assets": assets,
             "fallback_options": [
                 {
@@ -2030,7 +1926,7 @@ def add_asset(request, pk):
 
 @login_required
 def assign_asset(request, pk, asset_pk):
-    """Give an asset to a gang playing the campaign, picked from the roll."""
+    """Assign a campaign asset to a selected active gang."""
     from n26.core.campaigns import campaign_operation
     from n26.core.forms import AssignAssetForm
     from n26.core.models import CampaignMembership
@@ -2095,10 +1991,9 @@ def assign_asset(request, pk, asset_pk):
 
 @login_required
 def unassign_asset(request, pk, asset_pk):
-    """The question at its own address, then the act.
+    """Confirm and return a held asset to the unclaimed pool.
 
-    The arbitrator may unassign any asset; the owner of the gang holding it
-    may hand it back. Anybody else is told there is nothing here.
+    Allow the arbitrator or the holding gang's owner.
     """
     from django.http import Http404
 
@@ -2112,7 +2007,6 @@ def unassign_asset(request, pk, asset_pk):
     arbitrating = found.owner_id == reading
     if not arbitrating and not _holding_owner(campaign_asset, request.user):
         raise Http404("No such asset in this campaign")
-    # A stale link to an asset nobody holds any more: nothing to ask.
     if not campaign_asset.held:
         messages.error(request, f"{campaign_asset} is not held by any gang.")
         if is_htmx(request):
@@ -2121,8 +2015,8 @@ def unassign_asset(request, pk, asset_pk):
 
     if request.method == "POST":
         holder = campaign_asset.holder.gang.name
-        # The owner acts for the gang they read as the holder; the
-        # arbitrator acts on the asset whoever holds it by now.
+        # The holding owner must still hold this asset; the arbitrator may act
+        # regardless of its current holder.
         try:
             with campaign_operation(found, actor=request.user) as act:
                 unassigned = act.unassign(
@@ -2160,12 +2054,10 @@ def unassign_asset(request, pk, asset_pk):
 
 @login_required
 def transfer_asset(request, pk, asset_pk):
-    """Hand a held asset to another gang playing the campaign.
+    """Transfer a held asset to another active gang.
 
-    The arbitrator may move any held asset; the owner of the gang holding
-    it may hand it over. Anybody else is told there is nothing here. The
-    gangs offered are the campaign's own less the one holding the asset,
-    and the same list decides what the POST will accept.
+    Allow the arbitrator or the holding gang's owner; validate the recipient
+    against the same list shown by the form.
     """
     from django.http import Http404
 
@@ -2181,7 +2073,6 @@ def transfer_asset(request, pk, asset_pk):
     arbitrating = found.owner_id == reading
     if not arbitrating and not _holding_owner(campaign_asset, request.user):
         raise Http404("No such asset in this campaign")
-    # A stale link to an asset nobody holds any more: nothing to hand over.
     if not campaign_asset.held:
         messages.error(request, f"{campaign_asset} is not held by any gang.")
         if is_htmx(request):
@@ -2238,9 +2129,6 @@ def transfer_asset(request, pk, asset_pk):
             ],
             "redrawn": is_htmx(request),
             "reopened": is_htmx(request) and request.method == "POST",
-            # The arbitrator transfers; the holding gang's owner hands over.
-            # Two words for one act, because the owner is giving something
-            # of their own away and the arbitrator is moving the campaign's.
             "verb": "Transfer" if arbitrating else "Hand over",
             "back": _asset_back(request, found, campaign_asset),
             "action": _table_action_href(request),
@@ -2254,7 +2142,7 @@ def transfer_asset(request, pk, asset_pk):
 
 @login_required
 def remove_asset(request, pk, asset_pk):
-    """The question at its own address, then the act."""
+    """Confirm on GET and remove a campaign asset on POST."""
     from n26.core.campaign_table import table_view_href
     from n26.core.campaigns import campaign_operation
     from n26.core.operations import Refusal
@@ -2288,19 +2176,8 @@ def remove_asset(request, pk, asset_pk):
     )
 
 
-# --- What the arbitrator adds --------------------------------------------------
-#
-# Four small pages, one per kind of thing the arbitrator may write into the
-# campaign's pack: an asset type, an asset, a counter, a label. Each is the
-# arbitrator's alone, posts to its own address, and lands back on the part
-# of the campaign page where what it added shows. The full authoring pages
-# are never opened to an arbitrator; what these ask is the whole of what
-# they may write, and none of them asks what an asset does.
-
-
 def _campaign_asset_types(campaign):
-    """Every asset type the campaign deals in — the shared type's and the
-    campaign's own — the shared type's first, each in its authored order."""
+    """List shared asset types before campaign additions, in authored order."""
     from django.db.models import Case, IntegerField, When
 
     from n26.library.models import AssetType
@@ -2320,15 +2197,14 @@ def _campaign_asset_types(campaign):
     )
 
 
-def _addition_page(request, campaign, form, template, act, back, **context):
-    """Run one of the arbitrator's additions through the campaign's line
-    and reply to the reader.
+def _addition_page(
+    request, campaign, form, template, act, back, *, island=None, **context
+):
+    """Validate and run a campaign-addition form through campaign_operation.
 
-    ``act`` performs the write against a ``CampaignOperation`` given the
-    form's clean data; a refusal in words lands on the form as an error
-    beside the fields rather than as a message on the next page, since the
-    reader is still on the form and can fix it. ``back`` is where the page
-    lands afterwards: the part of the campaign page the addition shows in.
+    Attach operation refusals to the form; redirect successful writes to back.
+    ``island`` runs after the owner badge is loaded and is passed to the
+    template as ``addition``.
     """
     from n26.core.campaigns import campaign_operation
     from n26.core.operations import Refusal
@@ -2343,6 +2219,8 @@ def _addition_page(request, campaign, form, template, act, back, **context):
             messages.success(request, said)
             return redirect(back)
     _badge_a_redrawn_page(request, campaign)
+    if island is not None:
+        context["addition"] = island()
     return render(
         request,
         template,
@@ -2384,9 +2262,7 @@ def add_asset_type(request, pk):
 
 
 def _ownership_cards(chosen):
-    """The two ownerships as radio cards, ``chosen`` checked. Holding
-    first: it is the one an arbitrator adding an asset type nearly always
-    means."""
+    """Build Holding and Possession radio cards with the selected value."""
     from n26.library.models import AssetType
 
     return [
@@ -2410,71 +2286,10 @@ def _ownership_cards(chosen):
 
 
 @login_required
-def edit_asset_type(request, pk, asset_type_pk):
-    """Change the labels or ownership of one of the campaign's own asset
-    types. Asset types that come with the campaign type are library
-    content and are not found here."""
-    from django.urls import reverse
-
-    from n26.core.campaigns import ownership_fixed_because
-    from n26.core.forms import EditAssetTypeForm
-    from n26.library.models import AssetType
-
-    found = _own_campaign_or_404(request, pk, with_owner_badge=request.method == "GET")
-    asset_type = get_object_or_404(
-        AssetType, pk=asset_type_pk, campaign_type_id=found.additions_id
-    )
-    fixed = ownership_fixed_because(found, asset_type)
-    form = EditAssetTypeForm(
-        request.POST or None,
-        initial={
-            "label_singular": asset_type.label_singular,
-            "label_plural": asset_type.label_plural,
-            "display_group": asset_type.display_group,
-            "ownership": asset_type.ownership,
-        },
-        ownership_locked=bool(fixed),
-    )
-
-    def act(op, data):
-        edited = op.edit_asset_type(
-            asset_type,
-            data["label_singular"],
-            data["ownership"],
-            label_plural=data["label_plural"],
-            display_group=data["display_group"],
-        )
-        if edited is None:
-            return "Nothing changed."
-        return f"Saved the asset type {edited.label_singular}."
-
-    ownership_note = ""
-    if fixed:
-        ownership_note = (
-            f"{asset_type.get_ownership_display()}. You cannot change this now. {fixed}"
-        )
-    return _addition_page(
-        request,
-        found,
-        form,
-        "n26/edit_asset_type.html",
-        act,
-        reverse("n26-edit-campaign", args=[found.pk]) + "?tab=asset-types",
-        asset_type=asset_type,
-        heading=f"Edit {asset_type.label_singular}",
-        ownership_note=ownership_note,
-        ownerships=[]
-        if fixed
-        else _ownership_cards(str(form["ownership"].value() or "")),
-    )
-
-
-@login_required
 def new_asset(request, pk):
-    """Write a new asset under one of the campaign's asset types.
+    """Create an asset under a campaign type and add Holdings to the unclaimed pool.
 
-    ``?type=`` picks the asset type in advance, which is how a link beside
-    one type's table reaches here; the reader may still change it.
+    The unified custom picker accepts ?type= to restrict the offered type.
     """
     from n26.core.campaign_table import table_view_href
     from n26.core.forms import NewAssetForm
@@ -2560,14 +2375,23 @@ def add_counter(request, pk):
         counter = op.add_counter(data["name"], opening=data["opening"])
         return f"Added the counter {counter}. Every gang starts at {data['opening']}."
 
+    back = _campaign_settings_url(found)
+    from n26.core.addition_pages import add_counter_page
+
     return _addition_page(
-        request, found, form, "n26/add_counter.html", act, _campaign_settings_url(found)
+        request,
+        found,
+        form,
+        "n26/add_counter.html",
+        act,
+        back,
+        island=lambda: add_counter_page(request, found, form, back),
     )
 
 
 @login_required
 def add_label(request, pk):
-    """Ask every gang in the campaign one question with fixed options."""
+    """Add a fixed-option label to every gang in the campaign."""
     from n26.core.forms import AddLabelForm
 
     found = _own_campaign_or_404(request, pk, with_owner_badge=request.method == "GET")
@@ -2577,22 +2401,26 @@ def add_label(request, pk):
         slot = op.add_label(data["name"], data["options"])
         return f"Added the label {slot.choice_label}. Every gang picks one option."
 
+    back = _campaign_settings_url(found)
+    from n26.core.addition_pages import add_label_page
+
     return _addition_page(
-        request, found, form, "n26/add_label.html", act, _campaign_settings_url(found)
+        request,
+        found,
+        form,
+        "n26/add_label.html",
+        act,
+        back,
+        island=lambda: add_label_page(request, found, form, back),
     )
 
 
 @login_required
 def archive_addition(request, pk, member_pk, kind):
-    """The question at its own address, then the act: archive a counter or
-    label the arbitrator added, taking it off every gang.
+    """Confirm and archive a campaign-added counter or label.
 
-    ``kind`` is ``"counter"`` or ``"label"``, fixed by the route. Only the
-    campaign's own additions are reachable (``own_addition``); Reputation,
-    Income and a gang's own questions are a 404 like any other key that
-    is not one. The page lists each gang with what it has, so the
-    arbitrator sees what goes before it goes, and says why when another
-    rule still uses the thing — without a button, since it would refuse.
+    Only the campaign's own additions are reachable. Show affected gang values
+    and any refusal caused by rules that still reference the addition.
     """
     from django.http import Http404
 
@@ -2627,33 +2455,53 @@ def archive_addition(request, pk, member_pk, kind):
         else f"the gang's pick for {name}"
     )
     _badge_a_redrawn_page(request, found)
+    heading = f"Archiving removes {name} from every gang in {found.name}"
+    consequences = (
+        f"Gangs that join later will not get it. "
+        f"Each gang's history keeps {kept}. "
+        f"You can unarchive it later to give each gang still in "
+        f"{found.name} what it had."
+    )
+    gangs = _what_each_gang_has(found, member)
+    refusal = archive_refusal(found, member)
+    from n26.core.confirm_page import archive_addition_page
+
     return render(
         request,
-        "n26/archive_campaign_addition.html",
+        "n26/confirm_action.html",
         {
+            "page": archive_addition_page(
+                request,
+                found,
+                kind=kind,
+                name=name,
+                action=request.path,
+                back=back,
+                heading=heading,
+                consequences=consequences,
+                gangs=gangs,
+                refusal=refusal,
+            ),
+            "head_title": f"Archive {name}",
+            "nav_here": "campaigns",
             "campaign": found,
             "kind": kind,
             "name": name,
             "action": request.path,
             "back": back,
-            "heading": f"Archiving removes {name} from every gang in {found.name}",
-            "consequences": (
-                f"Gangs that join later will not get it. "
-                f"Each gang's history keeps {kept}. "
-                f"You can unarchive it later to give each gang still in "
-                f"{found.name} what it had."
-            ),
-            "gangs": _what_each_gang_has(found, member),
-            "refusal": archive_refusal(found, member),
+            "heading": heading,
+            "consequences": consequences,
+            "gangs": gangs,
+            "refusal": refusal,
         },
     )
 
 
 def _what_each_gang_has(campaign, member):
-    """Each gang playing the campaign that carries one of its own counters
-    or labels, by gang name, with what to show beside it: the counter's
-    value, the option it picked, or that it has picked nothing yet. Two
-    queries whatever the number of gangs."""
+    """List active gangs carrying an addition with its counter value or label pick.
+
+    Load counter values with assignments; label picks use one extra query.
+    """
     from n26.core.models import Assignment
 
     copies = list(
@@ -2667,7 +2515,7 @@ def _what_each_gang_has(campaign, member):
         .order_by("gang_root__name", "pk")
     )
     if member.counter_id:
-        # A copy with no value yet reads as 0, as the gang sheet does.
+        # Match the gang sheet's zero value for an uninitialised counter.
         values = [getattr(copy, "counter_value", None) for copy in copies]
         return [
             {
@@ -2695,13 +2543,9 @@ def _what_each_gang_has(campaign, member):
 
 @login_required
 def unarchive_addition(request, pk, member_pk, kind):
-    """The question at its own address, then the act: give an archived
-    counter or label back to every gang still in the campaign.
+    """Confirm and restore a campaign-added counter or label.
 
-    ``kind`` is ``"counter"`` or ``"label"``, fixed by the route. Only the
-    campaign's own archived additions are reachable. The page lists the
-    gangs that get it back, with the value or option each had, and the
-    gangs that joined since, which get it new.
+    Preview returning values separately from defaults for gangs that joined later.
     """
     from django.http import Http404
 
@@ -2736,10 +2580,30 @@ def unarchive_addition(request, pk, member_pk, kind):
 
     preview = unarchive_preview(found, member)
     _badge_a_redrawn_page(request, found)
+    new_heading = (
+        f"Gangs that get {name} at its starting value"
+        if member.counter_id
+        else f"Gangs that get {name} with nothing picked"
+    )
+    from n26.core.confirm_page import unarchive_addition_page
+
     return render(
         request,
-        "n26/unarchive_campaign_addition.html",
+        "n26/confirm_action.html",
         {
+            "page": unarchive_addition_page(
+                request,
+                found,
+                kind=kind,
+                name=name,
+                action=request.path,
+                back=back,
+                returning=preview.returning,
+                new=preview.new,
+                new_heading=new_heading,
+            ),
+            "head_title": f"Unarchive {name}",
+            "nav_here": "campaigns",
             "campaign": found,
             "kind": kind,
             "name": name,
@@ -2747,30 +2611,16 @@ def unarchive_addition(request, pk, member_pk, kind):
             "back": back,
             "returning": preview.returning,
             "new": preview.new,
-            "new_heading": (
-                f"Gangs that get {name} at its starting value"
-                if member.counter_id
-                else f"Gangs that get {name} with nothing picked"
-            ),
+            "new_heading": new_heading,
         },
     )
 
 
-# --- The arbitrator's tables ---------------------------------------------------
-#
-# Which asset tables every gang in the campaign may roll on, beyond the ones
-# its type gives: the arbitrator opens a system table to the campaign, or
-# writes a table of their own and fills it from the catalogue. Every table
-# is held, never listed per campaign — opening one builds it into the
-# campaign's additions, and the roll controls read the holdings.
-
-
 def _tables_offered(campaign, *, include_staged=False):
-    """The tables of the campaign's Holding asset types the arbitrator
-    may open or close: a system pack's, or the campaign's own. Another
-    campaign's tables sit in that campaign's pack and are nobody else's.
-    Archived tables are left out, as at every surface where something
-    is newly chosen."""
+    """Offer unarchived tables from system packs or this campaign's pack.
+
+    Limit them to the campaign's asset types and the reader's staged-content access.
+    """
     from django.db.models import Q
 
     from n26.library.models import AssetTable
@@ -2792,9 +2642,7 @@ def _tables_offered(campaign, *, include_staged=False):
 
 
 def _given_tables(campaign):
-    """The tables the campaign's own type gives every gang — shown as
-    given, with no control, since they are not the arbitrator's to
-    close."""
+    """Return tables granted by the shared campaign type, which cannot be closed here."""
     from n26.library.models import DefaultAssignment
 
     return set(
@@ -2807,8 +2655,7 @@ def _given_tables(campaign):
 
 
 def _open_tables(campaign):
-    """The tables the arbitrator has opened: live members of the
-    additions' built-ins naming one."""
+    """Return tables granted by this campaign's active built-in additions."""
     from n26.library.models import DefaultAssignment
 
     return set(
@@ -2821,9 +2668,7 @@ def _open_tables(campaign):
 
 
 def _table_said(table):
-    """One table's facts under its name: its die, and how many of the
-    asset type it contains, in the type's own word — "D66 · 18
-    territories". An unrolled table says only what it contains."""
+    """Summarise a table's die and entry count using its asset type's labels."""
     asset_type = table.asset_type
     count = table.entry_count
     if count == 0:
@@ -2838,9 +2683,7 @@ def _table_said(table):
 
 
 def _tables_lead(asset_types):
-    """The Tables page's lead, in the one word where the campaign has one
-    Holding asset type and it is Territory — the common case — and in
-    general words otherwise."""
+    """Use Territory wording for a single Territory type, or generic asset wording."""
     from n26.library.territory_table import TERRITORY
 
     holding = [t for t in asset_types if t.is_holding]
@@ -2851,15 +2694,10 @@ def _tables_lead(asset_types):
 
 @login_required
 def campaign_tables(request, pk):
-    """The tables every gang in the campaign may roll on, by asset type,
-    and the ticks that open and close them.
+    """Open or close tables for every gang, grouped by Holding asset type.
 
-    Under each Holding asset type: the tables the campaign's type gives,
-    shown as given; then every other table of that type the arbitrator
-    may open — a system pack's, or one written for this campaign — each
-    with a tick saying every gang may roll on it. POST reads the ticks
-    against what stood before: newly ticked tables are opened, newly
-    unticked ones closed, and nothing else is touched.
+    Shared built-in tables remain read-only. Apply changes only where the
+    submitted selection differs from the campaign's current additions.
     """
     from n26.core.campaigns import campaign_operation
     from n26.core.forms import OpenTablesForm
@@ -2964,8 +2802,7 @@ def campaign_tables(request, pk):
 
 
 def _table_href(campaign, table):
-    """Where a table's entries are read and, for the campaign's own,
-    changed. A system table has no page here: it is the book's."""
+    """Link to editable campaign-owned tables; shared tables have no page here."""
     from django.urls import reverse
 
     if table.pack_id != campaign.pack_id:
@@ -2975,7 +2812,7 @@ def _table_href(campaign, table):
 
 @login_required
 def new_table(request, pk):
-    """Write a new asset table for this campaign, then go and fill it."""
+    """Create a campaign table and redirect to its entry editor."""
     from django.urls import reverse
 
     from n26.core.campaigns import campaign_operation
@@ -3034,9 +2871,7 @@ def new_table(request, pk):
 
 
 def _own_table_or_404(campaign, table_pk):
-    """One of the campaign's own tables — written into its pack — with its
-    asset type along. A system table is not edited here, and a key that
-    is not a key is a bad link."""
+    """Load a table from this campaign's pack with its asset type; reject bad keys."""
     from django.core.exceptions import ValidationError
     from django.http import Http404
 
@@ -3054,14 +2889,10 @@ def _own_table_or_404(campaign, table_pk):
 
 @login_required
 def campaign_table(request, pk, table_pk):
-    """One of the campaign's own tables: its entries, whether its bands
-    cover its die, and the form that adds an entry from the catalogue.
+    """Edit a campaign table and display its die coverage.
 
-    The assets offered are the ones the campaign may add by hand, of the
-    table's asset type: the same list the Add control offers, so a table
-    lists nothing the campaign could not add. POST adds one entry; what
-    the library refuses — another type's asset, a band on an unrolled
-    table — lands on the form in words.
+    Offer only addable assets of the table's type and display entry validation
+    errors on the form.
     """
     from django.core.exceptions import ValidationError
     from django.db.models import F
@@ -3141,15 +2972,13 @@ def campaign_table(request, pk, table_pk):
 
 @login_required
 def remove_table_entry(request, pk, table_pk, entry_pk):
-    """Take one entry off one of the campaign's own tables. POST is the
-    act; a GET is a plain link back to the table."""
+    """Remove a campaign table entry on POST; redirect GET without changing it."""
     from django.core.exceptions import ValidationError
     from django.http import Http404
 
     from n26.core.campaigns import campaign_operation
     from n26.library.models import AssetTableEntry
 
-    # Acts and leaves; nothing here names anybody.
     found = _own_campaign_or_404(request, pk, with_owner_badge=False)
     table = _own_table_or_404(found, table_pk)
     if request.method == "POST":
@@ -3169,11 +2998,7 @@ def remove_table_entry(request, pk, table_pk, entry_pk):
 
 
 def invitations_for(user):
-    """The campaigns this reader has been asked into and not yet answered.
-
-    Drawn on the campaigns list and the home page's campaigns tab, because an
-    invitation nobody sees is an invitation nobody answers.
-    """
+    """Return unanswered invitations to active campaigns with arbitrator badge data."""
     from n26.core.models import CampaignParticipant
 
     if not user.is_authenticated:
@@ -3184,8 +3009,7 @@ def invitations_for(user):
             state=CampaignParticipant.State.INVITED,
             campaign__archived=False,
         )
-        # Each invitation names its arbitrator with the badge they hold,
-        # which reads their profile and their grants.
+        # Preload arbitrator profile and grants for invitation badges.
         .select_related(
             "campaign", "campaign__owner", "campaign__owner__profile", "invited_by"
         )
@@ -3195,13 +3019,7 @@ def invitations_for(user):
 
 
 def _person(value):
-    """The active account with this id, or None.
-
-    Ids arrive from forms and addresses, where anything can be typed. A
-    primary key column refuses a value it cannot parse by raising, so asking
-    for one straight from a request is a way to answer a stray character with
-    a server error.
-    """
+    """Return an active account for a numeric id, or None for invalid input."""
     from django.contrib.auth.models import User
 
     try:
@@ -3211,12 +3029,9 @@ def _person(value):
 
 
 def _plays_in(campaign, user):
-    """Whether this reader has a place at this campaign's table.
+    """Check accepted participation, excluding pending or declined invitations.
 
-    Accepted and nothing else: an invitation still waiting has not been
-    answered, and a declined one is over. Somebody who arbitrates the
-    campaign is not a player in it, so callers asking "may this reader act
-    here" have to ask both questions.
+    Arbitrators are authorised separately from this player check.
     """
     from n26.core.models import CampaignParticipant
 
@@ -3230,13 +3045,12 @@ def _plays_in(campaign, user):
 
 
 def _players(campaign):
-    """Everybody asked into this campaign, and what they said."""
+    """Load campaign participants and their states with user badge data."""
     from n26.core.models import CampaignParticipant
 
     return (
         CampaignParticipant.objects.filter(campaign=campaign)
-        # Each player is drawn with the badge they hold, which reads their
-        # profile and their grants.
+        # Preload profile and grants for participant badges.
         .select_related("user", "user__profile")
         .prefetch_related("user__badge_grants")
         .order_by("user__username")
@@ -3245,20 +3059,16 @@ def _players(campaign):
 
 @login_required
 def add_player(request, pk):
-    """Find somebody by name, and ask them into the campaign.
+    """Search active accounts and invite a selected person.
 
-    The search is an ordinary ``?q=`` form, so the page works typed and
-    submitted with no scripting; htmx makes the same request as you type and
-    swaps the results in. Which person is being asked rides the address too,
-    so the message dialog is a state the server draws rather than something
-    the browser opens: a reload lands back on the same question.
+    Keep search and the selected invitation dialog in the URL for reloads.
     """
     from django.contrib.auth.models import User
 
     from n26.core.campaigns import campaign_operation
+    from n26.core.invite_pages import add_player_page
     from n26.core.operations import Refusal
 
-    # The trail names the arbitrator with their badge; a POST redirects.
     found = _own_campaign_or_404(request, pk, with_owner_badge=request.method == "GET")
     query = request.GET.get("q", "").strip()
 
@@ -3277,21 +3087,19 @@ def add_player(request, pk):
         return redirect("n26-campaign-add-player", pk=found.pk)
 
     players = list(_players(found))
-    # Already asked, so the search offers them as asked rather than again.
+    # Mark existing participants in the search results.
     asked_already = {player.user_id for player in players}
     people = []
     if query:
         people = list(
             User.objects.filter(username__icontains=query, is_active=True)
             .exclude(pk=found.owner_id)
-            # Each person found is named with the badge they hold, which
-            # reads their profile and their grants.
+            # Preload profile and grants for search-result badges.
             .select_related("profile")
             .prefetch_related("badge_grants")
             .order_by("username")[:PEOPLE_FOUND]
         )
 
-    # Which person the message box is being written for, from the address.
     asking = _person(request.GET.get("invite")) if request.GET.get("invite") else None
 
     return render(
@@ -3299,26 +3107,29 @@ def add_player(request, pk):
         "n26/add_player.html",
         {
             "campaign": found,
-            "players": players,
-            "query": query,
-            "people": people,
-            "asked_already": asked_already,
-            "asking": asking,
+            "add_player": add_player_page(
+                request,
+                found,
+                players=players,
+                people=people,
+                asked=asked_already,
+                query=query,
+                asking=asking,
+            ),
         },
     )
 
 
 @login_required
 def remove_player(request, pk, user_pk):
-    """The question at its own address, then the act."""
+    """Confirm removal of a player, optionally removing their gangs too."""
     from n26.core.campaigns import campaign_operation
     from n26.core.models import CampaignParticipant
 
     found = _own_campaign_or_404(request, pk, with_owner_badge=request.method == "GET")
     players = CampaignParticipant.objects.select_related("user")
     if request.method != "POST":
-        # The question names the player with their badge, which reads
-        # their profile and their grants; the act names nobody.
+        # Load player badges only for the confirmation page.
         players = players.select_related("user__profile").prefetch_related(
             "user__badge_grants"
         )
@@ -3326,8 +3137,7 @@ def remove_player(request, pk, user_pk):
 
     if request.method == "POST":
         name = player.user.username
-        # Their gangs stay unless the arbitrator chose to remove them. A
-        # player with no gangs is offered no choice and posts none.
+        # Remove gangs only when explicitly requested.
         with_gangs = request.POST.get("gangs") == "remove"
         with campaign_operation(found, actor=request.user) as act:
             removed = act.remove_player(player, with_gangs=with_gangs)
@@ -3355,13 +3165,10 @@ def remove_player(request, pk, user_pk):
 
 @login_required
 def leave_campaign(request, pk):
-    """The question at its own address, then the act.
+    """Confirm an accepted player's departure and remove their active gangs.
 
-    Only an accepted player may leave. The arbitrator is never one, and
-    anybody else is told there is nothing here. Leaving takes every gang
-    of theirs out as removing it would (``CampaignOperation.leave``), so
-    the page lists what each gang loses, gang by gang, and the battles of
-    theirs that are still unfinished. Leaving does not wait for those.
+    Preview each gang's losses and unfinished battles; unfinished work does not
+    block departure.
     """
     from django.http import Http404
 
@@ -3383,12 +3190,10 @@ def leave_campaign(request, pk):
             messages.success(request, f"You and your {gangs} left {found.name}.")
         else:
             messages.success(request, f"You left {found.name}.")
-        # The top of the page, not the gangs table, so the message is in view.
+        # Return to the page top so the queued message is visible.
         return redirect(back)
 
     sheet = render_campaign(found, with_owner_badges=False)
-    # The player's gangs are read off the sheet, so every gang listed has a
-    # line to read its losses from.
     lines = [
         line
         for line in sheet.gangs
@@ -3412,7 +3217,7 @@ def leave_campaign(request, pk):
 
 
 def _gangs_of(campaign, user):
-    """The gangs this person owns that are playing this campaign, by name."""
+    """List a player's active gangs in this campaign, ordered by name."""
     from n26.core.models import Gang
 
     return Gang.objects.filter(
@@ -3424,8 +3229,7 @@ def _gangs_of(campaign, user):
 
 @dataclass(frozen=True)
 class GangLosses:
-    """One gang on the leave page: what it loses, and which assets it
-    holds go back to the campaign. Each list is (column, value) pairs."""
+    """One departing gang's lost grants and returned holdings, as (column, value) pairs."""
 
     name: str
     losing: list
@@ -3434,20 +3238,14 @@ class GangLosses:
 
 @dataclass(frozen=True)
 class UnfinishedBattle:
-    """A battle the leave page points at: what to call it, and where to go."""
+    """A label and URL for unfinished work on the leave page."""
 
     label: str
     href: str
 
 
 def _unfinished_battles(campaign, gang_ids):
-    """The leaving player's post-battle reports still in draft, and the
-    battles their gangs fought that have no result yet.
-
-    Drafts stay the owner's to finish once they have left. A battle's
-    result is the arbitrator's to record. Gangs taken out earlier are not
-    listed: leaving changes nothing about them.
-    """
+    """List draft reports and unrecorded battles involving the departing gangs."""
     from n26.core.models import Battle, PostBattleReport
 
     if not gang_ids:
@@ -3482,12 +3280,9 @@ def _unfinished_battles(campaign, gang_ids):
 
 @login_required
 def answer_invitation(request, pk):
-    """Accept or decline an invitation, as the person who was asked.
+    """Accept or decline the signed-in reader's own campaign invitation.
 
-    Not owner-scoped, and deliberately: the one page in this feature acted on
-    by somebody who does not own the campaign. What stands in for ownership
-    is the invitation itself — no invitation, no answer, and the address says
-    nothing about a campaign the reader was never asked into.
+    Read its stored state under the campaign lock before choosing the response.
     """
     from django.core.exceptions import ValidationError
     from django.http import Http404
@@ -3500,8 +3295,6 @@ def answer_invitation(request, pk):
     if request.method != "POST":
         return redirect("n26-campaigns")
 
-    # A malformed address is a 404, not a server error: the key column
-    # refuses what it cannot parse by raising, and anybody may type anything.
     try:
         player = get_object_or_404(
             CampaignParticipant.objects.select_related("campaign"),
@@ -3522,8 +3315,7 @@ def answer_invitation(request, pk):
     accepted = answer == "accept"
     with campaign_operation(campaign, actor=request.user) as act:
         answered = act.answer_invitation(request.user, accepted)
-        # Read the stored result while the campaign lock still excludes
-        # removal. A stale form may refer to an invitation already withdrawn.
+        # Read invitation state while the campaign lock prevents concurrent removal.
         state = (
             CampaignParticipant.objects.filter(pk=player.pk)
             .values_list("state", flat=True)

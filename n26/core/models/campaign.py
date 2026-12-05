@@ -1,7 +1,12 @@
+from typing import TYPE_CHECKING, ClassVar, Self
+
 from django.db import models
 from django.utils.dateformat import format as format_date
 
 from n26.core.models.abstract import Archived, Base, Owned
+
+if TYPE_CHECKING:
+    from n26.core.models.typed_manager import ModelObjects
 
 
 class CampaignQuerySet(models.QuerySet):
@@ -54,9 +59,7 @@ class Campaign(Base, Owned, Archived):
         help_text="The campaign's current status, set by its arbitrator.",
     )
 
-    #: Named here rather than taken from ``Owned`` because the other edition
-    #: has a Campaign too, and two models of the same name would claim the
-    #: same reverse accessor on the user.
+    #: Use a separate user reverse accessor from the other edition's Campaign model.
     owner = models.ForeignKey(
         "auth.User",
         on_delete=models.CASCADE,
@@ -77,11 +80,9 @@ class Campaign(Base, Owned, Archived):
             "joins is assigned this type and is given its built-ins."
         ),
     )
-    #: The arbitrator's own pack, created at founding. Holds the additions
-    #: type and everything the arbitrator creates for this campaign. Pack
-    #: pickers offer the system pack alone, so nothing here is ever offered
-    #: to another campaign or gang. Neither the pack nor the campaign can be
-    #: deleted while the other stands.
+    #: Keep campaign additions and arbitrator-created content in a dedicated
+    #: owned pack. PROTECT prevents deleting the pack while the campaign
+    #: references it.
     pack = models.OneToOneField(
         "library.ContentPack",
         on_delete=models.PROTECT,
@@ -119,10 +120,8 @@ class Campaign(Base, Owned, Archived):
             "Pre-campaign. Leave blank for no budget."
         ),
     )
-    #: The arbitrator's own words: what this campaign is, and whatever the
-    #: table has agreed. Editor HTML, stored as written and sanitised on the
-    #: way out (n26.core.templatetags.richtext), so a tightened allowlist
-    #: reaches what was already saved.
+    #: Store editor HTML unchanged and sanitise through the richtext filter
+    #: when rendering, so allowlist updates also apply to saved content.
     summary = models.TextField(blank=True, default="")
     starting_from_pool = models.BooleanField(
         default=False,
@@ -153,9 +152,12 @@ class CampaignEvent(Base):
     filtered by kind.
     """
 
-    #: Long enough for a rename: two campaign names and the arrow between
-    #: them. Events are never rewritten, so a truncated note stays truncated.
-    NOTE_LENGTH = 512
+    if TYPE_CHECKING:
+        objects: ClassVar[ModelObjects[Self]]
+
+    #: Fits both versions of a scenario with six side jobs identified by
+    #: their table keys. Events are never rewritten.
+    NOTE_LENGTH = 768
 
     class Kind(models.TextChoices):
         CREATED = "created", "Set up"
@@ -196,13 +198,12 @@ class CampaignEvent(Base):
         ASSET_CREATED = "asset_created", "Asset created"
         COUNTER_ADDED = "counter_added", "Counter added"
         LABEL_ADDED = "label_added", "Label added"
-        # A counter or label the arbitrator added, taken off every gang.
-        # Each gang's removal is that gang's ledger event, written under
-        # the same mark, so the log shows the archive as this one line.
+        # Archive the arbitrator's counter or label across member gangs. Share
+        # the batch with gang removal events so campaign history groups the change.
         COUNTER_ARCHIVED = "counter_archived", "Counter archived"
         LABEL_ARCHIVED = "label_archived", "Label archived"
-        # The same counter or label given back to every gang still in the
-        # campaign, each gang's restoration written under the same mark.
+        # Restore the counter or label for current member gangs, sharing a
+        # batch with their restoration events.
         COUNTER_UNARCHIVED = "counter_unarchived", "Counter unarchived"
         LABEL_UNARCHIVED = "label_unarchived", "Label unarchived"
         # Changes to the asset tables available to every gang in the
@@ -214,6 +215,12 @@ class CampaignEvent(Base):
         # The note stores the scenario name and component values.
         # Recording a battle with a scenario is BATTLE_RECORDED.
         SCENARIO_SAVED = "scenario_saved", "Scenario saved"
+        # A battle's generated scenario changed. The note stores the old
+        # and new component values, "objective=2|objective=5", and the
+        # log names the entries from the tables as they are now.
+        SCENARIO_CHANGED = "scenario_changed", "Scenario changed"
+        SCHEDULE_EDITED = "schedule_edited", "Schedule edited"
+        CYCLE_TRANSITION = "cycle_transition", "Cycle changed"
 
     campaign = models.ForeignKey(
         "n26.Campaign",
@@ -292,6 +299,9 @@ class CampaignMembership(Base):
     card can then show where each came from, and leaving removes them all
     at once.
     """
+
+    if TYPE_CHECKING:
+        objects: ClassVar[ModelObjects[Self]]
 
     campaign = models.ForeignKey(
         "n26.Campaign",
@@ -380,6 +390,9 @@ class CampaignAsset(Base):
     decided by the code that makes assignments.
     """
 
+    if TYPE_CHECKING:
+        objects: ClassVar[ModelObjects[Self]]
+
     #: Where the effects engine finds a campaign asset's modifiers: on the
     #: library asset it stands for, supplemented by an optional income override.
     carries_modifiers_of = "asset"
@@ -451,6 +464,9 @@ class CampaignAsset(Base):
 class Battle(Base, Archived):
     """A campaign battle and its result, separate from changes to the gangs."""
 
+    if TYPE_CHECKING:
+        objects: ClassVar[ModelObjects[Self]]
+
     class Result(models.TextChoices):
         NOT_RECORDED = "not_recorded", "Not recorded"
         DRAW = "draw", "Draw"
@@ -459,6 +475,13 @@ class Battle(Base, Archived):
     campaign = models.ForeignKey(
         "n26.Campaign",
         on_delete=models.CASCADE,
+        related_name="battles",
+    )
+    cycle = models.ForeignKey(
+        "n26.CampaignCycle",
+        on_delete=models.RESTRICT,
+        null=True,
+        blank=True,
         related_name="battles",
     )
     #: The date the battle was played, as the players enter it, not when it
@@ -522,16 +545,22 @@ class Battle(Base, Archived):
     def __str__(self):
         return self.title
 
+    def clean(self):
+        from django.core.exceptions import ValidationError
+
+        super().clean()
+        if self.cycle_id and self.cycle.campaign_id != self.campaign_id:
+            raise ValidationError({"cycle": "Select a cycle from this campaign."})
+
     @property
     def title(self):
         return self.scenario or f"Battle on {format_date(self.date, 'j M Y')}"
 
     @property
     def gang_outcomes(self):
-        """Each participant with whether it won, by name.
+        """Return participants in name order with their winner flags.
 
-        Reads ``gangs`` and ``winners`` through ``.all()`` so a list that
-        prefetched both asks nothing more per battle.
+        Read prefetched gangs and winners through all() to avoid queries per battle.
         """
         won = {gang.pk for gang in self.winners.all()}
         return [
@@ -576,6 +605,9 @@ class CampaignParticipant(Base):
     declined participants are not members. The campaign's views decide
     what a member may do.
     """
+
+    if TYPE_CHECKING:
+        objects: ClassVar[ModelObjects[Self]]
 
     class State(models.TextChoices):
         INVITED = "invited", "Invited"
@@ -633,9 +665,7 @@ class CampaignParticipant(Base):
         return self.state == self.State.INVITED
 
     def get_absolute_url(self):
-        """The invited campaign's page, which notifications about this
-        invitation link to. The campaign's views decide who may open it.
-        """
+        """Return the campaign URL used by invitation notifications; views enforce access."""
         from django.urls import reverse
 
         return reverse("n26-campaign", args=[self.campaign_id])

@@ -1,12 +1,16 @@
+from typing import TYPE_CHECKING, ClassVar, Self
+
 from django.db import models
 
 from gyrinx.models import Base
 
+if TYPE_CHECKING:
+    from n26.core.models.typed_manager import ModelObjects
+
 
 class WebhookRequest(Base):
-    """
-    Webhook is a URL that will receive POST requests when certain events occur.
-    """
+    if TYPE_CHECKING:
+        objects: ClassVar[ModelObjects[Self]]
 
     source = models.CharField(max_length=150, blank=False, null=False)
     event = models.CharField(max_length=150, blank=True, null=False)

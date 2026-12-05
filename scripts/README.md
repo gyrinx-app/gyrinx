@@ -46,10 +46,10 @@ Automated UI screenshot utility using Playwright for capturing views without man
 
 **Requirements:**
 
-- Playwright is a locked dependency, so `uv sync --locked` installs it
+- Playwright is in the locked `dev` group, so `uv sync --locked` installs it. The production image installs with `--no-dev` and leaves it out.
 - Run through `.codex/run.sh` so the script uses the worktree's database and port
 - The named local staff user is created with password `password` and no superuser access
-- Chromium browser will be automatically installed on first run
+- The script uses your installed Google Chrome, which updates itself with browser security fixes. Without Chrome, it uses Playwright's bundled Chromium and installs it on first run.
 
 **Output:**
 
@@ -74,6 +74,9 @@ the generated image out of git and check it for private data before uploading.
 
 - `dev.sh`: Starts the full development environment — forks the per-worktree database, runs
   migrations, and launches Django plus `npm run watch`. The single command you use day-to-day.
+  Agents use `--background` so previews survive the launching tool call and stay
+  available while their owner lives. Use `--status`, `--stop`, and `--prune` to
+  inspect and clean managed servers. Shutdown includes all watcher descendants.
   Pass `--setup-only` to prepare a worktree without starting Django or `npm run watch`.
   See [docs/useful-scripts.md](../docs/useful-scripts.md) for the other flags.
 - `setup-local-postgres.sh`: One-time machine setup. Installs PostgreSQL 16 via Homebrew (macOS),
@@ -100,6 +103,8 @@ the generated image out of git and check it for private data before uploading.
   uses `GET .../actions/jobs/JOB_ID/logs` and prints the pytest `FAILURES`
   excerpt. `python scripts/fetch_job_logs.py` (current PR) or pass a PR number.
   Load the `ci-job-logs` skill.
-- `fmt-check.sh` / `fmt.sh`: Run / apply formatting.
+- `fmt-check.sh` / `fmt.sh`: Run / apply formatting. Markdown under any
+  `node_modules` directory, including `tools/canvas-viewer/node_modules`, is left
+  alone.
 - `manage.py`: Django management wrapper (also available as `manage` on `PATH` once the venv is
   active).

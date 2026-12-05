@@ -1,16 +1,18 @@
-"""Setting groups — small typed models carrying extra facts.
+"""Register typed setting models under stable keys.
 
-Each group is its own model with real columns and real foreign keys,
-registered under a stable key. The decorator records ``group_key`` and
-``applies_to`` on the class. The model must be imported from
-``models/__init__.py`` or ``SETTING_GROUPS`` never sees it.
-
-Adding a new kind of setting is a new small model plus a migration.
+The decorator stores group_key and applies_to on each class. Import each
+model from models/__init__.py so its decorator runs and registers it in
+SETTING_GROUPS. New setting kinds require a model and migration.
 """
+
+from typing import TYPE_CHECKING, ClassVar, Self
 
 from django.db import models
 
 from n26.core.models.abstract import Base
+
+if TYPE_CHECKING:
+    from n26.core.models.typed_manager import ModelObjects
 
 SETTING_GROUPS = {}
 
@@ -27,6 +29,9 @@ def setting_group(key, applies_to):
 
 @setting_group("profile-role", "assignment")
 class ProfileRole(Base):
+    if TYPE_CHECKING:
+        objects: ClassVar[ModelObjects[Self]]
+
     class Role(models.TextChoices):
         PRIMARY = "primary", "Primary"
         LEGACY = "legacy", "Legacy"
@@ -52,6 +57,9 @@ class ChosenProfileOption(Base):
     can show the option's name directly and a later edit can read the
     previous option. One row per set taken.
     """
+
+    if TYPE_CHECKING:
+        objects: ClassVar[ModelObjects[Self]]
 
     assignment = models.ForeignKey(
         "n26.Assignment", on_delete=models.CASCADE, related_name="chosen_options"
@@ -80,6 +88,9 @@ class CounterValue(Base):
     User changes go through ``op.tally``, which records a ledger event.
     Hiring and cloning also create it.
     """
+
+    if TYPE_CHECKING:
+        objects: ClassVar[ModelObjects[Self]]
 
     assignment = models.OneToOneField(
         "n26.Assignment", on_delete=models.CASCADE, related_name="counter_value"

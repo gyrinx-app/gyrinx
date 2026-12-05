@@ -1,5 +1,5 @@
 import { useId, useState } from "react";
-import { Button, Field, FormActions, Input, Link } from "../../ui";
+import { Button, Field, FormActions, Input, Link, Stack } from "../../ui";
 
 export type AccountPasswordProps = {
     actionUrl: string;
@@ -31,10 +31,11 @@ export function AccountPassword({
     const mismatch =
         !!values.password2 && values.password1 !== values.password2;
     return (
-        <form
+        <Stack
             method="post"
             action={actionUrl}
-            className="space-y-5"
+            spacing="generous"
+            as="form"
             onSubmit={(event) => {
                 if (mismatch) event.preventDefault();
                 else setPending(true);
@@ -94,6 +95,6 @@ export function AccountPassword({
                 </Button>
                 <Link href={resetUrl}>Reset password</Link>
             </FormActions>
-        </form>
+        </Stack>
     );
 }

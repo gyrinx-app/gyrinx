@@ -1,0 +1,39 @@
+{% comment %}
+<c-n26.post-cycle-summary> — Lists the post-cycle work for each visible gang.
+Pass gangs from a single ended cycle. An empty list hides the section.
+An unknown fighter count leaves the sequence available for review.
+{% endcomment %}
+<c-vars :gangs="None" :boxed="False" :subsection="False" :id="None" class="" />
+{% if gangs %}
+    <c-n26.section id="{{ id }}" title="Post-cycle sequence" count="{{ gangs.0.cycle }}"
+                   help_label="About the post-cycle sequence"
+                   help_text="Open a gang’s sequence to collect income and resolve fighter actions for the cycle that just ended. Phase entry credits are a separate payment when a gang enters a new phase."
+                   heading_class="text-sm font-semibold" :boxed="boxed" :flush="boxed" :subsection="subsection" class="{{ class }}">
+        <c-ui.table :hover="False" class="relative">
+            <caption class="sr-only">Post-cycle sequence for {{ gangs.0.cycle }}</caption>
+            <thead>
+                <tr>
+                    <th scope="col">Gang</th>
+                    <th scope="col">Cycle income</th>
+                    <th scope="col">Fighter actions</th>
+                    <th scope="col">Phase entry credits</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for gang in gangs %}
+                    <tr class="align-top">
+                        <th scope="row">
+                            <span class="block whitespace-normal font-semibold text-ink-900 dark:text-ink-100">{{ gang.name }}</span>
+                            <c-n26.link href="{{ gang.href }}" class="font-normal">
+                                {% if gang.started %}Resume sequence{% else %}View sequence{% endif %}<span class="sr-only"> for {{ gang.name }}</span>
+                            </c-n26.link>
+                        </th>
+                        <td>{% include "n26/includes/post_cycle_status.html" with status="income" %}</td>
+                        <td>{% include "n26/includes/post_cycle_status.html" with status="actions" %}</td>
+                        <td>{% include "n26/includes/post_cycle_status.html" with status="credits" %}</td>
+                    </tr>
+                {% endfor %}
+            </tbody>
+        </c-ui.table>
+    </c-n26.section>
+{% endif %}

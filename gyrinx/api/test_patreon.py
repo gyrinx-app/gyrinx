@@ -15,7 +15,6 @@ def _make_payload(
     tier_id="24970978",
     member_id="b93783ad-ed02-4b9f-ba2d-e4f83f02b521",
 ):
-    """Build a realistic Patreon webhook payload."""
     return {
         "data": {
             "id": member_id,
@@ -85,8 +84,6 @@ def test_matches_case_insensitive():
 
 @pytest.mark.django_db
 def test_unverified_email_does_not_match():
-    # A user whose email is set on the User row but never verified via a
-    # allauth EmailAddress must NOT be matched — we require proven ownership.
     User.objects.create_user("patron3", email="fallback@example.com", password="test")  # nosec B106
 
     payload = _make_payload("fallback@example.com", "Test Patron")
@@ -98,7 +95,6 @@ def test_unverified_email_does_not_match():
 
 @pytest.mark.django_db
 def test_unverified_email_address_does_not_match():
-    # An EmailAddress that exists but is not verified must not match either.
     user = User.objects.create_user(
         "patron4", email="other@example.com", password="test"
     )  # nosec B106
@@ -132,7 +128,6 @@ def test_delete_event_sets_former_and_clears_tier():
         user=user, email="leaving@example.com", verified=True, primary=True
     )
 
-    # First create an active membership
     create_payload = _make_payload("leaving@example.com", "Leaving Patron")
     process_patreon_webhook(create_payload, "members:create")
 
@@ -140,7 +135,6 @@ def test_delete_event_sets_former_and_clears_tier():
     assert profile.patreon_status == PatreonStatus.ACTIVE
     assert profile.patreon_tier == "Scummer"
 
-    # Now process the delete — note patron_status in payload is still "active_patron"
     delete_payload = _make_payload(
         "leaving@example.com", "Leaving Patron", patron_status="active_patron"
     )
@@ -219,7 +213,6 @@ def test_no_tier_in_payload():
 
 @pytest.mark.django_db
 def test_backfill_processes_in_chronological_order():
-    """When backfilling, later webhooks should overwrite earlier ones."""
     user = User.objects.create_user(
         "patron8", email="backfill@example.com", password="test"
     )  # nosec B106
@@ -227,7 +220,6 @@ def test_backfill_processes_in_chronological_order():
         user=user, email="backfill@example.com", verified=True, primary=True
     )
 
-    # Store webhooks — create first, then delete
     WebhookRequest.objects.create(
         source="patreon",
         event="members:create",
@@ -241,7 +233,6 @@ def test_backfill_processes_in_chronological_order():
         signature="sig2",
     )
 
-    # Process in chronological order
     for wh in WebhookRequest.objects.filter(source="patreon").order_by("created"):
         process_patreon_webhook(wh.payload, wh.event)
 
@@ -252,7 +243,6 @@ def test_backfill_processes_in_chronological_order():
 
 @pytest.mark.django_db
 def test_updates_existing_profile():
-    """If UserProfile already exists, it should be updated not duplicated."""
     user = User.objects.create_user(
         "patron9", email="existing@example.com", password="test"
     )  # nosec B106
@@ -270,7 +260,6 @@ def test_updates_existing_profile():
 
 
 def _make_multi_tier_payload(email, full_name, tiers, patron_status="active_patron"):
-    """Build a payload entitled to several tiers. ``tiers`` is [(id, title), ...]."""
     return {
         "data": {
             "id": "multi-tier-member",
@@ -295,7 +284,6 @@ def _make_multi_tier_payload(email, full_name, tiers, patron_status="active_patr
 
 @pytest.mark.django_db
 def test_free_tier_only_yields_no_stored_tier():
-    """The free $0 tier is never a supporter badge tier."""
     user = User.objects.create_user(
         "patron_free", email="free@example.com", password="test"
     )  # nosec B106
@@ -314,7 +302,6 @@ def test_free_tier_only_yields_no_stored_tier():
 
 @pytest.mark.django_db
 def test_highest_ranked_tier_wins_over_free():
-    """A member entitled to Free + Scummer stores Scummer."""
     user = User.objects.create_user(
         "patron_multi", email="multi@example.com", password="test"
     )  # nosec B106
@@ -335,7 +322,6 @@ def test_highest_ranked_tier_wins_over_free():
 
 @pytest.mark.django_db
 def test_former_via_update_clears_stale_tier():
-    """A member lapsing to former via members:update keeps no tier."""
     user = User.objects.create_user(
         "patron_lapse", email="lapse@example.com", password="test"
     )  # nosec B106
@@ -343,13 +329,11 @@ def test_former_via_update_clears_stale_tier():
         user=user, email="lapse@example.com", verified=True, primary=True
     )
 
-    # Active first.
     process_patreon_webhook(
         _make_payload("lapse@example.com", "Lapsing"), "members:create"
     )
     assert UserProfile.objects.get(user=user).patreon_tier == "Scummer"
 
-    # Now former via a plain update, still carrying the Scummer tier in payload.
     process_patreon_webhook(
         _make_payload("lapse@example.com", "Lapsing", patron_status="former_patron"),
         "members:update",
@@ -380,7 +364,6 @@ def test_null_patron_status_yields_blank_status_and_tier():
 
 @pytest.mark.django_db
 def test_legacy_pledge_event_does_not_crash():
-    """Legacy pledges:* events have a different shape; extract nothing, no error."""
     user = User.objects.create_user(
         "patron_pledge", email="pledge@example.com", password="test"
     )  # nosec B106

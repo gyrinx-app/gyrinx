@@ -1,20 +1,15 @@
-"""The edition's player-facing views, one module per screen.
+"""Player-facing views, split by workflow and re-exported for URL configuration."""
 
-Split by screen rather than kept in one file: every feature added lands
-in exactly one of these, so two people can build two screens without
-meeting in the same file. The names mirror the pipeline they draw on —
-``views.hire`` is the web face of ``core.hire``, ``views.equip`` of
-``core.browse`` — so where a view lives is a thing to guess rather than
-remember.
-
-Re-exported here because ``n26/urls.py`` reads ``views.dashboard`` and
-friends off the package: the split is invisible to callers, which is
-what makes it a move rather than a change.
-"""
-
-from n26.core.views.action_flows import action_by_hand, action_flow, action_start
+from n26.core.views.action_flows import (
+    action_by_hand,
+    action_command,
+    action_display,
+    action_flow,
+    action_start,
+)
 from n26.core.views.api import preview_view
-from n26.core.views.arrivals import gang_next
+from n26.core.views.arrivals import arrivals_command, gang_next
+from n26.core.views.asset_types import edit_asset_type, edit_asset_type_command
 from n26.core.views.assignment_sets import (
     edit_model_card,
     model_cards,
@@ -28,7 +23,12 @@ from n26.core.views.battles import (
     record_battle_outcome,
     restore_battle,
 )
-from n26.core.views.campaign_assets import asset_detail, edit_asset, save_asset_boons
+from n26.core.views.campaign_assets import (
+    asset_detail,
+    edit_asset,
+    edit_asset_command,
+    save_asset_boons,
+)
 from n26.core.views.campaign_rolls import (
     campaign_roll,
     preview_pool_roll,
@@ -53,7 +53,6 @@ from n26.core.views.campaigns import (
     campaign_tables,
     campaigns,
     create_campaign,
-    edit_asset_type,
     edit_campaign,
     leave_campaign,
     new_asset,
@@ -77,12 +76,18 @@ from n26.core.views.changelog import (
     n26_changelog,
     n26_changelog_entry,
 )
-from n26.core.views.choose import choose, dismiss_offer, restore_offer
+from n26.core.views.choose import choose, choose_command, dismiss_offer, restore_offer
 from n26.core.views.cloning import clone_fighter, clone_gang
-from n26.core.views.credits import gang_credits
-from n26.core.views.crews import crew_sheet, edit_crew
+from n26.core.views.credits import gang_credits, gang_credits_command
+from n26.core.views.crews import crew_command, crew_display, crew_sheet, edit_crew
 from n26.core.views.edit import base_rating, edit_fighter
 from n26.core.views.equip import equip, equip_gang
+from n26.core.views.equip_react import (
+    fighter_command,
+    fighter_display,
+    stash_command,
+    stash_display,
+)
 from n26.core.views.gangs import (
     clean_house,
     create_gang,
@@ -104,7 +109,7 @@ from n26.core.views.gangs import (
     rename_fighter,
     use_campaign_budget,
 )
-from n26.core.views.hire import hire_card, hire_fighter
+from n26.core.views.hire import hire_card, hire_command, hire_fighter, hire_preview
 from n26.core.views.history import gang_history
 from n26.core.views.options import fighter_options
 from n26.core.views.owned import (
@@ -120,6 +125,7 @@ from n26.core.views.post_battle import (
     battle_report,
     correct_post_battle,
     gang_post_battle,
+    post_battle_command,
     post_battle_editor,
     post_battle_receipt,
 )
@@ -143,16 +149,21 @@ from n26.core.views.trade_points import fighter_hire_time_action
 
 __all__ = [
     "fighter_hire_time_action",
+    "action_command",
+    "action_display",
     "action_by_hand",
     "action_flow",
     "action_start",
     "battle_report",
     "correct_post_battle",
+    "crew_command",
+    "crew_display",
     "crew_sheet",
     "edit_crew",
     "edit_model_card",
     "gang_post_battle",
     "model_cards",
+    "post_battle_command",
     "post_battle_editor",
     "post_battle_receipt",
     "remove_model_card",
@@ -162,6 +173,7 @@ __all__ = [
     "accessorise_assignment",
     "asset_detail",
     "edit_asset",
+    "edit_asset_command",
     "save_asset_boons",
     "campaign",
     "campaign_log",
@@ -174,6 +186,8 @@ __all__ = [
     "n26_changelog",
     "n26_changelog_entry",
     "choose",
+    "choose_command",
+    "arrivals_command",
     "gang_next",
     "dismiss_offer",
     "clone_fighter",
@@ -189,6 +203,7 @@ __all__ = [
     "add_counter",
     "add_asset_type",
     "edit_asset_type",
+    "edit_asset_type_command",
     "add_label",
     "archive_addition",
     "unarchive_addition",
@@ -230,8 +245,13 @@ __all__ = [
     "dismiss_campaign_budget",
     "equip",
     "equip_gang",
+    "stash_display",
+    "fighter_command",
+    "fighter_display",
+    "stash_command",
     "fighter_options",
     "gang_credits",
+    "gang_credits_command",
     "gang_founding_action",
     "gang_history",
     "gang_lore",
@@ -243,6 +263,8 @@ __all__ = [
     "gang_other_actions",
     "gangs",
     "hire_card",
+    "hire_command",
+    "hire_preview",
     "hire_fighter",
     "skills",
     "preview_view",

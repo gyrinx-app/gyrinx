@@ -115,11 +115,16 @@ def unrendered(body):
 class TestTheWayIn:
     def test_it_is_a_tab_on_the_gangs_edit_screen(self, client, tester, gang):
         client.force_login(tester)
-        body = client.get(reverse("n26-edit-gang", args=[gang.pk])).content.decode()
-        assert page(gang) in body
+        general = client.get(reverse("n26-edit-gang", args=[gang.pk]))
+        trade_points = client.get(page(gang))
+        assert page(gang) in general.content.decode()
+        for response in (general, trade_points):
+            assert "n26/layouts/edit_gang.html" in {
+                template.name for template in response.templates
+            }
         # Same heading as the other edit tabs, with no lead restating
         # what the tab already says.
-        here = client.get(page(gang)).content.decode()
+        here = trade_points.content.decode()
         assert "may spend at the Trading Post" not in here
         assert "Required fields are marked" not in here
 
@@ -132,16 +137,15 @@ class TestTheWayIn:
 
 
 class TestTheFigureThatLeadsHere:
-    """The Trade Points figure in the wealth strip is the way in from the
-    screens where they are spent. It leads somewhere only for the reader
-    who may act on it: a roster opens for whoever holds its address, and
-    offering a stranger a door they would be refused at is worse than
-    offering none."""
+    """Only authorised viewers receive the balance control's action URL."""
 
     def test_the_owners_stash_screen_links_the_figure(self, client, tester, gang):
         client.force_login(tester)
-        body = client.get(reverse("n26-equip-gang", args=[gang.pk])).content.decode()
-        assert f'href="{page(gang)}"' in body
+        response = client.get(reverse("n26-equip-gang", args=[gang.pk]))
+        figures = response.context["equip_props"]["figures"]["items"]
+        assert next(figure for figure in figures if figure["short"] == "TP")[
+            "href"
+        ] == page(gang)
 
     def test_the_owners_gang_sheet_links_it_too(self, client, tester, gang):
         client.force_login(tester)
@@ -176,16 +180,30 @@ class TestTheCallToAction:
     def test_both_buying_screens_offer_it(self, client, tester, roster, gang):
         client.force_login(tester)
         for at in self.equip_screens(gang, roster["Vex"]):
-            body = client.get(at).content.decode()
-            assert "Track TP spend by starting an action" in body, at
+            response = client.get(at)
+            if "equip_props" in response.context:
+                props = response.context["equip_props"]
+                assert props["tradePointsHref"] == page(gang)
+                assert props["visitingTradingPost"] is False
+                assert props["postIsShut"] is False
+            else:
+                assert (
+                    "Track TP spend by starting an action" in response.content.decode()
+                ), at
 
     def test_it_goes_once_an_action_is_open(self, client, tester, roster, gang):
         client.force_login(tester)
         start(client, gang, roster["Vex"])
 
         for at in self.equip_screens(gang, roster["Vex"]):
-            body = client.get(at).content.decode()
-            assert "Track TP spend by starting an action" not in body, at
+            response = client.get(at)
+            if "equip_props" in response.context:
+                assert response.context["equip_props"]["visitingTradingPost"] is True
+            else:
+                assert (
+                    "Track TP spend by starting an action"
+                    not in response.content.decode()
+                ), at
 
     def test_a_stranger_is_not_offered_it(self, client, roster, gang):
         """It leads where they cannot go, so they are not sent."""
@@ -382,15 +400,16 @@ class TestWhatThePageCosts:
     #: the gang has open, and the standard Trading Post the receipt links
     #: to. One scope-state read supplies the write-pause notice. None of it
     #: repeats per model. The modifier index batches status conditions too.
-    #: One read checks the built-in action's default visibility.
-    BUDGET = 40
+    #: One read checks the built-in action's default visibility. An unchanged
+    #: client updates its session's last seen in one query.
+    BUDGET = 36
 
     #: The same page with a visit open, which is the state it is for.
     #: There is a receipt to draw then, and it costs two readings of the
     #: log: who performed the action, and what the visit has spent. Both
     #: are one query however many fighters went and however much the gang
     #: has bought, so this is a second fixed price and not a second rate.
-    WITH_A_VISIT = 42
+    WITH_A_VISIT = 38
 
     @pytest.fixture
     def bigger(self, tester, gang, ranks, make_profile, make_statline):
@@ -567,10 +586,7 @@ class TestStartingTheAction:
         assert any("Complete the open" in line for line in told)
 
     def test_the_operation_refuses_it_too(self, client, roster, gang, tester):
-        """The screen shuts the form, and the act behind it refuses on its
-        own account: two clicks on one button arrive together often enough
-        for a state read before the gang's line was taken to be stale by
-        the time the second one writes."""
+        """Revalidate open activity state under lock to reject stale submissions."""
         from n26.core.operations import Refusal, operation
         from n26.core.trading import visitors
 
@@ -890,10 +906,7 @@ class TestFinishingTheAction:
         ).exists()
 
     def test_the_confirmation_lands_where_the_card_was(self, client, roster, gang):
-        """Finishing takes the card away. A confirmation at the top of the
-        page would land nowhere near what the reader was looking at, so it
-        arrives in the space the card just left — above the form that
-        starts the next one."""
+        """Display completion confirmation in the removed activity card's position."""
         start(client, gang, roster["Vex"])
 
         body = client.post(page(gang), {"act": "finish"}, follow=True).content.decode()
@@ -935,24 +948,27 @@ class TestTheShutPostSaysSo:
 
     def stash(self, client, gang, post):
         at = reverse("n26-equip-gang", args=[gang.pk])
-        return client.get(f"{at}?list={post.pk}").content.decode()
+        return client.get(f"{at}?list={post.pk}").context["equip_props"]
 
     def test_the_stash_screen_says_the_post_is_shut(self, client, tester, gang, post):
         client.force_login(tester)
-        assert "Not tracking TP" in self.stash(client, gang, post)
+        assert self.stash(client, gang, post)["postIsShut"] is True
 
     def test_it_offers_one_way_in_and_not_two(self, client, tester, gang, post):
         """The rail's block and the link under the figures say the same
         thing. On a list that deals in Trade Points only the fuller one
         draws."""
         client.force_login(tester)
-        body = self.stash(client, gang, post)
-        assert "Not tracking TP" in body
-        assert "Track TP spend by starting an action" not in body
+        props = self.stash(client, gang, post)
+        assert props["postIsShut"] is True
+        assert props["visitingTradingPost"] is False
+        assert props["tradePointsHref"] == page(gang)
 
     def test_and_stops_saying_it_once_somebody_has(
         self, client, tester, roster, gang, post
     ):
         client.force_login(tester)
         start(client, gang, roster["Vex"])
-        assert "Not tracking TP" not in self.stash(client, gang, post)
+        props = self.stash(client, gang, post)
+        assert props["postIsShut"] is False
+        assert props["visitingTradingPost"] is True

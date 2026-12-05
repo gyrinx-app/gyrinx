@@ -1,9 +1,278 @@
 # Incremental React in N26
 
-N26 keeps Django routes and page shells. React owns bounded interactive regions
-inside those pages; Cotton continues to render the surrounding UI. React regions
-are client-rendered, not hydrated or server-rendered. A single useful interaction
-can migrate without converting its page, its API or its neighbours.
+N26 keeps Django routes and shared page shells. React owns an independent
+interaction or a complete workflow's page body. A workflow is one user task,
+including its reads, commands, confirmations and failure paths. Cotton continues
+to render the surrounding shell. React regions are client-rendered, not hydrated
+or server-rendered.
+
+For shared drag handles, insertion boundaries and local or saved moves, read
+[Reordering in React](react-reordering.md).
+
+For a code walkthrough of the Django boundary, command endpoints, shared form
+lifecycle and design adapters, read [How React workflows fit into N26](react-workflow-anatomy.md).
+
+Manage credits, Edit holding and Edit asset type establish the form pattern.
+Hire, Equip, Post-battle, Fighter Options, standalone Skills, computed choices,
+action and advancement flows, and Choose crew use that pattern. Create a gang
+and campaign setup post a native Django form from a React island. Delete gang,
+archive campaign, archive or unarchive a campaign counter or label, and the
+equipment confirmation page do the same through the shared confirm-action island. General
+campaign settings, Edit Gang and Fighter Edit share the editor components. The delivery plans record the contracts for
+[Hire and Equip](react-hire-equip-plan.md),
+[post-battle and model choices](react-results-choices-plan.md), and
+[choices, actions and crew](react-choices-actions-crew-plan.md).
+
+The migration unit is a complete workflow with explicit display data and a
+write path. Keep small islands for interactions with an independent owner.
+Use the existing form submission when it takes the player to another page.
+Add a typed response where the player stays in the workflow and needs fresh
+facts, validation errors or confirmation without losing unsaved changes.
+
+## Page navigation and scrolling
+
+A client-rendered page or workflow step starts at the top after its destination
+has rendered. Preserve scroll position for inline dialogs, filters, previews and
+read refreshes. Keep the current viewport during a pending or failed page read.
+Back and Forward restore the saved position after the destination renders: native
+restoration can otherwise clamp against a shorter outgoing page. Save coordinates
+in the workflow's own history entries, and leave unrelated history and global
+scroll restoration alone. Focus new headings with `preventScroll`. Do not reset
+scroll on every render.
+
+## Workflow migration plan
+
+The goals are incremental delivery, a repeatable implementation, preserved
+behaviour and one UI owner per task. Old and new pages can coexist through normal
+navigation. A migrated workflow must not depend on Alpine state or htmx swaps
+inside its React root. Shared navigation outside that root can remain unchanged.
+
+### Establish parity before changing the renderer
+
+For the chosen task, list its entry points, permitted users, inputs, choices,
+defaults, confirmations, writes, failure states and navigation destinations.
+Include empty states, private and public variants, query parameters and every
+figure a write updates. Record this contract in the PR description and protect
+it with tests.
+Changing wording is part of the migration; changing domain rules or removing a
+variant requires a separate product decision.
+
+N26 already has useful boundaries, but a view is not automatically ready to become
+an API. [Operations](../../n26/core/operations.py) own player-data writes,
+[forms](../../n26/core/forms.py) validate inputs, and
+[render structures](../../n26/core/render.py) prepare display facts. Some workflow
+decisions still live in views:
+
+- [Manage credits](../../n26/core/credits.py) shares permission checks, validation
+  and its keyed command between HTML and JSON adapters.
+- [Hire](../../n26/core/hire_workflow.py) shares offer and option resolution,
+  quotes, locked access checks and a durable acquisition result. The native
+  [Hire view](../../n26/core/views/hire.py) owns confirmation and navigation.
+- [Equip](../../n26/core/views/equip.py) combines purchase preparation,
+  confirmations and several HTML updates after a write.
+
+Calling the same operation from two endpoints is necessary but does not preserve
+all that behaviour. Before adding another transport, extract the workflow
+decisions that both callers need into the owning Python module. Keep the
+extraction limited to this task; do not create a generic service framework.
+
+The HTML and JSON adapters must share:
+
+- authorised object lookups, valid choices and the permission recheck under the
+  operation's lock;
+- input validation, selection resolution, quote calculation and confirmation
+  requirements;
+- one command implementation using `operation(...)` for player-data writes,
+  including ledger changes and other domain side effects; authoring workflows
+  retain their existing content-write path;
+- display preparation, error meaning and the result needed for analytics and
+  user feedback.
+
+HTTP adapters parse requests and turn the shared result into HTML, JSON or a
+redirect. Keep request-specific message and analytics handling there, with each
+event recorded once for a newly committed action. Do not call one view from
+another or pass an HTTP request into domain operations. A command result can be
+a small typed structure containing the changed records or required confirmation.
+
+```mermaid
+flowchart LR
+    HTML[HTML adapter] --> Read[Shared display builder]
+    JSON[JSON adapter] --> Read
+    HTML --> Command[Shared validation and command]
+    JSON --> Command
+    Command --> Operation[Existing domain write path]
+```
+
+Use one display builder for the initial page props and subsequent JSON reads.
+Serialise the authorised display fields explicitly; a model or dataclass dump
+can include private or non-JSON values. Embed initial props through `react_island`
+instead of fetching them again after mount. Add a read endpoint when a consumer
+needs a refresh or lazy data, rather than for endpoint symmetry.
+
+Test the shared behaviour and both adapters while both transports have callers.
+Run equivalent scenarios against independent, equivalent fixtures; do not apply
+both commands sequentially to the same gang and compare the results. Compare
+allowed actions, error fields, changed records, ledger events, totals and
+destinations. Assert no writes after validation or permission failures. HTML
+redirects and JSON status codes can differ deliberately; test the documented
+response for each transport. Copy edits need not retain old sentence text, but
+must preserve the error's meaning and applicable action.
+
+### Build the first complete workflow
+
+1. **Manage credits:** extract its shared access, validation and command path.
+   Add the display contract and JSON command, then replace the complete form
+   body with one React root. Preserve owner and arbitrator access, current
+   balance on refusal, safe return navigation, analytics and success feedback.
+2. **Independent edit forms:** use Edit campaign holding, then Edit campaign
+   asset type to prove the shared form primitives and conflict handling for
+   absolute edits. These complete tasks need no catalogue or model-card renderer.
+3. **Hire:** prepare the catalogue and lazy model-preview contracts, including
+   safe rich-text display where needed. Migrate filters, option picks, preview,
+   name and price confirmation, submission and onward navigation together.
+4. **Equip:** reuse the catalogue support. Include owned assignments, price
+   drafts, buy and sell confirmations, and updated holdings, credits and cards.
+   Return display data for React-owned content instead of out-of-band HTML.
+
+These steps define the migration order. Confirm each workflow's contract before
+implementing it. Manage credits establishes the endpoint and error conventions;
+its value is the repeatable pattern. More complex workflows may need preparatory
+component or extraction PRs. Each prerequisite must have a named consumer and its
+own verification.
+
+Workflow commands use the shared request and error convention in
+`n26/frontend/http/command.ts`. Keep generic transport in `http/` as described
+in [frontend instructions](../../n26/frontend/AGENTS.md).
+Keep workflow-specific response interpretation in the island. Cover session
+expiry, CSRF failure, field and non-field errors, stale reads, network failure
+and pending state. Distinguish a rejected
+write from a request whose outcome is unknown. Disable duplicate submissions,
+and implement server request-key handling where retries could spend or grant
+twice. A disabled button is not idempotency. Manage credits records its command
+key on the adjustment event. Hire uses a separate `HireReceipt` because one hire
+can create several assignments and events.
+
+Bind an acquisition key to the actor and submitted business input. Check current
+access under the write lock, then look for the saved result before resolving
+today's catalogue. A retry must confirm an earlier purchase even if its profile
+is now archived or its options have changed. A refused transaction must leave no
+receipt. Hire retains the assignment IDs needed to rederive arrival screens;
+the HTTP adapter still builds and validates navigation destinations.
+
+Keep forms and domain rules authoritative on the server. Form-encoded input can
+reuse Django forms; JSON responses do not require JSON request bodies. Return
+fresh display facts or a server-validated navigation destination after a command.
+Do not introduce optimistic money updates, cross-route client caches or a
+client-side router to migrate the first page.
+
+### Review copy and comments in every migration
+
+Load the [microcopy skill](../../.agents/skills/microcopy/SKILL.md) and apply a
+plain-English review to the migrated workflow, including text copied unchanged
+into TSX or endpoint responses. Review headings, labels, help, confirmations,
+empty states, success messages, validation errors and permission refusals.
+Keep domain terms, interpolation values and the meaning of each instruction.
+When Python defines a shared string, update it there so HTML and JSON use the
+same wording.
+
+Review comments in the migrated implementation and shared code changed by the
+extraction. Remove comments that repeat the code. Rewrite metaphors,
+personification and compressed prose as direct statements of the constraint or
+reason. Keep useful invariants; remove ticket history, attribution, abandoned
+approaches and temporary agent notes. Follow [N26's comment rules](../../n26/AGENTS.md#comments).
+Do not sweep unrelated files or rewrite stored user content or authored library
+content. A framework migration does not authorise changing terminology or rules.
+
+Run `scripts/check_microcopy.py` on changed files through the worktree's Python
+wrapper. Review its warnings; the checker cannot replace a cold read of copy and
+comments. Have an independent reader review the migrated text when delegation is
+available. Include a short copy and comment review result in the PR, alongside any
+deliberately retained wording and its reason.
+
+### Verify and switch the whole workflow
+
+A workflow is ready to switch when:
+
+- every variant and failure path in its contract works through the new UI;
+- shared behaviour and adapter tests cover permissions, validation, side effects,
+  concurrency, duplicate requests and safe navigation as applicable;
+- React tests cover state, forms, pending/error recovery and keyboard/focus
+  behaviour, including Back/Forward for URL state;
+- real-page checks cover phone and desktop widths, both themes, visual parity
+  and useful screenshot or interaction evidence;
+- SQL and query-growth checks pass, and loading with and without cached assets
+  shows no unexplained regression in representative data, payload size or preview
+  loading;
+- copy and comments have been reviewed, and obsolete code has been identified
+  against all callers.
+
+Use the [testing guidance](testing.md), [SQL performance skill](../../.agents/skills/sql-performance/SKILL.md)
+and [visual evidence skill](../../.agents/skills/pr-screenshots/SKILL.md). Run the
+focused Python tests, React tests, typecheck and production build before cutover.
+Keep existing domain checks; a new rendering test does not replace them.
+
+Visual parity needs the same data and rendering mode on both sides. A preview
+card and an editable card expose different controls. Compare control variants,
+sizes, padding, icon alignment, wrapping, menu contents and separators as well as
+page layout. Preserve actions in their existing menus. Test repeated accessories,
+long chosen values and crowded headers, then exercise the actual workflow. The
+paired cards at `/n26/design/react/model-preview/` provide database-free fixtures
+for this comparison. Record specific differences and their resolution in the PR.
+Include zero-valued targets in card checks. A workflow that draws queued messages
+must empty the Django layout's messages block to avoid duplicate alerts.
+
+Pending controls use the existing `data-busy` stylesheet. React owns those
+attributes through `Button`'s `busy` prop or `BusyControlScope`; the native busy
+guard respects their `data-busy="off"` owner. Keep labels, dimensions and pending
+retry feedback stable. Reserve space for inline counter progress and price
+differences, and retain an existing preview while reading its replacement. Delay
+responses in browser checks and compare control and neighbour rectangles before
+and during loading. Include cancellation, retries and both screen widths; a fast
+successful request can hide a loading-induced layout shift.
+
+Select one complete renderer for each request. During a short rollback period,
+both renderers can call the same Python behaviour, but never mount both and hide
+one. Name the removal follow-up if it cannot be included in the cutover PR. Delete
+the old page implementation and bridges after verification; retain endpoints or
+components still used by other workflows. Lower the Alpine baseline where it
+actually falls. A page can be worth migrating even when the baseline records no
+Alpine usage.
+
+### Choose migration scope during ordinary work
+
+Use React for new N26 interactions. When changing an existing interactive task,
+identify its complete workflow before choosing a component boundary. Migrate it
+by default when the required extraction, endpoints, components and verification
+fit the requested change. An existing server endpoint is not a prerequisite:
+task-specific endpoints and a bounded behaviour extraction are part of a
+migration. Do not add a permanent event bridge merely to keep the diff smaller.
+
+For each touched interactive workflow, report one outcome: already React,
+migrated, or deferred with a concrete reason. Reviewers should request this
+assessment when it is missing. A vague statement that a page is complex or needs
+an API is not a deferral reason.
+
+### When to defer a migration
+
+Do not enlarge a task into a migration when:
+
+- it is a copy-only, static, backend-only or urgent corrective change whose
+  scope cannot include the workflow and its checks;
+- it would require an unresolved product decision, domain-rule change or
+  unrelated schema/data work;
+- a necessary display contract or complex primitive is not available and cannot
+  be implemented and verified within this task;
+- an active change overlaps the workflow, or representative data, access or
+  services needed to prove parity are unavailable;
+- it crosses N23, print layouts or several independent workflows without an
+  explicit request for that scope.
+
+Finish the authorised fix using the existing architecture. Do not add new Alpine
+to work around a missing React capability. Record the exact dependency, the
+affected workflow and the smallest verifiable preparation step. For a dedicated
+migration task, implement that preparation when it is in scope and independently
+useful; otherwise report the blocker. Do not remove behaviour, weaken checks or
+leave a placeholder to make a migration appear complete.
 
 ## Diagnosis
 
@@ -21,9 +290,9 @@ The migration's hard part is shared ownership, not installing React:
   systems ownership of the same DOM.
 - Django already prepares display structures and owns domain operations. A broad
   API rewrite would add work before the first useful React component appears.
-- Existing agent instructions prohibit React and require no-JS forms. Without
-  changing those instructions, agents would keep adding Alpine or reject the
-  intended migration during review.
+- Agent instructions and review guidance must name the complete workflow as a
+  migration unit. Restricting agents to small controls with existing endpoints
+  leaves connected player workflows outside the migration queue.
 - Production uses Django manifest staticfiles and WhiteNoise. Vite also hashes
   assets. Giving a shared module two URLs can load two React instances; loading
   a cached document's deleted chunk can leave a blank region after a deployment.
@@ -32,12 +301,12 @@ The migration's hard part is shared ownership, not installing React:
 
 | Question | Decision | Consequence |
 | --- | --- | --- |
-| Replace htmx with an API layer? | Gradually, within migrated interactions only. | Keep working htmx outside React; use native Django links/forms where sufficient. Add small JSON endpoints only when an interaction needs them. |
+| Replace htmx with an API layer? | Add workflow display and command contracts with their React consumers. | Keep htmx outside migrated roots. Reuse forms and operations; normal links remain the boundary between tasks. |
 | Load React everywhere? | Yes, in N26: the bar's quick switcher is an island, so every page with the bar loads React. Other islands still load only where a template includes them. | The shared React chunk (about 68 kB gzip) is cached as an immutable asset; each full navigation still parses and runs it. |
 | Minimise bootstrap cost? | One shared cached React chunk, small per-component entries, modulepreload, embedded initial props. | No initial data-fetch waterfall, duplicate runtime or framework/router dependency. |
 | Pass initial state? | A plain JSON-safe view model through `react_island` and Django `json_script`. | Safe escaping, no executable inline state, no ORM objects or hidden permission assumptions. |
 | Reuse the design system? | Generate presentation recipes from real rendered Cotton primitives at build time; implement their behaviour in typed React adapters. | The actual Cotton classes and app tokens stay authoritative. Only supported variants cross the bridge. |
-| Where first? | Authoring lists, then authoring filters and pickers. | Repeated, well-tested interactions with existing server contracts; no ledger or player-purchase redesign in the first step. |
+| How do editor migrations fit together? | Share field and picture controls across the campaign, gang and fighter editors. | Each PR delivers a usable workflow. The owning view still validates and writes using its own forms and operations. |
 
 ### DOM and state ownership
 
@@ -117,6 +386,12 @@ does not move, and its `:scriptless` option adds a `<noscript>` list of the
 links. `c-ui.dropdown` stays for menus with button or `hx-get` items, groups,
 shortcuts or other composite content.
 
+Use the default vertical dots and chevron for row action menus. For a dense
+row, set `trigger="inline-ellipsis"` on either `ActionMenu` or
+`<c-n26.action-menu>`. The React design check flags chevron-only triggers in
+feature action menus. Existing equipment-specific controls use that variant
+inside their shared adapters.
+
 `MenuButton` is the same menu button pattern over mixed rows: `MenuLink`,
 `MenuSubmit` (a posting row), `MenuSeparator`, `MenuGroup` and radio rows such
 as `ThemeChoice`. The arrow keys move over every row with a menu-item role. The
@@ -152,8 +427,9 @@ from the public `ui` boundary; they do not import another island.
 
 ### Server interactions
 
-The PoC needs no API: its links and GET form use existing Django views. This is
-a useful default, not a restriction on later React forms.
+The authoring-list proof of concept uses existing links and a GET form. Workflow
+migrations add their own display and command endpoints when asynchronous behaviour
+needs them; follow the shared-behaviour and parity steps above.
 
 For asynchronous reads or writes, add an endpoint beside the owning view:
 
@@ -171,8 +447,8 @@ For asynchronous reads or writes, add an endpoint beside the owning view:
    client button state is not a transaction guarantee.
 
 Do not introduce a generic REST CRUD layer, duplicate domain logic in TypeScript
-or replace unrelated htmx routes. A shared fetch helper becomes useful with the
-first actual JSON write; it is not required scaffolding for a local list filter.
+or replace unrelated htmx routes. Build shared request and error handling from a real
+command consumer; local list filters need no API scaffolding.
 
 ### Assets and cost
 
@@ -260,9 +536,11 @@ The modifier-list source path is:
 `library.views.modifiers` → `authoring/modifiers.html` → `react_island` →
 `islands/modifier-list/entry.tsx` → `ModifierList.tsx` → `ui/`.
 
-Frontend source follows four dependency layers. Feature code is co-located under
+Frontend source separates feature code from shared infrastructure. Feature code
+is co-located under
 `islands/<name>/`; generic mounting belongs in `runtime/`; Cotton-derived React
-primitives form the public `ui/` boundary; Django-aware build code stays in
+primitives form the public `ui/` boundary. Generic JSON transport belongs in
+`http/` when the first workflow introduces it; Django-aware build code stays in
 `tooling/`. The ignored `generated/` directory is output, never an authoring
 surface. The repository-root TypeScript, Vite and Vitest configs are shared by
 all islands beside the single root `package.json`; do not create per-island
@@ -301,28 +579,13 @@ rendered behaviour and safe text handling. The actual worktree page should also
 be checked with realistic data, keyboard selection, phone width and dark mode.
 Keep database query-growth assertions: client rendering cannot fix N+1 queries.
 
-## Migration as part of ordinary work
+## Agent instructions and migration inventory
 
-The defaults are in root and N26 `AGENTS.md`, the conventions/design skills,
-Copilot instructions and `.agents/skills/n26-react/SKILL.md`. Agents should:
-
-- Use React for new N26 interactions without asking for a framework decision.
-- Convert the existing interaction they are already changing when it has a
-  bounded DOM owner, existing server contracts and a reviewable test surface.
-- Leave static Cotton and unrelated interactions alone. A copy-only edit does
-  not justify replacing an entire composer.
-- Explain a concrete migration blocker when conversion would require a domain
-  redesign, new API contract or unbuilt complex primitive. Do not quietly add
-  more Alpine as the default solution.
-- Lower the per-template Alpine ceilings with
-  `python scripts/check_n26_alpine.py --update`. CI fails when a template's
-  Alpine increases. The guard counts Alpine attributes, not all possible
-  JavaScript: review is still needed, and deleting a caller does not prove a
-  shared primitive is unused.
-
-This removes the need for the maintainer to repeatedly request React. It is a
-default plus executable checks, not a guarantee that every agent will make the
-right scoping decision without review.
+Root and N26 `AGENTS.md`, the `n26-react` skill and Copilot instructions carry the
+workflow migration default. This document defines the detailed plan, parity
+requirements and deferral criteria. Keep those entry points aligned when the
+migration policy changes. The Alpine guard detects new directives; it cannot
+judge workflow completeness, copy quality or shared domain behaviour.
 
 ### The Alpine baseline
 
@@ -368,69 +631,55 @@ its own ceilings. Adding Alpine to one fails as new direct Alpine, even with
 `--update`. Removing Alpine from one lowers its weight, which `--update`
 records.
 
-### Sequence and exit conditions
+### Removing old runtimes
 
-1. **Leaf lists:** prove packaging, visual reuse, props and lifecycle with a real
-   interaction. Retain the existing bulk action.
-2. **Modifier listing:** its loaded-row search/facets now use the shared React
-   primitives, with the existing transient state and query-growth guards intact.
-3. **Authoring pickers:** build one accessible React picker used by a real field.
-   Preserve native field names and server validation. Port consumers gradually.
-4. **Authoring composer:** migrate bounded sections after the picker and JSON
-   validation contracts exist. Do not make the whole authoring application a SPA.
-5. **Player interactions and shared chrome:** move reusable menus, dialogs and
-   collection controls when their consumers are touched. Test money/state-changing
-   paths against the real server operations, including repeat submissions.
-6. **Remove old runtimes:** only after inventorying first-party templates,
-   installed-kit components and all page shells. An empty Alpine baseline
-   alone is insufficient, because page chrome and the gallery are not charged
-   for kit Alpine. Remove htmx independently when no remaining
-   consumers need HTML swaps.
-
-Each step ships independently. Stop and reassess if adapter complexity exceeds
-the interaction being migrated, the initial bundle grows substantially, or a
-conversion needs a second source of domain truth. Track deleted directives,
-converted interactions, cold/warm loading behaviour and visual defects rather
-than a percentage of JSX lines.
+Remove Alpine only after inventorying first-party templates, installed-kit
+components and all page shells. An empty baseline alone is insufficient because
+the baseline excludes Alpine from page chrome and kit components used in the
+gallery. Remove htmx independently when no remaining consumers need HTML swaps.
+Track completed workflows, remaining callers, parity checks, loading with and
+without cached assets, visual defects and deleted directives.
 
 ## Optional scheduled migration
 
-Enable a scheduled agent only after this foundation is merged and normal UI
-work has exercised it. Start weekly with one unmerged migration PR at a time;
-increase frequency only if review is keeping up. It should propose small changes,
-never auto-merge or deploy. No schedule is installed by this PoC.
+The prompt below describes the workflow migration job. Changing this document
+does not install or update a live automation. An operator must apply the prompt
+to its configuration separately. Keep at most one unmerged automated migration
+PR; the job must not merge or deploy.
 
-When authoring templates have no Alpine left, the job continues with one
-page-local player interaction or shared control. It still ships a single
-reviewable PR and leaves kit-owned controls alone.
-
-A ready-to-use job prompt:
-
-> Read the repository instructions and load the n26-react skill. Check for an
-> open automated React migration PR; if one exists, stop. Check overlapping
-> active work and avoid those candidates. From the `direct` column of the
-> Alpine baseline, choose one small first-party interaction. Prefer a remaining authoring interaction. When
-> `n26/library/templates` has no Alpine, take the next documented step: one
-> player interaction or shared control whose Alpine owner is that template. It
-> must already have a server contract (a native form, a link, or an existing
-> endpoint) and be drawable with a supported primitive (`Button`, `Input`,
-> `Switch`, `Toggle`, `SearchBar`, `FilterMenu`, `RangeMenu`, `CheckboxCard`,
-> `PickBox`, `PickLegend`, `Dialog`, `Badge`, `UserLink`, or an exported Cotton
-> recipe). Prefer a template that owns
-> its `x-data`, such as `cotton/n26/share.html` or `n26/trade_points.html`, over
-> one that publishes values into a parent scope. Leave these until a smaller
-> owner is gone: `c-ui.mode-toggle`, `c-ui.drawer`, `c-ui.dropdown`,
-> `c-ui.popover`, `c-ui.tabs`, `c-n26.collection-picker`, and
-> any fragment swapped by htmx. A React primitive that does not submit `name`
-> and `value` does not replace a posting checkbox. Do not add a mode-toggle or
-> dropdown in order to unlock a larger page. Explain the
-> boundary, migrate it without changing its behaviour, remove the superseded
-> Alpine code and lower the baseline. Run Python and React tests, typechecking
-> and the production build; check the real UI at phone and desktop widths in
-> both themes. Open one reviewable PR with the changed interaction, test
-> results and useful UI evidence. Do not change domain rules, add any API or endpoint,
-> merge, deploy, or work around missing access. If every remaining candidate
-> needs one of the deferred owners, report that dependency and make no PR.
+> Read repository instructions, `docs/developing-gyrinx/react.md` and the
+> `n26-react` and microcopy skills. Check for an open automated migration PR and
+> overlapping active work before choosing a task. Check which workflows already
+> have a React owner on the current base. Use the migration and deferral criteria
+> above to select a complete remaining task. Use the Alpine inventory to find
+> callers, alongside the page, view and existing island inventory.
+>
+> Define the complete task: permitted users, inputs, defaults, confirmations, writes,
+> errors and navigation. Add or reuse tests that describe those behaviours.
+> Inspect the HTML view and every existing endpoint before adding a transport.
+> Extract the shared workflow behaviour where needed, retaining existing forms,
+> permission checks, operations and side effects. Add narrowly scoped display
+> and command contracts with their consumer; new endpoints are allowed. Do not
+> duplicate business logic or introduce a generic CRUD layer.
+>
+> Give the workflow one React owner using the existing runtime and design
+> adapters. Keep independent shared chrome outside it. Do not use Alpine state,
+> htmx child swaps, nested islands or server HTML inside the migrated root.
+> Preserve URL state, all variants, errors and safe navigation. Review every
+> migrated user-facing string and comment, including copied text. Apply the
+> microcopy and plain-English rules without changing domain meaning.
+>
+> Follow the parity, copy, SQL, visual and build checks in the plan. Select one
+> renderer for the whole task, remove obsolete code after checking its callers,
+> and lower the Alpine baseline where applicable. Open one reviewable PR with
+> the workflow contract, shared-behaviour evidence, test results, copy and comment
+> review and useful visual evidence. State any retained caller or cleanup work.
+>
+> Apply the documented deferral criteria. If a required preparation step is in
+> scope and independently verifiable, implement it as a focused prerequisite
+> with a named workflow consumer. Otherwise report the exact blocker and next
+> step. Do not substitute a placeholder, remove behaviour, change domain rules,
+> merge, deploy or work around missing access.
 
 ## Framework references
 
@@ -439,3 +688,262 @@ roots removed by other systems](https://react.dev/reference/react-dom/client/cre
 Vite documents [backend integration through its build manifest and modulepreload
 graph](https://vite.dev/guide/backend-integration). This implementation keeps that
 integration inside Django; it does not require a separate application server.
+
+### Manage credits command example
+
+Manage credits uses `n26/core/credits.py` for access, form validation, the locked
+permission check and the adjustment. Its HTML POST and JSON command adapters
+share that function. The page embeds its initial display props; it has no extra
+GET API. `manage-credits` owns the complete form body, while Django keeps the
+route and shared navigation.
+
+The command accepts form-encoded `direction`, `amount`, `note`, `back` and
+`request_key`. It returns `200` with a validated `nextUrl`, `422` with field or
+`__all__` errors and the current balance, or `409` for conflicting key reuse.
+Authentication and CSRF failures return `401` and `403`. Access failures remain
+`404`. The shared CSRF handler returns JSON only for an explicit
+`Accept: application/json`; native form failures retain their redirect.
+
+A successful credits adjustment stores its request key on its ledger event,
+with a database uniqueness constraint per gang. Under the gang lock, the command
+checks current access and compares a replay's actor, direction, amount and note
+with the recorded adjustment. Matching replays succeed without another event;
+a different payload is rejected. Failed adjustments do not consume the key.
+Analytics run after commit, only for a new adjustment. Unread success feedback
+is deduplicated by request key. If it was already consumed, a replay confirms
+that the adjustment was already saved instead of announcing another adjustment.
+
+Use `n26/frontend/http/command.ts` for the transport. Keep response interpretation
+in the workflow. A network error, a server error or an unreadable success response
+leaves the write uncertain. Retain the exact submitted payload and key, freeze
+editing and offer a retry of that save. A rejected retry does not resolve an
+earlier uncertain write. Warn before leaving during pending or uncertain saves;
+clear that warning before confirmed-success navigation. Do not mint another key
+and let the user submit edited values while the earlier write is unresolved.
+This also applies to structured validation or permission refusals on retry:
+they describe that request, not an earlier request's outcome. Only a confirmed
+matching success resolves an uncertain credits save.
+
+Keep unresolved command input in session storage, scoped to the actor and
+workflow, before sending the request. Restore it after reload with the same key
+and business values, but use the fresh page's CSRF token. Do not persist session
+credentials or CSRF tokens. This allows recovery after signing in again, which
+rotates the CSRF secret. Clear recovery input after a confirmed result; if it
+cannot be retained, do not start a write that the page cannot safely recover.
+
+Keep passive unsent drafts separate from unresolved commands. On return from a
+nested choice, compare each question's authoritative starting state before
+restoring its local selection, so a confirmed answer wins over an older draft.
+Preserve unchanged siblings when that confirmed return adds questions, but carry
+them only into the same owned continuation. Passive drafts use fresh page
+metadata and command keys; unknown submitted commands keep their exact bodies.
+Recovery URLs retain any displayed recorded roll, including after rejection.
+
+React workflow forms use `data-busy="off"` to opt out of the shared
+`n26/core/static/n26/busy.js` DOM mutations. React owns pending state, including
+links. If a reader cancels a navigation warning, the shared handler would
+otherwise leave the link disabled without a new page to clear it.
+
+Test Back after a successful command. Manage credits returns its HTML with
+`never_cache`, and refreshes a completed form restored from the browser's
+back-forward cache. That obtains a fresh balance and request key for a new
+adjustment. Also refresh an older cached draft when recovery storage now holds an
+unresolved command from a later form. Read storage at restoration time, not only
+at mount, so the older draft cannot overwrite that command. Preserve an unsaved
+draft only when no command needs recovery.
+
+The single-event receipt suits credits adjustments. A workflow producing several
+events must identify one durable command receipt and its canonical payload;
+do not assume an operation's grouping `batch` is unique. Prove simultaneous
+retries, lost responses, conflicting payloads, rollback, locked access checks and
+feedback before reusing this pattern for another write.
+
+### Absolute edits: Edit campaign holding
+
+`n26/core/asset_edit.py` shares the holding form, signed starting snapshot and
+locked command between native POST and the JSON command. The existing campaign
+operation still changes the name and income override. Blank income and `0`
+remain distinct, and replacing an override affects only that holding.
+
+Absolute edits need a different retry contract from credit adjustments. The
+signed snapshot identifies the actor, holding, starting values and modification
+time. Under the campaign lock, a submission matching current values succeeds
+without another write. Different values can be saved only from the same starting
+state; a stale snapshot returns `409` with `code: revision_conflict`, current
+name/income and no write. The comparison includes nested income values as well
+as the holding's modification time.
+
+Keep the conflicting draft visible and frozen. Show the current facts and offer
+**Review current asset**, which explicitly discards the retained draft and loads
+a fresh form. Do not silently replace its snapshot or add a save-anyway action.
+An older pending request cannot overwrite the reviewed edit: under the same
+lock it either matches current values and does nothing, or its revision is stale.
+Generic network, authentication and validation failures do not prove this and
+must retain an earlier uncertain submission.
+
+Bind failure metadata to the command it describes. When session storage contains
+a retained command, native POST errors or conflict props may concern an older
+submission. Restore the retained command and retry it before accepting those
+facts or offering an action that discards it.
+
+The holding form reuses the page, fields, currency suffix and HTTP transport from
+Manage credits. Their response interpretation stays local. With Edit asset type
+as the third consumer, `useWorkflowForm` shares recovery behaviour; the
+absolute-edit conflict decision remains owned by its workflow.
+
+### Shared form recovery and Edit asset type
+
+Manage credits, Edit holding and Edit asset type share
+`n26/frontend/ui/useWorkflowForm.ts`, exported through `ui`. It handles pending
+state, retained scalar form data, fresh CSRF credentials, navigation warnings,
+error-summary focus and completed forms restored from browser history. Generic
+HTTP and error-envelope parsing stay in `http/command.ts`.
+
+Each island interprets its own response. A credits key conflict is a rejected
+request, which cannot resolve an earlier uncertain write. A holding or asset-type
+revision conflict proves the old snapshot cannot overwrite current values and
+permits an explicit review action. The shared hook does not infer that distinction
+from an HTTP status alone. Existing interaction tests remain beside all three
+consumers, including the financial retry cases.
+
+Edit asset type also signs the initial ownership lock state. Adding an asset or
+table can fix ownership without changing the asset type's modification time.
+Include that derived constraint in the locked comparison. Validate disabled
+ownership against its signed starting value; using a newly disabled field could
+silently ignore a selection made while ownership was editable. A new constraint
+then produces a conflict with current facts and a review action.
+
+Keep Inherent and Transferable as the model's displayed ownership terms. Reuse
+form labels and help from Python. Current authorization and campaign scope are
+checked before accepting a no-op, as well as before changing a value.
+
+### Hire catalogue and command recovery
+
+The Hire page mounts `islands/hire` once. Its catalogue, filters, options, lazy
+model previews, gang figures and confirmation share that owner. Scope links and
+confirmation URLs use ordinary navigation; section tabs update the URL and read
+browser history. The header's gang switcher remains independent page chrome.
+`core/hire_display.py` prepares explicit catalogue and figure data. Preview reads
+return `core/model_preview.py` data; they never insert an HTML fragment.
+
+Option selections use library Option IDs. Positions can change between opening a
+confirmation and saving it, and separate options can refer to the same default
+set. The shared Hire command accepts this stable format alongside existing native
+index submissions and saved receipts. Both HTTP adapters use that command and its
+result to decide feedback and any remaining arrival screens. A failed operation
+can leave attempted totals on the Python instance even after database rollback;
+reload the authorised gang before returning current figures.
+
+The confirmation keeps one hidden scalar for rating mode, including an empty
+value when unticked. Retained forms need every expected scalar to restore the
+whole draft. Credentials are separate: session storage never retains CSRF tokens,
+and a retry uses the token from the current page.
+
+An explicit Reload page or Sign in again action preserves the draft through
+`useWorkflowForm.recoverAt`. A request rejected before saving restores an editable
+draft. A request whose outcome is unknown restores the exact frozen command and
+key, even if a later retry was rejected. Only a confirmed result resolves that
+uncertainty. Retained data remains URLSearchParams, compatible with cached clients;
+the private rejected-draft marker is stripped before posting.
+
+### Equipment decisions and payments
+
+Gang-stash and fighter Equip mount `islands/equip` once. The root owns
+catalogue filters, purchase drafts, owned-item panels and mutable figures.
+`core/equip_display.py` projects plain data from the existing listing structures.
+`views/equip_react.py` uses that projection for the initial page and later JSON
+reads. Successful commands refresh those facts within the existing root so that
+filters and other purchase drafts survive. No HTML enters the React owner.
+
+`core/equip_purchase.py` and `core/owned_actions.py` share validation, confirmations,
+writes and results with native adapters. They reload offers or possessions under
+the gang lock, check current access, and recall a saved `EquipReceipt` before
+resolving mutable catalogue or assignment records. A removed item must not hide
+the result of its earlier refund. Check receipts for every action, including
+accessory purchases and option changes; disabling a button is not retry protection.
+
+A confirmation is a settled decision too. Save the original question with its
+request key and give its explicit continuation a separate key. Retrying a lost
+question must repeat that question, even if the price or allowance has since
+changed. It must never become an unreviewed purchase. The continuation rechecks
+current facts and can ask another question if needed.
+
+React purchases submit stable Option IDs and weapon-profile identities. They also
+submit the **full displayed payment**, including option surcharges. Native indexed
+forms submit a base payment, to which the server adds the surcharge. Preserve
+that native format separately. Reordering a pick-one group can change which
+option is included in the base price; combining stable IDs with a base-only
+payment would still change the actual payment. Test that the same selected option
+and displayed payment survive a change of default.
+
+When replacing a URL-driven panel, carry the root's current section and expanded
+entry into its JSON read. The links delivered with the first page can predate
+those changes. Keep the selected panel in the URL, use ordinary links between
+catalogue scopes, and restore URL state from browser history. Cached native htmx
+GETs navigate to the complete React page rather than inserting another renderer
+into its children.
+
+A command can finish without navigating. Equip interprets its validated response
+as `{ kind: "completed" }` and uses `useWorkflowForm.onComplete` to apply the
+new display or open the next confirmation. The shared hook clears retained input
+and navigation warnings only after that confirmed result. Keep recovery navigation
+separate: Reload page and Sign in must still navigate while retaining unresolved
+input. Do not replace `onNavigate` with an in-place refresh callback.
+
+Retained input also takes precedence over fresh confirmation metadata. Equip uses
+a panel only when its request identity matches the retained form. Otherwise it
+shows the earlier action and item with a readable snapshot of the submitted
+selections. A newly opened panel for another item must never describe an older
+command. Cover rejected and uncertain recovery in that state. Non-business display
+fields can use `optionalRecoveryFields` so adding readable recovery context does
+not discard older pending commands. Keep request keys and business input required.
+
+Catalogue drafts belong to the workflow owner, keyed by equipment identity.
+Filtering or switching sections can unmount an entry; returning to it must restore
+its edited payment, options and selected profiles. Selected profiles display the
+same retained amount that a purchase will submit, even if a refreshed quote
+changes. Confirmation chains preserve carried decisions when the next question
+does not offer that input again. A native keyed adapter must reach the shared
+receipt check before requiring the assignment to remain active.
+
+### Stored fighter cards and small commands
+
+Fighter Equip includes its model card, action panels, personal allowance and
+catalogue in that same owner. `core/model_card_display.py` projects the linked
+stored card; it adds authorised links and controls to `model_card_facts` without
+queries or domain calculations. `ui/ModelCard` composes the read-only
+`ModelPreview` renderer. Hire previews still reject stored cards and expose no
+editing controls. Use stable assignment and choice IDs for React keys so a
+refreshed card cannot transfer a menu's state to another possession.
+
+Rename, Edit, Options and action-flow screens remain ordinary navigation to
+independent tasks. Choice dismissal remains a native POST with fresh CSRF.
+`WorkflowLayout` provides the page shell without wrapping these forms in another
+form, and opts out of the shared busy-link script with `data-busy="off"`.
+
+Counter steps belong to Equip because their result changes the displayed card
+while equipment drafts remain open. `core/model_card_commands.py` shares the
+locked command and feedback with native POST. Each deliberate step has a unique
+receipt key; a retry reuses that key. Bind it to the actor, model, assignment and
+signed change. Recall the result before requiring the assignment to remain live.
+Keep receipts for different command formats distinguishable before reading their
+result fields. Preserve the separate campaign-arbitrator path where it applies.
+
+Keep rapid counter clicks sequential, as the native queue did. Confirm each step
+before sending the next; an uncertain or refused result stops the unsent queue
+with an explicit notice and retains the active command for recovery. Test both
+queue draining and failure, alongside draft preservation and ledger replay.
+
+Include less visible navigation flags in the migration inventory. Equip carries
+`dismissed=show` through reads, commands, confirmations and onward links even
+though it does not restore dismissed choices on the Equip card. Test the native
+adapter and the JSON refresh together. Keep new navigation-only scalars optional
+when restoring older retained commands.
+
+Collection tab order and pricing priority are separate. Fighter Equip places
+Supplementary Pets after the Trading Post for navigation, while Unrestricted
+still uses held equipment-list terms before post terms. Test overlapping offers
+through native and JSON purchases. Preserve secondary form actions as explicit
+intents too: moving fighter equipment to the stash remains available when other
+models are offered. Prepare the chosen destination before submitting, so the
+hidden fields and retained command describe the same move.

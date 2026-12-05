@@ -106,7 +106,8 @@
                                                            for="weapon-{{ weapon.equipment.id }}">{{ weapon.equipment.name }}</label>
                                                 </td>
                                             {% elif profile.name %}
-                                                <td rowspan="{% if profile.traitline_cached|length > 0 %}2{% else %}1{% endif %}"></td>
+                                                <td rowspan="{% if profile.traitline_cached|length > 0 %}2{% else %}1{% endif %}">
+                                                </td>
                                                 <td rowspan="{% if profile.traitline_cached|length > 0 %}2{% else %}1{% endif %}">
                                                     <i class="bi-dash"></i> {{ profile.name }}
                                                 </td>
@@ -130,7 +131,8 @@
                                     {% endfor %}
                                     {% for profile in weapon.non_standard_profiles %}
                                         <tr class="align-top">
-                                            <td rowspan="{% if profile.traitline_cached|length > 0 %}2{% else %}1{% endif %}"></td>
+                                            <td rowspan="{% if profile.traitline_cached|length > 0 %}2{% else %}1{% endif %}">
+                                            </td>
                                             <td rowspan="{% if profile.traitline_cached|length > 0 %}2{% else %}1{% endif %}">
                                                 <div class="form-check">
                                                     <input type="checkbox"

@@ -14,9 +14,9 @@ from django.urls import reverse
 from django.views.decorators.http import require_POST
 
 from n26.core.battle_permissions import may_record_gang
-from n26.core.campaign_permissions import may_record_outcome
+from n26.core.campaign_permissions import may_change_battle_scenario, may_record_outcome
 from n26.core.campaigns import battle_stake, campaign_operation
-from n26.core.forms import BattleForm, BattleOutcomeForm
+from n26.core.forms import BattleOutcomeForm
 from n26.core.models import (
     Battle,
     BattleCrew,
@@ -28,6 +28,7 @@ from n26.core.operations import Refusal
 from n26.core.scenarios import results
 from n26.core.views.campaigns import _badge_a_redrawn_page
 from n26.core.views.permissions import _any_campaign_or_404, _own_campaign_or_404
+from n26.library.scenario_tables import request_catalogue
 
 
 def battle_or_404(campaign, pk):
@@ -36,6 +37,8 @@ def battle_or_404(campaign, pk):
             Battle.objects.prefetch_related(
                 Prefetch("gangs", queryset=Gang.objects.select_related("gang_type")),
                 "winners",
+            ).select_related(
+                "cycle__phase", "cycle__phase_occurrence", "campaign__cycle_schedule"
             ),
             campaign=campaign,
             pk=pk,
@@ -67,6 +70,28 @@ class BattleParticipant:
 def battle(request, pk, battle_pk):
     campaign = _any_campaign_or_404(request, pk)
     found = battle_or_404(campaign, battle_pk)
+    from n26 import flags
+
+    cycle_attribution = None
+    if found.cycle_id and flags.enabled(flags.CYCLE_TRACKING, request.user):
+        cycle = found.cycle
+        name = cycle.name
+        schedule = getattr(found.campaign, "cycle_schedule", None)
+        if (
+            schedule
+            and schedule.number_cycles_by_phase
+            and not cycle.custom_name
+            and cycle.phase_occurrence_id
+        ):
+            local = cycle.phase_occurrence.cycles.filter(
+                archived=False, order__lte=cycle.order
+            ).count()
+            name = f"Cycle {cycle.phase_occurrence.position}.{local}"
+        cycle_attribution = {
+            "name": name,
+            "phase": found.cycle.phase.name,
+            "href": found.cycle.get_absolute_url(),
+        }
     winners = {gang.pk for gang in found.winners.all()}
     active_gang_ids = set(
         campaign.memberships.filter(left__isnull=True).values_list("gang_id", flat=True)
@@ -130,12 +155,14 @@ def battle(request, pk, battle_pk):
     )
     scenario_generate_url = f"{scenario_url}?{urlencode({'campaign': str(campaign.pk), 'battle': str(found.pk)})}"
     scenario_editor = None
-    if campaign.owner_id == request.user.pk and not found.archived:
+    if may_change_battle_scenario(found, request.user):
         from django.middleware.csrf import get_token
 
         from n26.core.views.scenario_props import battle_scenario_props
 
-        scenario_editor = battle_scenario_props(found.scenario_rolls or {})
+        scenario_editor = battle_scenario_props(
+            found.scenario_rolls or {}, request_catalogue(request)
+        )
         scenario_editor["save"] = {
             "action": reverse("n26-generate-scenario-save"),
             "csrfToken": get_token(request),
@@ -150,13 +177,16 @@ def battle(request, pk, battle_pk):
         {
             "campaign": campaign,
             "battle": found,
+            "cycle_attribution": cycle_attribution,
             "participants": participants,
             "request_key": uuid4(),
             "recorded": recorded,
             "stake": battle_stake(found, request.user),
             "yours": campaign.owner_id == request.user.pk,
             "may_record_outcome": may_record_outcome(found, request.user),
-            "scenario_results": results(found.scenario_rolls or {}),
+            "scenario_results": results(
+                found.scenario_rolls or {}, request_catalogue(request)
+            ),
             "scenario_share_url": scenario_share_url,
             "scenario_print_url": f"{reverse('n26-scenario-print')}?{rolls_query}",
             "scenario_generate_url": scenario_generate_url,
@@ -167,44 +197,10 @@ def battle(request, pk, battle_pk):
 
 @login_required
 def edit_battle(request, pk, battle_pk):
-    campaign = _own_campaign_or_404(
-        request, pk, with_owner_badge=request.method == "GET"
-    )
-    found = battle_or_404(campaign, battle_pk)
-    if found.archived:
-        raise Http404("This battle is archived")
-    # Existing participants remain available after leaving the campaign.
-    playing = (
-        Gang.objects.filter(
-            Q(
-                campaign_memberships__campaign=campaign,
-                campaign_memberships__left__isnull=True,
-            )
-            | Q(battles=found)
-        )
-        .distinct()
-        .order_by("name")
-    )
-    form = BattleForm(
-        request.POST if request.method == "POST" else None,
-        playing=playing,
-        battle=found,
-    )
-    if request.method == "POST" and form.is_valid():
-        try:
-            with campaign_operation(campaign, actor=request.user) as act:
-                act.edit_battle(found, **form.cleaned_data)
-        except Refusal as exc:
-            form.add_error(None, str(exc))
-        else:
-            messages.success(request, "Battle updated.")
-            return redirect("n26-battle", pk=campaign.pk, battle_pk=found.pk)
-    _badge_a_redrawn_page(request, campaign)
-    return render(
-        request,
-        "n26/add_battle.html",
-        {"campaign": campaign, "battle": found, "form": form},
-    )
+    """The arbitrator edits battle metadata, participants and outcome."""
+    from n26.core.views.battle_editing import editor
+
+    return editor(request, pk, battle_pk)
 
 
 @dataclass(frozen=True)
@@ -231,8 +227,7 @@ class BattleListLine:
 
 
 def _battle_lines(campaign):
-    """Each battle that is not archived, with its gangs, their starting
-    crew sizes and its stake, read in a fixed number of queries."""
+    """Load active battles with participant, crew-size and stake data in bulk."""
     # A pet saved as a crew member goes with its owner and is not counted,
     # as on the battle's own page.
     starting = Q(
@@ -245,8 +240,7 @@ def _battle_lines(campaign):
         .prefetch_related(
             Prefetch(
                 "gangs",
-                # The owner's profile and badges, so each Player link
-                # costs nothing more.
+                # Preload profile and grants for player badges.
                 queryset=Gang.objects.select_related(
                     "gang_type", "owner__profile"
                 ).prefetch_related("owner__badge_grants"),
@@ -277,9 +271,10 @@ def _battle_lines(campaign):
 
 
 def _sorted_battle_lines(lines, sort):
-    """``lines`` in the order ``sort`` names. A battle missing the value
-    sorted on, such as one with no stake, goes last either way; ties keep
-    the newest battle first."""
+    """Sort by the selected column, keeping missing values last in either direction.
+
+    Preserve input order for ties.
+    """
     key = sort.lstrip("-")
     reverse = sort.startswith("-")
     value = {
@@ -296,9 +291,7 @@ def _sorted_battle_lines(lines, sort):
 
 @login_required
 def campaign_battles(request, pk):
-    """Every battle in the campaign that is not archived, with who took
-    part, their players and gang types, and what was staked. Sorted and
-    filtered by the address, so a view can be shared."""
+    """List active campaign battles with URL-based sorting and gang filters."""
     from n26.core.forms import CampaignBattlesForm
 
     campaign = _any_campaign_or_404(request, pk)
@@ -322,8 +315,7 @@ def campaign_battles(request, pk):
             for line in lines
             if any(str(entry.gang.pk) == gang for entry in line.gangs)
         ]
-    # Each heading sorts by its column in its usual first order; a second
-    # click reverses it. The gang filter is kept.
+    # Toggle the selected column's direction while preserving the gang filter.
     headings = []
     for first, label in (
         ("scenario", "Battle"),
@@ -395,11 +387,9 @@ def restore_battle(request, pk, battle_pk):
 
 @login_required
 def record_battle_outcome(request, pk, battle_pk):
-    """The outcome of a battle with none, recorded by a player who fought
-    it or by the arbitrator.
+    """Record an unrecorded battle's outcome and winners.
 
-    Only the outcome and winners are offered. A reader who may not record
-    it, or a battle whose outcome is already in, gets a 404.
+    Require permission as a participating player or the campaign arbitrator.
     """
     campaign = _any_campaign_or_404(
         request, pk, with_owner_badge=request.method == "GET"

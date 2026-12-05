@@ -1,0 +1,211 @@
+import { render, screen } from "@testing-library/react";
+import { expect, test, vi } from "vitest";
+import { ActionFacts } from "./ActionFacts";
+
+const base = {
+    stage: "review",
+    outcome: "Augment a carried rig",
+    selection_summary: "Hunting rig: Tier1",
+    show_outcome: true,
+    outcome_description: "Raise one tier.",
+    reviewChoice: {
+        label: "Selection",
+        title: "Hunting rig: Tier1",
+        description: "Improve S by1.\nImprove T by1.",
+        meta: "Model rating0¢ →20¢",
+    },
+    changes: [],
+    receipt: [{ label: "Rating", value: "+20¢" }],
+};
+test("review shows the outcome, selection and a small change control", () => {
+    render(
+        <ActionFacts
+            facts={{ ...base, change_href: "/change/" }}
+            modelName="Mara"
+            frozen={false}
+            onNavigate={vi.fn()}
+        />,
+    );
+    expect(
+        screen.getByRole("heading", { name: "Augment a carried rig" }),
+    ).toBeTruthy();
+    expect(
+        screen.getByRole("heading", { name: "Hunting rig: Tier1" }),
+    ).toBeTruthy();
+    expect(screen.getByText(/Improve S/).className).toContain(
+        "whitespace-pre-line",
+    );
+    expect(
+        screen.getByRole("link", { name: "Change selection" }).className,
+    ).toContain("py-1");
+});
+test("advancement review leads with the skill and rating before the source", () => {
+    render(
+        <ActionFacts
+            facts={{
+                ...base,
+                show_outcome: false,
+                reviewChoice: {
+                    label: "",
+                    title: "Sharpshooter",
+                    description: "",
+                    meta: "Rating +15¢",
+                    source: "From Select Secondary skill",
+                },
+            }}
+            modelName="Mara"
+            frozen={false}
+            onNavigate={vi.fn()}
+        />,
+    );
+    expect(screen.getByRole("heading", { name: "Sharpshooter" })).toBeTruthy();
+    expect(
+        screen.getByText("Rating +15¢").nextElementSibling?.textContent,
+    ).toBe("From Select Secondary skill");
+    expect(screen.queryByText("Advancement")).toBeNull();
+});
+test("random advancement review shows the actual D6 alongside the result", () => {
+    render(
+        <ActionFacts
+            facts={{
+                ...base,
+                show_outcome: false,
+                change_href: "/choose/",
+                reviewChoice: {
+                    label: "",
+                    title: "Clamber",
+                    description: "",
+                    meta: "Rating +5¢",
+                    source: "From Random Primary skill",
+                    roll: 2,
+                },
+            }}
+            modelName="Fen"
+            frozen={false}
+            onNavigate={vi.fn()}
+        />,
+    );
+    const die = screen.getByRole("img", { name: "A die showing 2" });
+    const panel = die.closest("section")!;
+    expect(panel.textContent).toContain("Rolled 2 on a D6");
+    expect(panel.textContent).toContain("Clamber");
+    expect(panel.textContent).toContain("Rating +5¢");
+    expect(panel.textContent).toContain("From Random Primary skill");
+    expect(screen.getByRole("link", { name: "Change selection" })).toBeTruthy();
+});
+test("review and completion share the same selection and counter layout", () => {
+    const props = { modelName: "Mara", frozen: false, onNavigate: vi.fn() };
+    const review = {
+        ...base,
+        receipt: [],
+        changes: [
+            {
+                kind: "counter",
+                name: "XP",
+                before: 4,
+                after: 6,
+                removed_count: 0,
+                slot_type: "",
+            },
+        ],
+    };
+    const { rerender } = render(<ActionFacts facts={review} {...props} />);
+    expect(
+        screen.getByRole("heading", { name: "Review" }).querySelector("svg"),
+    ).toBeNull();
+    const proposal = screen.getByRole("heading", { name: "Hunting rig: Tier1" })
+        .parentElement?.outerHTML;
+    const proposedChanges = screen.getByRole("heading", { name: "Changes" })
+        .parentElement?.outerHTML;
+    rerender(
+        <ActionFacts
+            facts={{
+                ...base,
+                stage: "done",
+                receipt: [
+                    { label: "XP", value: "4 → 6" },
+                    { label: "Rating", value: "+20¢", kind: "rating" },
+                ],
+            }}
+            {...props}
+        />,
+    );
+    const completed = screen.getByRole("heading", { name: "Completed" });
+    expect(completed.querySelector('svg[aria-hidden="true"]')).toBeTruthy();
+    expect(
+        completed
+            .closest("section")
+            ?.classList.contains("n26-form-section-card"),
+    ).toBe(true);
+    expect(
+        screen.getByRole("heading", { name: "Hunting rig: Tier1" })
+            .parentElement?.outerHTML,
+    ).toBe(proposal);
+    expect(
+        screen.getByRole("heading", { name: "Changes" }).parentElement
+            ?.outerHTML,
+    ).toBe(proposedChanges);
+});
+test("undo shows the applied roll, rating and consequences", () => {
+    render(
+        <ActionFacts
+            facts={{
+                ...base,
+                stage: "undo",
+                show_outcome: false,
+                keeps_stashed_weapons: true,
+                reviewChoice: {
+                    ...base.reviewChoice,
+                    title: "Clamber",
+                    roll: 2,
+                },
+            }}
+            modelName="Mara"
+            frozen={false}
+            onNavigate={vi.fn()}
+        />,
+    );
+    expect(screen.getByRole("img", { name: "A die showing 2" })).toBeTruthy();
+    expect(screen.getByText("Clamber")).toBeTruthy();
+    const consequences = screen.getByRole("note");
+    expect(consequences.textContent).toContain("earned use will be available");
+    expect(consequences.textContent).toContain(
+        "Weapons moved to the stash stay there.",
+    );
+});
+
+test("training undo shows the XP reversal in the shared card", () => {
+    const detail = "Recorded actions will show this training as undone.";
+    render(
+        <ActionFacts
+            facts={{
+                ...base,
+                stage: "undo",
+                show_outcome: false,
+                reviewChoice: null,
+                receipt: [],
+                undo_label: "Undo training",
+                undo_detail: detail,
+                changes: [
+                    {
+                        kind: "counter",
+                        name: "XP",
+                        before: 7,
+                        after: 5,
+                        removed_count: 0,
+                        slot_type: "",
+                    },
+                ],
+            }}
+            modelName="Mara"
+            frozen={false}
+            onNavigate={vi.fn()}
+        />,
+    );
+    const card = screen
+        .getByRole("heading", { name: "Undo training" })
+        .closest("section");
+    expect(card?.classList.contains("n26-form-section-card")).toBe(true);
+    expect(card?.textContent).toContain("7 → 5");
+    expect(screen.getByRole("note").textContent).toContain(detail);
+});

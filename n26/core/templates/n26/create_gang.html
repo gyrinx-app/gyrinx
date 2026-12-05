@@ -1,10 +1,8 @@
 {% extends "n26/layouts/base.html" %}
+{% load react %}
 {% comment %}
-Founding a gang, for real. The gallery's shell twin
-(designsystem/shell/new_gang.html) renders this form unbound against
-sample types; this one binds it, posts it, and a valid submit founds
-the gang — the row, its founding assignment, and whatever the type's
-built-ins bring.
+Found a gang. The island posts the Django form; validation and the founding
+write stay on this view. The gallery still draws c-n26.view.create-gang.
 {% endcomment %}
 {% block head_title %}Create a gang{% endblock head_title %}
 {% block nav_heading %}Create a gang{% endblock nav_heading %}
@@ -12,19 +10,20 @@ built-ins bring.
     {% include "n26/_nav.html" with here="gangs" %}
 {% endblock %}
 {% block content %}
-    <c-n26.view.create-gang action="{% url 'n26-create-gang' %}"
-                            :form="form"
-                            :gang_types="gang_types">
-        <c-slot name="breadcrumb">
-            <c-ui.breadcrumbs>
-                <c-ui.breadcrumbs.item>
-                    <c-n26.user-link :user="user" tone="current" />
-                </c-ui.breadcrumbs.item>
-                <c-ui.breadcrumbs.item :current="True">
-                    Gang
-                </c-ui.breadcrumbs.item>
-            </c-ui.breadcrumbs>
-        </c-slot>
-        {% csrf_token %}
-    </c-n26.view.create-gang>
+    <div class="max-w-3xl space-y-8">
+        <c-n26.page-header title="Create a gang"
+                           lead="Required fields are marked with an asterisk (*).">
+            <c-slot name="breadcrumb">
+                <c-ui.breadcrumbs>
+                    <c-ui.breadcrumbs.item>
+                        <c-n26.user-link :user="user" tone="current" />
+                    </c-ui.breadcrumbs.item>
+                    <c-ui.breadcrumbs.item :current="True">
+                        Gang
+                    </c-ui.breadcrumbs.item>
+                </c-ui.breadcrumbs>
+            </c-slot>
+        </c-n26.page-header>
+        {% react_island "create-gang" create_gang %}
+    </div>
 {% endblock content %}

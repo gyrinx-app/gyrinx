@@ -1,0 +1,24 @@
+<div class="px-4 py-6">
+    <nav aria-label="Form preview options"
+         class="mb-6 max-w-3xl space-y-3 border-b border-box-border pb-4 text-sm">
+        <div class="flex flex-wrap items-baseline gap-x-4 gap-y-2">
+            <span class="font-semibold">Form</span>
+            {% for key, label in form_preview_examples.items %}
+                <a href="?form={{ key }}&amp;surface={{ form_preview_surface }}"
+                   {% if key == form_preview_example %}aria-current="page"{% endif %}
+                   class="rounded text-accent-text underline underline-offset-2 focus-ring aria-[current=page]:font-semibold aria-[current=page]:text-ink-900 aria-[current=page]:no-underline dark:aria-[current=page]:text-ink-100">{{ label }}</a>
+            {% endfor %}
+        </div>
+        <div class="flex flex-wrap items-baseline gap-x-4 gap-y-2">
+            <span class="font-semibold">Surface</span>
+            {% for key, label in form_preview_surfaces.items %}
+                <a href="?form={{ form_preview_example }}&amp;surface={{ key }}"
+                   {% if key == form_preview_surface %}aria-current="page"{% endif %}
+                   class="rounded text-accent-text underline underline-offset-2 focus-ring aria-[current=page]:font-semibold aria-[current=page]:text-ink-900 aria-[current=page]:no-underline dark:aria-[current=page]:text-ink-100">{{ label }}</a>
+            {% endfor %}
+        </div>
+    </nav>
+    <div class="{% if form_preview_surface == 'form' %}[&>form]:rounded-box [&>form]:border [&>form]:border-box-border [&>form]:bg-white dark:[&>form]:bg-surface [&>form]:p-4 sm:[&>form]:p-6{% elif form_preview_surface == 'sections' %}[&>form>section]:n26-form-section-card{% endif %}">
+        {% include demo_template %}
+    </div>
+</div>

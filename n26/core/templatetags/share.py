@@ -41,9 +41,10 @@ def share_props(
     variant="ghost",
     label="Share",
     compact=True,
+    query_keys=None,
 ):
-    """The link React shares, and the button shape it draws."""
-    return {
+    """Build the shared URL and button props."""
+    props = {
         "url": _text(url),
         "label": "Share" if label is None else _text(label),
         "compact": bool(compact),
@@ -51,11 +52,14 @@ def share_props(
         "size": size if size in SIZES else "xs",
         "variant": variant if variant in VARIANTS else "ghost",
     }
+    if query_keys:
+        props["queryKeys"] = list(query_keys)
+    return props
 
 
 @register.simple_tag
 def share_host_class(css_class=""):
-    """The row that holds the link and, after a copy, its status message."""
+    """Return classes for the row containing the share link and copy status."""
     extra = "" if css_class is None else str(css_class).strip()
     base = "inline-flex items-center gap-2"
     return f"{base} {extra}" if extra else base

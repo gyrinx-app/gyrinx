@@ -99,12 +99,22 @@ Model-specific wiring rules live there.
 
 - Views are thin function-based views: validate a plain `forms.Form`,
   wrap side effects in `operation(...)`, `messages.success`, redirect.
-  `create_gang` is the shape to copy. No ModelForms in core.
+  `create_gang` is the shape to copy. Ruff `TID251` in `n26/core/ruff.toml`
+  bans `ModelForm` and the model-form factories under `n26/core`. A form
+  outside this package, or one that calls `save()` without those APIs,
+  still has to go through `operation(...)`.
 - Compute display logic in the view, not the template.
 - New interaction state belongs in React islands, not Alpine. Load
-  `.agents/skills/n26-react/SKILL.md`; the authoring list is the working example.
+  `.agents/skills/n26-react/SKILL.md`. A root can own a complete workflow body.
+  HTML and JSON adapters must share access, validation and command behaviour;
+  reuse `operation(...)` and test parity before adding another transport. Follow
+  `docs/developing-gyrinx/react.md` for extraction, deferral and copy review.
   Shareable navigation state belongs in the URL; transient controls and unsaved
   drafts can stay in React. Server validation and operations remain authoritative.
+  Every workflow step or form variant must have a distinct URL, including React
+  setup wizards. Support direct entry, refresh and browser Back/Forward; retain
+  unsaved values while moving between steps. A local useState step counter alone
+  is not navigation. Exceptions must have a concrete interaction-specific reason.
 - Read [`templates/AGENTS.md`](templates/AGENTS.md) before changing a template
   or Cotton component.
 
@@ -114,3 +124,9 @@ Unit tests of one module's contract sit next to the code
 (`n26/core/test_*.py` and `tests.py`, no `tests/` package). Anything
 that needs a gang and rulebook-shaped content belongs in
 `n26/tests/sandbox/` instead — see `n26/tests/AGENTS.md`.
+
+For absolute-edit snapshots, include constraints derived from related records,
+not just the edited row's modification time. Asset-type ownership can become
+fixed when an asset or table is created. Preserve the signed initial value of a
+disabled field so later locking cannot silently change the submitted intent.
+Check current authorization and scope under the write lock before no-op success.

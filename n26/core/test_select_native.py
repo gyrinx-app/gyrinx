@@ -1,27 +1,18 @@
-"""How a native multiple select shows what is chosen.
+"""Native selects retain multiple-selection styling and colours for grouped options."""
 
-No database: the kit paints every option the input's own fill, so a
-chosen row and an unchosen one read as the same. The override drops
-that fill on a list and marks option:checked instead.
-"""
+from pathlib import Path
 
 from django.template import Context, Template
 from django_cotton.compiler_regex import CottonCompiler
 
 
 def render(source: str, **context) -> str:
-    """Compile a call site the way the template loader would, then render it.
-
-    Cotton's `<c-…>` tags are rewritten by a loader, so a template built from a
-    string never sees them. Running the compiler by hand is what lets a test
-    write the call site it is testing.
-    """
+    """Compile Cotton tags before rendering an inline template."""
     return Template(CottonCompiler().process(source)).render(Context(context))
 
 
 class TestAMultipleSelectShowsWhatIsChosen:
-    """A short list stays a native <select multiple>. The chosen row
-    has to carry a mark the unchosen rows do not."""
+    """Multiple selects retain native list styling and selected-option markup."""
 
     def test_a_list_is_not_drawn_as_a_dropdown(self):
         html = render(
@@ -51,3 +42,18 @@ class TestAMultipleSelectShowsWhatIsChosen:
         assert "appearance-none" in html
         assert "background-image" in html
         assert "multiple" not in html[html.index("<select") : html.index(">")]
+        assert "[&>option]" not in html
+
+
+class TestAGroupedMenuKeepsItsTextReadable:
+    """Apply menu colours to optgroup labels and their nested options."""
+
+    def test_menu_colours_cover_grouped_options(self):
+        css = (
+            Path(__file__).resolve().parents[1] / "designsystem" / "assets" / "app.css"
+        ).read_text()
+
+        assert "select:not(.n26-select-multiple) option" in css
+        assert "select:not(.n26-select-multiple) optgroup" in css
+        dark = css.split(".dark select:not(.n26-select-multiple) option", 1)[1]
+        assert "color: var(--color-ink-100)" in dark.split("}", 1)[0]

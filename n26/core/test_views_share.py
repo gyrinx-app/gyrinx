@@ -38,7 +38,7 @@ def gang(gang_type, owner):
 
 
 def share_host(body, url):
-    """The island whose fallback link shares `url`, or None."""
+    """Return the host, props and fallback link sharing url, or None."""
     soup = BeautifulSoup(body, "html.parser")
     for host in soup.select("[data-react-fallback]"):
         props_tag = soup.find(id=host.get("data-react-props"))
@@ -52,7 +52,6 @@ def share_host(body, url):
 
 
 def render_share(source: str, **context) -> str:
-    """Compile a call site the way the template loader would, then render it."""
     return Template(CottonCompiler().process(source)).render(Context(context))
 
 
@@ -108,15 +107,17 @@ def test_an_interpolated_query_string_reaches_the_island_and_the_link():
 
 def test_a_bound_query_string_is_not_decoded_twice():
     html = render_share(
-        '<c-n26.share :url="share_url" />',
-        share_url="/n26/scenarios/?crew=1&pets=2",
+        '<c-n26.share :url="share_url" :query_keys="keys" />',
+        share_url="/n26/scenarios/?label=rock&amp;roll&pets=2",
+        keys=["pets"],
     )
     soup = BeautifulSoup(html, "html.parser")
     host = soup.select_one("[data-react-name='share']")
     assert host is not None
     props = json.loads(soup.find(id=host["data-react-props"]).string)
-    assert props["url"] == "/n26/scenarios/?crew=1&pets=2"
-    assert host.find("a")["href"] == "/n26/scenarios/?crew=1&pets=2"
+    assert props["queryKeys"] == ["pets"]
+    assert props["url"] == "/n26/scenarios/?label=rock&amp;roll&pets=2"
+    assert host.find("a")["href"] == "/n26/scenarios/?label=rock&amp;roll&pets=2"
 
 
 def test_the_sheet_offers_its_owner_a_share_link(client, owner, gang):

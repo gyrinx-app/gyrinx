@@ -6,13 +6,14 @@ into the admin without ever being challenged.
 """
 
 import os
+from unittest.mock import patch
 from urllib.parse import unquote
 
 import pytest
 from allauth.account.models import EmailAddress
 from allauth.mfa.totp.internal import auth as totp_auth
 from django.conf import settings
-from django.test import Client, override_settings
+from django.test import Client, RequestFactory, override_settings
 from django.urls import reverse
 
 pytestmark = pytest.mark.core
@@ -140,7 +141,29 @@ def test_logged_in_non_staff_user_is_forbidden(user):
     client = Client()
     client.force_login(user)
 
-    assert client.get(ADMIN_LOGIN).status_code == 403
+    with patch("gyrinx.security_events.track") as telemetry:
+        assert client.get(ADMIN_LOGIN).status_code == 403
+    event = next(
+        call for call in telemetry.call_args_list if call.args == ("security_request",)
+    )
+    assert event.kwargs["action"] == "admin_access"
+    assert event.kwargs["reason"] == "staff_required"
+
+
+@pytest.mark.django_db
+def test_protected_admin_page_records_staff_denial_before_redirect(user):
+    client = Client()
+    client.force_login(user)
+
+    with patch("gyrinx.security_events.track") as telemetry:
+        response = client.get(ADMIN_INDEX)
+
+    assert response.status_code == 302
+    events = [
+        call for call in telemetry.call_args_list if call.args == ("security_request",)
+    ]
+    assert len(events) == 1
+    assert events[0].kwargs["reason"] == "staff_required"
 
 
 # ------------------------------------------------------- the 2FA gate
@@ -162,15 +185,67 @@ def test_staff_without_a_second_factor_is_sent_to_totp_setup(staff_user):
 
 @override_settings(ADMIN_REQUIRE_MFA=True)
 @pytest.mark.django_db
+def test_protected_admin_page_records_mfa_denial_before_redirect(staff_user):
+    client = Client()
+    client.force_login(staff_user)
+
+    with patch("gyrinx.security_events.track") as telemetry:
+        response = client.get(ADMIN_INDEX)
+
+    assert response.status_code == 302
+    events = [
+        call for call in telemetry.call_args_list if call.args == ("security_request",)
+    ]
+    assert len(events) == 1
+    assert events[0].kwargs["reason"] == "second_factor_required"
+
+
+@override_settings(ADMIN_REQUIRE_MFA=True)
+@pytest.mark.django_db
 def test_session_that_never_passed_a_challenge_is_sent_to_reauthenticate(staff_user):
     """A session predating the TOTP setup has not actually shown a code."""
     enable_totp(staff_user)
     client = Client()
     client.force_login(staff_user)
 
-    response = client.get(ADMIN_LOGIN)
+    with patch("gyrinx.security_events.track") as telemetry:
+        response = client.get(ADMIN_LOGIN)
 
     assert response.url == f"{MFA_REAUTHENTICATE}?next={ADMIN_INDEX}"
+    event = next(
+        call for call in telemetry.call_args_list if call.args == ("security_request",)
+    )
+    assert event.kwargs["action"] == "admin_access"
+    assert event.kwargs["reason"] == "second_factor_required"
+
+
+@pytest.mark.django_db
+def test_mfa_records_for_another_user_do_not_open_the_admin(staff_user, make_user):
+    from allauth.account.internal.flows.login import record_authentication
+
+    from gyrinx.admin_site import session_authenticated_with_mfa
+
+    request = RequestFactory().get(ADMIN_INDEX)
+    request.user = staff_user
+    request.session = {}
+    record_authentication(
+        request, make_user("another-staffer", "password"), "mfa", type="totp"
+    )
+
+    assert not session_authenticated_with_mfa(request)
+
+
+@pytest.mark.django_db
+def test_mfa_records_without_a_user_binding_do_not_open_the_admin(staff_user):
+    from allauth.account.authentication import AUTHENTICATION_METHODS_SESSION_KEY
+
+    from gyrinx.admin_site import session_authenticated_with_mfa
+
+    request = RequestFactory().get(ADMIN_INDEX)
+    request.user = staff_user
+    request.session = {AUTHENTICATION_METHODS_SESSION_KEY: [{"method": "mfa"}]}
+
+    assert not session_authenticated_with_mfa(request)
 
 
 @override_settings(ADMIN_REQUIRE_MFA=True)

@@ -1,0 +1,1491 @@
+"""Transport-independent stages for starting and completing model actions."""
+
+from collections.abc import Mapping
+from contextlib import nullcontext
+from copy import copy
+from dataclasses import dataclass, field, replace
+from urllib.parse import urlencode
+from uuid import uuid4
+
+from django.core import signing
+from django.core.exceptions import ValidationError
+from django.http import Http404
+from django.shortcuts import get_object_or_404
+from django.urls import reverse
+
+from n26 import flags
+from n26.core.access import actions_for
+from n26.core.action_flow import (
+    earned_threshold,
+    payment_figures,
+    payment_tallies,
+    receipt_lines,
+)
+from n26.core.action_forms import (
+    ActionOutcomeForm,
+    ActionSelectionForm,
+    ApplyByHandForm,
+    ConfirmActionForm,
+    EmptyActionForm,
+    StartActionForm,
+    with_start_fields,
+)
+from n26.core.action_payments import Balance, Quote, QuotedLine, Resource
+from n26.core.action_records import (
+    active_action_record,
+    preview_changes_review,
+    quote_for,
+    train_undo_snapshot,
+)
+from n26.core.counter_tracking import is_active as counter_tracking_is_active
+from n26.core.flow import FlowStep
+from n26.core.models import ActionAllowance, ActionRecord, LedgerEvent
+from n26.core.operations import Refusal
+from n26.library.fighter_action_content import TRAIN, is_standard_action
+from n26.library.models import (
+    Action,
+    ApplyChanges,
+    AugmentCarriedItem,
+    ResolveAdvancement,
+)
+
+
+@dataclass
+class StageInput:
+    """Exact business fields and actor supplied by either HTTP adapter."""
+
+    data: Mapping[str, str]
+    query: Mapping[str, str]
+    actor: object
+    submitted: bool = False
+    op: object = None
+    notices: list = field(default_factory=list)
+
+    def notice(self, tone, text):
+        self.notices.append({"tone": tone, "text": text})
+
+
+@dataclass
+class StagePage:
+    context: dict
+
+
+class ReviewChanged(Refusal):
+    """Confirmation needs a fresh view of the action."""
+
+
+@dataclass
+class StageNavigation:
+    href: str
+    notices: list = field(default_factory=list)
+    skill_attempt: dict | None = None
+
+
+def navigate(destination, *, skill_attempt=None, **kwargs):
+    return StageNavigation(
+        reverse(destination, kwargs=kwargs) if kwargs else destination,
+        skill_attempt=skill_attempt,
+    )
+
+
+REVIEW_SALT = "n26.fighter-action-review"
+UNDO_SALT = "n26.fighter-action-undo"
+
+
+def flow_url(fighter, record, step):
+    return flow_url_for(fighter, record.pk, step)
+
+
+def flow_url_for(fighter, record_id, step):
+    return reverse("n26-action-flow", args=[fighter.pk, record_id, step])
+
+
+def link_action_panels(fighter, panels):
+    """Attach navigation to the read-only values used below the model card."""
+    for panel in panels:
+        if (
+            not panel.problem
+            and panel.available_uses != 0
+            and not any(not draft.suspended for draft in panel.drafts)
+        ):
+            panel.start_href = reverse(
+                "n26-action-start", args=[fighter.pk, panel.action_id]
+            )
+            if panel.allowance_id:
+                panel.start_href += f"?allowance={panel.allowance_id}"
+                panel.menu = [
+                    {
+                        "label": "Mark as applied",
+                        "href": reverse(
+                            "n26-action-by-hand", args=[fighter.pk, panel.action_id]
+                        )
+                        + f"?allowance={panel.allowance_id}",
+                    }
+                ]
+        panel.menu += [
+            {
+                "label": "Mark as applied"
+                if len(panel.drafts) == 1
+                else f"Mark flow {number} as applied",
+                "href": flow_url_for(fighter, draft.key, "by-hand"),
+            }
+            for number, draft in enumerate(panel.drafts, start=1)
+            if draft.earned and not draft.problem
+        ]
+        panel.drafts = [
+            replace(draft, href=flow_url_for(fighter, draft.key, "resume"))
+            for draft in panel.drafts
+        ]
+        panel.completed = [
+            replace(
+                completed, reopen_href=flow_url_for(fighter, completed.key, "reopen")
+            )
+            if completed.applied_by_hand
+            else replace(
+                completed,
+                href=flow_url_for(fighter, completed.key, "done"),
+                undo_href=flow_url_for(fighter, completed.key, "undo")
+                if completed.undoable
+                else "",
+            )
+            for completed in panel.completed
+        ]
+    return panels
+
+
+def split_action_panels(panels):
+    """Separate actions the model can use now from completed results."""
+
+    return (
+        [
+            panel
+            for panel in panels
+            if panel.start_href or panel.drafts or panel.held_uses
+        ],
+        [panel for panel in panels if panel.completed],
+    )
+
+
+def _outcomes(action):
+    return [
+        member.outcome
+        for member in action.outcomes.select_related(
+            "outcome__augment_carried_item__slot_type",
+            "outcome__resolve_advancement__slot",
+            "outcome__apply_changes",
+        )
+    ]
+
+
+def single_outcome(action):
+    outcomes = _outcomes(action)
+    return outcomes[0] if len(outcomes) == 1 else None
+
+
+def _has_outcome_choice(outcomes, record):
+    return len(outcomes) != 1 or (
+        record is not None and record.outcome_id not in (None, outcomes[0].pk)
+    )
+
+
+def _description(outcome):
+    configured = outcome.operation
+    if isinstance(configured, AugmentCarriedItem):
+        return "Raise the level of one carried item by one tier."
+    if isinstance(configured, ApplyChanges):
+        return ""
+    return "Gain an advancement."
+
+
+def _steps(
+    record=None,
+    *,
+    action=None,
+    stage="start",
+    correction=False,
+    promotion=None,
+    links=None,
+    outcomes=None,
+):
+    if stage in {"undo", "on-hold", "reopen"}:
+        return []
+    action = action or (record.action if record else None)
+    if outcomes is None:
+        outcomes = _outcomes(action) if action else []
+    only_outcome = outcomes[0] if len(outcomes) == 1 else None
+    outcome = record.outcome if record and record.outcome_id else only_outcome
+    configured = outcome.operation if outcome else None
+    choice = [("start", "Choice")] if _has_outcome_choice(outcomes, record) else []
+    skipped = {}
+    if isinstance(configured, ResolveAdvancement):
+        from n26.core.promotions import replaces_roll
+
+        if promotion is None:
+            promotion = record is not None and replaces_roll(record, configured)
+        stages = []
+        if not correction:
+            stages.extend(choice)
+            stages.append(("roll", "Roll"))
+        stages += [
+            ("advancement", "Promotion" if promotion else "Advancement"),
+            ("skill", "Skill or power"),
+            ("review", "Review"),
+            ("done", "Completed"),
+        ]
+        if promotion:
+            skipped["roll"] = "This promotion replaces the 2D6 roll."
+        target = record.review.get("target", {}) if record else {}
+        skill = getattr(record, "skill_selection", None)
+        takes_a_skill = (
+            stage == "skill"
+            or (stage == "review" and isinstance(target, dict) and target.get("skill"))
+            or (
+                stage == "done"
+                and skill
+                and skill.skill_assignment_id
+                and not skill.skill_assignment.archived
+            )
+        )
+        if stage in {"review", "done"} and not takes_a_skill:
+            skipped["skill"] = "This result does not grant a skill or power."
+    else:
+        middle = (
+            [("choose", "Item and tier")]
+            if isinstance(configured, AugmentCarriedItem)
+            else ([("choose", "Selection")] if configured is None else [])
+        )
+        stages = [("correct", "Choose tier")] if correction else [*choice, *middle]
+        stages += [("review", "Review"), ("done", "Completed")]
+    keys = [key for key, _ in stages]
+    current = keys.index(stage) if stage in keys else None
+    return [
+        FlowStep(
+            label,
+            current=index == current,
+            complete=current is not None and index < current and key not in skipped,
+            skipped=key in skipped,
+            skip_reason=skipped.get(key, ""),
+            href=links.get(key, "")
+            if links and current is not None and index < current and key not in skipped
+            else "",
+        )
+        for index, (key, label) in enumerate(stages)
+    ]
+
+
+def _record_or_404(fighter, key):
+    try:
+        return get_object_or_404(
+            ActionRecord.objects.select_related(
+                "action", "outcome", "allowance__rank_table__counter"
+            ),
+            pk=key,
+            fighter=fighter,
+            gang=fighter.gang,
+        )
+    except ValidationError:
+        raise Http404("No such action use") from None
+
+
+def _review_identity(record):
+    if not record._state.adding:
+        return str(record.pk)
+    # A review opened from the model has no draft ID until it is confirmed.
+    return [
+        str(record.fighter_id),
+        str(record.action_id),
+        str(record.allowance_id or ""),
+        str(record.request_key),
+    ]
+
+
+def _review_token(record, *, warning=""):
+    return signing.dumps(
+        {
+            "record": _review_identity(record),
+            "revision": record.revision,
+            "review": record.review,
+            **({"post_cycle_warning": warning} if warning else {}),
+        },
+        salt=REVIEW_SALT,
+        compress=True,
+    )
+
+
+def _submitted_review(record, token):
+    try:
+        reviewed = signing.loads(token, salt=REVIEW_SALT)
+    except signing.BadSignature:
+        raise Refusal("Review this action again before confirming it.") from None
+    if reviewed.get("record") != _review_identity(record):
+        raise Refusal("That confirmation belongs to another action use.")
+    return reviewed
+
+
+def _review_payments(record):
+    return payment_tallies(
+        Quote(
+            tuple(
+                QuotedLine(
+                    Balance(
+                        Resource(part["resource"]),
+                        part["gang_id"],
+                        part["assignment_id"],
+                    ),
+                    part["amount"],
+                    part["available"],
+                    part["position"],
+                    part["name"],
+                )
+                for part in record.review.get("price", [])
+            )
+        )
+    )
+
+
+def record_home(fighter, record, actor):
+    if (
+        record
+        and record.cycle_id
+        and record.action.timing == Action.Timing.POST_CYCLE
+        and flags.post_cycle_enabled(actor)
+    ):
+        from n26.core.post_cycle import can_open, ending_for
+
+        campaign = record.cycle.campaign
+        entry = ending_for(campaign, record.cycle_id)
+        if entry and can_open(actor, campaign, record.gang, entry):
+            return reverse(
+                "n26-post-cycle",
+                args=[campaign.pk, record.gang_id, record.cycle_id],
+            )
+    return reverse("n26-edit-fighter", args=[fighter.pk])
+
+
+def _page(
+    command,
+    fighter,
+    action,
+    *,
+    record=None,
+    preview=None,
+    allowance=None,
+    stage="start",
+    correction=False,
+    promotion=None,
+    available_outcomes=None,
+    **context,
+):
+    back = record_home(fighter, record, command.actor)
+    sequence = back != reverse("n26-edit-fighter", args=[fighter.pk])
+    direct_train = is_standard_action(action, TRAIN) and stage in {"review", "done"}
+    if available_outcomes is None and not direct_train:
+        available_outcomes = _outcomes(action)
+    cancel_href = flow_url(fighter, record, "cancel") if _can_cancel(record) else ""
+    outcome_href = (
+        flow_url(fighter, record, "outcome")
+        if _can_cancel(record)
+        and not direct_train
+        and not correction
+        and stage not in {"start", "done", "cancel", "by-hand", "on-hold"}
+        and _has_outcome_choice(available_outcomes, record)
+        else ""
+    )
+    done_href = ""
+    if stage == "done":
+        done_href = back + "?actions=recorded" if sequence else back
+        back_href = context.get("correct_href", "")
+        back_label = "Change result" if back_href else ""
+    elif stage == "undo":
+        back_href = flow_url(fighter, record, "done")
+        back_label = "← Back to result"
+    elif direct_train:
+        back_href = ""
+        back_label = ""
+    elif stage == "cancel":
+        back_href = flow_url(fighter, record, "resume")
+        back_label = "Save and return later"
+    elif stage == "skill":
+        back_href = flow_url(fighter, record, "correct" if correction else "choose")
+        if correction:
+            back_href += "?" + urlencode({"pick": context["selected_pick"]})
+        back_label = "← Back"
+    elif stage == "review" and context.get("change_href"):
+        target = record.review.get("target", {})
+        if isinstance(target, dict) and target.get("skill"):
+            back_href = flow_url(fighter, record, "skill")
+            if correction:
+                back_href += "?" + urlencode(
+                    {"pick": record.review["terms"]["pickable_id"]}
+                )
+        else:
+            back_href = context["change_href"]
+        back_label = "← Back"
+    elif (
+        stage == "advancement"
+        and not correction
+        and context.get("roll_value")
+        and not record.completed_event_id
+    ):
+        back_href = flow_url(fighter, record, "roll")
+        back_label = "← Back"
+    elif outcome_href:
+        back_href = outcome_href
+        back_label = "← Back"
+    else:
+        back_href = back
+        back_label = "Back to post-cycle sequence" if sequence else "← Back to model"
+    links = {}
+    if record and stage in {
+        "roll",
+        "advancement",
+        "skill",
+        "choose",
+        "correct",
+        "review",
+    }:
+        choose = flow_url(fighter, record, "correct" if correction else "choose")
+        links = {
+            "start": outcome_href,
+            "choose": choose,
+            "correct": choose,
+            "advancement": back_href if stage == "skill" else choose,
+            "skill": back_href if stage == "review" else "",
+        }
+        if not correction and not record.completed_event_id:
+            links["roll"] = flow_url(fighter, record, "roll")
+    return StagePage(
+        {
+            "miniature": fighter,
+            "gang": fighter.gang,
+            "action": action,
+            "record": record,
+            "earned_threshold": earned_threshold(
+                record.allowance if record is not None else allowance
+            ),
+            "stage": stage,
+            "correction": correction,
+            "steps": []
+            if direct_train
+            else _steps(
+                record or preview,
+                action=action,
+                stage=stage,
+                correction=correction,
+                promotion=promotion,
+                links=links,
+                outcomes=available_outcomes,
+            ),
+            "back": back,
+            "post_cycle_href": back if sequence else "",
+            "post_cycle_name": record.cycle.name if sequence else "",
+            "back_href": back_href,
+            "resume_href": flow_url(fighter, record, "resume") if record else "",
+            "back_label": back_label,
+            "done_href": done_href,
+            "cancel_href": cancel_href,
+            "selection_summary": _selection_summary(record, stage),
+            "outcome_href": outcome_href,
+            **context,
+        },
+    )
+
+
+def _refusal_page(command, fighter, action, refusal, *, record=None, correction=False):
+    if command.submitted:
+        raise refusal
+    form = EmptyActionForm({})
+    form.add_error(None, str(refusal))
+    return _page(
+        command,
+        fighter,
+        action,
+        record=record,
+        stage="unavailable",
+        correction=correction,
+        form=form,
+        submit_label="",
+    )
+
+
+def _can_cancel(record):
+    if record is None or record.state != ActionRecord.State.STARTED:
+        return False
+    advancement = getattr(record, "advancement_selection", None)
+    skill = getattr(record, "skill_selection", None)
+    return not (advancement and advancement.roll_event_id) and not (
+        skill and skill.random_attempts
+    )
+
+
+def _selection_summary(record, stage):
+    if record is None:
+        return ""
+    if stage == "review":
+        target = record.review.get("target", {})
+        selected = target.get("selection") if isinstance(target, dict) else None
+        if selected:
+            effect = selected["effect"]
+            return f"{selected['item_name']}: {selected['candidate_tier']}. {effect[:1].upper()}{effect[1:]}"
+        if isinstance(target, dict) and target.get("result"):
+            return (
+                f"{target['result']}: {target['skill']}"
+                if target.get("skill")
+                else target["result"]
+            )
+    if stage in {"done", "undo"}:
+        selection = getattr(record, "slot_selection", None)
+        if selection and selection.item_assignment and selection.intended_pick:
+            return f"{selection.item_assignment.assignable}: {selection.intended_pick}."
+        advancement = getattr(record, "advancement_selection", None)
+        if advancement and advancement.intended_pick:
+            skill = getattr(record, "skill_selection", None)
+            return (
+                f"{advancement.intended_pick}: {skill.selected}."
+                if skill
+                and skill.selected
+                and skill.skill_assignment_id
+                and not skill.skill_assignment.archived
+                else str(advancement.intended_pick)
+            )
+    return ""
+
+
+def _saved_skill_roll(record, *, pickable_id, skill_id, skill_kind):
+    selection = getattr(record, "skill_selection", None)
+    if selection is None:
+        return None
+    return next(
+        (
+            attempt["roll"]
+            for attempt in reversed(selection.random_attempts)
+            if attempt.get("is_available")
+            and attempt.get("pickable_id") == pickable_id
+            and attempt.get("skill_id") == skill_id
+            and attempt.get("skill_kind", "skill") == skill_kind
+        ),
+        None,
+    )
+
+
+def _review_choice(record, *, include_roll=True):
+    """Name the result selected inside a reviewed outcome."""
+
+    target = record.review.get("target", {})
+    if not isinstance(target, dict):
+        return None
+    selected = target.get("selection")
+    if selected:
+        return {
+            "label": "Selection",
+            "title": f"{selected['item_name']}: {selected['candidate_tier']}",
+            "description": selected["effect"],
+            "meta": (
+                f"Model rating {selected['rating_before']}¢ → "
+                f"{selected['rating_after']}¢"
+            ),
+        }
+    if target.get("result"):
+        from n26.core.advancements import reviewed_advancement_effect
+
+        skill = target.get("skill")
+        roll = None
+        effect = ""
+        if include_roll and skill and target.get("skill_mode") == "random":
+            roll = _saved_skill_roll(
+                record,
+                pickable_id=target["pickable_id"],
+                skill_id=target["skill_id"],
+                skill_kind=target.get("skill_kind", "skill"),
+            )
+        if not skill and target.get("effect"):
+            effect = reviewed_advancement_effect(target)
+        stashed = target.get("promotion", {}) or {}
+        equipment = stashed.get("stash", [])
+        equipment_note = (
+            "Move to stash: " + ", ".join(item["name"] for item in equipment)
+            if equipment
+            else ""
+        )
+        return {
+            "label": "",
+            "title": skill or target["result"],
+            "roll": roll,
+            "source": f"From {target['result']}" if skill else "",
+            "description": " ".join(
+                text.rstrip(". ") + "."
+                for text in [
+                    effect,
+                    target.get("promotion_result"),
+                    equipment_note,
+                ]
+                if text
+            ),
+            "meta": f"Rating {target['rating']:+}¢" if target.get("rating") else "",
+        }
+    return None
+
+
+def _applied_facts(record):
+    from n26.core.advancements import advancement_effect_text
+
+    receipt = receipt_lines(record)
+    rating = next((line.value for line in receipt if line.kind == "rating"), "")
+    configured = record.outcome.operation
+    applied_review = (
+        not record.review.get("correction")
+        and record.review.get("terms") == record.terms
+    )
+    choice = _review_choice(record, include_roll=False) if applied_review else None
+
+    advancement = (
+        getattr(record, "advancement_selection", None)
+        if isinstance(configured, ResolveAdvancement)
+        else None
+    )
+    if advancement and advancement.intended_pick_id:
+        pick = advancement.intended_pick
+        skill = getattr(record, "skill_selection", None)
+        selected = skill.selected if skill and skill.skill_assignment_id else None
+        roll = None
+        if selected and skill.mode == skill.Mode.RANDOM:
+            roll = _saved_skill_roll(
+                record,
+                pickable_id=str(pick.pk),
+                skill_id=str(selected.pk),
+                skill_kind=selected._meta.model_name,
+            )
+        choice = {
+            "label": "",
+            "title": str(selected or pick),
+            "description": choice["description"]
+            if choice
+            else ("" if selected else advancement_effect_text(pick)),
+            "meta": f"Rating {rating}" if rating else "",
+            "source": f"From {pick}" if selected else "",
+            "roll": roll,
+        }
+    elif isinstance(configured, AugmentCarriedItem) and choice is None:
+        slot = getattr(record, "slot_selection", None)
+        if slot and slot.item_assignment_id and slot.intended_pick_id:
+            choice = {
+                "label": "Selection",
+                "title": f"{slot.item_assignment.assignable}: {slot.intended_pick}",
+                "description": advancement_effect_text(slot.intended_pick),
+                "meta": f"Rating {rating}" if rating else "",
+            }
+    return {
+        "review_choice": choice,
+        "receipt": receipt,
+        "payment_tallies": _review_payments(record)
+        if record.payment_id and applied_review
+        else (),
+        "change_preview": [
+            change
+            for change in record.review.get("target", [])
+            if change["kind"] != "counter"
+        ]
+        if applied_review and isinstance(configured, ApplyChanges)
+        else [],
+        "show_outcome": not is_standard_action(record.action, TRAIN)
+        and (not isinstance(configured, ResolveAdvancement) or choice is None),
+        "outcome_description": _description(record.outcome),
+    }
+
+
+def action_start(command, fighter, action_id):
+    gang = fighter.gang
+    try:
+        action = get_object_or_404(Action, pk=action_id)
+    except ValidationError:
+        raise Http404("No such action") from None
+    if command.submitted:
+        try:
+            request_key = StartActionForm.base_fields["request_key"].clean(
+                command.data.get("request_key")
+            )
+        except ValidationError:
+            request_key = None
+        existing = (
+            ActionRecord.objects.filter(
+                gang=gang, fighter=fighter, action=action, request_key=request_key
+            ).first()
+            if request_key
+            else None
+        )
+        if existing:
+            return navigate(flow_url(fighter, existing, "resume"))
+    existing = active_action_record(fighter, action)
+    if existing:
+        return navigate(flow_url(fighter, existing, "resume"))
+    allowances = list(
+        ActionAllowance.objects.filter(fighter=fighter, action=action)
+        .unused()
+        .with_progression_value()
+        .select_related("rank_table__counter")
+        .order_by("threshold", "created", "pk")
+    )
+    if not allowances and action.pk not in {
+        access.action.pk for access in actions_for(fighter)
+    }:
+        raise Http404("No such action")
+    if not counter_tracking_is_active():
+        form = EmptyActionForm({})
+        form.add_error(
+            None,
+            "This flow is temporarily unavailable.",
+        )
+        try:
+            prices = payment_figures(quote_for(fighter, action))
+        except Refusal as refusal:
+            if command.submitted:
+                raise
+            form.add_error(None, str(refusal))
+            prices = ()
+        return _page(
+            command,
+            fighter,
+            action,
+            form=form,
+            prices=prices,
+            tracking_unavailable=True,
+            submit_label="",
+            submit_variant="primary",
+        )
+    from n26.core.allowances import allowance_hold_reason
+
+    held = [row for row in allowances if allowance_hold_reason(row)]
+    allowances = [row for row in allowances if not allowance_hold_reason(row)]
+    if not allowances and held:
+        return _held_page(command, fighter, action, allowance_hold_reason(held[0]))
+    outcomes = _outcomes(action)
+    initial = {
+        "request_key": uuid4(),
+        "outcome": str(outcomes[0].pk) if len(outcomes) == 1 else "",
+        "allowance": command.query.get("allowance")
+        or (str(allowances[0].pk) if allowances else ""),
+    }
+    form = StartActionForm(
+        command.data or None, initial=initial, outcomes=outcomes, allowances=allowances
+    )
+    if len(outcomes) == 1:
+        return _start_single_outcome(
+            command, fighter, action, outcomes[0], allowances, form
+        )
+    if command.submitted and form.is_valid():
+        outcome = next(
+            item for item in outcomes if str(item.pk) == form.cleaned_data["outcome"]
+        )
+        allowance = next(
+            (
+                item
+                for item in allowances
+                if str(item.pk) == form.cleaned_data["allowance"]
+            ),
+            None,
+        )
+        try:
+            with nullcontext(command.op) as op:
+                record = op.start_action(
+                    fighter,
+                    action,
+                    form.cleaned_data["request_key"],
+                    allowance=allowance,
+                )
+                if record.state != ActionRecord.State.STARTED:
+                    return navigate(flow_url(fighter, record, "done"))
+                if (
+                    record.outcome_id is not None
+                    or record.request_key != form.cleaned_data["request_key"]
+                ):
+                    return navigate(flow_url(fighter, record, "resume"))
+                record = op.save_action_choices(record, outcome=outcome, terms={})
+                if isinstance(outcome.operation, ApplyChanges):
+                    record = op.review_action(
+                        record, outcome=outcome, terms=record.terms
+                    )
+            return navigate(flow_url(fighter, record, "resume"))
+        except Refusal as refusal:
+            if command.submitted:
+                raise
+            form.add_error(None, str(refusal))
+    try:
+        quote = quote_for(fighter, action)
+    except Refusal as refusal:
+        return _refusal_page(command, fighter, action, refusal)
+    return _page(
+        command,
+        fighter,
+        action,
+        form=form,
+        allowance=next(
+            (
+                row
+                for row in allowances
+                if str(row.pk) == str(form["allowance"].value())
+            ),
+            None,
+        ),
+        prices=payment_figures(quote),
+        available_outcomes=outcomes,
+        outcomes=[
+            {
+                "key": str(item.pk),
+                "name": str(item),
+                "description": _description(item),
+                "checked": str(form["outcome"].value()) == str(item.pk),
+            }
+            for item in outcomes
+        ],
+        submit_label="Continue",
+        submit_variant="primary",
+    )
+
+
+def _start_single_outcome(command, fighter, action, outcome, allowances, start_form):
+    allowance = next(
+        (
+            row
+            for row in allowances
+            if str(row.pk) == str(start_form["allowance"].value())
+        ),
+        None,
+    )
+    preview = ActionRecord(
+        gang=fighter.gang,
+        fighter=fighter,
+        action=action,
+        outcome=outcome,
+        allowance=allowance,
+        request_key=start_form["request_key"].value(),
+        terms={"outcome": str(outcome.pk)},
+    )
+
+    def start(values, *, terms=None):
+        record = command.op.start_action(
+            fighter, action, values["request_key"], allowance=allowance
+        )
+        return command.op.save_action_choices(
+            record, outcome=outcome, terms=terms or {}
+        )
+
+    try:
+        response = _single_outcome_step(
+            command, fighter, preview, start_form=start_form, start=start
+        )
+        if isinstance(response, StagePage) and response.context["stage"] != "review":
+            response.context["prices"] = payment_figures(quote_for(fighter, action))
+    except Refusal as refusal:
+        if command.submitted:
+            raise
+        return _refusal_page(command, fighter, action, refusal)
+    return response
+
+
+def _single_outcome_step(command, fighter, record, *, start, start_form=None):
+    """Show the next real step before persisting an implied result."""
+    from n26.core.advancement_stages import advancement_step
+
+    configured = record.outcome.operation
+    if isinstance(configured, ApplyChanges):
+        return _review(
+            command,
+            fighter,
+            record,
+            correction=False,
+            start_form=start_form,
+            start=start,
+        )
+    if isinstance(configured, AugmentCarriedItem):
+        return _choose_augmentation(
+            command,
+            fighter,
+            record,
+            configured,
+            correction=False,
+            start_form=start_form,
+            start=start,
+        )
+    return advancement_step(
+        command, fighter, record, start_form=start_form, start=start
+    )
+
+
+def action_by_hand(command, fighter, action_id):
+    """Confirm, then mark an unused earned use as applied by hand."""
+    try:
+        action = get_object_or_404(Action, pk=action_id)
+    except ValidationError:
+        raise Http404("No such action") from None
+    try:
+        allowance = (
+            ActionAllowance.objects.filter(
+                pk=command.query.get("allowance"), fighter=fighter, action=action
+            )
+            .select_related("rank_table__counter")
+            .first()
+            if command.query.get("allowance")
+            else None
+        )
+    except ValidationError:
+        allowance = None
+    form = ApplyByHandForm(command.data or None, initial={"request_key": uuid4()})
+    if command.submitted and form.is_valid():
+        try:
+            with nullcontext(command.op) as op:
+                record = op.apply_allowance_by_hand(
+                    fighter, action, form.cleaned_data["request_key"], allowance
+                )
+            if record.state == ActionRecord.State.APPLIED_BY_HAND:
+                command.notice("success", f"{action} marked as applied by hand.")
+            else:
+                command.notice("info", "This form is out of date. Nothing changed.")
+            return navigate("n26-edit-fighter", pk=fighter.pk)
+        except Refusal as refusal:
+            if command.submitted:
+                raise
+            form.add_error(None, str(refusal))
+    if allowance is None:
+        allowance = (
+            ActionAllowance.objects.filter(fighter=fighter, action=action)
+            .unused()
+            .eligible()
+            .select_related("rank_table__counter")
+            .order_by("threshold", "created", "pk")
+            .first()
+        )
+    return _by_hand_page(command, fighter, action, form, allowance=allowance)
+
+
+def _by_hand_page(command, fighter, action, form, *, record=None, allowance=None):
+    return _page(
+        command,
+        fighter,
+        action,
+        record=record,
+        allowance=allowance,
+        stage="by-hand",
+        form=form,
+        submit_label="Mark as applied",
+        submit_variant="success",
+    )
+
+
+def action_flow(command, fighter, record_id, step):
+    record = _record_or_404(fighter, record_id)
+    if record.state == ActionRecord.State.CANCELLED:
+        command.notice("info", "This flow was cancelled.")
+        return navigate(record_home(fighter, record, command.actor))
+    if record.state == ActionRecord.State.UNDONE:
+        command.notice("info", "This action was undone.")
+        return navigate(record_home(fighter, record, command.actor))
+    if step == "undo":
+        return _undo(command, fighter, record)
+    if (
+        record.state == ActionRecord.State.STARTED
+        and record.allowance_id
+        and step not in {"cancel", "reopen"}
+    ):
+        from n26.core.allowances import require_allowance_available
+
+        try:
+            require_allowance_available(record.allowance)
+        except Refusal as refusal:
+            return _held_page(
+                command, fighter, record.action, str(refusal), record=record
+            )
+    if step == "by-hand" and record.state == ActionRecord.State.STARTED:
+        form = EmptyActionForm(command.data or None)
+        if command.submitted:
+            try:
+                with nullcontext(command.op) as op:
+                    op.apply_action_by_hand(record)
+                command.notice("success", f"{record.action} marked as applied by hand.")
+                return navigate(record_home(fighter, record, command.actor))
+            except Refusal as refusal:
+                if command.submitted:
+                    raise
+                form.add_error(None, str(refusal))
+        return _by_hand_page(command, fighter, record.action, form, record=record)
+    if step == "reopen":
+        if command.submitted:
+            try:
+                with nullcontext(command.op) as op:
+                    op.reopen_action(record)
+                command.notice("success", f"{record.action} is waiting again.")
+            except Refusal:
+                raise
+        if command.submitted:
+            return navigate(record_home(fighter, record, command.actor))
+        return _page(
+            command,
+            fighter,
+            record.action,
+            record=record,
+            stage="reopen",
+            form=EmptyActionForm(),
+            submit_label="Undo marking as applied",
+            submit_variant="primary",
+        )
+    if record.state == ActionRecord.State.APPLIED_BY_HAND:
+        command.notice("info", "This earned use was applied by hand.")
+        return navigate(record_home(fighter, record, command.actor))
+    if not record.outcome_id and step in {
+        "resume",
+        "choose",
+        "correct",
+        "skill",
+        "roll",
+        "outcome",
+        "review",
+    }:
+        outcomes = _outcomes(record.action)
+        if len(outcomes) == 1:
+            (outcome,) = outcomes
+            first_step = (
+                "review" if isinstance(outcome.operation, ApplyChanges) else "choose"
+            )
+            if step != first_step:
+                return navigate(flow_url(fighter, record, first_step))
+            preview = copy(record)
+            preview.outcome = outcome
+            preview.terms = {"outcome": str(outcome.pk)}
+
+            def select(_values, *, terms=None):
+                return command.op.save_action_choices(
+                    record, outcome=outcome, terms=terms or {}
+                )
+
+            try:
+                return _single_outcome_step(command, fighter, preview, start=select)
+            except Refusal as refusal:
+                return _refusal_page(
+                    command, fighter, record.action, refusal, record=record
+                )
+        if step == "outcome":
+            return _choose_outcome(command, fighter, record, outcomes)
+        return navigate(flow_url(fighter, record, "outcome"))
+    if step == "resume":
+        next_step = (
+            "done"
+            if record.state == ActionRecord.State.COMPLETED
+            else (
+                "review"
+                if record.review or isinstance(record.outcome.operation, ApplyChanges)
+                else (
+                    "skill"
+                    if isinstance(record.outcome.operation, ResolveAdvancement)
+                    and record.terms.get("pickable_id")
+                    else "choose"
+                )
+            )
+        )
+        return navigate(flow_url(fighter, record, next_step))
+    if step == "cancel":
+        if command.submitted:
+            try:
+                with nullcontext(command.op) as op:
+                    op.cancel_action(record)
+                command.notice("success", "Flow cancelled.")
+            except Refusal:
+                raise
+            return navigate(record_home(fighter, record, command.actor))
+        return _page(
+            command,
+            fighter,
+            record.action,
+            record=record,
+            stage="cancel",
+            form=EmptyActionForm(),
+            submit_label="Cancel flow",
+            submit_variant="danger",
+        )
+    if step == "done":
+        if record.state != ActionRecord.State.COMPLETED:
+            return navigate(flow_url(fighter, record, "resume"))
+        can_correct = not isinstance(record.outcome.operation, ApplyChanges)
+        train = is_standard_action(record.action, TRAIN)
+        return _page(
+            command,
+            fighter,
+            record.action,
+            record=record,
+            stage="done",
+            **_applied_facts(record),
+            correct_href=flow_url(fighter, record, "correct") if can_correct else "",
+            undo_href=flow_url(fighter, record, "undo")
+            if train
+            or (
+                record.allowance_id
+                and isinstance(record.outcome.operation, ResolveAdvancement)
+            )
+            else "",
+            undo_label="Undo training" if train else "Undo advancement",
+        )
+    correction = record.state == ActionRecord.State.COMPLETED
+    if step == "outcome" and not correction:
+        outcomes = _outcomes(record.action)
+        if not _has_outcome_choice(outcomes, record):
+            return navigate(flow_url(fighter, record, "resume"))
+        return _choose_outcome(command, fighter, record, outcomes)
+    if step == "review":
+        return _review(command, fighter, record, correction=correction)
+    if step not in {"choose", "correct", "skill", "roll"}:
+        raise Http404("No such flow step")
+    if correction and step not in {"correct", "skill"}:
+        return navigate(flow_url(fighter, record, "done"))
+    configured = record.outcome.operation if record.outcome_id else None
+    if step == "roll" and not isinstance(configured, ResolveAdvancement):
+        return navigate(flow_url(fighter, record, "choose"))
+    if isinstance(configured, AugmentCarriedItem):
+        try:
+            return _choose_augmentation(
+                command, fighter, record, configured, correction=correction
+            )
+        except Refusal as refusal:
+            return _refusal_page(
+                command,
+                fighter,
+                record.action,
+                refusal,
+                record=record,
+                correction=correction,
+            )
+    if isinstance(configured, ApplyChanges):
+        return navigate(flow_url(fighter, record, "review"))
+    from n26.core.advancement_stages import advancement_step
+
+    try:
+        return advancement_step(
+            command, fighter, record, step=step, correction=correction
+        )
+    except Refusal as refusal:
+        if command.submitted:
+            raise
+        form = EmptyActionForm({})
+        form.add_error(None, str(refusal))
+        return _page(
+            command,
+            fighter,
+            record.action,
+            record=record,
+            form=form,
+            stage="advancement",
+            correction=correction,
+        )
+
+
+def _choose_outcome(command, fighter, record, outcomes):
+    form = ActionOutcomeForm(
+        command.data or None,
+        outcomes=outcomes,
+        initial={"outcome": str(record.outcome_id)},
+    )
+    if command.submitted and form.is_valid():
+        outcome = next(
+            item for item in outcomes if str(item.pk) == form.cleaned_data["outcome"]
+        )
+        try:
+            with nullcontext(command.op) as op:
+                record = op.save_action_choices(record, outcome=outcome, terms={})
+                if isinstance(outcome.operation, ApplyChanges):
+                    record = op.review_action(
+                        record, outcome=outcome, terms=record.terms
+                    )
+            return navigate(flow_url(fighter, record, "resume"))
+        except Refusal as refusal:
+            if command.submitted:
+                raise
+            form.add_error(None, str(refusal))
+    try:
+        prices = payment_figures(quote_for(fighter, record.action))
+    except Refusal as refusal:
+        return _refusal_page(command, fighter, record.action, refusal, record=record)
+    return _page(
+        command,
+        fighter,
+        record.action,
+        record=record,
+        form=form,
+        prices=prices,
+        available_outcomes=outcomes,
+        outcomes=[
+            {
+                "key": str(item.pk),
+                "name": str(item),
+                "description": _description(item),
+                "checked": str(form["outcome"].value()) == str(item.pk),
+            }
+            for item in outcomes
+        ],
+        submit_label="Continue",
+        submit_variant="primary",
+    )
+
+
+def _choose_augmentation(
+    command, fighter, record, configured, *, correction, start_form=None, start=None
+):
+    from n26.core.augmentations import augmentation_options
+
+    options = augmentation_options(record, configured)
+    choices = [
+        (
+            f"{item.item_assignment_id}|{item.candidate_pick_id}",
+            f"{item.item_name}: {item.candidate_tier}",
+        )
+        for item in options.candidates
+    ]
+    previous = record.terms
+    initial = {
+        "selection": f"{previous.get('item_assignment', '')}|{previous.get('intended_pick', '')}"
+    }
+    form = with_start_fields(
+        ActionSelectionForm(command.data or None, choices=choices, initial=initial),
+        start_form,
+    )
+    if command.submitted and form.is_valid():
+        item, tier = form.cleaned_data["selection"].split("|")
+        terms = {"item_assignment": item, "intended_pick": tier}
+        try:
+            with nullcontext(command.op) as op:
+                if correction:
+                    record = op.review_action_correction(record, terms=terms)
+                else:
+                    if start is not None:
+                        record = start(form.cleaned_data, terms=terms)
+                    else:
+                        record = op.save_action_choices(
+                            record, outcome=record.outcome, terms=terms
+                        )
+                    record = op.review_action(
+                        record, outcome=record.outcome, terms=record.terms
+                    )
+            return navigate(flow_url(fighter, record, "review"))
+        except Refusal as refusal:
+            if command.submitted:
+                raise
+            form.add_error(None, str(refusal))
+    return _page(
+        command,
+        fighter,
+        record.action,
+        record=None if record._state.adding else record,
+        preview=record if record._state.adding else None,
+        allowance=record.allowance,
+        stage="correct" if correction else "choose",
+        correction=correction,
+        form=form,
+        item_options=[
+            {"item": item, "key": key, "checked": str(form["selection"].value()) == key}
+            for item, (key, _) in zip(options.candidates, choices, strict=True)
+        ],
+        submit_label="Review" if choices else "",
+        submit_variant="primary",
+    )
+
+
+def _review(command, fighter, record, *, correction, start_form=None, start=None):
+    from n26.core.post_cycle import action_warning
+
+    applies_changes = isinstance(record.outcome.operation, ApplyChanges)
+    if not command.submitted and not correction and applies_changes:
+        try:
+            # The signed form carries this preview into confirmation. Reading
+            # a draft must not rewrite it or invalidate another open tab.
+            record = copy(record)
+            record.review = preview_changes_review(record)
+        except Refusal as refusal:
+            return _refusal_page(
+                command,
+                fighter,
+                record.action,
+                refusal,
+                record=None if record._state.adding else record,
+            )
+    if not command.submitted and not record.review:
+        return navigate(
+            flow_url(fighter, record, "correct" if correction else "outcome")
+        )
+    train = is_standard_action(record.action, TRAIN)
+    outcomes = [] if train else _outcomes(record.action)
+    change_href = ""
+    if not train:
+        if applies_changes:
+            if start is None and _has_outcome_choice(outcomes, record):
+                change_href = flow_url(fighter, record, "outcome")
+        else:
+            change_href = flow_url(
+                fighter, record, "correct" if correction else "choose"
+            )
+    warning = (
+        action_warning(record)
+        if not correction and flags.post_cycle_enabled(command.actor)
+        else ""
+    )
+    form = with_start_fields(
+        ConfirmActionForm(
+            command.data or None,
+            initial={"review": _review_token(record, warning=warning)},
+        ),
+        start_form,
+    )
+    if command.submitted and form.is_valid():
+        try:
+            reviewed = _submitted_review(record, form.cleaned_data["review"])
+            correction = reviewed["review"].get("correction") is True
+            if (
+                not correction
+                and record.state == ActionRecord.State.STARTED
+                and reviewed.get("post_cycle_warning", "") != warning
+            ):
+                raise ReviewChanged(
+                    "The model’s post-cycle actions changed. Review this action again."
+                )
+            with nullcontext(command.op) as op:
+                if correction:
+                    op.correct_action(
+                        record,
+                        revision=reviewed["revision"],
+                        review=reviewed["review"],
+                        terms=reviewed["review"]["terms"],
+                    )
+                else:
+                    revision = reviewed["revision"]
+                    if start is not None:
+                        if revision != record.revision:
+                            raise Refusal(
+                                "Review this action again before confirming it."
+                            )
+                        record = start(form.cleaned_data)
+                        revision = record.revision
+                    op.complete_action(
+                        record,
+                        revision=revision,
+                        review=reviewed["review"],
+                        outcome=record.outcome,
+                    )
+            return navigate(flow_url(fighter, record, "done"))
+        except Refusal as refusal:
+            if command.submitted:
+                raise
+            form.add_error(None, str(refusal))
+    return _page(
+        command,
+        fighter,
+        record.action,
+        record=None if record._state.adding else record,
+        preview=record if record._state.adding else None,
+        allowance=record.allowance,
+        stage="review",
+        correction=correction,
+        available_outcomes=outcomes,
+        form=form,
+        prices=(),
+        payment_tallies=() if correction else _review_payments(record),
+        outcome_description=_description(record.outcome),
+        review_choice=_review_choice(record),
+        show_outcome=not train
+        and not record._state.adding
+        and not isinstance(record.outcome.operation, ResolveAdvancement),
+        post_cycle_warning=warning,
+        change_preview=record.review.get("target", [])
+        if isinstance(record.outcome.operation, ApplyChanges)
+        else [],
+        retained_payment=bool(record.payment_id),
+        retained_roll=bool(
+            getattr(
+                getattr(record, "advancement_selection", None), "roll_event_id", None
+            )
+        ),
+        change_href=change_href,
+        submit_label=(
+            "Save correction"
+            if correction
+            else "Continue anyway"
+            if warning
+            else "Confirm"
+        ),
+        submit_variant="success",
+    )
+
+
+def _undo(command, fighter, record):
+    from n26.core.advancements import advancement_undo_snapshot
+    from n26.core.allowances import allowance_hold_reason
+
+    train = is_standard_action(record.action, TRAIN)
+    subject = "training" if train else "advancement"
+    label = f"Undo {subject}"
+    form = ConfirmActionForm(command.data if command.submitted else None)
+    if command.submitted and form.is_valid():
+        try:
+            expected = signing.loads(form.cleaned_data["review"], salt=UNDO_SALT)
+        except signing.BadSignature:
+            raise Refusal(f"Review this {subject} again before undoing it.") from None
+        if expected.get("record") != str(record.pk):
+            raise Refusal(f"That confirmation belongs to another {subject}.")
+        with nullcontext(command.op) as op:
+            op.undo_action(record, expected=expected)
+        command.notice(
+            "success",
+            "Training undone. 2 XP removed."
+            if train
+            else "Advancement undone. Its earned use is waiting again.",
+        )
+        return navigate(record_home(fighter, record, command.actor))
+    try:
+        expected = (
+            train_undo_snapshot(record) if train else advancement_undo_snapshot(record)
+        )
+    except Refusal as refusal:
+        return _refusal_page(command, fighter, record.action, refusal, record=record)
+    form.initial["review"] = signing.dumps(expected, salt=UNDO_SALT, compress=True)
+    if train:
+        facts = {
+            "undo_label": label,
+            "undo_detail": "Recorded actions will show this training as undone.",
+            "change_preview": [
+                {
+                    "kind": "counter",
+                    "name": "XP",
+                    "before": expected["before"],
+                    "after": expected["after"],
+                }
+            ],
+        }
+    else:
+        allowance = (
+            ActionAllowance.objects.with_progression_value()
+            .select_related("rank_table__counter")
+            .get(pk=record.allowance_id)
+        )
+        facts = _applied_facts(record)
+        facts["hold_reason"] = allowance_hold_reason(allowance)
+        facts["keeps_stashed_weapons"] = record.ledger_events.filter(
+            kind=LedgerEvent.Kind.MOVED, note="Promotion"
+        ).exists()
+    return _page(
+        command,
+        fighter,
+        record.action,
+        record=record,
+        stage="undo",
+        form=form,
+        submit_label=label,
+        submit_variant="danger",
+        **facts,
+    )
+
+
+def _held_page(command, fighter, action, reason, *, record=None):
+    return _page(
+        command,
+        fighter,
+        action,
+        record=record,
+        stage="on-hold",
+        form=EmptyActionForm(),
+        hold_reason=reason,
+        submit_label="",
+    )

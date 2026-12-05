@@ -1,98 +1,37 @@
-"""Ingest — pre-ingest spreadsheets in, library rows out, preview between.
+"""Import CSV spreadsheets through a read, plan and perform pipeline.
 
-The pipeline (design/ingest.md §8) is three stages, and the middle one
-is the interface:
+read_csv() parses sheet data. plan_ingest() reads the library and produces
+Planned records, field changes and problems without writing. perform() applies
+that plan in dependency order within one transaction.
 
-* **read**: CSV text → rows (plain dicts, one per sheet line).
-* **plan**: rows → :class:`IngestPlan` — a list of :class:`Planned`
-  objects saying exactly which library row each sheet line becomes,
-  plus :class:`Problem` rows for everything that doesn't resolve.
-  Planning reads the database but never writes. It ends in one
-  **settling** pass (:func:`_settle`) that says, for every planned row,
-  whether the pack already holds it and what the sheets now say
-  differently: ``create``, ``update``, ``unchanged``, or ``resolved``
-  for a row that is not a sheet line at all but a lookup other lines
-  point at. ``plan.preview()`` derives the upload-preview payload:
-  counts by kind, the differences field by field, worked examples
-  (sheet row → planned objects), and the problem list — plain data,
-  JSON-able, per the structures-before-renderers convention
-  (n26/AGENTS.md).
-* **perform**: plan → rows, through the ``n26.library.authoring`` verbs,
-  in dependency order, in one transaction. Perform never invents
-  anything the plan didn't say: the preview *is* the contract, which
-  now covers changes as well as creations — an update writes exactly
-  the fields the preview named as changing, onto the row the preview
-  measured.
+UploadedSheet stores one file per author and sheet type. Preview and import
+requests read these files and rebuild the plan against the current library.
 
-An uploaded file is **held** between those stages
-(``n26.library.models.staging``). A browser will not let a server fill a
-file input back in, so a page that previewed an upload and then asked
-for the file again was asking the author to promise it was the same one;
-holding it makes the preview and the import two readings of one thing.
-What is not held is the plan: it is made again on the visit that shows
-it and again on the post that imports, because the contract is about the
-library as it stands.
+References between sheets must match planned or existing content. Missing
+references are reported rather than creating incomplete catalogue items.
+Built-in equipment is free; its price is independent of equipment-list prices.
+Standard content must be created from Foundations before an import.
 
-Three standing rules are load-bearing here:
+Equipment lists preserve omitted entries and existing positions. New entries
+append after the last stored position. Supplied entries can update prices.
+Weapon traits and fighter skill grids are replaced; built-in kit and use
+restrictions retain omitted members. A newly named equipment list replaces
+the previous list in a fighter's built-ins.
 
-* **Resolve, never create, across sheets.** An equipment-list line or a
-  built-in names a weapon; if no weapon of that name is planned or
-  already in the pack, that is a Problem, not a new weapon. Complex
-  weapons are hand-authored first and resolved by name (§7b).
-* **Built-ins are free.** Items named in a profile's default assignment
-  attach at price 0 and never take a price from an equipment list,
-  even on an exact name match (§5a — the Techmite's power fist is not
-  the one on the Ironhead list). The same set is how a fighter reaches
-  an equipment list at all: access is a built-in like any other, and
-  its being free is what keeps buying rights out of a fighter's
-  rating.
-* **Ingest stands on standard content.** The statline shapes, profile
-  types, XP counter and skill tiers a plan resolves against come from
-  ``n26.library.standard_content`` — created from the foundations page, never
-  re-declared here. Perform says which seed is missing rather than
-  quietly planting its own.
-* **Nothing is lost quietly.** Four tables say what can be done with a
-  planned kind — :data:`PERFORM_ORDER`, :data:`SHEET_FIELDS`,
-  :data:`CREATORS`, :data:`UPDATERS` — and perform reads the whole plan
-  against them before writing anything, refusing by name if some of it
-  has nowhere to go. Forget one and the rows would otherwise be passed
-  over in silence while the upload reported success.
+The four supported sheets are Equipment, Weapon profiles, Equipment lists and
+All Profiles. Item identity combines name, profile, category and section;
+names alone can match multiple weapons. Qualifiers distinguish catalogue
+items with otherwise identical identities.
 
-**The sheets, and how they join.** Four of them, each with one job:
-
-* **Equipment** — the catalogue. One row per thing a gang can buy,
-  typed by an ``Assignable`` column (a weapon, wargear, or one of a
-  weapon's priced profiles), carrying its category and its price.
-  The only place a reference price lives.
-* **Weapon profiles** — the statlines, and nothing else. A blank
-  ``Profile`` is the weapon's own profile; a named one is an ammo
-  type or a mode.
-* **Equipment lists** — a named collection per ``Title``, one entry per
-  line, at this list's price where it differs from the catalogue's.
-* **All Profiles** — the fighters, each with the heading and category
-  it is hired under, and an ``Equipment List`` column naming the list
-  it buys from.
-
-They join on an ``ID`` column printing ``Name (Profile) (Category ←
-Section)``, which :class:`ItemId` parses. Resolution goes through that,
-never through the name alone: eight weapons share a printed name across
-categories, so a name is not an identity. Where two catalogue rows do
-share one, both are kept and told apart by the author-facing
-``qualifier`` — renaming would put a word on a player's card that
-the books do not print.
-
-**Nothing here builds a Trading Post.** Membership there is *having a
-trade point price* — the post is two sweeps created as standard content —
-so ingest's whole part in it is setting ``trade_point_price`` and
-``is_exclusive`` from the sheet's ``TP`` column. The sheets keep those
-as one fact: ``Cost`` ``-`` and ``TP`` ``E`` always appear together,
-meaning "equipment-list only, priced by the list".
+Trading Post membership is derived from trade-point prices. Ingest sets those
+prices and exclusivity from the sheet's TP column rather than creating entries.
 """
 
 import csv
 import io
 import random
 import re
+import secrets
 from collections import Counter as TallyCounter
 from dataclasses import dataclass, field
 
@@ -139,16 +78,10 @@ class Source:
         return {"sheet": self.sheet, "line": self.line}
 
 
-#: A row nothing has settled yet. Planning writes it; :func:`_settle`
-#: replaces every one of them. A plan still carrying one is a planner
-#: that added a row after the settling pass, which would be a row
-#: performed without anyone having asked whether the pack holds it.
+#: Every planned record must be settled before perform() can execute it.
 UNSETTLED = "pending"
 
-#: The sheet name a lookup carries. A row planned under it is not a
-#: sheet line at all — it is a row read out of the pack so other rows
-#: can point at it — so nothing about it is a claim the upload makes,
-#: and nothing about it is ever written.
+#: Records resolved from the library are references, not import writes.
 RESOLUTION = "resolution"
 
 #: The plan key for a fighter's opening XP. The counter itself is
@@ -159,24 +92,11 @@ XP_MEMBER = "Counter:xp"
 
 @dataclass(frozen=True)
 class Planned:
-    """One library row the plan intends.
+    """A library record to create, update, retain or resolve.
 
-    ``key`` names it within the plan (``"Weapon:autogun"``); other
-    planned objects refer to it by that key in their ``fields``, so the
-    whole plan is plain, printable data.
-
-    ``action`` is settled once, at the end of planning:
-
-    * ``create`` — the pack does not hold it.
-    * ``update`` — it does, and the sheet says something different.
-      ``changes`` names each difference, printably.
-    * ``unchanged`` — it does, and the sheet says the same.
-    * ``resolved`` — not a sheet row at all: a row looked up so other
-      rows can point at it.
-
-    ``existing`` is the pk of the row it matched, so performing writes
-    onto the row the preview described rather than onto whatever the
-    same lookup finds a moment later.
+    Other planned records reference its key through fields. The settling pass
+    sets action and changes after matching against the library. existing stores
+    the matched primary key so updates target the record shown in the preview.
     """
 
     kind: str
@@ -203,20 +123,10 @@ class Planned:
 
 @dataclass(frozen=True)
 class Problem:
-    """One thing the plan cannot do.
+    """A blocking error or informational note associated with a sheet line.
 
-    The line between the two severities is what proceeding would *do*.
-    An **error** would write something wrong, or names a state that is
-    never legitimate — two fighters claiming one identity, a priced row
-    whose price would silently vanish. A **note** means the upload
-    writes less than the sheet asked for and says so: a list line naming
-    an item nothing defines, a statline for nothing in the catalogue, a
-    restriction the model has no arm for. Nothing incorrect is written
-    either way; the difference is whether waiting is the right answer.
-
-    Most shortfalls are notes, because refusing a thousand good rows
-    over three the sheets are not ready for helps nobody — and the
-    report is where they are dealt with.
+    Errors prevent the entire import. Notes report skipped content or retained
+    values and allow the rest of the import to proceed.
     """
 
     sheet: str
@@ -243,32 +153,25 @@ def _unsmart(value):
 
 
 def _norm(name):
-    """The resolution key for a printed name: case, spacing, asterisks —
-    and quote glyphs, because ``Butcher's`` and ``Butcher’s`` are the
-    same name typed by different hands."""
+    """Normalise case, whitespace, trailing slot asterisks and quote glyphs for matching."""
     return _unsmart(re.sub(r"\s+", " ", name.strip().rstrip("*").strip())).lower()
 
 
 def _clean(name):
-    """The stored form: trimmed, asterisks (slot marks) off. Quote glyphs
-    are kept as the sheet wrote them — only resolution folds them."""
+    """Trim and collapse whitespace and remove trailing slot asterisks.
+
+    Preserve quote glyphs in stored names; only matching normalises them.
+    """
     return re.sub(r"\s+", " ", name.strip().rstrip("*").strip())
 
 
 @dataclass(frozen=True)
 class ItemId:
-    """The sheets' own join key, parsed into its four parts.
+    """Identify a catalogue item by name, profile, category and section.
 
-    Every catalogue sheet carries an ``ID`` column printing
-    ``Name (Profile) (Category ← Section)``, and it reproduces exactly
-    from those four columns — which is what makes the sheets joinable
-    without guessing at names. Resolution goes through this, never
-    through the name alone: eight weapons share a printed name across
-    categories (a power fist is Exo kit *and* a Power weapon), so a
-    name is not an identity.
-
-    ``key`` is the resolution form — case, spacing and quote glyphs
-    folded. The parts keep whatever the sheet wrote, for storing.
+    Sheets join through ``Name (Profile) (Category ← Section)``. Names alone
+    are ambiguous across categories. ``key`` normalises case, whitespace and
+    quotes; the component values retain their storage spelling.
     """
 
     name: str
@@ -278,7 +181,7 @@ class ItemId:
 
     @classmethod
     def of(cls, row):
-        """The ID a row *means*, read off its four columns."""
+        """Read the four identity components from a sheet record."""
         return cls(
             name=_clean(row.get("Name") or ""),
             profile=_clean(row.get("Profile") or ""),
@@ -288,7 +191,7 @@ class ItemId:
 
     @property
     def printed(self):
-        """The ID as the sheet prints it — for saying so in a problem."""
+        """Format the sheet's item identifier for problem messages."""
         return f"{self.name} ({self.profile}) ({self.category} ← {self.section})"
 
     @property
@@ -300,19 +203,14 @@ class ItemId:
 
     @property
     def parent(self):
-        """The weapon a named profile hangs on: the same row, unnamed."""
+        """Identify the base weapon by clearing this item's profile name."""
         return ItemId(
             name=self.name, profile="", category=self.category, section=self.section
         )
 
 
 def _name_and_annotation(token):
-    """``"Ammo (5+)"`` → ``("Ammo", "5+")``; ``"Melee"`` → ``("Melee", "")``.
-
-    The authoring layer's rule, borrowed rather than restated: a person
-    typing ``Leash (3")`` into the admin and a sheet cell saying the
-    same must land on the same row (``authoring.split_annotation``).
-    """
+    """Use the authoring API's name parser so typed and imported names match."""
     from n26.library.authoring import split_annotation
 
     return split_annotation(token)
@@ -331,15 +229,16 @@ def _dash_name(name):
 
 
 def _price(cell):
-    """Credits column: a number is a price; ``-`` and blank are 0 —
-    ``-`` means "look to the equipment list" (§5b), tracked separately."""
+    """Read credits as a number, treating blank and ``-`` as zero.
+
+    A dash means equipment-list-only pricing, which is tracked separately.
+    """
     cell = cell.strip()
     return int(cell) if cell.isdigit() else 0
 
 
 class IngestPlan:
-    """Everything the upload would do, as data. The preview derives from
-    this; perform executes exactly this."""
+    """Planned records, field changes and problems for the preview and import."""
 
     def __init__(self, pack):
         self.pack = pack
@@ -357,10 +256,7 @@ class IngestPlan:
         return self._by_key.get(key)
 
     def add(self, kind, name, fields, source, key=None):
-        """One row the plan intends. What becomes of it — made, changed,
-        left alone, or merely looked up — is not decided here: planning
-        says what the sheets mean, and :func:`_settle` says once, at the
-        end, what the pack already holds."""
+        """Add a record before the settling pass determines its action."""
         key = key or f"{kind}:{_norm(name)}"
         if key in self._by_key:
             return self._by_key[key]
@@ -378,8 +274,7 @@ class IngestPlan:
         return row
 
     def settle(self, planned, action, changes=None, existing=None):
-        """Fix a row's action, and what makes it one — the difference the
-        sheet asks for, and the row in the pack it will be written onto."""
+        """Store the action, changed fields and matched primary key for a planned record."""
         settled = Planned(
             kind=planned.kind,
             key=planned.key,
@@ -407,12 +302,7 @@ class IngestPlan:
     # -- preview ------------------------------------------------------------
 
     def preview(self, examples=3, sample=False, seed=None):
-        """The upload preview: plain data, JSON-able.
-
-        ``examples`` worked rows per sheet — the top few, or a random
-        sample with ``sample=True`` — each pairing the raw sheet row
-        with every object it plans.
-        """
+        """Return counts, changes, problems and sample sheet lines as serialisable data."""
         counts = TallyCounter()
         actions = TallyCounter()
         for row in self.planned:
@@ -464,28 +354,19 @@ class IngestPlan:
 
 
 def _fold_column(name):
-    """A column heading's matching form: case and spacing set aside."""
+    """Normalise a column heading for case-insensitive, whitespace-insensitive lookup."""
     return re.sub(r"\s+", " ", str(name).strip()).casefold()
 
 
 class Row(dict):
-    """A sheet row that finds a column however its heading was typed.
+    """A CSV row with case-insensitive column lookup.
 
-    Headings are typed by hand into a spreadsheet, so "Equipment list",
-    "Equipment List" and a stray trailing space are one column to
-    everyone except a dict. Matching them exactly means a heading that
-    differs by a capital reads as *absent*, and the whole feature behind
-    it goes missing with nothing said — the worst way for a sheet to be
-    wrong, because the upload succeeds and the preview looks right.
-
-    Only lookup folds. The row still holds what the file said, so
-    anything reporting a heading back to an author quotes their own.
+    Keep original headers and values for display in the preview.
     """
 
     def __init__(self, row):
         super().__init__(row)
-        # Built once per row rather than per lookup: a sheet is tens of
-        # thousands of gets, and a fold on each is the whole read.
+        # Cache normalised headers once per record to avoid repeating work on every lookup.
         self._folded = {
             _fold_column(key): value for key, value in row.items() if key is not None
         }
@@ -497,7 +378,7 @@ class Row(dict):
 
 
 def read_csv(text):
-    """CSV text → rows. The file interface: everything after this is rows."""
+    """Parse CSV text into records used by the planner."""
     return [Row(row) for row in csv.DictReader(io.StringIO(text.strip()))]
 
 
@@ -505,57 +386,45 @@ def read_csv(text):
 
 
 class SheetRefused(ValueError):
-    """An uploaded file that will not be kept, and the reason in words.
-
-    Refusing here rather than at planning time is the difference between an
-    author being told "that is not a CSV" beside the file picker and being
-    shown a preview of nothing.
-    """
+    """An unreadable or unsupported upload, with an explanation for the upload form."""
 
 
 def store_sheet(owner, sheet, upload):
-    """Keep an uploaded file as this author's copy of ``sheet``.
+    """Store an author's CSV upload for one sheet type.
 
-    Whatever they held for that sheet before is replaced: a corrected export
-    supersedes a wrong one, and two files claiming to be the Equipment sheet
-    would leave the planner to guess.
-
-    The replacement writes over one row rather than removing one and making
-    another, so an author whose upload fails halfway still holds the file
-    they had. The superseded bytes go only once the new ones are stored,
-    for the same reason.
-
-    The file is read once here, both to count its lines and to find out now
-    whether it can be read at all.
+    Validate UTF-8 encoding and require at least one data row. Give the bytes an
+    unpredictable object name, replace the existing upload record and clean up the
+    previous file only after the transaction commits.
     """
-    from n26.library.models.staging import MAX_SHEET_BYTES, UploadedSheet
+    from n26.library.models.staging import (
+        MAX_SHEET_BYTES,
+        UploadedSheet,
+        schedule_file_cleanup,
+    )
     from n26.write_pause import write_guard
 
     if sheet not in SHEET_NAMES:
         raise SheetRefused(f"{sheet!r} is not one of the sheets.")
     if upload.size > MAX_SHEET_BYTES:
         raise SheetRefused(
-            f"That file is {upload.size // 1024}KB, and a sheet may be at most "
-            f"{MAX_SHEET_BYTES // 1024}KB. It is probably not a CSV export."
+            f"File size is {upload.size // 1024}KB. The limit is "
+            f"{MAX_SHEET_BYTES // 1024}KB."
         )
     raw = upload.read()
     try:
         text = raw.decode("utf-8-sig")
     except UnicodeDecodeError as refused:
         raise SheetRefused(
-            "That file is not text this can read. Export it as CSV (UTF-8) "
-            "and upload it again."
+            "The file is not UTF-8 text. Export it as CSV (UTF-8) and upload it again."
         ) from refused
     rows = read_csv(text)
     if not rows:
         raise SheetRefused(
-            "That file has a heading row and nothing under it, or is not a CSV at all."
+            "No data rows found. Upload a CSV with a header and at least one data row."
         )
 
     with transaction.atomic(), write_guard():
-        # Locked, so an author who submits the same form twice replaces one
-        # row twice rather than racing themselves into the constraint that
-        # holds them to one sheet of each kind.
+        # Serialise replacements of an author's existing upload.
         held = (
             UploadedSheet.objects.select_for_update()
             .filter(owner=owner, sheet=sheet)
@@ -564,17 +433,23 @@ def store_sheet(owner, sheet, upload):
         superseded = held.file.name
         held.filename = upload.name or f"{sheet}.csv"
         held.lines = len(rows)
-        held.file.save(f"{sheet}.csv", ContentFile(raw), save=False)
+        held.file.save(
+            f"{sheet}/{secrets.token_hex(16)}.csv",
+            ContentFile(raw),
+            save=False,
+        )
         held.save()
         if superseded and superseded != held.file.name:
-            transaction.on_commit(
-                lambda storage=held.file.storage, name=superseded: storage.delete(name)
+            schedule_file_cleanup(
+                held.file.storage,
+                superseded,
+                using=held._state.db,
             )
     return held
 
 
 def held_sheets(owner):
-    """What this author has uploaded, keyed by the planner's name for it."""
+    """Return this author's uploaded files, keyed by sheet type."""
     from n26.library.models.staging import UploadedSheet
 
     return {
@@ -585,15 +460,15 @@ def held_sheets(owner):
 
 
 def rows_of(held):
-    """Held uploads → the rows :func:`plan_ingest` takes."""
+    """Parse each uploaded CSV file into rows for the planner."""
     return {name: read_csv(upload.text()) for name, upload in held.items()}
 
 
 def discard_sheets(owner, sheets=None):
-    """Remove held uploads, bytes and all; return how many went.
+    """Delete selected uploads and return the number removed.
 
-    One at a time, because the stored file goes with the row and a queryset
-    delete would leave the bytes behind.
+    Delete stored files after the database transaction commits and no other
+    row refers to them. Omitting sheets selects all of the author's uploads.
     """
     from n26.library.models.staging import UploadedSheet
     from n26.write_pause import write_guard
@@ -604,13 +479,6 @@ def discard_sheets(owner, sheets=None):
     with transaction.atomic(), write_guard():
         uploads = list(held.select_for_update())
         UploadedSheet.objects.filter(pk__in=[upload.pk for upload in uploads]).delete()
-        for upload in uploads:
-            if upload.file.name:
-                transaction.on_commit(
-                    lambda storage=upload.file.storage, name=upload.file.name: (
-                        storage.delete(name)
-                    )
-                )
     return len(uploads)
 
 
@@ -624,20 +492,11 @@ def plan_ingest(
     profiles=(),
     pack=None,
 ):
-    """Rows from up to four sheets → one :class:`IngestPlan`.
+    """Plan catalogue items, weapon profiles, equipment lists and fighters.
 
-    The order is forced, and it is circular if done naively: statlines
-    hang on catalogue rows, lists resolve against the catalogue, a
-    fighter's built-in kit names things the catalogue defines, and a
-    list's restrictions name fighters. So:
-
-    1. the **equipment** sheet — the catalogue: what exists, and its price;
-    2. the **weapon profiles** sheet — the statlines, onto those rows;
-    3. the **equipment lists** — collections and entries, restrictions deferred;
-    4. the **All Profiles** sheet — the fighters;
-    5. those deferred restrictions, which needed the fighters.
-
-    Resolve, never create, at every step.
+    Resolve restrictions after fighter profiles are available. The settling pass
+    matches planned records against the library and calculates field changes.
+    Planning reads the database without writing.
     """
     from n26.library.models import get_default_pack
 
@@ -661,9 +520,7 @@ def _exists(plan, model, **filters):
 
 
 def _plan_category(plan, section, name, source, section_position=0):
-    """A category and the heading above it. ``section_position`` is the
-    order that heading reads in, and applies only where the plan founds
-    it — a heading already in the pack keeps the order it has."""
+    """Plan a category and its section, preserving an existing section's position."""
     key = f"Category:{_norm(section)}:{_norm(name)}"
     if plan.get(key):
         return key
@@ -694,23 +551,16 @@ EQUIPMENT_KINDS = {
     "weapon profile": "WeaponProfile",
 }
 
-#: The kinds that are a name, a home and a price and nothing more. They
-#: differ only in which table they land in, so they are planned by one
-#: branch rather than one apiece.
+#: Content kinds sharing name, category and price planning.
 PLAIN_KINDS = ("Wargear", "WeaponAccessory")
 
 
 def _prices(row):
-    """``Cost`` and ``TP`` → the three priced fields.
+    """Read catalogue price, trade-point price and exclusivity from sheet columns.
 
-    The sheets keep one rule and it is worth stating plainly: a thing is
-    either sold at the Trading Post at a printed price, or it is
-    equipment-list only. ``Cost`` ``-`` and ``TP`` ``E`` always appear
-    together, and the database refuses exclusive-with-a-TP-price, so the
-    pair is written as the single fact it is.
-
-    ``0`` is a real Trade Point price, not a blank — an item free at the
-    post is still offered there.
+    ``Cost`` set to ``-`` and ``TP`` set to ``E`` mean equipment-list-only.
+    Exclusive items cannot also have a trade-point price. Zero is a valid
+    trade-point price and still offers the item at the Trading Post.
     """
     cost = (row.get("Cost") or "").strip()
     trade = (row.get("TP") or "").strip().upper()
@@ -725,28 +575,10 @@ def _prices(row):
 
 
 def _plan_equipment(plan, rows, statlined=frozenset()):
-    """The equipment sheet: the catalogue, and the only place a price lives.
+    """Plan catalogue items and reference prices.
 
-    One row per thing a gang can buy, typed by its ``Assignable``
-    column — a weapon, a piece of wargear, or one of a weapon's priced
-    profiles. Statlines arrive on the weapon profiles sheet; this
-    pass fixes identity, home and price.
-
-    **Grenades.** The sheet types them Wargear, and the game calls them
-    that for one reason: they do not count against the weapons a fighter
-    is holding. But a thing with a profile is a weapon — it has a
-    range, a strength, traits — so a Wargear row that ``statlined``
-    knows becomes a Weapon taking **no slots**, which is precisely the
-    fact "wargear" was standing in for. Its category is untouched, so it
-    still homes under Grenades where the lists expect it.
-
-    Nothing here builds a Trading Post. Membership there is *having a
-    trade point price* — the post is two sweeps created as standard content
-    — so setting the field is the whole job.
-
-    Returns the prices found for named weapon profiles, keyed by ID: the
-    profiles themselves are defined by their statlines, and this sheet
-    only says what they are priced at.
+    Wargear with weapon statlines becomes a weapon that occupies no weapon slots.
+    Defer weapon-profile prices until the statline sheet is processed.
     """
     # Pass 1: which printed names does more than one item claim? Those
     # want the author-facing qualifier — a power fist is Exo kit
@@ -774,14 +606,14 @@ def _plan_equipment(plan, rows, statlined=frozenset()):
         if kind is None:
             plan.problem(
                 source,
-                f"Assignable {said!r} is not a kind — the sheet's kinds are "
-                f"{', '.join(sorted(set(EQUIPMENT_KINDS.values())))}",
+                f"Unknown Assignable {said!r}. Supported types: "
+                f"{', '.join(sorted(set(EQUIPMENT_KINDS.values())))}.",
             )
             continue
 
         ident = ItemId.of(row)
         if not ident.name:
-            plan.problem(source, "row names nothing")
+            plan.problem(source, "Missing item name.")
             continue
 
         key = f"{kind}:{ident.key}"
@@ -808,8 +640,8 @@ def _plan_equipment(plan, rows, statlined=frozenset()):
             if not ident.profile:
                 plan.problem(
                     source,
-                    f"{ident.name!r} is typed 'Weapon Profile' but names no "
-                    f"Profile — a weapon's own line is priced on the weapon",
+                    f"{ident.name!r} needs a Profile value for the Weapon Profile type. "
+                    f"Use Weapon for the weapon's base price.",
                 )
                 continue
             profile_prices[ident.key] = priced
@@ -868,22 +700,7 @@ def _plan_equipment(plan, rows, statlined=frozenset()):
 
 
 def _plan_weapon_profiles(plan, rows, prices):
-    """The weapon profiles sheet: the statlines, and nothing else.
-
-    A row with a blank ``Profile`` is the weapon's own profile — the
-    card prints it as the weapon itself, so it is stored unnamed, free
-    and first. A named row is a further profile: an ammo type or a
-    firing mode, costing whatever the equipment sheet priced it at, and
-    free when that sheet does not list it.
-
-    Resolve, never create: a statline whose weapon the catalogue does
-    not define is a problem, not a new weapon.
-
-    The rows are grouped by weapon before anything is planned, because
-    the sheet is *sorted* rather than ordered: a weapon's ammo line can
-    sit far from the weapon's own line, and a weapon may have no own
-    line at all. Grouping is what lets the first line always be first.
-    """
+    """Plan weapon statlines, traits, ammunition and firing modes."""
     groups = {}
     seen = {}
     for line, row in enumerate(rows, start=1):
@@ -906,10 +723,8 @@ def _plan_weapon_profiles(plan, rows, prices):
         weapon_key = f"Weapon:{ident.parent.key}"
         weapon = plan.get(weapon_key)
         if weapon is None:
-            # Nothing is created either way, so this is said and carried
-            # past rather than blocking an otherwise good upload. (A row
-            # the catalogue types Wargear cannot land here: having a
-            # statline is what makes it a weapon — see _plan_equipment.)
+            # Report unmatched statlines as notes because they create no content.
+            # Wargear with statlines has already been planned as a weapon by _plan_equipment.
             plan.problem(
                 source,
                 f"{ident.printed!r} has a statline, but the equipment "
@@ -979,8 +794,10 @@ def _plan_weapon_profile_row(plan, weapon_key, ident, priced, position, source, 
 
 
 def _statline_values(row, columns):
-    """The stat cells of one sheet row, keyed by sheet column. Blank
-    cells stay unwritten; a printed ``-`` is stored as the dash it is."""
+    """Read characteristic values by sheet column.
+
+    Omit blank cells but preserve an explicit dash.
+    """
     values = {}
     for column, _full in columns:
         cell = _unsmart(row.get(column, "") or "").strip()
@@ -999,15 +816,14 @@ PROFILE_SECTIONS = {GANG_LIST_SECTION: 0, "Supplementary Fighters": 1}
 
 
 def _plan_home(plan, row, name, source):
-    """A fighter's home category, from the sheet's ``Category`` and
-    ``Section``. Returns its key, or None where the sheet names none."""
+    """Resolve a fighter's Section and Category to its hire-list category key."""
     section = _clean(row.get("Section") or "") or GANG_LIST_SECTION
     category = _clean(row.get("Category") or "")
     if not category:
         plan.problem(
             source,
-            f"{name!r} names no Category — it arrives ungrouped, under no "
-            f"heading in the hire list",
+            f"{name!r} has no Category. It will be imported without a category "
+            f"in the hire list.",
             severity="note",
         )
         return None
@@ -1025,10 +841,10 @@ def _plan_home(plan, row, name, source):
 
 
 def _plan_profiles(plan, rows):
-    """The All Profiles sheet. Rating **is** the price (§5a); the grid
-    columns become placement modifiers on the profile itself, and the
-    ``Category`` and ``Section`` columns are the fighter's home — where
-    the hire list groups it."""
+    """Plan fighter profiles, statlines, starting equipment and skill access.
+
+    The sheet's Rating column supplies the profile's reference price.
+    """
     from n26.library.models import Profile
 
     for line, row in enumerate(rows, start=1):
@@ -1050,13 +866,10 @@ def _plan_profiles(plan, rows):
 
         gang_name = _clean(row.get("Gang", ""))
         if not gang_name:
-            # Every entry is hired off a gang list, and a gang type with
-            # no name draws as an empty card on the create-gang page,
-            # landing before every real one — nothing sorts before nothing.
+            # A missing gang name would create a blank option on the gang page.
             plan.problem(
                 source,
-                f"{name!r} names no Gang — every entry is hired off a gang "
-                f"list, and the sheet has not said which",
+                f"Missing Gang for {name!r}. Set the gang that can hire this profile.",
             )
             continue
         gang_key = f"GangType:{_norm(gang_name)}"
@@ -1097,33 +910,26 @@ def _plan_profiles(plan, rows):
         for item in _split_list(row.get("Default assignment", "")):
             resolved = _resolve_item(plan, item)
             if resolved is None:
-                # Built-in-only kit — hunting rigs, exo-suits, natural
-                # weapons — is never sold, so no sheet defines it. The
-                # fighter is still worth having, so this is said and
-                # carried past; the fighter simply arrives without it.
+                # Unresolved built-in equipment does not prevent profile import.
                 plan.problem(
                     source,
-                    f"{name!r} comes with {item!r}, which no sheet defines "
-                    f"and the pack does not hold — imported without it "
-                    f"(built-ins resolve, never create)",
+                    f"Built-in equipment {item!r} for {name!r} was not found in "
+                    f"the sheets or library. The profile will be imported without it.",
                     severity="note",
                 )
                 continue
             members.append((resolved, {}))
 
-        # A fighter reaches an equipment list by holding it among its
-        # built-ins, which is why the column lands here rather than
-        # anywhere else: access is a thing the fighter comes with.
+        # Grant equipment-list access through the profile's built-in set.
         buys_at = _clean(row.get(EQUIPMENT_LIST_COLUMN) or "")
         if buys_at:
             listed = _resolve_equipment_list(plan, buys_at)
             if listed is None:
                 plan.problem(
                     source,
-                    f"{name!r} has {buys_at!r} in the {EQUIPMENT_LIST_COLUMN} "
-                    f"column, and no equipment list of that title is defined "
-                    f"or in the pack — imported without it, so the fighter "
-                    f"buys from nothing (lists resolve, never create)",
+                    f"{name!r} references {buys_at!r} in the {EQUIPMENT_LIST_COLUMN} column. "
+                    f"The list was not found in the sheets or library. "
+                    f"The profile will be imported without it.",
                     severity="note",
                 )
             else:
@@ -1149,9 +955,8 @@ def _plan_profiles(plan, rows):
             qualifier = gang_name
             plan.problem(
                 source,
-                f"profile {name!r} is also another gang's — this one is "
-                f"qualified {qualifier!r}; authors see the qualifier, "
-                f"players never do",
+                f"Profile {name!r} already exists for another gang. This profile "
+                f"will be qualified as {qualifier!r}, visible only to authors.",
                 severity="note",
             )
 
@@ -1209,9 +1014,7 @@ def _plan_profiles(plan, rows):
 
 
 def _plan_skill_grid(plan, row, profile_key, label, source):
-    """The fighter's Primary and Secondary skill-set columns, as
-    placement modifiers. Returns their keys, in the order the sheet
-    reads, which is the fighter's whole statement about its grid."""
+    """Plan Primary and Secondary skill-set placements for a fighter profile."""
     keys = []
     for column, section in (
         ("Primary Skill Sets", "Primary"),
@@ -1234,14 +1037,10 @@ def _plan_skill_grid(plan, row, profile_key, label, source):
 
 
 def _resolve_item(plan, name):
-    """A name that must already mean something: a planned weapon or
-    wargear, or one in the pack. Returns its key, or None.
+    """Resolve built-in equipment by name from planned or existing content.
 
-    The catalogue is keyed by ID, which carries the category — but a
-    fighter's built-in kit prints a bare name and no category, so this
-    is the one place resolution goes by name alone. A name two catalogue
-    rows share cannot be resolved that way and is refused rather than
-    guessed at.
+    Built-in cells lack categories, so they cannot use the full catalogue ID.
+    Reject ambiguous names and return ``None`` when unresolved.
     """
     from n26.library.models import Wargear, Weapon, WeaponAccessory
 
@@ -1297,29 +1096,12 @@ EQUIPMENT_LIST_COLUMN = "Equipment List"
 
 
 def _collection_name(title):
-    """The collection a ``Title`` names — "Ash Waste Nomads Equipment List".
-
-    The sheet splits the kind (``Collection``) from the name (``Title``);
-    the library holds one row, so the two are put back together. Saying
-    the kind matters: a gang type and its list would otherwise be one
-    word apart in every dropdown.
-    """
+    """Combine a sheet's Collection and Title into the collection's stored name."""
     return f"{_clean(title)} {EQUIPMENT_LIST_COLLECTION}"
 
 
 def _resolve_equipment_list(plan, title):
-    """The equipment list a fighter's ``Equipment List`` cell names.
-
-    A title is put together with the kind exactly as the equipment-lists
-    sheet's own rows are, so a fighter and the list it buys from cannot
-    come to mean different collections. A cell spelling the whole name
-    out is then taken as written, which makes both readings of the
-    column land on one row; each attempt is an exact match on a folded
-    name, so neither is a guess.
-
-    Resolve, never create: an equipment list is defined on its own
-    sheet, and a title carried by none of them is a miss.
-    """
+    """Resolve an equipment-list title against planned or existing collections."""
     from n26.library.models.collection import Collection
 
     for name in (_collection_name(title), _clean(title)):
@@ -1338,21 +1120,11 @@ def _resolve_equipment_list(plan, title):
 
 
 def _plan_equipment_lists(plan, rows):
-    """The equipment lists sheet: one named collection per ``Title``.
+    """Plan entries for each collection named in the equipment-lists sheet.
 
-    An entry per line, resolved against the catalogue **by ID** — never
-    created here. The ID carries the category, which is what tells two
-    weapons sharing a printed name apart, so resolution is exact and a
-    miss is a real miss.
-
-    A price override is written only where the list disagrees with the
-    catalogue. An item the catalogue prices ``-`` has no reference price
-    at all, so the list price is the only price it has ever had and is
-    always written; an item whose list price matches its reference
-    carries nothing, which is what "at catalogue price" looks like.
-
-    Returns the restrictions found, deferred: they name fighters, and
-    fighter profiles plan after this pass.
+    Resolve items by name, profile, category and section. Add price overrides where
+    the list differs from the catalogue. Defer fighter restrictions until profiles
+    are planned.
     """
     pending_restrictions = []
     positions = TallyCounter()
@@ -1369,10 +1141,8 @@ def _plan_equipment_lists(plan, rows):
         name = _collection_name(title)
         collection_key = f"Collection:{_norm(name)}"
         if not plan.get(collection_key):
-            # The list's contents are its own field, filled in as
-            # the rest of the sheet is read: a line leaving the sheet
-            # is a statement about the list, and no single entry can
-            # see it.
+            # Membership lets the preview name entries omitted from
+            # this upload without removing them.
             plan.add(
                 "Collection",
                 name,
@@ -1383,17 +1153,16 @@ def _plan_equipment_lists(plan, rows):
 
         ident = ItemId.of(row)
         if not ident.name:
-            plan.problem(source, "row names nothing")
+            plan.problem(source, "Missing item name.")
             continue
 
         item_key = _resolve_by_id(plan, ident)
         if item_key is None:
             plan.problem(
                 source,
-                f"{title} lists {ident.printed!r}, which the equipment "
-                f"sheet does not define and the pack does not hold — "
-                f"this list arrives without it. Author the item first "
-                f"if it is one of the hand-built ones",
+                f"{title} lists {ident.printed!r}, which was not found in the "
+                f"equipment sheet or library. This entry will be skipped. "
+                f"Create the item first if it needs manual authoring.",
                 severity="note",
             )
             continue
@@ -1435,12 +1204,7 @@ def _plan_equipment_lists(plan, rows):
 
 
 def _override(item, list_price):
-    """What this entry must say about price, beyond the catalogue.
-
-    ``None`` means "at catalogue price" — the entry stores nothing and a
-    later correction to the item flows through. A number is this list's
-    own price, which the catalogue does not know.
-    """
+    """Return the list price override, or None to use the catalogue price."""
     if list_price is None:
         return None
     # No reference price to agree with: the list is the only price.
@@ -1452,18 +1216,10 @@ def _override(item, list_price):
 
 
 def _resolve_by_id(plan, ident):
-    """The catalogue row an ID names: planned, or already in the pack.
+    """Resolve planned or existing content from its full catalogue identity.
 
-    A listing that carries a ``Profile`` is offering one profile of a
-    weapon — a grenade type, an ammo — which is its own listable thing;
-    everything else is named directly.
-
-    Against the pack the whole ID is used, category and all, because a
-    printed name is not an identity: matching "Power fist" by name alone
-    would take whichever row came first and could hand a list the wrong
-    weapon at the wrong price. Only where the name turns out to be the
-    pack's alone does it fall back to that, which is what lets a
-    hand-authored item filed under its own category still be found.
+    A non-empty profile identifies a weapon profile. Use name-only fallback
+    only when the pack has one match, allowing hand-authored categorisation.
     """
     from n26.library.models import (
         Wargear,
@@ -1518,13 +1274,10 @@ def _resolve_by_id(plan, ident):
 
 
 def _plan_existing(plan, kind, found, ident):
-    """A row the pack already holds, as a planned "exists" line.
+    """Represent existing content as a resolved plan record.
 
-    It carries what anything reading the plan will ask of it — the
-    qualifier that tells two same-named rows apart, and for a weapon
-    profile the weapon it hangs on, which is how an entry knows whether
-    it is already listed. A key left off here surfaces much later as a
-    missing lookup on somebody else's line.
+    Include its qualifier and, for weapon profiles, its parent weapon so
+    subsequent identity and membership checks have their required fields.
     """
     fields = {
         "price": found.price,
@@ -1556,23 +1309,10 @@ def _plan_existing(plan, kind, found, ident):
 
 
 def _plan_restrictions(plan, pending):
-    """The deferred restrictions pass: fighter profiles exist by now.
+    """Resolve supported use restrictions after fighter profiles are planned.
 
-    Two shapes turn up. "<Fighter> only" narrows one list's offer of an
-    item to a profile, which is an arm of ``UsableBy`` on the collection
-    entry and becomes a real restriction. A gang-wide cap ("Max one per
-    gang") is not a restriction on *use* at all, so it is said and
-    carried past rather than bent into the wrong mechanism.
-
-    The restriction is the entry's, never the item's. The sheet prints
-    the bracket beside one line of one gang's list — "Heavy rock saw
-    (Forge-born only)" on the Goliath list, where other gangs list the
-    same saw plainly — so writing it onto the item would narrow every
-    list that carries the item, and every re-upload would write it
-    again.
-
-    The regex only proposes a name; what decides is whether that name
-    resolves to something real. Nothing is ever restricted on a guess.
+    Store restrictions on collection entries so other lists remain unaffected.
+    Report unsupported rules, such as per-gang limits, as notes.
     """
     for source, restriction, item_key, gang, entry_key in pending:
         match = re.match(r"^(.*?)\s+only$", restriction, flags=re.IGNORECASE)
@@ -1598,16 +1338,14 @@ def _plan_restrictions(plan, pending):
         else:
             plan.problem(
                 source,
-                f"restriction {restriction!r} names nothing this sheet "
-                f"defines or the pack holds — imported without it",
+                f"No profile matches restriction {restriction!r} in the sheets "
+                f"or library. The entry will be imported without this restriction.",
                 severity="note",
             )
 
 
 def _profile_ref(plan, name, gang):
-    """The profile a restriction names — preferring the naming gang's own
-    qualified row (§6a) over another gang's bare one. Planned or already
-    in the pack; None otherwise."""
+    """Resolve a fighter, preferring its gang-qualified profile over an unqualified one."""
     from n26.library.models import Profile
 
     for key in (f"Profile:{_norm(name)}:{_norm(gang)}", f"Profile:{_norm(name)}"):
@@ -1634,14 +1372,10 @@ def _profile_ref(plan, name, gang):
 
 @dataclass(frozen=True)
 class Fields:
-    """What a sheet claims to know about one kind, split three ways.
+    """Partition planned fields by their update semantics.
 
-    ``identity`` is what the lookup matched on, so it agrees by
-    construction and is never a difference. ``updatable`` is what a
-    re-upload may rewrite. ``ignored`` says, deliberately, that a
-    planned field is not a claim about a row the pack already holds —
-    a planning-time hint, or something that only applies where the row
-    is being founded.
+    ``identity`` fields define matching. ``updatable`` fields may change on
+    re-import. ``ignored`` fields are planning hints or creation-only values.
     """
 
     identity: tuple = ()
@@ -1652,15 +1386,8 @@ class Fields:
         return {*self.identity, *self.updatable, *self.ignored}
 
 
-#: What these four spreadsheets are authoritative about, per kind.
-#:
-#: This is a statement about the *sheets*, not about the content: a
-#: second importer reading different columns would claim different
-#: things, and the model stays the authority on what is valid either
-#: way. Every field the planner puts in a row's ``fields`` appears in
-#: exactly one of the three lists, and a test proves the partition is
-#: total — a new planned field then fails a test rather than being
-#: quietly left out of every difference.
+#: Partition every planned field into identity, updatable or ignored semantics.
+#: This describes the sheet's authority; models still validate stored content.
 SHEET_FIELDS = {
     "Category": Fields(
         identity=("section",),
@@ -1674,10 +1401,9 @@ SHEET_FIELDS = {
     "Subtype": Fields(),
     "Skill": Fields(),
     "Collection": Fields(
-        updatable=("entries",),
         # The section where unplaced entries land is founded with the
         # collection; one already in the pack keeps the schema it has.
-        ignored=("default_section",),
+        ignored=("entries", "default_section"),
     ),
     "Weapon": Fields(
         identity=("qualifier",),
@@ -1736,7 +1462,8 @@ SHEET_FIELDS = {
     "DefaultAssignmentSet": Fields(updatable=("members",)),
     "CollectionEntry": Fields(
         identity=("collection", "item"),
-        updatable=("position", "price_override"),
+        updatable=("price_override",),
+        ignored=("position",),
     ),
     "Restriction": Fields(identity=("entry", "allows")),
     "Modifier": Fields(identity=("attach_to", "places", "targets", "offers")),
@@ -1753,15 +1480,10 @@ NEVER_UPDATED = {
     "GangType": "the sheets know a gang by name and say nothing else about it",
     "Subtype": "the sheets know a subtype by name and say nothing else about it",
     "Skill": "the sheets know a skill by name and say nothing else about it",
+    "Collection": "equipment-list uploads preserve existing content and ordering",
     "Restriction": "a restriction is the pairing itself — the entry, and who it is offered to",
     "Modifier": "a modifier is its pairing — the carrier, who it reaches, and what it does",
 }
-
-#: Fields settled in a second pass, because comparing them needs rows
-#: the first pass has not looked for yet. A collection settles before
-#: its entries — an entry's identity is its collection and the thing
-#: listed — so what its entries matched is not known until after.
-SETTLED_LATE = {"entries"}
 
 #: How each updatable field is compared and written. A **scalar** is
 #: its own value; a **reference** is another planned row, compared by
@@ -1778,7 +1500,6 @@ FIELD_SHAPES = {
     "category": "reference",
     "gang_type": "reference",
     "built_ins": "reference",
-    "entries": "set",
     "stats": "set",
     "traits": "set",
     "members": "set",
@@ -1787,20 +1508,10 @@ FIELD_SHAPES = {
 
 
 def find_existing(planned, pack, resolve):
-    """The row in the pack a planned row names, or ``None``.
+    """Find the library record matching a planned record, or return None.
 
-    One statement of what counts as the same row, because two things
-    ask it: settling, to measure a difference against the row that will
-    be written onto, and performing, to point other rows at it. Kept
-    apart, the two drift — and the drift is silent, a difference
-    measured against one row and written onto another.
-
-    ``resolve`` answers a plan key with the row it names, or ``None``
-    where nothing holds it yet. Some identities need it: a weapon
-    profile's is the weapon it hangs on, an entry's is its collection
-    and the thing listed. Matching those by name instead would take
-    whichever row came first, and one printed name can belong to two
-    weapons.
+    Planning and performing share this identity lookup. resolve maps referenced
+    plan keys to library objects, including the parent weapon or collection.
     """
     from n26.library.models import (
         Category,
@@ -1904,9 +1615,7 @@ def find_existing(planned, pack, resolve):
 
 
 def _already_allows(entry, allows):
-    """Does this entry already name that fighter among the few this
-    list offers the item to? Asked of the entry's own lists, which are
-    the same three an item carries, so it reads either."""
+    """Check whether an item's or entry's use restrictions already include a fighter."""
     from n26.library.models import Profile, ProfileType, Subtype
 
     arms = {
@@ -1921,21 +1630,13 @@ def _already_allows(entry, allows):
 
 
 def _settle(plan):
-    """Decide every planned row's action, once, in one place.
+    """Match planned records and calculate their actions and changed fields.
 
-    Planning says what the sheets mean; this says what the pack already
-    holds, and the two are worth keeping apart. All the identity
-    knowledge and all the comparison knowledge sit here and read
-    together, and a row is compared against the row it will be written
-    onto rather than against whatever a second, separately written
-    lookup happens to find.
-
-    The order is the performing order, so every row a row names is
-    settled before it. That is what makes a foreign key comparable at
-    all: "does the stored key point at the row this plan names?" cannot
-    be asked until the named row has been looked for.
+    Process dependencies first so references can be compared by primary key.
+    Existing equipment-list entries keep their positions; new entries append.
     """
     found = {}
+    next_positions = {}
 
     def resolve(key):
         if key == XP_MEMBER:
@@ -1947,6 +1648,21 @@ def _settle(plan):
     for planned in _in_perform_order(plan):
         row = find_existing(planned, plan.pack, resolve)
         found[planned.key] = row
+        if planned.kind == "CollectionEntry":
+            if row is not None:
+                planned.fields["position"] = row.position
+            else:
+                collection_key = planned.fields["collection"]
+                if collection_key not in next_positions:
+                    collection = resolve(collection_key)
+                    last = (
+                        collection.entries.aggregate(last=Max("position"))["last"]
+                        if collection is not None
+                        else None
+                    )
+                    next_positions[collection_key] = 0 if last is None else last + 1
+                planned.fields["position"] = next_positions[collection_key]
+                next_positions[collection_key] += 1
         if planned.source.sheet == RESOLUTION:
             # A lookup, not a claim: nothing here to write or compare.
             plan.settle(planned, "resolved", existing=_pk(row))
@@ -1961,24 +1677,14 @@ def _settle(plan):
                 existing=_pk(row),
             )
 
-    _settle_contents(plan, found)
+    _note_retained_entries(plan, found)
     _note_restrictions_the_sheet_no_longer_names(plan, found)
 
 
-def _settle_contents(plan, found):
-    """A second, smaller pass: what a list this upload mentions holds
-    that the upload no longer names.
+def _note_retained_entries(plan, found):
+    """Report omitted entries in each uploaded list without retracting them."""
+    from n26.library.models.collection import ENTRY_ASSIGNABLE_FIELDS, CollectionEntry
 
-    It cannot be part of the first pass. A collection is settled before
-    its entries, because an entry's identity is its collection and the
-    thing listed — so when the collection is settled, what its entries
-    matched has not been looked for yet, and that is exactly what this
-    needs.
-
-    Scoped to the lists the upload mentions, and that scoping is the
-    whole care here: "delete the entries nothing planned" would empty
-    every other gang's list on an upload of one gang's.
-    """
     matched = {}
     for planned in plan.planned:
         if planned.kind == "CollectionEntry" and planned.existing:
@@ -1986,39 +1692,37 @@ def _settle_contents(plan, found):
                 planned.existing
             )
 
-    for planned in plan.planned:
-        if planned.kind != "Collection" or "entries" not in planned.fields:
+    collections = {
+        found[planned.key].pk: planned
+        for planned in plan.planned
+        if planned.kind == "Collection"
+        and "entries" in planned.fields
+        and found.get(planned.key) is not None
+    }
+    retained = {}
+    entries = CollectionEntry.objects.filter(
+        collection_id__in=collections
+    ).select_related(*ENTRY_ASSIGNABLE_FIELDS, "weapon_profile__weapon")
+    for entry in entries:
+        planned = collections[entry.collection_id]
+        if str(entry.pk) not in matched.get(planned.key, ()):
+            retained.setdefault(planned.key, []).append(str(entry.assignable))
+    for planned in collections.values():
+        names = retained.get(planned.key)
+        if not names:
             continue
-        collection = found.get(planned.key)
-        if collection is None:
-            continue  # founded by this upload: it holds only what this says
-        gone = [
-            entry
-            for entry in collection.entries.all()
-            if str(entry.pk) not in matched.get(planned.key, ())
-        ]
-        if not gone:
-            continue
-        plan.settle(
-            planned,
-            "update",
-            changes={
-                **planned.changes,
-                "entries": {"removed": sorted(str(entry.assignable) for entry in gone)},
-            },
-            existing=planned.existing,
+        plan.problem(
+            planned.source,
+            f"{planned.name} keeps entries omitted from this upload: "
+            f"{', '.join(sorted(names))}. Remove entries on the collection page.",
+            severity="note",
         )
 
 
 def _note_restrictions_the_sheet_no_longer_names(plan, found):
-    """Say which fighters a list's line is still offered to only that
-    no line of this upload names — and retract none of them.
+    """Report existing use restrictions omitted from the upload.
 
-    The restriction is stored on the collection entry, so one list
-    dropping "<Fighter> only" is a claim about that one line. Ingest
-    is add-only all the same: nothing it reads is ever taken off, and
-    the note is how an author finds the ones to take off by hand, on
-    the collection page where the entry is edited.
+    Restrictions remain on the collection entry until an author removes them.
     """
     wanted, where = {}, {}
     for planned in plan.planned:
@@ -2034,8 +1738,7 @@ def _note_restrictions_the_sheet_no_longer_names(plan, found):
 
     from django.db.models import prefetch_related_objects
 
-    # The lists are the long sheets, so the entries' own lists are read
-    # in one batch rather than once per line.
+    # Batch-load entry restrictions to avoid one query per equipment-list entry.
     entries = {
         key: found[key] for key in wanted if found.get(key) is not None
     }  # absent: founded by this upload, and carries only what this says
@@ -2049,9 +1752,8 @@ def _note_restrictions_the_sheet_no_longer_names(plan, found):
         said = ", ".join(sorted(str(row) for row in unnamed))
         plan.problem(
             where[entry_key],
-            f"{entry} is offered to {said} only in the pack, which no line "
-            f"of this upload names — nothing was retracted. Take it off on "
-            f"the collection page if the sheet does not print it",
+            f"{entry} keeps existing use restrictions for {said}. These restrictions "
+            f"are absent from the upload. Remove them on the collection page if needed.",
             severity="note",
         )
 
@@ -2061,9 +1763,7 @@ def _pk(row):
 
 
 def _in_perform_order(plan):
-    """The planned rows, in the order perform will take them. A kind
-    with no place in that order would be planned and then skipped
-    without a word, so it is refused here instead."""
+    """Order planned records by dependencies, rejecting kinds without an execution order."""
     order = {kind: index for index, kind in enumerate(PERFORM_ORDER)}
     unplaceable = sorted({row.kind for row in plan.planned} - set(order))
     if unplaceable:
@@ -2075,18 +1775,14 @@ def _in_perform_order(plan):
 
 
 def _differences(plan, planned, row, resolve):
-    """What the sheet says that the pack's row does not, field by field.
+    """Compare sheet-owned fields against a matched library record.
 
-    Printable values only — a reference renders as the name of the
-    thing referred to, a set as what joined and what left. This is what
-    the preview shows, and the fields it names are exactly the fields
-    perform writes; perform takes the values themselves from
-    ``planned.fields``, so that the two cannot describe different
-    writes.
+    Return printable field differences for the preview. perform() updates only
+    these fields.
     """
     changes = {}
     for name in SHEET_FIELDS[planned.kind].updatable:
-        if name not in planned.fields or name in SETTLED_LATE:
+        if name not in planned.fields:
             continue
         shape = FIELD_SHAPES[name]
         if shape == "scalar":
@@ -2109,18 +1805,9 @@ def _scalar_difference(planned, row, name):
 
 
 def _reference_difference(plan, planned, row, name, resolve):
-    """A foreign key, compared without ever asking a stored row what
-    the plan would have called it.
+    """Compare a planned reference with the stored foreign-key target.
 
-    The question is only "does the stored key point at the row this
-    plan names?", so it is asked in that direction: resolve the key,
-    and compare. A key the upload is about to found resolves to
-    nothing, and that is a difference rather than a match — it is about
-    to point somewhere that does not exist yet.
-
-    Naming nothing is not the same as naming nothing in particular: a
-    blank cell is the sheet declining to say, exactly as a blank stat
-    cell is, so what the row already points at stays.
+    An unresolved nonempty plan key differs from an empty foreign key.
     """
     key = planned.fields[name]
     if not key:
@@ -2140,13 +1827,7 @@ def _said(row):
 
 
 def _planned_said(plan, key):
-    """A plan key, as the thing it names.
-
-    Read alongside :func:`_said`, so the two sides of a difference are
-    named the same way whether or not the pack holds them yet — which
-    is the whole use of it, since half of what a change names is a row
-    the upload has not made.
-    """
+    """Format a planned record's label for comparison with an existing record."""
     if not key:
         return None
     if key == XP_MEMBER:
@@ -2163,14 +1844,10 @@ def _planned_said(plan, key):
 
 
 def _set_difference(plan, planned, row, name, resolve):
-    """A collection of members: what joins, what leaves, what shifts.
+    """Compare set-valued fields using each field's replacement rules.
 
-    Each set has its own answer to "what about a member the sheet no
-    longer names", and the deciding question is whether the set is
-    somewhere hand-authored content lives (3.6 of the design note).
-    Traits and the skill grid are wholly the sheets'; a fighter's
-    built-in kit is not, and a statline's blank cell is the sheet
-    declining to say rather than saying nothing is there.
+    Traits and skill grids replace stored members. Built-in kit retains omitted
+    members. Blank statline cells preserve stored values.
     """
     if name == "stats":
         return _stat_difference(planned, row)
@@ -2189,15 +1866,9 @@ def _set_difference(plan, planned, row, name, resolve):
 
 
 def _members_difference(wanted, stored, retract):
-    """What joined the set and what left it.
+    """Compare labelled planned members with stored members.
 
-    ``wanted`` pairs each member's printable name with the row in the
-    pack it means, which is ``None`` for one this upload is about to
-    make — and a member that does not exist yet is necessarily
-    joining, which is why the name has to be carried alongside the row
-    rather than read off it.
-
-    ``retract`` says whether leaving is something this set does at all.
+    Include removals only when retract is True.
     """
     wanted_pks = {row.pk for _, row in wanted if row is not None}
     stored_pks = {member.pk for member in stored}
@@ -2212,12 +1883,7 @@ def _members_difference(wanted, stored, retract):
 
 
 def _stat_difference(planned, row):
-    """The sheet's stat cells against the stored ones.
-
-    A blank cell is the sheet saying nothing about that characteristic,
-    not saying it is empty — the planner drops blanks, and what is
-    dropped is left exactly as the pack has it.
-    """
+    """Compare supplied characteristic values, preserving cells left blank."""
     columns = MODEL_COLUMNS if planned.kind == "Profile" else WEAPON_COLUMNS
     stored = _stored_stats(row)
     from n26.library.models import Stat
@@ -2235,22 +1901,15 @@ def _stat_difference(planned, row):
 
 
 def _stored_stats(row):
-    """The row's statline, as ``{field name: the value as stored}``.
-    The raw value, not the formatted one: a sheet cell and a stored
-    cell must be comparable as the same kind of thing."""
+    """Return characteristic field names and raw stored values for comparison."""
     statline = getattr(row, "statline", None)
     if statline is None:
         return {}
     return {stat.field_name: stat.value for stat in statline.ordered_stats()}
 
 
-#: Built-in members a sheet **replaces** rather than adds to, by the
-#: kind the plan names. A fighter buys from one equipment list, so
-#: naming one is naming *the* one: a fighter moved from the Escher list
-#: to the Cawdor list must not be left holding both, which would widen
-#: what they can buy without anybody saying so. Everything else in the
-#: set is kit, and kit is only ever added to — that is where the pieces
-#: no sheet defines are put by hand.
+#: Built-in kinds replaced by the sheet when another member is named.
+#: Profiles use one equipment list; preserve omitted equipment and other authored kit.
 REPLACED_BUILT_INS = ("Collection",)
 
 
@@ -2260,17 +1919,11 @@ def _kind_of(key):
 
 
 def _superseded_built_ins(members, stored, named):
-    """Built-in members this upload takes off rather than keeps.
+    """Find replaced built-ins when the upload names another member of that kind.
 
-    Only the kinds a set holds at most one of, and only where the sheet
-    names one of that kind: a column saying nothing takes nothing off.
-    That reading matters, because the other one strips every fighter the
-    first time a sheet without the column is uploaded — and a blank cell
-    is the sheet declining to say, here as everywhere else.
-
-    ``members`` is the planned membership, ``stored`` the rows the set
-    holds, and ``named`` the assignables among them the sheet still
-    names.
+    Only kinds restricted to one member are replaced. An omitted or blank
+    column preserves existing built-ins. ``members`` is planned membership,
+    ``stored`` is current membership and ``named`` is content still specified.
     """
     claimed = {_kind_of(member["item"]) for member in members} & set(REPLACED_BUILT_INS)
     return [
@@ -2282,21 +1935,10 @@ def _superseded_built_ins(members, stored, named):
 
 
 def _built_ins_difference(plan, planned, row, resolve):
-    """A fighter's built-in kit: what the sheet adds, and never what it
-    stops naming.
+    """Compare built-in members, amounts and equipment-list access.
 
-    This is where hand-authored content actually lives — the kit no
-    sheet defines, added by hand precisely because an import could not
-    bring it. Replacing the set would delete exactly that, every time.
-    So the sheet may add, and what it no longer names is said instead.
-
-    The fighter's equipment list is the exception, because it is not
-    kit: there is one of it, and naming a new one is naming a
-    replacement (:data:`REPLACED_BUILT_INS`).
-
-    An archived member is off the set for this reading: the sheet
-    naming its thing again measures as an addition, exactly what the
-    performer will do.
+    Preserve omitted kit and ignore archived members. A newly named equipment
+    list replaces the previous list.
     """
     stored = {
         member.assignable.pk: member for member in row.members.filter(archived=False)
@@ -2317,10 +1959,7 @@ def _built_ins_difference(plan, planned, row, resolve):
     superseded = _superseded_built_ins(
         planned.fields["members"], stored.values(), named
     )
-    # What the sheet has stopped naming stays, and is said instead. An
-    # author who meant to take it off has to, which is annoying and
-    # honest; the alternative deletes the hand-added kit on every
-    # re-upload and cannot be undone from the sheets.
+    # Preserve omitted built-ins, including equipment added through authoring.
     dropped = [
         member
         for pk, member in stored.items()
@@ -2329,10 +1968,9 @@ def _built_ins_difference(plan, planned, row, resolve):
     if dropped:
         plan.problem(
             planned.source,
-            f"{planned.name} still comes with "
-            f"{', '.join(sorted(str(member.assignable) for member in dropped))}, "
-            f"which this sheet no longer names — kept, because built-in kit "
-            f"no sheet defines is added by hand",
+            f"{planned.name} keeps built-in content omitted from this upload: "
+            f"{', '.join(sorted(str(member.assignable) for member in dropped))}. "
+            f"Remove built-ins on the profile's authoring page if needed.",
             severity="note",
         )
 
@@ -2347,13 +1985,7 @@ def _built_ins_difference(plan, planned, row, resolve):
 
 
 def _grid_difference(plan, planned, row, resolve):
-    """A fighter's skill grid: the sets it may take, and in which tier.
-
-    Wholly the sheet's, and the tier is part of what is said — a set
-    moving from Primary to Secondary is one placement leaving and
-    another arriving. Left add-only, the fighter would end up with the
-    set in both tiers, which is a wrong card rather than an untidy one.
-    """
+    """Compare skill-set placements and their Primary or Secondary tiers."""
     # The one reference that points the other way: a placement hangs on
     # the fighter, so the fighter settles first and the placements are
     # not yet in hand. They can be looked up regardless — a placement's
@@ -2366,13 +1998,9 @@ def _grid_difference(plan, planned, row, resolve):
 
 
 def _placements(carrier):
-    """The placement modifiers on this carrier that place a skill set.
+    """Select only this carrier's skill-set placement modifiers.
 
-    Only those: a carrier may hold modifiers doing anything at all, and
-    an import's statement about the grid is not a statement about the
-    rest of them. Only the *skill* sets, too — a placement of a category
-    from another heading is other content that happens to share the
-    tiers, not part of any sheet's grid.
+    Other modifiers and placements outside Skills are outside the sheet's grid.
     """
     return [
         modifier
@@ -2392,8 +2020,10 @@ def _placements(carrier):
 
 @dataclass
 class IngestResult:
-    """What perform did: rows created, rows changed, rows found already
-    there and left alone."""
+    """Mappings from plan keys to created, updated and existing model instances.
+
+    ``counts()`` tallies only the newly created records.
+    """
 
     created: dict = field(default_factory=dict)  # key -> model instance
     updated: dict = field(default_factory=dict)
@@ -2439,14 +2069,9 @@ NEVER_CREATED = {}
 
 
 def _refuse_what_cannot_be_done(plan):
-    """Stop before writing anything if some of the plan has nowhere to
-    go.
+    """Validate every planned kind before executing any writes.
 
-    Every kind must have a place in the performing order, a way of
-    being made and a way of being changed — whichever of those the plan
-    asks for. A missing one used to mean the row was passed over in
-    silence, which is the worst outcome available: the upload reports
-    success and part of it never happened.
+    Each action requires a perform order and a registered creator or updater.
     """
     shortfalls = []
     for planned in plan.planned:
@@ -2474,24 +2099,95 @@ def _refuse_what_cannot_be_done(plan):
         )
 
 
+class StaleAppendPlan(LookupError):
+    """An equipment list changed after its append positions were planned."""
+
+
+def _lock_append_collections(plan):
+    """Lock append targets, validate positions and return their pinned references."""
+    from n26.library.models import Collection, CollectionEntry
+
+    appends = {}
+    parents = {}
+    for planned in plan.planned:
+        if planned.kind == "CollectionEntry" and planned.action == "create":
+            collection = plan.get(planned.fields["collection"])
+            if collection.existing:
+                appends.setdefault(collection.existing, []).append(planned)
+                parents[collection.existing] = collection
+    if not appends:
+        return {}
+
+    # Acquire all parent locks in the same order and hold them through insertion.
+    collections = list(
+        Collection.objects.select_for_update().filter(pk__in=appends).order_by("pk")
+    )
+    if {str(collection.pk) for collection in collections} != set(appends):
+        raise StaleAppendPlan(
+            "An equipment list changed during import. Nothing was imported. "
+            "Review the updated preview and try again."
+        )
+    fields_by_kind = {
+        CollectionEntry._meta.get_field(name).related_model.__name__: name
+        for name in CollectionEntry.ASSIGNABLE_FIELDS
+    }
+    items_by_field = {}
+    planned_members = set()
+    for collection_id, entries in appends.items():
+        for entry in entries:
+            item = plan.get(entry.fields["item"])
+            if item.existing:
+                name = fields_by_kind[item.kind]
+                items_by_field.setdefault(name, set()).add(item.existing)
+                planned_members.add((collection_id, name, item.existing))
+    if planned_members:
+        targets = Q()
+        for name, ids in items_by_field.items():
+            targets |= Q(**{f"{name}_id__in": ids})
+        matches = CollectionEntry.objects.filter(
+            targets, collection_id__in=appends
+        ).values("collection_id", *items_by_field)
+        for row in matches:
+            if any(
+                (str(row["collection_id"]), name, str(row[name])) in planned_members
+                for name in items_by_field
+                if row[name] is not None
+            ):
+                raise StaleAppendPlan(
+                    "An equipment list changed during import. Nothing was imported. "
+                    "Review the updated preview and try again."
+                )
+    last_positions = {
+        str(row["collection_id"]): row["last"]
+        for row in CollectionEntry.objects.filter(collection_id__in=appends)
+        .values("collection_id")
+        .annotate(last=Max("position"))
+    }
+    for collection in collections:
+        key = str(collection.pk)
+        last = last_positions.get(key)
+        start = 0 if last is None else last + 1
+        planned_positions = [row.fields["position"] for row in appends[key]]
+        if (
+            collection.name.casefold() != parents[key].name.casefold()
+            or collection.pack_id != plan.pack.pk
+            or planned_positions != list(range(start, start + len(appends[key])))
+        ):
+            raise StaleAppendPlan(
+                f"{collection} changed during import. Nothing was imported. "
+                "Review the updated preview and try again."
+            )
+    return {parents[str(collection.pk)].key: collection for collection in collections}
+
+
 def perform(plan, *, staged=False):
-    """Execute the plan through the authoring verbs, in one transaction.
+    """Apply a valid plan in dependency order within one transaction.
 
-    Refuses a plan with error problems: the preview said no. Returns an
-    :class:`IngestResult` whose creations and changes match what the
-    preview said — the preview is the contract, and a change writes
-    exactly the fields the preview named as changing.
+    Create and update the records and fields specified by the plan. Reject plans
+    with blocking problems, unsupported kinds or missing standard content.
 
-    Standard content must already exist (the foundations page): the
-    statline shapes, profile types, XP counter and skill tiers are
-    resolved by their standard names and a missing one is a loud
-    LookupError, never quietly re-planted.
-
-    ``staged`` holds back what the import *creates* — the rows players
-    would otherwise meet the moment the transaction commits — until an
-    author puts them live (``n26.library.staged``). What it changes is
-    changed at once: those rows are live already, and a corrected price
-    is not something to hold back.
+    With staged=True, stage newly created content. Updates to existing content
+    apply immediately.
     """
     if not plan.ok:
         errors = [p for p in plan.problems if p.severity == "error"]
@@ -2503,6 +2199,7 @@ def perform(plan, *, staged=False):
     from n26.write_pause import write_guard
 
     with transaction.atomic(), write_guard():
+        result.existing.update(_lock_append_collections(plan))
         performer = _Performer(plan, result)
         for kind in PERFORM_ORDER:
             for planned in plan.planned:
@@ -2514,15 +2211,11 @@ def perform(plan, *, staged=False):
 
 
 def _stage_created(result):
-    """Hold back the rows the import made, one write per kind.
+    """Stage newly created records of player-discoverable content kinds.
 
-    Only kinds a player is offered are staged (``stageable_kinds``): a
-    category or a modifier the import made is reached through a fighter
-    or a weapon that is, and staging it as well would only lengthen the
-    list of things to put live. A planned row whose creator hands back a
-    row of some other kind — a restriction returns the item it narrows,
-    which may have been live for years — is left alone: what was made is
-    what is staged.
+    Skip non-discoverable supporting content. Also skip results whose model
+    differs from the planned kind, such as a restriction creator returning an
+    existing item rather than newly created content.
     """
     from n26.library import authoring
     from n26.library.staged import stageable_kinds
@@ -2544,8 +2237,7 @@ class _Performer:
         self.shared = {"pack": plan.pack}
 
     def _standard(self, model, what, **filters):
-        """A standard-content row, by its fixed name. Missing means the
-        seed hasn't been created — say which, don't plant it here."""
+        """Resolve required standard content by name, failing if Foundations has not created it."""
         row = model.objects.filter(**filters).first()
         if row is None:
             raise LookupError(
@@ -2555,7 +2247,7 @@ class _Performer:
         return row
 
     def resolve(self, key):
-        """A planned key → the model row it now names."""
+        """Resolve a plan key to its current library record."""
         if key in self.result.created:
             return self.result.created[key]
         if key in self.result.existing:
@@ -2570,6 +2262,11 @@ class _Performer:
         row = find_existing(planned, self.plan.pack, self.resolve)
         if row is None:
             raise LookupError(f"nothing performs or holds {key}")
+        if planned.existing and str(row.pk) != planned.existing:
+            raise StaleAppendPlan(
+                "Library content changed during import. Nothing was imported. "
+                "Review the updated preview and try again."
+            )
         self.result.existing[key] = row
         return row
 
@@ -2595,14 +2292,10 @@ class _Performer:
         self.result.created[planned.key] = creator(planned)
 
     def _the_row_the_preview_described(self, planned):
-        """The row a change is to be written onto — that row, not
-        whatever the same lookup finds now.
+        """Return the record matched during planning, or reject a stale match.
 
-        A preview and an import are two requests over the same files,
-        and the pack can move between them. If what the preview
-        measured is gone, or is no longer the row that lookup answers
-        with, the whole import stops: the alternative is writing a
-        difference onto a row nobody looked at.
+        Stop the import if the original record was removed or the identity lookup
+        now matches a different record.
         """
         row = find_existing(planned, self.plan.pack, self.resolve)
         if row is None or str(row.pk) != planned.existing:
@@ -2619,8 +2312,7 @@ class _Performer:
     # again here what has changed: the preview said, and this does that.
 
     def _revise_columns(self, planned, row):
-        """The plain columns this change names — its own values, and the
-        rows its keys point at — written through one verb."""
+        """Resolve changed field values and references, then update through ``revise``."""
         from n26.library import authoring
 
         values = {}
@@ -2666,16 +2358,7 @@ class _Performer:
         return row
 
     def _retract_placements(self, profile, planned):
-        """Take off the skill-set placements this fighter's sheet no
-        longer names.
-
-        The placements it *does* name are made afterwards, as modifiers
-        in their own right, so what is left here is only the leaving.
-        A modifier can hang on more than one carrier, so it is detached
-        first and only deleted where nothing else holds it — and then by
-        its scope and effect rows, which are what the modifier cascades
-        away with.
-        """
+        """Remove skill-set placements omitted by the sheet before adding its replacements."""
         from n26.library import authoring
 
         wanted = {
@@ -2695,41 +2378,10 @@ class _Performer:
                 if modifier.scope is not None:
                     modifier.scope.delete()
 
-    def _update_collection(self, planned):
-        """A list, with the lines the sheet stopped carrying taken off.
-
-        The equipment-lists sheet is the whole statement about a list,
-        so a line that has gone from it has gone from the list. Only
-        the lists this upload mentions are touched — the settling pass
-        scoped that, and it is the difference between reading one gang's
-        sheet and emptying every other gang's list.
-        """
-        row = self._the_row_the_preview_described(planned)
-        if "entries" not in planned.changes:
-            return row
-        kept = {
-            self.plan.get(key).existing
-            for key in planned.fields["entries"]
-            if self.plan.get(key).existing
-        }
-        for entry in row.entries.all():
-            if str(entry.pk) not in kept:
-                entry.delete()
-        return row
-
     def _update_defaultassignmentset(self, planned):
-        """A fighter's built-in kit, added to — and its equipment list
-        put in place of whichever it held.
+        """Add built-in members and update their amounts.
 
-        Kit is never taken from: this is where the pieces no sheet
-        defines are added by hand, precisely because an import cannot
-        bring them, and replacing the set would delete exactly that on
-        every re-upload. A fighter buys from one list, though, so a
-        sheet naming a list is naming the only one there is — and the
-        superseded one is archived rather than deleted, because every
-        copy it materialised names it as its provenance. An archived
-        member is off the set for this reading too: a sheet naming its
-        thing again is adding it afresh.
+        Archive superseded equipment-list members and preserve omitted equipment.
         """
         from n26.library import authoring
 
@@ -2765,16 +2417,8 @@ class _Performer:
         from n26.library import authoring
         from n26.library.models import Section
 
-        # The heading is founded here rather than left to the verb so it
-        # can carry the order it reads in; one already in the pack keeps
-        # the order it has.
-        #
-        # Matched case-insensitively, the way every other lookup in this
-        # performer matches: a pack is unique on a section's lowercased
-        # name, so an exact-match lookup asked for "Gang list" where the
-        # pack holds "Gang List" misses it, inserts, and trips the
-        # constraint — taking the whole import down. Two sheets spelling
-        # one heading differently is all it takes to get there.
+        # Create the section here to preserve the planned order on new records.
+        # Use case-insensitive matching to agree with the pack-scoped uniqueness constraint.
         section = Section.objects.filter(
             name__iexact=planned.fields["section"], **self.shared
         ).first()
@@ -3043,13 +2687,7 @@ class _Performer:
 
 
 def _anything_carries(modifier):
-    """Is any assignable still holding this modifier?
-
-    Modifiers are shareable, so taking one off a fighter is not the
-    same as being finished with it. The kinds are read off the app
-    rather than listed, so a new one is covered without anyone
-    remembering to say so.
-    """
+    """Check every assignable kind for remaining references to a shared modifier."""
     from django.apps import apps
 
     return any(
@@ -3059,12 +2697,8 @@ def _anything_carries(modifier):
     )
 
 
-#: How each kind is made, and how a kind the sheets can change is
-#: changed. Two tables that can be read against a plan before anything
-#: is written, which is the point of their being tables: a kind planned
-#: to be made or changed with nothing to do it is refused up front
-#: (:func:`_refuse_what_cannot_be_done`) rather than failing part way
-#: through an import, on the one row that needed it.
+#: Creators and updaters are registered by planned kind so validation can reject
+#: unsupported writes before executing any part of the import.
 CREATORS = {
     "Category": "_create_category",
     "Trait": "_create_trait",
@@ -3092,7 +2726,6 @@ UPDATERS = {
     "Profile": "_update_profile",
     "DefaultAssignmentSet": "_update_defaultassignmentset",
     "CollectionEntry": "_update_collectionentry",
-    "Collection": "_update_collection",
 }
 
 
@@ -3100,17 +2733,9 @@ UPDATERS = {
 
 
 def _imported(pack=None):
-    """What an import owns, as ``[(what it is, the rows)]`` in the order
-    they must go — entries before collections, statlines with their
-    owners, the taxonomy last.
+    """Return imported content querysets in deletion order.
 
-    One definition, so counting and deleting cannot disagree: a
-    confirmation screen that promised different numbers from the ones
-    that went would be worse than no screen.
-
-    What is *not* here is the point. Standard content's own rows are
-    excluded by reading its lists rather than restating them, so the
-    two cannot drift, and a clear always leaves the foundations whole.
+    Preserve standard content and delete dependent records before their targets.
     """
     from django.apps import apps
 
@@ -3143,6 +2768,7 @@ def _imported(pack=None):
         VEHICLE_SUBTYPES,
         fighter_advancement_modifiers,
         lasting_effect_status_modifiers,
+        train_action_grant_modifiers,
         visit_contribution_counter,
     )
 
@@ -3174,6 +2800,7 @@ def _imported(pack=None):
     # rewards work.  They are foundations too, and deleting their typed scope
     # or effect rows makes the seed incomplete even though its table survives.
     spared |= fighter_advancement_modifiers()
+    spared |= train_action_grant_modifiers()
     # Conditions on retained modifiers must keep the subtype identities they name.
     kept_subtypes = HasSubtypes.objects.filter(
         scope__modifier__in=Modifier.objects.filter(spared),
@@ -3183,12 +2810,8 @@ def _imported(pack=None):
         Modifier.objects.filter(**scope).exclude(spared).values_list("pk", flat=True)
     )
 
-    # A modifier holds its scope and effect, and those rows are what
-    # hold the trait — deleting the modifier alone leaves them behind
-    # still protecting it. So the scope and effect rows are the ones
-    # swept, and the modifier cascades away with them. Read off the
-    # model rather than listed, so a new scope or effect kind is
-    # covered without anyone remembering to say so.
+    # Delete scope and effect records to cascade modifiers without orphaned parts
+    # that still protect imported content. Discover parts from model fields.
     from n26.library.models.modifier import EFFECT_FIELDS, SCOPE_FIELDS
 
     parts = []
@@ -3256,12 +2879,9 @@ def _imported(pack=None):
 
 
 def count_imported(pack=None):
-    """How much a clear would take, as ``{what it is: how many}`` —
-    only the kinds that have anything.
+    """Count imported content by type, omitting empty types.
 
-    Several querysets may answer to one name: a modifier's scope and its
-    effect live in separate tables and are one thing to a reader, so the
-    counts add up under the word rather than listing the plumbing.
+    Combine scope and effect counts under the shared modifiers label.
     """
     found = TallyCounter()
     for label, rows in _imported(pack):
@@ -3270,27 +2890,10 @@ def count_imported(pack=None):
 
 
 def clear_imported(pack=None):
-    """Delete everything an import writes, leaving standard content whole.
+    """Delete imported content in one transaction and preserve standard content.
 
-    The inverse of :func:`perform`, and it lives here because the module
-    that writes this content is the one that knows its extent. After a
-    clear every standard-content seed still reports itself complete, and
-    importing the same sheets again lands in the same place. That round
-    trip is the point: it makes an import repeatable while the
-    spreadsheets are still changing.
-
-    Anything may hold imported content and protect it — a gang that
-    bought a weapon, an authored modifier naming a trait — and that
-    stops the clear with ``ProtectedError`` rather than taking the thing
-    out from under its holder.
-
-    All of it in one transaction, because the holders are only
-    discovered part-way through: the weapons go, then a trait turns out
-    to be spoken for, and a caller left holding half a library has a
-    worse problem than the one it started with. All or nothing, however
-    it is called.
-
-    Returns ``{what it was: how many}`` for what went.
+    Raise ProtectedError if referenced content prevents deletion. Roll back every
+    deletion on failure. Return the number deleted for each content type.
     """
     from n26.write_pause import write_guard
 

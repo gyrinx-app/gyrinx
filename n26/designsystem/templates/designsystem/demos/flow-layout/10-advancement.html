@@ -1,0 +1,19 @@
+{# title: Advancement form with progress #}
+{# layout: full #}
+<c-n26.flow-layout>
+    <c-slot name="progress">
+        <c-n26.flow-progress :steps="advancement_flow_steps" layout="sidebar" />
+    </c-slot>
+    <c-n26.form-section :boxed="True">
+        <c-n26.radio-cards label="Choose an advancement">
+            <c-n26.radio-cards.card name="demo-advancement"
+                                    value="cool"
+                                    label="Cool"
+                                    description="Rating +10¢" />
+            <c-n26.radio-cards.card name="demo-advancement"
+                                    value="skill"
+                                    label="Random Primary skill"
+                                    description="Rating +5¢" />
+        </c-n26.radio-cards>
+    </c-n26.form-section>
+</c-n26.flow-layout>

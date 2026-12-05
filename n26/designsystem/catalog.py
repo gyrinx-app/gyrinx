@@ -1,9 +1,6 @@
-"""The gallery's table of contents: what exists, how it is grouped, what it is for.
-
-Props are never restated here — they are read from each component's own
-``<c-vars>`` block at runtime (see :mod:`designsystem.introspect`). Internal
-``impl.html`` templates get no entry: they have no public tag, and their props are
-documented on the wrapper that forwards to them.
+"""Component groups and gallery registration. Read public props from each template's c-vars
+block through designsystem.introspect; document internal implementation templates
+through their public wrapper.
 """
 
 from __future__ import annotations
@@ -18,7 +15,7 @@ from .demos import Demo, demos_for
 
 @dataclass(frozen=True)
 class Part:
-    """A subcomponent: its own tag, documented on its parent's page."""
+    """A subcomponent documented on its parent's gallery page."""
 
     tag: str
     template: str
@@ -42,6 +39,9 @@ class Component:
 
     parts: tuple[Part, ...] = ()
 
+    has_react_adapter: bool = False
+    """A React adapter is available for use inside an existing island."""
+
     @property
     def api(self) -> introspect.ComponentApi | None:
         return introspect.api_for(self.template)
@@ -56,19 +56,15 @@ class Component:
 
     @property
     def uses_react(self) -> bool:
-        """Whether this component, or one of its parts, renders through React.
-
-        Read from the templates, so it changes when a template adds or removes
-        an island mount.
-        """
-        return any(
+        """Whether the component has a React adapter or mounts React from Cotton."""
+        return self.has_react_adapter or any(
             introspect.mounts_react(template)
             for template in (self.template, *(part.template for part in self.parts))
         )
 
     @property
     def search_term(self) -> str:
-        """What the sidebar filter matches against."""
+        """Lower-case terms used by the sidebar filter."""
         return f"{self.slug} {self.tag} {self.group}".lower()
 
 
@@ -403,11 +399,12 @@ GROUPS: list[Group] = [
                 ),
                 needs=(ALPINE, KIT_JS),
                 notes=(
-                    "c-ui.radio works only inside the group, and the selected value "
-                    "is set on the group with :value. Arrow keys move between "
-                    "options. Unlike the checkbox group, this one also offers a "
-                    "pill variant."
+                    "In React forms, use RadioOption for a stacked list and "
+                    "RadioCards with RadioCard for a card grid. Use "
+                    "c-ui.radio.group with c-ui.radio for the segmented and pill "
+                    "examples. Set their selected value with :value on the group."
                 ),
+                has_react_adapter=True,
                 parts=(
                     Part(
                         "c-ui.radio",
@@ -908,6 +905,20 @@ GROUPS: list[Group] = [
         ),
         [
             Component(
+                slug="help-popover",
+                tag="c-n26.help-popover",
+                template="n26/help_popover.html",
+                summary="A question-mark button that opens an explanation on click.",
+                notes=(
+                    "Use for optional context beside a heading or label. "
+                    "Keep the next action and required instructions visible on the page. "
+                    "The help React island opens on click, keyboard activation or touch; "
+                    "a second click, Escape or outside interaction closes it. "
+                    "Use c-n26.section's help_text and help_label for section headings. "
+                    "In React-owned content, use the HelpPopover adapter."
+                ),
+            ),
+            Component(
                 slug="dialog",
                 tag="c-ui.dialog",
                 template="dialog/index.html",
@@ -1257,8 +1268,8 @@ GROUPS: list[Group] = [
                 ),
             ),
             Component(
-                # Not "dialog": c-ui.dialog already uses that slug, and a
-                # duplicate slug would replace its gallery page.
+                # Use a distinct slug because c-ui.dialog already occupies the dialog
+                # gallery URL.
                 slug="server-dialog",
                 tag="c-n26.dialog",
                 template="n26/dialog.html",
@@ -1332,8 +1343,8 @@ GROUPS: list[Group] = [
                     'template change. :add is drawn only when layout="menu". '
                     "Use size sm on a listing line and xs on a model card. "
                     "Set :htmx only "
-                    "on a screen that hosts the update panels, as "
-                    "n26/includes/equip_hosts.html does; the included snippets "
+                    "on a screen that hosts the matching native update panels; "
+                    "the included snippets "
                     "read it from context."
                 ),
             ),
@@ -1527,6 +1538,8 @@ GROUPS: list[Group] = [
                 notes=(
                     "Pass :boxed to give the section a card and a compact header; "
                     "pass :flush for tables that provide their own cell padding. "
+                    "Use help_text for optional context behind a question-mark button, "
+                    "and give it a specific help_label. "
                     "The title renders as an h2, the same rank c-n26.form-section "
                     "gives a form's groups, so a detail section and a form group "
                     "read at the same rank. The count sits inside the heading, so "
@@ -1567,6 +1580,20 @@ GROUPS: list[Group] = [
                 ),
             ),
             Component(
+                slug="layout",
+                tag="c-n26.layout",
+                template="n26/layout.html",
+                summary="Spacing for vertical stacks and wrapping horizontal groups.",
+                notes="Use Form Actions for form submissions and Action Bar for labelled toolbars.",
+            ),
+            Component(
+                slug="typography",
+                tag="c-n26.typography",
+                template="n26/typography.html",
+                summary="Section headings and supporting text.",
+                notes="Choose the element for the document outline and the variant for its size and emphasis.",
+            ),
+            Component(
                 slug="prose",
                 tag="c-n26.prose",
                 template="n26/prose.html",
@@ -1583,12 +1610,39 @@ GROUPS: list[Group] = [
                 ),
             ),
             Component(
+                slug="flow-layout",
+                tag="c-n26.flow-layout",
+                template="n26/flow_layout.html",
+                summary="Places workflow progress beside the form when space allows.",
+                notes=(
+                    "Pass Flow Progress in the progress slot. Put the fields and "
+                    "footer actions in the default slot. Narrow containers place "
+                    "the steps above the form."
+                ),
+            ),
+            Component(
                 slug="flow-progress",
                 tag="c-n26.flow-progress",
                 template="n26/flow_progress.html",
-                summary=(
-                    "The ordered steps above a form: a row on wide screens for up "
-                    "to four steps, stacked for more."
+                summary="The ordered steps in a workflow.",
+                notes=(
+                    "Use the sidebar layout inside flow-layout to place steps "
+                    "beside the form. At narrow widths it groups steps before "
+                    "and after the current step. Supply links for stages that "
+                    "the player can revisit."
+                ),
+            ),
+            Component(
+                slug="action-facts",
+                tag="c-n26.action-facts",
+                template="n26/action_facts.html",
+                summary="Prepared reviews, stored results and consequences in an action flow.",
+                notes=(
+                    "Use the same summary for review and completion. The section "
+                    "heading and footer show whether the result is proposed or "
+                    "applied. Carry a recorded random result through both states "
+                    "with Roll result. For undo, show the applied result and use "
+                    "a warning alert to explain what undoing will change."
                 ),
             ),
             Component(
@@ -1636,13 +1690,22 @@ GROUPS: list[Group] = [
                 slug="form-section",
                 tag="c-n26.form-section",
                 template="n26/form_section.html",
-                summary="A titled group of fields inside a form.",
+                summary="A form section with an optional heading and introduction.",
                 notes=(
-                    "title renders as an h2, so a run of sections gives the "
-                    "form a real document outline. Sections are not boxed; use "
-                    "c-ui.card where a section needs a container. Spacing is "
-                    "space-y, not flex gap, so a field the view left out leaves "
-                    "no empty gap."
+                    "Use a section for each major topic on the page. Its title "
+                    "renders as an h2. Within a section, use c-n26.form-fieldset "
+                    "to give controls that share a purpose a common legend."
+                ),
+            ),
+            Component(
+                slug="form-fieldset",
+                tag="c-n26.form-fieldset",
+                template="n26/form_fieldset.html",
+                summary="A native fieldset with a legend and optional group instructions.",
+                notes=(
+                    "Use it for controls users need to understand together, such as "
+                    "start and end dates. Give each control a label. Pass a unique "
+                    "id with description to associate the instructions with the set."
                 ),
             ),
             Component(
@@ -1689,7 +1752,11 @@ GROUPS: list[Group] = [
                 tag="c-n26.radio-option",
                 template="n26/radio_option.html",
                 summary="A native radio option with a label and optional description.",
-                notes="Options in one choice share a name. Use these for compact lists of alternatives.",
+                notes=(
+                    "Options in one choice share a name. Use RadioOption inside "
+                    "a React form."
+                ),
+                has_react_adapter=True,
             ),
             Component(
                 slug="radio-cards",
@@ -1698,6 +1765,7 @@ GROUPS: list[Group] = [
                 summary=(
                     "A fieldset of radio options, laid out as a wrapping grid of cards."
                 ),
+                has_react_adapter=True,
                 parts=(
                     Part(
                         "c-n26.radio-cards.card",
@@ -1707,14 +1775,12 @@ GROUPS: list[Group] = [
                     ),
                 ),
                 notes=(
-                    "Put c-n26.radio-cards.card children in the default slot, all "
-                    "sharing one name; the browser's own single-selection rule over "
-                    "that shared name is the state, and has-[:checked] styles the "
-                    "chosen card, so the page is right before any script runs. min "
-                    "is the CSS minmax track size, not a column count. Pass form "
-                    "and name together or neither, or no field error is drawn. Use "
-                    "c-n26.checkbox-card where a card's body holds controls of its "
-                    "own."
+                    "Use RadioCards and RadioCard inside React forms. In Cotton, "
+                    "put c-n26.radio-cards.card children in the default slot. Options "
+                    "in either version share a name. Option descriptions use the "
+                    "same small text as checkbox descriptions. min sets the grid's "
+                    "minimum track size. In Cotton, pass form and name together "
+                    "to show field errors."
                 ),
             ),
             Component(
@@ -2140,7 +2206,7 @@ GROUPS: list[Group] = [
                 template="n26/wealth/index.html",
                 summary=(
                     "A gang's Trade Points or model count, then rating, credits, "
-                    "stash and wealth, as a figure strip."
+                    "stashed equipment value and wealth, as a figure strip."
                 ),
                 needs=(ALPINE, KIT_JS),
                 parts=(
@@ -2156,7 +2222,7 @@ GROUPS: list[Group] = [
                 notes=(
                     "Pass the whole GangSheet as :sheet rather than loose integers, "
                     "which in the same units are easy to swap and hard to notice. "
-                    "Rating, credits, stash and wealth read left to right as the "
+                    "Rating, credits, stashed equipment value and wealth read left to right as the "
                     "sum they make. Trade Points lead, behind a rule, because they "
                     "are not money and not part of that sum. A zero is a real "
                     "figure and only an unset value draws a dash, which is how a "
@@ -2276,7 +2342,8 @@ GROUPS: list[Group] = [
                     "and adds nothing to the gang's rating. Counter controls draw "
                     "only where the line carries an address, which "
                     "n26.core.views.owned.link_counters fills for the gang's owner "
-                    "alone. Do not build campaign links from a URL name here."
+                    "alone. Do not build campaign links from a URL name here. "
+                    "The post_cycle prop adds the gang's latest sequence below its campaign details."
                 ),
             ),
             Component(
@@ -2294,6 +2361,13 @@ GROUPS: list[Group] = [
                     "since a :value attribute takes a variable and never a filter. "
                     "The strip does not wrap: overflow scrolls sideways instead."
                 ),
+            ),
+            Component(
+                slug="post-cycle-summary",
+                tag="c-n26.post-cycle-summary",
+                template="n26/post_cycle_summary.html",
+                summary="Shows each gang’s cycle income, fighter actions and phase entry credits.",
+                notes="Use one table per ended cycle. Set subsection when placing it inside Campaign progress. Paid phase credits open a receipt popover.",
             ),
             Component(
                 slug="campaign-gangs",
@@ -2350,7 +2424,9 @@ GROUPS: list[Group] = [
                     "with the contents would move every model after it around the "
                     "grid. :total is the stash rating and has to be passed, since a "
                     "stacked line shows the rating for one copy. Stashed gear "
-                    "counts in the gang's wealth, not in the models' rating. The "
+                    "counts in the gang's wealth, not in the models' rating. "
+                    "Credits and equipment value have separate labelled lines; "
+                    "the controls slot sits beside the credits balance. The "
                     "gear list scrolls after a maximum height. Each line's menu is "
                     "a c-n26.action-menu, whose panel is fixed, so that box does "
                     "not clip it."
@@ -2864,7 +2940,7 @@ GROUPS: list[Group] = [
                     "controls beside the title. Put the switcher in trailing, not "
                     "leading: leading sits inside the h1 and is read as part of "
                     "the page name. Pass activities_square only for the owner. "
-                    "The notice slot holds guidance below the header."
+                    "The budget_notice slot holds campaign budget guidance below the header."
                 ),
             ),
             Component(
@@ -2972,8 +3048,7 @@ GROUPS: list[Group] = [
 ]
 
 
-# Each component is declared inside its group, so stamp the group name back onto it
-# rather than repeating it on every entry.
+# Derive each component's group name from its containing group.
 for _group in GROUPS:
     _group.components[:] = [
         replace(component, group=_group.name) for component in _group.components

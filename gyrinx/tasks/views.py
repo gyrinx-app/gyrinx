@@ -1,9 +1,4 @@
-"""
-Pub/Sub push handler view.
-
-This view receives push messages from Pub/Sub and dispatches them to the
-appropriate task handlers based on the task_name in the message payload.
-"""
+"""Pub/Sub delivery and public task-group progress endpoints."""
 
 import base64
 import json
@@ -21,7 +16,9 @@ from django.http import (
 from django.views.decorators.csrf import csrf_exempt
 from django.views.decorators.http import require_GET, require_POST
 
+from gyrinx.security_events import emit_pool_timeout, record_security_rejection
 from gyrinx.tasks.backend import PubSubBackend
+from gyrinx.tasks.config import expected_push_service_account
 from gyrinx.tasks.executor import run_task
 from gyrinx.tasks.groups import group_status
 from gyrinx.tasks.registry import get_task
@@ -30,18 +27,24 @@ from gyrinx.tracing import span, traced
 logger = logging.getLogger(__name__)
 
 
+def _reject(request, action, reason, status, *, outcome="rejected"):
+    record_security_rejection(
+        request,
+        action,
+        reason,
+        outcome=outcome,
+        response_status=status,
+        surface="pubsub",
+        principal_kind="service_account",
+    )
+
+
 @require_GET
 def task_group_status(request):
-    """Report the status of a group of task runs as JSON — a generic progress-poll endpoint.
+    """Return progress for ?group= without requiring authentication.
 
-    ``GET /tasks/status?group=<group_key>`` returns each task run tagged with that group
-    plus a rollup (see :func:`gyrinx.tasks.groups.group_status`). Any feature that fans a
-    logical operation out into background tasks can tag them with a shared ``group_key`` (via
-    :func:`gyrinx.tasks.groups.enqueue_in_group`) and poll this to drive a progress UI.
-
-    Readable without authentication — it exposes only task status/label (no args, kwargs, or
-    tracebacks), and callers are expected to use group keys that embed an unguessable
-    component (e.g. a UUID), so knowledge of the key is the access control.
+    Knowledge of the unguessable group key grants access. Return only task
+    IDs, labels, states and aggregate counts.
     """
     group_key = request.GET.get("group", "").strip()
     if not group_key:
@@ -50,26 +53,17 @@ def task_group_status(request):
 
 
 def _verify_oidc_token(request) -> bool:
+    """Validate a Google-signed token for this service, unless DEBUG is enabled.
+
+    Require CLOUD_RUN_SERVICE_URL as the audience and the configured or
+    project-derived sender email. Return False on any failure.
     """
-    Verify the OIDC token from Pub/Sub push requests.
-
-    In production, Pub/Sub sends an Authorization header with a JWT token
-    signed by Google. We verify the token to ensure requests come from
-    our Pub/Sub subscriptions, not arbitrary attackers.
-
-    In development (DEBUG=True), authentication is skipped to allow
-    local testing without GCP infrastructure.
-
-    Returns:
-        True if token is valid (or in dev mode), False otherwise.
-    """
-    # Skip verification in development
     if settings.DEBUG:
         return True
 
     auth_header = request.headers.get("Authorization", "")
     if not auth_header.startswith("Bearer "):
-        logger.warning("Missing or invalid Authorization header")
+        _reject(request, "service_auth", "missing_bearer_token", 403)
         return False
 
     token = auth_header[7:]
@@ -78,31 +72,49 @@ def _verify_oidc_token(request) -> bool:
         from google.auth.transport import requests as google_requests
         from google.oauth2 import id_token
 
-        # Get expected audience (our service URL)
         audience = os.getenv("CLOUD_RUN_SERVICE_URL", "")
         if not audience:
             logger.error("CLOUD_RUN_SERVICE_URL not set, cannot verify token")
+            _reject(
+                request,
+                "service_auth",
+                "audience_not_configured",
+                403,
+                outcome="error",
+            )
             return False
 
-        # Verify token signature and claims
+        expected_sa = expected_push_service_account()
+        if not expected_sa:
+            logger.error("No task push service account configured")
+            _reject(
+                request,
+                "service_auth",
+                "principal_not_configured",
+                403,
+                outcome="error",
+            )
+            return False
+
+        # Verify token signature, audience and sender identity.
         claim = id_token.verify_oauth2_token(
             token,
             google_requests.Request(),
             audience=audience,
         )
 
-        # Optionally verify the service account email
-        expected_sa = os.getenv("TASKS_SERVICE_ACCOUNT")
-        if expected_sa and claim.get("email") != expected_sa:
-            logger.warning(
-                f"Token email mismatch: expected {expected_sa}, got {claim.get('email')}"
-            )
+        if claim.get("email") != expected_sa:
+            _reject(request, "service_auth", "principal_mismatch", 403)
             return False
 
         return True
 
-    except Exception as e:
-        logger.warning(f"OIDC token verification failed: {e}")
+    except Exception as exc:
+        logger.warning(
+            "OIDC token verification failed",
+            extra={"error_type": type(exc).__name__},
+        )
+        _reject(request, "service_auth", "token_verification_failed", 403)
         return False
 
 
@@ -110,49 +122,36 @@ def _verify_oidc_token(request) -> bool:
 @require_POST
 @traced("pubsub_task_handler")
 def pubsub_push_handler(request):
-    """
-    Handle Pub/Sub push delivery.
+    """Validate a Pub/Sub envelope and execute its registered task.
 
-    Pub/Sub sends a POST with JSON body containing the message envelope.
-    We decode the message, look up the task, and execute it.
-
-    Returns:
-        200: Task executed successfully (acks message)
-        400: Bad request (acks message to prevent infinite retries)
-        403: Unauthorized (invalid or missing OIDC token)
-        429: Database at capacity (nacks message for retry with backoff)
-        500: Task failed (nacks message for retry)
+    Return 200 on success, 400 for malformed or unknown tasks, 403 for failed
+    authentication, 429 for database capacity, 503 for denied delivery admission
+    and 500 for task failure. Pub/Sub retries non-success responses, including 400.
     """
-    # Verify OIDC token (skipped in DEBUG mode)
     if not _verify_oidc_token(request):
         return HttpResponseForbidden("Unauthorized")
 
-    # Check database connectivity before processing
-    # If connection pool is exhausted, return 429 to trigger Pub/Sub retry
     try:
         connection.ensure_connection()
     except OperationalError as e:
-        # "connection slots" / "too many connections": Postgres itself is
-        # full. "couldn't get a connection": psycopg_pool exhausted its
-        # max_size and timed out waiting for a checkout.
+        # Recognise both PostgreSQL capacity errors and psycopg pool checkout timeouts.
         msg = str(e).lower()
         if (
             "connection slots" in msg
             or "too many connections" in msg
             or "couldn't get a connection" in msg
         ):
+            emit_pool_timeout(request)
             logger.warning(
                 "Database connection pool exhausted, returning 429 for retry",
-                extra={"error": str(e)},
+                extra={"error_type": type(e).__name__},
             )
             return HttpResponse("Database at capacity", status=429)
         raise
 
-    # Parse the Pub/Sub envelope
     with span("parse_envelope"):
         try:
             raw_body = request.body
-            # Log the raw request for debugging
             logger.info(
                 "Received Pub/Sub push request",
                 extra={
@@ -171,16 +170,14 @@ def pubsub_push_handler(request):
                     "message_keys": list(message.keys()) if message else [],
                 },
             )
-        except json.JSONDecodeError as e:
-            # Log truncated body for debugging (avoid logging huge payloads)
-            body_preview = raw_body[:500].decode("utf-8", errors="replace")
+        except json.JSONDecodeError as exc:
             logger.error(
-                f"Invalid JSON in Pub/Sub push: {e}",
-                extra={"body_preview": body_preview},
+                "Invalid JSON in Pub/Sub push",
+                extra={"error_type": type(exc).__name__, "body_length": len(raw_body)},
             )
+            _reject(request, "service_payload", "invalid_envelope_json", 400)
             return HttpResponseBadRequest("Invalid JSON")
 
-    # Decode the message data
     with span("decode_message", message_id=message_id):
         data_b64 = message.get("data")
         if not data_b64:
@@ -192,6 +189,7 @@ def pubsub_push_handler(request):
                     "message_attributes": message.get("attributes", {}),
                 },
             )
+            _reject(request, "service_payload", "missing_message_data", 400)
             return HttpResponseBadRequest("Missing data field")
 
         try:
@@ -204,20 +202,18 @@ def pubsub_push_handler(request):
                     "data_keys": list(data.keys()) if isinstance(data, dict) else None,
                 },
             )
-        except (ValueError, json.JSONDecodeError) as e:
-            # Log what we tried to decode (truncated)
-            data_preview = data_b64[:200] if len(data_b64) > 200 else data_b64
+        except (ValueError, json.JSONDecodeError) as exc:
             logger.error(
-                f"Failed to decode message data: {e}",
+                "Failed to decode message data",
                 extra={
+                    "error_type": type(exc).__name__,
                     "message_id": message_id,
-                    "data_b64_preview": data_preview,
                     "data_b64_length": len(data_b64),
                 },
             )
+            _reject(request, "service_payload", "invalid_message_data", 400)
             return HttpResponseBadRequest("Invalid message data")
 
-    # Extract task info
     task_id = data.get("task_id", "unknown")
     task_name = data.get("task_name")
     args = data.get("args", [])
@@ -234,7 +230,6 @@ def pubsub_push_handler(request):
         },
     )
 
-    # Validate args/kwargs types (defense in depth)
     if not isinstance(args, list):
         logger.error(
             "Invalid 'args' in message payload: expected list",
@@ -242,9 +237,9 @@ def pubsub_push_handler(request):
                 "message_id": message_id,
                 "task_name": task_name,
                 "args_type": type(args).__name__,
-                "args_value": str(args)[:200],
             },
         )
+        _reject(request, "service_payload", "invalid_args_type", 400)
         return HttpResponseBadRequest("Invalid message format")
 
     if not isinstance(kwargs, dict):
@@ -254,9 +249,9 @@ def pubsub_push_handler(request):
                 "message_id": message_id,
                 "task_name": task_name,
                 "kwargs_type": type(kwargs).__name__,
-                "kwargs_value": str(kwargs)[:200],
             },
         )
+        _reject(request, "service_payload", "invalid_kwargs_type", 400)
         return HttpResponseBadRequest("Invalid message format")
 
     if not task_name:
@@ -265,12 +260,11 @@ def pubsub_push_handler(request):
             extra={
                 "message_id": message_id,
                 "data_keys": list(data.keys()),
-                "data_preview": str(data)[:500],
             },
         )
+        _reject(request, "service_payload", "missing_task_name", 400)
         return HttpResponseBadRequest("Missing task_name")
 
-    # Look up the task
     with span("lookup_task", task_name=task_name, task_id=task_id):
         route = get_task(task_name)
         if not route:
@@ -286,13 +280,11 @@ def pubsub_push_handler(request):
                     "registered_tasks": registered_task_names,
                 },
             )
-            # Return 400 to ack and prevent infinite retries for unknown tasks
-            # Don't include task_name in response to prevent information disclosure
+            _reject(request, "service_payload", "unknown_task", 400)
+            # Keep the unknown task name out of the public response.
             return HttpResponseBadRequest("Unknown task")
 
-    # Execute the task
     with span("execute_task", task_name=task_name, task_id=task_id):
-        # Parse enqueued_at from message if available
         enqueued_at = None
         if "enqueued_at" in data:
             try:
@@ -302,10 +294,8 @@ def pubsub_push_handler(request):
             except ValueError, ImportError:
                 pass
 
-        # Run through the shared executor so prod fires the exact same
-        # task_started/task_finished signals (and TaskExecution bookkeeping) as
-        # the local backend. run_task swallows the task's own exception into
-        # ok=False rather than propagating, so we map that to a 500 (nack) here.
+        # Use the same lifecycle signals and execution records as local delivery.
+        # Map task exceptions returned by run_task to a retryable response.
         from gyrinx.site.write_pause import task_delivery_gate
 
         with task_delivery_gate(route, kwargs) as admission:
@@ -327,5 +317,4 @@ def pubsub_push_handler(request):
         if ok:
             return HttpResponse("OK", status=200)
 
-        # Return 500 to nack message and trigger retry
         return HttpResponse("Task failed", status=500)

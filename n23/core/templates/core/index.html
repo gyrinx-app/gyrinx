@@ -15,8 +15,8 @@
             <h2 class="h1 fw-light text-light">
                 {% if user.is_authenticated %}
                     <strong>Welcome</strong> to Gyrinx’s Necromunda N17/23 tools, <a class="link-light link-underline-opacity-50 link-underline-opacity-100-hover"
-    href="{% url 'user-profile' user.username %}">{{ user.username }}</a>. <a class="link-light link-underline-opacity-50 link-underline-opacity-100-hover"
-    href="{% url 'n26-dashboard' %}">Looking for N26</a>?
+                                                                                     href="{% url 'user-profile' user.username %}">{{ user.username }}</a>. <a class="link-light link-underline-opacity-50 link-underline-opacity-100-hover"
+                                                                                                                                                               href="{% url 'n26-dashboard' %}">Looking for N26</a>?
                 {% else %}
                     <strong>Gyrinx</strong> is a free set of tools for the Necromunda community.
                 {% endif %}
@@ -59,7 +59,9 @@
                                       action="{% url 'core:index' %}"
                                       class="vstack gap-2">
                                     <input type="hidden" name="cb" value="{% cachebuster %}">
-                                    {% if search_query %}<input type="hidden" name="q" value="{{ search_query }}">{% endif %}
+                                    {% if search_query %}
+                                        <input type="hidden" name="q" value="{{ search_query }}">
+                                    {% endif %}
                                     {% if search_campaigns_query %}
                                         <input type="hidden" name="q_campaigns" value="{{ search_campaigns_query }}">
                                     {% endif %}
@@ -125,8 +127,12 @@
                                       action="{% url 'core:index' %}"
                                       class="vstack gap-2">
                                     <input type="hidden" name="cb" value="{% cachebuster %}">
-                                    {% if search_query %}<input type="hidden" name="q" value="{{ search_query }}">{% endif %}
-                                    {% if search_gangs_query %}<input type="hidden" name="q_gangs" value="{{ search_gangs_query }}">{% endif %}
+                                    {% if search_query %}
+                                        <input type="hidden" name="q" value="{{ search_query }}">
+                                    {% endif %}
+                                    {% if search_gangs_query %}
+                                        <input type="hidden" name="q_gangs" value="{{ search_gangs_query }}">
+                                    {% endif %}
                                     <div class="input-group input-group-sm">
                                         <span class="input-group-text">
                                             <i class="bi-search"></i>
@@ -246,7 +252,9 @@
                         </div>
                         <div class="row g-3">
                             {% for pack in featured_packs %}
-                                <div class="col-12 col-md-4">{% include "core/includes/featured_pack_card.html" with pack=pack %}</div>
+                                <div class="col-12 col-md-4">
+                                    {% include "core/includes/featured_pack_card.html" with pack=pack %}
+                                </div>
                             {% endfor %}
                         </div>
                     </div>
@@ -260,17 +268,17 @@
                     {% if account_signups %}
                         {% if about_page %}
                             <a class="d-inline-block" href="{{ about_page.url }}">Find out more</a>, <a class="d-inline-block"
-    href="{% url 'account_login' %}">sign in</a> or
+                                                                                                        href="{% url 'account_login' %}">sign in</a> or
                             <a class="d-inline-block" href="{% url 'account_signup' %}">sign up</a>.
                         {% else %}
                             <a class="d-inline-block"
                                href="{% url 'account_login' %}">Sign in</a> or <a class="d-inline-block"
-    href="{% url 'account_signup' %}">sign up</a>.
+                                                                                  href="{% url 'account_signup' %}">sign up</a>.
                         {% endif %}
                     {% else %}
                         {% if about_page %}
                             <a class="d-inline-block" href="{{ about_page.url }}">Find out more</a> or <a class="d-inline-block"
-    href="{% url 'account_login' %}">sign in</a>.
+                                                                                                          href="{% url 'account_login' %}">sign in</a>.
                         {% else %}
                             <a class="d-inline-block" href="{% url 'account_login' %}">Sign in</a>.
                         {% endif %}

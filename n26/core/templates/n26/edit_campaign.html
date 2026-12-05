@@ -1,17 +1,12 @@
 {% extends "n26/layouts/base.html" %}
 {% load navigation %}
-{% load static %}
+{% load react static %}
 {% comment %}
 The URL selects General, Counters and labels, or Asset types. General edits
 the same fields as campaign setup; the other tabs list the campaign's own
 definitions.
 {% endcomment %}
 {% block head_title %}Edit {{ campaign.name }}{% endblock head_title %}
-{% comment %}
-richtext.js before form.media, as on the set-up screen: the listener that
-swaps the editor's skin with the colour mode has to be registered before
-django-tinymce reads its config.
-{% endcomment %}
 {% block extra_head %}
     {% if tab == "general" %}
         <script src="{% static 'n26/richtext.js' %}"></script>
@@ -26,23 +21,25 @@ django-tinymce reads its config.
     {% include "n26/_nav.html" with here="campaigns" %}
 {% endblock %}
 {% block content %}
-    {% if tab != "general" %}
-        <div class="max-w-3xl space-y-8">
-            <c-n26.page-header title="Edit {{ campaign.name }}">
-                <c-slot name="breadcrumb">
-                    <c-ui.breadcrumbs>
-                        <c-ui.breadcrumbs.item>
-                            <c-n26.user-link :user="campaign.owner" tone="current" />
-                        </c-ui.breadcrumbs.item>
-                        <c-ui.breadcrumbs.item href="{% url 'n26-campaigns' %}">Campaigns</c-ui.breadcrumbs.item>
-                        <c-ui.breadcrumbs.item href="{% url 'n26-campaign' campaign.pk %}">{{ campaign.name }}</c-ui.breadcrumbs.item>
-                        <c-ui.breadcrumbs.item :current="True">
-                            Edit
-                        </c-ui.breadcrumbs.item>
-                    </c-ui.breadcrumbs>
-                </c-slot>
-            </c-n26.page-header>
-            <c-n26.tab-links label="What to edit" :tabs="edit_tabs" />
+    <div class="max-w-3xl space-y-8">
+        <c-n26.page-header title="Edit {{ campaign.name }}">
+            <c-slot name="breadcrumb">
+                <c-ui.breadcrumbs>
+                    <c-ui.breadcrumbs.item>
+                        <c-n26.user-link :user="campaign.owner" tone="current" />
+                    </c-ui.breadcrumbs.item>
+                    <c-ui.breadcrumbs.item href="{% url 'n26-campaigns' %}">Campaigns</c-ui.breadcrumbs.item>
+                    <c-ui.breadcrumbs.item href="{% url 'n26-campaign' campaign.pk %}">{{ campaign.name }}</c-ui.breadcrumbs.item>
+                    <c-ui.breadcrumbs.item :current="True">
+                        Edit
+                    </c-ui.breadcrumbs.item>
+                </c-ui.breadcrumbs>
+            </c-slot>
+        </c-n26.page-header>
+        <c-n26.tab-links label="What to edit" :tabs="edit_tabs" />
+        {% if tab == "general" %}
+            {% react_island "campaign-form" campaign_form %}
+        {% else %}
             {% if tab == "asset-types" %}
                 <c-n26.section title="Asset types">
                     <c-slot name="actions">
@@ -172,28 +169,6 @@ django-tinymce reads its config.
                     </c-n26.section>
                 {% endif %}
             {% endif %}
-        </div>
-    {% else %}
-        <c-n26.form-page action="{% url 'n26-edit-campaign' campaign.pk %}"
-                         title="Edit {{ campaign.name }}"
-                         :form="form"
-                         submit_label="Save campaign"
-                         cancel_url="{% url 'n26-campaign' campaign.pk %}">
-            <c-slot name="breadcrumb">
-                <c-ui.breadcrumbs>
-                    <c-ui.breadcrumbs.item>
-                        <c-n26.user-link :user="campaign.owner" tone="current" />
-                    </c-ui.breadcrumbs.item>
-                    <c-ui.breadcrumbs.item href="{% url 'n26-campaigns' %}">Campaigns</c-ui.breadcrumbs.item>
-                    <c-ui.breadcrumbs.item href="{% url 'n26-campaign' campaign.pk %}">{{ campaign.name }}</c-ui.breadcrumbs.item>
-                    <c-ui.breadcrumbs.item :current="True">
-                        Edit
-                    </c-ui.breadcrumbs.item>
-                </c-ui.breadcrumbs>
-            </c-slot>
-            <c-n26.tab-links label="What to edit" :tabs="edit_tabs" />
-            {% csrf_token %}
-            {% include "n26/includes/campaign_form_fields.html" %}
-        </c-n26.form-page>
-    {% endif %}
+        {% endif %}
+    </div>
 {% endblock content %}

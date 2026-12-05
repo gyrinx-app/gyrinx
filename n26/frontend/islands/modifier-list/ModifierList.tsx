@@ -4,8 +4,11 @@ import {
     FilterMenu,
     Link,
     SearchBar,
+    StatusText,
     Table,
+    Text,
     type FilterOption,
+    InlineGroup,
 } from "../../ui";
 
 type FacetName = "scope" | "effect" | "carried";
@@ -61,7 +64,7 @@ export function ModifierList({
 
     return (
         <div className="flex flex-col gap-3">
-            <div className="flex flex-wrap items-center gap-3">
+            <InlineGroup variant="roomy">
                 <div className="w-full min-w-0 max-w-xl basis-96 grow">
                     <SearchBar
                         value={query}
@@ -94,13 +97,13 @@ export function ModifierList({
                         )}
                     </ActionBar>
                 )}
-            </div>
-            <p role="status" className="text-sm text-muted">
-                <span className="font-semibold text-ink-900 tabular-nums dark:text-ink-100">
+            </InlineGroup>
+            <StatusText>
+                <Text as="span" variant="name" className="tabular-nums">
                     {shown.length}
-                </span>{" "}
+                </Text>{" "}
                 of {rows.length} modifiers
-            </p>
+            </StatusText>
             <Table className="table-fixed">
                 <tbody>
                     {shown.map((row) => (
@@ -121,9 +124,9 @@ export function ModifierList({
                 </tbody>
             </Table>
             {!shown.length && (
-                <p className="py-6 text-center text-sm text-muted">
+                <Text variant="supporting" className="py-6 text-center">
                     No modifiers match that.
-                </p>
+                </Text>
             )}
         </div>
     );

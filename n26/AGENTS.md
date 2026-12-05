@@ -30,7 +30,7 @@ When it is present, read the relevant note before a non-trivial change.
 | `n26/analytics.py` | `gyrinx.analytics` | Views call the edition seam; they do not import the platform module. |
 | `n26/flags.py` | `gyrinx.site.flags` | Declare edition feature slugs here and claim them from `n26/core/apps.py`. |
 | `n26/uploads.py` | `gyrinx.widgets` | Reuse the authenticated rich-text image upload handler; widgets opt in through this seam. |
-| `n26/notifications.py` | `gyrinx.site.models` notifications | This is the only N26 file that writes notifications. |
+| `n26/notifications.py` | `gyrinx.site.models` notifications, `gyrinx.tasks.TaskRoute` | This is the only N26 file that writes notifications. It registers retryable campaign notification delivery. |
 | `n26/impersonation.py` | `gyrinx.impersonation` | Keep the shared session and audit behaviour behind this file. |
 | `n26/profiles.py` | `gyrinx.accounts.public_profiles` | Register public account display data and reuse canonical username lookup and redirects. |
 | `n26/write_pause.py` | `gyrinx.site.write_pause` | Keep the platform write-pause state behind this file. |
@@ -97,7 +97,12 @@ new platform dependency only by creating or extending an explicit seam.
 - Build each display surface as a plain dataclass before rendering it. Tests
   assert on that structure.
 - Use React for interactive UI and Cotton for static UI. Load the `n26-react`
-  skill before changing an interaction. Do not add Alpine directives.
+  skill before changing an interaction. Assess the complete touched workflow,
+  including confirmations and errors; use task-specific display and command APIs
+  sharing the existing Python behaviour. Follow the parity and deferral criteria
+  in `docs/developing-gyrinx/react.md`. Report already React, migrated, or the
+  concrete blocker. Review migrated copy and comments, including copied text.
+  Do not add Alpine directives.
 - Put shareable state in the URL. React may own temporary search, selection,
   focus, open controls and unsaved drafts. Django owns validation, permissions
   and domain operations.

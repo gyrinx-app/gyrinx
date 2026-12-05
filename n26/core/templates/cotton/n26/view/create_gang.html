@@ -3,6 +3,7 @@
 
 The default slot lands after the breadcrumb and before the General section.
 Put the csrf token there. This view has no request, so it draws none.
+Pass boxed_sections to give General and Setup their own card surfaces.
 Pass gang_types yourself. The radio cards do not read the form field.
 Keep the starting credits help text: an empty number field otherwise reads as zero.
 {% endcomment %}
@@ -11,6 +12,7 @@ Keep the starting credits help text: an empty number field otherwise reads as ze
     action=""
     :form="None"
     :gang_types="[]"
+    :boxed_sections="False"
     heading="Create a gang"
     submit_label="Create gang"
     breadcrumb=""
@@ -27,7 +29,7 @@ Keep the starting credits help text: an empty number field otherwise reads as ze
     {# Caller extras land here, before General. #}
     {{ slot }}
 
-    <c-n26.form-section title="General">
+    <c-n26.form-section title="General" :boxed="boxed_sections">
         <c-ui.field label="Gang name *" description="You can change this later."
                     error="x" :form="form" name="name" for="gang-name">
             <c-ui.input id="gang-name" name="name" autocomplete="off"
@@ -35,7 +37,7 @@ Keep the starting credits help text: an empty number field otherwise reads as ze
         </c-ui.field>
 
         <c-n26.radio-cards label="Gang type *"
-                           description="What the gang is. It decides who you can hire and what they can carry."
+                           min="min(14rem, 100%)"
                            :form="form" name="gang_type">
             {% for type in gang_types %}
                 <c-n26.radio-cards.card name="gang_type"
@@ -52,6 +54,7 @@ Keep the starting credits help text: an empty number field otherwise reads as ze
     </c-n26.form-section>
 
     <c-n26.form-section title="Setup"
+                        :boxed="boxed_sections"
                         description="Both optional, and both changeable once the gang exists.">
 
         <c-ui.field label="Starting credits"

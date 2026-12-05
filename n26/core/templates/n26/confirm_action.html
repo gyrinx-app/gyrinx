@@ -1,0 +1,18 @@
+{% extends "n26/layouts/base.html" %}
+{% load react navigation %}
+{% block head_title %}{{ head_title }}{% endblock head_title %}
+{% block nav_switcher %}
+    {% if gang %}
+        {% gang_switcher gang as switcher %}
+        <c-n26.quick-switcher.of :switcher="switcher" hotkey="f" />
+    {% else %}
+        {% campaign_switcher campaign as switcher %}
+        <c-n26.quick-switcher.of :switcher="switcher" hotkey="f" />
+    {% endif %}
+{% endblock nav_switcher %}
+{% block nav_items %}
+    {% include "n26/_nav.html" with here=nav_here %}
+{% endblock %}
+{% block content %}
+    {% react_island "confirm-action" page %}
+{% endblock content %}

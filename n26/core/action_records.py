@@ -4,10 +4,11 @@ from copy import deepcopy
 from dataclasses import dataclass
 from uuid import uuid4
 
-from django.db.models import Q
+from django.db.models import Case, Q, When
 
 from n26.core.access import actions_for
 from n26.core.action_payments import Balance, Quote, QuotedLine, Resource
+from n26.core.fields import to_ulid
 from n26.core.models import (
     ActionAllowance,
     ActionRecord,
@@ -18,6 +19,7 @@ from n26.core.models import (
 )
 from n26.core.models.action_record import RESERVING_STATES
 from n26.core.operations import LibraryError, Refusal
+from n26.library.fighter_action_content import TRAIN, is_standard_action
 
 
 @dataclass(frozen=True)
@@ -153,6 +155,8 @@ def _allowance_source_kind(action):
         return ActionAllowance.Source.RECRUITMENT
     if action.rank_allowance_rule_id is not None:
         return ActionAllowance.Source.RANK
+    if action.battle_allowance_rule_id is not None:
+        return ActionAllowance.Source.BATTLE
     return None
 
 
@@ -253,6 +257,9 @@ def _content_snapshot(action):
             if action.rank_allowance_rule_id
             else None
         ),
+        "battle_allowance_rule": str(action.battle_allowance_rule_id)
+        if action.battle_allowance_rule_id
+        else None,
         "outcomes": outcomes,
     }
 
@@ -384,6 +391,38 @@ def _target_snapshot(record, configured, terms, *, quote=None):
     raise LibraryError(f"{type(configured).__name__} is not handled yet.")
 
 
+def battle_action_for_slot(anchor, *, record=None):
+    """The earned battle use that owns a stored advancement choice."""
+    if getattr(anchor, "slot_id", None) is None:
+        return None
+    matches = ActionRecord.objects.select_related("allowance").filter(
+        advancement_selection__slot_assignment=anchor,
+    )
+    owner = matches.filter(pk=record.pk).first() if record is not None else None
+    if owner is None:
+        owner = matches.order_by(
+            Case(
+                When(
+                    state=ActionRecord.State.STARTED,
+                    allowance__source_kind=ActionAllowance.Source.BATTLE,
+                    allowance__is_active=False,
+                    then=1,
+                ),
+                When(state=ActionRecord.State.STARTED, then=0),
+                default=2,
+            ),
+            "-created",
+            "-pk",
+        ).first()
+    if (
+        owner
+        and owner.allowance_id
+        and owner.allowance.source_kind == ActionAllowance.Source.BATTLE
+    ):
+        return owner
+    return None
+
+
 def active_action_record(fighter, action):
     """Resume the oldest current-source draft without changing older duplicates."""
     return (
@@ -392,6 +431,10 @@ def active_action_record(fighter, action):
             fighter=fighter,
             action=action,
             state=ActionRecord.State.STARTED,
+        )
+        .exclude(
+            allowance__source_kind=ActionAllowance.Source.BATTLE,
+            allowance__is_active=False,
         )
         .filter(
             Q(allowance__source_id=fighter.membership_id)
@@ -417,13 +460,32 @@ def start_action(op, fighter, action, request_key, allowance=None, *, by_hand=Fa
         gang=op.gang, request_key=request_key
     ).first()
     if existing is not None:
-        if existing.fighter_id != fighter.pk or existing.action_id != action.pk:
+        context_cycle = op.cycle_context.cycle_id if op.cycle_context else None
+        if (
+            existing.fighter_id != fighter.pk
+            or existing.action_id != action.pk
+            or (
+                op.cycle_context is not None
+                and str(existing.cycle_id or "") != context_cycle
+            )
+        ):
             raise Refusal("That request key belongs to another action use.")
         return existing
     if not op.counter_tracking_active:
         raise Refusal(
             "Fighter actions are unavailable until counter tracking is active."
         )
+
+    if is_standard_action(action, TRAIN):
+        from n26 import flags
+        from n26.core.post_cycle import can_open, ending_for
+
+        if not op.cycle_context or not flags.post_cycle_enabled(op.actor):
+            raise Refusal("Start Train from an ended cycle’s post-cycle sequence.")
+        cycle = op.cycle_context.resolve()
+        ended = ending_for(cycle.campaign, cycle.pk)
+        if ended is None or not can_open(op.actor, cycle.campaign, op.gang, ended):
+            raise Refusal("Start Train from an ended cycle’s post-cycle sequence.")
 
     rule = action.allowance_rule
     source_kind = _allowance_source_kind(action)
@@ -443,6 +505,13 @@ def start_action(op, fighter, action, request_key, allowance=None, *, by_hand=Fa
         raise Refusal("Only an earned use can be marked as applied by hand.")
     existing = active_action_record(fighter, action)
     if existing is not None:
+        if (
+            op.cycle_context is not None
+            and str(existing.cycle_id or "") != op.cycle_context.cycle_id
+        ):
+            raise Refusal(
+                "This action draft belongs to a different cycle. Resume it without changing its cycle."
+            )
         if by_hand:
             raise Refusal(
                 "This model has a started flow for that action. "
@@ -484,6 +553,7 @@ def start_action(op, fighter, action, request_key, allowance=None, *, by_hand=Fa
     source_assignment = _source_assignment(fighter, action)
     record = ActionRecord.objects.create(
         gang=op.gang,
+        cycle_id=to_ulid(op.cycle_context.cycle_id) if op.cycle_context else None,
         fighter=fighter,
         action=action,
         allowance=allowance,
@@ -822,6 +892,28 @@ def _pay(op, record, quote):
     record.payment_id = payment_id
 
 
+def _review_target_matches(record, configured, terms, reviewed, *, quote=None):
+    from n26.core.advancements import reviewed_advancement_effect
+    from n26.library.models import ResolveAdvancement
+
+    current = _target_snapshot(record, configured, terms, quote=quote)
+    if current == reviewed:
+        return True
+    return (
+        isinstance(configured, ResolveAdvancement)
+        and isinstance(reviewed, dict)
+        and "effect_text_version" not in reviewed
+        and {
+            **reviewed,
+            "effect": current["effect"],
+            "effect_text_version": current["effect_text_version"],
+        }
+        == current
+        and "effect" in reviewed
+        and reviewed_advancement_effect(reviewed) == current["effect"]
+    )
+
+
 def complete_action(op, record, *, revision, review, outcome):
     from n26.library.models import ApplyChanges
 
@@ -864,8 +956,8 @@ def complete_action(op, record, *, revision, review, outcome):
     configured = outcome.operation
     if configured is None:
         raise LibraryError(f"{outcome} has no operation.")
-    if _target_snapshot(record, configured, record.terms, quote=quote) != review.get(
-        "target"
+    if not _review_target_matches(
+        record, configured, record.terms, review.get("target"), quote=quote
     ):
         raise Refusal("The fighter changed. Review this action again.")
     apply_outcome = _prepare_outcome(op, record, configured, quote)
@@ -896,6 +988,18 @@ def complete_action(op, record, *, revision, review, outcome):
     return record
 
 
+def has_recorded_action_roll(record):
+    """Recorded rolls remain part of an action's history after later choices."""
+    return (
+        AdvancementSelection.objects.filter(
+            action_record=record, roll_event__isnull=False
+        ).exists()
+        or LedgerEvent.objects.filter(
+            action_record=record, kind=LedgerEvent.Kind.ROLLED
+        ).exists()
+    )
+
+
 def cancel_action(op, record):
     record = _locked(op, record)
     _refuse_unless_owned(op, record.fighter)
@@ -903,14 +1007,7 @@ def cancel_action(op, record):
         return record
     if record.state != ActionRecord.State.STARTED or record.payment_id is not None:
         raise Refusal("That action use can no longer be cancelled.")
-    if (
-        AdvancementSelection.objects.filter(
-            action_record=record, roll_event__isnull=False
-        ).exists()
-        or LedgerEvent.objects.filter(
-            action_record=record, kind=LedgerEvent.Kind.ROLLED
-        ).exists()
-    ):
+    if has_recorded_action_roll(record):
         raise Refusal("A recorded advancement roll must be resumed.")
     from n26.core.promotions import remove_unfinished_promotion
 
@@ -945,13 +1042,14 @@ def apply_action_by_hand(op, record):
     _validate_draft_definition(record)
     _retire_unfinished_slot(op, record)
     record.state = ActionRecord.State.APPLIED_BY_HAND
+    record.revision += 1
     op.event(
         record.fighter,
         LedgerEvent.Kind.ACTION_USE_APPLIED_BY_HAND,
         action_record=record,
         note=str(record.action),
     )
-    record.save(update_fields=["state", "modified"])
+    record.save(update_fields=["state", "revision", "modified"])
     return record
 
 
@@ -1023,7 +1121,6 @@ def _rebind_retired_slot(op, record):
     selection.save(update_fields=["slot_assignment", "modified"])
     if record.review:
         record.review = {}
-        record.revision += 1
 
 
 def reopen_action(op, record):
@@ -1041,12 +1138,24 @@ def reopen_action(op, record):
     others = ActionRecord.objects.filter(
         fighter=record.fighter, action=record.action, state__in=RESERVING_STATES
     ).exclude(pk=record.pk)
-    if others.filter(state=ActionRecord.State.STARTED).exists():
+    if (
+        others.filter(state=ActionRecord.State.STARTED)
+        .exclude(
+            allowance__source_kind=ActionAllowance.Source.BATTLE,
+            allowance__is_active=False,
+        )
+        .exists()
+    ):
         raise Refusal(
             "You cannot undo this while another flow for this action is started. "
             "Finish that flow, or mark it as applied by hand, first."
         )
-    threshold = record.allowance.threshold if record.allowance_id else None
+    threshold = (
+        record.allowance.threshold
+        if record.allowance_id
+        and record.allowance.source_kind == ActionAllowance.Source.RANK
+        else None
+    )
     if (
         threshold is not None
         and others.filter(
@@ -1067,6 +1176,7 @@ def reopen_action(op, record):
         _rebind_retired_slot(op, record)
     else:
         record.state = ActionRecord.State.CANCELLED
+    record.revision += 1
     op.event(
         record.fighter,
         LedgerEvent.Kind.ACTION_USE_REOPENED,
@@ -1077,13 +1187,92 @@ def reopen_action(op, record):
     return record
 
 
+def train_undo_snapshot(record):
+    if record.state != ActionRecord.State.COMPLETED or not is_standard_action(
+        record.action, TRAIN
+    ):
+        raise Refusal("Only completed training can be undone.")
+    changes = action_changes(record)
+    movement = changes.counters[0] if len(changes.counters) == 1 else None
+    if (
+        movement is None
+        or movement.delta != 2
+        or movement.payment
+        or changes.credits_paid
+        or changes.picks
+        or changes.rating_delta
+    ):
+        raise Refusal("This training has no 2 XP award to undo.")
+    assignment = (
+        Assignment.objects.filter(
+            pk=movement.assignment_id,
+            miniature_root=record.fighter,
+            archived=False,
+        )
+        .select_related("counter", "counter_value")
+        .first()
+    )
+    if assignment is None or not hasattr(assignment, "counter_value"):
+        raise Refusal("This model’s XP counter is no longer available.")
+    before = assignment.counter_value.value
+    after = before - movement.delta
+    if after < assignment.counter.minimum:
+        raise Refusal("This model no longer has enough XP to undo this training.")
+    if ActionRecord.objects.filter(
+        fighter=record.fighter,
+        state__in=(ActionRecord.State.COMPLETED, ActionRecord.State.APPLIED_BY_HAND),
+        allowance__source_kind=ActionAllowance.Source.RANK,
+        allowance__rank_table__counter_id=assignment.counter_id,
+        allowance__threshold__gt=after,
+        allowance__threshold__lte=before,
+    ).exists():
+        raise Refusal("Undo the advancement earned with this XP first.")
+    return {
+        "record": str(record.pk),
+        "completed": str(record.completed_event_id),
+        "revision": record.revision,
+        "counter": str(assignment.pk),
+        "before": before,
+        "after": after,
+    }
+
+
+def _undo_train(op, record, expected):
+    if (
+        record.state == ActionRecord.State.UNDONE
+        and str(record.completed_event_id) == expected.get("completed")
+        and record.revision == expected.get("revision", -2) + 1
+    ):
+        return record
+    if not op.counter_tracking_active:
+        raise Refusal("Training cannot be undone while counter tracking is paused.")
+    if expected != train_undo_snapshot(record):
+        raise Refusal(
+            "This model’s XP changed. Review it again before undoing training."
+        )
+    assignment = Assignment.objects.get(pk=expected["counter"])
+    op.tally(assignment, expected["after"] - expected["before"], action_record=record)
+    record.state = ActionRecord.State.UNDONE
+    record.revision += 1
+    record.save(update_fields=["state", "revision", "modified"])
+    op.event(
+        record.fighter,
+        LedgerEvent.Kind.ACTION_USE_UNDONE,
+        action_record=record,
+        note="2 XP removed",
+    )
+    return record
+
+
 def undo_action(op, record, *, expected):
-    """Reopen one completed earned advancement after a checked confirmation."""
+    """Reverse a completed result after a checked confirmation."""
     from n26.core.advancements import advancement_undo_snapshot, undo_advancement_result
     from n26.library.models import ResolveAdvancement
 
     record = _locked(op, record)
     _refuse_unless_owned(op, record.fighter)
+    if is_standard_action(record.action, TRAIN):
+        return _undo_train(op, record, expected)
     if (
         record.state == ActionRecord.State.STARTED
         and str(record.completed_event_id) == expected.get("completed")
@@ -1155,7 +1344,9 @@ def correct_action(op, record, *, revision, review, terms):
     configured = record.outcome.operation
     if _content_snapshot(record.action) != record.review.get("content"):
         raise Refusal("The action changed. Review this correction again.")
-    if _target_snapshot(record, configured, proposed) != record.review.get("target"):
+    if not _review_target_matches(
+        record, configured, proposed, record.review.get("target")
+    ):
         raise Refusal("The fighter changed. Review this correction again.")
     from n26.library.models import AugmentCarriedItem, ResolveAdvancement
 

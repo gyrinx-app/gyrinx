@@ -84,3 +84,17 @@ expected — to say `ListFighterEquipmentAssignment`, `choose()`, `--cpu=1`, or
 The same instinct applies to PR bodies: describe the effect, but name the
 subject. A body that says "34 of the 399 answers moved a word" is telling you
 something happened without telling you to what.
+
+### Visual evidence
+
+When creating a draft or review-ready PR, rewriting its body, or marking it
+ready, check the whole PR diff for rendered UI changes, including copy changes.
+For any such change, follow the
+[`pr-screenshots` skill](../.agents/skills/pr-screenshots/SKILL.md) and include a
+visible `Visual evidence` section in the PR body. Default to a Markdown table
+with `Before` and `After` columns for readable, matched screenshots.
+
+Keep current attachments when rewriting the body and replace stale captures.
+Check the published PR to confirm that the evidence renders. If a capture or
+upload is blocked, record the specific limitation in the PR body and include
+any evidence you can publish.

@@ -1,10 +1,5 @@
 {% extends "authoring/base.html" %}
-{% comment %}
-One modifier onto several things of a kind, at an address of its own.
-The listing's ticked rows arrive in the query string and are listed
-back so the author can see what they picked; the post carries them as
-hidden fields. Nothing changes until the form posts.
-{% endcomment %}
+{# GET identifies the selected content; POST resubmits those identifiers as hidden fields. #}
 {% block head_title %}
     Attach a modifier
 {% endblock head_title %}
@@ -29,7 +24,7 @@ hidden fields. Nothing changes until the form posts.
         {% for row in rows %}
             <input type="hidden" name="pk" value="{{ row.pk }}">
         {% endfor %}
-        <c-n26.form-section title="What to attach">
+        <c-n26.form-section title="What to attach" :boxed="True">
             <c-ui.field data-field label="Modifier" for="attach-modifier">
                 <c-n26.filter-select placeholder="Type to filter modifiers">
                     <c-ui.select.native name="modifier"
@@ -45,7 +40,7 @@ hidden fields. Nothing changes until the form posts.
                 </c-n26.filter-select>
             </c-ui.field>
         </c-n26.form-section>
-        <c-n26.form-section title="{{ verbose_name_plural|capfirst }} it goes on">
+        <c-n26.form-section title="{{ verbose_name_plural|capfirst }} it goes on" :boxed="True">
             <c-ui.table>
                 <tbody>
                     {% for row in rows %}

@@ -1,18 +1,8 @@
 {% comment %}
-Campaign fields shared by the set-up and edit pages, so both ask for the same
-things.
-
-The budget is what a gang should be worth to join: its rating, its stash and
-its unspent credits. It does not block anyone. A gang worth more can still
-join, and shows an Over budget badge on the campaign page before the campaign
-starts.
-
-A blank budget means the campaign has no budget. It is not 0 and not the 1000
-default, and the placeholder says so. The 1000 default is set on the unbound
-form, so only set-up uses it; edit shows the stored value, including blank.
-The input uses default_if_none so a stored 0 still shows as 0.
+Cotton reference fields for the design system's campaign form preview.
+An empty budget means no limit. Keep a deliberate zero visible.
 {% endcomment %}
-<c-n26.form-section title="General">
+<c-n26.form-section title="General" :boxed="campaign_sections_boxed">
     <c-ui.field label="Campaign name *"
                 error="x"
                 :form="form"
@@ -55,19 +45,20 @@ The input uses default_if_none so a stored 0 still shows as 0.
     </c-ui.field>
 </c-n26.form-section>
 {% if form.starting_from_pool %}
-    <c-n26.form-section title="Starting territories">
-        <label class="flex items-start gap-2">
+    <c-n26.form-section title="Starting territories" :boxed="campaign_sections_boxed">
+        <label class="flex items-start gap-2 text-sm leading-5">
             <input type="checkbox"
                    name="starting_from_pool"
-                   class="mt-1 accent-accent"
+                   aria-describedby="starting-territories-help"
+                   class="mt-0.5 size-4 shrink-0 accent-accent"
                    {% if form.starting_from_pool.value %}checked{% endif %}>
             <span>{{ form.starting_from_pool.label }}</span>
         </label>
-        <p class="text-sm text-muted">{{ form.starting_from_pool.help_text }}</p>
+        <p id="starting-territories-help" class="text-sm text-muted">{{ form.starting_from_pool.help_text }}</p>
         <c-ui.error :form="form" name="starting_from_pool" />
     </c-n26.form-section>
 {% endif %}
-<c-n26.form-section title="About this campaign">
+<c-n26.form-section title="About this campaign" :boxed="campaign_sections_boxed">
     <c-n26.rich-text :field="form.summary"
                      label="Summary"
                      error="x"

@@ -12,11 +12,11 @@
             View scenario
         </c-ui.button>
         {% if yours and not battle.archived %}<c-ui.button href="{{ scenario_generate_url }}"
-             size="sm">Generate again</c-ui.button>{% endif %}
+                                                           size="sm">Generate again</c-ui.button>{% endif %}
     </div>
 {% else %}
     <p class="text-sm text-muted">No generated scenario attached.</p>
     {% if yours and not battle.archived %}<c-ui.button href="{{ scenario_generate_url }}"
-             size="sm"
-             class="mt-3">Generate scenario</c-ui.button>{% endif %}
+                                                       size="sm"
+                                                       class="mt-3">Generate scenario</c-ui.button>{% endif %}
 {% endif %}

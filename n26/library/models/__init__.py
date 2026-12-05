@@ -6,6 +6,7 @@ from n26.library.models.actions import (
     ApplyChange,
     ApplyChanges,
     AugmentCarriedItem,
+    BattleAllowanceRule,
     CounterChange,
     Outcome,
     RankAllowanceRule,
@@ -86,6 +87,7 @@ from n26.library.models.modifier import (
     OpChangesCounter,
     OpSetsStatus,
     PlacesCategory,
+    RandomisesSkillAdvancements,
     RemovesAssignable,
     RequiresCompanions,
     TargetsAttachedWeapon,
@@ -95,6 +97,7 @@ from n26.library.models.modifier import (
 )
 from n26.library.models.pack import ContentPack, default_pack_id, get_default_pack
 from n26.library.models.profile import Profile, ProfileType
+from n26.library.models.scenario import ScenarioEntry, ScenarioTable
 from n26.library.models.slots import (
     Dice,
     Interstitial,
@@ -117,6 +120,8 @@ from n26.library.models.statline import (
 )
 
 __all__ = [
+    "ScenarioEntry",
+    "ScenarioTable",
     "AdvancementPromotion",
     "Action",
     "BuiltInAction",
@@ -128,6 +133,7 @@ __all__ = [
     "CounterChange",
     "Outcome",
     "RankAllowanceRule",
+    "BattleAllowanceRule",
     "RankTable",
     "RankThreshold",
     "RecruitmentAllowanceRule",
@@ -186,6 +192,7 @@ __all__ = [
     "Affiliation",
     "Hidden",
     "PlacesCategory",
+    "RandomisesSkillAdvancements",
     "DrawsPick",
     "Rule",
     "OffersChoice",

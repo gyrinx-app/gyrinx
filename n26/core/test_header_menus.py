@@ -1,8 +1,6 @@
-"""The More actions menus in the gang sheet and campaign headers.
+"""Server-selected gang and campaign header actions passed to React menus.
 
-React draws both menus. The server picks the links, so these tests read the
-island's props and, on the gang sheet, the list drawn for a reader without
-JavaScript.
+Check island props and the gang sheet's no-JavaScript fallback.
 """
 
 import json
@@ -14,6 +12,7 @@ from django.urls import reverse
 
 from n26.core.campaigns import campaign_operation
 from n26.core.models import CampaignParticipant, Gang
+from n26.tests.fixtures import island_props
 from n26.tests.sandbox.actions import found_campaign
 
 pytestmark = pytest.mark.django_db
@@ -169,20 +168,26 @@ def test_the_menu_comes_back_when_a_label_choice_redraws_the_sheet(
     pencil = sheet.find(id="n26-campaign-state").find(
         "a", {"aria-label": "Edit Allegiance"}
     )
-    dialog = BeautifulSoup(
-        client.get(pencil["href"], HTTP_HX_REQUEST="true").content, "html.parser"
+    choice_props = island_props(
+        client.get(pencil["href"], HTTP_HX_REQUEST="true").content,
+        "choice-workflow",
     )
-    choice = dialog.find("input", {"type": "radio"})["value"]
+    assert choice_props["dialog"] is True
+    choice = choice_props["offer"]["groups"][0]["options"][0]["key"]
 
     response = client.post(
-        pencil["href"],
-        {"thing": choice, "return": gang_url("n26-gang", gang)},
-        HTTP_HX_REQUEST="true",
+        choice_props["commandHref"],
+        {**choice_props["values"], "thing": choice},
+        HTTP_ACCEPT="application/json",
     )
-
-    html = response.content.decode()
+    assert response.status_code == 200
+    assert response.json()["nextUrl"] == gang_url("n26-gang", gang)
+    refreshed = client.get(response.json()["nextUrl"])
+    assert refreshed.status_code == 200
+    html = refreshed.content.decode()
     soup = BeautifulSoup(html, "html.parser")
-    assert soup.find(id="n26-gang-sheet")["hx-swap-oob"] == "true"
+    assert soup.find("html")
+    assert soup.find(id="n26-gang-sheet")
     _, props, listed = the_menu(html)
     assert [item["label"] for item in props["items"]] == [
         "History",
@@ -206,8 +211,8 @@ class TestTheCampaignHeader:
 
         assert entries(props) == [
             (
-                "View log",
-                reverse("n26-campaign-log", args=[campaign.pk]),
+                "Campaign settings",
+                reverse("n26-edit-campaign", args=[campaign.pk]),
                 "default",
                 False,
             ),
@@ -231,10 +236,22 @@ class TestTheCampaignHeader:
                 False,
             ),
             (
-                "Archive campaign",
-                reverse("n26-archive-campaign", args=[campaign.pk]),
+                "Battles",
+                reverse("n26-campaign-battles", args=[campaign.pk]),
+                "default",
+                True,
+            ),
+            (
+                "Activity log",
+                reverse("n26-campaign-log", args=[campaign.pk]),
                 "default",
                 False,
+            ),
+            (
+                "Archive campaign",
+                reverse("n26-archive-campaign", args=[campaign.pk]),
+                "danger",
+                True,
             ),
         ]
         assert (props["trigger"], props["variant"], props["align"]) == (
@@ -259,7 +276,13 @@ class TestTheCampaignHeader:
 
         assert entries(props) == [
             (
-                "View log",
+                "Battles",
+                reverse("n26-campaign-battles", args=[campaign.pk]),
+                "default",
+                False,
+            ),
+            (
+                "Activity log",
                 reverse("n26-campaign-log", args=[campaign.pk]),
                 "default",
                 False,
@@ -268,7 +291,7 @@ class TestTheCampaignHeader:
                 "Leave campaign",
                 reverse("n26-leave-campaign", args=[campaign.pk]),
                 "danger",
-                False,
+                True,
             ),
         ]
         assert reverse("n26-archive-campaign", args=[campaign.pk]) not in html

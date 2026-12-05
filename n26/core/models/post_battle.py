@@ -1,5 +1,6 @@
 """Private working reports and immutable receipts for one gang's battle results."""
 
+from typing import TYPE_CHECKING, ClassVar, Self
 from uuid import uuid4
 
 from django.core.exceptions import ValidationError
@@ -8,8 +9,14 @@ from django.utils import timezone
 
 from n26.core.models.abstract import Base
 
+if TYPE_CHECKING:
+    from n26.core.models.typed_manager import ModelObjects
+
 
 class PostBattleReport(Base):
+    if TYPE_CHECKING:
+        objects: ClassVar[ModelObjects[Self]]
+
     class State(models.TextChoices):
         DRAFT = "draft", "Draft"
         APPLIED = "applied", "Applied"
@@ -63,6 +70,9 @@ class PostBattleReport(Base):
 class PostBattleRevision(Base):
     """An application and its frozen names, effects and actual ledger movements."""
 
+    if TYPE_CHECKING:
+        objects: ClassVar[ModelObjects[Self]]
+
     report = models.ForeignKey(
         PostBattleReport, on_delete=models.CASCADE, related_name="revisions"
     )
@@ -93,3 +103,20 @@ class PostBattleRevision(Base):
 
     def __str__(self):
         return f"Post-battle revision {self.sequence}"
+
+
+class PostBattleCommandReceipt(Base):
+    """A command's input and acknowledged draft, retained across later edits."""
+
+    if TYPE_CHECKING:
+        objects: ClassVar[ModelObjects[Self]]
+
+    report = models.ForeignKey(
+        PostBattleReport, on_delete=models.CASCADE, related_name="command_receipts"
+    )
+    actor = models.ForeignKey(
+        "auth.User", on_delete=models.SET_NULL, null=True, related_name="+"
+    )
+    request_key = models.UUIDField(unique=True)
+    inputs = models.JSONField()
+    result = models.JSONField()

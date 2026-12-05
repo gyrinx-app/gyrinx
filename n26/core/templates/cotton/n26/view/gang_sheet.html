@@ -10,7 +10,7 @@ Declare the slots. An undeclared name resolves to the caller's variable of that 
 Keep the header actions slot filled. Left empty, Cotton would draw this page's Hire controls beside the title.
 The switcher goes in trailing, not leading. Leading sits inside the h1 and is read as the page name.
 Pass activities_square only for the owner.
-The notice slot holds guidance below the header, before the gang details.
+The budget_notice slot holds campaign budget guidance below the header.
 {% endcomment %}
 
 <c-vars
@@ -27,7 +27,7 @@ The notice slot holds guidance below the header, before the gang details.
     owner_flair=""
     type_flair=""
     details=""
-    notice=""
+    budget_notice=""
     actions=""
     campaign_state=""
     activities_square=""
@@ -80,7 +80,7 @@ The notice slot holds guidance below the header, before the gang details.
         </c-slot>
     </c-n26.page-header>
 
-    {% if notice %}{{ notice }}{% endif %}
+    {% if budget_notice %}{{ budget_notice }}{% endif %}
 
     <div class="flex flex-col gap-4 md:flex-row md:flex-wrap md:items-center md:justify-between">
         {# min-w-0 lets a long pickable list shrink. Without it the row grows the page sideways. #}

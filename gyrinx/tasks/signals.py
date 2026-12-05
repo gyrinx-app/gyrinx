@@ -10,19 +10,65 @@ import logging
 
 from django.db import transaction
 from django.dispatch import receiver
-from django.tasks.base import TaskResultStatus
-from django.tasks.signals import task_enqueued, task_finished, task_started
+from django.tasks.base import TaskResult, TaskResultStatus
+from django.tasks.signals import (
+    log_task_finished,
+    task_enqueued,
+    task_finished,
+    task_started,
+)
 from django.utils import timezone
 
 from gyrinx.tasks.models import TaskExecution
 from gyrinx.tracing import traced
 
 logger = logging.getLogger(__name__)
+django_task_logger = logging.getLogger("django.tasks")
+
+# Django's receiver attaches the active exception traceback to failed-task logs.
+# The durable TaskExecution retains that detail; production logs keep only its type.
+task_finished.disconnect(log_task_finished)
+
+
+def _task_name(task: object | None) -> str:
+    if task is None:
+        return "unknown"
+    func = getattr(task, "func", None)
+    function_name = getattr(func, "__name__", None)
+    if isinstance(function_name, str):
+        return function_name
+    name = getattr(task, "__name__", str(task))
+    if isinstance(name, str):
+        return name
+    return str(name)
+
+
+@receiver(task_finished)
+def log_task_finished_bounded(
+    sender: type[object] | None, task_result: TaskResult, **kwargs: object
+) -> None:
+    error_type = None
+    if task_result.errors:
+        error_type = getattr(task_result.errors[0], "exception_class_path", None)
+    django_task_logger.log(
+        logging.ERROR
+        if task_result.status == TaskResultStatus.FAILED
+        else logging.INFO,
+        "Task finished",
+        extra={
+            "task_id": task_result.id,
+            "task_name": task_result.task.module_path,
+            "status": task_result.status,
+            "error_type": error_type,
+        },
+    )
 
 
 @receiver(task_enqueued)
 @traced("signal_task_enqueued")
-def handle_task_enqueued(sender, task_result, **kwargs):
+def handle_task_enqueued(
+    sender: type[object] | None, task_result: TaskResult, **kwargs: object
+) -> None:
     """
     Create TaskExecution record when a task is enqueued.
 
@@ -30,14 +76,7 @@ def handle_task_enqueued(sender, task_result, **kwargs):
         sender: The backend class that enqueued the task
         task_result: TaskResult instance with task metadata
     """
-    # Extract task name - handle both Task objects and raw functions
-    if task_result.task is not None:
-        if hasattr(task_result.task, "func"):
-            task_name = task_result.task.func.__name__
-        else:
-            task_name = getattr(task_result.task, "__name__", str(task_result.task))
-    else:
-        task_name = "unknown"
+    task_name = _task_name(task_result.task)
 
     TaskExecution.objects.create(
         task_id=task_result.id,
@@ -57,37 +96,22 @@ def handle_task_enqueued(sender, task_result, **kwargs):
 @receiver(task_started)
 @traced("signal_task_started")
 @transaction.atomic
-def handle_task_started(sender, task_result, **kwargs):
-    """
-    Update TaskExecution to RUNNING when task starts.
+def handle_task_started(
+    sender: type[object] | None, task_result: TaskResult, **kwargs: object
+) -> None:
+    """Lock TaskExecution and start an eligible attempt.
 
-    Atomic, and the execution row is locked below, because everything here is
-    check-then-act: the branches read the status and then transition on the
-    strength of it. Each step they take is a legal transition on its own, so the
-    state machine's own locking cannot catch two deliveries interleaving here —
-    without the lock, two concurrent redeliveries of a FAILED execution can both
-    reset it to READY and both mark it RUNNING.
-
-    Args:
-        sender: The backend class executing the task
-        task_result: TaskResult instance with task metadata
+    The lock covers both status checks and transitions. Without it, two
+    retries could each reset FAILED to READY and start the same execution.
+    Keep RUNNING and SUCCESSFUL records unchanged on duplicate signals.
     """
     try:
         execution = TaskExecution.objects.select_for_update().get(
             task_id=task_result.id
         )
 
-        # At-least-once delivery can re-fire task_started for the same task_id.
-        # Re-marking a terminal execution RUNNING is an illegal state transition
-        # that would raise (and, via the Pub/Sub push handler, 500 into a
-        # redelivery storm), so handle each prior state explicitly:
-        #   - RUNNING: an overlapping delivery is already in flight — skip.
-        #   - SUCCESSFUL: a duplicate of a completed success — skip; the business
-        #     logic re-runs idempotently but the record stays SUCCESSFUL.
-        #   - FAILED: a retry (e.g. Pub/Sub redelivering after a transient
-        #     failure). Reset the record so this fresh attempt transitions cleanly
-        #     and reflects its own outcome, rather than reporting a permanent
-        #     failure for a task that eventually succeeded.
+        # Duplicate deliveries must preserve SUCCESSFUL and overlapping RUNNING
+        # records. Reset FAILED to READY so a retry can record a new result.
         if execution.status in ("RUNNING", "SUCCESSFUL"):
             logger.debug(
                 "Task %s already %s, skipping task_started (task_id=%s)",
@@ -98,8 +122,7 @@ def handle_task_started(sender, task_result, **kwargs):
             return
 
         if execution.status == "FAILED":
-            # Bypass the state machine on purpose (terminal states are otherwise
-            # sticky) — mirrors the local worker's _reset_execution_for_attempt.
+            # Reset the failed record before the state machine permits READY to RUNNING.
             TaskExecution.objects.filter(pk=execution.pk).update(
                 status="READY",
                 started_at=None,
@@ -127,7 +150,9 @@ def handle_task_started(sender, task_result, **kwargs):
 @receiver(task_finished)
 @traced("signal_task_finished")
 @transaction.atomic
-def handle_task_finished(sender, task_result, **kwargs):
+def handle_task_finished(
+    sender: type[object] | None, task_result: TaskResult, **kwargs: object
+) -> None:
     """
     Update TaskExecution to SUCCESSFUL or FAILED when task finishes.
 
@@ -193,10 +218,9 @@ def handle_task_finished(sender, task_result, **kwargs):
                 error_traceback=error_traceback,
             )
             logger.debug(
-                "Marked task %s as FAILED (task_id=%s): %s",
+                "Marked task %s as FAILED (task_id=%s)",
                 execution.task_name,
                 task_result.id,
-                error_message,
             )
 
     except TaskExecution.DoesNotExist:

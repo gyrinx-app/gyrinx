@@ -17,14 +17,17 @@ Nothing here runs in production — prod delivers via Pub/Sub push.
 import enum
 import logging
 import threading
-from datetime import timedelta
+from collections.abc import Sequence
+from datetime import datetime, timedelta
+from typing import Protocol
 
 from django.db import close_old_connections
 from django.utils import timezone
 
-from gyrinx.tasks.executor import run_task
+from gyrinx.tasks.executor import TaskFunction, run_task
 from gyrinx.tasks.faults import FaultConfig
 from gyrinx.tasks.registry import get_task
+from gyrinx.tasks.route import TaskRoute
 
 logger = logging.getLogger(__name__)
 
@@ -38,6 +41,29 @@ class InjectedFailure(Exception):
     a transient nack that never reflects a real bug in the task."""
 
 
+class ClaimedQueuedTask(Protocol):
+    task_id: str
+    task_name: str
+    args: list[object]
+    kwargs: dict[str, object]
+    enqueued_at: datetime
+    attempts: int
+    available_at: datetime
+    locked_until: datetime | None
+    locked_by: str
+    last_error: str
+
+    @property
+    def attempts_exhausted(self) -> bool:
+        pass
+
+    def delete(self) -> None:
+        pass
+
+    def save(self, *, update_fields: Sequence[str]) -> None:
+        pass
+
+
 class Outcome(enum.StrEnum):
     SUCCESS = "success"
     DROPPED = "dropped"  # fault-injected message loss
@@ -47,14 +73,14 @@ class Outcome(enum.StrEnum):
     DEFERRED = "deferred"  # pause gate; does not consume an attempt
 
 
-def _resolve(task_name):
+def _resolve(task_name: str) -> tuple[TaskFunction | None, TaskRoute | None]:
     route = get_task(task_name)
     if route is None:
         return None, None
     return route._underlying_func, route
 
 
-def compute_backoff(route, attempts: int) -> timedelta:
+def compute_backoff(route: TaskRoute | None, attempts: int) -> timedelta:
     """Exponential backoff bounded by the route's retry-delay window.
 
     ``attempts`` is the number of attempts made so far (>= 1), so the first retry
@@ -68,17 +94,11 @@ def compute_backoff(route, attempts: int) -> timedelta:
 
 
 def _reset_execution_for_attempt(task_id: str) -> None:
-    """Return a ``TaskExecution`` to READY so a *retry* can transition it cleanly.
+    """Reset an unfinished local execution to READY before retrying it.
 
-    ``TaskExecution`` models one execution with sticky terminal states; a retry is
-    a fresh execution of the same logical task. Rather than widen the prod state
-    machine, the local worker resets the row here (bypassing the state machine on
-    purpose) before re-running, so ``task_started``'s READY→RUNNING stays valid.
-    Local/observability-only; prod never calls this.
-
-    SUCCESSFUL is excluded: if a worker crashed after ``run_task`` succeeded but
-    before ``qt.delete()``, the lease lapses and the row is reclaimed — we must not
-    resurrect the completed record back to READY (and re-run erasing the success).
+    Bypass terminal-state validation so task_started can enter RUNNING. Keep
+    SUCCESSFUL unchanged if a task completed before its queue record was
+    deleted. This helper is used only by the local worker.
     """
     from gyrinx.tasks.models import TaskExecution
 
@@ -94,7 +114,7 @@ def _reset_execution_for_attempt(task_id: str) -> None:
     )
 
 
-def _mark_execution_failed(task_id: str, error) -> None:
+def _mark_execution_failed(task_id: str, error: str | BaseException | None) -> None:
     """Mark the observability row FAILED on final give-up, if not already terminal.
 
     After real task exceptions the row is already FAILED (run_task marked it). This
@@ -109,12 +129,12 @@ def _mark_execution_failed(task_id: str, error) -> None:
 
 
 def deliver(
-    qt,
+    qt: ClaimedQueuedTask,
     *,
     force_fail: bool = False,
     drop: bool = False,
     fault: FaultConfig | None = None,
-    sender=None,
+    sender: type[object] | None = None,
 ) -> Outcome:
     """Deliver one already-claimed ``QueuedTask`` and settle its row.
 
@@ -170,7 +190,16 @@ def deliver(
         )
 
 
-def _deliver_admitted(qt, *, route, func, force_fail, drop, fault, sender):
+def _deliver_admitted(
+    qt: ClaimedQueuedTask,
+    *,
+    route: TaskRoute | None,
+    func: TaskFunction,
+    force_fail: bool,
+    drop: bool,
+    fault: FaultConfig | None,
+    sender: type[object] | None,
+) -> Outcome:
     """Run while task_delivery_gate holds its session-level shared lock."""
     if fault is not None:
         fault.sleep()
@@ -262,11 +291,10 @@ def _deliver_admitted(qt, *, route, func, force_fail, drop, fault, sender):
 
 
 class TaskWorkerPool:
-    """A pool of daemon threads that poll the durable queue and deliver tasks.
+    """Daemon threads that poll and deliver the development task queue.
 
-    Used only under the dev server. Threads are daemons: a runserver autoreload
-    kills them, but the durable rows survive and are reclaimed once their lease
-    lapses — so an interrupted task is redelivered rather than lost.
+    Queue records survive autoreloads; interrupted deliveries become eligible
+    again when their leases expire.
     """
 
     def __init__(
@@ -319,12 +347,8 @@ class TaskWorkerPool:
         still_alive = [t for t in self._threads if t.is_alive()]
         self._threads.clear()
         self._started = False
-        # Only reset to a restartable state if the workers actually exited: then
-        # ensure_started() can start fresh threads without _loop() seeing a stale
-        # _stop and exiting immediately. If a join timed out (a long-running
-        # delivery), leave _stop set so the lingering threads still wind down —
-        # clearing it would let them keep running alongside a restarted pool and
-        # double-deliver.
+        # Clear the stop event only after every worker exits. A timed-out join must
+        # leave it set, preventing old threads from continuing beside a restarted pool.
         if not still_alive:
             self._stop.clear()
             self._wake.clear()

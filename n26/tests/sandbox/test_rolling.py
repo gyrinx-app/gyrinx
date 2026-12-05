@@ -1,21 +1,15 @@
-"""Rolling on a roll table, and the record it leaves.
+"""Record rolls before picks and retain both in gang history.
 
-A choice whose list is a roll table is rolled for on its own pick
-screen. The roll goes on the gang's history the moment it is made —
-before anything is picked for it, whether or not anything ever is — and
-the pick that follows names the roll, so the history reads "rolled 24"
-with "Out Cold" beneath it, and a roll nothing followed stands alone,
-which is what a second roll looks like to whoever reads it.
+Generated and manually entered rolls must be valid for the die. A pick can
+reference a roll for the same slot and model. Prevent multiple live picks
+from using one roll, while allowing a replacement after its pick is removed.
 
-Two ways to the same record: the die rolled here, or a roll made at the
-table and entered. Both are checked against the die, both are applied
-once, and neither decides what may be picked — the rules substitute
-results, so every row stays on offer and the record shows the roll
-beside whatever was picked.
+Rolls highlight results without restricting the player's selection. Group a
+pick with its roll when both belong in the displayed history window and day.
 """
 
 import random
-import re
+from uuid import uuid4
 
 import pytest
 from django.contrib.auth.models import User
@@ -31,7 +25,7 @@ from n26.core.reconcile import assert_reconciled
 from n26.core.render import build_choice_offer, lift_landing, option_key
 from n26.library.models import Dice, GangType, Picklist, Slot
 from n26.library.standard_content import STANDARD_CONTENT
-from n26.tests.fixtures import library_setup
+from n26.tests.fixtures import island_props, library_setup
 from n26.tests.sandbox.actions import (
     add_picklist_member,
     create_gang_type,
@@ -157,7 +151,7 @@ def act_saying(gang, fragment):
 
 
 class TestTheDice:
-    """Each die rolls what its table can be read by, and nothing else."""
+    """Generated rolls must belong to the table's valid die outcomes."""
 
     @pytest.mark.parametrize("dice", list(Dice))
     def test_every_roll_is_one_the_table_can_hold(self, dice):
@@ -278,7 +272,7 @@ class TestThePickNamesItsRoll:
         assert_reconciled(gang)
 
     def test_a_roll_is_refused_on_a_choice_that_is_not_a_slots(self, gang, krago):
-        """An offer has no dice; a roll handed to one is a caller's mistake."""
+        """A recorded roll requires a slot-backed choice."""
         from n26.library.models.modifier import OffersChoice
 
         event = roll_for(krago, "Lasting Injuries", rolled=24)
@@ -296,16 +290,14 @@ class TestThePickNamesItsRoll:
                 )
 
     def test_the_landing_row_is_not_enforced(self, gang, krago, injuries):
-        """The rules substitute results — "counts as Out Cold" — so the
-        roll does not fence what is picked; the record shows both."""
+        """Allow substituted results while preserving the entered roll on the pick."""
         event = roll_for(krago, "Lasting Injuries", rolled=51)
         out_cold = result_named(injuries["table"], "Out Cold")
         made = pick(krago, "Lasting Injuries", out_cold, roll=event)
         assert made.roll.roll == 51
 
     def test_a_roll_for_another_choice_is_refused(self, gang, krago, injuries):
-        """A roll made for the vehicle table cannot be spent on the
-        fighter's choice, however the post was assembled."""
+        """Reject a roll recorded for another slot."""
         damage = Slot.objects.get(name="Lasting Damage")
         with operation(gang, actor=gang.owner) as op:
             stray = op.roll(damage, miniature=krago, rolled=24)
@@ -316,8 +308,7 @@ class TestThePickNamesItsRoll:
     def test_a_roll_made_on_another_fighters_card_is_refused(
         self, gang, gang_type, fighter_type, krago, injuries
     ):
-        """The operation holds the card scoping too, so no caller — not
-        only the page — can hand one fighter's roll to another's pick."""
+        """Enforce model identity in the operation as well as the page."""
         profile = create_profile("Second Ganger", fighter_type, gang_type, price=50)
         other = hire(gang, profile, "Nix", paid=50)
         theirs = roll_for(other, "Lasting Injuries", rolled=24)
@@ -389,10 +380,7 @@ class TestTheHistoryTellsTheRoll:
     def test_a_pick_whose_roll_is_outside_the_window_folds_under_nothing(
         self, gang, krago, injuries, campaign_type
     ):
-        """A campaign log cut to its newest acts may hold the pick and
-        not the roll it came from; the pick then stands on its own and
-        names the roll, rather than folding under whatever act happens
-        to be there."""
+        """Display the pick as its own act when the limited history window excludes its roll."""
         from n26.tests.sandbox.actions import found_campaign, join_campaign
 
         campaign = found_campaign("The Cut", campaign_type, owner=gang.owner)
@@ -419,8 +407,7 @@ class TestTheHistoryTellsTheRoll:
 
 
 class TestAStandingGrantNamesTheFighter:
-    """A pick that stands as its own act is the fighter gaining the
-    effect, not the person who recorded it."""
+    """Name the model receiving a pick rather than the user recording it."""
 
     def test_the_fighter_gained_the_effect(self, client, owner, gang, krago, injuries):
         made = pick(
@@ -483,28 +470,21 @@ class TestThePickScreen:
         key = f"{juve.pk}:{slot.anchor.assignment.pk}:{slot.identity.pk}"
         client.force_login(owner)
         page = client.get(reverse("n26-choose", args=[gang.pk, key])).content.decode()
-        assert "Roll a" not in page
-        assert 'name="rolled"' not in page
+        props = island_props(page, "choice-workflow")
+        assert props["rollTable"] is None
+        assert props["roll"] is None
 
     def test_clicking_roll_writes_the_roll_and_comes_back_at_it(
         self, client, owner, gang, address
     ):
         client.force_login(owner)
         page = client.get(address).content.decode()
-        assert "Roll a D66" in page
-        # Enter in the field must reach the Enter act, not Roll: the first
-        # submit button in the form decides, so an unseen one comes first.
-        assert page.index('value="enter"') < page.index('value="roll"')
-        assert 'min="' not in page.split("Your own roll")[0][-600:]
-        assert "The roll you made yourself" in page
-        assert "or add a result by hand" in page
-        assert 'name="rolled"' in page
-        # The range is a hint in the field, never a browser constraint —
-        # one bounded field would stop every other button on the form.
-        assert "(11–66)" in page
-        assert 'min="11"' not in page
+        props = island_props(page, "choice-workflow")
+        assert props["rollTable"] == {"dice": "D66", "lowest": 11, "highest": 66}
+        assert props["roll"] is None
+        assert props["values"]["rolled"] == ""
 
-        reply = client.post(address, {"act": "roll"})
+        reply = client.post(address, {"request_key": str(uuid4()), "act": "roll"})
 
         event = LedgerEvent.objects.get(kind=LedgerEvent.Kind.ROLLED)
         assert reply.status_code == 302
@@ -512,7 +492,7 @@ class TestThePickScreen:
         assert event.roll in Dice.rolls(Dice.D66)
         assert event.actor == owner
 
-        client.post(address, {"act": "roll"})
+        client.post(address, {"request_key": str(uuid4()), "act": "roll"})
         assert LedgerEvent.objects.filter(kind=LedgerEvent.Kind.ROLLED).count() == 2
         assert len([s for s in sentences(gang) if "rolled" in s]) == 2
 
@@ -520,34 +500,55 @@ class TestThePickScreen:
         self, client, owner, gang, krago, address, injuries
     ):
         client.force_login(owner)
-        reply = client.post(address, {"act": "enter", "rolled": "37"}, follow=True)
+        reply = client.post(
+            address,
+            {"request_key": str(uuid4()), "act": "enter", "rolled": "37"},
+            follow=True,
+        )
         assert "You cannot roll 37 on a D66." in reply.content.decode()
         assert not LedgerEvent.objects.filter(kind=LedgerEvent.Kind.ROLLED).exists()
-        reply = client.post(address, {"act": "enter", "rolled": ""}, follow=True)
+        reply = client.post(
+            address,
+            {"request_key": str(uuid4()), "act": "enter", "rolled": ""},
+            follow=True,
+        )
         assert "Enter the number you rolled." in reply.content.decode()
-        client.post(address, {"act": "enter", "rolled": "24"})
+        client.post(
+            address, {"request_key": str(uuid4()), "act": "enter", "rolled": "24"}
+        )
 
         event = LedgerEvent.objects.get(kind=LedgerEvent.Kind.ROLLED)
 
         page = client.get(f"{address}?roll={event.pk}").content.decode()
-        assert "Rolled 24" in page
-        assert re.search(r"Landed on <strong[^>]*>Out Cold</strong>\.", page)
-        assert "Manual roll." in page
-        assert 'aria-label="A die showing 2"' in page
-        assert 'aria-label="A die showing 4"' in page
-        # One result: the panel carries its Add as the main act, and the
-        # table below stays whole rather than lifting a "Landed on" group.
-        assert 'aria-label="Add Out Cold"' in page
-        assert page.index('aria-label="Add Out Cold"') < page.index("or add a result")
-        assert "The rest of the table" not in page
-        assert f'name="roll" value="{event.pk}"' in page
-        assert "Roll again" in page
-        # The plain Roll controls give way to the result.
-        assert "Roll a D66" not in page
+        props = island_props(page, "choice-workflow")
+        assert props["roll"] == {
+            "key": str(event.pk),
+            "total": 24,
+            "dice": "D66",
+            "faces": [2, 4],
+            "landed": ["Out Cold"],
+            "entered": True,
+            "applied": "",
+            "threshold": False,
+            "add": {
+                "key": option_key(result_named(injuries["table"], "Out Cold")),
+                "name": "Out Cold",
+            },
+        }
+        assert props["values"]["roll"] == str(event.pk)
+        assert props["rollTable"] is None
+        assert not any(group["lifted"] for group in props["offer"]["groups"])
 
         out_cold = result_named(injuries["table"], "Out Cold")
 
-        client.post(address, {"thing": option_key(out_cold), "roll": str(event.pk)})
+        client.post(
+            address,
+            {
+                "request_key": str(uuid4()),
+                "thing": option_key(out_cold),
+                "roll": str(event.pk),
+            },
+        )
 
         made = Assignment.objects.get(roll=event)
         assert made.assignable == out_cold
@@ -555,16 +556,19 @@ class TestThePickScreen:
         assert_reconciled(gang)
 
         page = client.get(f"{address}?roll={event.pk}").content.decode()
-        assert "Already applied: Out Cold." in page
-        assert f'name="roll" value="{event.pk}"' not in page
-        # The Roll controls come back, since this roll is done with — and
-        # the panel offers nothing of its own, so there is one Roll.
-        assert "Roll a D66" in page
-        assert page.count('value="roll"') == 1
+        props = island_props(page, "choice-workflow")
+        assert props["roll"]["applied"] == "Out Cold"
+        assert props["roll"]["add"] is None
+        assert props["values"]["roll"] == ""
+        assert props["rollTable"]["dice"] == "D66"
 
         reply = client.post(
             address,
-            {"thing": option_key(out_cold), "roll": str(event.pk)},
+            {
+                "request_key": str(uuid4()),
+                "thing": option_key(out_cold),
+                "roll": str(event.pk),
+            },
             follow=True,
         )
         assert "already been applied" in reply.content.decode()
@@ -594,28 +598,37 @@ class TestThePickScreen:
             args=[gang.pk, f"{juve.pk}:{slot.anchor.assignment.pk}:{slot.identity.pk}"],
         )
         client.force_login(owner)
-        client.post(address, {"act": "enter", "rolled": "6"})
+        client.post(
+            address, {"request_key": str(uuid4()), "act": "enter", "rolled": "6"}
+        )
         event = LedgerEvent.objects.get(kind=LedgerEvent.Kind.ROLLED)
 
         page = client.get(f"{address}?roll={event.pk}").content.decode()
-        assert re.search(
-            r"High enough for <strong[^>]*>Toughness</strong>, <strong[^>]*>Leadership</strong>\.",
-            page,
+        props = island_props(page, "choice-workflow")
+        assert props["roll"]["landed"] == ["Toughness", "Leadership"]
+        assert props["roll"]["threshold"] is True
+        assert props["roll"]["add"] is None
+        groups = props["offer"]["groups"]
+        assert [group["name"] for group in groups] == [
+            "Rolled high enough for",
+            "Above the roll",
+        ]
+        assert groups[0]["lifted"] is True
+        assert [option["name"] for option in groups[0]["options"]] == [
+            "Toughness",
+            "Leadership",
+        ]
+        assert [option["name"] for option in groups[1]["options"]] == ["Wounds"]
+        assert all(
+            option["control"] == "choose"
+            for group in groups
+            for option in group["options"]
         )
-        assert "Rolled high enough for" in page
-        assert "Above the roll" in page
-        # Several results open: no single Add in the panel, so the lifted
-        # group's own Adds are the main act.
-        assert page.index("Rolled high enough for") < page.index(
-            'aria-label="Add Toughness"'
-        )
-        assert 'aria-label="Add Wounds"' in page
 
     def test_a_full_choice_offers_no_roll(
         self, client, owner, gang, gang_type, fighter_type, default_pack
     ):
-        """A roll for a choice that takes no more picks would be one the
-        next Add refuses, so the controls are not drawn."""
+        """Omit roll controls when the choice cannot accept another pick."""
         kind = create_slot_type("Scar")
         table = create_picklist("Scar Table", kind, dice="d6", roll_selects="band")
         scar = create_pickable("Scar", kind)
@@ -635,20 +648,22 @@ class TestThePickScreen:
             args=[gang.pk, f"{juve.pk}:{slot.anchor.assignment.pk}:{slot.identity.pk}"],
         )
         client.force_login(owner)
-        assert "Roll a D6" in client.get(address).content.decode()
+        props = island_props(client.get(address).content, "choice-workflow")
+        assert props["rollTable"]["dice"] == "D6"
         pick(juve, "Scars", scar)
-        assert "Roll a D6" not in client.get(address).content.decode()
+        props = island_props(client.get(address).content, "choice-workflow")
+        assert props["rollTable"] is None
 
-        reply = client.post(address, {"act": "roll"}, follow=True)
+        reply = client.post(
+            address, {"request_key": str(uuid4()), "act": "roll"}, follow=True
+        )
         assert "Take one back before rolling." in reply.content.decode()
         assert not LedgerEvent.objects.filter(kind=LedgerEvent.Kind.ROLLED).exists()
 
     def test_a_choice_of_one_lifts_the_row_rather_than_adding_from_the_panel(
         self, client, owner, gang, gang_type, fighter_type, default_pack
     ):
-        """Radios post under the name a panel button would, so a choice of
-        one is settled from the lifted row and its Save, never a second
-        control with the same name."""
+        """Single-choice radios submit through Save without a duplicate Add control in the result panel."""
         kind = create_slot_type("Fate")
         table = create_picklist("Fate Table", kind, dice="d6", roll_selects="band")
         for low, name in ((1, "Doomed"), (4, "Blessed")):
@@ -670,12 +685,20 @@ class TestThePickScreen:
             args=[gang.pk, f"{juve.pk}:{slot.anchor.assignment.pk}:{slot.identity.pk}"],
         )
         client.force_login(owner)
-        client.post(address, {"act": "enter", "rolled": "5"})
+        client.post(
+            address, {"request_key": str(uuid4()), "act": "enter", "rolled": "5"}
+        )
         event = LedgerEvent.objects.get(kind=LedgerEvent.Kind.ROLLED)
         page = client.get(f"{address}?roll={event.pk}").content.decode()
-        assert "Landed on" in page
-        assert 'aria-label="Add Blessed"' not in page
-        assert page.count('name="thing"') >= 2  # the radios, not a button
+        props = island_props(page, "choice-workflow")
+        assert props["roll"]["landed"] == ["Blessed"]
+        assert props["roll"]["add"] is None
+        assert props["offer"]["takesSeveral"] is False
+        assert [
+            option["name"]
+            for group in props["offer"]["groups"]
+            for option in group["options"]
+        ] == ["Blessed", "Doomed", "None"]
 
     def test_a_roll_made_for_another_gang_is_no_such_roll(
         self, client, owner, gang, gang_type, fighter_type, address, injuries
@@ -691,6 +714,7 @@ class TestThePickScreen:
         reply = client.post(
             address,
             {
+                "request_key": str(uuid4()),
                 "thing": option_key(result_named(injuries["table"], "Out Cold")),
                 "roll": str(stray.pk),
             },
@@ -701,8 +725,7 @@ class TestThePickScreen:
     def test_a_roll_made_for_another_fighter_is_no_such_roll(
         self, client, owner, gang, gang_type, fighter_type, krago, address, injuries
     ):
-        """One Slot row serves every fighter, so the slot alone would let
-        Krago's roll be drawn on, and spent from, another fighter's page."""
+        """Check model identity as well as the shared slot when resolving a page's roll."""
         profile = create_profile("Second Ganger", fighter_type, gang_type, price=50)
         other = hire(gang, profile, "Nix", paid=50)
         theirs = roll_for(other, "Lasting Injuries", rolled=24)
@@ -712,6 +735,7 @@ class TestThePickScreen:
         reply = client.post(
             address,
             {
+                "request_key": str(uuid4()),
                 "thing": option_key(result_named(injuries["table"], "Out Cold")),
                 "roll": str(theirs.pk),
             },

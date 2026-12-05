@@ -1,21 +1,24 @@
 ---
 name: pr-screenshots
-description: Capture useful UI evidence and attach it to GitHub pull requests. Load when a change affects rendered UI, when working in a cloud environment where the user cannot see the browser, or when creating or rewriting a PR that contains screenshots.
+description: Capture, attach, and verify visual evidence for Gyrinx pull requests. Use when changing rendered UI, including copy, or when creating, rewriting, or marking ready a PR with rendered UI changes or existing visual evidence.
 ---
 
 # PR screenshots
 
-Attach visual evidence to PRs that change rendered UI: N23 and N26 pages, React
-islands, authoring screens, and design-system components. This applies in local
-and cloud sessions, including small and copy-only UI changes. Automated tests do
-not replace the capture. Backend-only changes with no visible effect do not need
-one. If the change cannot be rendered with the available data, login or services,
-say why in the PR.
+Include a visible `Visual evidence` section in the body of every draft or
+review-ready PR that changes rendered UI. This covers N23 and N26 pages, React
+islands, authoring screens, and design-system components, including small and
+copy-only changes. The same requirement applies in local and cloud sessions.
+Capture the rendered UI even when automated tests cover the change.
 
 ## Choose useful evidence
 
-- Prefer a focused **after** screenshot that shows the changed state in context.
-- Add **before and after** only when the comparison explains the change better.
+- For a static change, capture **before and after** by default. Use the merge
+  base with the PR's target branch for the before capture and the proposed
+  version for the after capture.
+- Use a focused after screenshot when new UI has no meaningful before state.
+  If the before state exists but you cannot render it, show the after state
+  and explain the specific blocker in the PR.
 - Capture multiple viewports only when responsive behaviour changed.
 - Use a short video (about 5–15 seconds) when the interaction is the change.
 - Do not capture every manual test step. Choose the smallest set that helps review.
@@ -29,29 +32,33 @@ with the same pixel size. Keep fixture data and UI state consistent except for
 the change being demonstrated. Crop to the changed area with enough surrounding
 context to understand it; keep the detail readable.
 
-Use a side-by-side Markdown table for narrow, same-size captures (about 450px wide
-or less), such as menus, cards or mobile views:
+Default to a side-by-side Markdown table with `Before` and `After` columns.
+Crop to a readable pair where practical. Captures around 450px wide or less,
+such as menus, cards or mobile views, usually fit side by side.
 
 ```markdown
-## Screenshots
+## Visual evidence
 
 | Before | After |
 | --- | --- |
 | ![Equipment menu before](./screenshots/equipment/before.png) | ![Equipment menu after](./screenshots/equipment/after.png) |
 ```
 
-Stack wide captures under separate headings. A PR body is about 900px wide;
-putting desktop screenshots in table cells makes their details hard to read.
-Explain what to look at in each capture:
+When the pair needs more width to stay readable, stack the images under
+separate headings and explain what to look at in each capture.
 
 ```markdown
-## Screenshots
+## Visual evidence
 
-### Before: equipment actions wrap onto a second line
+### Before
+
+Equipment actions wrap onto a second line.
 
 ![Gang equipment before](./screenshots/equipment/before.png)
 
-### After: equipment actions fit beside the heading
+### After
+
+Equipment actions fit beside the heading.
 
 ![Gang equipment after](./screenshots/equipment/after.png)
 ```
@@ -106,43 +113,45 @@ individual files so the user can browse the whole capture set.
 ## Attach to the PR
 
 Check `gh pr create --help` or `gh pr edit --help` for `--attach`. It uploads local
-images and videos and rewrites matching Markdown image paths. Use
-`![alt](./path)` references in the PR body, including inside tables, and pass each
-file with a repeated flag. Match the path in the body to the attachment argument:
-
-```markdown
-## Screenshots
-
-![Campaign equipment after the change](./screenshots/equipment/after.png)
-```
+images and videos and rewrites matching Markdown image paths. Use the paths from
+the table example in the body file and pass each matching file to `--attach`.
 
 ```bash
 gh pr create --title "..." --body-file /tmp/pr-body.md \
+  --attach ./screenshots/equipment/before.png \
   --attach ./screenshots/equipment/after.png
 ```
 
-For an existing PR:
+Add `--draft` when creating a draft. Use `gh pr edit` for an existing PR,
+including a draft you are preparing for review.
 
 ```bash
 gh pr edit <number> --body-file /tmp/pr-body.md \
+  --attach ./screenshots/equipment/before.png \
   --attach ./screenshots/equipment/after.png
 ```
 
-For the comparison examples above, attach both `./screenshots/equipment/before.png`
-and `./screenshots/equipment/after.png`. Videos can be attached with the same flag;
-leave the uploaded video URL alone in its paragraph, outside any table.
+Videos use the same attachment flag. Put the uploaded video URL in its own
+paragraph outside the table.
 
-When rewriting a PR body, preserve valid existing screenshot URLs or replace them
-with fresh captures when the UI changed again. Do not silently drop the section.
+When rewriting a PR body, read the existing body for attachments. Preserve
+current screenshot and video URLs and replace captures that no longer match
+the UI.
 
-Verify the result:
+Verify the published body.
 
 ```bash
 gh pr view <number> --json body --jq .body
 ```
 
 The body should contain GitHub-hosted attachment URLs in place of local paths.
-Check the rendered PR to confirm images remain readable and videos play. If the
-installed CLI lacks `--attach` or uploads fail, use GitHub's browser uploader when
-available. If neither route is available, report the local artifact path and the
-limitation. Never commit generated screenshots or videos.
+An attachment error can leave the PR saved with only some uploads. Check the
+published body and add any missing files to that PR. Use GitHub's browser
+uploader if the CLI lacks `--attach` or cannot upload the files.
+
+Check the rendered PR to confirm that both images appear in their table cells
+and remain readable, or that the video plays. Make this check before marking an
+existing draft ready for review. If capture or upload is blocked, explain the specific limitation in
+the PR's `Visual evidence` section and include any evidence you can publish.
+Give the user the local artifact path if you captured files you could not upload.
+Never commit generated screenshots or videos.

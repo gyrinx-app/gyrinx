@@ -3,7 +3,7 @@ import {
     RecordTableControls,
     type ListingFilter,
     type RecordTableControlsProps,
-} from "./RecordTableControls";
+} from "../../ui";
 
 export function filterListing(
     table: HTMLElement,

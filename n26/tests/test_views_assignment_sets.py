@@ -26,6 +26,7 @@ from n26.library.authoring import (
     targets_model,
 )
 from n26.tests.sandbox.actions import assign, found_gang, give_weapon, hire, sell
+from n26.tests.test_react_helpers import island_props
 
 pytestmark = pytest.mark.django_db
 
@@ -82,7 +83,9 @@ def fields(name="Long range", assignments=(), revision=None):
 
 
 class TestManagingModelCards:
-    """Named selections replace the standard option and leave the books alone."""
+    """Named selections change display preferences without changing equipment or ledger
+    history.
+    """
 
     def test_the_all_equipment_card_shows_all_equipment(self, client, model):
         response = client.get(address(model))
@@ -400,9 +403,14 @@ class TestModelCardPermissions:
             if screen == "gang"
             else f"/n26/fighters/{model.pk}/edit/"
         )
-        drawn = client.get(url).content.decode()
-        assert f'href="{address(model)}"' in drawn
-        assert 'aria-label="Model cards"' in drawn
+        response = client.get(url)
+        if screen == "model":
+            page = island_props(response, "fighter-edit")
+            assert page["card"]["stored"]["modelCardsHref"] == address(model)
+        else:
+            drawn = response.content.decode()
+            assert f'href="{address(model)}"' in drawn
+            assert 'aria-label="Model cards"' in drawn
 
     def test_other_readers_never_see_card_management(self, client, model):
         client.force_login(User.objects.create_user("visitor"))

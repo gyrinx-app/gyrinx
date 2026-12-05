@@ -1,9 +1,8 @@
 {% extends "n26/layouts/base.html" %}
 {% load navigation %}
 {% comment %}
-Naming a generated scenario and saving it to the campaign's log. The
-scenario rides the form as hidden fields, so an error comes back with
-the name and the scenario as they were.
+Carry the generated scenario as hidden fields so validation errors preserve it alongside
+the submitted name.
 {% endcomment %}
 {% block head_title %}Save scenario{% endblock %}
 {% block nav_switcher %}
@@ -33,7 +32,7 @@ the name and the scenario as they were.
         {% for field in form %}
             {% if field.name in form.scenario_keys %}{{ field }}{% endif %}
         {% endfor %}
-        <c-n26.form-section title="Scenario">
+        <c-n26.form-section title="Scenario" :boxed="True">
             {% if scenario %}
                 {% include "n26/includes/scenario_summary.html" with results=scenario %}
             {% elif scenario_wrong %}
@@ -44,7 +43,7 @@ the name and the scenario as they were.
                 <p class="text-sm text-muted">No scenario is attached. Generate one first.</p>
             {% endif %}
         </c-n26.form-section>
-        <c-n26.form-section>
+        <c-n26.form-section :boxed="True">
             <c-ui.field label="Scenario name *"
                         description="{{ form.name.help_text }}"
                         error="x"

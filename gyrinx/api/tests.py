@@ -15,19 +15,18 @@ from gyrinx.api.views import (
     DISCORD_DEFERRED_CHANNEL_MESSAGE_WITH_SOURCE,
     DISCORD_PING,
     DISCORD_PONG,
+    _handle_discord_command,
     discord_interactions,
 )
 
 
 @pytest.fixture
 def discord_signing_key():
-    """Generate an Ed25519 signing key for test Discord signatures."""
     return SigningKey.generate()
 
 
 @pytest.fixture
 def discord_public_key(discord_signing_key):
-    """Return the hex-encoded public key."""
     return discord_signing_key.verify_key.encode().hex()
 
 
@@ -36,7 +35,6 @@ def make_discord_request(
     signing_key: SigningKey,
     body: dict,
 ) -> HttpRequest:
-    """Create a signed Discord interaction request."""
     body_bytes = json.dumps(body).encode()
     timestamp = "1234567890"
     message = timestamp.encode() + body_bytes
@@ -55,7 +53,6 @@ def make_discord_request(
 
 @pytest.mark.django_db
 def test_discord_ping_returns_pong(discord_signing_key, discord_public_key):
-    """Discord PING should return PONG for endpoint verification."""
     factory = RequestFactory()
     body = {"type": DISCORD_PING}
     request = make_discord_request(factory, discord_signing_key, body)
@@ -72,7 +69,6 @@ def test_discord_ping_returns_pong(discord_signing_key, discord_public_key):
 
 
 def test_discord_missing_signature_returns_401():
-    """Request without signature headers should return 401."""
     factory = RequestFactory()
     request = factory.post(
         "/api/v1/discord/interactions",
@@ -80,15 +76,20 @@ def test_discord_missing_signature_returns_401():
         content_type="application/json",
     )
 
-    with patch("gyrinx.api.views.settings") as mock_settings:
+    with (
+        patch("gyrinx.api.views.settings") as mock_settings,
+        patch("gyrinx.security_events.track") as telemetry,
+    ):
         mock_settings.DISCORD_PUBLIC_KEY = "a" * 64
         response = discord_interactions(request)
 
     assert response.status_code == 401
+    assert telemetry.call_args.kwargs["action"] == "webhook_auth"
+    assert telemetry.call_args.kwargs["reason"] == "missing_signature"
+    assert telemetry.call_args.kwargs["surface"] == "discord"
 
 
 def test_discord_invalid_signature_returns_401(discord_signing_key):
-    """Request with invalid signature should return 401."""
     factory = RequestFactory()
     body_bytes = json.dumps({"type": 1}).encode()
     request = factory.post(
@@ -99,7 +100,6 @@ def test_discord_invalid_signature_returns_401(discord_signing_key):
     request.META["HTTP_X_SIGNATURE_ED25519"] = "00" * 64
     request.META["HTTP_X_SIGNATURE_TIMESTAMP"] = "1234567890"
 
-    # Use a different key's public key to ensure mismatch
     wrong_key = SigningKey.generate()
     wrong_public_key = wrong_key.verify_key.encode().hex()
 
@@ -111,7 +111,6 @@ def test_discord_invalid_signature_returns_401(discord_signing_key):
 
 
 def test_discord_no_public_key_returns_503():
-    """Missing DISCORD_PUBLIC_KEY should return 503."""
     factory = RequestFactory()
     request = factory.post(
         "/api/v1/discord/interactions",
@@ -127,7 +126,6 @@ def test_discord_no_public_key_returns_503():
 
 
 def test_discord_get_returns_405():
-    """GET requests should return 405."""
     factory = RequestFactory()
     request = factory.get("/api/v1/discord/interactions")
 
@@ -140,7 +138,6 @@ def test_discord_get_returns_405():
 
 @pytest.mark.django_db
 def test_discord_command_enqueues_task(discord_signing_key, discord_public_key):
-    """A valid Create Issue command should enqueue the task and return deferred."""
     factory = RequestFactory()
     body = {
         "type": DISCORD_APPLICATION_COMMAND,
@@ -193,7 +190,6 @@ def test_discord_command_enqueues_task(discord_signing_key, discord_public_key):
 def test_discord_command_stores_webhook_request(
     discord_signing_key, discord_public_key
 ):
-    """Discord commands should be stored in WebhookRequest for audit."""
     from gyrinx.api.models import WebhookRequest
 
     factory = RequestFactory()
@@ -238,24 +234,43 @@ def test_discord_command_stores_webhook_request(
     assert wr.payload["data"]["target_id"] == "msg-789"
 
 
-# ---------------------------------------------------------------------------
-# Patreon webhook — view-layer signature verification (HMAC-MD5)
-#
-# test_patreon.py exercises process_patreon_webhook (below the signature
-# check); these tests cover the hook_patreon view itself: HMAC verification,
-# the missing-secret path, malformed input, and the GET health check.
-# ---------------------------------------------------------------------------
+@pytest.mark.django_db
+def test_discord_enqueue_error_omits_exception_details():
+    interaction = {
+        "channel_id": "channel-123",
+        "token": "interaction-token",  # nosec B105
+        "member": {"user": {"username": "requester"}},
+        "data": {
+            "name": "Create Issue",
+            "target_id": "message-123",
+            "resolved": {"messages": {}},
+        },
+    }
+
+    with (
+        patch("gyrinx.api.views.settings") as mock_settings,
+        patch("gyrinx.api.tasks.trigger_discord_issue_action") as task,
+        patch("gyrinx.api.views.logger") as webhook_logger,
+    ):
+        mock_settings.DISCORD_APPLICATION_ID = "test-app-id"
+        task.enqueue.side_effect = RuntimeError("secret exception detail")
+        response = _handle_discord_command(interaction, "signature")
+
+    assert response.status_code == 200
+    webhook_logger.error.assert_called_once_with(
+        "Error enqueuing Discord issue task",
+        extra={"error_type": "RuntimeError"},
+    )
+
 
 PATREON_TEST_SECRET = "test-patreon-secret"  # nosec B105
 
 
 def _patreon_signature(secret: str, body: bytes) -> str:
-    """Compute the hex HMAC-MD5 signature Patreon sends in X-Patreon-Signature."""
     return hmac.new(secret.encode(), body, hashlib.md5).hexdigest()
 
 
 def _post_patreon(client, body: bytes, *, signature, event="members:create"):
-    """POST a raw body to the Patreon webhook with the given signature header."""
     headers = {"X-Patreon-Event": event}
     if signature is not None:
         headers["X-Patreon-Signature"] = signature
@@ -270,7 +285,6 @@ def _post_patreon(client, body: bytes, *, signature, event="members:create"):
 @pytest.mark.django_db
 @override_settings(PATREON_HOOK_SECRET=PATREON_TEST_SECRET)
 def test_patreon_valid_signature_accepts_and_stores(client):
-    """A correctly-signed payload is accepted (204) and persisted for audit."""
     body = json.dumps(
         {
             "data": {
@@ -300,20 +314,48 @@ def test_patreon_valid_signature_accepts_and_stores(client):
 
 @pytest.mark.django_db
 @override_settings(PATREON_HOOK_SECRET=PATREON_TEST_SECRET)
+def test_patreon_processing_error_omits_exception_details(client):
+    body = json.dumps({"data": {"id": "member-1"}, "included": []}).encode()
+    signature = _patreon_signature(PATREON_TEST_SECRET, body)
+
+    with (
+        patch(
+            "gyrinx.api.patreon.process_patreon_webhook",
+            side_effect=RuntimeError("secret exception detail"),
+        ),
+        patch("gyrinx.api.views.logger") as webhook_logger,
+    ):
+        response = _post_patreon(client, body, signature=signature)
+
+    assert response.status_code == 204
+    webhook_logger.error.assert_called_once_with(
+        "Error processing Patreon webhook",
+        extra={"error_type": "RuntimeError"},
+    )
+
+
+@pytest.mark.django_db
+@override_settings(PATREON_HOOK_SECRET=PATREON_TEST_SECRET)
 def test_patreon_invalid_signature_rejected(client):
-    """A tampered/incorrect signature is rejected (400) and nothing is stored."""
     body = json.dumps({"data": {"id": "x"}, "included": []}).encode()
 
-    response = _post_patreon(client, body, signature="deadbeef" * 4)
+    with patch("gyrinx.security_events.track") as telemetry:
+        response = _post_patreon(client, body, signature="deadbeef" * 4)
 
     assert response.status_code == 400
     assert not WebhookRequest.objects.filter(source="patreon").exists()
+    event = next(
+        call for call in telemetry.call_args_list if call.args == ("security_request",)
+    )
+    assert event.kwargs["action"] == "webhook_auth"
+    assert event.kwargs["reason"] == "invalid_signature"
+    assert event.kwargs["surface"] == "patreon"
+    assert "deadbeef" not in str(event)
 
 
 @pytest.mark.django_db
 @override_settings(PATREON_HOOK_SECRET=PATREON_TEST_SECRET)
 def test_patreon_signature_for_different_body_rejected(client):
-    """A signature computed over a different body must not validate."""
     sent_body = json.dumps({"data": {"id": "real"}, "included": []}).encode()
     other_body = json.dumps({"data": {"id": "other"}, "included": []}).encode()
     signature = _patreon_signature(PATREON_TEST_SECRET, other_body)
@@ -327,7 +369,6 @@ def test_patreon_signature_for_different_body_rejected(client):
 @pytest.mark.django_db
 @override_settings(PATREON_HOOK_SECRET=PATREON_TEST_SECRET)
 def test_patreon_missing_signature_header_rejected(client):
-    """A POST without the X-Patreon-Signature header is rejected (400)."""
     body = json.dumps({"data": {"id": "x"}, "included": []}).encode()
 
     response = _post_patreon(client, body, signature=None)
@@ -339,7 +380,6 @@ def test_patreon_missing_signature_header_rejected(client):
 @pytest.mark.django_db
 @override_settings(PATREON_HOOK_SECRET="")  # nosec B106
 def test_patreon_missing_secret_returns_503(client):
-    """With no webhook secret configured the endpoint fails closed (503)."""
     body = json.dumps({"data": {"id": "x"}, "included": []}).encode()
 
     response = _post_patreon(
@@ -353,7 +393,6 @@ def test_patreon_missing_secret_returns_503(client):
 @pytest.mark.django_db
 @override_settings(PATREON_HOOK_SECRET=PATREON_TEST_SECRET)
 def test_patreon_valid_signature_but_invalid_json_returns_400(client):
-    """A correctly-signed but non-JSON body passes the signature check then 400s."""
     body = b"this is not json"
     signature = _patreon_signature(PATREON_TEST_SECRET, body)
 
@@ -366,7 +405,6 @@ def test_patreon_valid_signature_but_invalid_json_returns_400(client):
 @pytest.mark.django_db
 @override_settings(PATREON_HOOK_SECRET=PATREON_TEST_SECRET)
 def test_patreon_get_returns_health_check(client):
-    """GET is a health check that returns 200 without needing a signature."""
     response = client.get(reverse("api:hook_patreon"))
 
     assert response.status_code == 200

@@ -1,127 +1,15 @@
 {% extends "n26/layouts/base.html" %}
-{% load navigation %}
-{% comment %}
-Making one choice.
-
-One page for every kind of choice. The view has already flattened whatever the
-offer lists into groups of options (n26.render.ChoiceOffer), so nothing
-here knows whether it is drawing skills, pickables or affiliations — a page that
-did would be three pages wearing one filename.
-
-Radios in a form, no script: one of many is the browser's rule, the click posts,
-and the server writes what was chosen. A reader who leaves without clicking Save has
-changed nothing, which is the whole point of an open slot — so the footer offers
-the leaving, to the same place a save lands on. A page reached by clicking an
-open slot needs a way back to the sheet that is not the browser's chrome.
-
-A choice that holds several picks is not one of many, so it is not radios: each
-option carries its own act, a click settles or unsettles that one, and the page
-comes back. There is nothing to save at the end, so there is no Save — the view
-says which shape this is.
-
-A choice whose list is a roll table can be rolled for here. The Roll control
-posts, the server rolls and writes the roll to the gang's history, and the page
-comes back at ?roll=<event> showing where it landed, with those rows lifted to
-the top. Every pick posted from that page carries the roll, so the record says
-what was rolled beside what was picked. The URL holds the roll, so the result
-survives a reload and can be linked to; nothing is rolled by drawing.
-{% endcomment %}
-{% block head_title %}{{ offer.label }} — {{ gang.name }}{% endblock head_title %}
+{% load react navigation %}
+{% block head_title %}{{ choice_props.title }} — {{ gang.name }}{% endblock %}
 {% block nav_switcher %}
     {% gang_switcher gang as gang_switcher_ %}
     <c-n26.quick-switcher.of :switcher="gang_switcher_" hotkey="f" />
-{% endblock nav_switcher %}
+{% endblock %}
 {% block nav_items %}
     {% include "n26/_nav.html" with here="gangs" %}
 {% endblock %}
+{% block messages %}
+{% endblock messages %}
 {% block content %}
-    <c-n26.form-page action="{{ choice_action }}"
-                     title="{{ offer.label }}"
-                     lead="{{ pick_lead }}"
-                     submit_label="{{ submit_label }}"
-                     cancel_url="{{ back }}">
-        {% comment %}
-        A fighter's question gets the gang's other fighters beside it, the
-        same control the equip and skills screens carry: choosing for one
-        and then moving to the next is how a roster is worked through.
-
-        Only when a fighter was asked. The gang's own questions — an
-        affiliation, a territory — belong to nobody in particular, and a
-        list of fighters beside one of those would offer a switch to
-        somewhere the question does not exist.
-
-        Every row lands on that fighter's equip screen. A slot's address
-        names one card's carrier and one offer, so there is no such page for
-        anybody else; the kit screen is the fighter page they all have.
-        {% endcomment %}
-        {% if returning %}
-            {# The screen this page was opened from, carried through the post so the reader lands back on it. #}
-            <input type="hidden" name="return" value="{{ returning }}">
-        {% endif %}
-        {% if miniature %}
-            <c-slot name="trailing">
-                {% fighter_switcher gang miniature as fighter_switcher_ %}
-                <c-n26.quick-switcher.of :switcher="fighter_switcher_" hotkey="r" />
-            </c-slot>
-        {% endif %}
-        <c-slot name="breadcrumb">
-            <c-ui.breadcrumbs>
-                <c-ui.breadcrumbs.item>
-                    <c-n26.user-link :user="user" tone="current" />
-                </c-ui.breadcrumbs.item>
-                <c-ui.breadcrumbs.item href="{{ back }}">
-                    {{ gang.name }}
-                </c-ui.breadcrumbs.item>
-                <c-ui.breadcrumbs.item :current="True">
-                    {{ offer.label }}
-                </c-ui.breadcrumbs.item>
-            </c-ui.breadcrumbs>
-        </c-slot>
-        {% csrf_token %}
-        {% if roll %}
-            {% comment %}
-            The roll the page was opened on. Its key rides every pick posted
-            from here, so the pick names its roll — until the roll is spent,
-            when no pick may name it again and the input is left out.
-            {% endcomment %}
-            {% if not roll.is_spent %}<input type="hidden" name="roll" value="{{ roll.key }}">{% endif %}
-            <c-n26.roll-result :roll="roll" />
-        {% endif %}
-        {% if roll_table %}
-            <c-n26.form-section title="Roll"
-                                description="The roll goes in the gang's history as soon as it is made, whether or not you pick anything for it.">
-                <c-n26.roll-table :table="roll_table" />
-            </c-n26.form-section>
-        {% endif %}
-        {% if roll or roll_table %}
-            {% comment %}
-            The divider is the hint: what follows is the whole table, and
-            adding from it by hand is the alternative to rolling, not a step
-            after it.
-            {% endcomment %}
-            <c-n26.divider label="or add a result by hand" class="py-6" />
-        {% endif %}
-        {% comment %}
-        Nothing to pick from is a thing to say, not a page to hide. It happens
-        when the offer narrows to a tier the fighter has nothing placed in yet —
-        an Outcast's Primary skills before the Leader has chosen a legacy —
-        and the fix is elsewhere on the sheet, so the page says so and leaves.
-        {% endcomment %}
-        {% if offer.takes_several %}
-            {% comment %}
-            No empty wording of its own. A choice that holds several draws from a
-            list somebody wrote out, so an empty one is an empty list — not the
-            tier a fighter has nothing placed in yet, which is what the sentence
-            below is about.
-            {% endcomment %}
-            <c-n26.choice-picks :offer="offer" />
-        {% else %}
-            <c-n26.choice-offer :offer="offer">
-                <c-slot name="empty">
-                    Nothing is available to choose here. It draws on a list of options
-                    that other picks open up, so making those choices first fills it in.
-                </c-slot>
-            </c-n26.choice-offer>
-        {% endif %}
-    </c-n26.form-page>
-{% endblock content %}
+    {% react_island "choice-workflow" choice_props %}
+{% endblock %}

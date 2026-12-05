@@ -1,0 +1,6 @@
+{# title: Post-cycle sequence #}
+{# note: The current phase and cycle come first. The ended cycle’s status sits below the gang’s campaign details. #}
+{# layout: col #}
+<c-n26.campaign-block :campaign="gang.campaign"
+                      :current_cycle="post_cycle_examples.current"
+                      :post_cycle="post_cycle_examples.campaign.0" />

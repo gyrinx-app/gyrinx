@@ -1,36 +1,15 @@
-{% extends "n26/layouts/base.html" %}
-{% load navigation react %}
+{% extends "n26/layouts/edit_gang.html" %}
+{% load react %}
 {% comment %}
 React owns the start form's selection and manual amount. Keep spacing inside
 its host: mounting replaces the fallback children. Founding controls post to
 their own endpoint and return to this tab through a validated return URL.
 {% endcomment %}
 {% block head_title %}Trade Points — {{ gang.name }}{% endblock head_title %}
-{% block nav_switcher %}
-    {% gang_switcher gang as gang_switcher_ %}
-    <c-n26.quick-switcher.of :switcher="gang_switcher_" hotkey="f" />
-{% endblock nav_switcher %}
-{% block nav_items %}
-    {% include "n26/_nav.html" with here="gangs" %}
-{% endblock %}
 {% block messages %}
 {% endblock messages %}
-{% block content %}
-    <div class="max-w-3xl space-y-6">
-        <c-n26.page-header title="Edit {{ gang.name }}">
-            <c-slot name="breadcrumb">
-                <c-ui.breadcrumbs>
-                    <c-ui.breadcrumbs.item>
-                        <c-n26.user-link :user="gang.owner" tone="current" />
-                    </c-ui.breadcrumbs.item>
-                    <c-ui.breadcrumbs.item href="{% url 'n26-gang' gang.pk %}">{{ gang.name }}</c-ui.breadcrumbs.item>
-                    <c-ui.breadcrumbs.item :current="True">
-                        Edit
-                    </c-ui.breadcrumbs.item>
-                </c-ui.breadcrumbs>
-            </c-slot>
-        </c-n26.page-header>
-        <c-n26.tab-links label="What to edit" :tabs="edit_tabs" />
+{% block edit_panel %}
+    <div class="space-y-6">
         {% include "n26/includes/messages.html" %}
         {% if visit_excluded %}
             <c-ui.alert variant="info" title="Other action">
@@ -57,74 +36,72 @@ their own endpoint and return to this tab through a validated return URL.
                 {% endif %}
             </c-n26.activity-card>
         {% else %}
-            <c-ui.card>
-                <form method="post" action="{{ action }}">
-                    {% csrf_token %}
-                    <c-n26.form-section title="Visit Trading Post" description="{{ start_help }}">
-                        {% react_host "trade-points" trade_points_form %}
-                            <div class="space-y-5">
-                                {% if visitors %}
-                                    <fieldset class="min-w-0 border-0 p-0">
-                                        <c-n26.tick-list :offer="offer" name="visiting" />
-                                    </fieldset>
-                                {% else %}
-                                    <p class="text-sm text-muted">No model in {{ gang.name }} adds Trade Points.</p>
-                                {% endif %}
-                                <div class="max-w-xs">
-                                    <c-ui.field label="{{ amount_label }}"
-                                                description="{{ trade_points_form.amountDescription }}"
-                                                :form="None"
-                                                for="brought">
-                                        <c-ui.input id="brought"
-                                                    name="brought"
-                                                    type="number"
-                                                    min="0"
-                                                    max="999"
-                                                    inputmode="numeric" />
-                                    </c-ui.field>
-                                </div>
-                                <div class="flex flex-wrap items-center justify-between gap-3 border-t border-box-border pt-4">
-                                    {% if visitors %}
-                                        <p class="text-base text-ink-900 dark:text-ink-100">
-                                            Total from selected models: <span class="font-semibold tabular-nums">0</span> TP
-                                        </p>
-                                    {% endif %}
-                                    <c-n26.form-actions submit_label="Start visit"
-                                                        submit_variant="primary"
-                                                        size="sm"
-                                                        class="ml-auto" />
-                                </div>
+            <form method="post" action="{{ action }}">
+                {% csrf_token %}
+                <c-n26.form-section title="Visit Trading Post"
+                                    :boxed="True"
+                                    description="{{ start_help }}">
+                    {% react_host "trade-points" trade_points_form %}
+                        <div class="space-y-5">
+                            {% if visitors %}
+                                <fieldset class="min-w-0 border-0 p-0">
+                                    <c-n26.tick-list :offer="offer" name="visiting" />
+                                </fieldset>
+                            {% else %}
+                                <p class="text-sm text-muted">No model in {{ gang.name }} adds Trade Points.</p>
+                            {% endif %}
+                            <div class="max-w-xs">
+                                <c-ui.field label="{{ amount_label }}"
+                                            description="{{ trade_points_form.amountDescription }}"
+                                            :form="None"
+                                            for="brought">
+                                    <c-ui.input id="brought"
+                                                name="brought"
+                                                type="number"
+                                                min="0"
+                                                max="999"
+                                                inputmode="numeric" />
+                                </c-ui.field>
                             </div>
-                        {% endreact_host %}
-                    </c-n26.form-section>
-                </form>
-            </c-ui.card>
+                            <div class="flex flex-wrap items-center justify-between gap-3 border-t border-box-border pt-4">
+                                {% if visitors %}
+                                    <p class="text-base text-ink-900 dark:text-ink-100">
+                                        Total from selected models: <span class="font-semibold tabular-nums">0</span> TP
+                                    </p>
+                                {% endif %}
+                                <c-n26.form-actions submit_label="Start visit"
+                                                    submit_variant="primary"
+                                                    size="sm"
+                                                    class="ml-auto" />
+                            </div>
+                        </div>
+                    {% endreact_host %}
+                </c-n26.form-section>
+            </form>
         {% endif %}
         {% if founding_card %}
             <c-n26.activity-card :card="founding_card" />
         {% elif start_founding %}
-            <c-ui.card>
-                <c-n26.form-section title="Founding"
-                                    description="Start the founding action, then complete it when you have finished hiring and equipping the gang.">
-                    <form method="post" action="{{ start_founding }}">
-                        {% csrf_token %}
-                        <input type="hidden" name="act" value="start">
-                        <c-n26.form-actions submit_label="Start founding" submit_variant="default" size="sm" />
-                    </form>
-                </c-n26.form-section>
-            </c-ui.card>
+            <c-n26.form-section title="Founding"
+                                :boxed="True"
+                                description="Start the founding action, then complete it when you have finished hiring and equipping the gang.">
+                <form method="post" action="{{ start_founding }}">
+                    {% csrf_token %}
+                    <input type="hidden" name="act" value="start">
+                    <c-n26.form-actions submit_label="Start founding" submit_variant="default" size="sm" />
+                </form>
+            </c-n26.form-section>
         {% elif reopen_founding %}
-            <c-ui.card>
-                <c-n26.form-section title="Founding Trade Points"
-                                    description="Use the original models' remaining Trade Points. Previous spending still counts.">
-                    <form method="post" action="{{ reopen_founding }}">
-                        {% csrf_token %}
-                        <input type="hidden" name="act" value="reopen">
-                        <input type="hidden" name="activity" value="{{ founding_activity.pk }}">
-                        <c-n26.form-actions submit_label="Reopen action" submit_variant="default" size="sm" />
-                    </form>
-                </c-n26.form-section>
-            </c-ui.card>
+            <c-n26.form-section title="Founding Trade Points"
+                                :boxed="True"
+                                description="Use the original models' remaining Trade Points. Previous spending still counts.">
+                <form method="post" action="{{ reopen_founding }}">
+                    {% csrf_token %}
+                    <input type="hidden" name="act" value="reopen">
+                    <input type="hidden" name="activity" value="{{ founding_activity.pk }}">
+                    <c-n26.form-actions submit_label="Reopen action" submit_variant="default" size="sm" />
+                </form>
+            </c-n26.form-section>
         {% endif %}
     </div>
-{% endblock content %}
+{% endblock edit_panel %}

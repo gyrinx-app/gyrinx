@@ -1,6 +1,32 @@
 from n26.frontend.tooling.export_cotton_recipes import recipes
 
 
+def test_layout_recipes_match_the_wrappers_recognised_by_the_design_check():
+    assert recipes()["layout"] == {
+        "tight-stack": "space-y-1",
+        "compact-stack": "space-y-2",
+        "stack": "space-y-3",
+        "roomy-stack": "space-y-4",
+        "generous-stack": "space-y-5",
+        "spacious-stack": "space-y-6",
+        "page-stack": "space-y-8",
+        "inline": "flex flex-wrap items-center gap-2",
+        "inline-stretch": "flex flex-wrap gap-2",
+        "inline-roomy": "flex flex-wrap items-center gap-3",
+        "split": "flex flex-wrap items-center justify-between gap-3",
+    }
+
+
+def test_model_preview_recipes_preserve_cotton_characteristic_states():
+    card = recipes()["modelPreview"]
+    assert "rounded-box" in card["root"]
+    assert "overflow-x-auto" in card["weaponRoot"]
+    assert "border-l" not in card["stats"]["00"]["th"]
+    assert "border-l" in card["stats"]["10"]["th"]
+    assert "bg-ink-500/10" in card["stats"]["01"]["td"]
+    assert "min-w-0" in card["names"]
+
+
 def test_icon_recipes_keep_their_svg_geometry():
     icons = recipes()["icons"]
 
@@ -37,6 +63,8 @@ def test_radio_card_recipes_keep_the_cotton_layout_and_states():
     assert "cursor-not-allowed" in radio["card"]["disabled"]
     assert "truncate" not in radio["card"]["label"]
     assert "whitespace-nowrap" not in radio["card"]["flairText"]
+    assert "n26-icon-inline" in radio["card"]["flairUnwrapped"]
+    assert "ml-1.5" in radio["card"]["flair"]
     assert "bg-amber-100" in form["badge"]
     assert form["buttonSmall"]["primary"] != form["button"]["primary"]
 
@@ -48,8 +76,21 @@ def test_action_menu_recipe_reads_the_kit_dropdown():
     assert menu["separator"] == "h-px my-1 bg-ink-200 dark:bg-ink-700"
     assert "z-50" in menu["panel"]
     assert "overscroll-contain" in menu["panel"]
+    assert "text-left" in menu["panel"]
     assert "focus-visible:bg-ink-100" in menu["item"]
     assert "text-red-600" in menu["itemDanger"]
     assert "text-red-600" not in menu["item"]
     assert menu["itemLabel"] == "flex-1"
     assert [e["tag"] for e in form["icons"]["ellipsis-vertical"]] == ["circle"] * 3
+
+
+def test_recipe_export_does_not_require_the_manifest_it_is_about_to_build(monkeypatch):
+    from n26.core.templatetags import react
+
+    def unavailable():
+        raise AssertionError("The initial recipe export cannot read a Vite manifest")
+
+    monkeypatch.setattr(react, "_manifest", unavailable)
+    exported = recipes()
+    assert exported["modelHeader"]
+    assert exported["toggle"]

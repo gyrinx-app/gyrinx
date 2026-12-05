@@ -16,15 +16,33 @@ backoff; ImmediateBackend-style eager execution just records it).
 import json
 import logging
 import traceback
+from collections.abc import Callable, Mapping, Sequence
+from dataclasses import dataclass
+from datetime import datetime
+from typing import TypedDict
 
 from django.tasks import TaskResult
-from django.tasks.base import TaskError, TaskResultStatus
+from django.tasks.base import (
+    DEFAULT_TASK_PRIORITY,
+    DEFAULT_TASK_QUEUE_NAME,
+    Task,
+    TaskError,
+    TaskResultStatus,
+)
 from django.tasks.signals import task_finished, task_started
 from django.utils import timezone
 
 from gyrinx.tracker import track
 
 logger = logging.getLogger(__name__)
+
+type TaskFunction = Callable[..., object]
+
+
+class TaskTrackLabels(TypedDict, total=False):
+    attempt: int
+    duplicate: bool
+    message_id: str
 
 
 class TaskExecutionSender:
@@ -34,24 +52,48 @@ class TaskExecutionSender:
     (and its heavy deps) into the executor."""
 
 
-class _MockTask:
-    """Minimal stand-in Task so Django's built-in signal logging can read
-    ``task_result.task.module_path``. When we execute from a queue row (or a
-    Pub/Sub envelope) we only have the task *name*, not the original Task
-    object."""
+@dataclass(frozen=True, slots=True, kw_only=True)
+class _SignalTask(Task):
+    signal_path: str
 
-    def __init__(self, name: str):
-        self.module_path = name
+    @classmethod
+    def skipping_backend_validation(
+        cls,
+        *,
+        priority: int,
+        func: Callable[..., object],
+        backend: str,
+        queue_name: str,
+        run_after: datetime | None,
+        signal_path: str,
+    ) -> _SignalTask:
+        task = object.__new__(cls)
+        object.__setattr__(task, "priority", priority)
+        object.__setattr__(task, "func", func)
+        object.__setattr__(task, "backend", backend)
+        object.__setattr__(task, "queue_name", queue_name)
+        object.__setattr__(task, "run_after", run_after)
+        object.__setattr__(task, "takes_context", False)
+        object.__setattr__(task, "signal_path", signal_path)
+        return task
+
+    @property
+    def module_path(self) -> str:
+        return self.signal_path
+
+
+def _signal_task_not_called() -> None:
+    raise RuntimeError("signal stand-in tasks are not called")
 
 
 def build_task_result(
     task_id: str,
     task_name: str,
-    args: list,
-    kwargs: dict,
+    args: Sequence[object],
+    kwargs: Mapping[str, object],
     status: TaskResultStatus,
-    enqueued_at=None,
-    return_value=None,
+    enqueued_at: datetime | None = None,
+    return_value: object | None = None,
     error: Exception | None = None,
 ) -> TaskResult:
     """Construct a ``TaskResult`` for firing task lifecycle signals.
@@ -75,7 +117,14 @@ def build_task_result(
         )
 
     result = TaskResult(
-        task=_MockTask(task_name),
+        task=_SignalTask.skipping_backend_validation(
+            priority=DEFAULT_TASK_PRIORITY,
+            func=_signal_task_not_called,
+            backend="default",
+            queue_name=DEFAULT_TASK_QUEUE_NAME,
+            run_after=None,
+            signal_path=task_name,
+        ),
         id=task_id,
         status=status,
         enqueued_at=enqueued_at,
@@ -84,8 +133,8 @@ def build_task_result(
         if status in (TaskResultStatus.SUCCESSFUL, TaskResultStatus.FAILED)
         else None,
         last_attempted_at=now,
-        args=args,
-        kwargs=kwargs,
+        args=list(args),
+        kwargs=dict(kwargs),
         backend="default",
         errors=errors,
         worker_ids=[],
@@ -105,40 +154,35 @@ def build_task_result(
 
 
 def run_task(
-    func,
+    func: TaskFunction,
     *,
     task_name: str,
     task_id: str,
-    args: list,
-    kwargs: dict,
-    enqueued_at=None,
-    sender=None,
-    track_extra: dict | None = None,
+    args: Sequence[object],
+    kwargs: Mapping[str, object],
+    enqueued_at: datetime | None = None,
+    sender: type[object] | None = None,
+    track_extra: TaskTrackLabels | None = None,
     emit_signals: bool = True,
-):
-    """Run ``func(*args, **kwargs)`` with full task lifecycle signalling.
+) -> tuple[bool, object | None, BaseException | None]:
+    """Run func with task lifecycle signals and return (ok, return_value, error).
 
-    Fires ``task_started`` before and ``task_finished`` after. Returns a
-    ``(ok, return_value, error)`` tuple. A task raising is *not* propagated —
-    it becomes ``ok=False`` with the exception in ``error`` — so every transport
-    can apply its own retry/ack policy uniformly.
+    Task exceptions return ok=False and the exception instead of propagating,
+    allowing each transport to apply its retry policy.
 
-    ``emit_signals=False`` runs the function without firing the lifecycle
-    signals or touching the ``TaskExecution`` record. The local backend uses
-    this for *duplicate* deliveries (at-least-once redelivery of an already
-    completed task): the business logic runs again — which is exactly what
-    idempotency needs to survive — but the canonical outcome record is left
-    alone rather than being illegally resurrected out of its terminal state.
+    With emit_signals=False, run the function without changing TaskExecution.
+    Local duplicate deliveries use this to preserve an existing successful
+    result while exercising the task's idempotency.
     """
     sender = sender or TaskExecutionSender
-    extra = dict(track_extra or {})
+    labels: TaskTrackLabels = track_extra or {}
 
     if emit_signals:
         started = build_task_result(
             task_id, task_name, args, kwargs, TaskResultStatus.RUNNING, enqueued_at
         )
         task_started.send(sender=sender, task_result=started)
-    track("task_started", task_id=task_id, task_name=task_name, **extra)
+    track("task_started", task_id=task_id, task_name=task_name, **labels)
 
     try:
         return_value = func(*args, **kwargs)
@@ -158,13 +202,17 @@ def run_task(
             "task_failed",
             task_id=task_id,
             task_name=task_name,
-            error=str(e),
-            **extra,
+            error_type=type(e).__name__,
+            **labels,
         )
         logger.error(
-            f"Task {task_name} failed: {e}",
-            extra={"task_id": task_id, "task_name": task_name, "context": extra},
-            exc_info=True,
+            "Task failed",
+            extra={
+                "task_id": task_id,
+                "task_name": task_name,
+                "error_type": type(e).__name__,
+                "context": dict(labels),
+            },
         )
         return False, None, e
 
@@ -179,5 +227,5 @@ def run_task(
             return_value=return_value,
         )
         task_finished.send(sender=sender, task_result=finished)
-    track("task_completed", task_id=task_id, task_name=task_name, **extra)
+    track("task_completed", task_id=task_id, task_name=task_name, **labels)
     return True, return_value, None

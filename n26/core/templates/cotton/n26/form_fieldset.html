@@ -1,0 +1,29 @@
+{% comment %}
+<c-n26.form-fieldset> — A named set of related controls inside a form section.
+
+Use <c-n26.form-fieldset legend="Campaign dates" id="campaign-dates">…</c-n26.form-fieldset>.
+Pass a unique id when supplying a description so assistive technology can associate it with the fieldset.
+help_label names the optional help button.
+Use single_field when the legend labels one field, such as a radio question.
+The group legend names the set. Give each control its own label.
+{% endcomment %}
+
+<c-vars legend="" description="" help_text="" help_label="More about this group" :id="None" :single_field="False" class="" />
+
+<fieldset {{ attrs }}
+          {% if id %}id="{{ id }}"{% endif %}
+          {% if id and description %}aria-describedby="{{ id }}-description"{% endif %}
+          class="min-w-0 {{ class }}">
+    <legend class="mb-1 max-w-full {% if single_field %}text-sm font-medium{% else %}text-base font-semibold{% endif %} text-ink-900 dark:text-ink-100">{{ legend }}</legend>
+    {% if description or help_text %}
+        <div class="mb-3 flex items-start gap-2">
+            {% if description %}
+                <p {% if id %}id="{{ id }}-description"{% endif %} class="text-muted">{{ description }}</p>
+            {% endif %}
+            {% if help_text %}
+                <c-n26.help-popover label="{{ help_label }}" text="{{ help_text }}" class="mt-1 shrink-0" />
+            {% endif %}
+        </div>
+    {% endif %}
+    <div class="space-y-4">{{ slot }}</div>
+</fieldset>

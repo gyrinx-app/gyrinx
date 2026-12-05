@@ -63,29 +63,35 @@ it("changes campaign through its URL while retaining the result", () => {
     expect(target.searchParams.get("dialog")).toBe("save");
 });
 it("chooses a battle and submits its revision without a name field", () => {
-    const { container } = render(<ScenarioDialog {...props} />);
+    render(<ScenarioDialog {...props} />);
+    const dialog = screen.getByRole("dialog");
     expect(
         screen.getByRole("button", { name: "Connect scenario" }),
     ).toHaveProperty("disabled", true);
-    fireEvent.change(screen.getByLabelText("Battle *"), {
+    const battle = screen.getByLabelText("Battle *");
+    expect(battle.getAttribute("aria-describedby")).toBeNull();
+    fireEvent.change(battle, {
         target: { value: "second" },
     });
     expect(
-        container.querySelector<HTMLInputElement>('[name="revision"]')?.value,
+        dialog.querySelector<HTMLInputElement>('[name="revision"]')?.value,
     ).toBe("5");
     expect(
-        screen.getByText(
-            "Connecting replaces this battle’s generated scenario.",
-        ),
-    ).toBeTruthy();
+        document.getElementById(battle.getAttribute("aria-describedby")!)
+            ?.textContent,
+    ).toBe("Connecting replaces this battle’s generated scenario.");
     expect(
         screen.getByRole("button", { name: "Connect scenario" }),
     ).toHaveProperty("disabled", false);
-    expect(container.querySelector('[name="name"]')).toBeNull();
+    expect(dialog.querySelector('[name="name"]')).toBeNull();
 });
 it("has an explicit empty state when the campaign has no battles", () => {
     render(<ScenarioDialog {...props} battles={[]} />);
-    expect(screen.getByText(/No battles in this campaign/)).toBeTruthy();
+    const battle = screen.getByLabelText("Battle *");
+    expect(
+        document.getElementById(battle.getAttribute("aria-describedby")!)
+            ?.textContent,
+    ).toBe("No battles in this campaign yet. Create a battle first.");
     expect(
         screen.getByRole("button", { name: "Connect scenario" }),
     ).toHaveProperty("disabled", true);

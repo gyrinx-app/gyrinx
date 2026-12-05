@@ -11,6 +11,7 @@ from django.urls import reverse
 
 from n26.core.models import Gang
 from n26.core.operations import operation
+from n26.tests.test_react_helpers import island_props
 
 pytestmark = pytest.mark.django_db
 
@@ -60,9 +61,7 @@ def test_the_sheet_builds_the_gang_card_once(client, tester, gang, monkeypatch, 
 
 
 def test_the_way_to_the_gang_list_is_named_for_what_it_offers(client, tester, gang):
-    """The screen it leads to holds a reader through several hires, so the
-    control says so. Hiring a vehicle is its own control and stays
-    singular — that one is a single act."""
+    """The list label supports repeated hiring; the vehicle action remains singular."""
     client.force_login(tester)
     body = client.get(reverse("n26-gang", args=[gang.pk])).content.decode()
     assert "Hire Fighters" in body
@@ -86,9 +85,7 @@ def test_draws_each_member(client, tester, gang, make_profile, make_statline):
 def test_the_figures_carry_the_roster_count_and_its_breakdown(
     client, tester, gang, make_profile, make_statline
 ):
-    """The sheet keeps the same figures the model screens do: the wealth
-    strip and, beside it, the count of models the gang fields, holding the
-    tally of ranks and ratings a reader occasionally checks."""
+    """Show wealth, roster count, ranks and ratings through the shared summary."""
     profile = make_profile("Ganger", price=55)
     make_statline(profile)
     with operation(gang, actor=tester) as op:
@@ -96,13 +93,55 @@ def test_the_figures_carry_the_roster_count_and_its_breakdown(
         op.hire(profile, "Sull")
 
     client.force_login(tester)
-    body = client.get(reverse("n26-gang", args=[gang.pk])).content.decode()
-    assert "Models in the gang" in body
+    response = client.get(reverse("n26-gang", args=[gang.pk]))
+    roster = island_props(response, "roster-summary")["roster"]
+    assert roster["count"] == 2
+    assert roster["rating"] == 110
+    assert [(group["profile"], group["count"]) for group in roster["groups"]] == [
+        ("Ganger", 2)
+    ]
+    assert {model["name"]: model["rating"] for model in roster["models"]} == {
+        "Vex": 55,
+        "Sull": 55,
+    }
+
+    body = response.content.decode()
     assert "Roster breakdown: 2 models in the gang" in body
-    # The two readings the tally offers, drawn on the page rather than
-    # fetched when the dropdown opens.
-    assert "Profiles" in body
-    assert "Ratings" in body
+    assert "Models by profile" in body
+    assert "Model ratings" in body
+
+
+def test_model_panels_keep_rich_text_and_owner_links(
+    client, tester, gang, make_profile, make_statline
+):
+    profile = make_profile("Ganger", price=55)
+    make_statline(profile)
+    with operation(gang, actor=tester) as op:
+        model = op.hire(profile, "Vex")
+        op.edit_lore(model, "<p>From the <strong>underhive</strong>.</p>")
+        op.edit_notes(model, '<p style="text-align: center">Patrol at dawn.</p>')
+
+    path = reverse("n26-gang", args=[gang.pk])
+    client.force_login(tester)
+    response = client.get(path)
+    props = island_props(response, "model-card-tabs")
+    assert props["card"]["name"] == "Vex"
+    assert props["lore"]["editHref"] == reverse("n26-edit-fighter", args=[model.pk])
+    (paragraph,) = props["lore"]["content"]
+    assert paragraph["children"][1] == {
+        "tag": "strong",
+        "attributes": {},
+        "children": ["underhive"],
+    }
+    assert props["notes"]["content"][0]["attributes"] == {
+        "style": {"textAlign": "center"}
+    }
+
+    client.logout()
+    read_only = island_props(client.get(path), "model-card-tabs")
+    assert read_only["lore"]["content"] == props["lore"]["content"]
+    assert read_only["lore"]["editHref"] == ""
+    assert read_only["csrfToken"] == ""
 
 
 def test_draws_the_gangs_standing_facts(client, tester, gang):
@@ -274,13 +313,9 @@ def test_a_weapon_with_no_stats_of_its_own_gives_its_name_the_whole_row(
 def test_a_named_profile_opens_with_a_dash_under_its_weapon(
     client, tester, gang, make_profile, make_statline
 ):
-    """The book prints an ammo type as a dash and a name beneath the gun it
-    belongs to, and the card says it the same way: with no mark, a reader has
-    only a few pixels of indent to tell an ammo type from a gun of its own.
-    The weapon's own row carries no mark, so the two cannot be confused.
+    """Mark named ammunition profiles distinctly beneath their weapon.
 
-    The mark is decorative, so a card read aloud announces the ammo type's
-    name and not a stray hyphen.
+    The decorative dash must not enter the accessible name.
     """
     from n26.library.authoring import add_weapon_profile, create_weapon
 
@@ -426,11 +461,7 @@ class TestStashActions:
     def test_a_confirmation_here_asks_for_the_whole_page(
         self, client, tester, gang, kit
     ):
-        """Answering an act with the parts of a screen that changed only
-        works on a screen built to receive them: what comes back names the
-        places it stands in for, and this page has none of them. Told to act
-        in place, it would take the act and show nothing for it, leaving the
-        panel standing and the address somewhere else entirely."""
+        """A page without partial-update hosts must receive full-page confirmation responses."""
         _, bolted = kit
 
         client.force_login(tester)

@@ -1,11 +1,16 @@
 """Platform middleware — edition-agnostic request handling."""
 
+import logging
 from datetime import datetime
+from threading import Lock
+from time import monotonic
+from urllib.parse import urlsplit
 from zoneinfo import ZoneInfo
 
 from django.contrib.auth import get_user_model
-from django.core.exceptions import RequestDataTooBig
-from django.http import HttpResponse, HttpResponseRedirect
+from django.core.exceptions import DisallowedHost, RequestDataTooBig
+from django.db import connections
+from django.http import HttpResponse, HttpResponseBadRequest, HttpResponseRedirect
 from django.shortcuts import render
 from django.template import TemplateDoesNotExist, TemplateSyntaxError
 from django.urls import reverse
@@ -30,7 +35,166 @@ from gyrinx.impersonation import (
     IMPERSONATE_STARTED_KEY,
     can_impersonate,
 )
+from gyrinx.request_context import bind_request_correlation, reset_request_correlation
+from gyrinx.security_events import (
+    record_security_event,
+    request_id,
+    request_route,
+    trace_id,
+)
 from gyrinx.timezones import resolve_request_timezone
+from gyrinx.tracker import track
+
+logger = logging.getLogger(__name__)
+
+
+class ValidateHostMiddleware:
+    """Reject invalid hosts before tracing or static serving reads the request."""
+
+    def __init__(self, get_response):
+        self.get_response = get_response
+
+    def __call__(self, request):
+        try:
+            request.get_host()
+        except DisallowedHost:
+            record_security_event(
+                request, "request", "invalid_host", response_status=400
+            )
+            return HttpResponseBadRequest()
+        return self.get_response(request)
+
+
+class SecurityTelemetryMiddleware:
+    """Record rejected requests and route-level latency without request secrets."""
+
+    _ACCOUNT_ROUTES = {
+        "account_login": "login",
+        "account_signup": "signup",
+        "account_reauthenticate": "reauthentication",
+        "account-settings": "email",
+        "account_email": "email",
+        "account_change_password": "password",
+        "account_set_password": "password",
+        "account_reset_password": "credential_reset",  # nosec B105 - route category
+        "account_confirm_password_reset_code": "credential_reset",  # nosec B105
+        "account_complete_password_reset": "credential_reset",  # nosec B105
+        "account_reset_password_from_key": "credential_reset",  # nosec B105
+        "account_confirm_login_code": "login_code",
+        "account_request_login_code": "login_code",
+        "mfa_authenticate": "mfa",
+        "mfa_reauthenticate": "mfa",
+        "mfa_activate_totp": "mfa_management",
+        "mfa_deactivate_totp": "mfa_management",
+        "mfa_add_webauthn": "mfa_management",
+        "mfa_remove_webauthn": "mfa_management",
+        "mfa_generate_recovery_codes": "mfa_management",
+        "usersessions_list": "session_management",
+    }
+    _ACCOUNT_ROUTES_BY_PATTERN = {
+        "accounts/email/": "email",
+        "accounts/password/change/": "password",
+        "accounts/password/set/": "password",
+        "accounts/sessions/": "session_management",
+    }
+    _pool_stats_lock = Lock()
+    _last_pool_stats = 0.0
+
+    def __init__(self, get_response):
+        self.get_response = get_response
+
+    def __call__(self, request):
+        started = monotonic()
+        request._security_started_at = started
+        correlation_token = bind_request_correlation(
+            request_id(request), trace_id(request)
+        )
+        try:
+            return self._handle(request, started)
+        finally:
+            reset_request_correlation(correlation_token)
+
+    def _handle(self, request, started):
+        response = self.get_response(request)
+        status = response.status_code
+        match = getattr(request, "resolver_match", None)
+        specific_rejection = getattr(request, "_security_rejection_action", None)
+        if (
+            not specific_rejection
+            and request.method == "POST"
+            and match
+            and (
+                status in (400, 401, 403, 429)
+                or (
+                    status == 200
+                    and not response.get("Content-Type", "").startswith(
+                        "application/json"
+                    )
+                )
+            )
+        ):
+            action = self._ACCOUNT_ROUTES.get(
+                match.url_name
+            ) or self._ACCOUNT_ROUTES_BY_PATTERN.get(match.route)
+            if action:
+                record_security_event(
+                    request,
+                    action,
+                    "rate_limited" if status == 429 else "form_rejected",
+                    response_status=status,
+                )
+                specific_rejection = action
+        if status == 403 and not specific_rejection:
+            record_security_event(
+                request, "permission", "forbidden", response_status=status
+            )
+        elif (
+            not specific_rejection
+            and status in (301, 302, 303, 307, 308)
+            and (not match or match.url_name != "account_logout")
+            and urlsplit(response.get("Location", "")).path
+            in ("/accounts/login/", "/admin/login/")
+        ):
+            record_security_event(
+                request, "permission", "login_required", response_status=status
+            )
+        # Cloud Run already records every request. Emit route and duration for
+        # failures and a bounded sample of successful application responses.
+        if status >= 400 or int(request._security_request_id[:4], 16) % 10 == 0:
+            track(
+                "http_route_response",
+                route=request_route(request),
+                method=request.method,
+                status=status,
+                duration_ms=round((monotonic() - started) * 1000, 1),
+                request_id=request._security_request_id,
+                trace_id=trace_id(request),
+                sampled=status < 400,
+            )
+        try:
+            self._emit_pool_stats()
+        except Exception:
+            logger.exception("Failed to emit database pool stats")
+        return response
+
+    @classmethod
+    def _emit_pool_stats(cls):
+        now = monotonic()
+        if now - cls._last_pool_stats < 60:
+            return
+        with cls._pool_stats_lock:
+            if now - cls._last_pool_stats < 60:
+                return
+            # Django keeps one pool per process/alias. Reading the registry
+            # avoids creating a pool solely to report that it is unused.
+            pool = getattr(connections["default"], "_connection_pools", {}).get(
+                "default"
+            )
+            if pool is None:
+                return
+            stats = pool.get_stats()
+            cls._last_pool_stats = now
+        track("db_pool_stats", **stats)
 
 
 class ClearLoggingRequestMiddleware:
@@ -111,21 +275,12 @@ class RequestSizeExceptionMiddleware:
 
 
 class EditionMiddleware:
-    """Remember which edition a reader is in, and answer for them where the
-    address cannot.
+    """Set the current edition and remember it for signed-in users.
 
-    Runs after ``AuthenticationMiddleware``: only signed-in readers are
-    remembered, because the edition pill is theirs and a visitor should not
-    collect a cookie they have no use for.
-
-    Two things come out of it. ``request.edition`` is the edition to show as
-    current — the address's own, or the remembered one on a page both editions
-    share. And the site root, which belongs to neither edition, redirects a
-    reader last seen in n26 to the n26 dashboard, so a trip out to the inbox or
-    the account pages and back does not quietly land them in the classic app.
-
-    Leaving n26 is a link to the root, which is the very address that redirects
-    back into it, so ``?edition=n23`` on that link says the reader means it.
+    Run after AuthenticationMiddleware. Edition pages update the preference
+    cookie; shared pages use it without updating it. GET and HEAD requests to
+    the site root redirect to N26 when that is the remembered edition. An
+    explicit edition parameter overrides the preference.
     """
 
     def __init__(self, get_response):
@@ -141,10 +296,7 @@ class EditionMiddleware:
         request.path_edition = path_edition
         request.edition = chosen or path_edition or remembered or N23
 
-        # The choice is an instruction, not part of the address: take it, then
-        # send the reader on to the address they were really asking for. Left
-        # in, it rides into the address bar, into bookmarks and into anything
-        # shared from there, pinning the next reader to somebody else's choice.
+        # Remove the override so shared links do not change another user's preference.
         if chosen is not None and request.method in ("GET", "HEAD"):
             response = HttpResponseRedirect(self._address_itself(request))
             self._remember(request, response, chosen, remembered, signed_in)
@@ -157,8 +309,7 @@ class EditionMiddleware:
             and request.method in ("GET", "HEAD")
         ):
             response = HttpResponseRedirect(reverse("n26-dashboard"))
-            # The root answers differently depending on the cookie, so anything
-            # caching it has to be told to key on one.
+            # Cache the redirect separately for each cookie value.
             patch_vary_headers(response, ("Cookie",))
             return response
 
@@ -168,12 +319,7 @@ class EditionMiddleware:
 
     @staticmethod
     def _address_itself(request):
-        """The address asked for, with the choice taken back out of it.
-
-        Every value of the parameter goes, not just the one that was read, so
-        a hand-written address naming two editions cannot redirect to itself
-        for ever.
-        """
+        """Remove all edition parameters to prevent redirect loops."""
         params = request.GET.copy()
         params.pop(PARAM, None)
         query = params.urlencode()
@@ -181,13 +327,9 @@ class EditionMiddleware:
 
     @staticmethod
     def _remember(request, response, edition, remembered, signed_in):
-        """Move the memory to ``edition``, if there is anywhere to move it to.
+        """Update the preference only for a signed-in user with a changed edition.
 
-        Only an address or an explicit choice gets this far. A page both
-        editions share must never move it: that would pin a reader to whichever
-        edition they happened to be in the first time they opened their account
-        settings. Nor is it rewritten when it already says so — a Set-Cookie on
-        every page of an edition is noise on the wire.
+        Shared pages supply no edition and must leave the cookie unchanged.
         """
         if not signed_in or edition is None or edition == remembered:
             return

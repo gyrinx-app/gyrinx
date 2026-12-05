@@ -15,7 +15,7 @@ export type ScenarioDialogProps = {
     cancelUrl: string;
     selectionUrl: string;
     csrfToken: string;
-    rolls: Record<string, number>;
+    rolls: Record<string, number | string>;
     campaigns: { value: string; label: string }[];
     campaign: string;
     battles: {
@@ -39,6 +39,12 @@ export function ScenarioDialog(props: ScenarioDialogProps) {
     const connecting = props.mode === "save";
     const [battle, setBattle] = useState(props.battle);
     const selected = props.battles.find((option) => option.value === battle);
+    const battleDescription =
+        props.battles.length === 0
+            ? "No battles in this campaign yet. Create a battle first."
+            : selected?.hasScenario
+              ? "Connecting replaces this battle’s generated scenario."
+              : undefined;
     const [revision, setRevision] = useState(props.revision);
     function chooseCampaign(value: string) {
         const url = new URL(props.selectionUrl, window.location.href);
@@ -98,6 +104,7 @@ export function ScenarioDialog(props: ScenarioDialogProps) {
                         label="Battle *"
                         htmlFor="scenario-battle"
                         errors={props.errors.battle}
+                        description={battleDescription}
                     >
                         <NativeSelect
                             name="battle"
@@ -127,18 +134,6 @@ export function ScenarioDialog(props: ScenarioDialogProps) {
                         value={revision ?? ""}
                     />
                     <FieldErrors errors={props.errors.revision ?? []} />
-                    {props.battles.length === 0 && (
-                        <p className="text-sm text-muted">
-                            No battles in this campaign yet. Create a battle
-                            first.
-                        </p>
-                    )}
-                    {selected?.hasScenario && (
-                        <p className="text-sm text-muted">
-                            Connecting replaces this battle’s generated
-                            scenario.
-                        </p>
-                    )}
                 </>
             )}
             <FormActions>

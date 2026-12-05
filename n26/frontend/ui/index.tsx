@@ -10,10 +10,15 @@ import {
     useState,
     type ComponentProps,
     type ReactNode,
+    type Ref,
 } from "react";
+import { createPortal } from "react-dom";
 import cotton from "../generated/cotton.json";
+import { useBusyControl } from "./Busy";
+export { BusyControlScope, Spinner } from "./Busy";
+export { FlowProgress, type FlowStep } from "./FlowProgress";
 
-/** A native modal, styled from Cotton; React owns its lifetime and dismissal. */
+/** A native modal using Cotton styles and React lifecycle handling. */
 export function Dialog({
     title,
     lead,
@@ -22,6 +27,7 @@ export function Dialog({
     onSubmit,
     pending = false,
     returnFocusId,
+    formProps,
 }: {
     title: string;
     lead?: string;
@@ -30,6 +36,10 @@ export function Dialog({
     onSubmit: ComponentProps<"form">["onSubmit"];
     pending?: boolean;
     returnFocusId?: string;
+    formProps?: Omit<
+        ComponentProps<"form">,
+        "children" | "onSubmit" | "className"
+    >;
 }) {
     const ref = useRef<HTMLDialogElement>(null);
     const previous = useRef(document.activeElement);
@@ -47,7 +57,7 @@ export function Dialog({
                 target.focus();
         };
     }, [returnFocusId]);
-    return (
+    return createPortal(
         <dialog
             ref={ref}
             aria-labelledby={titleId}
@@ -58,7 +68,9 @@ export function Dialog({
             }}
         >
             <form
+                {...formProps}
                 onSubmit={onSubmit}
+                data-busy="off"
                 className={cotton.dialog.form}
                 aria-busy={pending}
             >
@@ -70,11 +82,13 @@ export function Dialog({
                 </div>
                 {children}
             </form>
-        </dialog>
+        </dialog>,
+        document.body,
     );
 }
 
 export function Button({
+    busy = false,
     variant = "default",
     size = "default",
     className = "",
@@ -82,12 +96,20 @@ export function Button({
     ...props
 }: ComponentProps<"button"> & {
     variant?: keyof typeof cotton.button;
-    size?: "default" | "sm";
+    size?: "default" | "sm" | "xs";
+    busy?: boolean;
 }) {
-    const recipe = size === "sm" ? cotton.buttonSmall : cotton.button;
+    const busyProps = useBusyControl(busy);
+    const recipe =
+        size === "xs"
+            ? cotton.buttonExtraSmall
+            : size === "sm"
+              ? cotton.buttonSmall
+              : cotton.button;
     return (
         <button
             {...props}
+            {...busyProps}
             type={type}
             className={`${recipe[variant]} ${className}`}
         />
@@ -98,6 +120,7 @@ export type ButtonLinkSize = keyof typeof cotton.buttonLinkBySize;
 export type ButtonLinkVariant = keyof typeof cotton.buttonLinkBySize.md;
 
 export function ButtonLink({
+    busy = false,
     variant = "default",
     size = "md",
     className = "",
@@ -106,10 +129,13 @@ export function ButtonLink({
     href: string;
     variant?: ButtonLinkVariant;
     size?: ButtonLinkSize;
+    busy?: boolean;
 }) {
+    const busyProps = useBusyControl(busy);
     return (
         <a
             {...props}
+            {...busyProps}
             className={`${cotton.buttonLinkBySize[size][variant]} ${className}`}
         />
     );
@@ -203,7 +229,7 @@ function useFieldControl(id?: string, describedBy?: string) {
     };
 }
 
-/** Errors in the danger colour, as `<c-ui.error>` draws them. */
+/** Validation errors styled with the c-ui.error recipe. */
 export function FieldErrors({ id, errors }: { id?: string; errors: string[] }) {
     return (
         <div id={id}>
@@ -212,6 +238,27 @@ export function FieldErrors({ id, errors }: { id?: string; errors: string[] }) {
                     {error}
                 </div>
             ))}
+        </div>
+    );
+}
+
+export function FieldErrorSummary(
+    props: ComponentProps<"div"> & { "aria-label": string },
+) {
+    return <div {...props} role="alert" tabIndex={-1} />;
+}
+
+/** Field help for a control that supplies its own label. */
+export function FieldDescription({
+    id,
+    children,
+}: {
+    id: string;
+    children: ReactNode;
+}) {
+    return (
+        <div id={id} className={cotton.field.description}>
+            {children}
         </div>
     );
 }
@@ -282,22 +329,105 @@ export function Field({
 
 export function Input({
     id,
+    rightAddon,
+    controlSize = "default",
     className = "",
     "aria-describedby": describedBy,
     "aria-invalid": invalid,
     ...props
-}: ComponentProps<"input">) {
+}: ComponentProps<"input"> & {
+    rightAddon?: ReactNode;
+    controlSize?: "default" | "lg";
+}) {
     const field = useFieldControl(id, describedBy);
+    const recipe = controlSize === "lg" ? cotton.inputLarge : cotton.input;
     return (
-        <div className={cotton.input.root}>
+        <div className={rightAddon ? recipe.addonRoot : recipe.root}>
             <input
                 {...props}
                 id={field.id}
-                className={`${cotton.input.control} ${className}`}
+                className={`${rightAddon ? recipe.addonControl : recipe.control} ${className}`}
                 aria-invalid={invalid ?? (field.errorId ? true : undefined)}
                 aria-describedby={field.describedBy}
             />
+            {rightAddon && <div className={recipe.addon}>{rightAddon}</div>}
         </div>
+    );
+}
+
+/** A controlled native date field with an explicit empty state and clear action. */
+export function DateInput({
+    value,
+    onValueChange,
+    clearLabel = "Clear date",
+    disabled = false,
+    readOnly = false,
+    className = "",
+    ...props
+}: Omit<
+    ComponentProps<typeof Input>,
+    "type" | "value" | "defaultValue" | "onChange" | "rightAddon" | "ref"
+> & {
+    value: string;
+    onValueChange: (value: string) => void;
+    clearLabel?: string;
+}) {
+    const [clears, setClears] = useState(0);
+    const empty = !value;
+    return (
+        <div className="flex items-center gap-1">
+            <div className="group/date relative min-w-0 flex-1">
+                <Input
+                    key={clears}
+                    {...props}
+                    type="date"
+                    value={value}
+                    disabled={disabled}
+                    readOnly={readOnly}
+                    className={`${empty ? "text-transparent! focus:text-ink-900! dark:focus:text-ink-100!" : ""} ${className}`}
+                    onChange={(event) => onValueChange(event.target.value)}
+                />
+                {empty && (
+                    <span
+                        aria-hidden="true"
+                        className="pointer-events-none absolute inset-y-0 left-3 flex items-center text-sm text-muted group-focus-within/date:hidden"
+                    >
+                        No date
+                    </span>
+                )}
+            </div>
+            <Button
+                variant="ghost"
+                size="xs"
+                aria-label={clearLabel}
+                disabled={disabled || readOnly}
+                onClick={() => {
+                    onValueChange("");
+                    // Remount the native field to discard partially edited date segments.
+                    setClears((count) => count + 1);
+                }}
+            >
+                Clear
+            </Button>
+        </div>
+    );
+}
+
+export function Textarea({
+    id,
+    className = "",
+    "aria-describedby": describedBy,
+    ...props
+}: ComponentProps<"textarea">) {
+    const field = useFieldControl(id, describedBy);
+    return (
+        <textarea
+            {...props}
+            id={field.id}
+            className={`${cotton.textarea} ${className}`}
+            aria-invalid={field.errorId ? true : undefined}
+            aria-describedby={field.describedBy}
+        />
     );
 }
 
@@ -308,14 +438,26 @@ export function NativeSelect({
     "aria-describedby": describedBy,
     "aria-invalid": invalid,
     controlSize = "default",
+    multiple = false,
     ...props
-}: ComponentProps<"select"> & { controlSize?: "default" | "sm" }) {
+}: ComponentProps<"select"> & { controlSize?: "default" | "sm" | "lg" }) {
     const field = useFieldControl(id, describedBy);
-    const recipe =
-        controlSize === "sm" ? cotton.nativeSelectSmall : cotton.nativeSelect;
+    const variants = multiple
+        ? {
+              default: cotton.nativeSelectMultiple,
+              sm: cotton.nativeSelectMultipleSmall,
+              lg: cotton.nativeSelectMultipleLarge,
+          }
+        : {
+              default: cotton.nativeSelect,
+              sm: cotton.nativeSelectSmall,
+              lg: cotton.nativeSelectLarge,
+          };
+    const recipe = variants[controlSize];
     return (
         <select
             {...props}
+            multiple={multiple}
             id={field.id}
             className={`${recipe.className} ${className}`}
             style={{ ...recipe.style, ...style }}
@@ -348,7 +490,7 @@ export function Switch({
     accent?: boolean;
     size?: keyof typeof cotton.switch.sizes;
     className?: string;
-    /** Posts through a real checkbox and keeps the cotton switch's two events. */
+    /** Submit a native checkbox and dispatch the Cotton switch events. */
     embedded?: boolean;
 }) {
     const field = useFieldControl(embedded ? undefined : id);
@@ -372,8 +514,7 @@ export function Switch({
 
     function accessibleLabelText(element: HTMLElement | null | undefined) {
         if (!element) return "";
-        // The island's props script sits inside a wrapping label. textContent
-        // would announce that JSON as the switch's name.
+        // Exclude the island's JSON props script from the accessible label.
         const copy = element.cloneNode(true) as HTMLElement;
         copy.querySelectorAll("script, style").forEach((node) => node.remove());
         return (copy.textContent ?? "").replace(/\s+/g, " ").trim();
@@ -384,9 +525,9 @@ export function Switch({
         const next = !checked;
         const input = inputRef.current;
         if (embedded && input) {
-            // checkedChange reaches a parent before the box shows the new
-            // value. change then reports that value. A label click only
-            // fires change, via the handler below.
+            // Preserve Cotton event order: checkedChange precedes the value
+            // update, then change reports it. Native label activation uses
+            // the input's change handler.
             input.dispatchEvent(
                 new CustomEvent("checkedChange", { bubbles: true }),
             );
@@ -456,7 +597,7 @@ export function Switch({
     );
 }
 
-/** A switch with words beside it that toggle it too, as `<c-n26.toggle>`. */
+/** A switch with a clickable label, equivalent to c-n26.toggle. */
 export function Toggle({
     label,
     checked,
@@ -488,6 +629,7 @@ export function CheckboxCard({
     onCheckedChange,
     label,
     description,
+    wrap = false,
     meta,
     children,
     disabled = false,
@@ -503,6 +645,7 @@ export function CheckboxCard({
     onCheckedChange: (checked: boolean) => void;
     label: string;
     description?: string;
+    wrap?: boolean;
     meta?: ReactNode;
     children?: ReactNode;
     disabled?: boolean;
@@ -511,12 +654,15 @@ export function CheckboxCard({
     checkboxDescribedBy?: string;
     notice?: ReactNode;
     errors?: ReactNode;
-    /** Posts the checkbox with its form, as the Cotton card's input does. */
+    /** Submit the checkbox as part of its containing form. */
     name?: string;
     value?: string;
 }) {
     const id = useId();
     const recipe = cotton.checkboxCard;
+    function textClasses(classes: string) {
+        return wrap ? classes.replace(/\btruncate\b/, "").trim() : classes;
+    }
     const nestedInactive = !checked || disabled;
     return (
         <div
@@ -544,13 +690,16 @@ export function CheckboxCard({
                     }
                 />
                 <span className={recipe.text}>
-                    <span id={`${id}-label`} className={recipe.label}>
+                    <span
+                        id={`${id}-label`}
+                        className={textClasses(recipe.label)}
+                    >
                         {label}
                     </span>
                     {description && (
                         <span
                             id={`${id}-description`}
-                            className={recipe.description}
+                            className={textClasses(recipe.description)}
                         >
                             {description}
                         </span>
@@ -576,7 +725,23 @@ export function CheckboxCard({
     );
 }
 
-/** One nested tick inside a CheckboxCard body, as the Cotton card draws it. */
+export function ChoiceInput({
+    className = "",
+    ...props
+}: ComponentProps<"input"> & { type: "checkbox" | "radio" }) {
+    return (
+        <input
+            {...props}
+            className={`${cotton.checkboxCard.itemInput} ${className}`.trim()}
+        />
+    );
+}
+
+export function Checkbox(props: Omit<ComponentProps<"input">, "type">) {
+    return <ChoiceInput {...props} type="checkbox" />;
+}
+
+/** A nested checkbox option inside a CheckboxCard body. */
 export function CheckboxCardItem({
     name,
     value,
@@ -601,8 +766,7 @@ export function CheckboxCardItem({
     const recipe = cotton.checkboxCard;
     return (
         <label className={recipe.item}>
-            <input
-                type="checkbox"
+            <Checkbox
                 name={name}
                 value={value}
                 defaultChecked={
@@ -616,7 +780,6 @@ export function CheckboxCardItem({
                         : undefined
                 }
                 aria-describedby={describedBy}
-                className={recipe.itemInput}
             />
             <span className={recipe.itemLabel}>{label}</span>
             {meta && <span className={recipe.itemMeta}>{meta}</span>}
@@ -624,7 +787,7 @@ export function CheckboxCardItem({
     );
 }
 
-/** A figure beside a CheckboxCard's label, as text. */
+/** Text beside a CheckboxCard's label. */
 export function CheckboxCardMeta({ children }: { children: ReactNode }) {
     return <span className={cotton.checkboxCard.meta}>{children}</span>;
 }
@@ -651,6 +814,21 @@ export function Callout({
     );
 }
 
+export function RadioGroup({
+    legend,
+    children,
+}: {
+    legend: string;
+    children: ReactNode;
+}) {
+    return (
+        <fieldset className="min-w-0">
+            <legend className={cotton.field.label}>{legend}</legend>
+            <div className="space-y-3">{children}</div>
+        </fieldset>
+    );
+}
+
 export function RadioOption({
     name,
     value,
@@ -658,6 +836,7 @@ export function RadioOption({
     description = "",
     checked,
     disabled = false,
+    grouped = false,
     onChange,
 }: {
     name: string;
@@ -666,10 +845,11 @@ export function RadioOption({
     description?: string;
     checked: boolean;
     disabled?: boolean;
+    grouped?: boolean;
     onChange: () => void;
 }) {
     const id = useId();
-    const recipe = cotton.radioOption;
+    const recipe = grouped ? cotton.groupedRadioOption : cotton.radioOption;
     return (
         <label className={recipe.root}>
             <input
@@ -702,17 +882,20 @@ export function RadioOption({
 
 export function RadioCards({
     legend,
+    description = "",
     min = "14rem",
     errors = [],
     children,
 }: {
     legend: string;
+    description?: string;
     min?: string;
     errors?: string[];
     children: ReactNode;
 }) {
     const id = useId();
     const errorId = errors.length ? `${id}-errors` : undefined;
+    const descriptionId = description ? `${id}-description` : undefined;
     const recipe = cotton.radioCards.group;
     const style = {
         "--radio-card-min": min,
@@ -722,9 +905,16 @@ export function RadioCards({
         <fieldset
             className={recipe.root}
             aria-invalid={errorId ? true : undefined}
-            aria-describedby={errorId}
+            aria-describedby={
+                [descriptionId, errorId].filter(Boolean).join(" ") || undefined
+            }
         >
-            <legend className={recipe.legend}>{legend}</legend>
+            {legend && <legend className={recipe.legend}>{legend}</legend>}
+            {descriptionId && (
+                <p id={descriptionId} className={recipe.description}>
+                    {description}
+                </p>
+            )}
             <div className={recipe.grid} style={style}>
                 {children}
             </div>
@@ -738,6 +928,8 @@ export function RadioCard({
     value,
     label,
     description = "",
+    details,
+    wrap = true,
     example = "",
     reason = "",
     disabled = false,
@@ -752,6 +944,8 @@ export function RadioCard({
     value: string;
     label: string;
     description?: string;
+    details?: ReactNode;
+    wrap?: boolean;
     example?: string;
     reason?: string;
     disabled?: boolean;
@@ -776,21 +970,44 @@ export function RadioCard({
                 className={recipe.input}
             />
             <span className={recipe.content}>
-                <span className={recipe.label}>
-                    <span className={recipe.flairText}>
+                <span className={wrap ? recipe.label : recipe.labelUnwrapped}>
+                    <span
+                        className={
+                            wrap ? recipe.flairText : recipe.flairTextUnwrapped
+                        }
+                    >
                         {label}
-                        {flair && <span className={recipe.flair}>{flair}</span>}
+                        {flair && (
+                            <span
+                                className={
+                                    wrap ? recipe.flair : recipe.flairUnwrapped
+                                }
+                            >
+                                {flair}
+                            </span>
+                        )}
                     </span>
                 </span>
                 {disabled && reason ? (
                     <span className={recipe.reason}>{reason}</span>
                 ) : (
                     description && (
-                        <span className={recipe.description}>
+                        <span
+                            className={
+                                wrap
+                                    ? recipe.description
+                                    : recipe.descriptionUnwrapped
+                            }
+                        >
                             {description}
                         </span>
                     )
                 )}
+                {details != null &&
+                    typeof details !== "boolean" &&
+                    details !== "" && (
+                        <span className={recipe.details}>{details}</span>
+                    )}
                 {example && !disabled && (
                     <span
                         className={recipe.example}
@@ -819,38 +1036,66 @@ export function RadioCard({
     return <label className={rootClass}>{control}</label>;
 }
 
-export function Card({ children }: { children: ReactNode }) {
+export function Card({
+    children,
+    header,
+    flush = false,
+}: {
+    children: ReactNode;
+    header?: ReactNode;
+    flush?: boolean;
+}) {
+    if (header !== undefined) {
+        const [root, heading, body] = flush
+            ? cotton.flushCardWithHeader
+            : cotton.cardWithHeader;
+        return (
+            <div className={root}>
+                <div className={heading}>{header}</div>
+                <div className={body}>{children}</div>
+            </div>
+        );
+    }
     return <div className={cotton.card}>{children}</div>;
 }
 
 export function Table({
     children,
+    hover = true,
     className = "",
 }: {
     children: ReactNode;
+    hover?: boolean;
     className?: string;
 }) {
+    const recipe = hover ? cotton.table : cotton.tableStatic;
     return (
-        <div className={cotton.table[0]}>
-            <table className={`${cotton.table[1]} ${className}`}>
-                {children}
-            </table>
+        <div className={recipe[0]}>
+            <table className={`${recipe[1]} ${className}`}>{children}</table>
         </div>
     );
 }
 
 export function Link({
     children,
+    busy = false,
     className = "",
     tone = "accent",
     ...props
 }: ComponentProps<"a"> & {
-    /** accent is `<c-n26.link>`'s default; current takes the text colour. */
-    tone?: "accent" | "current";
+    busy?: boolean;
+    /** Tones use the corresponding `<c-n26.link>` recipe. */
+    tone?: "accent" | "current" | "muted" | "danger";
 }) {
-    const recipe = tone === "current" ? cotton.linkCurrent : cotton.link;
+    const busyProps = useBusyControl(busy);
+    const recipe = {
+        accent: cotton.link,
+        current: cotton.linkCurrent,
+        muted: cotton.linkMuted,
+        danger: cotton.linkDanger,
+    }[tone];
     return (
-        <a {...props} className={`${recipe[0]} ${className}`}>
+        <a {...props} {...busyProps} className={`${recipe[0]} ${className}`}>
             <span className={recipe[1]}>{children}</span>
         </a>
     );
@@ -863,9 +1108,15 @@ export function Badge({
 }: {
     children: ReactNode;
     className?: string;
-    color?: "amber" | "ink";
+    color?: "amber" | "ink" | "red" | "green" | "orange";
 }) {
-    const recipe = color === "ink" ? cotton.badgeInk : cotton.badge;
+    const recipe = {
+        amber: cotton.badge,
+        ink: cotton.badgeInk,
+        red: cotton.badgeRed,
+        green: cotton.badgeGreen,
+        orange: cotton.badgeOrange,
+    }[color];
     return <span className={`${recipe} ${className}`}>{children}</span>;
 }
 
@@ -902,22 +1153,31 @@ export function ActionBar({
 export function Icon({
     name,
     className = "size-4",
+    tone = "current",
     strokeWidth,
+    label,
 }: {
     name: keyof typeof cotton.icons;
     className?: string;
+    tone?: "current" | "accent" | "muted";
     strokeWidth?: number;
+    label?: string;
 }) {
+    const color = { current: "", accent: "text-accent", muted: "text-muted" }[
+        tone
+    ];
     return (
         <svg
-            className={className}
+            className={color ? `${className} ${color}` : className}
             viewBox="0 0 24 24"
             fill="none"
             stroke="currentColor"
             strokeWidth={strokeWidth ?? (name === "search" ? 1.5 : 2)}
             strokeLinecap="round"
             strokeLinejoin="round"
-            aria-hidden="true"
+            aria-hidden={label ? undefined : true}
+            role={label ? "img" : undefined}
+            aria-label={label}
         >
             {cotton.icons[name].map(({ tag, attrs }, key) =>
                 createElement(tag, { ...attrs, key }),
@@ -936,7 +1196,8 @@ export type SvgNode = {
 /** A badge beside a name: its accessible name and its artwork. */
 export type BadgeMark = { label: string; svg: SvgNode };
 
-// The platform's SVG allowlist, checked again here so data never becomes markup.
+// Validate tags and attributes against the exported platform SVG allowlist
+// before creating elements.
 const SVG_TAGS = new Set(cotton.svgTags);
 const SVG_PROPS = new Set(cotton.svgProps);
 
@@ -952,10 +1213,11 @@ function svgProps(props: Record<string, string>) {
     );
 }
 
-function SvgArt({ node }: { node: SvgNode }): ReactNode {
+export function SvgArt({ node }: { node: SvgNode }): ReactNode {
     if (!SVG_TAGS.has(node.tag)) return null;
     const props: Record<string, string> = svgProps(node.props);
-    // The wrapper names the badge, so the drawing itself stays silent.
+    // The wrapper supplies the badge's accessible name; hide its SVG from
+    // assistive technology.
     if (node.tag === "svg") {
         props["aria-hidden"] = "true";
         props.focusable = "false";
@@ -973,9 +1235,20 @@ function SvgArt({ node }: { node: SvgNode }): ReactNode {
     );
 }
 
-export function Artwork({ node }: { node: SvgNode }) {
+export function Artwork({
+    node,
+    className = cotton.userLink.flair,
+    tone = "current",
+}: {
+    node: SvgNode;
+    className?: string;
+    tone?: "current" | "ink";
+}) {
     return (
-        <span className={cotton.userLink.flair} aria-hidden="true">
+        <span
+            className={`${className} ${tone === "ink" ? "text-ink-800 dark:text-ink-200" : ""}`.trim()}
+            aria-hidden="true"
+        >
             <SvgArt node={node} />
         </span>
     );
@@ -992,9 +1265,8 @@ export function ColorSwatch({ color }: { color: string }) {
 }
 
 /**
- * A person's name in the surrounding colour, with their badge after it, as
- * `<c-n26.user-link tone="current">` draws it. Without an href the name is
- * plain text, as on a button that already does something else.
+ * Render a name and optional badge using the current text colour. Omit href to
+ * use plain text inside other controls.
  */
 export function UserLink({
     name,
@@ -1031,10 +1303,10 @@ export function UserLink({
     );
 }
 
-/** The class of the site bar's account button, as `<c-n26.site.nav>` draws it. */
+/** Classes for the site navigation account button. */
 export const siteNavAccountButton = cotton.siteNavTrigger.button;
 
-/** The inside of the site bar's account button: the name, the icons and the unread pill. */
+/** Account button content: name, icons and unread count. */
 export function SiteNavAccount({
     name,
     unread,
@@ -1064,8 +1336,8 @@ export function SiteNavAccount({
 }
 
 /**
- * A red count pill, as `<c-n26.count-badge>` draws it: nothing at zero, the
- * face capped at `max`, and the real count spoken with `label`.
+ * Hide zero counts and cap displayed counts at max. With label, announce the
+ * uncapped count followed by label as a suffix.
  */
 export function CountBadge({
     count,
@@ -1172,8 +1444,8 @@ export type PickOption = {
 };
 
 /**
- * One tickable option. A grant or a priced hold is drawn fixed and disabled,
- * so it posts nothing an owner could take back.
+ * A checkbox option. Granted and priced assignments are disabled so the form
+ * cannot remove them.
  */
 export function PickBox({
     option,
@@ -1220,12 +1492,19 @@ export function PickBox({
 export function PickLegend({
     name,
     caption,
+    tone = "default",
+    className,
 }: {
     name: string;
     caption: string;
+    tone?: "default" | "muted";
+    className?: string;
 }) {
+    const recipe =
+        tone === "muted" ? cotton.pickList.mutedLegend : cotton.pickList.legend;
+
     return (
-        <legend className={cotton.pickList.legend}>
+        <legend className={className ? `${recipe} ${className}` : recipe}>
             {name}
             {caption && (
                 <>
@@ -1237,7 +1516,7 @@ export function PickLegend({
     );
 }
 
-/** The c-n26.tick-list layout: named groups of plain ticked rows. */
+/** Named groups of checkbox options using the c-n26.tick-list layout. */
 export function TickList({ children }: { children: ReactNode }) {
     return <div className={cotton.tickList.root}>{children}</div>;
 }
@@ -1316,8 +1595,18 @@ export {
     type SwitcherRow,
 } from "./QuickSwitcher";
 export { HelpPopover } from "./HelpPopover";
+export { Tooltip } from "./Tooltip";
+export { GangFigures, type GangFiguresData } from "./GangFigures";
+export { RosterBreakdown, type RosterSummaryData } from "./RosterBreakdown";
 export { IncomeTooltip, type IncomeTooltipProps } from "./IncomeTooltip";
 export { NameList, type CountedName } from "./NameList";
+export {
+    ModelPreview,
+    isModelPreview,
+    ModelCardBody,
+    CardControlsContext,
+    type ModelPreviewProps,
+} from "./ModelPreview";
 export {
     useAnchoredPlacement,
     useDismiss,
@@ -1340,3 +1629,272 @@ export {
     guardDialogSubmission,
     useCampaignDialogRequests,
 } from "./campaignNavigation";
+
+type WorkflowContentsProps = {
+    title: string;
+    lead?: string;
+    breadcrumb: ReactNode;
+    actions?: ReactNode;
+    trailing?: ReactNode;
+    progress?: ReactNode;
+    children: ReactNode;
+    footer: ReactNode;
+    headingRef?: Ref<HTMLHeadingElement>;
+};
+function WorkflowContents({
+    title,
+    lead,
+    breadcrumb,
+    actions,
+    trailing,
+    progress,
+    children,
+    footer,
+    headingRef,
+}: WorkflowContentsProps) {
+    const recipe = cotton.workflowPage;
+    const h = recipe.header;
+    const body = (
+        <>
+            {children}
+            {footer && <div className={recipe.footer}>{footer}</div>}
+        </>
+    );
+    return (
+        <>
+            <div className={h[0]}>
+                <div className={h[1]}>
+                    <div className={h[2]}>{breadcrumb}</div>
+                </div>
+                <div className={h[3]}>
+                    <div className={h[4]}>
+                        <div className="flex items-center gap-2">
+                            <h1
+                                ref={headingRef}
+                                tabIndex={headingRef ? -1 : undefined}
+                                className={h[5]}
+                            >
+                                {title}
+                            </h1>
+                            {trailing}
+                        </div>
+                        {lead && <p className={h[6]}>{lead}</p>}
+                    </div>
+                    {actions && <div className={h[7]}>{actions}</div>}
+                </div>
+            </div>
+            {progress ? (
+                <div className={recipe.flowLayout.root}>
+                    <div className={recipe.flowLayout.columns}>
+                        {progress}
+                        <div className={recipe.flowLayout.body}>{body}</div>
+                    </div>
+                </div>
+            ) : (
+                body
+            )}
+        </>
+    );
+}
+export function ModelHeader(props: Omit<WorkflowContentsProps, "footer">) {
+    return (
+        <div data-busy="off" className={cotton.modelHeader}>
+            <WorkflowContents {...props} footer={null} />
+        </div>
+    );
+}
+
+export function WorkflowLayout({
+    fullWidth,
+    ...props
+}: WorkflowContentsProps & { fullWidth?: boolean }) {
+    return (
+        <div
+            data-busy="off"
+            className={
+                fullWidth
+                    ? cotton.workflowPage.wideRoot
+                    : cotton.workflowPage.root
+            }
+        >
+            <WorkflowContents {...props} />
+        </div>
+    );
+}
+export function WorkflowPage({
+    title,
+    lead,
+    breadcrumb,
+    actions,
+    trailing,
+    progress,
+    children,
+    footer,
+    headingRef,
+    ...form
+}: ComponentProps<"form"> & WorkflowContentsProps) {
+    return (
+        <form
+            {...form}
+            data-busy="off"
+            className={
+                progress
+                    ? cotton.workflowPage.wideRoot
+                    : cotton.workflowPage.root
+            }
+        >
+            <WorkflowContents
+                {...{
+                    title,
+                    lead,
+                    breadcrumb,
+                    actions,
+                    trailing,
+                    progress,
+                    children,
+                    footer,
+                    headingRef,
+                }}
+            />
+        </form>
+    );
+}
+
+export function FormSection({
+    title,
+    description,
+    boxed = false,
+    children,
+}: {
+    title?: ReactNode;
+    description?: ReactNode;
+    boxed?: boolean;
+    children: ReactNode;
+}) {
+    const s = cotton.workflowPage.section;
+    return (
+        <section className={boxed ? `${s[0]} n26-form-section-card` : s[0]}>
+            {(title || description) && (
+                <div className={s[1]}>
+                    {title && <h2 className={s[2]}>{title}</h2>}
+                    {description && <p className={s[3]}>{description}</p>}
+                </div>
+            )}
+            <div className={s[4]}>{children}</div>
+        </section>
+    );
+}
+
+export function Breadcrumbs({
+    items,
+}: {
+    items: Array<{ label: ReactNode; href?: string }>;
+}) {
+    const b = cotton.workflowPage.breadcrumb;
+    return (
+        <nav aria-label="Breadcrumb">
+            <ol
+                className={b.list}
+                style={{ "--bc-separator": "'/'" } as CSSProperties}
+            >
+                {items.map((item, i) => (
+                    <li key={i} className={b.item}>
+                        {item.href ? (
+                            <a href={item.href} className={b.link}>
+                                {item.label}
+                            </a>
+                        ) : (
+                            <span
+                                className={
+                                    i === items.length - 1
+                                        ? b.current
+                                        : undefined
+                                }
+                                aria-current={
+                                    i === items.length - 1 ? "page" : undefined
+                                }
+                            >
+                                {item.label}
+                            </span>
+                        )}
+                    </li>
+                ))}
+            </ol>
+        </nav>
+    );
+}
+
+export { useWorkflowForm, type WorkflowResult } from "./useWorkflowForm";
+
+export {
+    HireCatalogue,
+    type CatalogueData,
+    type HireEntry,
+    type HireSection,
+    type HireGroup,
+    type HireOption,
+} from "./HireCatalogue";
+
+export { Alert, type AlertTone } from "./Alert";
+
+export {
+    CatalogueFrame,
+    type CatalogueEntry,
+    type CatalogueSection,
+} from "./CatalogueFrame";
+
+export {
+    EquipmentRow,
+    equipmentDraft,
+    type EquipmentDraft,
+    EquipmentChoices,
+    equipmentDefaults,
+    Tally,
+    EquipmentRail,
+    type EquipmentEntry,
+    type EquipmentPurchase,
+    type EquipmentChoice,
+} from "./Equipment";
+
+export { ModelCard, type ModelCardData } from "./ModelCard";
+export { ModelScreenTabs, type ModelScreenTab } from "./ModelScreenTabs";
+
+export {
+    EquipmentModel,
+    EquipmentBudget,
+    isEquipmentModel,
+    type EquipmentModelData,
+} from "./EquipmentModel";
+
+export { TabLinks, type TabLink } from "./TabLinks";
+export { Tabs, type PanelTab } from "./Tabs";
+export { InlineGroup, SplitRow, Stack } from "./Layout";
+export { RichText, type RichTextNode } from "./RichText";
+
+export { choiceRecipes, type ChoiceRecipes } from "./ChoiceRecipes";
+export { RollResult } from "./RollResult";
+
+export { PaymentFigures, type PaymentFiguresData } from "./PaymentFigures";
+
+export {
+    ActionFacts,
+    type ActionFactsData,
+    ActionText,
+    ActionDetail,
+    ActionFooterLink,
+    ActionAttempts,
+} from "./ActionFacts";
+
+export {
+    InlineError,
+    LiveRegion,
+    SectionHeading,
+    StatusText,
+    Text,
+} from "./Typography";
+
+export {
+    RecordTableControls,
+    type ListingFilter,
+    type RecordTableControlsProps,
+} from "./RecordTableControls";

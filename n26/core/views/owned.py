@@ -1,107 +1,51 @@
-"""What a fighter already owns — selling it, handing it on, taking it off.
+"""Manage stored possessions and counter values through owner-authorised operations.
 
-Seven acts, seven addresses, one shape each: a POST names the assignment
-in its path, an ``operation`` writes it, and the reader lands back where
-they clicked. They are addressed by *assignment* rather than by
-fighter, because that is what they are about — a weapon on a fighter, a
-sight on that weapon, a crate in the stash are all one assignment — and
-because the next screen that wants them (a gang sheet, a stash page) then needs
-no routes of its own.
+Possession routes identify assignments, which can belong to models, stashes
+or weapons. Exclude foundational assignments such as a model's profile and
+a gang's type from equipment actions.
 
-Which dialog is open is URL state on the screen that opened it
-(``?sell=<assignment>``), so an open confirmation is a link, survives a
-reload, and is drawn by the server rather than revealed by a script. The
-click behind it is a real form to a real address, so it works with
-scripting switched off.
+Sale, refund and removal are distinct: sales return rating-based proceeds,
+refunds return recorded payments, and removal returns nothing. Reassignment
+preserves pricing; option changes settle their difference on the owned item.
+Accessory purchases attach to a particular weapon.
 
-An operation that refuses an act answers on the screen it was clicked
-from — a control the page drew is owed a sentence, not a traceback — and
-nothing is written, because the refusal unwinds the transaction.
-
-Each act responds in one of two shapes. A plain submission redirects back to
-the screen the click came from. One sent by htmx gets a partial update
-instead — the changed row, the money, the panel closed — built by
-:func:`n26.core.views.equip.render_update`; the protocol is documented in
-:mod:`n26.core.views.htmx`.
-
-The acts are deliberately distinct, and the ledger says which happened:
-
-``sell``
-    Half of the thing's rating, rounded up, into the gang's credits.
-    Not a refund: what was paid has nothing to do with it. A gun with
-    something bolted to it asks one more question — whether the
-    accessories are being sold with it or kept — because those are two
-    sales at two prices.
-``reassign``
-    A move to another model, to the stash, onto a weapon, or off a
-    weapon onto the fighter still holding it. No money, and no
-    re-pricing. Fitting and detaching are asked as questions of their
-    own — ``?fit=`` and ``?detach=`` rather than ``?reassign=`` —
-    because which model holds a thing and which gun it is bolted to are
-    not one question, however much they are one act.
-``refund``
-    Undoing the purchase: everything that was handed over comes back —
-    credits, and the Trade Points a founding allowance paid. The amount
-    paid and the rating part company at the first discount, which is why
-    this is not a sale.
-``remove``
-    Permanently removed from the gang, with no credit change.
-``accessorise``
-    A purchase, hosted on the weapon rather than on the fighter. The only
-    one that adds something.
-``rechoose``
-    Taking a thing with different alternatives to the ones it was bought
-    with. The difference settles either way, on the thing's own line.
+Confirmation state comes from URL parameters. Ordinary POST responses redirect
+to the source page; htmx responses update its existing hosts and deliver
+messages as toasts. Determine source rows before operations move or archive
+assignments. See n26.core.views.htmx.
 """
-
-from dataclasses import dataclass
 
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required
-from django.core.exceptions import ValidationError
 from django.http import Http404, HttpResponse
 from django.shortcuts import render
 from django.urls import reverse
 from django.views.decorators.http import require_http_methods, require_POST
 
+from n26.core.model_card_commands import MOST_A_TALLY_MOVES
 from n26.core.owned import (
     DIALOGS,
     EquipHost,
     can_unbolt,
     is_built_in_profile,
-    is_detachable,
     is_possession,
     thing_key,
     weapons_on,
     with_query,
 )
+from n26.core.owned_actions import refund_words, refunded_credits, removal_words
 from n26.core.views.htmx import is_htmx, no_update
 from n26.core.views.permissions import _own_assignment_or_404, _safe_redirect
 from n26.library.models import marked_name
 from n26.library.staged import sees_staged
 
-#: The largest step this address will take, either way. Far above any
-#: step a control offers, and far below what the column holds.
-MOST_A_TALLY_MOVES = 1000
-
 
 def link_counters(card, back="", *, adjust=False):
-    """Point every counter line on this card at what changes it.
+    """Add controls for drawn, assigned counters without querying.
 
-    Costs no queries: the line already carries the assignment behind it,
-    and this only turns it into a URL. A line with none keeps an empty
-    href and draws as a number with nothing to click — which is right
-    for a card depicting nobody, and for every screen that shows a
-    counter without offering to move it.
-
-    ``back`` is the screen the card is drawn on, which the controls carry
-    so a reader with no scripting lands there. It is passed rather than
-    read off the request because a card redrawn after an act is rendered
-    under that act's own address, and a control sent back carrying it
-    would return the next reader to a POST-only endpoint.
-
-    A counter the author marked undrawn is passed over: it stays on the
-    card so conditions can check it, and no screen offers to move it.
+    Use the supplied source-page ``back`` rather than the request path: card
+    updates can run under POST-only operation URLs. Undrawn counters remain
+    available for conditions but receive no editing control.
     """
     for line in card.counters:
         if line.drawn and line.assignment_id:
@@ -112,22 +56,10 @@ def link_counters(card, back="", *, adjust=False):
 
 
 def _possession_or_404(request, pk):
-    """One of the viewer's own assignments, and one these acts are *about*.
+    """Resolve an owned assignment and reject non-possession kinds with 404.
 
-    ``_own_assignment_or_404`` answers who may act; this answers on what.
-    Both are needed, because a gang holds a great deal that is not kit and
-    every bit of it is an assignment with a primary key: the assignment
-    naming a model's profile **is** the model, and selling it would take
-    the fighter off the roster and everything they carry with them, for
-    half the price of the profile and nothing for the kit. The one naming
-    the gang's type is the gang. Neither has any business arriving at a
-    listing row's Sell button.
-
-    A 404 rather than a message: no control anywhere draws these
-    addresses, so a click that reaches here is a hand-made URL, and the
-    honest answer is that there is no such thing to sell. That is
-    different from the refusals below, which answer a control that does
-    exist with a reason.
+    Profiles and gang-type assignments are foundational records, so equipment
+    routes must not expose sale or removal for them.
     """
     assignment = _own_assignment_or_404(request, pk)
     if not is_possession(assignment.assignable):
@@ -135,33 +67,11 @@ def _possession_or_404(request, pk):
     return assignment
 
 
-def _bundled_profile_message(assignment, act):
-    """Why a weapon's own profile cannot leave without the gun."""
-    name = assignment.assignable.name or str(assignment.assignable)
-    weapon = str(assignment.parent.assignable) if assignment.parent_id else "the weapon"
-    return f"You cannot {act} {name} on its own. It comes with {weapon}."
-
-
-def _refuse_bundled_profile(request, assignment, act, back):
-    """Answer a handmade click on a weapon profile that came with the gun."""
-    if not is_built_in_profile(assignment):
-        return None
-    messages.error(request, _bundled_profile_message(assignment, act))
-    return _unchanged(request, back)
-
-
 def _held(host, pk):
-    """The stored possession ``pk`` names, if this host is carrying it.
+    """Find an actionable possession in the host's loaded assignment tree.
 
-    The host's roots are the whole of the permission check for drawing a
-    dialog about it — and it is free, where fetching it again would be a
-    query per click. Broadcast assignments are skipped on a fighter's card:
-    they ride it so gang-wide rules reach it, and they are not this
-    fighter's to sell.
-
-    The same kind test the routes apply, so a URL naming the fighter's own
-    profile draws no dialog rather than a confirmation whose click would
-    404 — a screen must not ask a question its answer refuses.
+    Ignore broadcast and suppressed nodes. Gang-broadcast equipment belongs to
+    the gang, not the model whose card includes it.
     """
     for root in host.roots:
         for node in root.walk():
@@ -188,7 +98,7 @@ def _roster(gang):
 
 
 def _other_models(gang, miniature):
-    """Everyone else on the roster — where a thing could go instead."""
+    """List alternative live models on the gang's roster."""
     if miniature is None:
         return _roster(gang)
     return [model for model in _roster(gang) if model.pk != miniature.pk]
@@ -206,17 +116,9 @@ def _gang_weapons(gang):
 
 
 def accessory_catalogue(*, include_staged=False):
-    """Every accessory a reader may fit, read in one go.
+    """Load selectable accessories and their fit categories once for all weapons.
 
-    The whole table, because a screen showing a fighter's guns needs the
-    whole of it: what fits is decided per weapon in Python, so six guns
-    cost this one read rather than six. The table is small — a library's
-    accessories are counted in dozens where its weapons are counted in
-    hundreds.
-
-    ``fits_category`` comes with it. Building an accessory's selector
-    reads that category, so leaving it to be fetched later would turn one
-    query into one per accessory.
+    Fit checks run in Python; preloading categories prevents a query per accessory.
     """
     from n26.library.models import WeaponAccessory
 
@@ -228,16 +130,10 @@ def accessory_catalogue(*, include_staged=False):
 
 
 def fitting_accessories(weapon, catalogue=None, *, include_staged=False):
-    """What a reader is offered to bolt onto this weapon, priced.
+    """Price selectable accessories compatible with a weapon.
 
-    Narrowed to what fits — the bracket in the accessory's name, as
-    data. That shortens a list; it settles nothing, and
-    ``Operation.buy`` will bolt anything to anything, exactly as the
-    browse notes read. A shorter list is help, and a refusal would be a
-    rule the book does not have.
-
-    ``catalogue`` is the accessories to sift, for a caller asking this of
-    several weapons; without one it reads them itself.
+    Reuse ``catalogue`` for multiple weapons. Compatibility narrows suggestions;
+    the purchase operation does not prohibit other combinations.
     """
     if catalogue is None:
         catalogue = accessory_catalogue(include_staged=include_staged)
@@ -249,12 +145,7 @@ def fitting_accessories(weapon, catalogue=None, *, include_staged=False):
 
 
 def _asked(request):
-    """Which dialog this address is asking for, and about which assignment.
-
-    One at a time, in :data:`n26.core.owned.DIALOGS` order: a URL naming
-    two is answered with whichever comes first there, because two open
-    panels is not a state a page can mean.
-    """
+    """Select the first named confirmation in DIALOGS order when several parameters exist."""
     for kind in DIALOGS:
         named = request.GET.get(kind)
         if named:
@@ -262,99 +153,32 @@ def _asked(request):
     return None, None
 
 
-#: The act a question submits to, where that is not the question's own
-#: name. Fitting an accessory to a gun, and taking one off, are asked
-#: on their own, because Reassign is about which model holds a thing and
-#: these are not, and both are answered by the move that does it.
+#: Fit and Detach confirmation panels submit to the shared reassignment route.
 ROUTES = {"fit": "reassign", "detach": "reassign"}
 
 
-def refunded_credits(gang, paid):
-    """What a refund of something bought for ``paid`` puts back in this
-    gang's pocket.
-
-    Nothing, where the gang was founded with no budget: it counts no
-    credits — its number is its rating — so the ledger's figure is a
-    number nobody watching the gang would see move.
-    """
-    return 0 if gang.credits_unlimited else paid
-
-
-def refund_words(gang, paid, trade_points):
-    """What a refund hands back, as a phrase to drop into a sentence.
-
-    Both figures where both moved, and the one that did otherwise. A gang
-    spending its models' founding allowances and nothing else is told
-    about the Trade Points alone, because naming a sum of money would
-    promise it a figure that never moves.
-    """
-    from django.template.defaultfilters import pluralize
-
-    credits = refunded_credits(gang, paid)
-    if not trade_points:
-        return f"{credits}¢"
-    points = f"{trade_points} Trade Point{pluralize(trade_points)}"
-    return f"{credits}¢ and {points}" if credits else points
-
-
-def removal_words(gang, paid, trade_points):
-    """The sentence under a removal: what it hands back, and what Refund
-    would hand back instead.
-
-    A gang with a budget hears about credits, which is what its removals
-    keep spent. A gang counting none hears what it would actually get —
-    its models' founding Trade Points — because "the amount paid" would
-    name money it has none of, and where no allowance paid for the thing
-    there is nothing to point it at.
-    """
-    if not gang.credits_unlimited:
-        return "No credits are returned. Use Refund instead to recover the amount paid."
-    if trade_points:
-        return (
-            "Nothing comes back. Use Refund instead to get "
-            f"{refund_words(gang, paid, trade_points)} back."
-        )
-    return "Nothing comes back."
-
-
 def _panel(request, assignment, kind, at):
-    """What every one of these dialogs says, whatever it is asking."""
+    """Build shared confirmation fields, preserving catalogue and section navigation state."""
     from n26.core.views.choose import SHOWING, showing_dismissed
 
     return {
         "kind": kind,
-        # With the book's asterisk where this is a two-slot weapon, as
-        # the line the reader clicked draws it.
+        # Keep the two-slot marker used by the clicked listing label.
         "name": marked_name(assignment.assignable),
         "cancel_url": at,
         "action": reverse(f"n26-{ROUTES.get(kind, kind)}", args=[assignment.pk]),
         "list": request.GET.get("list", ""),
-        # Which section tab the reader had open, carried through the
-        # click so the answer lands where the question was asked. The
-        # listing's own form does this with a hidden field the picker
-        # writes; a dialog is a form of its own and has to say it here.
+        # Preserve the catalogue section in this separate confirmation form.
         "section": request.GET.get("section", ""),
         "dismissed": SHOWING if showing_dismissed(at) else "",
     }
 
 
 def panel_response(request, dialog, *, htmx=True):
-    """The confirmation panel alone, for an htmx GET that named one.
+    """Render a confirmation partial for htmx GETs, otherwise return ``None``.
 
-    ``None`` for every other request, so a caller reads it as "not that
-    kind of click" and carries on rendering the screen.
-
-    ``HX-Replace-Url`` sets the address to the one that renders this
-    panel on a plain visit — so a reload draws it again and a link to it
-    works. Replaced rather than pushed: an open confirmation is not
-    somewhere to go back to, and the panel's own way out already stands
-    where the back button would.
-
-    ``htmx`` is whether the panel's own submit may post partially: only
-    a screen holding every element such an update names may say so. The
-    equip screens do; the model's own page holds no row an update could
-    name, so there the act is an ordinary post and the page is drawn
-    again.
+    Replace the URL so reloads reproduce the open panel. Only callers containing
+    all required update hosts may permit partial form submission.
     """
     if request.method != "GET" or not is_htmx(request):
         return None
@@ -366,19 +190,10 @@ def panel_response(request, dialog, *, htmx=True):
 
 
 def accessorise_dialogs(request, host: EquipHost):
-    """The accessory question for every weapon on this host, all of them.
+    """Build one accessory panel per owned weapon using a shared catalogue query.
 
-    Not only the one the URL names. A page draws the lot — closed, and
-    each one addressed by the id of the assignment it is about — so the click
-    that opens one is the browser showing a panel that is already there
-    rather than a rebuild of a screen that can run to hundreds of rows.
-    The address is still what says which is open: with no script the
-    button is a link, and the one it names is the one drawn open here.
-
-    Every weapon costs the same single read of the accessory table.
-    Fitting is then arithmetic on what the host already holds, so a screen
-    carrying six guns asks the database exactly what a screen carrying one
-    does — and a screen carrying none asks nothing.
+    The URL selects which panel starts open. Pre-rendered panels avoid rebuilding
+    the listing for each open action; hosts without weapons issue no catalogue read.
     """
     kind, named = _asked(request)
     weapons = weapons_on(host)
@@ -394,35 +209,34 @@ def accessorise_dialogs(request, host: EquipHost):
         dialogs.append(
             panel
             | {
-                # The assignment this is about, which is also what the
-                # control that opens it names.
+                # Use the assignment identifier shared with the panel-opening control.
                 "id": pk,
                 "open": kind == "accessorise" and named == pk,
                 "title": f"Add an accessory to {panel['name']}",
                 "accessories": accessories,
-                # Nothing that fits is nothing to click. The panel says so
-                # and offers the way out, rather than a green button over an
-                # empty list — the commit is the one control that must mean
-                # something.
+                # Omit the submit control when there are no compatible accessory suggestions.
                 "submit_label": "Add accessory" if accessories else "",
                 "submit_variant": "success",
             }
         )
-    return dialogs
+    from n26.core.equip_display import owned_description
+
+    return [dialog | {"lead": owned_description(dialog)} for dialog in dialogs]
 
 
 def owned_dialog(request, host: EquipHost):
-    """The dialog the URL says is open, as a template's worth of facts.
+    """Return a selected panel with consequences shared by both renderers."""
+    from n26.core.equip_display import owned_description
 
-    One of the query parameters in :data:`n26.core.owned.DIALOGS`, naming
-    an assignment on this host. A name that is not on the host draws nothing at
-    all: a stale link is a page without a dialog, not an error worth a
-    screen.
+    dialog = _owned_dialog(request, host)
+    return dialog | {"lead": owned_description(dialog)} if dialog is not None else None
 
-    ``accessorise`` is not among them: that question is drawn for every
-    weapon on the host by :func:`accessorise_dialogs`, one of which the
-    address opens. Answering it here as well would draw the same panel
-    twice.
+
+def _owned_dialog(request, host: EquipHost):
+    """Build the URL-selected confirmation for an actionable possession on this host.
+
+    Unknown assignments and invalid actions display no panel. Accessory purchase
+    panels are built separately by ``accessorise_dialogs`` to avoid duplication.
     """
     from n26.core.operations import (
         MINIMUM_PROCEEDS,
@@ -442,58 +256,37 @@ def owned_dialog(request, host: EquipHost):
         return None
     if kind == "reassign" and assignment.pk in host.bound_items:
         return None
-    # A weapon's own profile belongs to the gun. A screen must not
-    # ask a question its answer refuses, so those addresses draw nothing.
+    # Suppress separate removal confirmations for bundled profiles.
     if kind in {"sell", "refund", "remove"} and is_built_in_profile(assignment):
         return None
 
-    # What a refund of this would hand back, asked once and only where
-    # the answer decides something: what the refund panel promises, and
-    # whether a gang that returns no credits has Trade Points to return
-    # instead. A gang with a budget always offers the act, so its remove
-    # panel settles that without asking.
+    # Read recorded payments only when they affect refund availability or wording.
     asks_figures = kind == "refund" or (kind == "remove" and gang.credits_unlimited)
     refunding, paid = refund_of(assignment) if asks_figures else ((), 0)
     points = trade_points_in(refunding)
-    # A gang founded without a budget pays no credits, so a refund of a
-    # purchase it made in credits alone would give nothing back: that
-    # address asks the remove question instead, exactly as the
-    # fighter-level flow answers. Points off a founding allowance are a
-    # different matter — those come back.
+    # Unlimited-credit purchases with no refundable Trade Points use removal.
     if kind == "refund" and gang.credits_unlimited and not points:
         kind = "remove"
 
     name = marked_name(assignment.assignable)
-    # A part is what hangs off something else — ammo in a gun, a sight
-    # bolted to it. It is removed rather than deleted, because what is
-    # left afterwards is still the fighter's gun.
+    # Use Remove for nested possessions because their top-level weapon remains.
     is_part = assignment.parent_id is not None
     dialog = _panel(request, assignment, kind, host.at) | {
         "stash_host": host.is_stash,
-        # The removal panel's own sentence, worked out where the figures
-        # are already in hand rather than by the template asking whether
-        # this gang has a budget.
+        # Compute removal wording here using the already-loaded payment figures.
         "remove_note": removal_words(gang, paid, points),
     }
 
     if kind == "sell":
-        # Anything bolted on that the gang could keep instead of selling.
-        # Keeping them is what the dialog offers first, so it is also what
-        # the figures are worked out for: the number a reader is shown is
-        # the number the button they are looking at will pay.
-        #
-        # With nowhere to keep them there is no choice to offer, and the
-        # route behind this reads the stash the same way — a screen must
-        # not ask a question its answer cannot honour.
+        # Default proceeds to keeping detachable accessories in the stash.
+        # Offer that choice only when a stash exists, matching the sale route.
         keepable = (
             detachable_children(assignment)
             if getattr(gang, "stash", None) is not None
             else []
         )
         _, rating, proceeds = sale_of(assignment, keeping=keepable)
-        # Half of the figure, or the floor — whichever decided it. The
-        # arithmetic is stated because the number is money and there is
-        # nothing on the page for a reader to check it against.
+        # Explain whether rounding or the minimum sale price determined proceeds.
         halved = proceeds * 2 <= rating + 1
         sale = dialog | {
             "title": f"Sell {name}?",
@@ -510,15 +303,11 @@ def owned_dialog(request, host: EquipHost):
         }
         if not keepable:
             return sale
-        # The second figure, priced the same way: selling the whole of it
-        # pays more, and the choice is not one a reader can make on the
-        # strength of a number that describes only one of the answers.
+        # Show separate proceeds for selling the detachable accessories too.
         _, _, with_extras = sale_of(assignment)
         word = "accessory" if len(keepable) == 1 else "accessories"
         return sale | {
-            # Named rather than counted: the reader is deciding whether
-            # they want *these* back later, and a bare "2 accessories"
-            # answers none of that.
+            # Name the accessories being kept or sold so the choice identifies its contents.
             "keepable": ", ".join(str(child.assignable) for child in keepable),
             "keep_label": f"Stash the {word}",
             "keep_detail": f"Keep to refit later. {proceeds}¢ for the gun alone.",
@@ -555,31 +344,20 @@ def owned_dialog(request, host: EquipHost):
         }
 
     if kind == "fit":
-        # An accessory is the only thing bolted onto anything, so a URL
-        # naming something else draws no dialog at all. Without this a
-        # gun's own address opens a picker holding that same gun, whose
-        # answer would be attaching it to itself — a screen must not ask
-        # a question its answer refuses.
+        # Reject Fit panels for non-accessories to prevent invalid self-attachment choices.
         if assignment.weapon_accessory_id is None:
             return None
-        # A sight the gun came with belongs to the package. Unbolting it
-        # onto another gun would leave the gang holding something the
-        # sale of this gun is meant to take with it.
+        # Bundled accessories stay with their granting weapon.
+        # Enforce this here because the reassignment operation does not reject them.
         if assignment.caused_by_id is not None:
             return None
-        # Every gun on the card except the one this already hangs off,
-        # and not only the ones the accessory was written for: what fits
-        # what is information rather than a gate, and an owner may bolt
-        # anything to anything. The gun it is already on is not a
-        # destination — fitting it there would be leaving it where it is.
+        # Offer other weapons without compatibility gating, excluding the current parent.
         weapons = [
             node
             for node in weapons_on(host)
             if node.assignment.pk != assignment.parent_id
         ]
-        # A bolted accessory with no other gun on the card has nowhere
-        # to go, and the row does not draw Fit for it. A loose one still
-        # gets the panel, which says there is no weapon here.
+        # Hide Fit when an attached accessory has no alternative weapon; loose ones show the empty state.
         if not weapons and assignment.parent_id is not None:
             return None
         return dialog | {
@@ -593,9 +371,7 @@ def owned_dialog(request, host: EquipHost):
         }
 
     if kind == "detach":
-        # Only a copy that can come off and stay with the gang. A firing
-        # line cannot; a sight the gun came with cannot; something
-        # already loose has nothing to come off.
+        # Detach applies only to independently bought, currently attached accessories.
         if not can_unbolt(assignment):
             return None
         parent = assignment.parent.assignable
@@ -606,32 +382,55 @@ def owned_dialog(request, host: EquipHost):
         }
 
     if kind == "rechoose":
-        # The same controls the row for sale draws, starting on what this
-        # copy took rather than on what a buyer would be handed. What a
-        # swap adds is beside each option; what it settles to is on the
-        # copy's own line once it is saved, because that is where the
-        # figure it changes lives.
         from n26.core.browse import offered_choices
-        from n26.core.listing import pick_groups
+        from n26.core.listing import pick_group_props, pick_groups
+        from n26.core.operations import option_refunds
+        from n26.library.models.assignable import Optioned
 
         thing = assignment.assignable
-        taken = {row.default_set_id for row in assignment.chosen_options.all()}
+        if not isinstance(thing, Optioned) or not thing.offers_a_choice:
+            return None
+        recorded = list(assignment.chosen_options.select_related("default_set"))
+        taken = {row.default_set_id for row in recorded}
+        choices = pick_groups(offered_choices(thing), thing_key(thing), taken=taken)
+        refunds = option_refunds(assignment, [row.default_set for row in recorded])
         return dialog | {
             "title": f"Change {name}'s options",
-            "choices": pick_groups(
-                offered_choices(thing), thing_key(thing), taken=taken
-            ),
+            "choices": choices,
+            "price_preview": {
+                "changing": True,
+                "choices": pick_group_props(choices),
+                "before": sum(row.default_set.price for row in recorded),
+                "held": sorted(str(key) for key in taken),
+                "refunds": [
+                    {
+                        "setKey": str(key),
+                        "entries": [
+                            {"key": str(row.pk), "paid": entry.paid}
+                            for row in rows
+                            if (entry := getattr(row, "ledger_entry", None)) is not None
+                            and entry.paid
+                        ],
+                    }
+                    for key, rows in refunds.items()
+                ],
+                "resolution": [
+                    {
+                        "choose": group.choose if group is not None else "one",
+                        "options": [
+                            {"setKey": str(option.pk), "price": option.price}
+                            for option in options
+                        ],
+                    }
+                    for group, options in thing.grouped_options()
+                ],
+            },
             "submit_label": "Save options",
             "submit_variant": "success",
         }
 
     if kind == "refund":
-        # The figures are what the ledger says was handed over, which is
-        # not on the page anywhere and is not the price the listing
-        # quotes — so the sentence says which numbers they are as well as
-        # what they are. Trade Points are named where any moved: a gang
-        # spending its founding allowance is being handed back the only
-        # thing it paid.
+        # Refunds use recorded payments rather than catalogue prices, including founding trade points.
         credits = refunded_credits(gang, paid)
         return dialog | {
             "title": f"Refund {name}?",
@@ -655,12 +454,9 @@ def owned_dialog(request, host: EquipHost):
 
 
 def link_stash_actions(sheet, at, *, refunds=True, bound_items=frozenset()):
-    """Add dialog links without querying; print and read-only sheets stay plain.
+    """Add stash action URLs from loaded line data, without querying.
 
-    ``refunds`` is whether the gang refunds in credits at all. A gang
-    founded without a budget has none to give back, so a stash line is
-    offered Refund only where a founding allowance paid for it — the line
-    already says which, off the card the sheet was drawn from.
+    Offer refunds when credits can return or a founding allowance paid trade points.
     """
     from n26.core.listing import DANGER, LINK, SECONDARY, Action
 
@@ -688,12 +484,7 @@ def link_stash_actions(sheet, at, *, refunds=True, bound_items=frozenset()):
 
 
 def stash_menu(actions):
-    """A stash line's menu, as entries for ``<c-n26.action-menu>``.
-
-    The others come first, then each danger act with a separator above it
-    whenever the line offers more than one act. A single pass would leave
-    a destructive act in the middle of the menu.
-    """
+    """Order ordinary links before destructive links, separating each destructive action."""
     from n26.core.listing import DANGER, LINK
 
     def entry(action, separator_before=False):
@@ -714,17 +505,10 @@ def stash_menu(actions):
 
 
 def link_possession_actions(model_card, host, *, refunds=True):
-    """Point each kit line at the same acts the equip listing offers.
+    """Add equipment action links from the host's loaded possession tree.
 
-    Costs no queries: the host's card is already built, and this only
-    turns stored assignment ids into addresses on ``host.at``. A line
-    with no assignment — granted gear, a hire preview — stays a name
-    with nothing to click.
-
-    ``refunds`` is whether the gang refunds in credits at all, the same
-    flag the listing takes: a gang founded without a budget has none to
-    give back, and each copy says for itself whether a founding allowance
-    paid for it.
+    Unassigned grants and preview content remain unlinked. Refund availability
+    uses the same credit and founding-allowance rules as catalogue listings.
     """
     from dataclasses import replace
 
@@ -748,9 +532,7 @@ def link_possession_actions(model_card, host, *, refunds=True):
         ]
 
     model_card.equipment = linked(model_card.equipment)
-    # Gear under its own heading is still gear: without this a group's
-    # lines would draw with no menu, and an upgrade could be bought and
-    # then not taken off.
+    # Apply possession menus to category-specific gear groups too.
     for group in model_card.gear_groups:
         group.lines = linked(group.lines)
     for weapon in model_card.weapons:
@@ -771,7 +553,7 @@ def link_possession_actions(model_card, host, *, refunds=True):
 
 
 def _back_to(request, assignment, gang):
-    """Infer the source screen before an operation moves the assignment."""
+    """Infer the source screen and navigation state before an assignment moves."""
     if assignment.stash_root_id or assignment.stash_id:
         base = reverse("n26-equip-gang", args=[gang.pk])
     elif assignment.miniature_root_id:
@@ -790,59 +572,18 @@ def _return_to(request, fallback):
     return _safe_redirect(request, request.POST.get("return"), fallback_url=fallback)
 
 
-@dataclass(frozen=True)
-class _Touched:
-    """The row an act changes, and whose equip screen draws it."""
-
-    key: str
-    miniature: object | None
-
-
-def _row_behind(assignment):
-    """The row an act on this assignment changes.
-
-    A part is drawn under the thing it hangs from — a gun's ammo, a sight
-    bolted to it — so what changes is that thing's row and never one of
-    its own.
-
-    Read before the act rather than after: selling archives the
-    assignment and a move points it somewhere else, so afterwards it no
-    longer says which screen the click came from.
-    """
-    node = assignment
-    while node.parent_id is not None:
-        node = node.parent
-    return _Touched(key=thing_key(node.assignable), miniature=node.miniature_root)
-
-
 def _unchanged(request, back):
-    """The response for an act that changed nothing on the screen.
-
-    A refusal, or a submission that matched what was already stored. The
-    reason is queued as a message; without htmx it lands on the full
-    page, with htmx it rides the response as a toast.
-    """
+    """Return queued messages without a row update, or redirect an ordinary submission."""
     if not is_htmx(request):
         return _return_to(request, back)
     return no_update(request)
 
 
 def _acted(request, touched, gang, back, also=""):
-    """The response for an act that changed a row.
+    """Update affected htmx rows and close the panel, or redirect to the source page.
 
-    With htmx: the partial update for the row, with the confirmation
-    panel closed, and the address set back to the screen behind the
-    panel — the address that renders that screen on a plain visit.
-    Without: a redirect to that screen.
-
-    Which row stood open travels with the click — the address holds it,
-    and every htmx request carries it along (see
-    n26/core/static/n26/htmx_support.js) — so the update draws the row
-    in the state the reader left it.
-
-    ``also`` is a second row on the same screen that the act changed as
-    well; :func:`n26.core.views.equip.render_update` says when there is
-    one.
+    Preserve expanded-row state from POST. ``also`` identifies another changed
+    row on that same screen.
     """
     from n26.core.views.equip import render_update
 
@@ -864,491 +605,147 @@ def _acted(request, touched, gang, back, also=""):
     return response
 
 
+def _owned_action(request, pk, action):
+    """Adapt one shared equipment action to native redirects or htmx updates."""
+    from uuid import UUID
+
+    from n26.core.equip_purchase import UnavailableEquipment
+    from n26.core.models import Assignment, EquipReceipt
+    from n26.core.owned_actions import change
+    from n26.core.views.permissions import _own_gang_or_404
+
+    try:
+        request_key = UUID(request.POST.get("request_key", ""))
+    except ValueError, AttributeError:
+        request_key = None
+    receipt = (
+        EquipReceipt.objects.select_related("gang")
+        .filter(
+            request_key=request_key,
+            actor=request.user,
+            payload__assignment=str(pk),
+            result__has_key="touched",
+            gang__owner=request.user,
+            gang__archived=False,
+        )
+        .first()
+        if request_key
+        else None
+    )
+    if receipt is not None:
+        gang = _own_gang_or_404(request, receipt.gang_id)
+        source_model = receipt.result["touched"]["miniature"]
+        base = (
+            reverse("n26-equip", args=[source_model])
+            if source_model
+            else reverse("n26-equip-gang", args=[gang.pk])
+        )
+        where = {
+            name: request.POST[name]
+            for name in ("list", "section", "owned", "dismissed")
+            if request.POST.get(name)
+        }
+        back = with_query(base, **where) if where else base
+    else:
+        if request_key:
+            from django.core.exceptions import ValidationError
+
+            try:
+                assignment = Assignment.objects.select_related("gang_root").get(pk=pk)
+            except Assignment.DoesNotExist, ValidationError:
+                raise Http404("No such possession") from None
+            gang = _own_gang_or_404(request, assignment.gang_root_id)
+        else:
+            assignment = _possession_or_404(request, pk)
+            gang = assignment.gang_root
+        back = _back_to(request, assignment, gang)
+    try:
+        result = change(
+            gang,
+            request.user,
+            action,
+            pk,
+            request.POST,
+            include_staged=sees_staged(request.user),
+        )
+    except UnavailableEquipment as error:
+        raise Http404(error.public_message) from None
+    if result.refused:
+        messages.error(request, result.refused)
+        return _unchanged(request, back)
+    owned_feedback(request, result)
+    if not result.changed:
+        return _unchanged(request, back)
+    if result.detached_to_stash and is_htmx(request):
+        response = HttpResponse(status=200)
+        response["HX-Redirect"] = back
+        return response
+    return _acted(request, result.touched, gang, back, also=result.also)
+
+
+def owned_feedback(request, result):
+    """Deliver shared action feedback without repeating analytics on replay."""
+    from n26.analytics import EventVerb, N26Noun, record
+
+    getattr(messages, result.tone)(request, result.message)
+    if result.facts is not None:
+        record(
+            request,
+            N26Noun.ASSIGNMENT,
+            {
+                "create": EventVerb.CREATE,
+                "update": EventVerb.UPDATE,
+                "archive": EventVerb.ARCHIVE,
+            }[result.verb],
+            result.assignment,
+            **result.facts,
+        )
+
+
 @login_required
 @require_POST
 def sell_assignment(request, pk):
-    """Sell something on: it archives, and half its rating comes back.
-
-    Half of its rating, not of what was paid — see
-    ``Operation.sell``. The confirmation names the figure because with
-    the arithmetic done by the server there is nothing on the page for a
-    reader to check it against.
-
-    A gun with an accessory bolted to it is two decisions, and the form
-    carries the second: ``accessories=sell`` sells the lot, anything else
-    unbolts them into the stash first so they can be fitted to another
-    gun later. Kept is the default because it is the recoverable answer
-    — a stashed sight can still be sold tomorrow, where a sold one is
-    gone.
-    """
-    from n26.analytics import EventVerb, N26Noun, record
-    from n26.core.operations import Refusal, detachable_children, operation
-
-    assignment = _possession_or_404(request, pk)
-    gang = assignment.gang_root
-    miniature = assignment.miniature_root
-    name = str(assignment.assignable)
-    back = _back_to(request, assignment, gang)
-    if refused := _refuse_bundled_profile(request, assignment, "sell", back):
-        return refused
-    touched = _row_behind(assignment)
-
-    stash = getattr(gang, "stash", None)
-    keeping = (
-        []
-        if request.POST.get("accessories") == "sell" or stash is None
-        else detachable_children(assignment)
-    )
-
-    try:
-        with operation(gang, actor=request.user) as op:
-            # Unbolted before the sale, so what the buyer is paying for is
-            # what is left. Each move is its own event, and none of them
-            # re-prices anything.
-            for child in keeping:
-                op.move(child, stash)
-            proceeds = op.sell(assignment)
-    except Refusal as refusal:
-        messages.error(request, str(refusal))
-        return _unchanged(request, back)
-    if proceeds is None:
-        messages.info(request, f"{name} was already removed.")
-        return _unchanged(request, back)
-
-    record(
-        request,
-        N26Noun.ASSIGNMENT,
-        EventVerb.ARCHIVE,
-        assignment,
-        gang_id=str(gang.pk),
-        miniature_id=str(miniature.pk) if miniature else None,
-        thing=name,
-        action="sell",
-        proceeds=proceeds,
-        stashed=len(keeping),
-    )
-    if keeping:
-        kept = ", ".join(str(child.assignable) for child in keeping)
-        messages.success(
-            request, f"Sold {name} for {proceeds}¢. {kept} went to the stash."
-        )
-    else:
-        messages.success(request, f"Sold {name} for {proceeds}¢.")
-    return _acted(request, touched, gang, back)
+    """Sell a possession through the shared equipment command."""
+    return _owned_action(request, pk, "sell")
 
 
 @login_required
 @require_POST
 def reassign_assignment(request, pk):
-    """Hand something to another model, put it in the stash, or fit it to a gun.
-
-    Nothing is charged and nothing is re-priced: the thing keeps the
-    rating it was pinned at, and only where it lives changes.
-
-    Four destinations, told apart by ``to``. ``stash`` and a named
-    ``miniature`` are the two a fighter's own listing row offers.
-    ``weapon`` names another assignment, which is how an accessory is
-    bolted onto a gun — the same act, one level down the chain. ``held``
-    takes a bolted accessory off its gun and leaves it with whoever
-    (or whatever stash) was holding that gun.
-
-    What may not be moved at all is ``Operation.move``'s answer rather
-    than this view's: a weapon's profile is part of its weapon, and
-    the operation says so in a sentence this shows.
-    """
-    from n26.analytics import EventVerb, N26Noun, record
-    from n26.core.models import Assignment, Miniature
-    from n26.core.operations import Refusal, operation
-
-    assignment = _possession_or_404(request, pk)
-    gang = assignment.gang_root
-    # Read before the move, because afterwards it names the new home and
-    # the reader wants the screen they clicked on.
-    came_from = assignment.miniature_root
-    off = str(assignment.parent.assignable) if assignment.parent_id else ""
-    back = _back_to(request, assignment, gang)
-    touched = _row_behind(assignment)
-    name = str(assignment.assignable)
-
-    # Why a weapon profile or a sight the gun came with cannot leave the
-    # weapon. Said whichever destination the click named: the rule is
-    # about the part, not about where it was going.
-    stays_on = (
-        f"You cannot take {name} off {off}. Only a bought accessory can come off."
-    )
-    # A sight the gun came with belongs to the package. Moving it
-    # anywhere — the stash, another model, another gun — would leave the
-    # gang holding something the sale of this gun is meant to take with
-    # it. The operation does not refuse this itself, so the view does,
-    # whichever destination was named. A weapon profile is left to the
-    # operation, which refuses it in its own words.
-    if (
-        assignment.parent_id is not None
-        and assignment.caused_by_id is not None
-        and is_detachable(assignment.assignable)
-    ):
-        messages.error(request, stays_on)
-        return _unchanged(request, back)
-
-    wanted = request.POST.get("to")
-    if wanted == "stash":
-        destination = getattr(gang, "stash", None)
-    elif wanted == "held":
-        # Same host, unfitted. A sight on a fighter's gun stays with
-        # that fighter; one on a stashed gun stays in the stash. Something
-        # already loose has nothing to come off; a weapon profile cannot.
-        if assignment.parent_id is None:
-            destination = None
-        elif not can_unbolt(assignment):
-            messages.error(request, stays_on)
-            return _unchanged(request, back)
-        elif assignment.miniature_root_id:
-            destination = assignment.miniature_root
-        else:
-            destination = getattr(gang, "stash", None)
-    elif wanted == "weapon":
-        try:
-            destination = (
-                Assignment.objects.filter(
-                    pk=request.POST.get("weapon", ""),
-                    gang_root=gang,
-                    archived=False,
-                )
-                .exclude(weapon=None)
-                # Nothing hangs off itself. The operation says so too, but
-                # it says it by raising rather than refusing, so a
-                # hand-made click naming its own weapon is answered here
-                # with the same sentence as any other impossible
-                # destination. The gun it already hangs off is the same
-                # kind of nowhere: fitting it there would leave it put.
-                .exclude(pk=assignment.pk)
-                .exclude(pk=assignment.parent_id)
-                .first()
-            )
-        except ValidationError:
-            destination = None
-    else:
-        try:
-            destination = Miniature.objects.filter(
-                pk=request.POST.get("miniature", ""),
-                membership__gang=gang,
-                membership__archived=False,
-            ).first()
-        except ValidationError:
-            destination = None
-    if destination is None:
-        messages.error(request, f"There is nowhere to move {name} to.")
-        return _unchanged(request, back)
-
-    # Fitting takes the thing out of a row of its own and draws it under
-    # the gun instead, so two rows on the screen change. Detaching does
-    # the reverse: the gun loses it and it becomes a row of its own.
-    # The other row counts only where the reader is looking at it: a
-    # stash fit reaches a gun on somebody's card, and that is not the
-    # screen this answers.
-    if wanted == "held":
-        also = thing_key(assignment.assignable)
-    else:
-        landed = (
-            _row_behind(destination) if isinstance(destination, Assignment) else None
-        )
-        also = landed.key if landed and landed.miniature == touched.miniature else ""
-
-    try:
-        with operation(gang, actor=request.user) as op:
-            op.reassign(assignment, destination)
-    except Refusal as refusal:
-        messages.error(request, str(refusal))
-        return _unchanged(request, back)
-
-    record(
-        request,
-        N26Noun.ASSIGNMENT,
-        EventVerb.UPDATE,
-        assignment,
-        gang_id=str(gang.pk),
-        miniature_id=str(came_from.pk) if came_from else None,
-        thing=name,
-        action="reassign",
-        to=wanted if wanted in ("stash", "weapon", "held") else "model",
-    )
-    if wanted == "stash":
-        messages.success(request, f"Moved {name} to the stash.")
-    elif wanted == "weapon":
-        messages.success(request, f"Fitted {name} to {destination.assignable}.")
-    elif wanted == "held":
-        if came_from is None:
-            messages.success(request, f"Took {name} off {off}. It is in the stash.")
-        else:
-            messages.success(request, f"Took {name} off {off}.")
-    else:
-        messages.success(request, f"Moved {name} to {destination.name}.")
-    if wanted == "held" and came_from is None and is_htmx(request):
-        # The stash's own tab draws only what is held, so the row the
-        # sight now has is new to the page: delivered as an out-of-band
-        # swap it would name a row that is not there, and htmx drops
-        # such an element without a word. A reload draws the screen as
-        # it now stands, and the message with it.
-        response = HttpResponse(status=200)
-        response["HX-Redirect"] = back
-        return response
-    return _acted(request, touched, gang, back, also=also)
+    """Reassign a possession through the shared equipment command."""
+    return _owned_action(request, pk, "reassign")
 
 
 @login_required
 @require_POST
 def rechoose_assignment(request, pk):
-    """Take something already owned with different options.
-
-    The alternatives were priced when it was bought and they are priced
-    the same way now, so changing them settles the difference either
-    way: a dearer set is charged, a cheaper one comes back, and the
-    figure lands on the thing's own line because an option is a way that
-    thing is built rather than a purchase beside it.
-
-    The picks arrive as places in the offer the server re-derives, read
-    back by the same parser a purchase uses, so a tampered form can name
-    nothing the content does not offer. A gang that cannot afford an
-    upgrade is refused and nothing changes — the whole swap unwinds
-    together, rather than leaving the old set gone and the new one
-    unpaid for.
-    """
-    from n26.analytics import EventVerb, N26Noun, record
-    from n26.core.browse import offered_choices
-    from n26.core.operations import Refusal, operation
-    from n26.core.views.equip import _choices_picked
-    from n26.library.models.assignable import Optioned
-
-    assignment = _possession_or_404(request, pk)
-    thing = assignment.assignable
-    if not isinstance(thing, Optioned) or not thing.offers_a_choice:
-        # No control draws this address for anything else, and there
-        # would be nothing on the panel behind it to pick.
-        raise Http404("Nothing to choose")
-    gang = assignment.gang_root
-    miniature = assignment.miniature_root
-    back = _back_to(request, assignment, gang)
-    touched = _row_behind(assignment)
-
-    picked = _choices_picked(request.POST, thing_key(thing), offered_choices(thing))
-    taken = {row.default_set_id for row in assignment.chosen_options.all()}
-    entry = getattr(assignment, "ledger_entry", None)
-    before = entry.paid if entry is not None else 0
-    try:
-        with operation(gang, actor=request.user) as op:
-            op.rechoose(assignment, option=[option.default_set for option in picked])
-    except Refusal as refusal:
-        messages.error(request, str(refusal))
-        return _unchanged(request, back)
-    if entry is not None:
-        entry.refresh_from_db()
-    after = entry.paid if entry is not None else 0
-
-    record(
-        request,
-        N26Noun.ASSIGNMENT,
-        EventVerb.UPDATE,
-        assignment,
-        gang_id=str(gang.pk),
-        miniature_id=str(miniature.pk) if miniature else None,
-        thing=str(thing),
-        action="rechoose",
-        delta=after - before,
-    )
-    # What changed is read from what is recorded rather than from the
-    # money: two options at one price are a real swap that costs nothing,
-    # and calling that unchanged would tell a reader their click did not
-    # land.
-    now = {row.default_set_id for row in assignment.chosen_options.all()}
-    if now == taken:
-        messages.success(request, f"{thing}'s options are unchanged.")
-        return _unchanged(request, back)
-    holds = ", ".join(option.name for option in thing.options_taken(now))
-    settled = (
-        f" — {after - before}¢ more."
-        if after > before
-        else f" — {before - after}¢ back."
-        if after < before
-        else "."
-    )
-    messages.success(request, f"{thing} now has {holds}{settled}")
-    return _acted(request, touched, gang, back)
+    """Rechoose a possession through the shared equipment command."""
+    return _owned_action(request, pk, "rechoose")
 
 
 @login_required
 @require_POST
 def accessorise_assignment(request, pk):
-    """Bolt an accessory onto a weapon the gang already owns.
-
-    An ordinary purchase at the reference price, hosted on the weapon's
-    own assignment rather than on the fighter — the same shape a gun's paid
-    ammo is bought in, and for the same reason: an accessory belongs to
-    one particular weapon. Selling the gun therefore reaches it, and its
-    effects land on that gun's profiles rather than on every gun the
-    fighter carries.
-
-    The form submits the accessory's identity and never its price: the
-    server reads the price off the library, so a tampered figure buys
-    nothing at a figure nobody offered.
-
-    What fits is not checked. The dialog offered a shortened list, which
-    is the whole of what fitting does — an owner may bolt anything to
-    anything, and the card says where it came from either way.
-    """
-    from n26.analytics import EventVerb, N26Noun, record
-    from n26.core.operations import Refusal, operation
-    from n26.library.models import Weapon, WeaponAccessory
-
-    assignment = _possession_or_404(request, pk)
-    if not isinstance(assignment.assignable, Weapon):
-        # Nothing else is somewhere to fit one, and no control draws this
-        # address for anything else.
-        raise Http404("Not a weapon")
-    gang = assignment.gang_root
-    miniature = assignment.miniature_root
-    back = _back_to(request, assignment, gang)
-    touched = _row_behind(assignment)
-
-    try:
-        accessory = WeaponAccessory.objects.selectable(
-            include_staged=sees_staged(request.user)
-        ).get(pk=request.POST.get("accessory", ""))
-    except WeaponAccessory.DoesNotExist, ValidationError, ValueError:
-        # A stale dialog or a hand-made click. The screen it came from is
-        # the answer, with the list on it as it now stands.
-        messages.error(request, "That accessory does not fit this weapon.")
-        return _unchanged(request, back)
-
-    try:
-        with operation(gang, actor=request.user) as op:
-            bought = op.buy(assignment, thing=accessory)
-    except Refusal as refusal:
-        messages.error(request, str(refusal))
-        return _unchanged(request, back)
-
-    record(
-        request,
-        N26Noun.ASSIGNMENT,
-        EventVerb.CREATE,
-        bought,
-        gang_id=str(gang.pk),
-        miniature_id=str(miniature.pk) if miniature else None,
-        thing=accessory.name,
-        action="accessorise",
-        onto=str(assignment.assignable),
-        paid=bought.rating,
-    )
-    messages.success(
-        request,
-        f"Fitted {accessory.name} to {assignment.assignable} — "
-        f"{bought.ledger_entry.paid}¢.",
-    )
-    return _acted(request, touched, gang, back)
+    """Accessorise a possession through the shared equipment command."""
+    return _owned_action(request, pk, "accessorise")
 
 
 @login_required
 @require_POST
 def remove_assignment(request, pk):
-    """Remove something from the gang without changing credits.
-
-    ``Operation.remove`` archives rather than deletes, so the ledger goes
-    on saying the gang once owned this — it simply stops counting.
-    """
-    from n26.analytics import EventVerb, N26Noun, record
-    from n26.core.operations import Refusal, operation
-
-    assignment = _possession_or_404(request, pk)
-    gang = assignment.gang_root
-    miniature = assignment.miniature_root
-    name = str(assignment.assignable)
-    back = _back_to(request, assignment, gang)
-    if refused := _refuse_bundled_profile(request, assignment, "remove", back):
-        return refused
-    touched = _row_behind(assignment)
-
-    try:
-        with operation(gang, actor=request.user) as op:
-            removed = op.remove(assignment)
-    except Refusal as refusal:
-        messages.error(request, str(refusal))
-        return _unchanged(request, back)
-    if removed is None:
-        messages.info(request, f"{name} was already removed.")
-        return _unchanged(request, back)
-
-    record(
-        request,
-        N26Noun.ASSIGNMENT,
-        EventVerb.ARCHIVE,
-        assignment,
-        gang_id=str(gang.pk),
-        miniature_id=str(miniature.pk) if miniature else None,
-        thing=name,
-        action="remove",
-    )
-    messages.success(request, f"Removed {name}.")
-    return _acted(request, touched, gang, back)
+    """Remove a possession through the shared equipment command."""
+    return _owned_action(request, pk, "remove")
 
 
 @login_required
 @require_POST
 def refund_assignment(request, pk):
-    """Undo the purchase: it archives, and what was paid comes back.
-
-    Credits, and the Trade Points a founding allowance paid. What was
-    *paid*, not its rating — see ``Operation.refund``. The figures are
-    read before the write, because afterwards every entry in the subtree
-    has been settled to zero and there is nothing left to add up.
-    """
-    from n26.analytics import EventVerb, N26Noun, record
-    from n26.core.operations import Refusal, operation, refund_of, trade_points_in
-
-    assignment = _possession_or_404(request, pk)
-    gang = assignment.gang_root
-    back = _back_to(request, assignment, gang)
-    if refused := _refuse_bundled_profile(request, assignment, "refund", back):
-        return refused
-    refunding, paid = refund_of(assignment)
-    points = trade_points_in(refunding)
-    # A gang with no budget pays no credits, so unless a founding
-    # allowance paid for this there is nothing to give back: the act
-    # behind this address is the removal the dialog promised.
-    if gang.credits_unlimited and not points:
-        return remove_assignment(request, pk)
-    miniature = assignment.miniature_root
-    name = str(assignment.assignable)
-    touched = _row_behind(assignment)
-
-    try:
-        with operation(gang, actor=request.user) as op:
-            refunded = op.refund(assignment)
-    except Refusal as refusal:
-        messages.error(request, str(refusal))
-        return _unchanged(request, back)
-    if refunded is None:
-        messages.info(request, f"{name} was already removed.")
-        return _unchanged(request, back)
-
-    record(
-        request,
-        N26Noun.ASSIGNMENT,
-        EventVerb.ARCHIVE,
-        assignment,
-        gang_id=str(gang.pk),
-        miniature_id=str(miniature.pk) if miniature else None,
-        thing=name,
-        action="refund",
-        refunded=paid,
-        trade_points=points,
-    )
-    messages.success(
-        request, f"Refunded {name} — {refund_words(gang, paid, points)} back."
-    )
-    return _acted(request, touched, gang, back)
+    """Refund a possession through the shared equipment command."""
+    return _owned_action(request, pk, "refund")
 
 
 def _campaign_counter_update(request, assignment, gang, back, *, close=False):
-    """Refresh the campaign table, or the counter on its gang sheet."""
+    """Refresh a gang counter and, when displayed, its campaign table."""
     from urllib.parse import urlsplit
 
     from n26.core.card import build_gang_card, build_modifier_index, carriers
@@ -1410,12 +807,7 @@ def _campaign_counter_update(request, assignment, gang, back, *, close=False):
 
 
 def _shown_counter_value(assignment, gang, miniature, recorded):
-    """The number a reader sees for this counter, contributions included.
-
-    The recorded half is what a tally moves. A rule can add the rest, and
-    the amount dialog previews the sum the card already shows. A card with
-    no line for this assignment falls back to the recorded value.
-    """
+    """Read the displayed total including computed contributions, falling back to storage."""
     if miniature is None:
         from n26.core.card import build_gang_card, build_modifier_index, carriers
         from n26.core.effects import compute_gang
@@ -1450,26 +842,15 @@ def _shown_counter_value(assignment, gang, miniature, recorded):
 @login_required
 @require_http_methods(["GET", "POST"])
 def tally_counter(request, pk):
-    """Move one counter up or down.
+    """Adjust an authorised counter through an operation, respecting its minimum.
 
-    ``change`` is signed and the value floors at the counter's minimum,
-    as enforced by ``Operation.tally``.
+    Ordinary changes use a bounded signed amount. Income editing targets the
+    displayed total and derives its stored adjustment from contributions under
+    the gang lock; reset restores its minimum. Recheck archived assignments
+    inside the operation.
 
-    The same address serves a model's counter and the gang's own: what
-    is being changed is the assignment, and who is carrying it is its
-    business. Only counters, though — every other assignment has verbs
-    of its own, and none of them is a running number.
-
-    The Income form edits the total and derives its adjustment from current
-    contributions under the gang lock. Other forms accept a signed amount;
-    the existing POST controls still move one point. The rulebook's own acts move these by more — a
-    Spyrer spends four Kill Count on Suit Evolution — and ``change``
-    being signed and free is what lets one address serve both.
-
-    The gang's owner may move any of its counters; the arbitrator of the
-    campaign the gang is playing may move the campaign's — the one act on
-    a gang that is not its owner's, and the operation names the
-    arbitrator as the actor so the gang's history says who did it.
+    Gang owners can adjust their counters. Campaign arbitrators can also adjust
+    counters caused by the gang's active campaign membership.
     """
     from n26.analytics import EventVerb, N26Noun, record
     from n26.core.forms import CounterAdjustmentForm, IncomeValueForm
@@ -1477,6 +858,59 @@ def tally_counter(request, pk):
     from n26.core.views.edit import render_card_update
     from n26.core.views.permissions import _campaign_counter_or_404
     from n26.library.models import Counter
+
+    if (
+        request.method == "POST"
+        and "adjust" not in request.POST
+        and "reset" not in request.POST
+    ):
+        from uuid import UUID
+
+        from n26.core.equip_purchase import UnavailableEquipment
+        from n26.core.model_card_commands import tally_step
+        from n26.core.models import EquipReceipt, Miniature
+        from n26.core.views.permissions import _own_gang_or_404
+
+        try:
+            request_key = UUID(request.POST.get("request_key", ""))
+        except ValueError, AttributeError:
+            request_key = None
+        receipt = (
+            EquipReceipt.objects.filter(
+                request_key=request_key,
+                actor=request.user,
+                gang__owner=request.user,
+                gang__archived=False,
+                payload__format="counter-step-v1",
+                payload__assignment=str(pk),
+            ).first()
+            if request_key
+            else None
+        )
+        if receipt is not None:
+            gang = _own_gang_or_404(request, receipt.gang_id)
+            model_key = receipt.payload["model"]
+            miniature = (
+                Miniature.objects.filter(
+                    pk=model_key, membership__gang=gang, membership__archived=False
+                ).first()
+                if model_key
+                else None
+            )
+            try:
+                result = tally_step(
+                    gang,
+                    request.user,
+                    pk,
+                    request.POST,
+                    require_key=True,
+                    model_key=model_key,
+                )
+            except UnavailableEquipment as error:
+                raise Http404(error.public_message) from None
+            return _counter_step_response(
+                request, gang, miniature, result, request.POST.get("back", "")[:500]
+            )
 
     assignment = _campaign_counter_or_404(request, pk)
     if not isinstance(assignment.assignable, Counter):
@@ -1504,8 +938,7 @@ def tally_counter(request, pk):
         if setting_income:
             form = IncomeValueForm(request.POST if request.method == "POST" else None)
         else:
-            # A reset's full delta is read under the gang lock, beyond the
-            # ordinary change limit. Use a valid negative change to enter that path.
+            # Calculate reset under the gang lock; use a valid negative step to enter that branch.
             form = CounterAdjustmentForm(
                 {"change": -1}
                 if resetting
@@ -1539,6 +972,25 @@ def tally_counter(request, pk):
                 "maximum": MOST_A_TALLY_MOVES,
                 "isIncome": income,
             }
+            if not is_htmx(request):
+                # The dialog keeps the field island inside its own form.
+                from django.middleware.csrf import get_token
+
+                preview["page"] = {
+                    "title": f"Edit {name}",
+                    "action": reverse("n26-tally", args=[assignment.pk]),
+                    "csrfToken": get_token(request),
+                    "submitLabel": "Save",
+                    "cancelUrl": back,
+                    "back": back,
+                    "breadcrumbs": [
+                        {
+                            "label": gang.name,
+                            "href": reverse("n26-gang", args=[gang.pk]),
+                        },
+                        {"label": f"Edit {name}"},
+                    ],
+                }
             response = render(
                 request,
                 "n26/includes/campaign_counter_dialog.html"
@@ -1569,17 +1021,24 @@ def tally_counter(request, pk):
         except ValueError:
             raise Http404("Not a change to make") from None
     if not setting_income and (not change or abs(change) > MOST_A_TALLY_MOVES):
-        # Zero moves nothing, and writing an event to say so fills a
-        # gang's history with rows that record nothing happening. The
-        # bound beside it is because a counter's value is a database
-        # integer: a number past what one holds would be a 500 rather
-        # than a refusal, and no control offers a step anywhere near it.
+        # Reject zero and oversized direct steps to avoid empty history events and integer overflow.
         raise Http404("Not a change to make")
+
+    if miniature is not None and not adjusting and gang.owner_id == request.user.pk:
+        from n26.core.equip_purchase import UnavailableEquipment
+        from n26.core.model_card_commands import tally_step
+
+        try:
+            result = tally_step(
+                gang, request.user, pk, request.POST, model_key=str(miniature.pk)
+            )
+        except UnavailableEquipment as error:
+            raise Http404(error.public_message) from None
+        return _counter_step_response(request, gang, miniature, result, back)
 
     try:
         with operation(gang, actor=request.user) as op:
-            # Read again under the gang's line: an arbitrator archiving the
-            # counter can take it off the gang after this page found it.
+            # Recheck archive state under the operation lock in case an arbitrator removed the counter.
             if (
                 type(assignment)
                 .objects.filter(pk=assignment.pk, archived=True)
@@ -1623,8 +1082,7 @@ def tally_counter(request, pk):
             return adjustment_page()
         messages.error(request, str(refusal))
         if is_htmx(request):
-            # Nothing moved, so nothing on the page is redrawn; the
-            # refusal reaches the reader as a toast and that is all.
+            # Keep existing page state and deliver the refusal as a toast.
             return no_update(request)
         return _safe_redirect(request, back, here)
 
@@ -1640,10 +1098,7 @@ def tally_counter(request, pk):
         change=change,
     )
     if miniature is not None and is_htmx(request):
-        # A one-point step moves the number where the reader is looking,
-        # so it sends no toast. An amount from the dialog is one deliberate
-        # change: say what it became, close the dialog, and put the address
-        # back on the page the pencil was drawn on.
+        # Inline steps update without a toast; dialog adjustments announce the result and close the panel.
         landing = back or reverse("n26-edit-fighter", args=[miniature.pk])
         if adjusting:
             response = render_card_update(
@@ -1671,3 +1126,44 @@ def tally_counter(request, pk):
     else:
         messages.success(request, f"{name} is now {standing}.")
     return _safe_redirect(request, back, here)
+
+
+def counter_feedback(request, gang, result):
+    """Record a direct counter step once; inline controls need no success message."""
+    from n26.analytics import EventVerb, N26Noun, record
+
+    if result.replayed:
+        return
+    assignment = result.assignment
+    record(
+        request,
+        N26Noun.ASSIGNMENT,
+        EventVerb.UPDATE,
+        assignment,
+        gang_id=str(gang.pk),
+        miniature_id=str(assignment.miniature_root_id),
+        thing=result.name,
+        action="tally",
+        change=result.change,
+    )
+
+
+def _counter_step_response(request, gang, miniature, result, back):
+    """Refresh a model counter in place or return a native submission to its source."""
+    from n26.core.views.edit import render_card_update
+
+    fallback = reverse("n26-gang", args=[gang.pk])
+    if result.refused:
+        messages.error(request, result.refused)
+        return (
+            no_update(request)
+            if is_htmx(request)
+            else _safe_redirect(request, back, fallback)
+        )
+    counter_feedback(request, gang, result)
+    if miniature is not None and is_htmx(request):
+        return render_card_update(
+            request, miniature, back or reverse("n26-edit-fighter", args=[miniature.pk])
+        )
+    messages.success(request, f"{result.name} is now {result.value}.")
+    return _safe_redirect(request, back, fallback)

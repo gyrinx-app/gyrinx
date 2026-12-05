@@ -24,10 +24,10 @@
         {% else %}
             <input type="hidden" name="generation" value="{{ pause.generation }}">
             <div class="submit-row"><button type="submit"
-        class="button"
-        name="action"
-        value="resume"
-        {% if pause.permitted_task_name %}disabled{% endif %}>Resume changes</button></div>
+                                            class="button"
+                                            name="action"
+                                            value="resume"
+                                            {% if pause.permitted_task_name %}disabled{% endif %}>Resume changes</button></div>
         {% endif %}
     </form>
 {% endblock %}

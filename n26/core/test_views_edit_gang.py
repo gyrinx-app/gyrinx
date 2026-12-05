@@ -1,9 +1,8 @@
-"""Editing a standing gang: name, colour, and the credits budget.
+"""Gang editing updates names, colours and credit budgets.
 
-The budget edit is where the money model shows. Its floor is the gang's
-wealth, what a raised budget leaves over lands in credits — the budget
-less everything actually spent — and a budget set to exactly the gang's
-wealth leaves exactly 0¢ in hand.
+Changed budgets cannot be below current wealth. Recompute credits from the new
+budget and recorded spend; setting a budget equal to spent value leaves no
+credits.
 """
 
 import pytest
@@ -13,20 +12,19 @@ from django.urls import reverse
 from n26.core.models import Gang, LedgerEvent
 from n26.core.operations import operation
 from n26.core.reconcile import assert_reconciled
+from n26.tests.fixtures import island_props
 
 pytestmark = pytest.mark.django_db
 
 
 @pytest.fixture
 def tester(db):
-    """The signed-in person these tests look at the app as."""
     return User.objects.create_user("player")
 
 
 @pytest.fixture
 def gang(tester, gang_type):
-    """Founded without a budget — the founding default, and the gang most
-    likely to be handed one later, when a campaign fixes it."""
+    """A gang with no founding budget and zero tracked credits."""
     return Gang.objects.create(
         name="The Ashen Choir",
         owner=tester,
@@ -38,7 +36,7 @@ def gang(tester, gang_type):
 
 @pytest.fixture
 def worth_eighty(tester, gang, make_profile, make_statline):
-    """The gang with 80¢ of model on its books."""
+    """A gang holding a model rated at 80 credits."""
     profile = make_profile("Ganger", price=80)
     make_statline(profile)
     with operation(gang, actor=tester) as op:
@@ -65,17 +63,14 @@ class TestThePage:
         gang.save()
         client.force_login(tester)
         body = client.get(edit_url(gang)).content.decode()
-        assert 'value="The Ashen Choir"' in body
-        assert 'value="1000"' in body
-        # The type is a fact, not a field: stated, never offered.
-        assert "Fixed at founding." in body
-        assert 'name="gang_type"' not in body
-        # The heading is just the name of the act. Help about required
-        # fields, or about what a tab is for, would sit above the strip
-        # and change as the reader moved — the tab already says that.
-        assert "Required fields are marked" not in body
-        assert "Gang name (required)" in body
-        assert "Gang name *" not in body
+        props = island_props(body, "gang-edit")
+        assert props["tab"] == "general"
+        assert props["name"] == "The Ashen Choir"
+        assert props["budget"] == "1000"
+        assert props["colour"] == "amber"
+        assert props["gangType"] == str(gang.gang_type)
+        assert props["action"] == edit_url(gang)
+        assert props["cancelUrl"] == reverse("n26-gang", args=[gang.pk])
 
     def test_a_stranger_gets_a_404(self, client, gang):
         client.force_login(User.objects.create_user("someone-else"))
@@ -85,8 +80,9 @@ class TestThePage:
 
 class TestRenaming:
     def test_a_colour_outside_the_palette_is_refused(self, client, tester, gang):
-        """The picker offers only the palette, so only a hand-made request
-        can send anything else. It is not saved."""
+        """Validate colour choices on submission even when the request bypasses the
+        palette picker.
+        """
         client.force_login(tester)
         response = client.post(
             edit_url(gang),
@@ -107,7 +103,6 @@ class TestRenaming:
         gang.refresh_from_db()
         assert gang.name == "The Rust Sermon"
         assert gang.colour == "amber"
-        # No budget was set, so none appears.
         assert gang.starting_credits is None
         assert gang.credits == 0
 
@@ -131,8 +126,6 @@ class TestTheBudget:
     def test_a_budget_of_exactly_wealth_leaves_exactly_nothing(
         self, client, tester, worth_eighty
     ):
-        """ "I spent all my money": the budget is what the gang is worth,
-        and the credit limit is exactly 0."""
         gang = worth_eighty
         client.force_login(tester)
         client.post(edit_url(gang), {"name": gang.name, "starting_credits": "80"})
@@ -150,11 +143,11 @@ class TestTheBudget:
         response = client.post(
             edit_url(gang), {"name": "Sneaky Rename", "starting_credits": "79"}
         )
-        # Redisplayed with the refusal, and the gang untouched — the name
-        # does not save while the budget is refused, because a form is
-        # one answer.
+        # Reject the entire form when budget validation fails, including unrelated name
+        # changes.
         assert response.status_code == 200
-        assert "worth 80¢" in response.content.decode()
+        errors = island_props(response.content, "gang-edit")["errors"]
+        assert "worth 80¢" in errors["starting_credits"][0]
         gang.refresh_from_db()
         assert gang.name == "The Ashen Choir"
         assert gang.starting_credits is None
@@ -169,16 +162,14 @@ class TestTheBudget:
         client.post(edit_url(gang), {"name": gang.name, "starting_credits": ""})
         gang.refresh_from_db()
         assert gang.credits_unlimited
-        # No budget: nothing to count down from, pinned to 0 and drawn
-        # as "no answer" rather than as a figure.
+        # Unlimited credits use a stored zero rather than a remaining-budget figure.
         assert gang.credits == 0
         assert_reconciled(gang)
 
     def test_raising_an_existing_budget_raises_the_cash(
         self, client, tester, worth_eighty
     ):
-        """The identity every screen shows holds through the edit:
-        credits are the budget less everything spent."""
+        """Recompute available credits as the budget less recorded spend."""
         gang = worth_eighty
         client.force_login(tester)
         client.post(edit_url(gang), {"name": gang.name, "starting_credits": "100"})
@@ -189,9 +180,9 @@ class TestTheBudget:
         assert_reconciled(gang)
 
     def test_an_untouched_budget_never_blocks_a_rename(self):
-        """Discounted buys and granted content can push a gang's worth
-        past its budget; the floor binds the change, not the standing
-        state, so a rename with the budget left alone must clean."""
+        """Apply the wealth floor only when changing the budget, so unrelated edits
+        can preserve an existing lower budget.
+        """
         from types import SimpleNamespace
 
         from n26.core.forms import EditGangForm
@@ -221,7 +212,8 @@ class TestTheBudget:
             edit_url(gang), {"name": gang.name, "starting_credits": "90"}
         )
         assert response.status_code == 200
-        assert "worth 100¢" in response.content.decode()
+        errors = island_props(response.content, "gang-edit")["errors"]
+        assert "worth 100¢" in errors["starting_credits"][0]
         gang.refresh_from_db()
         assert gang.starting_credits == 100
         assert_reconciled(gang)
@@ -239,8 +231,9 @@ def png_upload(name="banner.png"):
 
 
 class TestNotesLoreAndPicture:
-    """The gang's own written fields and picture. Notes and lore each
-    save as their own act, so one cannot throw the other away."""
+    """Notes, lore and pictures save independently without clearing fields absent
+    from that form.
+    """
 
     def test_notes_and_lore_save_and_are_recorded(self, client, tester, gang):
         client.force_login(tester)
@@ -275,7 +268,10 @@ class TestNotesLoreAndPicture:
         client.force_login(tester)
         words = {"act": "notes", "notes": "<p>same</p>"}
         client.post(edit_url(gang), words)
-        client.post(edit_url(gang), words)
+        next_revision = island_props(
+            client.get(edit_url(gang) + "?tab=notes").content, "gang-edit"
+        )["revisions"]["notes"]
+        client.post(edit_url(gang), {**words, "revision": next_revision})
         assert (
             LedgerEvent.objects.filter(gang=gang, kind=LedgerEvent.Kind.NOTED).count()
             == 1
@@ -312,18 +308,14 @@ class TestNotesLoreAndPicture:
         general = client.get(edit_url(gang)).content.decode()
         notes_tab = client.get(edit_url(gang) + "?tab=notes").content.decode()
         assert "Meet at the sump gate" not in general
-        assert "Meet at the sump gate" in notes_tab
-        assert "What the gang says about itself." not in notes_tab
-        assert "Required fields are marked" not in notes_tab
-        # The tab strip on both, saying which is current.
+        props = island_props(notes_tab, "gang-edit")
+        assert props["notes"]["initialValue"] == "<p>Meet at the sump gate.</p>"
+        assert props["lore"]["initialValue"] == ""
+        assert props["readUrl"] == edit_url(gang) + "?tab=notes"
         assert "?tab=notes" in general
         assert 'aria-current="page"' in notes_tab
-        # Each box is its own form, posting in place.
-        assert "Save notes" in notes_tab
-        assert "Save lore" in notes_tab
-        assert "Save notes and lore" not in notes_tab
-        assert notes_tab.count('hx-swap="none"') == 2
-        assert "hx-post" not in general
+        assert "hx-post" not in notes_tab
+        assert "imagecrop.js" not in notes_tab
 
     def test_saving_notes_answers_with_a_toast_and_not_a_page(
         self, client, tester, gang
@@ -368,12 +360,18 @@ class TestNotesLoreAndPicture:
         assert gang.image.name.startswith("gang-images/")
         held = gang.image.name
 
-        # A save of the gang's own form never touches the picture.
+        # Submitting general gang fields must preserve the separately managed picture.
         client.post(edit_url(gang), {"name": gang.name})
         gang.refresh_from_db()
         assert gang.image.name == held
 
-        client.post(edit_url(gang), {"act": "picture", "remove_image": "on"})
+        next_revision = island_props(
+            client.get(edit_url(gang) + "?tab=notes").content, "gang-edit"
+        )["revisions"]["picture"]
+        client.post(
+            edit_url(gang),
+            {"act": "picture", "remove_image": "on", "revision": next_revision},
+        )
         gang.refresh_from_db()
         assert not gang.image
         recorded = LedgerEvent.objects.filter(gang=gang, miniature=None)
@@ -381,12 +379,388 @@ class TestNotesLoreAndPicture:
         assert recorded.filter(kind=LedgerEvent.Kind.IMAGE_CLEARED).count() == 1
 
     def test_the_crop_dialog_is_told_the_servers_own_shape(self, client, tester, gang):
-        """The shape and cap on the file input are str() of the constants
-        the server crops with, so the dialog and the store cannot come
-        apart."""
+        """Use the server's crop ratio and size-cap constants in the upload dialog
+        attributes.
+        """
         from n26.core.images import LANDSCAPE, MAX_PX
 
         client.force_login(tester)
         body = client.get(edit_url(gang) + "?tab=notes").content.decode()
-        assert f'data-crop="{LANDSCAPE}"' in body
-        assert f'data-crop-max="{MAX_PX}"' in body
+        picture = island_props(body, "gang-edit")["picture"]
+        assert picture["ratio"] == str(LANDSCAPE)
+        assert picture["maxPx"] == MAX_PX
+
+
+class TestEditGangJSON:
+    headers = {"Accept": "application/json"}
+
+    @pytest.mark.parametrize(
+        "action, kind",
+        [("notes", LedgerEvent.Kind.NOTED), ("lore", LedgerEvent.Kind.LORE_EDITED)],
+    )
+    def test_saved_writing_round_trips_without_touching_the_other_field(
+        self, client, tester, gang, action, kind
+    ):
+        client.force_login(tester)
+        other = "lore" if action == "notes" else "notes"
+        Gang.objects.filter(pk=gang.pk).update(**{other: "<p>Keep this.</p>"})
+        text = "<p>Meet at the sump gate.</p>"
+
+        notes_at = edit_url(gang) + "?tab=notes"
+        initial = island_props(client.get(notes_at).content, "gang-edit")["revisions"]
+        response = client.post(
+            edit_url(gang),
+            {"act": action, action: text, "revision": initial[action]},
+            headers=self.headers,
+        )
+        assert response.status_code == 200
+        revision = response.json()["revision"]
+        assert revision != initial[action]
+        assert response.json() == {
+            "message": f"{action.title()} saved.",
+            "revision": revision,
+            action: text,
+        }
+        assert LedgerEvent.objects.filter(gang=gang, kind=kind).count() == 1
+        current = client.get(notes_at, headers=self.headers)
+        assert current.json() == {
+            action: text,
+            other: "<p>Keep this.</p>",
+            "imageUrl": "",
+            "revisions": {**initial, action: revision},
+        }
+        assert "no-store" in current["Cache-Control"]
+        assert "Accept" in current["Vary"]
+
+    def test_a_rejected_json_upload_changes_nothing(
+        self, client, tester, gang, own_storage
+    ):
+        from django.core.files.uploadedfile import SimpleUploadedFile
+
+        client.force_login(tester)
+        notes_at = edit_url(gang) + "?tab=notes"
+        initial = client.get(notes_at, headers=self.headers).json()["revisions"]
+        uploaded = client.post(
+            edit_url(gang),
+            {"act": "picture", "image": png_upload(), "revision": initial["picture"]},
+            headers=self.headers,
+        )
+        gang.refresh_from_db()
+        assert uploaded.status_code == 200
+        uploaded_revision = uploaded.json()["revision"]
+        assert uploaded_revision != initial["picture"]
+        assert uploaded.json() == {
+            "imageUrl": gang.image.url,
+            "message": "Picture saved.",
+            "revision": uploaded_revision,
+        }
+
+        invalid = SimpleUploadedFile(
+            "fake.png", b"not a picture", content_type="image/png"
+        )
+        rejected = client.post(
+            edit_url(gang),
+            {"act": "picture", "image": invalid, "revision": uploaded_revision},
+            headers=self.headers,
+        )
+        assert rejected.status_code == 422
+        assert rejected.json()["errors"]["image"]
+        gang.refresh_from_db()
+        assert gang.image.url == uploaded.json()["imageUrl"]
+        assert (
+            LedgerEvent.objects.filter(
+                gang=gang, kind=LedgerEvent.Kind.IMAGE_SET
+            ).count()
+            == 1
+        )
+
+        removed = client.post(
+            edit_url(gang),
+            {"act": "picture", "remove_image": "on", "revision": uploaded_revision},
+            headers=self.headers,
+        )
+        assert removed.status_code == 200
+        assert removed.json()["message"] == "Picture removed."
+        assert removed.json()["imageUrl"] == ""
+        assert removed.json()["revision"] != uploaded_revision
+        gang.refresh_from_db()
+        assert not gang.image
+        assert (
+            LedgerEvent.objects.filter(
+                gang=gang, kind=LedgerEvent.Kind.IMAGE_CLEARED
+            ).count()
+            == 1
+        )
+
+    def test_only_the_owner_can_read_and_save_the_editor(self, client, gang):
+        read_url = edit_url(gang) + "?tab=notes"
+        update = {"act": "notes", "notes": "<p>Keep out.</p>"}
+        assert client.get(read_url, headers=self.headers).status_code == 401
+        assert (
+            client.post(edit_url(gang), update, headers=self.headers).status_code == 401
+        )
+
+        client.force_login(User.objects.create_user("someone-else"))
+        assert client.get(read_url, headers=self.headers).status_code == 404
+        assert (
+            client.post(edit_url(gang), update, headers=self.headers).status_code == 404
+        )
+        gang.refresh_from_db()
+        assert gang.notes == ""
+
+    def test_unknown_json_action_cannot_clear_writing_or_change_general(
+        self, client, tester, gang
+    ):
+        client.force_login(tester)
+        response = client.post(
+            edit_url(gang),
+            {"act": "unexpected", "name": "Must not save"},
+            headers=self.headers,
+        )
+        assert response.status_code == 422
+        gang.refresh_from_db()
+        assert gang.name == "The Ashen Choir"
+
+    def test_a_delayed_notes_save_cannot_overwrite_a_newer_save_after_recovery(
+        self, client, tester, gang
+    ):
+        client.force_login(tester)
+        at = edit_url(gang)
+        notes_at = at + "?tab=notes"
+
+        def snapshot():
+            response = client.get(notes_at, headers=self.headers)
+            assert response.status_code == 200
+            return response.json()
+
+        initial = snapshot()
+        delayed = {
+            "act": "notes",
+            "notes": "A disconnected draft",
+            "revision": initial["revisions"]["notes"],
+        }
+        recovery = snapshot()
+        assert recovery == initial
+
+        newer = client.post(
+            at,
+            {
+                **delayed,
+                "notes": "A deliberate later edit",
+                "revision": recovery["revisions"]["notes"],
+            },
+            headers=self.headers,
+        )
+        assert newer.status_code == 200
+        rejected = client.post(at, delayed, headers=self.headers)
+        assert rejected.status_code == 409
+        assert rejected.json()["revision"] == newer.json()["revision"]
+        assert rejected.json()["notes"] == "A deliberate later edit"
+        assert rejected.json()["errors"]["__all__"]
+        assert snapshot()["notes"] == "A deliberate later edit"
+
+        # Clearing the newer notes does not make the disconnected revision current.
+        cleared = client.post(
+            at,
+            {**delayed, "notes": "", "revision": rejected.json()["revision"]},
+            headers=self.headers,
+        )
+        assert cleared.status_code == 200
+        assert client.post(at, delayed, headers=self.headers).status_code == 409
+        fresh = snapshot()
+        assert fresh["notes"] == initial["notes"]
+        assert fresh["revisions"]["notes"] != initial["revisions"]["notes"]
+        assert fresh["revisions"]["lore"] == initial["revisions"]["lore"]
+        assert fresh["revisions"]["picture"] == initial["revisions"]["picture"]
+        assert (
+            LedgerEvent.objects.filter(gang=gang, kind=LedgerEvent.Kind.NOTED).count()
+            == 2
+        )
+
+    @pytest.mark.parametrize(
+        ("field", "kind"),
+        [("notes", LedgerEvent.Kind.NOTED), ("lore", LedgerEvent.Kind.LORE_EDITED)],
+    )
+    def test_saving_the_same_text_prevents_an_earlier_save(
+        self, client, tester, gang, field, kind
+    ):
+        client.force_login(tester)
+        at = edit_url(gang)
+        notes_at = at + "?tab=notes"
+        with operation(gang, actor=tester) as op:
+            getattr(op, f"edit_gang_{field}")("Keep this text")
+        original = client.get(notes_at, headers=self.headers).json()
+
+        # Start A, lose the connection, read the saved value, and submit B.
+        first = {
+            "act": field,
+            field: "Delayed edit",
+            "revision": original["revisions"][field],
+        }
+        kept = client.post(at, {**first, field: original[field]}, headers=self.headers)
+        assert kept.status_code == 200
+        generation = kept.json()["revision"]
+        assert generation != original["revisions"][field]
+
+        delayed = client.post(at, first, headers=self.headers)
+        assert delayed.status_code == 409
+        assert delayed.json()["revision"] == generation
+        assert delayed.json()[field] == original[field]
+        saved = client.get(notes_at, headers=self.headers).json()
+        assert saved == {
+            **original,
+            "revisions": {**original["revisions"], field: generation},
+        }
+        assert LedgerEvent.objects.filter(gang=gang, kind=kind).count() == 1
+
+    def test_removing_an_empty_picture_prevents_an_earlier_upload(
+        self, client, tester, gang, own_storage
+    ):
+        client.force_login(tester)
+        at = edit_url(gang)
+        notes_at = at + "?tab=notes"
+        initial = client.get(notes_at, headers=self.headers).json()
+        picture = {"act": "picture", "revision": initial["revisions"]["picture"]}
+
+        # A form submitted without a picture action does not reserve a save.
+        untouched = client.post(at, picture, headers=self.headers)
+        assert untouched.status_code == 200
+        assert untouched.json()["revision"] == picture["revision"]
+        removed = client.post(
+            at, {**picture, "remove_image": "on"}, headers=self.headers
+        )
+        assert removed.status_code == 200
+        generation = removed.json()["revision"]
+        assert generation != picture["revision"]
+
+        delayed = client.post(
+            at, {**picture, "image": png_upload()}, headers=self.headers
+        )
+        assert delayed.status_code == 409
+        assert delayed.json()["imageUrl"] == ""
+        assert delayed.json()["revision"] == generation
+        assert client.get(notes_at, headers=self.headers).json() == {
+            **initial,
+            "revisions": {**initial["revisions"], "picture": generation},
+        }
+        assert not LedgerEvent.objects.filter(
+            gang=gang,
+            kind__in=[LedgerEvent.Kind.IMAGE_SET, LedgerEvent.Kind.IMAGE_CLEARED],
+        ).exists()
+
+    def test_a_delayed_upload_cannot_restore_a_picture_after_a_later_removal(
+        self, client, tester, gang, own_storage
+    ):
+        client.force_login(tester)
+        at = edit_url(gang)
+        start = client.get(at + "?tab=notes", headers=self.headers).json()
+        uploaded = client.post(
+            at,
+            {
+                "act": "picture",
+                "image": png_upload(),
+                "revision": start["revisions"]["picture"],
+            },
+            headers=self.headers,
+        )
+        assert uploaded.status_code == 200
+        removed = client.post(
+            at,
+            {
+                "act": "picture",
+                "remove_image": "on",
+                "revision": uploaded.json()["revision"],
+            },
+            headers=self.headers,
+        )
+        assert removed.status_code == 200
+        rejected = client.post(
+            at,
+            {
+                "act": "picture",
+                "image": png_upload(),
+                "revision": start["revisions"]["picture"],
+            },
+            headers=self.headers,
+        )
+        assert rejected.status_code == 409
+        assert rejected.json()["imageUrl"] == ""
+        assert rejected.json()["revision"] == removed.json()["revision"]
+        gang.refresh_from_db()
+        assert not gang.image
+        assert (
+            LedgerEvent.objects.filter(
+                gang=gang, kind=LedgerEvent.Kind.IMAGE_SET
+            ).count()
+            == 1
+        )
+
+
+def test_edit_snapshot_keeps_model_and_gang_versions_independent(tester, worth_eighty):
+    from n26.core.edit_revisions import edit_snapshot
+    from n26.core.models import Miniature
+
+    gang = worth_eighty
+    miniature = Miniature.objects.get(membership__gang=gang)
+    original_gang = edit_snapshot(gang)
+    original_model = edit_snapshot(gang, miniature=miniature)
+    with operation(gang, actor=tester) as op:
+        op.edit_notes(miniature, "Model notes")
+
+    model = edit_snapshot(gang, miniature=miniature)
+    assert model.subject.notes == "Model notes"
+    assert model.revisions["notes"] != original_model.revisions["notes"]
+    assert model.revisions["lore"] == original_model.revisions["lore"]
+
+    with operation(gang, actor=tester) as op:
+        op.append_note(miniature, "<p>After battle</p>", note="Battle note")
+    appended = edit_snapshot(gang, miniature=miniature)
+    assert appended.subject.notes == "Model notes<p>After battle</p>"
+    assert appended.revisions["notes"] != model.revisions["notes"]
+    assert appended.revisions["lore"] == model.revisions["lore"]
+    assert appended.revisions["picture"] == model.revisions["picture"]
+    assert edit_snapshot(gang).revisions == original_gang.revisions
+    assert (
+        LedgerEvent.objects.filter(miniature=miniature, kind=LedgerEvent.Kind.NOTED)
+        .order_by("-created")
+        .first()
+        .note
+        == "Battle note"
+    )
+
+
+@pytest.mark.parametrize("transport", ["json", "html", "htmx"])
+def test_gang_check_blocks_a_delayed_save_from_any_transport(
+    client, tester, gang, transport
+):
+    client.force_login(tester)
+    at = edit_url(gang)
+    accept = {"Accept": "application/json"}
+    initial = client.get(at + "?tab=notes", headers=accept).json()
+    version = initial["revisions"]["notes"]
+    check = client.post(
+        at,
+        {"act": "check-edit", "field": "notes", "revision": version},
+        headers=accept,
+    )
+    assert check.status_code == 200
+    checked = check.json()
+    assert checked["unchanged"]
+    assert checked["notes"] == initial["notes"]
+    assert checked["revisions"]["notes"] != version
+    assert checked["revisions"]["lore"] == initial["revisions"]["lore"]
+
+    body = {"act": "notes", "notes": "<p>Late edit.</p>", "revision": version}
+    headers = {"json": accept, "html": {}, "htmx": {"HX-Request": "true"}}[transport]
+    response = client.post(at, body, headers=headers)
+    assert response.status_code == {"json": 409, "html": 302, "htmx": 204}[transport]
+    if transport != "json":
+        unversioned = client.post(
+            at, {"act": "notes", "notes": body["notes"]}, headers=headers
+        )
+        assert unversioned.status_code == response.status_code
+    gang.refresh_from_db()
+    assert gang.notes == initial["notes"]
+    assert not LedgerEvent.objects.filter(
+        gang=gang, kind=LedgerEvent.Kind.NOTED
+    ).exists()

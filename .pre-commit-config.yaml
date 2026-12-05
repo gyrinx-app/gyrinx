@@ -21,7 +21,7 @@ repos:
         always_run: true
 
   - repo: https://github.com/djlint/djLint
-    rev: v1.46.6
+    rev: v1.54.2
     hooks:
       # django-cotton component files are hand-formatted and byte-significant:
       # every one carries `djlint:off`, and djlint --reformat appends a trailing
@@ -36,7 +36,7 @@ repos:
         exclude: ^((gyrinx|n26/core)/templates/cotton/|design/exploration/|logs/)
 
   - repo: https://github.com/kynan/nbstripout
-    rev: 0.9.1
+    rev: 0.9.2
     hooks:
       - id: nbstripout
         name: nbstripout
@@ -45,7 +45,7 @@ repos:
         types: [jupyter]
 
   - repo: https://github.com/astral-sh/ruff-pre-commit
-    rev: v0.17.1
+    rev: v0.17.6
     hooks:
       - id: ruff
         types_or: [python, pyi]
@@ -176,6 +176,13 @@ repos:
         entry: npx markdownlint-cli2 --fix
         language: system
         files: \.md$
+
+      - id: security-mermaid
+        name: Parse security Mermaid diagrams
+        entry: npm run lint:mermaid
+        language: system
+        files: ^docs/security/.*\.md$
+        pass_filenames: false
 
   # Skipped becuase they take too long
   # - repo: local

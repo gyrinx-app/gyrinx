@@ -20,7 +20,7 @@ In the menu layout, a type with no artwork still holds its slot on the wide layo
 {% endcomment %}
 
 {% load action_menu artwork %}
-<c-vars name="" type="" type_icon="" colour="" :sheet="None" href="" layout="buttons" edit_href="" print_href=""
+<c-vars name="" type="" type_icon="" colour="" :sheet="None" href="" layout="buttons" :static_menu="False" edit_href="" print_href=""
         owner="" campaign_name="" campaign_href="" class="" />
 
 <div data-record-row data-record-type="{{ type }}" data-record-search="{{ name|add:' '|add:type|lower }}"
@@ -69,7 +69,16 @@ In the menu layout, a type with no artwork still holds its slot on the wide layo
     <div class="relative col-start-2 row-start-1 row-span-2 flex shrink-0 flex-col
                 items-stretch gap-2 justify-self-end
                 @2xl:col-start-3 @2xl:row-span-1 @2xl:flex-row @2xl:items-center">
-        {% if layout == "menu" %}
+        {% if layout == "menu" and static_menu %}
+            <details class="relative text-sm">
+                <summary aria-label="Actions for {{ name }}" class="cursor-pointer focus-ring">Actions</summary>
+                <ul class="absolute right-0 z-10 w-40 rounded-control border border-box-border bg-surface p-2 shadow-box">
+                    <li><a href="{{ href }}">View gang</a></li>
+                    {% if edit_href %}<li><a href="{{ edit_href }}">Edit gang settings</a></li>{% endif %}
+                    {% if print_href %}<li><a href="{{ print_href }}">Print</a></li>{% endif %}
+                </ul>
+            </details>
+        {% elif layout == "menu" %}
             {% link_actions "View gang" href "Edit gang settings" edit_href "Print" print_href as menu_ %}
             <c-n26.action-menu :items="menu_" label="Actions for {{ name }}" variant="ghost" align="end" min_width="12rem" />
         {% else %}

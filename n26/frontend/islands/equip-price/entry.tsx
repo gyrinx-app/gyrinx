@@ -1,11 +1,46 @@
 import { mount as mountRoot } from "../../runtime/mount";
-import { EquipPrice, type EquipPriceProps } from "./EquipPrice";
+import {
+    EquipPrice,
+    type EquipPriceProps,
+    type OptionChangeProps,
+} from "./EquipPrice";
 
-export function mount(element: HTMLElement, props: EquipPriceProps) {
-    // The server-drawn box is editable before this module loads. Start from
-    // what is typed there, or a slow load would put the quote back. If that
-    // box still has focus, put it back on the replacement so the next
-    // keystroke is not lost.
+export function mount(
+    element: HTMLElement,
+    props: EquipPriceProps | OptionChangeProps,
+) {
+    const focused = element.ownerDocument.activeElement;
+    const focusedChoice =
+        focused instanceof HTMLInputElement &&
+        element.contains(focused) &&
+        props.choices?.some((group) => group.field === focused.name)
+            ? { field: focused.name, value: focused.value }
+            : undefined;
+    const initialSelections = props.choices
+        ? Object.fromEntries(
+              props.choices.map((group) => [
+                  group.field,
+                  Array.from(
+                      element.querySelectorAll<HTMLInputElement>(
+                          "input:checked",
+                      ),
+                  )
+                      .filter(
+                          (input) =>
+                              input.name === group.field && input.value !== "",
+                      )
+                      .map((input) => input.value),
+              ]),
+          )
+        : undefined;
+    if ("changing" in props)
+        return mountRoot(element, EquipPrice, {
+            ...props,
+            initialSelections,
+            focusedChoice,
+        });
+    // Preserve input and focus from before module loading so mounting
+    // cannot overwrite edits or interrupt typing.
     const box = element.querySelector<HTMLInputElement>(
         `input[name="${props.field}"]`,
     );
@@ -23,6 +58,8 @@ export function mount(element: HTMLElement, props: EquipPriceProps) {
     }
     return mountRoot(element, EquipPrice, {
         ...props,
+        initialSelections,
+        focusedChoice,
         initial: box?.value,
         restoreFocus,
         selectionStart,

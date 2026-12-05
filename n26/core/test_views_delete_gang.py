@@ -14,6 +14,7 @@ from django.urls import reverse
 from n26.core.models import Assignment, Gang
 from n26.core.operations import operation
 from n26.core.reconcile import assert_reconciled
+from n26.tests.test_react_helpers import island_props
 
 pytestmark = pytest.mark.django_db
 
@@ -59,13 +60,11 @@ class TestBeingAsked:
 
         assert response.status_code == 200
         body = response.content.decode()
+        props = island_props(response, "confirm-action")
         assert "Delete The Ashen Choir?" in body
-        # A form that posts back here, with a submit inside it: the act is
-        # a POST, so a page drawing only links would be a dead end. Cotton
-        # fails soft, and a footer that stopped rendering would look like a
-        # styling problem rather than a screen with no button.
-        assert f'action="{delete_url}"' in body
-        assert 'type="submit"' in body
+        assert props["action"] == delete_url
+        assert props["submitLabel"] == "Delete gang"
+        assert props["submitVariant"] == "danger"
         assert "Delete gang" in body
 
     def test_the_page_says_the_click_cannot_be_taken_back(
@@ -97,18 +96,13 @@ class TestBeingAsked:
         assert "2 fighters" in response.content.decode()
 
     def test_the_footer_controls_are_drawn_once(self, client, tester, gang, delete_url):
-        """A component's unfilled slot is not empty: with no declared
-        default it holds whatever the enclosing scope has under that name.
-        Both the form wrapper and the header inside it take an `actions`
-        slot, so anything under that name in scope can be drawn twice —
-        silently, and looking like a spacing accident rather than two
-        Delete buttons.
-        """
         client.force_login(tester)
-        body = client.get(delete_url).content.decode()
+        response = client.get(delete_url)
+        props = island_props(response, "confirm-action")
 
-        assert body.count("Cancel") == 1
-        assert body.count('type="submit"') == 1
+        assert props["cancelLabel"] == "Cancel"
+        assert props["submitLabel"] == "Delete gang"
+        assert response.content.decode().count('type="submit"') == 0
 
     def test_the_heading_offers_nowhere_else_to_go(
         self, client, tester, gang, delete_url
@@ -131,11 +125,12 @@ class TestBeingAsked:
         confirmation with only one button is a trap, not a question. It is
         a link, so clicking it leaves rather than posting the form."""
         client.force_login(tester)
-        body = client.get(delete_url).content.decode()
+        response = client.get(delete_url)
+        props = island_props(response, "confirm-action")
 
         sheet = reverse("n26-gang", args=[gang.pk])
-        assert f'href="{sheet}"' in body
-        assert "Cancel" in body
+        assert props["cancelUrl"] == sheet
+        assert "Cancel" in response.content.decode()
 
     def test_reading_the_page_deletes_nothing(self, client, tester, gang, delete_url):
         """A GET must never mutate: link checkers, prefetchers and the
@@ -247,13 +242,9 @@ class TestWhereItStopsAppearing:
         assert [g.name for g in response.context["gangs"]] == []
 
     def test_it_is_gone_from_the_drawer(self, client, tester, gang, delete_url):
-        """Read off the create-gang page, which lists no gangs of its own:
-        on the index or the dashboard the drawer's copy of the row cannot
-        be told from the table's.
+        """Inspect the drawer link on a page without another gang listing.
 
-        The link rather than the name, because the confirmation message
-        rides the next page and names the gang there — which is the point
-        of the message, and would answer this question wrongly.
+        The confirmation message can still contain the archived gang's name.
         """
         client.force_login(tester)
         elsewhere = reverse("n26-create-gang")
@@ -307,13 +298,9 @@ class TestWhereItStopsOpening:
 
 
 class TestWhatIsLeftAlone:
-    """Nothing below the gang is touched.
+    """Gang archival preserves assignments, ledger entries and reconciliation.
 
-    Archiving is the roster leaving, not the history being rewritten. An
-    assignment's rating and a ledger entry's paid credits are true
-    statements about what happened; they would still be true if the gang
-    were shown again, and reconcile still proves the pinned numbers
-    honest afterwards.
+    Only roster visibility changes; recorded payments and rating contributions remain.
     """
 
     def test_the_assignments_stay_live(self, client, tester, gang, ganger, delete_url):
