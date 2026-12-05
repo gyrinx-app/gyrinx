@@ -1,5 +1,3 @@
-"""Platform integration tasks for Discord and GitHub."""
-
 import logging
 
 import requests
@@ -22,11 +20,6 @@ def trigger_discord_issue_action(
     message_author: str,
     requesting_user: str,
 ):
-    """React to a Discord message and dispatch its details to the issue-creation workflow.
-
-    Report missing configuration, network errors or a refused dispatch through
-    the deferred Discord response. The GitHub workflow owns issue creation.
-    """
     _add_discord_reaction(channel_id, message_id)
 
     token = settings.GITHUB_DISPATCH_TOKEN
@@ -88,7 +81,6 @@ def trigger_discord_issue_action(
 
 
 def _add_discord_reaction(channel_id: str, message_id: str):
-    """Add the processing reaction, logging failures without raising."""
     bot_token = settings.DISCORD_BOT_TOKEN
     if not bot_token:
         logger.warning("No DISCORD_BOT_TOKEN configured, skipping reaction")
@@ -109,7 +101,6 @@ def _add_discord_reaction(channel_id: str, message_id: str):
 
 
 def _update_discord_message(application_id: str, interaction_token: str, content: str):
-    """Update a deferred Discord interaction response."""
     try:
         requests.patch(
             f"https://discord.com/api/v10/webhooks/{application_id}/{interaction_token}/messages/@original",

@@ -1,10 +1,3 @@
-"""Receive authenticated Patreon webhooks and Discord interactions.
-
-Patreon signs the raw body with HMAC-MD5 in X-Patreon-Signature. Discord
-uses Ed25519 over its timestamp and body. Store accepted payloads for audit;
-process Patreon membership inline and enqueue Discord issue commands.
-"""
-
 import hashlib
 import hmac
 import json
@@ -22,11 +15,9 @@ from gyrinx.security_events import record_security_rejection
 logger = logging.getLogger(__name__)
 
 
-# Discord interaction types.
 DISCORD_PING = 1
 DISCORD_APPLICATION_COMMAND = 2
 
-# Discord interaction response types.
 DISCORD_PONG = 1
 DISCORD_DEFERRED_CHANNEL_MESSAGE_WITH_SOURCE = 5
 
@@ -63,7 +54,6 @@ def hook_patreon(request):
             _reject(request, "patreon", "missing_signature", 400, auth=True)
             return HttpResponse(status=400)
 
-        # Patreon signs the raw request body with the configured shared secret.
         computed_signature = hmac.new(
             settings.PATREON_HOOK_SECRET.encode(), request.body, hashlib.md5
         ).hexdigest()
@@ -101,8 +91,6 @@ def hook_patreon(request):
 
             process_patreon_webhook(payload, event)
         except Exception as exc:
-            # Keep the accepted response after storing the payload, even if processing fails.
-            # The admin can replay the stored webhook without asking Patreon to redeliver it.
             logger.error(
                 "Error processing Patreon webhook",
                 extra={"error_type": type(exc).__name__},
@@ -126,7 +114,6 @@ def hook_patreon(request):
 
 
 def _verify_discord_signature(body: bytes, signature: str, timestamp: str) -> bool:
-    """Verify Discord interaction signature using Ed25519."""
     try:
         verify_key = VerifyKey(bytes.fromhex(settings.DISCORD_PUBLIC_KEY))
         verify_key.verify(timestamp.encode() + body, bytes.fromhex(signature))
@@ -137,7 +124,6 @@ def _verify_discord_signature(body: bytes, signature: str, timestamp: str) -> bo
 
 @csrf_exempt
 def discord_interactions(request):
-    """Verify a Discord POST, answer PING or dispatch an application command."""
     if request.method != "POST":
         return HttpResponse(status=405)
 
@@ -183,7 +169,6 @@ def discord_interactions(request):
 
 
 def _handle_discord_command(interaction: dict, signature: str) -> JsonResponse:
-    """Handle a Discord application command interaction."""
     data = interaction.get("data", {})
     command_name = data.get("name", "")
 

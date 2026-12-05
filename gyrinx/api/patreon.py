@@ -17,10 +17,6 @@ PATREON_STATUS_MAP = {
 
 
 def _extract_tier_title(payload):
-    """Resolve entitled tier IDs to the highest-ranked badge-eligible title.
-
-    Free and unrecognised titles have rank zero and produce no badge title.
-    """
     tiers_data = (
         payload.get("data", {})
         .get("relationships", {})
@@ -56,11 +52,6 @@ def _extract_tier_title(payload):
 
 
 def _find_user_by_email(email):
-    """Find the account through a verified allauth email address.
-
-    Do not fall back to User.email because an unverified address must not
-    receive supporter status.
-    """
     email_obj = EmailAddress.objects.filter(email__iexact=email, verified=True).first()
     if email_obj:
         return email_obj.user
@@ -94,7 +85,6 @@ def process_patreon_webhook(payload, event):
     else:
         status = PATREON_STATUS_MAP.get(patreon_status_raw, "")
 
-    # Clear stale tier data on any inactive status, including ordinary membership updates.
     if status != PatreonStatus.ACTIVE:
         tier_title = ""
 
