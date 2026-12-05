@@ -1785,7 +1785,7 @@ export function WorkflowPage({
     footer,
     headingRef,
     ...form
-}: ComponentProps<"form"> & WorkflowContentsProps) {
+}: Omit<ComponentProps<"form">, "title"> & WorkflowContentsProps) {
     return (
         <form
             {...form}

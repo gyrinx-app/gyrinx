@@ -16,6 +16,7 @@ from n26.core.models import Assignment, CampaignParticipant
 from n26.core.operations import operation
 from n26.library.authoring import add_asset_type, create_asset
 from n26.library.models import AssetType
+from n26.tests.fixtures import island_props
 from n26.tests.sandbox.actions import found_campaign, found_gang
 
 pytestmark = pytest.mark.django_db
@@ -68,6 +69,28 @@ def acts(response):
 
 def text(act):
     return "".join(span.text for span in act.spans)
+
+
+def test_the_log_page_describes_its_filters_and_acts_for_the_island(client, setup):
+    _, _, campaign, *_ = setup
+    props = island_props(client.get(address(campaign)).content, "campaign-log")
+    assert props["title"] == "Log"
+    assert props["recordLabel"] == "Log a dice roll"
+    assert props["recordHref"].endswith("/rolls/new/")
+    assert [field["name"] for field in props["filters"].values()] == [
+        "player",
+        "gang",
+        "kind",
+        "from_date",
+        "to_date",
+    ]
+    told = [
+        span["text"]
+        for day in props["days"]
+        for act in day["acts"]
+        for span in act["spans"]
+    ]
+    assert any("went from Rust Kings to Ash Vipers" in text for text in told)
 
 
 def test_player_filter_matches_the_actor_including_the_readers_own_acts(client, setup):

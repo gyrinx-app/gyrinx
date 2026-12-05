@@ -1,5 +1,8 @@
 {% extends "n26/layouts/base.html" %}
 {% load navigation react %}
+{% comment %}
+The island posts CampaignRollForm. This view validates it and records the roll.
+{% endcomment %}
 {% block head_title %}Log a dice roll{% endblock %}
 {% block nav_switcher %}
     {% campaign_switcher campaign as campaign_switcher_ %}
@@ -9,63 +12,5 @@
     {% include "n26/_nav.html" with here="campaigns" %}
 {% endblock %}
 {% block content %}
-    {% url 'n26-campaign-record-roll' campaign.pk as action_url %}
-    {% url 'n26-campaign' campaign.pk as cancel_url %}
-    <c-n26.form-page :action="action_url"
-                     title="Log a dice roll"
-                     lead="Generate a roll or record a result you already rolled. Add an outcome note after saving."
-                     :form="form"
-                     submit_label="Record roll"
-                     :cancel_url="cancel_url">
-        <c-slot name="breadcrumb">
-            <c-ui.breadcrumbs>
-                <c-ui.breadcrumbs.item href="{% url 'n26-campaigns' %}">Campaigns</c-ui.breadcrumbs.item>
-                <c-ui.breadcrumbs.item href="{{ cancel_url }}">
-                    {{ campaign.name }}
-                </c-ui.breadcrumbs.item>
-                <c-ui.breadcrumbs.item :current="True">
-                    Log a dice roll
-                </c-ui.breadcrumbs.item>
-            </c-ui.breadcrumbs>
-        </c-slot>
-        {% csrf_token %}
-        <c-ui.error :form="form" name="request_key" />
-        <c-n26.form-section title="The roll" :boxed="True">
-            <c-ui.field label="Reason *"
-                        :form="form"
-                        name="reason"
-                        error="x"
-                        for="roll-reason">
-                <c-ui.input id="roll-reason"
-                            name="reason"
-                            maxlength="200"
-                            required
-                            value="{{ form.reason.value|default:'' }}"
-                            placeholder="e.g. Rare trade availability" />
-            </c-ui.field>
-            <c-n26.radio-cards label="Dice *" :form="form" name="dice" min="6.5rem">
-                {% for choice in dice_choices %}
-                    <c-n26.radio-cards.card name="dice"
-                                            value="{{ choice.value }}"
-                                            label="{{ choice.label }}"
-                                            :checked="choice.checked" />
-                {% endfor %}
-            </c-n26.radio-cards>
-            <p class="text-sm text-muted">D66 uses two D6s, one for tens and one for units.</p>
-            {% react_island "campaign-roll-source" roll_source %}
-        </c-n26.form-section>
-        <c-n26.form-section title="Related to"
-                            :boxed="True"
-                            description="Optionally link this roll to a gang, model or battle in this campaign.">
-            {% react_island "campaign-roll-attribution" roll_attribution %}
-            <c-ui.field label="Battle" :form="form" name="battle" error="x" for="roll-battle">
-                <c-ui.select.native id="roll-battle" name="battle" placeholder="">
-                    {% for value, label in form.fields.battle.choices %}
-                        <option value="{{ value }}"
-                                {% if value|stringformat:'s' == form.battle.value|stringformat:'s' %}selected{% endif %}>{{ label }}</option>
-                    {% endfor %}
-                </c-ui.select.native>
-            </c-ui.field>
-        </c-n26.form-section>
-    </c-n26.form-page>
+    {% react_island "record-campaign-roll" record_roll %}
 {% endblock %}

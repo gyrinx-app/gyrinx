@@ -142,8 +142,12 @@ class TestRecordingPages:
             [str(rolled // 10), str(rolled % 10)] if dice == "d66" else [str(rolled)]
         )
         assert page.context["faces"] == faces
-        for face in faces:
-            assert f'aria-label="A die showing {face}"' in page.content.decode()
+        assert [
+            face
+            for group in page.context["recorded_roll"]["groups"]
+            for face in group["faces"]
+        ] == faces
+        assert b'data-react-name="recorded-roll"' in page.content
         assert "Physical dice" in page.content.decode()
         assert LedgerEvent.objects.count() == 0
 
@@ -549,14 +553,20 @@ class TestMultipleDice:
         assert campaign.events.filter(kind=CampaignEvent.Kind.DICE_ROLLED).count() == 1
         page = client.get(first.url)
         assert [group["value"] for group in page.context["dice_groups"]] == results
-        assert roll.calculation in page.content.decode()
+        assert page.context["recorded_roll"]["calculation"] == roll.calculation
         assert client.post(first.url, {"outcome": "Recorded."}).status_code == 302
         assert roller.call_count == 2
-        for route in ["n26-campaign", "n26-campaign-log"]:
-            assert (
-                roll.calculation
-                in client.get(reverse(route, args=[campaign.pk])).content.decode()
-            )
+        assert (
+            roll.calculation
+            in client.get(reverse("n26-campaign", args=[campaign.pk])).content.decode()
+        )
+        log = client.get(reverse("n26-campaign-log", args=[campaign.pk]))
+        assert any(
+            roll.calculation in span.text
+            for day in log.context["days"]
+            for act in day.acts
+            for span in act.spans
+        )
         assert not LedgerEvent.objects.exists()
 
     @pytest.mark.parametrize("dice,raw", [("d3", 5), ("d6", 8), ("d66", 85)])
@@ -644,7 +654,9 @@ class TestMultipleDice:
             page = client.get(roll_url(large))
         assert len(after) <= len(before)
         assert len(page.context["dice_groups"]) == 20
-        assert page.content.decode().count('aria-label="A die showing 6"') == 40
+        assert [group["faces"] for group in page.context["dice_groups"]] == [
+            ["6", "6"]
+        ] * 20
 
 
 class TestModelAttribution:
