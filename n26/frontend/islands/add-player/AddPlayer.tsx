@@ -111,7 +111,12 @@ export function AddPlayer({
     const generation = useRef(0);
     const inflight = useRef(false);
     const flying = useRef<string | null>(null);
-    const queued = useRef<{ href: string; push: boolean } | null>(null);
+    const flyingGeneration = useRef(0);
+    const queued = useRef<{
+        href: string;
+        push: boolean;
+        generation: number;
+    } | null>(null);
     const skipDebounce = useRef(false);
     const debounce = useRef(0);
     const action = useRef(props.action);
@@ -121,8 +126,19 @@ export function AddPlayer({
     navigate.current = onNavigate;
 
     const enqueue = useCallback((href: string, push: boolean) => {
-        if (flying.current === href && !queued.current) return;
-        queued.current = { href, push };
+        const job = { href, push, generation: generation.current };
+        // The read already in flight is this same search. A duplicate would
+        // only repeat it. A newer generation must still be queued: Enter
+        // retires the in-flight read, and dropping the replacement leaves
+        // the old results in place.
+        if (
+            flying.current === href &&
+            flyingGeneration.current === job.generation &&
+            !queued.current
+        ) {
+            return;
+        }
+        queued.current = job;
         pump.current();
     }, []);
 
@@ -132,9 +148,18 @@ export function AddPlayer({
             const job = queued.current;
             if (!job) return;
             queued.current = null;
-            const id = generation.current;
+            // The name may have changed while this search waited. Starting it
+            // under the newer generation would publish the old results, or
+            // navigate there if the read failed.
+            if (job.generation !== generation.current) {
+                if (queued.current) pump.current();
+                else setSearching(false);
+                return;
+            }
+            const id = job.generation;
             inflight.current = true;
             flying.current = job.href;
+            flyingGeneration.current = id;
             setSearching(true);
             void (async () => {
                 try {

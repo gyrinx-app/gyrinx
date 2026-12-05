@@ -216,6 +216,93 @@ it("runs one search at a time and then reads the latest name", async () => {
     }
 });
 
+it("Enter replaces a search that is still waiting on the same name", async () => {
+    vi.useFakeTimers();
+    let release: (response: Response) => void = () => {};
+    const fetchMock = vi.fn(
+        () =>
+            new Promise<Response>((resolve) => {
+                release = resolve;
+            }),
+    );
+    vi.stubGlobal("fetch", fetchMock);
+    try {
+        render(<AddPlayer {...page()} />);
+        const field = screen.getByRole("searchbox", {
+            name: "Search by username",
+        });
+        fireEvent.change(field, { target: { value: "vex" } });
+        await act(async () => {
+            vi.advanceTimersByTime(300);
+        });
+        expect(fetchMock).toHaveBeenCalledTimes(1);
+        fireEvent.keyDown(field, { key: "Enter" });
+        expect(fetchMock).toHaveBeenCalledTimes(1);
+        await act(async () => {
+            release(new Response(foundPage("stale"), { status: 200 }));
+            await Promise.resolve();
+        });
+        expect(screen.queryByText("stale")).toBeNull();
+        expect(fetchMock).toHaveBeenCalledTimes(2);
+        await act(async () => {
+            release(new Response(foundPage("fresh"), { status: 200 }));
+            await Promise.resolve();
+        });
+        expect(screen.getByText("fresh")).toBeTruthy();
+    } finally {
+        vi.unstubAllGlobals();
+        vi.useRealTimers();
+    }
+});
+
+it("does not run a queued search after the username has moved on", async () => {
+    vi.useFakeTimers();
+    let release: (response: Response) => void = () => {};
+    const onNavigate = vi.fn();
+    const fetchMock = vi.fn(
+        (href: string) =>
+            new Promise<Response>((resolve, reject) => {
+                release = String(href).includes("q=vex")
+                    ? () => reject(new Error("down"))
+                    : (response) => resolve(response);
+            }),
+    );
+    vi.stubGlobal("fetch", fetchMock);
+    try {
+        render(<AddPlayer {...page()} onNavigate={onNavigate} />);
+        const field = screen.getByRole("searchbox", {
+            name: "Search by username",
+        });
+        fireEvent.change(field, { target: { value: "v" } });
+        await act(async () => {
+            vi.advanceTimersByTime(300);
+        });
+        fireEvent.change(field, { target: { value: "vex" } });
+        await act(async () => {
+            vi.advanceTimersByTime(300);
+        });
+        expect(fetchMock).toHaveBeenCalledTimes(1);
+        fireEvent.change(field, { target: { value: "nyx" } });
+        await act(async () => {
+            release(new Response(foundPage("from vex"), { status: 200 }));
+            await Promise.resolve();
+        });
+        expect(onNavigate).not.toHaveBeenCalled();
+        expect(screen.queryByText("from vex")).toBeNull();
+        expect(fetchMock).toHaveBeenCalledTimes(1);
+        await act(async () => {
+            vi.advanceTimersByTime(300);
+            await Promise.resolve();
+        });
+        expect(fetchMock.mock.calls.map((call) => call[0])).toContain(
+            "/n26/campaigns/1/players/add/?q=nyx",
+        );
+    } finally {
+        vi.unstubAllGlobals();
+        vi.useRealTimers();
+    }
+});
+
 it("restores an invitation address without pushing another entry", async () => {
     const asking = {
         id: "9",
