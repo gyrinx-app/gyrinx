@@ -5,6 +5,8 @@ gyrinx.tasks.discovery supplies routes to backends and provisioning;
 the registry declares no edition-specific tasks.
 """
 
+from django.tasks import Task
+
 from gyrinx.tasks.discovery import discover_task_routes
 from gyrinx.tasks.route import TaskRoute
 
@@ -29,6 +31,23 @@ def get_task(name: str) -> TaskRoute | None:
         if route.name == name:
             return route
     return None
+
+
+def get_registered_task(name: str) -> Task:
+    """Return the Django Task registered under this function name.
+
+    Stored executions keep the function name. Result reads need the same
+    Task object Django's Task.get_result compares against.
+    """
+    route = get_task(name)
+    func = route.func if route is not None else None
+    if isinstance(func, Task):
+        return func
+    raise ValueError(
+        f"Task {name!r} is not a registered @task. Add "
+        f"TaskRoute({name}) to the task_routes list in the "
+        f"tasks.py module that declares it."
+    )
 
 
 def get_all_tasks() -> list[TaskRoute]:

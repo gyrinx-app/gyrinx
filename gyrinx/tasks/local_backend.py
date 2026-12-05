@@ -210,6 +210,7 @@ class DatabaseBackend(BaseTaskBackend):
 
     def get_result(self, result_id):
         from gyrinx.tasks.models import TaskExecution
+        from gyrinx.tasks.registry import get_registered_task
 
         try:
             execution = TaskExecution.objects.get(task_id=result_id)
@@ -227,7 +228,7 @@ class DatabaseBackend(BaseTaskBackend):
             errors = [execution.error_message]
 
         return TaskResult(
-            task=None,
+            task=get_registered_task(execution.task_name),
             id=execution.task_id,
             status=status_map.get(execution.status, TaskResultStatus.READY),
             enqueued_at=execution.enqueued_at,

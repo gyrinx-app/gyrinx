@@ -5,6 +5,7 @@ from datetime import UTC, datetime
 from unittest.mock import MagicMock, patch
 
 import pytest
+from django.tasks import task
 from django.tasks.base import TaskResultStatus
 
 from gyrinx.tasks import TaskRoute
@@ -24,6 +25,12 @@ def _test_task(name: str = "World"):
     return f"Hello, {name}!"
 
 
+@task
+def _stored_result_task():
+    """Registered task whose stored results must rebuild a real Task."""
+    return "stored"
+
+
 @pytest.fixture
 def pubsub_backend():
     """Create a PubSubBackend instance for testing."""
@@ -38,6 +45,13 @@ def mock_publisher():
     """Mock the Pub/Sub publisher."""
     with patch.object(PubSubBackend, "publisher", new_callable=MagicMock):
         yield
+
+
+@pytest.fixture
+def stored_result_task():
+    """Register the task stored result rows refer to by function name."""
+    with patch("gyrinx.tasks.registry._tasks", [TaskRoute(_stored_result_task)]):
+        yield _stored_result_task
 
 
 def test_supports_get_result_is_true():
@@ -196,12 +210,28 @@ def test_confirmed_route_propagates_publish_failure(pubsub_backend, mock_publish
 
 
 @pytest.mark.django_db
-def test_get_result_returns_task_result(pubsub_backend):
+def test_get_result_returns_the_registered_task(pubsub_backend, mock_publisher):
+    """PubSubBackend.get_result must attach the Task Django later dereferences."""
+    mock_future = MagicMock()
+    pubsub_backend.publisher.publish.return_value = mock_future
+    pubsub_backend.publisher.topic_path.return_value = "projects/test/topics/test"
+
+    with patch("gyrinx.tasks.registry._tasks", [TaskRoute(_stored_result_task)]):
+        enqueued = pubsub_backend.enqueue(_stored_result_task, (), {})
+        fetched = pubsub_backend.get_result(enqueued.id)
+
+    assert fetched is not None
+    assert fetched.task is _stored_result_task
+    assert fetched.task.func is _stored_result_task.func
+
+
+@pytest.mark.django_db
+def test_get_result_returns_task_result(pubsub_backend, stored_result_task):
 
     task_id = make_task_id()
     TaskExecution.objects.create(
         task_id=task_id,
-        task_name="test_task",
+        task_name="_stored_result_task",
         args=[],
         kwargs={},
         enqueued_at=datetime.now(UTC),
@@ -221,12 +251,26 @@ def test_get_result_returns_none_for_missing(pubsub_backend):
 
 
 @pytest.mark.django_db
-def test_get_result_status_ready(pubsub_backend):
+def test_get_result_requires_a_registered_task(pubsub_backend):
 
     task_id = make_task_id()
     TaskExecution.objects.create(
         task_id=task_id,
-        task_name="test_task",
+        task_name="not_a_registered_task",
+        enqueued_at=datetime.now(UTC),
+    )
+
+    with pytest.raises(ValueError, match="not_a_registered_task"):
+        pubsub_backend.get_result(task_id)
+
+
+@pytest.mark.django_db
+def test_get_result_status_ready(pubsub_backend, stored_result_task):
+
+    task_id = make_task_id()
+    TaskExecution.objects.create(
+        task_id=task_id,
+        task_name="_stored_result_task",
         status="READY",
         enqueued_at=datetime.now(UTC),
     )
@@ -236,12 +280,12 @@ def test_get_result_status_ready(pubsub_backend):
 
 
 @pytest.mark.django_db
-def test_get_result_status_running(pubsub_backend):
+def test_get_result_status_running(pubsub_backend, stored_result_task):
 
     task_id = make_task_id()
     execution = TaskExecution.objects.create(
         task_id=task_id,
-        task_name="test_task",
+        task_name="_stored_result_task",
         enqueued_at=datetime.now(UTC),
     )
     execution.mark_running()
@@ -251,12 +295,12 @@ def test_get_result_status_running(pubsub_backend):
 
 
 @pytest.mark.django_db
-def test_get_result_status_successful(pubsub_backend):
+def test_get_result_status_successful(pubsub_backend, stored_result_task):
 
     task_id = make_task_id()
     execution = TaskExecution.objects.create(
         task_id=task_id,
-        task_name="test_task",
+        task_name="_stored_result_task",
         enqueued_at=datetime.now(UTC),
     )
     execution.mark_running()
@@ -267,12 +311,12 @@ def test_get_result_status_successful(pubsub_backend):
 
 
 @pytest.mark.django_db
-def test_get_result_status_failed(pubsub_backend):
+def test_get_result_status_failed(pubsub_backend, stored_result_task):
 
     task_id = make_task_id()
     execution = TaskExecution.objects.create(
         task_id=task_id,
-        task_name="test_task",
+        task_name="_stored_result_task",
         enqueued_at=datetime.now(UTC),
     )
     execution.mark_failed(error_message="Test error")
@@ -282,12 +326,12 @@ def test_get_result_status_failed(pubsub_backend):
 
 
 @pytest.mark.django_db
-def test_get_result_includes_timing_fields(pubsub_backend):
+def test_get_result_includes_timing_fields(pubsub_backend, stored_result_task):
 
     task_id = make_task_id()
     execution = TaskExecution.objects.create(
         task_id=task_id,
-        task_name="test_task",
+        task_name="_stored_result_task",
         enqueued_at=datetime.now(UTC),
     )
     execution.mark_running()
@@ -301,12 +345,12 @@ def test_get_result_includes_timing_fields(pubsub_backend):
 
 
 @pytest.mark.django_db
-def test_get_result_includes_args_kwargs(pubsub_backend):
+def test_get_result_includes_args_kwargs(pubsub_backend, stored_result_task):
 
     task_id = make_task_id()
     TaskExecution.objects.create(
         task_id=task_id,
-        task_name="test_task",
+        task_name="_stored_result_task",
         args=["arg1"],
         kwargs={"key": "value"},
         enqueued_at=datetime.now(UTC),
@@ -319,12 +363,12 @@ def test_get_result_includes_args_kwargs(pubsub_backend):
 
 
 @pytest.mark.django_db
-def test_get_result_includes_error_message(pubsub_backend):
+def test_get_result_includes_error_message(pubsub_backend, stored_result_task):
 
     task_id = make_task_id()
     execution = TaskExecution.objects.create(
         task_id=task_id,
-        task_name="test_task",
+        task_name="_stored_result_task",
         enqueued_at=datetime.now(UTC),
     )
     execution.mark_failed(error_message="Something went wrong")
