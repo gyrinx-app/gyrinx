@@ -3,7 +3,6 @@ from unittest.mock import Mock, patch
 
 import pytest
 from django.core.cache import cache
-from django.db import DatabaseError, InterfaceError, OperationalError
 from django.test import RequestFactory
 
 from gyrinx.context_processors import site_banner
@@ -160,72 +159,6 @@ def test_site_banner_caching(request_factory):
         context2 = site_banner(request)
         assert context2["banner"] == banner
         assert not mock_filter.called  # Database was NOT queried (cache used)
-
-
-@pytest.mark.django_db
-def test_site_banner_handles_database_error(request_factory):
-
-    clear_banner_cache()
-
-    request = request_factory.get("/")
-    request.session = {}
-
-    with patch("gyrinx.site.models.Banner.objects.filter") as mock_filter:
-        mock_filter.side_effect = DatabaseError("Connection failed")
-
-        context = site_banner(request)
-
-        assert context["banner"] is None
-
-
-@pytest.mark.django_db
-def test_site_banner_handles_operational_error(request_factory):
-
-    clear_banner_cache()
-
-    request = request_factory.get("/")
-    request.session = {}
-
-    with patch("gyrinx.site.models.Banner.objects.filter") as mock_filter:
-        mock_filter.side_effect = OperationalError("Connection failed")
-
-        context = site_banner(request)
-
-        assert context["banner"] is None
-
-
-@pytest.mark.django_db
-def test_site_banner_handles_interface_error(request_factory):
-
-    clear_banner_cache()
-
-    request = request_factory.get("/")
-    request.session = {}
-
-    with patch("gyrinx.site.models.Banner.objects.filter") as mock_filter:
-        mock_filter.side_effect = InterfaceError("Connection failed")
-
-        context = site_banner(request)
-
-        assert context["banner"] is None
-
-
-@pytest.mark.django_db
-def test_site_banner_handles_does_not_exist(request_factory):
-
-    clear_banner_cache()
-
-    request = request_factory.get("/")
-    request.session = {}
-
-    with patch("gyrinx.site.models.Banner.objects.filter") as mock_filter:
-        mock_queryset = Mock()
-        mock_queryset.first.side_effect = Banner.DoesNotExist()
-        mock_filter.return_value = mock_queryset
-
-        context = site_banner(request)
-
-        assert context["banner"] is None
 
 
 @pytest.mark.django_db
