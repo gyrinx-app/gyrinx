@@ -857,9 +857,7 @@ def delete_list_fighter_gear_upgrade(
     if request.method == "POST":
         assignments = assignments.select_for_update(of=("self",))
     assignment = get_object_or_404(assignments, pk=assign_id, list_fighter=fighter)
-    upgrade = get_object_or_404(
-        assignment.upgrades_field(manager="all_objects"), pk=upgrade_id
-    )
+    upgrade = get_object_or_404(assignment.assigned_upgrades, pk=upgrade_id)
 
     default_url = reverse(back_name, args=(lst.id, fighter.id))
     return_url = get_return_url(request, default_url)
@@ -1775,7 +1773,7 @@ def sell_list_fighter_equipment(request, id, fighter_id, assign_id):
             {
                 "type": "equipment",
                 "name": assignment.content_equipment.name,
-                "upgrades": list(assignment.upgrades_field.all()),
+                "upgrades": list(assignment.assigned_upgrades.all()),
                 "base_cost": equipment_line_cost,
                 "total_cost": equipment_line_cost,  # includes upgrades
                 "assignment": assignment,

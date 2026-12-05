@@ -470,7 +470,7 @@ def handle_equipment_upgrade(
 
     # Include pack-owned rows when replacing the selection. Django retains
     # the through rows and their receipts for upgrades that stay selected.
-    assignment.upgrades_field(manager="all_objects").set(new_upgrades)
+    assignment.assigned_upgrades.set(new_upgrades)
     # Receipts for the new upgrade rows (#1826 Phase 7); removed rows took
     # their pins with them.
     pin_assignment(assignment)

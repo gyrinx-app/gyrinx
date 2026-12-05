@@ -297,13 +297,22 @@ def test_pack_scoped_default_upgrade_shows_on_the_list(
     )
     assert not ContentEquipmentUpgrade.objects.filter(pk=upgrade.pk).exists()
 
-    fighter_type = make_content_fighter("Pack Ganger", "GANGER", content_house, 70)
+    upgrade.modifiers.add(
+        ContentModFighterStat.objects.create(stat="movement", mode="improve", value="1")
+    )
+    fighter_type = make_content_fighter(
+        "Pack Ganger", "GANGER", content_house, 70, movement='4"'
+    )
     default = _default(fighter_type, armour, upgrade)
     lst, fighter = _hire(make_list, make_list_fighter, fighter_type, name="Pack Gang")
     lst.packs.add(pack)
 
     plain = ListFighter.objects.get(pk=fighter.pk)
     assert plain.assignments()[0].active_upgrade() == upgrade
+    assert (
+        next(stat.value for stat in plain.statline if stat.field_name == "movement")
+        == '5"'
+    )
 
     prefetched = ListFighter.objects.with_related_data().get(pk=fighter.pk)
     shown = prefetched.assignments()[0]
@@ -319,6 +328,13 @@ def test_pack_scoped_default_upgrade_shows_on_the_list(
 
     fighter.convert_default_assignment(default)
     from n23.core.models.list import ListFighterEquipmentAssignment
+
+    for fighters in (ListFighter.objects, ListFighter.objects.with_related_data()):
+        statline = fighters.get(pk=fighter.pk).statline
+        assert (
+            next(stat.value for stat in statline if stat.field_name == "movement")
+            == '5"'
+        )
 
     converted = ListFighterEquipmentAssignment.objects.with_related_data().get(
         list_fighter=fighter, from_default_assignment=default

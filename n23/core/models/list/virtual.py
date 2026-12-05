@@ -444,11 +444,9 @@ class VirtualListFighterEquipmentAssignment:
 
         # Get the first upgrade with fighter-specific cost override
         equipment_list_fighter = self.fighter.equipment_list_fighter
-        return (
-            self._assignment.upgrades_field(manager="all_objects")
-            .with_cost_for_fighter(equipment_list_fighter)
-            .first()
-        )
+        return self._assignment.assigned_upgrades.with_cost_for_fighter(
+            equipment_list_fighter
+        ).first()
 
     @cached_property
     def active_upgrade_cached(self):
@@ -487,18 +485,16 @@ class VirtualListFighterEquipmentAssignment:
 
         # Get upgrades with fighter-specific cost overrides
         equipment_list_fighter = self.fighter.equipment_list_fighter
-        return (
-            self._assignment.upgrades_field(manager="all_objects")
-            .with_cost_for_fighter(equipment_list_fighter)
-            .all()
-        )
+        return self._assignment.assigned_upgrades.with_cost_for_fighter(
+            equipment_list_fighter
+        ).all()
 
     @cached_property
     def active_upgrades_cached(self):
         if self._has_prefetched_upgrades:
             return [
                 self._priced_upgrade_stack[upgrade.pk]
-                for upgrade in self._assignment.upgrades_field.all()
+                for upgrade in self._assignment.assigned_upgrades.all()
                 if upgrade.pk in self._priced_upgrade_stack
             ]
         return self.active_upgrades()

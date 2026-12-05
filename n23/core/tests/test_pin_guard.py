@@ -65,7 +65,7 @@ PATTERNS = {
         r"(create|get_or_create|update_or_create|bulk_create)"
     ),
     "m2m-write": re.compile(
-        r"(weapon_profiles_field|weapon_accessories_field|upgrades_field)"
+        r"(weapon_profiles_field|weapon_accessories_field|upgrades_field|assigned_upgrades)"
         r"(?:\(manager=[^)]*\))?\.(add|set)\("
     ),
 }

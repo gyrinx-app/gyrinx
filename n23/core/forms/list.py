@@ -469,7 +469,7 @@ class ListFighterEquipmentAssignmentUpgradeForm(forms.ModelForm):
         upgrade_queryset = equipment_upgrade_choices(
             self.instance.list_fighter, self.instance.content_equipment, self.instance
         )
-        selected = list(self.instance.upgrades_field(manager="all_objects").all())
+        selected = list(self.instance.assigned_upgrades.all())
         label = self.instance.content_equipment.upgrade_stack_name_display
 
         if self.instance.content_equipment.upgrade_mode_single:

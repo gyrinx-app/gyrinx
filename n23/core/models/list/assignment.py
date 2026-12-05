@@ -53,7 +53,7 @@ def equipment_upgrade_choices(fighter, equipment, assignment):
     choices = ContentEquipmentUpgrade.objects.with_packs(
         fighter.list.packs.all(), include_archived_items=True
     )
-    retained = assignment.upgrades_field(manager="all_objects").values("pk")
+    retained = assignment.assigned_upgrades.values("pk")
     choices = choices | ContentEquipmentUpgrade.objects.all_content().filter(
         pk__in=retained
     )
@@ -328,6 +328,11 @@ class ListFighterEquipmentAssignment(HistoryMixin, Base, Archived):
 
     history = HistoricalRecords()
 
+    @property
+    def assigned_upgrades(self):
+        """Upgrades on this assignment, including those from content packs."""
+        return self.upgrades_field(manager="all_objects")
+
     # Cache
 
     @cached_property
@@ -454,7 +459,7 @@ class ListFighterEquipmentAssignment(HistoryMixin, Base, Archived):
         """
         mods = [m for a in self.weapon_accessories_cached for m in a.modifiers.all()]
         mods += list(self.content_equipment_cached.modifiers.all())
-        mods += [m for u in self.upgrades_field.all() for m in u.modifiers.all()]
+        mods += [m for u in self.assigned_upgrades.all() for m in u.modifiers.all()]
         # Pack-scoped house rules targeting this equipment apply to every
         # profile of the weapon (and to fighter stats when they're equipped).
         mods += list(
@@ -929,7 +934,7 @@ class ListFighterEquipmentAssignment(HistoryMixin, Base, Archived):
     def upgrade_cost_int(self):
         return sum(
             self._upgrade_cost_with_override(upgrade)
-            for upgrade in self.upgrades_field(manager="all_objects").all()
+            for upgrade in self.assigned_upgrades.all()
         )
 
     @cached_property
@@ -1044,7 +1049,7 @@ class ListFighterEquipmentAssignment(HistoryMixin, Base, Archived):
         return clone
 
     def clean(self):
-        for upgrade in self.upgrades_field.all():
+        for upgrade in self.assigned_upgrades.all():
             if upgrade.equipment != self.content_equipment:
                 raise ValidationError(
                     {
