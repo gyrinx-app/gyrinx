@@ -2,13 +2,18 @@ import { useEffect, useState } from "react";
 import {
     ActionBar,
     Button,
+    Checkbox,
     Dialog,
+    FieldErrorSummary,
     FieldErrors,
     FormActions,
     Link,
+    SectionHeading,
     StagedBadge,
+    StatusText,
     Table,
     Stack,
+    Text,
 } from "../../ui";
 
 type StagedRow = {
@@ -70,9 +75,9 @@ export function StagedContent(props: StagedContentProps) {
     return (
         <Stack spacing="spacious">
             {props.errors.length > 0 && (
-                <div role="alert">
+                <FieldErrorSummary aria-label="Staged content errors">
                     <FieldErrors errors={props.errors} />
-                </div>
+                </FieldErrorSummary>
             )}
             {rows.length ? (
                 <>
@@ -102,10 +107,10 @@ export function StagedContent(props: StagedContentProps) {
                         >
                             {allSelected ? "Clear selection" : "Select all"}
                         </Button>
-                        <span role="status" className="text-sm text-muted">
+                        <StatusText as="span">
                             {chosen.length} selected · {rows.length}{" "}
                             {rows.length === 1 ? "thing" : "things"} staged
-                        </span>
+                        </StatusText>
                     </ActionBar>
                     {props.groups.map((group) => (
                         <Stack
@@ -114,9 +119,9 @@ export function StagedContent(props: StagedContentProps) {
                             spacing="roomy"
                             as="section"
                         >
-                            <h2 className="text-lg font-semibold text-ink-900 dark:text-ink-100">
+                            <SectionHeading level={2}>
                                 {group.label}
-                            </h2>
+                            </SectionHeading>
                             <Table>
                                 <tbody>
                                     {group.rows.map((row) => {
@@ -125,10 +130,8 @@ export function StagedContent(props: StagedContentProps) {
                                         return (
                                             <tr key={id}>
                                                 <td className="w-0 pr-0">
-                                                    <input
-                                                        type="checkbox"
+                                                    <Checkbox
                                                         aria-label={`Select ${name}`}
-                                                        className="size-4 accent-[var(--color-accent)] focus-ring"
                                                         checked={selected.has(
                                                             id,
                                                         )}
@@ -168,8 +171,13 @@ export function StagedContent(props: StagedContentProps) {
                                                         ` — ${row.qualifier}`}{" "}
                                                     <StagedBadge />
                                                 </td>
-                                                <td className="w-full text-muted">
-                                                    {row.notes.join(" · ")}
+                                                <td className="w-full">
+                                                    <Text
+                                                        as="span"
+                                                        variant="muted"
+                                                    >
+                                                        {row.notes.join(" · ")}
+                                                    </Text>
                                                 </td>
                                                 <td className="whitespace-nowrap text-right">
                                                     <div className="flex items-center justify-end gap-3">
@@ -179,9 +187,13 @@ export function StagedContent(props: StagedContentProps) {
                                                                     row.deleteUrl
                                                                 }
                                                                 tone="danger"
-                                                                className="text-sm"
                                                             >
-                                                                Delete…
+                                                                <Text
+                                                                    as="span"
+                                                                    variant="small"
+                                                                >
+                                                                    Delete…
+                                                                </Text>
                                                             </Link>
                                                         )}
                                                         <form
@@ -227,11 +239,11 @@ export function StagedContent(props: StagedContentProps) {
                     ))}
                 </>
             ) : (
-                <p className="text-sm text-muted">
+                <Text variant="supporting">
                     Nothing is staged. New content is staged when you create it
                     with the Staged switch on, or import it with “Stage new
                     content” switched on.
-                </p>
+                </Text>
             )}
             {confirming && (
                 <Dialog
@@ -255,15 +267,21 @@ export function StagedContent(props: StagedContentProps) {
                         name="selection"
                         value={JSON.stringify(chosen.map((row) => row.id))}
                     />
-                    <ul className="max-h-80 space-y-2 overflow-y-auto text-sm">
+                    <Text
+                        as="ul"
+                        variant="small"
+                        className="max-h-80 space-y-2 overflow-y-auto"
+                    >
                         {chosen.map((row) => (
                             <li key={row.id}>
                                 {row.label}
                                 {row.qualifier && ` — ${row.qualifier}`}{" "}
-                                <span className="text-muted">({row.kind})</span>
+                                <Text as="span" variant="muted">
+                                    ({row.kind})
+                                </Text>
                             </li>
                         ))}
-                    </ul>
+                    </Text>
                     <FormActions>
                         <Button
                             variant="ghost"
