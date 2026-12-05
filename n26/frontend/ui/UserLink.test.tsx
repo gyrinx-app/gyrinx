@@ -32,6 +32,25 @@ describe("UserLink", () => {
         expect(svg.querySelector("rect")?.getAttribute("width")).toBe("3");
     });
 
+    it("keeps an accent name and its badge in one link", () => {
+        render(
+            <UserLink
+                name="vex"
+                href="/u/vex/"
+                badge={guilder}
+                tone="accent"
+            />,
+        );
+        const link = screen.getByRole("link", { name: /vex/ });
+        expect(link.className).toContain("text-accent-text");
+        expect(link.className).toContain("whitespace-nowrap");
+        expect(
+            link.contains(
+                screen.getByRole("img", { name: "Guilder supporter" }),
+            ),
+        ).toBe(true);
+    });
+
     it("draws the name alone when there is no badge", () => {
         render(<UserLink name="kesh" href="/n26/users/@kesh/" />);
         expect(screen.getByRole("link").textContent).toBe("kesh");

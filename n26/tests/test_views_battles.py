@@ -962,9 +962,9 @@ class TestCampaignBattlesPage:
             act.remove_battle(gone, revision=0)
         response = client.get(self.url(campaign))
         assert self.titles(response) == ["Ambush", "Stand-off"]
-        drawn = response.content.decode()
-        assert f'href="{address(campaign, battle)}"' in drawn
-        assert "2 of 2 battles" in drawn
+        props = island_props(response, "campaign-battles")
+        assert address(campaign, battle) in [line["href"] for line in props["lines"]]
+        assert props["summary"] == "2 of 2 battles"
 
     def test_sorts_by_gangs_and_filters_by_gang(
         self, client, campaign, battle, gang, gang_type, arbitrator
@@ -994,9 +994,13 @@ class TestCampaignBattlesPage:
         assert self.titles(response) == ["Stand-off", "Raid"]
         from django.urls import reverse
 
-        assert f'href="{reverse("user-profile", args=["zed"])}"' in (
-            response.content.decode()
-        )
+        owners = [
+            gang["owner"]["href"]
+            for line in island_props(response, "campaign-battles")["lines"]
+            for gang in line["gangs"]
+            if gang["owner"]
+        ]
+        assert reverse("user-profile", args=["zed"]) in owners
         response = client.get(self.url(campaign), {"sort": "-player"})
         assert self.titles(response) == ["Raid", "Stand-off"]
 
@@ -1024,7 +1028,8 @@ class TestCampaignBattlesPage:
         )
         response = client.get(self.url(campaign))
         assert response.context["lines"][0].gangs[0].starting == 2
-        assert "2 starting" in response.content.decode()
+        gang_row = island_props(response, "campaign-battles")["lines"][0]["gangs"][0]
+        assert gang_row["starting"] == 2
 
     def test_more_battles_add_no_queries(
         self, client, campaign, battle, gang, gang_type, arbitrator

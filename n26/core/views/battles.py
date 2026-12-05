@@ -13,6 +13,7 @@ from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
 from django.views.decorators.http import require_POST
 
+from n26.core.battle_pages import archived_battles_page, battles_page
 from n26.core.battle_permissions import may_record_gang
 from n26.core.campaign_permissions import may_change_battle_scenario, may_record_outcome
 from n26.core.campaigns import battle_stake, campaign_operation
@@ -334,6 +335,8 @@ def campaign_battles(request, pk):
         headings.append(
             {"label": label, "href": f"?{query.urlencode()}", "state": state}
         )
+    shown = _sorted_battle_lines(lines, sort)
+    narrowed = bool(gang) or sort != "-date"
     return render(
         request,
         "n26/campaign_battles.html",
@@ -342,10 +345,20 @@ def campaign_battles(request, pk):
             "filters": filters,
             "headings": headings,
             "sort": sort,
-            "lines": _sorted_battle_lines(lines, sort),
+            "lines": shown,
             "matched": len(lines),
             "total": total,
-            "narrowed": bool(gang) or sort != "-date",
+            "narrowed": narrowed,
+            "battle_list": battles_page(
+                campaign=campaign,
+                filters=filters,
+                headings=headings,
+                sort=sort,
+                lines=shown,
+                matched=len(lines),
+                total=total,
+                narrowed=narrowed,
+            ),
         },
     )
 
@@ -358,7 +371,13 @@ def archived_battles(request, pk):
         30,
     ).get_page(request.GET.get("page"))
     return render(
-        request, "n26/archived_battles.html", {"campaign": campaign, "page": page}
+        request,
+        "n26/archived_battles.html",
+        {
+            "campaign": campaign,
+            "page": page,
+            "battle_list": archived_battles_page(request, campaign, page),
+        },
     )
 
 

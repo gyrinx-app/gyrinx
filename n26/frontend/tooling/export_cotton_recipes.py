@@ -2622,6 +2622,7 @@ def recipes():
                 "trash-2",
                 "printer",
                 "dices",
+                "trophy",
             )
         },
     }
