@@ -24,7 +24,7 @@
         {% for row in rows %}
             <input type="hidden" name="pk" value="{{ row.pk }}">
         {% endfor %}
-        <c-n26.form-section title="What to attach">
+        <c-n26.form-section title="What to attach" :boxed="True">
             <c-ui.field data-field label="Modifier" for="attach-modifier">
                 <c-n26.filter-select placeholder="Type to filter modifiers">
                     <c-ui.select.native name="modifier"
@@ -40,7 +40,7 @@
                 </c-n26.filter-select>
             </c-ui.field>
         </c-n26.form-section>
-        <c-n26.form-section title="{{ verbose_name_plural|capfirst }} it goes on">
+        <c-n26.form-section title="{{ verbose_name_plural|capfirst }} it goes on" :boxed="True">
             <c-ui.table>
                 <tbody>
                     {% for row in rows %}

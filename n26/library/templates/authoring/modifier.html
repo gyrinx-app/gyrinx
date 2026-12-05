@@ -21,7 +21,7 @@
     <div class="mt-2 grid items-start gap-8 xl:grid-cols-[minmax(0,1fr)_20rem]">
         <div class="min-w-0">
             {# Show carriers before editing because a change affects every carrier. #}
-            <c-n26.form-section title="Carried by" class="mt-8">
+            <c-n26.form-section title="Carried by" :boxed="True" class="mt-8">
                 {% if carriers %}
                     {% if shared %}
                         <c-ui.alert variant="warning" title="This modifier is shared">
@@ -48,6 +48,7 @@
             {# Existing modifiers retain their scope and effect kinds; a different pair requires another modifier. #}
             <c-n26.form-section title="Correct this modifier"
                                 description="Its scope and effect stay the kinds they are; everything inside them can be changed."
+                                :boxed="True"
                                 class="mt-10">
                 <form method="post" class="max-w-xl space-y-5">
                     {% csrf_token %}
@@ -57,7 +58,7 @@
                     <c-n26.form-actions submit_label="Save changes" />
                 </form>
             </c-n26.form-section>
-            <c-n26.form-section title="Delete" class="mt-10">
+            <c-n26.form-section title="Delete" :boxed="True" class="mt-10">
                 <c-ui.description>
                     Deleting removes the modifier itself, so everything that carries it loses what it does.
                 </c-ui.description>

@@ -55,7 +55,7 @@
                     <p>{{ thing.library_author_help }}</p>
                 </c-n26.prose>
             {% endif %}
-            <c-n26.form-section title="This {{ verbose_name }}" class="mt-8">
+            <c-n26.form-section title="This {{ verbose_name }}" :boxed="True" class="mt-8">
                 {# Limit ordinary fields without constraining the wider characteristic editor. #}
                 <form method="post"
                       {% if edit_form.is_multipart %}enctype="multipart/form-data"{% endif %}
