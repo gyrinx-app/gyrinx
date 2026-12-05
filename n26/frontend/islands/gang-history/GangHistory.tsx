@@ -44,7 +44,7 @@ type Act = {
 export type GangHistoryProps = {
     title: string;
     lead: string;
-    owner: ComponentProps<typeof UserLink>;
+    owner: ComponentProps<typeof UserLink> | null;
     gangName: string;
     gangHref: string;
     pageLabel: string;
@@ -169,7 +169,9 @@ export function GangHistory(props: GangHistoryProps) {
             breadcrumb={
                 <Breadcrumbs
                     items={[
-                        { label: <UserLink {...props.owner} /> },
+                        ...(props.owner
+                            ? [{ label: <UserLink {...props.owner} /> }]
+                            : []),
                         { label: props.gangName, href: props.gangHref },
                         { label: props.pageLabel },
                     ]}

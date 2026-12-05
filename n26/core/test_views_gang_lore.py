@@ -107,6 +107,14 @@ class TestTheEditAffordance:
         assert reverse("n26-edit-gang", args=[gang.pk]) + "?tab=notes" in body
         assert "Nothing written yet" not in body
 
+    def test_a_gang_with_no_owner_still_renders(self, client, gang, roster):
+        gang.owner = None
+        gang.save(update_fields=["owner"])
+        props = lore_props(client.get(lore_url(gang)))
+        assert props["owner"] is None
+        assert props["editUrl"] == ""
+        assert props["showEdit"] is False
+
     def test_a_reader_gets_none(self, client, gang, roster):
         vex, _ = roster
         body = client.get(lore_url(gang)).content.decode()

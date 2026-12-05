@@ -29,7 +29,7 @@ export type GangWritingProps = {
     title: string;
     pageLabel: string;
     colour: string;
-    owner: ComponentProps<typeof UserLink>;
+    owner: ComponentProps<typeof UserLink> | null;
     gangHref: string;
     gangType: { name: string; artwork: SvgNode | null };
     figures: GangFiguresData;
@@ -100,7 +100,9 @@ export function GangWriting(props: GangWritingProps) {
             breadcrumb={
                 <Breadcrumbs
                     items={[
-                        { label: <UserLink {...props.owner} /> },
+                        ...(props.owner
+                            ? [{ label: <UserLink {...props.owner} /> }]
+                            : []),
                         { label: props.title, href: props.gangHref },
                         { label: props.pageLabel },
                     ]}

@@ -156,7 +156,7 @@ def gang_history(request, pk):
             "history": {
                 "title": "History",
                 "lead": f"Everything done to {gang.name}, newest first.",
-                "owner": page_owner(gang.owner),
+                "owner": page_owner(gang.owner) if gang.owner_id else None,
                 "gangName": gang.name,
                 "gangHref": reverse("n26-gang", args=[gang.pk]),
                 "pageLabel": "History",

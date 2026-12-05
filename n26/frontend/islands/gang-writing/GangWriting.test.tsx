@@ -117,6 +117,16 @@ it("keeps the edit link when stored writing has no visible text", () => {
     expect(screen.queryByText(/No gang-wide lore yet/)).toBeNull();
 });
 
+it("leaves the owner out of the trail when the gang has none", () => {
+    render(<GangWriting {...page} owner={null} showEdit={false} editUrl="" />);
+    expect(screen.queryByRole("link", { name: "player" })).toBeNull();
+    expect(
+        screen
+            .getByRole("link", { name: "The Ashen Choir" })
+            .getAttribute("href"),
+    ).toBe(page.gangHref);
+});
+
 it("hides edit links from a reader and says when nothing is written", () => {
     render(
         <GangWriting

@@ -25,7 +25,9 @@ _GAPS = {
 
 def writing_props(request, gang, field):
     """JSON props for one writing page. ``field`` is ``lore`` or ``notes``."""
-    yours = gang.owner_id == getattr(request.user, "id", None)
+    yours = gang.owner_id is not None and gang.owner_id == getattr(
+        request.user, "id", None
+    )
     members = roster(gang)
     prose = getattr(gang, field) or ""
     image = gang.image.url if gang.image else ""
@@ -60,7 +62,7 @@ def writing_props(request, gang, field):
         "title": gang.name,
         "pageLabel": _LABELS[field],
         "colour": css_color(gang.colour) if gang.colour else "",
-        "owner": page_owner(gang.owner),
+        "owner": page_owner(gang.owner) if gang.owner_id else None,
         "gangHref": reverse("n26-gang", args=[gang.pk]),
         "gangType": {
             "name": gang.gang_type.name,
