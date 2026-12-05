@@ -635,7 +635,9 @@ class AssignmentObjects[ModelT: models.Model](
         raise NotImplementedError
 
 
-class ManyRelatedObjects[ModelT: models.Model](ModelObjects[ModelT]):
+class ManyRelatedObjects[ModelT: models.Model](
+    _ManagerView[ModelT, ModelObjects[ModelT]]
+):
     """Instance access to a many-to-many field.
 
     Never assign this class as a manager. Annotate the field, then assign
@@ -645,6 +647,7 @@ class ManyRelatedObjects[ModelT: models.Model](ModelObjects[ModelT]):
         assignments = models.ManyToManyField(...)
 
     Django ignores the annotation. ``set`` replaces the related rows.
+    ``filter`` returns ``ModelObjects``, which has no relation-only methods.
     """
 
     def add(self, *objs: ModelT, through_defaults: object = None) -> None:
