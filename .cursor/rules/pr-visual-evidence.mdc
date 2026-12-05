@@ -1,0 +1,25 @@
+---
+description: Every draft or review-ready PR that changes rendered UI needs a visible "Visual evidence" section in its body.
+alwaysApply: true
+---
+
+# PR visual evidence (always on)
+
+Before you open a PR, rewrite its body, or mark it ready, check the whole diff
+for rendered UI changes: templates, Cotton components, React/TSX, CSS, and
+copy-only changes. If there are any, the PR body MUST contain a visible
+`## Visual evidence` section. Use that exact heading, not "Screenshots".
+
+- Read `.agents/skills/pr-screenshots/SKILL.md` and follow it. It is the source
+  of truth for what to capture and how to lay it out (before/after table by
+  default, short video for interactions).
+- Capture with the running dev server, even when tests cover the change.
+- In a Cursor cloud agent: save captures under `/opt/cursor/artifacts/<task>/`
+  (`before.png`, `after.png`, or a video), reference them in the
+  `## Visual evidence` section, and name the PR's artifacts in the body.
+  Default to a Before/After table for a screenshot comparison; stack a wide
+  pair and keep a video outside any table. Do not skip evidence because
+  `gh pr create --attach` is unavailable.
+- If capture or upload is genuinely blocked, say exactly why under
+  `## Visual evidence` and include whatever you can publish. Never leave the
+  section out.
