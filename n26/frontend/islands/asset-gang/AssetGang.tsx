@@ -8,6 +8,7 @@ import {
     FormSection,
     RadioCard,
     RadioCards,
+    Text,
     UserLink,
     WorkflowPage,
     type BadgeMark,
@@ -57,9 +58,9 @@ function Choices(props: AssetGangProps) {
             {props.errors.length > 0 && <FieldErrors errors={props.errors} />}
             <FormSection boxed>
                 {props.heldBy && (
-                    <p className="text-sm text-muted">
+                    <Text variant="supporting">
                         Currently held by {props.heldBy}.
-                    </p>
+                    </Text>
                 )}
                 <RadioCards
                     legend={props.legend}
@@ -67,7 +68,7 @@ function Choices(props: AssetGangProps) {
                     errors={props.membershipErrors}
                 >
                     {props.gangs.length === 0 ? (
-                        <p className="text-sm text-muted">{props.empty}</p>
+                        <Text variant="supporting">{props.empty}</Text>
                     ) : (
                         props.gangs.map((gang) => (
                             <RadioCard
