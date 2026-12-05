@@ -227,6 +227,37 @@ it("posts an income total and a reset from the counter page", () => {
     expect(screen.queryByRole("spinbutton", { name: "Change *" })).toBeNull();
 });
 
+it("shows the pending state on Reset adjustment and still posts reset", async () => {
+    const user = userEvent.setup();
+    render(
+        <CounterAdjustment
+            {...props}
+            page={{ ...page, title: "Edit Income" }}
+            isIncome
+            value={25}
+            recorded={5}
+        />,
+    );
+    const reset = screen.getByRole<HTMLButtonElement>("button", {
+        name: "Reset adjustment",
+    });
+    const save = screen.getByRole<HTMLButtonElement>("button", {
+        name: "Save",
+    });
+    const posted: FormData[] = [];
+    reset.form!.addEventListener("submit", (event) => {
+        posted.push(new FormData(reset.form!, event.submitter));
+    });
+    await user.click(reset);
+    expect(posted[0].get("reset")).toBe("1");
+    expect(reset.name).toBe("reset");
+    expect(reset.value).toBe("1");
+    expect(reset.getAttribute("aria-busy")).toBe("true");
+    expect(reset.disabled).toBe(true);
+    expect(save.disabled).toBe(true);
+    expect(save.getAttribute("aria-busy")).toBeNull();
+});
+
 it("keeps the counter page submit control busy after the form is sent", () => {
     render(<CounterAdjustment {...props} page={page} />);
     const form = screen.getByRole<HTMLButtonElement>("button", {

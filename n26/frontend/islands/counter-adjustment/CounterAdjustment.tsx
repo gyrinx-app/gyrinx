@@ -1,4 +1,6 @@
 import {
+    createContext,
+    useContext,
     useEffect,
     useId,
     useRef,
@@ -39,6 +41,8 @@ export type CounterAdjustmentProps = {
     page?: CounterPage;
 };
 
+const PageSubmit = createContext<null | "save" | "reset">(null);
+
 export function CounterAdjustment(props: CounterAdjustmentProps) {
     const fields = props.isIncome ? (
         <IncomeAdjustment {...props} />
@@ -56,14 +60,14 @@ function AdjustmentPage({
     page: CounterPage;
     children: ReactNode;
 }) {
-    const [pending, setPending] = useState(false);
+    const [pending, setPending] = useState<null | "save" | "reset">(null);
     const submitting = useRef(false);
 
     useEffect(() => {
         function restored(event: PageTransitionEvent) {
             if (!event.persisted) return;
             submitting.current = false;
-            setPending(false);
+            setPending(null);
         }
         window.addEventListener("pageshow", restored);
         return () => window.removeEventListener("pageshow", restored);
@@ -74,55 +78,63 @@ function AdjustmentPage({
             event.preventDefault();
             return;
         }
+        const submitter = (event.nativeEvent as SubmitEvent).submitter;
         submitting.current = true;
-        setPending(true);
+        setPending(
+            submitter instanceof HTMLButtonElement && submitter.name === "reset"
+                ? "reset"
+                : "save",
+        );
     }
 
     return (
-        <WorkflowPage
-            method="post"
-            action={page.action}
-            aria-busy={pending}
-            onSubmit={onSubmit}
-            title={page.title}
-            breadcrumb={
-                <Breadcrumbs
-                    items={page.breadcrumbs.map((crumb) => ({
-                        label: crumb.label,
-                        href: crumb.href,
-                    }))}
+        <PageSubmit value={pending}>
+            <WorkflowPage
+                method="post"
+                action={page.action}
+                aria-busy={pending !== null}
+                onSubmit={onSubmit}
+                title={page.title}
+                breadcrumb={
+                    <Breadcrumbs
+                        items={page.breadcrumbs.map((crumb) => ({
+                            label: crumb.label,
+                            href: crumb.href,
+                        }))}
+                    />
+                }
+                footer={
+                    <FormActions>
+                        <ButtonLink href={page.cancelUrl} variant="ghost">
+                            Cancel
+                        </ButtonLink>
+                        <Button
+                            type="submit"
+                            variant="success"
+                            busy={pending === "save"}
+                            disabled={pending !== null}
+                        >
+                            {page.submitLabel}
+                        </Button>
+                    </FormActions>
+                }
+            >
+                <input
+                    type="hidden"
+                    name="csrfmiddlewaretoken"
+                    value={page.csrfToken}
                 />
-            }
-            footer={
-                <FormActions>
-                    <ButtonLink href={page.cancelUrl} variant="ghost">
-                        Cancel
-                    </ButtonLink>
-                    <Button
-                        type="submit"
-                        variant="success"
-                        busy={pending}
-                        disabled={pending}
-                    >
-                        {page.submitLabel}
-                    </Button>
-                </FormActions>
-            }
-        >
-            <input
-                type="hidden"
-                name="csrfmiddlewaretoken"
-                value={page.csrfToken}
-            />
-            <input type="hidden" name="adjust" value="1" />
-            <input type="hidden" name="back" value={page.back} />
-            {children}
-        </WorkflowPage>
+                <input type="hidden" name="adjust" value="1" />
+                <input type="hidden" name="back" value={page.back} />
+                {children}
+            </WorkflowPage>
+        </PageSubmit>
     );
 }
 
 function IncomeAdjustment(props: CounterAdjustmentProps) {
     const id = useId();
+    const pending = useContext(PageSubmit);
     const [value, setValue] = useState(props.inputValue ?? String(props.value));
     const minimum = props.minimum ?? 0;
     const contributions = props.value - Math.max(minimum, props.recorded);
@@ -158,7 +170,8 @@ function IncomeAdjustment(props: CounterAdjustmentProps) {
                     value="1"
                     formNoValidate
                     size="sm"
-                    disabled={props.recorded === minimum}
+                    busy={pending === "reset"}
+                    disabled={props.recorded === minimum || pending !== null}
                 >
                     Reset adjustment
                 </Button>
