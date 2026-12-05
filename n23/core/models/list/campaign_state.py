@@ -1,5 +1,5 @@
 import logging
-from typing import TYPE_CHECKING, ClassVar, Self
+from typing import Self
 
 from django.core.exceptions import ValidationError
 from django.core.validators import MinValueValidator
@@ -18,9 +18,7 @@ from n23.content.models import (
 )
 from n23.core.models.list.fighter import ListFighter
 from n23.core.models.list.list import List
-
-if TYPE_CHECKING:
-    from n26.core.models.typed_manager import ModelObjects
+from n26.core.models.typed_manager import ModelObjects
 
 logger = logging.getLogger(__name__)
 pylist = list
@@ -113,8 +111,7 @@ class ListAttributeAssignment(Base, Archived):
     Through model that links a List to ContentAttributeValues.
     """
 
-    if TYPE_CHECKING:
-        objects: ClassVar[ModelObjects[Self]]
+    objects: ModelObjects[Self]
 
     help_text = "Associates gang attributes (like Alignment, Alliance, Affiliation) with a list."
 
@@ -170,8 +167,7 @@ class ListSkillTreeAssignment(Base, Archived):
     derive each fighter's primary/secondary skill trees by rank.
     """
 
-    if TYPE_CHECKING:
-        objects: ClassVar[ModelObjects[Self]]
+    objects: ModelObjects[Self]
 
     help_text = "A ranked gang skill-tree choice for a list (gang-wide skills)."
 

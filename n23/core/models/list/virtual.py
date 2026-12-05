@@ -1,7 +1,6 @@
 import logging
 import uuid
 from dataclasses import dataclass, field
-from typing import TYPE_CHECKING
 
 from django.utils.functional import cached_property
 
@@ -17,10 +16,8 @@ from n23.content.models import (
 )
 from n23.core.models.list.assignment import ListFighterEquipmentAssignment
 from n23.core.models.list.fighter import ListFighter
+from n23.core.models.list.psyker import ListFighterPsykerPowerAssignment
 from n23.models import format_cost_display
-
-if TYPE_CHECKING:
-    from n23.core.models.list.psyker import ListFighterPsykerPowerAssignment
 
 logger = logging.getLogger(__name__)
 pylist = list

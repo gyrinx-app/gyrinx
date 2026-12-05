@@ -10,14 +10,12 @@ scoped to a status transition. Replacing a carrier changes its anchor key,
 so a previous dismissal does not hide the new choice.
 """
 
-from typing import TYPE_CHECKING, ClassVar, Self
+from typing import Self
 
 from django.db import models
 
 from n26.core.models.abstract import Base
-
-if TYPE_CHECKING:
-    from n26.core.models.typed_manager import ModelObjects
+from n26.core.models.typed_manager import ModelObjects
 
 #: What a gang's own choice slots are addressed under, where a model's are
 #: addressed under the model's id. A ULID is never this word, so the two
@@ -51,8 +49,7 @@ def slot_key(host, anchor_pk, identity_pk, status_revision=None):
 
 
 class DismissedOffer(Base):
-    if TYPE_CHECKING:
-        objects: ClassVar[ModelObjects[Self]]
+    objects: ModelObjects[Self]
 
     gang = models.ForeignKey(
         "n26.Gang", on_delete=models.CASCADE, related_name="dismissed_offers"

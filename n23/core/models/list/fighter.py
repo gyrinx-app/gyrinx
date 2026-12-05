@@ -56,6 +56,7 @@ from n23.core.models.list._common import (
     ALLOWED_CATEGORY_OVERRIDES,
     validate_category_override,
 )
+from n23.core.models.list.equipment_set import ListFighterEquipmentSet
 from n23.core.models.list.list import List
 from n23.core.models.util import ModContext
 from n23.models import FighterCategoryChoices, format_cost_display
@@ -63,7 +64,6 @@ from n23.models import FighterCategoryChoices, format_cost_display
 if TYPE_CHECKING:
     from n23.core.models.list.assignment import ListFighterEquipmentAssignment
     from n23.core.models.list.campaign_state import ListFighterInjury
-    from n23.core.models.list.equipment_set import ListFighterEquipmentSet
     from n23.core.models.list.virtual import (
         VirtualListFighterEquipmentAssignment,
     )
