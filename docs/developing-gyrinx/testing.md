@@ -381,7 +381,7 @@ Three exclude groups come before the per-file backlog:
 
 Every other file with a diagnostic is one path in `[tool.ty.src] exclude`,
 under the backlog comment (258 paths on ty 1.1.0). Those entries are files,
-not directory globs, so a new file is always checked. 444 modules are checked
+not directory globs, so a new file is always checked. 445 modules are checked
 and clean. Fixing a backlog file means removing its line in the same pull
 request.
 

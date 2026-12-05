@@ -7,8 +7,8 @@ from django.core.exceptions import ValidationError
 from django.db import models
 from django.utils import timezone
 
+from gyrinx.typed_manager import ModelObjects
 from n26.core.models.abstract import Base
-from n26.core.models.typed_manager import ModelObjects
 
 
 class PostBattleReport(Base):

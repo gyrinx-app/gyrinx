@@ -10,8 +10,8 @@ from django.db import models, transaction
 from simple_history.models import HistoricalRecords
 
 from gyrinx.base_models import AppBase
+from gyrinx.typed_manager import ModelObjects
 from n23.core.validators import HTMLTextMaxLengthValidator
-from n26.core.models.typed_manager import ModelObjects
 
 logger = logging.getLogger(__name__)
 User = get_user_model()

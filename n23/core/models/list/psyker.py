@@ -6,11 +6,11 @@ from django.db import models
 from simple_history.models import HistoricalRecords
 
 from gyrinx.models import Archived, Base
+from gyrinx.typed_manager import ModelObjects
 from n23.content.models import (
     ContentPsykerPower,
 )
 from n23.core.models.list.fighter import ListFighter
-from n26.core.models.typed_manager import ModelObjects
 
 logger = logging.getLogger(__name__)
 pylist = list

@@ -13,6 +13,7 @@ from simple_history.models import HistoricalRecords
 from gyrinx.history_mixin import HistoryMixin
 from gyrinx.models import Archived, Base
 from gyrinx.tracing import traced
+from gyrinx.typed_manager import ModelObjects
 from n23.content.models import (
     ContentEquipment,
     ContentEquipmentUpgrade,
@@ -28,7 +29,6 @@ from n23.core.models.facts import AssignmentFacts
 from n23.core.models.list._common import preferred_equipment_list_override
 from n23.core.models.list.fighter import ListFighter
 from n23.models import format_cost_display
-from n26.core.models.typed_manager import ModelObjects
 
 logger = logging.getLogger(__name__)
 pylist = list

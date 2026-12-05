@@ -4,8 +4,8 @@ from django.db import models
 from django.db.models import OuterRef, Subquery, Value
 from django.db.models.functions import Coalesce
 
+from gyrinx.typed_manager import ModelObjects
 from n26.core.models.abstract import Archived, Base, Owned, Rated
-from n26.core.models.typed_manager import ModelObjects
 
 #: The annotation name for the open visit's Trade Points. It differs from
 #: the ``open_visit_brought`` property because annotations are set with

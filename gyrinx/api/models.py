@@ -3,7 +3,7 @@ from typing import Self
 from django.db import models
 
 from gyrinx.models import Base
-from n26.core.models.typed_manager import ModelObjects
+from gyrinx.typed_manager import ModelObjects
 
 
 class WebhookRequest(Base):

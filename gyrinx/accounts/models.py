@@ -23,7 +23,7 @@ from gyrinx.badges import (
     rank_for_tier_title,
 )
 from gyrinx.models import Archived, Base
-from n26.core.models.typed_manager import ModelObjects
+from gyrinx.typed_manager import ModelObjects
 
 
 class PatreonStatus(models.TextChoices):

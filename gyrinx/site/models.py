@@ -18,7 +18,7 @@ from gyrinx.base_models import AppBase
 from gyrinx.history_aware_manager import HistoryAwareManager
 from gyrinx.models import Base
 from gyrinx.site import icons as banner_icons
-from n26.core.models.typed_manager import ModelObjects
+from gyrinx.typed_manager import ModelObjects
 
 logger = logging.getLogger(__name__)
 

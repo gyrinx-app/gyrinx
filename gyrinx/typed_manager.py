@@ -7,7 +7,9 @@ model. ``ModelObjects`` names that contract: ``get`` returns the model,
 return rows rather than model instances.
 
 Never assign this class as a model's manager. An explicit manager is stored
-on the model and can be written into migrations. Annotate ``objects`` on
+on the model and can be written into migrations. The module lives in the
+platform package so a model file can name the contract without importing an
+edition's model package. Annotate ``objects`` on
 each model that does not already assign it, as a bare annotation:
 ``objects: ModelObjects[Self]``. Django ignores annotations, so the real
 manager stays in place. Putting that annotation on ``Base`` would hide a

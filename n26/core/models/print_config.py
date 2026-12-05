@@ -13,8 +13,8 @@ from typing import Self
 from django.db import models
 from django.db.models.functions import Lower
 
+from gyrinx.typed_manager import ModelObjects
 from n26.core.models.abstract import Base
-from n26.core.models.typed_manager import ModelObjects
 
 
 class PrintConfig(Base):

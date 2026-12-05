@@ -19,9 +19,9 @@ from typing import Self
 from django.core.exceptions import ValidationError
 from django.db import models
 
+from gyrinx.typed_manager import ModelObjects
 from n26.core.constraints import NamesAnAssignable, exactly_one_of
 from n26.core.models.abstract import Archived, Base
-from n26.core.models.typed_manager import ModelObjects
 
 #: Map assignment fields to library models. Adding a kind requires its
 #: nullable foreign key, this registry entry and a migration. Startup checks

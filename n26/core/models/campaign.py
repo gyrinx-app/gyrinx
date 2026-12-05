@@ -3,8 +3,8 @@ from typing import Self
 from django.db import models
 from django.utils.dateformat import format as format_date
 
+from gyrinx.typed_manager import ModelObjects
 from n26.core.models.abstract import Archived, Base, Owned
-from n26.core.models.typed_manager import ModelObjects
 
 
 class CampaignQuerySet(models.QuerySet):

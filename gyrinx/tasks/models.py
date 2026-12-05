@@ -11,7 +11,7 @@ from django.utils import timezone
 
 from gyrinx.models import Base
 from gyrinx.state_machine import StateMachine
-from n26.core.models.typed_manager import ModelObjects, ValueRows
+from gyrinx.typed_manager import ModelObjects, ValueRows
 
 logger = logging.getLogger(__name__)
 

@@ -12,8 +12,8 @@ from typing import Self
 from django.core.exceptions import ValidationError
 from django.db import models
 
+from gyrinx.typed_manager import ModelObjects
 from n26.core.models.abstract import Base
-from n26.core.models.typed_manager import ModelObjects
 
 #: Record states that use up an allowance: it cannot back another record.
 RESERVING_STATES = ["started", "completed", "applied_by_hand"]

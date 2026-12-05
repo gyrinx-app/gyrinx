@@ -13,7 +13,7 @@ from django.core.exceptions import ObjectDoesNotExist
 from django.db import models
 
 from gyrinx.maintenance.registry import operation_label
-from n26.core.models.typed_manager import ModelObjects
+from gyrinx.typed_manager import ModelObjects
 
 User = get_user_model()
 

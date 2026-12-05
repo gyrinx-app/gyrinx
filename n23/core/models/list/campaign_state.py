@@ -11,6 +11,7 @@ from simple_history.models import HistoricalRecords
 
 from gyrinx.base_models import AppBase
 from gyrinx.models import Archived, Base
+from gyrinx.typed_manager import ModelObjects
 from n23.content.models import (
     ContentAttributeValue,
     ContentSkillCategory,
@@ -18,7 +19,6 @@ from n23.content.models import (
 )
 from n23.core.models.list.fighter import ListFighter
 from n23.core.models.list.list import List
-from n26.core.models.typed_manager import ModelObjects
 
 logger = logging.getLogger(__name__)
 pylist = list

@@ -23,6 +23,7 @@ from django.utils.functional import cached_property
 from simple_history.models import HistoricalRecords
 
 from gyrinx.models import QuerySetOf
+from gyrinx.typed_manager import ModelObjects
 from n23.models import (
     CostMixin,
     FighterCategoryChoices,
@@ -30,7 +31,6 @@ from n23.models import (
     equipment_category_group_choices,
     format_cost_display,
 )
-from n26.core.models.typed_manager import ModelObjects
 
 from .base import Content, ContentManager, ContentQuerySet
 from .weapon import ContentWeaponProfile

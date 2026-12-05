@@ -11,8 +11,8 @@ from django.core.exceptions import ValidationError
 from django.db import models
 from django.db.models.functions import Lower
 
+from gyrinx.typed_manager import ModelObjects
 from n26.core.models.abstract import Base
-from n26.core.models.typed_manager import ModelObjects
 
 SELECTABLE_FIELDS = ("weapon", "wargear")
 

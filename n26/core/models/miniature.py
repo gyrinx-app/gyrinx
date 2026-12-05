@@ -2,8 +2,8 @@ from typing import Self
 
 from django.db import models
 
+from gyrinx.typed_manager import ModelObjects
 from n26.core.models.abstract import Base, Owned, Rated
-from n26.core.models.typed_manager import ModelObjects
 from n26.core.status import Status
 
 

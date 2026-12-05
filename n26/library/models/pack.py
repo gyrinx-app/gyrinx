@@ -20,8 +20,8 @@ from typing import Self
 from django.conf import settings
 from django.db import models
 
+from gyrinx.typed_manager import ModelObjects
 from n26.core.models import Archived, Base, Owned
-from n26.core.models.typed_manager import ModelObjects
 
 
 class ContentPack(Base, Owned, Archived):

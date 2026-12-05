@@ -14,8 +14,8 @@ from typing import Self
 
 from django.db import models
 
+from gyrinx.typed_manager import ModelObjects
 from n26.core.models.abstract import Base
-from n26.core.models.typed_manager import ModelObjects
 
 #: What a gang's own choice slots are addressed under, where a model's are
 #: addressed under the model's id. A ULID is never this word, so the two

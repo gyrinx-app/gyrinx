@@ -25,8 +25,8 @@ from django.db import models, transaction
 from django.db.models.signals import pre_delete
 from django.dispatch import receiver
 
+from gyrinx.typed_manager import ModelObjects
 from n26.core.models import Base, Owned
-from n26.core.models.typed_manager import ModelObjects
 from n26.library.sheets import SHEET_CHOICES
 
 #: Where a held sheet is written inside the site's storage. Uploads land on a

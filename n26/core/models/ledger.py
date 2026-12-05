@@ -17,9 +17,9 @@ from typing import Self
 
 from django.db import models
 
+from gyrinx.typed_manager import ModelObjects
 from n26.core.fields import ULIDField
 from n26.core.models.abstract import Base
-from n26.core.models.typed_manager import ModelObjects
 
 
 class Reason(models.TextChoices):

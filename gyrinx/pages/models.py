@@ -6,7 +6,7 @@ from django.db import models
 from simple_history.models import HistoricalRecords
 
 from gyrinx.models import Base
-from n26.core.models.typed_manager import ModelObjects
+from gyrinx.typed_manager import ModelObjects
 
 
 class FlatPageVisibility(Base):
