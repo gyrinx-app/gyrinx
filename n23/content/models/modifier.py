@@ -25,7 +25,7 @@ from django.utils.functional import cached_property
 from polymorphic.models import PolymorphicModel
 from simple_history.models import HistoricalRecords
 
-from gyrinx.typed_manager import ContentObjects
+from gyrinx.typed_manager import ContentObjects, PolymorphicContentObjects
 from n23.core.models.util import ModContext
 
 from .base import Content
@@ -54,7 +54,7 @@ class ContentMod(PolymorphicModel, Content):
     Base class for all modifications.
     """
 
-    objects: ContentObjects[Self]
+    objects: PolymorphicContentObjects[Self]
 
     help_text = "Base class for all modifications."
     history = HistoricalRecords()
@@ -217,7 +217,7 @@ class ContentModStat(ContentMod, ContentModStatApplyMixin):
     Weapon stat modifier
     """
 
-    objects: ContentObjects[Self]
+    objects: PolymorphicContentObjects[Self]
 
     help_text = "A modification to a specific value in a weapon statline"
     stat = models.CharField(
@@ -264,7 +264,7 @@ class ContentModFighterStat(ContentMod, ContentModStatApplyMixin):
     from ContentStat objects to ensure consistency across the system.
     """
 
-    objects: ContentObjects[Self]
+    objects: PolymorphicContentObjects[Self]
 
     help_text = "A modification to a specific value in a fighter statline"
     stat = models.CharField(
@@ -321,7 +321,7 @@ class ContentModTrait(ContentMod):
     Trait modifier
     """
 
-    objects: ContentObjects[Self]
+    objects: PolymorphicContentObjects[Self]
 
     help_text = "A modification to a weapon trait"
     trait = models.ForeignKey(
@@ -357,7 +357,7 @@ class ContentModFighterRule(ContentMod):
     Rule modifier
     """
 
-    objects: ContentObjects[Self]
+    objects: PolymorphicContentObjects[Self]
 
     help_text = "A modification to a fighter rule"
     rule = models.ForeignKey(
@@ -393,7 +393,7 @@ class ContentModFighterSkill(ContentMod):
     Skill modifier
     """
 
-    objects: ContentObjects[Self]
+    objects: PolymorphicContentObjects[Self]
 
     help_text = "A modification to a fighter skills"
     skill = models.ForeignKey(
@@ -429,7 +429,7 @@ class ContentModSkillTreeAccess(ContentMod):
     Modifies fighter skill tree access (primary/secondary)
     """
 
-    objects: ContentObjects[Self]
+    objects: PolymorphicContentObjects[Self]
 
     help_text = "A modification to fighter skill tree access"
 
@@ -474,7 +474,7 @@ class ContentModPsykerDisciplineAccess(ContentMod):
     Allows adding or removing psyker discipline access to fighters.
     """
 
-    objects: ContentObjects[Self]
+    objects: PolymorphicContentObjects[Self]
 
     help_text = "A modification to fighter psyker discipline access"
 

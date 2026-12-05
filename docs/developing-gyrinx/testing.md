@@ -362,7 +362,10 @@ annotations. Use `TYPE_CHECKING` only when a runtime import cycles.
 
 Models whose manager is `HistoryAwareManager` or `ContentManager` use
 `HistoryAwareObjects[Self]` or `ContentObjects[Self]` from
-`gyrinx.typed_manager`. A manager that adds methods uses a subclass of those
+`gyrinx.typed_manager`. `filter()` returns the queryset contract:
+`create_with_user` and `all_content` stay on the manager.
+`PolymorphicContentObjects` adds `instance_of` for `ContentMod` and
+expansion rules. A manager that adds methods uses a subclass
 (`NotificationObjects`, `ContentFighterObjects`, and the others in that
 module). Annotate the concrete model, not `AppBase` or `Content`. A base
 annotation hides a specialized manager on a subclass, and ty then treats

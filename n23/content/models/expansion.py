@@ -22,7 +22,7 @@ from multiselectfield import MultiSelectField
 from polymorphic.models import PolymorphicModel
 from simple_history.models import HistoricalRecords
 
-from gyrinx.typed_manager import ContentObjects
+from gyrinx.typed_manager import ContentObjects, PolymorphicContentObjects
 from n23.models import FighterCategoryChoices, format_cost_display
 
 from .base import Content
@@ -339,7 +339,7 @@ class ContentEquipmentListExpansionRule(PolymorphicModel, Content):
     Each subclass implements specific matching logic.
     """
 
-    objects: ContentObjects[Self]
+    objects: PolymorphicContentObjects[Self]
 
     help_text = "Base class for equipment list expansion rules."
     history = HistoricalRecords()
@@ -370,7 +370,7 @@ class ContentEquipmentListExpansionRuleByAttribute(ContentEquipmentListExpansion
     If no attribute values are specified, matches any value except "not set".
     """
 
-    objects: ContentObjects[Self]
+    objects: PolymorphicContentObjects[Self]
 
     help_text = (
         "Rule that matches based on gang attributes (e.g., affiliation, alignment)."
@@ -429,7 +429,7 @@ class ContentEquipmentListExpansionRuleByHouse(ContentEquipmentListExpansionRule
     Rule that matches based on the gang's house.
     """
 
-    objects: ContentObjects[Self]
+    objects: PolymorphicContentObjects[Self]
 
     help_text = "Rule that matches based on the gang's house (e.g., Delaque, Goliath)."
     house = models.ForeignKey(
@@ -457,7 +457,7 @@ class ContentEquipmentListExpansionRuleByFighterCategory(
     Rule that matches based on fighter categories.
     """
 
-    objects: ContentObjects[Self]
+    objects: PolymorphicContentObjects[Self]
 
     help_text = "Rule that matches based on fighter categories (e.g., Leader, Champion, Vehicle)."
     fighter_categories = MultiSelectField(

@@ -13,10 +13,12 @@ importing an edition's model package. Annotate ``objects`` on each concrete
 model, as a bare annotation: ``objects: ModelObjects[Self]``. Django ignores
 annotations, so the real manager stays in place.
 
-``HistoryAwareObjects`` is that contract for ``HistoryAwareManager``, including
-``create_with_user``. ``ContentObjects`` adds ``all_content`` and
-``with_packs``. A subclass that adds queryset methods gets its own subclass
-of those contracts. Do not put the annotation on ``AppBase`` or ``Content``:
+``HistoryAwareObjects`` is that contract for ``HistoryAwareManager``.
+``create_with_user`` is on the manager. ``filter`` returns the queryset
+contract, which has ``delete_with_user`` and not ``create_with_user``.
+``ContentObjects.all_content`` is manager-only; ``with_packs`` is on both.
+Polymorphic models use ``PolymorphicContentObjects``, which adds
+``instance_of``. Do not put the annotation on ``AppBase`` or ``Content``:
 a subclass that assigns its own manager would keep the base annotation and
 lose those methods. Checked modules would also see field values as
 ``CharField`` or ``ForeignKey``, and reverse relations such as
@@ -252,12 +254,176 @@ class ModelObjects[ModelT: models.Model]:
         raise NotImplementedError
 
 
-class HistoryAwareObjects[ModelT: models.Model](ModelObjects[ModelT]):
-    """``objects`` when the real manager is ``HistoryAwareManager``.
+class _ManagerView[ModelT: models.Model, QueryT]:
+    """Manager-side ``objects``. Chain methods return ``QueryT``, not this class.
 
-    Not assigned on a model. ``create_with_user`` returns the model.
-    ``filter`` stays on this queryset. ``update_with_user`` counts rows.
+    Queryset-only helpers stay on ``QueryT``. Manager-only helpers stay here,
+    so ``filter()`` cannot call them.
     """
+
+    model: type[ModelT]
+
+    def __iter__(self) -> Iterator[ModelT]:
+        raise NotImplementedError
+
+    def __len__(self) -> int:
+        raise NotImplementedError
+
+    def __bool__(self) -> bool:
+        raise NotImplementedError
+
+    def __contains__(self, item: object) -> bool:
+        raise NotImplementedError
+
+    @overload
+    def __getitem__(self, index: int) -> ModelT: ...
+
+    @overload
+    def __getitem__(self, index: slice) -> QueryT: ...
+
+    def __getitem__(self, index: int | slice) -> ModelT | QueryT:
+        raise NotImplementedError
+
+    def all(self) -> QueryT:
+        raise NotImplementedError
+
+    def none(self) -> QueryT:
+        raise NotImplementedError
+
+    def filter(self, *args: object, **kwargs: object) -> QueryT:
+        raise NotImplementedError
+
+    def exclude(self, *args: object, **kwargs: object) -> QueryT:
+        raise NotImplementedError
+
+    def annotate(self, *args: object, **kwargs: object) -> QueryT:
+        raise NotImplementedError
+
+    def alias(self, *args: object, **kwargs: object) -> QueryT:
+        raise NotImplementedError
+
+    def order_by(self, *args: object) -> QueryT:
+        raise NotImplementedError
+
+    def reverse(self) -> QueryT:
+        raise NotImplementedError
+
+    def distinct(self, *args: object) -> QueryT:
+        raise NotImplementedError
+
+    def using(self, alias: object) -> QueryT:
+        raise NotImplementedError
+
+    def select_related(self, *fields: object) -> QueryT:
+        raise NotImplementedError
+
+    def prefetch_related(self, *lookups: object) -> QueryT:
+        raise NotImplementedError
+
+    def select_for_update(
+        self,
+        nowait: bool = False,
+        skip_locked: bool = False,
+        of: object = (),
+        no_key: bool = False,
+    ) -> QueryT:
+        raise NotImplementedError
+
+    def only(self, *fields: str) -> QueryT:
+        raise NotImplementedError
+
+    def defer(self, *fields: str) -> QueryT:
+        raise NotImplementedError
+
+    def union(self, *other: object, all: bool = False) -> QueryT:
+        raise NotImplementedError
+
+    def intersection(self, *other: object) -> QueryT:
+        raise NotImplementedError
+
+    def difference(self, *other: object) -> QueryT:
+        raise NotImplementedError
+
+    def values(self, *fields: str, **expressions: object) -> ValueRows:
+        raise NotImplementedError
+
+    def values_list(self, *fields: str, flat: bool = False) -> ValueRows:
+        raise NotImplementedError
+
+    def get(self, *args: object, **kwargs: object) -> ModelT:
+        raise NotImplementedError
+
+    def create(self, **kwargs: object) -> ModelT:
+        raise NotImplementedError
+
+    def get_or_create(
+        self, defaults: object = None, **kwargs: object
+    ) -> tuple[ModelT, bool]:
+        raise NotImplementedError
+
+    def update_or_create(
+        self, defaults: object = None, **kwargs: object
+    ) -> tuple[ModelT, bool]:
+        raise NotImplementedError
+
+    def first(self) -> ModelT | None:
+        raise NotImplementedError
+
+    def last(self) -> ModelT | None:
+        raise NotImplementedError
+
+    def earliest(self, *fields: str) -> ModelT:
+        raise NotImplementedError
+
+    def latest(self, *fields: str) -> ModelT:
+        raise NotImplementedError
+
+    def bulk_create(
+        self, objs: object, *args: object, **kwargs: object
+    ) -> list[ModelT]:
+        raise NotImplementedError
+
+    def bulk_update(self, objs: object, fields: object, *args: object) -> int:
+        raise NotImplementedError
+
+    def in_bulk(
+        self, id_list: object = None, *args: object, **kwargs: object
+    ) -> dict[object, ModelT]:
+        raise NotImplementedError
+
+    def update(self, **kwargs: object) -> int:
+        raise NotImplementedError
+
+    def delete(self) -> tuple[int, dict[str, int]]:
+        raise NotImplementedError
+
+    def count(self) -> int:
+        raise NotImplementedError
+
+    def exists(self) -> bool:
+        raise NotImplementedError
+
+    def aggregate(self, *args: object, **kwargs: object) -> dict[str, object]:
+        raise NotImplementedError
+
+    def iterator(self, chunk_size: int | None = None) -> Iterator[ModelT]:
+        raise NotImplementedError
+
+
+class HistoryQuery[ModelT: models.Model](ModelObjects[ModelT]):
+    """Queryset for a history-aware model. No ``create_with_user``."""
+
+    def update_with_user(self, user: object = None, **kwargs: object) -> int:
+        raise NotImplementedError
+
+    def delete_with_user(self, user: object = None) -> tuple[int, dict[str, int]]:
+        raise NotImplementedError
+
+
+class HistoryAwareObjects[ModelT: models.Model](
+    _ManagerView[ModelT, HistoryQuery[ModelT]]
+):
+    """``objects`` when the real manager is ``HistoryAwareManager``."""
 
     def create_with_user(self, user: object = None, **kwargs: object) -> ModelT:
         raise NotImplementedError
@@ -274,15 +440,8 @@ class HistoryAwareObjects[ModelT: models.Model](ModelObjects[ModelT]):
         raise NotImplementedError
 
 
-class ContentObjects[ModelT: models.Model](ModelObjects[ModelT]):
-    """``objects`` when the real manager is ``ContentManager``.
-
-    ``all_content`` and ``with_packs`` return this queryset, including pack
-    rows that the default ``get_queryset`` leaves out.
-    """
-
-    def all_content(self) -> Self:
-        raise NotImplementedError
+class ContentQuery[ModelT: models.Model](ModelObjects[ModelT]):
+    """Queryset for a content model. No ``all_content``."""
 
     def with_packs(self, packs: object, include_archived_items: bool = False) -> Self:
         raise NotImplementedError
@@ -291,8 +450,50 @@ class ContentObjects[ModelT: models.Model](ModelObjects[ModelT]):
         raise NotImplementedError
 
 
-class NotificationObjects[ModelT: models.Model](HistoryAwareObjects[ModelT]):
-    """``Notification.objects``. Inbox filters return this queryset."""
+class ContentObjects[ModelT: models.Model](_ManagerView[ModelT, ContentQuery[ModelT]]):
+    """``objects`` when the real manager is ``ContentManager``."""
+
+    def all_content(self) -> ContentQuery[ModelT]:
+        raise NotImplementedError
+
+    def with_packs(
+        self, packs: object, include_archived_items: bool = False
+    ) -> ContentQuery[ModelT]:
+        raise NotImplementedError
+
+    def exclude_pack_content(self) -> ContentQuery[ModelT]:
+        raise NotImplementedError
+
+
+class PolymorphicContentQuery[ModelT: models.Model](ContentQuery[ModelT]):
+    """Content queryset that can narrow to a polymorphic subclass."""
+
+    def instance_of(self, *models: object) -> Self:
+        raise NotImplementedError
+
+
+class PolymorphicContentObjects[ModelT: models.Model](
+    _ManagerView[ModelT, PolymorphicContentQuery[ModelT]]
+):
+    """``objects`` for ``ContentMod`` and expansion rules."""
+
+    def all_content(self) -> PolymorphicContentQuery[ModelT]:
+        raise NotImplementedError
+
+    def with_packs(
+        self, packs: object, include_archived_items: bool = False
+    ) -> PolymorphicContentQuery[ModelT]:
+        raise NotImplementedError
+
+    def exclude_pack_content(self) -> PolymorphicContentQuery[ModelT]:
+        raise NotImplementedError
+
+    def instance_of(self, *models: object) -> PolymorphicContentQuery[ModelT]:
+        raise NotImplementedError
+
+
+class NotificationQuery[ModelT: models.Model](HistoryQuery[ModelT]):
+    """Inbox queryset. Filters return this queryset."""
 
     def for_recipient(self, user: object) -> Self:
         raise NotImplementedError
@@ -313,19 +514,73 @@ class NotificationObjects[ModelT: models.Model](HistoryAwareObjects[ModelT]):
         raise NotImplementedError
 
 
-class ListActionObjects[ModelT: models.Model](HistoryAwareObjects[ModelT]):
+class NotificationObjects[ModelT: models.Model](
+    _ManagerView[ModelT, NotificationQuery[ModelT]]
+):
+    """``Notification.objects``."""
+
+    def create_with_user(self, user: object = None, **kwargs: object) -> ModelT:
+        raise NotImplementedError
+
+    def bulk_create_with_history(
+        self, objs: object, user: object = None, **kwargs: object
+    ) -> list[ModelT]:
+        raise NotImplementedError
+
+    def update_with_user(self, user: object = None, **kwargs: object) -> int:
+        raise NotImplementedError
+
+    def delete_with_user(self, user: object = None) -> tuple[int, dict[str, int]]:
+        raise NotImplementedError
+
+    def for_recipient(self, user: object) -> NotificationQuery[ModelT]:
+        raise NotImplementedError
+
+    def active(self) -> NotificationQuery[ModelT]:
+        raise NotImplementedError
+
+    def archived_bucket(self) -> NotificationQuery[ModelT]:
+        raise NotImplementedError
+
+    def unread(self) -> NotificationQuery[ModelT]:
+        raise NotImplementedError
+
+    def unread_count_for(self, user: object) -> int:
+        raise NotImplementedError
+
+    def banners_for(self, user: object, obj: object) -> NotificationQuery[ModelT]:
+        raise NotImplementedError
+
+
+class ListActionQuery[ModelT: models.Model](HistoryQuery[ModelT]):
+    def latest_for_list(self, list_id: object) -> ModelT | None:
+        raise NotImplementedError
+
+
+class ListActionObjects[ModelT: models.Model](
+    _ManagerView[ModelT, ListActionQuery[ModelT]]
+):
     """``ListAction.objects``. ``latest_for_list`` is the newest row, or none."""
+
+    def create_with_user(self, user: object = None, **kwargs: object) -> ModelT:
+        raise NotImplementedError
+
+    def bulk_create_with_history(
+        self, objs: object, user: object = None, **kwargs: object
+    ) -> list[ModelT]:
+        raise NotImplementedError
+
+    def update_with_user(self, user: object = None, **kwargs: object) -> int:
+        raise NotImplementedError
+
+    def delete_with_user(self, user: object = None) -> tuple[int, dict[str, int]]:
+        raise NotImplementedError
 
     def latest_for_list(self, list_id: object) -> ModelT | None:
         raise NotImplementedError
 
 
-class ContentFighterObjects[ModelT: models.Model](ContentObjects[ModelT]):
-    """``ContentFighter.objects``, including house availability."""
-
-    def without_stash(self) -> Self:
-        raise NotImplementedError
-
+class ContentFighterQuery[ModelT: models.Model](ContentQuery[ModelT]):
     def available_for_house(
         self,
         house: object,
@@ -335,31 +590,85 @@ class ContentFighterObjects[ModelT: models.Model](ContentObjects[ModelT]):
         raise NotImplementedError
 
 
-class ContentEquipmentUpgradeObjects[ModelT: models.Model](ContentObjects[ModelT]):
+class ContentFighterObjects[ModelT: models.Model](
+    _ManagerView[ModelT, ContentFighterQuery[ModelT]]
+):
+    """``ContentFighter.objects``. ``without_stash`` is manager-only."""
+
+    def all_content(self) -> ContentFighterQuery[ModelT]:
+        raise NotImplementedError
+
+    def with_packs(
+        self, packs: object, include_archived_items: bool = False
+    ) -> ContentFighterQuery[ModelT]:
+        raise NotImplementedError
+
+    def exclude_pack_content(self) -> ContentFighterQuery[ModelT]:
+        raise NotImplementedError
+
+    def without_stash(self) -> ContentFighterQuery[ModelT]:
+        raise NotImplementedError
+
+    def available_for_house(
+        self,
+        house: object,
+        include: object = (),
+        exclude: object = (),
+    ) -> ContentFighterQuery[ModelT]:
+        raise NotImplementedError
+
+
+class _FighterCostQuery[ModelT: models.Model](ContentQuery[ModelT]):
+    def with_cost_for_fighter(self, content_fighter: object) -> Self:
+        raise NotImplementedError
+
+
+class _FighterCostObjects[ModelT: models.Model](
+    _ManagerView[ModelT, _FighterCostQuery[ModelT]]
+):
+    def all_content(self) -> _FighterCostQuery[ModelT]:
+        raise NotImplementedError
+
+    def with_packs(
+        self, packs: object, include_archived_items: bool = False
+    ) -> _FighterCostQuery[ModelT]:
+        raise NotImplementedError
+
+    def exclude_pack_content(self) -> _FighterCostQuery[ModelT]:
+        raise NotImplementedError
+
+    def with_cost_for_fighter(
+        self, content_fighter: object
+    ) -> _FighterCostQuery[ModelT]:
+        raise NotImplementedError
+
+
+class ContentEquipmentUpgradeObjects[ModelT: models.Model](_FighterCostObjects[ModelT]):
     """``ContentEquipmentUpgrade.objects``."""
 
-    def with_cost_for_fighter(self, content_fighter: object) -> Self:
-        raise NotImplementedError
 
-
-class ContentWeaponProfileObjects[ModelT: models.Model](ContentObjects[ModelT]):
+class ContentWeaponProfileObjects[ModelT: models.Model](_FighterCostObjects[ModelT]):
     """``ContentWeaponProfile.objects``."""
 
-    def with_cost_for_fighter(self, content_fighter: object) -> Self:
-        raise NotImplementedError
 
-
-class ContentWeaponAccessoryObjects[ModelT: models.Model](ContentObjects[ModelT]):
+class ContentWeaponAccessoryObjects[ModelT: models.Model](_FighterCostObjects[ModelT]):
     """``ContentWeaponAccessory.objects``."""
 
-    def with_cost_for_fighter(self, content_fighter: object) -> Self:
+
+class AssignmentQuery[ModelT: models.Model](ModelObjects[ModelT]):
+    def with_related_data(self) -> Self:
+        raise NotImplementedError
+
+    def create_with_facts(self, user: object = None, **kwargs: object) -> ModelT:
         raise NotImplementedError
 
 
-class AssignmentObjects[ModelT: models.Model](ModelObjects[ModelT]):
+class AssignmentObjects[ModelT: models.Model](
+    _ManagerView[ModelT, AssignmentQuery[ModelT]]
+):
     """``ListFighterEquipmentAssignment.objects``."""
 
-    def with_related_data(self) -> Self:
+    def with_related_data(self) -> AssignmentQuery[ModelT]:
         raise NotImplementedError
 
     def create_with_facts(self, user: object = None, **kwargs: object) -> ModelT:
