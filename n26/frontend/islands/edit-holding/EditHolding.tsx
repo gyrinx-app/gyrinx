@@ -170,7 +170,7 @@ export function EditHolding(
                 </div>
             )}
             <fieldset disabled={form.frozen} className="contents">
-                <FormSection title="Details">
+                <FormSection title="Details" boxed>
                     <p className="text-sm text-muted">
                         Catalogue entry: {props.catalogueName} · Income:{" "}
                         {props.catalogueIncome}¢.
