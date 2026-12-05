@@ -1,0 +1,25 @@
+<section id="fighter-{{ fighter.fighter_id }}" class="vstack gap-2">
+    <div class="section-header">
+        <h2 class="h5 mb-0">{{ fighter.name }}</h2>
+        <span class="font-monospace">{{ fighter.computed }}¢</span>
+    </div>
+    <dl class="mb-0 vstack gap-1">
+        {% for row in fighter.receipt_rows %}
+            <div class="d-flex justify-content-between gap-3 {% if row.depth %}ps-3 text-secondary{% endif %}">
+                <dt class="fw-normal mb-0">
+                    {{ row.label }}
+                    {% if row.note %}<span class="text-secondary">({{ row.note }})</span>{% endif %}
+                </dt>
+                <dd class="mb-0 font-monospace">
+                    {{ row.amount }}¢
+                </dd>
+            </div>
+        {% endfor %}
+        <div class="d-flex justify-content-between gap-3 border-top pt-2 fw-semibold">
+            <dt class="mb-0">Total</dt>
+            <dd class="mb-0 font-monospace">
+                {{ fighter.computed }}¢
+            </dd>
+        </div>
+    </dl>
+</section>

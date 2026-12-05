@@ -1,0 +1,74 @@
+{% extends "core/layouts/base.html" %}
+{% block head_title %}
+    Rating - {{ list.name }}
+{% endblock head_title %}
+{% block content %}
+    {% include "core/includes/list_common_header.html" with list=list link_list="true" %}
+    <div class="col-12 col-md-8 col-lg-6 px-0 vstack gap-4">
+        <div>
+            <h1 class="h3 mb-1">Rating</h1>
+            <p class="text-secondary mb-0">How this gang's rating is made up.</p>
+        </div>
+        <table class="table table-sm mb-0">
+            <caption class="visually-hidden">Gang rating, stash, credits and wealth</caption>
+            <tbody>
+                <tr>
+                    <th scope="row" class="fw-normal">Gang rating</th>
+                    <td class="text-end font-monospace">{{ sheet.computed_rating }}¢</td>
+                </tr>
+                {% if sheet.stash %}
+                    <tr>
+                        <th scope="row" class="fw-normal">Stash</th>
+                        <td class="text-end font-monospace">{{ sheet.computed_stash }}¢</td>
+                    </tr>
+                {% endif %}
+                <tr>
+                    <th scope="row" class="fw-normal">Credits</th>
+                    <td class="text-end font-monospace">{{ sheet.cached_credits }}¢</td>
+                </tr>
+                <tr class="fw-semibold">
+                    <th scope="row">Wealth</th>
+                    <td class="text-end font-monospace">{{ sheet.computed_wealth }}¢</td>
+                </tr>
+            </tbody>
+        </table>
+        <div>
+            <h2 class="h5">Fighters</h2>
+            {% if sheet.fighters %}
+                <table class="table table-sm mb-0">
+                    <caption class="visually-hidden">Fighter ratings</caption>
+                    <thead class="visually-hidden">
+                        <tr>
+                            <th scope="col">Fighter</th>
+                            <th scope="col">Rating</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {% for fighter in sheet.fighters %}
+                            <tr>
+                                <td>
+                                    <a href="#fighter-{{ fighter.fighter_id }}" class="linked">{{ fighter.name }}</a>
+                                </td>
+                                <td class="text-end font-monospace">{{ fighter.computed }}¢</td>
+                            </tr>
+                        {% endfor %}
+                    </tbody>
+                    <tfoot>
+                        <tr class="fw-semibold">
+                            <th scope="row">Gang rating</th>
+                            <td class="text-end font-monospace">{{ sheet.computed_rating }}¢</td>
+                        </tr>
+                    </tfoot>
+                </table>
+            {% else %}
+                <p class="text-secondary mb-0">No fighters yet.</p>
+            {% endif %}
+        </div>
+        {% for fighter in sheet.fighters %}
+            {% include "core/includes/list_receipt_fighter.html" with fighter=fighter %}
+        {% endfor %}
+        {% if sheet.stash %}
+            {% include "core/includes/list_receipt_fighter.html" with fighter=sheet.stash %}
+        {% endif %}
+    </div>
+{% endblock content %}
