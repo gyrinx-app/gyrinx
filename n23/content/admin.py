@@ -994,6 +994,36 @@ class ContentFighterDefaultAssignmentAdminForm(forms.ModelForm):
         if _inner_autocomplete(self.fields["weapon_profiles_field"].widget) is None:
             group_select(self, "weapon_profiles_field", key=lambda x: x.equipment.name)
 
+    def _post_clean(self):
+        # Model.clean reads weapon_profiles_field from the database. On an
+        # existing row those are the old profiles, and Django validates the
+        # model before it writes the submitted many-to-many. Compare the
+        # submitted profiles with the posted equipment instead.
+        profiles = self.cleaned_data.get("weapon_profiles_field")
+        equipment = self.cleaned_data.get("equipment")
+        if profiles is None or equipment is None:
+            super()._post_clean()
+            return
+
+        from django.core.exceptions import ValidationError
+
+        original = self.instance.clean
+
+        def clean():
+            if self.instance.cost_int() < 0:
+                raise ValidationError("Cost cannot be negative.")
+            for profile in profiles:
+                if profile.equipment_id != equipment.pk:
+                    raise ValidationError(
+                        "Weapon profiles must be for the same equipment."
+                    )
+
+        self.instance.clean = clean
+        try:
+            super()._post_clean()
+        finally:
+            self.instance.clean = original
+
 
 @admin.register(ContentFighterDefaultAssignment)
 class ContentFighterDefaultAssignmentAdmin(ContentAdmin, admin.ModelAdmin):

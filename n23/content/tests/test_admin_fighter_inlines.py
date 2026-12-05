@@ -435,6 +435,60 @@ def test_posted_equipment_accepts_its_own_profile(
 
 
 @pytest.mark.django_db
+def test_posted_equipment_accepts_its_default_profiles(
+    admin_user, content_house, make_content_fighter, gear_category
+):
+    """A default assignment can move to equipment whose profiles match the post.
+
+    Model.clean reads the profiles already stored on the row, which Django has
+    not replaced yet. The form has to judge the submitted profiles instead.
+    """
+    from n23.content.admin import ContentFighterDefaultAssignmentInline
+    from n23.content.models import ContentEquipment, ContentWeaponProfile
+
+    fighter = make_content_fighter(
+        type="Default Swap Ganger",
+        category="GANGER",
+        house=content_house,
+        base_cost=50,
+    )
+    original = ContentEquipment.objects.create(
+        name="Default Swap Stubber", category=gear_category, cost="10"
+    )
+    original_profile = ContentWeaponProfile.objects.create(
+        equipment=original, name="Default Swap Hotshot", cost=5
+    )
+    replacement = ContentEquipment.objects.create(
+        name="Default Swap Knife", category=gear_category, cost="8"
+    )
+    replacement_profile = ContentWeaponProfile.objects.create(
+        equipment=replacement, name="Default Swap Edge", cost=5
+    )
+    assignment = ContentFighterDefaultAssignment.objects.create(
+        fighter=fighter, equipment=original, cost=10
+    )
+    assignment.weapon_profiles_field.add(original_profile)
+    request = RequestFactory().post("/")
+    request.user = admin_user
+    inline = ContentFighterDefaultAssignmentInline(ContentFighter, AdminSite())
+    bound = _resubmit(inline, fighter, request)
+    prefix = bound.prefix
+    data = bound.data.copy()
+    data[f"{prefix}-0-equipment"] = str(replacement.pk)
+    data[f"{prefix}-0-weapon_profiles_field"] = [str(replacement_profile.pk)]
+    swapped = inline.get_formset(request, fighter)(
+        data=data, instance=fighter, queryset=inline.get_queryset(request)
+    )
+    assert swapped.is_valid(), swapped.errors
+    swapped.save()
+    assignment.refresh_from_db()
+    assert assignment.equipment_id == replacement.pk
+    assert set(assignment.weapon_profiles_field.values_list("pk", flat=True)) == {
+        replacement_profile.pk
+    }
+
+
+@pytest.mark.django_db
 def test_unchanged_pack_rows_save(
     admin_user, content_house, make_content_fighter, gear_category
 ):
