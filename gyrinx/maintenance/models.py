@@ -34,11 +34,20 @@ class Backfill(models.Model):
 
     # Bare ``models.Model``: Django creates ``objects`` and ``DoesNotExist``
     # in the metaclass. The declarations are for type checkers only.
+    # Stored columns: ty sees the field classes, not the Python values.
     if TYPE_CHECKING:
         objects: ClassVar[ModelObjects[Self]]
+        status: str
+        error: str
+        operation: str
+        summary: dict[str, object]
 
         class DoesNotExist(ObjectDoesNotExist):
             pass
+
+        def get_status_display(self) -> str:
+            """Django adds this for the status choices. Nothing is assigned at runtime."""
+            ...
 
     id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
     created = models.DateTimeField(auto_now_add=True, db_index=True)
