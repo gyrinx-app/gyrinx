@@ -41,6 +41,7 @@ export function Text({
     as?:
         | "p"
         | "span"
+        | "small"
         | "div"
         | "caption"
         | "dl"

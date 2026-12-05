@@ -43,6 +43,28 @@ it("keeps a text link's label while its shared busy scope supplies the spinner",
     expect(link.getAttribute("data-busy")).toBeNull();
 });
 
+it("keeps compact table headers native and uses the Cotton recipe", () => {
+    render(
+        <Table density="compact">
+            <thead>
+                <tr>
+                    <th scope="col">Counter</th>
+                </tr>
+            </thead>
+            <tbody>
+                <tr>
+                    <th scope="row">Reputation</th>
+                </tr>
+            </tbody>
+        </Table>,
+    );
+    const table = screen.getByRole("table");
+    expect(table.className).toContain(cotton.tableCompact[1]);
+    expect(table.parentElement?.className).toBe(cotton.tableCompact[0]);
+    expect(screen.getByRole("columnheader", { name: "Counter" })).toBeTruthy();
+    expect(screen.getByRole("rowheader", { name: "Reputation" })).toBeTruthy();
+});
+
 it("keeps row hover optional through the Cotton table recipe", () => {
     const view = render(
         <Table hover={false}>

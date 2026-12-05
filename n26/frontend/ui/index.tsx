@@ -1062,13 +1062,20 @@ export function Card({
 export function Table({
     children,
     hover = true,
+    density = "standard",
     className = "",
 }: {
     children: ReactNode;
     hover?: boolean;
+    density?: "standard" | "compact";
     className?: string;
 }) {
-    const recipe = hover ? cotton.table : cotton.tableStatic;
+    const recipe =
+        density === "compact"
+            ? cotton.tableCompact
+            : hover
+              ? cotton.table
+              : cotton.tableStatic;
     return (
         <div className={recipe[0]}>
             <table className={`${recipe[1]} ${className}`}>{children}</table>
