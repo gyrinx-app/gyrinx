@@ -28,7 +28,8 @@ Offer only paid profiles because free profiles already arrive with their weapon.
         {% endif %}
         {% if picker %}
             <c-n26.form-section title="Whose lines?"
-                                description="Pick the weapon; its priced profiles follow.">
+                                description="Pick the weapon; its priced profiles follow."
+                                :boxed="True">
                 <form method="get" class="flex max-w-xl items-end gap-3">
                     <div class="grow">
                         <c-ui.field data-field label="Weapon" for="door-weapon">

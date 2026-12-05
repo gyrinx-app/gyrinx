@@ -26,7 +26,7 @@
             <p>{{ thing.library_author_help }}</p>
         </c-n26.prose>
     {% endif %}
-    <c-n26.form-section title="This collection" class="mt-8">
+    <c-n26.form-section title="This collection" class="mt-8" :boxed="True">
         <form method="post" class="max-w-xl space-y-5">
             {% csrf_token %}
             <input type="hidden" name="act" value="edit">
@@ -41,7 +41,7 @@
             </c-n26.link>
         </div>
     </c-n26.form-section>
-    <c-n26.form-section title="Definition" class="mt-8">
+    <c-n26.form-section title="Definition" class="mt-8" :boxed="True">
         {% if sweeps or entries %}
             {% if sweeps %}
                 <c-n26.prose>
@@ -91,7 +91,8 @@
     </c-n26.form-section>
     <c-n26.form-section title="Add an entry"
                         description="{{ entry_description }}"
-                        class="mt-10">
+                        class="mt-10"
+                        :boxed="True">
         {% if entry_help %}
             <c-n26.prose class="max-w-2xl">
                 {% for paragraph in entry_help %}<p>{{ paragraph }}</p>{% endfor %}
@@ -106,7 +107,8 @@
     </c-n26.form-section>
     <c-n26.form-section title="Sections"
                         description="The collection's schema: the tiers placements point at, and where a pick-list's options live. Most collections need none."
-                        class="mt-10">
+                        class="mt-10"
+                        :boxed="True">
         {% if schema_sections %}
             <c-ui.table>
                 <tbody>
@@ -132,7 +134,8 @@
     </c-n26.form-section>
     <c-n26.form-section title="Preview ({{ line_count }} line{{ line_count|pluralize }})"
                         description="{{ preview_description }}"
-                        class="mt-10">
+                        class="mt-10"
+                        :boxed="True">
         {% for section in sections %}
             <c-ui.table class="mt-2">
                 <thead>
