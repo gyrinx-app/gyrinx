@@ -55,12 +55,9 @@ DB from current model definitions on every run.
 
 ### `scripts/update_package_lock.sh`
 
-Rewrites `package-lock.json` with npm 11. npm 10 can leave an already installed
-nested dependency in place after a `package.json` `overrides` change, so the
-lockfile no longer matches the override. Review the lockfile diff before
-committing it. The script validates nested dependencies with npm 10's
-`npm ls --all --package-lock-only`. Use `--check` to validate the lockfile
-without rewriting it. CI runs the check.
+Rewrites `package-lock.json` with npm 11. Review the lockfile diff before
+committing it. With `--check`, the script regenerates a temporary copy and
+fails if npm changes it. CI runs the check.
 
 ```bash
 ./scripts/update_package_lock.sh

@@ -1,8 +1,9 @@
+import io
 import json
 import os
-import shutil
 import stat
 import subprocess
+import tarfile
 from pathlib import Path
 
 import pytest
@@ -14,157 +15,115 @@ SCRIPT = ROOT / "scripts" / "update_package_lock.sh"
 LOCK = ROOT / "package-lock.json"
 
 
-def _fake_npm(directory: Path) -> None:
-    directory.mkdir(parents=True, exist_ok=True)
-    path = directory / "npm"
-    path.write_text(
-        "#!/bin/sh\n"
-        'if [ "$1" = "--version" ]; then\n'
-        '  if [ "${FAKE_NPM_MISSING:-}" = "1" ]; then\n'
-        "    exit 127\n"
-        "  fi\n"
-        '  printf "%s\\n" "${FAKE_NPM_VERSION:?}"\n'
-        "  exit 0\n"
-        "fi\n"
-        'printf "%s\\n" "$*" >> "${FAKE_NPM_LOG:?}"\n'
-        'exit "${FAKE_NPM_EXIT:-0}"\n',
+def _fake_npm_env(tmp_path, version):
+    npm = tmp_path / "npm"
+    npm.write_text(
+        '#!/bin/sh\n[ "$1" = "--version" ] || exit 99\n'
+        f"printf '%s\\n' '{version}'\n",
         encoding="utf-8",
     )
-    path.chmod(path.stat().st_mode | stat.S_IEXEC)
+    npm.chmod(npm.stat().st_mode | stat.S_IEXEC)
+    return {**os.environ, "PATH": f"{tmp_path}{os.pathsep}{os.environ.get('PATH', '')}"}
 
 
-def _run(tmp_path, *args, version="10.9.2", exit_code="0", missing=False):
-    log = tmp_path / "npm.log"
-    bin_dir = tmp_path / "bin"
-    _fake_npm(bin_dir)
-    env = os.environ.copy()
-    env["PATH"] = f"{bin_dir}{os.pathsep}{env.get('PATH', '')}"
-    env["FAKE_NPM_LOG"] = str(log)
-    env["FAKE_NPM_EXIT"] = exit_code
-    env["FAKE_NPM_VERSION"] = version
-    if missing:
-        env["FAKE_NPM_MISSING"] = "1"
+@pytest.mark.parametrize("args", [(), ("--check",)])
+def test_dry_run_uses_the_same_npm_11_command(tmp_path, args):
     result = subprocess.run(
-        [str(SCRIPT), *args],
-        cwd=ROOT,
-        env=env,
+        [str(SCRIPT), *args, "--dry-run"],
+        env=_fake_npm_env(tmp_path, "11.6.2"),
         capture_output=True,
         text=True,
-        check=False,
-    )
-    recorded = log.read_text(encoding="utf-8") if log.exists() else ""
-    return result, recorded
-
-
-def test_npm_10_update_dry_run_selects_npm_11(tmp_path):
-    result, recorded = _run(tmp_path, "--dry-run", version="10.9.2")
-    assert result.returncode == 0, result.stderr
-    assert result.stdout.splitlines() == [
-        "npx --yes npm@11 install --package-lock-only --ignore-scripts --no-audit --no-fund",
-        "npm ls --all --package-lock-only",
-    ]
-    assert recorded == ""
-
-
-def test_npm_11_update_dry_run_uses_local_npm(tmp_path):
-    result, recorded = _run(tmp_path, "--dry-run", version="11.6.2")
-    assert result.returncode == 0, result.stderr
-    assert result.stdout.splitlines() == [
-        "npm install --package-lock-only --ignore-scripts --no-audit --no-fund",
-        "npx --yes npm@10 ls --all --package-lock-only",
-    ]
-    assert recorded == ""
-
-
-def test_npm_10_check_uses_local_npm_ls(tmp_path):
-    result, recorded = _run(tmp_path, "--check", "--dry-run", version="10.9.2")
-    assert result.returncode == 0, result.stderr
-    assert result.stdout.splitlines() == ["npm ls --all --package-lock-only"]
-    assert recorded == ""
-
-
-@pytest.mark.parametrize("missing", [False, True])
-def test_check_falls_back_to_npm_10(tmp_path, missing):
-    result, recorded = _run(
-        tmp_path, "--check", "--dry-run", version="11.6.2", missing=missing
     )
     assert result.returncode == 0, result.stderr
-    assert result.stdout.splitlines() == [
-        "npx --yes npm@10 ls --all --package-lock-only"
-    ]
-    assert recorded == ""
+    assert result.stdout.strip() == (
+        "npm install --package-lock-only --ignore-scripts --no-audit --no-fund"
+    )
 
 
-def test_check_failure_names_the_regeneration_command(tmp_path):
-    before = LOCK.read_bytes()
-    result, recorded = _run(tmp_path, "--check", version="10.9.2", exit_code="1")
-    assert result.returncode == 1
-    assert "package-lock.json does not satisfy package.json overrides." in result.stderr
-    assert "./scripts/update_package_lock.sh" in result.stderr
-    assert recorded == "ls --all --package-lock-only\n"
-    assert LOCK.read_bytes() == before
-
-
-def test_unknown_argument_exits_2(tmp_path):
-    result, recorded = _run(tmp_path, "--apply", version="11.0.0")
-    assert result.returncode == 2
-    assert "Unknown argument: --apply" in result.stderr
-    assert recorded == ""
-
-
-def test_repository_lockfile_satisfies_overrides():
-    before = LOCK.read_bytes()
+@pytest.mark.parametrize("version", ["10.9.2", "12.0.0"])
+def test_rejects_other_npm_versions(tmp_path, version):
     result = subprocess.run(
         [str(SCRIPT), "--check"],
-        cwd=ROOT,
+        env=_fake_npm_env(tmp_path, version),
         capture_output=True,
         text=True,
-        check=False,
     )
+    assert result.returncode == 1
+    assert "npm 11 is required" in result.stderr
+
+
+def test_unknown_argument_exits_2():
+    result = subprocess.run([str(SCRIPT), "--apply"], capture_output=True, text=True)
+    assert result.returncode == 2
+    assert "Unknown argument: --apply" in result.stderr
+
+
+def test_repository_lockfile_is_up_to_date():
+    before = LOCK.read_bytes()
+    result = subprocess.run([str(SCRIPT), "--check"], capture_output=True, text=True)
     assert result.returncode == 0, result.stderr + result.stdout
     assert LOCK.read_bytes() == before
 
 
-def test_check_rejects_stale_nested_override(tmp_path):
-    scripts = tmp_path / "scripts"
-    scripts.mkdir()
-    script = shutil.copy2(SCRIPT, scripts)
-    root_package = {"name": "fixture", "dependencies": {"fixture-parent": "1.0.0"}}
-    (tmp_path / "package.json").write_text(
-        json.dumps(
-            {
-                **root_package,
-                "overrides": {"fixture-parent": {"fixture-leaf": "2.0.0"}},
-            }
-        ),
-        encoding="utf-8",
-    )
-    lockfile = tmp_path / "package-lock.json"
-    leaf = {"version": "1.0.0"}
-    lock = {
-        "name": "fixture",
-        "lockfileVersion": 3,
-        "packages": {
-            "": root_package,
-            "node_modules/fixture-parent": {
-                "version": "1.0.0",
-                "dependencies": {"fixture-leaf": "1.0.0"},
-            },
-            "node_modules/fixture-parent/node_modules/fixture-leaf": leaf,
-        },
-    }
-    stale_lock = json.dumps(lock).encode()
-    lockfile.write_bytes(stale_lock)
+def _package_tarball(path, manifest):
+    contents = json.dumps(manifest).encode()
+    entry = tarfile.TarInfo("package/package.json")
+    entry.size = len(contents)
+    with tarfile.open(path, "w:gz") as tarball:
+        tarball.addfile(entry, io.BytesIO(contents))
+    return f"file:{path}"
 
-    result = subprocess.run([script, "--check"], capture_output=True, text=True)
+
+def test_check_rejects_a_stale_nested_override(tmp_path, monkeypatch):
+    # The lockfile records paths relative to its project directory.
+    monkeypatch.setenv("TMPDIR", str(tmp_path))
+    monkeypatch.setenv("npm_config_cache", str(tmp_path / "cache"))
+    monkeypatch.setenv("npm_config_offline", "true")
+    old_leaf = _package_tarball(
+        tmp_path / "leaf-v1.tgz", {"name": "fixture-leaf", "version": "1.0.0"}
+    )
+    new_leaf = _package_tarball(
+        tmp_path / "leaf-v2.tgz", {"name": "fixture-leaf", "version": "2.0.0"}
+    )
+    parent = _package_tarball(
+        tmp_path / "parent.tgz",
+        {
+            "name": "fixture-parent",
+            "version": "1.0.0",
+            "dependencies": {"fixture-leaf": old_leaf},
+        },
+    )
+
+    project = tmp_path / "project"
+    scripts = project / "scripts"
+    scripts.mkdir(parents=True)
+    script = scripts / SCRIPT.name
+    script.write_bytes(SCRIPT.read_bytes())
+    script.chmod(SCRIPT.stat().st_mode)
+    package = project / "package.json"
+    manifest = {"name": "fixture", "dependencies": {"fixture-parent": parent}}
+    package.write_text(json.dumps(manifest), encoding="utf-8")
+
+    subprocess.run([str(script)], check=True, capture_output=True)
+    lockfile = project / "package-lock.json"
+    stale_lock = lockfile.read_bytes()
+    assert json.loads(stale_lock)["packages"]["node_modules/fixture-leaf"][
+        "version"
+    ] == ("1.0.0")
+    manifest["overrides"] = {"fixture-parent": {"fixture-leaf": new_leaf}}
+    package.write_text(json.dumps(manifest), encoding="utf-8")
+
+    result = subprocess.run([str(script), "--check"], capture_output=True, text=True)
     assert result.returncode == 1
-    assert "invalid: fixture-leaf@1.0.0" in result.stderr
+    assert "package-lock.json is out of date" in result.stderr
     assert lockfile.read_bytes() == stale_lock
 
-    leaf["version"] = "2.0.0"
-    updated_lock = json.dumps(lock).encode()
-    lockfile.write_bytes(updated_lock)
-
-    result = subprocess.run([script, "--check"], capture_output=True, text=True)
+    subprocess.run([str(script)], check=True, capture_output=True)
+    updated_lock = lockfile.read_bytes()
+    assert (
+        json.loads(updated_lock)["packages"]["node_modules/fixture-leaf"]["version"]
+        == "2.0.0"
+    )
+    result = subprocess.run([str(script), "--check"], capture_output=True, text=True)
     assert result.returncode == 0, result.stderr + result.stdout
     assert lockfile.read_bytes() == updated_lock

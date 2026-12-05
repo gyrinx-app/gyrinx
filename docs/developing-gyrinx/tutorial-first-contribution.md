@@ -39,7 +39,7 @@ uv sync --locked
 manage setupenv
 
 # Set up frontend toolchain
-nodeenv -p && npm install && npm run build
+nodeenv -p --node=24 && npm install && npm run build
 
 # Install pre-commit hooks
 pre-commit install
