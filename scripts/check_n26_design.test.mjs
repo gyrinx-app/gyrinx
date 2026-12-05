@@ -47,16 +47,27 @@ test("requires accessible names on controls whose only child is a decorative ico
         const row = (attrs) => <>
             <Button aria-label="Remove"><Icon name="remove" /></Button>
             <ButtonLink aria-labelledby="edit"><Glyph name="edit" /></ButtonLink>
+            <Button><Icon name="edit" label="Edit" /></Button>
             <Button><Icon name="edit" /><span className="sr-only">Edit</span></Button>
             <Button {...attrs}><Icon name="edit" /></Button>
             <Button title="Remove"><Icon name="remove" /></Button>
             <Button aria-label=""><Icon name="remove" /></Button>
+            <Button aria-label={\` \`}><Icon name="remove" /></Button>
+            <Button>{/* Empty JSX expression */}<Icon name="remove" /></Button>
         </>;
     `,
     );
     assert.deepEqual(
         findings.map(({ rule }) => rule),
-        ["icon-name", "icon-name"],
+        ["icon-name", "icon-name", "icon-name", "icon-name"],
+    );
+    const shared = scan(
+        "n26/frontend/ui/Toolbar.tsx",
+        '<Button><Glyph name="remove" /></Button>',
+    );
+    assert.deepEqual(
+        shared.findings.map(({ rule }) => rule),
+        ["icon-name"],
     );
 });
 
@@ -469,4 +480,25 @@ test("CLI rejects baseline growth against the target commit and only prunes remo
     write(path, "<h2>Crew</h2>");
     write(newPath, inheritedLayout);
     assert.match(run("--adopt-layout", sha).stderr, /Baseline grew/);
+
+    const scenarioPath = "n26/frontend/scenarios/useScenario.ts";
+    mkdirSync(dirname(join(cwd, scenarioPath)), { recursive: true });
+    write(
+        scenarioPath,
+        `
+        import { useState } from "react";
+        export function useScenario(enabled: boolean) {
+            if (enabled) useState(false);
+        }
+    `,
+    );
+    const scenarioReport = JSON.parse(run("--report").stdout);
+    assert.equal(
+        scenarioReport.byWorkflowAndRule["shared/scenarios"]["hook-order"],
+        1,
+    );
+    assert.match(
+        run("--adopt-coverage", sha).stderr,
+        /Baseline grew: hook-order/,
+    );
 });

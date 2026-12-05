@@ -9,7 +9,7 @@ import { scanHooks } from "./check_n26_react_hooks.mjs";
 const islands = "n26/frontend/islands";
 const frontend = "n26/frontend";
 const productionPath =
-    /^n26\/frontend\/(?:islands|ui|runtime|http)\/.+\.(?:ts|tsx)$/;
+    /^n26\/frontend\/(?:islands|ui|runtime|http|scenarios)\/.+\.(?:ts|tsx)$/;
 const baselinePath = "n26/frontend/tooling/design-baseline.json";
 const adoptableRules = new Set(["layout", "hook-deps"]);
 
@@ -130,6 +130,7 @@ export function scan(path, content) {
         });
     const parents = new WeakMap();
     const scopes = new Map();
+    const inIsland = path.startsWith(`${islands}/`);
     const location = (node) => content.slice(0, node.start).split("\n").length;
 
     function walk(node, fn) {
@@ -239,6 +240,19 @@ export function scan(path, content) {
             else spread(attr.argument);
         }
         return attrs;
+    }
+
+    function staticString(value) {
+        if (value?.type === "TemplateLiteral" && !value.expressions.length)
+            return value.quasis[0].value.cooked;
+        if (typeof value?.value === "string") return value.value;
+    }
+
+    function hasName(attrs, name) {
+        if (!attrs.get(name)) return false;
+        const value = localValue(attrs.get(name));
+        const text = staticString(value);
+        return text === undefined ? value?.type !== "Literal" : !!text.trim();
     }
 
     // Visit strings in class-producing positions, excluding condition expressions.
@@ -356,34 +370,35 @@ export function scan(path, content) {
 
     function visit(node) {
         checkImport(node);
-        if (
-            path.startsWith(`${islands}/`) &&
-            node.type === "JSXOpeningElement"
-        ) {
+        if (node.type === "JSXOpeningElement") {
             const tag =
                 node.name.name ?? content.slice(node.name.start, node.name.end);
+            if (!inIsland && !iconControls.has(tag)) return;
             const attrs = attributes(node);
             if (iconControls.has(tag) && !review.has(`${node.start}:spread`)) {
                 const children = (parents.get(node)?.children ?? []).filter(
-                    (child) => child.type !== "JSXText" || child.value.trim(),
+                    (child) =>
+                        !(child.type === "JSXText" && !child.value.trim()) &&
+                        !(
+                            child.type === "JSXExpressionContainer" &&
+                            child.expression.type === "JSXEmptyExpression"
+                        ),
                 );
                 const icon =
                     children.length === 1 && children[0].openingElement;
                 if (
                     icon &&
                     (icon.name.name === "Icon" || icon.name.name === "Glyph") &&
-                    !["aria-label", "aria-labelledby"].some((name) => {
-                        if (!attrs.has(name)) return false;
-                        const value = localValue(attrs.get(name));
-                        return (
-                            value?.type !== "Literal" ||
-                            (typeof value.value === "string" &&
-                                value.value.trim())
-                        );
-                    })
+                    !hasName(attrs, "aria-label") &&
+                    !hasName(attrs, "aria-labelledby") &&
+                    !(
+                        icon.name.name === "Icon" &&
+                        hasName(attributes(icon), "label")
+                    )
                 )
                     add("icon-name", node, [tag]);
             }
+            if (!inIsland) return;
             if (tag === "ActionMenu") {
                 const chevrons = new Set();
                 strings(
@@ -473,12 +488,9 @@ export function scan(path, content) {
                     (attribute) => attribute.type === "JSXSpreadAttribute",
                 )
             ) {
-                const value = localValue(attrs.get("className"));
-                const classes =
-                    value?.type === "TemplateLiteral" &&
-                    !value.expressions.length
-                        ? value.quasis[0].value.cooked
-                        : value?.value;
+                const classes = staticString(
+                    localValue(attrs.get("className")),
+                );
                 if (typeof classes === "string") {
                     const tokens = classes.trim().split(/\s+/).sort();
                     const recipe = tokens.join(" ");
