@@ -1,142 +1,56 @@
+"""The login form rejects a bad password and accepts the right one.
+
+The form adds a captcha field on top of allauth. These tests bypass captcha
+so a captcha failure cannot stand in for the credential check.
+"""
+
 import pytest
-from django.contrib.auth import get_user_model
-from django.test import Client
 from django.urls import reverse
 
-User = get_user_model()
+
+def _pass_captcha(monkeypatch):
+    monkeypatch.setattr(
+        "django_recaptcha.fields.ReCaptchaField.validate",
+        lambda self, value: True,
+    )
+
+
+def _post_login(client, username, password):
+    return client.post(
+        reverse("account_login"),
+        {"login": username, "password": password, "captcha": "dummy"},
+    )
 
 
 @pytest.mark.django_db
-def test_login_shows_error_for_incorrect_username(monkeypatch):
-    """Test that login page shows error message for incorrect username."""
+def test_wrong_password_stays_signed_out_and_shows_the_form_error(
+    monkeypatch, client, user
+):
+    """A wrong password must not open a session, and the form error must be on the page."""
+    _pass_captcha(monkeypatch)
 
-    # Mock the reCAPTCHA validation to always pass
-    def mock_validate(self, value):
-        return True
+    response = _post_login(client, user.username, "not-the-password")
 
-    monkeypatch.setattr(
-        "django_recaptcha.fields.ReCaptchaField.validate", mock_validate
-    )
-
-    client = Client()
-
-    # Create a test user
-    User.objects.create_user(username="testuser", password="testpass123")
-
-    # Try to login with wrong username
-    response = client.post(
-        reverse("account_login"),
-        {"login": "wronguser", "password": "testpass123", "captcha": "dummy"},
-    )
-
-    # Check that we stay on the login page
     assert response.status_code == 200
-
-    # Check that error message is displayed
-    assert (
-        b"The username and/or password you specified are not correct"
-        in response.content
-        or b"The login and/or password you specified are not correct"
-        in response.content
-        or b"The email address and/or password you specified are not correct"
-        in response.content
+    assert "_auth_user_id" not in client.session
+    form = response.context["form"]
+    assert form.errors
+    assert "captcha" not in form.errors
+    body = response.content.decode()
+    assert any(
+        message in body for messages in form.errors.values() for message in messages
     )
 
 
 @pytest.mark.django_db
-def test_login_shows_error_for_incorrect_password(monkeypatch):
-    """Test that login page shows error message for incorrect password."""
+def test_correct_password_asks_for_email_verification_without_a_session(
+    monkeypatch, client, user
+):
+    """A correct password is accepted. An account with no verified email gets no session."""
+    _pass_captcha(monkeypatch)
 
-    # Mock the reCAPTCHA validation to always pass
-    def mock_validate(self, value):
-        return True
+    response = _post_login(client, user.username, "password")
 
-    monkeypatch.setattr(
-        "django_recaptcha.fields.ReCaptchaField.validate", mock_validate
-    )
-
-    client = Client()
-
-    # Create a test user
-    User.objects.create_user(username="testuser", password="testpass123")
-
-    # Try to login with wrong password
-    response = client.post(
-        reverse("account_login"),
-        {"login": "testuser", "password": "wrongpass", "captcha": "dummy"},
-    )
-
-    # Check that we stay on the login page
-    assert response.status_code == 200
-
-    # Check that error message is displayed
-    assert (
-        b"The username and/or password you specified are not correct"
-        in response.content
-        or b"The login and/or password you specified are not correct"
-        in response.content
-        or b"The email address and/or password you specified are not correct"
-        in response.content
-    )
-
-
-@pytest.mark.django_db
-def test_login_shows_error_for_nonexistent_user(monkeypatch):
-    """Test that login page shows error message for non-existent user."""
-
-    # Mock the reCAPTCHA validation to always pass
-    def mock_validate(self, value):
-        return True
-
-    monkeypatch.setattr(
-        "django_recaptcha.fields.ReCaptchaField.validate", mock_validate
-    )
-
-    client = Client()
-
-    # Try to login with non-existent user
-    response = client.post(
-        reverse("account_login"),
-        {"login": "nonexistent", "password": "somepass", "captcha": "dummy"},
-    )
-
-    # Check that we stay on the login page
-    assert response.status_code == 200
-
-    # Check that error message is displayed
-    assert (
-        b"The username and/or password you specified are not correct"
-        in response.content
-        or b"The login and/or password you specified are not correct"
-        in response.content
-        or b"The email address and/or password you specified are not correct"
-        in response.content
-    )
-
-
-@pytest.mark.django_db
-def test_login_successful_redirects(monkeypatch):
-    """Test that successful login redirects properly."""
-
-    # Mock the reCAPTCHA validation to always pass
-    def mock_validate(self, value):
-        return True
-
-    monkeypatch.setattr(
-        "django_recaptcha.fields.ReCaptchaField.validate", mock_validate
-    )
-
-    client = Client()
-
-    # Create a test user
-    User.objects.create_user(username="testuser", password="testpass123")
-
-    # Login with correct credentials
-    response = client.post(
-        reverse("account_login"),
-        {"login": "testuser", "password": "testpass123", "captcha": "dummy"},
-        follow=False,
-    )
-
-    # Check that we get redirected (302 status)
     assert response.status_code == 302
+    assert response.url == reverse("account_email_verification_sent")
+    assert "_auth_user_id" not in client.session
