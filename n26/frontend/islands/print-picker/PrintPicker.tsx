@@ -1,5 +1,5 @@
 import { useLayoutEffect, useRef, useState } from "react";
-import { Stack, CheckboxCard } from "../../ui";
+import { Checkbox, CheckboxCard, Stack, StatusText, Text } from "../../ui";
 
 export type PrintWeapon = {
     id: string;
@@ -161,9 +161,13 @@ export function PrintPicker({
                                             {slots}/{slotBudget} slots
                                         </span>
                                     )}
-                                    <span className="shrink-0 text-sm tabular-nums text-muted">
+                                    <Text
+                                        as="span"
+                                        variant="supporting"
+                                        className="shrink-0 tabular-nums"
+                                    >
                                         {model.rating}¢
-                                    </span>
+                                    </Text>
                                 </>
                             }
                         >
@@ -173,8 +177,7 @@ export function PrintPicker({
                                         key={weapon.id}
                                         className="flex min-h-9 cursor-pointer items-center gap-2.5 rounded-control px-1 hover:bg-ink-500/5"
                                     >
-                                        <input
-                                            type="checkbox"
+                                        <Checkbox
                                             name="weapons"
                                             value={weapon.id}
                                             checked={pickedWeapons.has(
@@ -188,33 +191,52 @@ export function PrintPicker({
                                                     event.target.checked,
                                                 )
                                             }
-                                            className="size-4 shrink-0 accent-[var(--color-accent)] focus-ring"
                                         />
-                                        <span className="min-w-0 flex-1 truncate text-sm text-ink-900 dark:text-ink-100">
+                                        <Text
+                                            as="span"
+                                            variant="small-strong"
+                                            className="min-w-0 flex-1 truncate"
+                                        >
                                             {weapon.label}
-                                        </span>
+                                        </Text>
                                         {weapon.slotsLabel && (
-                                            <span className="shrink-0 text-xs text-muted">
+                                            <Text
+                                                as="span"
+                                                variant="caption"
+                                                className="shrink-0"
+                                            >
                                                 {weapon.slotsLabel}
-                                            </span>
+                                            </Text>
                                         )}
-                                        <span className="shrink-0 text-xs tabular-nums text-muted">
+                                        <Text
+                                            as="span"
+                                            variant="caption"
+                                            className="shrink-0 tabular-nums"
+                                        >
                                             {weapon.rating}¢
-                                        </span>
+                                        </Text>
                                     </label>
                                 ))}
                         </CheckboxCard>
                     );
                 })}
             </div>
-            <div className="flex flex-wrap items-center justify-end gap-x-6 gap-y-1 text-sm">
-                <span className="text-muted" aria-live="polite">
+            <Text
+                as="div"
+                variant="small"
+                className="flex flex-wrap items-center justify-end gap-x-6 gap-y-1"
+            >
+                <StatusText as="span" variant="muted">
                     Crew total{" "}
-                    <span className="ml-1 font-medium tabular-nums text-ink-900 dark:text-ink-100">
+                    <Text
+                        as="span"
+                        variant="name"
+                        className="ml-1 tabular-nums"
+                    >
                         {total}¢
-                    </span>
-                </span>
-            </div>
+                    </Text>
+                </StatusText>
+            </Text>
         </Stack>
     );
 }
