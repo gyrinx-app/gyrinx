@@ -1,4 +1,5 @@
 from django import forms
+from django.db.models import Q
 
 from gyrinx.forms import (
     group_select,
@@ -463,13 +464,39 @@ class ListFighterEquipmentAssignmentUpgradeForm(forms.ModelForm):
     def _upgrade_label_from_instance(self, obj):
         return f"{obj.name} ({self.instance.upgrade_cost_display(obj)})"
 
+    def _upgrade_queryset(self):
+        """Upgrades for this equipment the fighter may keep or choose.
+
+        Library upgrades and this list's pack upgrades, plus any upgrade
+        already on the assignment. The default manager would hide a
+        pack-scoped upgrade and a later save would drop it.
+        """
+        fighter = self.instance.list_fighter
+        equipment = self.instance.content_equipment
+        permitted = ContentEquipmentUpgrade.objects.with_packs(
+            fighter.list.packs.all(), include_archived_items=True
+        ).filter(equipment=equipment)
+        selected = ContentEquipmentUpgrade.objects.all_content().filter(
+            fighter_equipment_assignments=self.instance
+        )
+        return (
+            ContentEquipmentUpgrade.objects.all_content()
+            .with_cost_for_fighter(fighter.equipment_list_fighter)
+            .filter(equipment=equipment)
+            .filter(Q(pk__in=permitted.values("pk")) | Q(pk__in=selected.values("pk")))
+        )
+
+    def _selected_upgrades(self):
+        return list(
+            ContentEquipmentUpgrade.objects.all_content().filter(
+                fighter_equipment_assignments=self.instance
+            )
+        )
+
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
-        upgrade_queryset = ContentEquipmentUpgrade.objects.with_cost_for_fighter(
-            self.instance.list_fighter.equipment_list_fighter
-        ).filter(
-            equipment=self.instance.content_equipment,
-        )
+        upgrade_queryset = self._upgrade_queryset()
+        selected = self._selected_upgrades()
         label = self.instance.content_equipment.upgrade_stack_name_display
 
         if self.instance.content_equipment.upgrade_mode_single:
@@ -489,10 +516,8 @@ class ListFighterEquipmentAssignmentUpgradeForm(forms.ModelForm):
             self.fields[
                 "upgrades_field"
             ].label_from_instance = self._upgrade_label_from_instance
-            # Set initial value from the current upgrades
-            current_upgrades = self.instance.upgrades_field.all()
-            if current_upgrades.exists():
-                self.initial["upgrades_field"] = current_upgrades.first().pk
+            if selected:
+                self.initial["upgrades_field"] = selected[0].pk
             else:
                 self.initial["upgrades_field"] = None
         else:
@@ -502,6 +527,7 @@ class ListFighterEquipmentAssignmentUpgradeForm(forms.ModelForm):
             self.fields[
                 "upgrades_field"
             ].label_from_instance = self._upgrade_label_from_instance
+            self.initial["upgrades_field"] = [upgrade.pk for upgrade in selected]
 
     def clean_upgrades_field(self):
         """Normalize single-mode radio value to a list for consistent handling."""
@@ -510,7 +536,7 @@ class ListFighterEquipmentAssignmentUpgradeForm(forms.ModelForm):
             # Radio returns a single object or None; wrap in list for the view
             if value is None:
                 return ContentEquipmentUpgrade.objects.none()
-            return ContentEquipmentUpgrade.objects.filter(pk=value.pk)
+            return ContentEquipmentUpgrade.objects.all_content().filter(pk=value.pk)
         return value
 
     class Meta:

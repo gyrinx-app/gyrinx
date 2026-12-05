@@ -137,8 +137,13 @@ class ContentFighterDefaultAssignment(CostMixin, Content):
                 raise ValidationError("Weapon profiles must be for the same equipment.")
 
         # M2M rows exist only after the assignment is saved. The admin form
-        # checks the submitted selection; this covers a later full_clean().
-        if not self.pk or not self.equipment_id:
+        # checks the submitted selection and sets this flag so a change of
+        # equipment is not judged against the previous upgrades.
+        if (
+            not self.pk
+            or not self.equipment_id
+            or getattr(self, "_skip_saved_upgrade_check", False)
+        ):
             return
 
         from .equipment import ContentEquipment, ContentEquipmentUpgrade

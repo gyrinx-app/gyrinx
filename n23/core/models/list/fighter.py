@@ -3232,11 +3232,26 @@ def _materialise_child_fighter_defaults(list_fighter) -> int:
             # This will trigger the ListFighterEquipmentAssignment logic to
             # create the linked objects
             list_fighter.toggle_default_assignment(assign, enable=False)
-            ListFighterEquipmentAssignment.objects.create_with_facts(
-                list_fighter=list_fighter,
-                content_equipment=assign.equipment,
-                cost_override=0,
-                from_default_assignment=assign,
+            created_assignment = (
+                ListFighterEquipmentAssignment.objects.create_with_facts(
+                    list_fighter=list_fighter,
+                    content_equipment=assign.equipment,
+                    cost_override=0,
+                    from_default_assignment=assign,
+                )
             )
+            # all_content() so a pack-scoped default upgrade is not dropped.
+            # Pin afterwards: membership leaves these rows unpinned and free.
+            upgrades = list(
+                ContentEquipmentUpgrade.objects.all_content().filter(
+                    default_assignments=assign
+                )
+            )
+            if upgrades:
+                created_assignment.upgrades_field.set(upgrades)
+                from n23.core.cost.pinning import pin_assignment
+
+                pin_assignment(created_assignment)
+                created_assignment.facts_from_db(update=True)
             created += 1
     return created

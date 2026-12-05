@@ -8,6 +8,17 @@ from n23.content.forms import CopySelectedToFighterForm, CopySelectedToHouseForm
 from n23.content.models import ContentFighter, ContentHouse
 
 
+def _default_assignment_upgrades(item):
+    """Upgrades to copy with a default assignment, including pack-scoped ones."""
+    if not hasattr(item, "upgrades_field"):
+        return None
+    from n23.content.models.equipment import ContentEquipmentUpgrade
+
+    return list(
+        ContentEquipmentUpgrade.objects.all_content().filter(default_assignments=item)
+    )
+
+
 @admin.action(description="Copy to another Fighter")
 def copy_selected_to_fighter(self, request, queryset):
     selected = queryset.values_list("pk", flat=True)
@@ -17,9 +28,12 @@ def copy_selected_to_fighter(self, request, queryset):
             with transaction.atomic():
                 for fighter_id in request.POST.getlist("to_fighters"):
                     for item in queryset:
+                        upgrades = _default_assignment_upgrades(item)
                         item.pk = None
                         item.fighter_id = fighter_id
                         item.save()
+                        if upgrades:
+                            item.upgrades_field.set(upgrades)
         except Exception as e:
             self.message_user(
                 request,

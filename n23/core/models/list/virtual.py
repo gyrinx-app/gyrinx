@@ -535,13 +535,15 @@ class VirtualListFighterEquipmentAssignment:
             return 0
 
         if isinstance(self._assignment, ListFighterEquipmentAssignment):
-            row = self._assignment._upgrade_row_by_upgrade_id.get(upgrade.id)
-            if row is not None and row.pinned_amount is not None:
-                return row.pinned_amount
+            # Membership outranks a receipt: an upgrade added to the default
+            # after it was bought is free, and the card must say 0 too.
             if default_assignment_includes_upgrade(
                 self._assignment.from_default_assignment, upgrade
             ):
                 return 0
+            row = self._assignment._upgrade_row_by_upgrade_id.get(upgrade.id)
+            if row is not None and row.pinned_amount is not None:
+                return row.pinned_amount
 
         # For MULTI mode, just return the individual cost
         if upgrade.equipment.upgrade_mode == ContentEquipment.UpgradeMode.MULTI:

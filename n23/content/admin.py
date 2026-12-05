@@ -1,4 +1,5 @@
 import operator
+import uuid
 from collections import defaultdict
 from functools import reduce
 from itertools import groupby
@@ -763,6 +764,22 @@ class ContentFighterDefaultAssignmentAdminForm(forms.ModelForm):
         model = ContentFighterDefaultAssignment
         fields = "__all__"
 
+    def _submitted_equipment_id(self):
+        """Equipment the form is editing, including a not-yet-saved add.
+
+        Bound data wins so a change of equipment validates that equipment's
+        upgrades. ``add_prefix`` keeps formset prefixes working.
+        """
+        if self.is_bound:
+            raw = self.data.get(self.add_prefix("equipment"))
+            if raw:
+                try:
+                    uuid.UUID(str(raw))
+                except ValueError, AttributeError:
+                    return None
+                return raw
+        return self.instance.equipment_id
+
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
         if self.instance.equipment_id:
@@ -771,14 +788,13 @@ class ContentFighterDefaultAssignmentAdminForm(forms.ModelForm):
             ].queryset = ContentWeaponProfile.objects.filter(
                 equipment=self.instance.equipment
             )
-            if "upgrades_field" in self.fields:
-                # all_content() so a pack-scoped upgrade on this equipment
-                # stays selectable and still validates.
-                self.fields[
-                    "upgrades_field"
-                ].queryset = ContentEquipmentUpgrade.objects.all_content().filter(
-                    equipment=self.instance.equipment
-                )
+        if "upgrades_field" in self.fields:
+            # all_content() so a pack-scoped upgrade stays selectable.
+            upgrades = ContentEquipmentUpgrade.objects.all_content()
+            equipment_id = self._submitted_equipment_id()
+            if equipment_id:
+                upgrades = upgrades.filter(equipment_id=equipment_id)
+            self.fields["upgrades_field"].queryset = upgrades
 
         self.fields["weapon_profiles_field"].queryset = self.fields[
             "weapon_profiles_field"
@@ -809,6 +825,12 @@ class ContentFighterDefaultAssignmentAdminForm(forms.ModelForm):
                 "This equipment takes one upgrade.",
             )
         return cleaned
+
+    def _post_clean(self):
+        # Model.clean() still sees the saved upgrade rows. The form already
+        # checked the submitted selection, so skip that second pass.
+        self.instance._skip_saved_upgrade_check = True
+        super()._post_clean()
 
 
 @admin.register(ContentFighterDefaultAssignment)

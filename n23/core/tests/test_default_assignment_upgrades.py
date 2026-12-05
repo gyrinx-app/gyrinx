@@ -414,3 +414,244 @@ def test_default_assignment_upgrade_rules(
     )
     assert not rejected.is_valid()
     assert "one upgrade" in rejected.errors["upgrades_field"][0]
+
+
+@pytest.mark.django_db
+def test_admin_form_accepts_a_pack_upgrade_for_submitted_equipment(
+    content_house,
+    make_content_fighter,
+    make_equipment,
+    content_equipment_categories,
+    pack,
+):
+    """Add and edit forms can select a pack upgrade for the equipment posted."""
+    armour = make_equipment(
+        "Form Armour",
+        category=content_equipment_categories[0],
+        cost=10,
+    )
+    other = make_equipment(
+        "Other Form Armour",
+        category=content_equipment_categories[0],
+        cost=10,
+    )
+    pack_upgrade = _upgrade(armour, "Pack Plate", 12)
+    CustomContentPackItem.objects.create(
+        pack=pack,
+        content_type=ContentType.objects.get_for_model(pack_upgrade),
+        object_id=pack_upgrade.pk,
+        owner=pack.owner,
+    )
+    fighter_type = make_content_fighter("Form Ganger", "GANGER", content_house, 30)
+    # The prefixed equipment id is what scopes the choices.
+    added = ContentFighterDefaultAssignmentAdminForm(
+        data={
+            "row-fighter": fighter_type.pk,
+            "row-equipment": armour.pk,
+            "row-cost": 0,
+            "row-upgrades_field": [str(pack_upgrade.pk)],
+        },
+        prefix="row",
+    )
+    assert pack_upgrade in added.fields["upgrades_field"].queryset
+    assert added.is_valid(), added.errors
+
+    existing = _default(fighter_type, other, _upgrade(other, "Old", 4))
+    changed = ContentFighterDefaultAssignmentAdminForm(
+        data={
+            "fighter": fighter_type.pk,
+            "equipment": armour.pk,
+            "cost": 0,
+            "upgrades_field": [str(pack_upgrade.pk)],
+        },
+        instance=existing,
+    )
+    assert changed.is_valid(), changed.errors
+    changed.save()
+    existing.refresh_from_db()
+    assert existing.equipment_id == armour.pk
+    assert [row.pk for row in existing.upgrades_field.all()] == []
+    assert existing.upgrades_field.through.objects.filter(
+        contentfighterdefaultassignment=existing,
+        contentequipmentupgrade=pack_upgrade,
+    ).exists()
+
+
+@pytest.mark.django_db
+def test_card_shows_zero_when_a_bought_upgrade_joins_the_default(
+    content_house,
+    make_content_fighter,
+    make_equipment,
+    make_list,
+    make_list_fighter,
+    content_equipment_categories,
+):
+    """A receipt does not keep a price once the upgrade is part of the default."""
+    from n23.core.models.list import ListFighterEquipmentAssignment
+    from n23.core.models.list.virtual import VirtualListFighterEquipmentAssignment
+
+    armour = make_equipment(
+        "Pinned Armour",
+        category=content_equipment_categories[0],
+        cost=10,
+    )
+    upgrade = _upgrade(armour, "Pinned Plate", 30)
+    fighter_type = make_content_fighter("Pinned", "GANGER", content_house, 40)
+    default = _default(fighter_type, armour)
+    _, fighter = _hire(make_list, make_list_fighter, fighter_type, name="Pin Gang")
+    fighter.convert_default_assignment(default)
+    direct = ListFighterEquipmentAssignment.objects.get(list_fighter=fighter)
+    direct.upgrades_field.add(upgrade)
+    direct.upgrade_rows.update(pinned_amount=30, pin_state=PinState.CATALOG)
+    default.upgrades_field.add(upgrade)
+
+    fresh = ListFighterEquipmentAssignment.objects.with_related_data().get(pk=direct.pk)
+    shown = VirtualListFighterEquipmentAssignment.from_assignment(fresh)
+    assert fresh.upgrade_cost_int() == 0
+    assert shown.active_upgrade_cost_int == 0
+
+
+@pytest.mark.django_db
+def test_upgrade_editor_keeps_a_pack_upgrade_from_the_default(
+    client,
+    user,
+    pack,
+    content_house,
+    make_content_fighter,
+    make_equipment,
+    make_list,
+    make_list_fighter,
+    content_equipment_categories,
+):
+    """Saving the upgrade editor does not drop a pack upgrade that came free."""
+    rig = make_equipment(
+        "Editor Rig",
+        category=content_equipment_categories[0],
+        cost=10,
+        upgrade_mode=ContentEquipment.UpgradeMode.MULTI,
+    )
+    included = _upgrade(rig, "Included", 25)
+    extra = _upgrade(rig, "Extra", 15)
+    CustomContentPackItem.objects.create(
+        pack=pack,
+        content_type=ContentType.objects.get_for_model(included),
+        object_id=included.pk,
+        owner=pack.owner,
+    )
+    fighter_type = make_content_fighter("Editor", "GANGER", content_house, 40)
+    default = _default(fighter_type, rig, included)
+    lst, fighter = _hire(make_list, make_list_fighter, fighter_type, name="Editor Gang")
+    lst.packs.add(pack)
+    fighter.convert_default_assignment(default)
+    direct = fighter._direct_assignments().get()
+
+    client.force_login(user)
+    url = reverse(
+        "core:list-fighter-gear-upgrade-edit",
+        args=(lst.id, fighter.id, direct.id),
+    )
+    page = client.get(url)
+    assert page.status_code == 200
+    assert included.name.encode() in page.content
+
+    saved = client.post(
+        url,
+        {"upgrades_field": [str(included.pk), str(extra.pk)]},
+    )
+    assert saved.status_code == 302
+    direct.refresh_from_db()
+    kept = set(direct.upgrade_rows.values_list("contentequipmentupgrade_id", flat=True))
+    assert kept == {included.pk, extra.pk}
+    fresh = type(direct).objects.with_related_data().get(pk=direct.pk)
+    assert fresh.upgrade_cost_int() == 15
+
+
+@pytest.mark.django_db
+def test_hiring_child_equipment_keeps_the_default_upgrade(
+    content_house,
+    make_content_fighter,
+    make_equipment,
+    make_list,
+    make_list_fighter,
+    content_equipment_categories,
+):
+    """A default that spawns a linked fighter still arrives with its upgrade."""
+    from n23.content.models import ContentEquipmentFighterProfile
+
+    owner = make_content_fighter("Handler", "GANGER", content_house, 50)
+    beast = make_content_fighter("Beast", "EXOTIC_BEAST", content_house, 0)
+    rig = make_equipment(
+        "Beast Rig",
+        category=content_equipment_categories[0],
+        cost=20,
+    )
+    ContentEquipmentFighterProfile.objects.create(equipment=rig, content_fighter=beast)
+    upgrade = _upgrade(rig, "Harness", 18)
+    _default(owner, rig, upgrade)
+    _, fighter = _hire(make_list, make_list_fighter, owner, name="Beast Gang")
+
+    direct = fighter._direct_assignments().get()
+    assert direct.upgrade_rows.filter(contentequipmentupgrade=upgrade).exists()
+    assert direct.upgrade_cost_int() == 0
+    assert direct.cost_int() == 0
+
+
+@pytest.mark.django_db
+def test_copy_to_another_fighter_keeps_default_upgrades(
+    content_house,
+    make_content_fighter,
+    make_equipment,
+    content_equipment_categories,
+    pack,
+):
+    from django.contrib.admin.sites import AdminSite
+    from django.contrib.messages.storage.base import BaseStorage
+    from django.test import RequestFactory
+
+    from n23.content.actions import copy_selected_to_fighter
+    from n23.content.admin import ContentFighterDefaultAssignmentAdmin
+
+    source = make_content_fighter("Source", "GANGER", content_house, 30)
+    target = make_content_fighter("Target", "GANGER", content_house, 30)
+    armour = make_equipment(
+        "Copy Armour",
+        category=content_equipment_categories[0],
+        cost=10,
+    )
+    upgrade = _upgrade(armour, "Copied Plate", 9)
+    CustomContentPackItem.objects.create(
+        pack=pack,
+        content_type=ContentType.objects.get_for_model(upgrade),
+        object_id=upgrade.pk,
+        owner=pack.owner,
+    )
+    assignment = _default(source, armour, upgrade)
+
+    request = RequestFactory().post(
+        "/admin/",
+        {
+            "post": "yes",
+            "to_fighters": [target.pk],
+            "_selected_action": [assignment.pk],
+        },
+    )
+    request.user = pack.owner
+    request._messages = BaseStorage(request)
+    model_admin = ContentFighterDefaultAssignmentAdmin(
+        ContentFighterDefaultAssignment, AdminSite()
+    )
+    assert (
+        copy_selected_to_fighter(
+            model_admin,
+            request,
+            ContentFighterDefaultAssignment.objects.filter(pk=assignment.pk),
+        )
+        is None
+    )
+    copied = ContentFighterDefaultAssignment.objects.get(
+        fighter=target, equipment=armour
+    )
+    assert copied.upgrades_field.through.objects.filter(
+        contentfighterdefaultassignment=copied,
+        contentequipmentupgrade=upgrade,
+    ).exists()
