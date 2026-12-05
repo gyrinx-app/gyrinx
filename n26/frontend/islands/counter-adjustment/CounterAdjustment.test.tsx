@@ -246,7 +246,10 @@ it("shows the pending state on Reset adjustment and still posts reset", async ()
     });
     const posted: FormData[] = [];
     reset.form!.addEventListener("submit", (event) => {
-        posted.push(new FormData(reset.form!, event.submitter));
+        const formData = new FormData(reset.form!);
+        const submitter = event.submitter as HTMLButtonElement | null;
+        if (submitter?.name) formData.append(submitter.name, submitter.value);
+        posted.push(formData);
     });
     await user.click(reset);
     expect(posted[0].get("reset")).toBe("1");
