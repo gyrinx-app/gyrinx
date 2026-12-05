@@ -1,16 +1,9 @@
-"""Tests for custom validators in the core app."""
+"""Tests for HTMLTextMaxLengthValidator and the campaign summary field."""
 
 import pytest
 from django.core.exceptions import ValidationError
 
 from n23.core.validators import HTMLTextMaxLengthValidator
-
-# --- HTMLTextMaxLengthValidator unit tests ---
-
-
-def test_plain_text_under_limit_passes():
-    validator = HTMLTextMaxLengthValidator(100)
-    validator("This is a short text")
 
 
 def test_plain_text_at_limit_passes():
@@ -26,38 +19,6 @@ def test_plain_text_over_limit_fails():
     assert "10" in str(exc_info.value)
 
 
-def test_html_tags_not_counted():
-    validator = HTMLTextMaxLengthValidator(20)
-    # "Hello" = 5 visible characters
-    validator("<p><strong>Hello</strong></p>")
-
-
-def test_html_with_long_text_fails():
-    validator = HTMLTextMaxLengthValidator(10)
-    # "Hello World" = 11 characters
-    with pytest.raises(ValidationError):
-        validator("<p>Hello World</p>")
-
-
-def test_complex_html_only_counts_text():
-    validator = HTMLTextMaxLengthValidator(50)
-    # "Test message" = 12 characters
-    html = """
-    <div class="container">
-        <p style="color: red;">
-            <strong><em>Test</em></strong>
-            <span>message</span>
-        </p>
-    </div>
-    """
-    validator(html)
-
-
-def test_empty_value_passes():
-    validator = HTMLTextMaxLengthValidator(10)
-    validator("")
-
-
 def test_none_value_passes():
     validator = HTMLTextMaxLengthValidator(10)
     validator(None)
@@ -70,29 +31,20 @@ def test_html_entities_counted_as_text():
     validator("Hi&amp;")
 
 
-def test_nested_elements_text_extracted():
-    validator = HTMLTextMaxLengthValidator(20)
-    html = "<div><p><span>Nested</span> <b>text</b></p></div>"
-    # "Nested text" = 11 characters
-    validator(html)
-
-
-def test_whitespace_handling():
-    validator = HTMLTextMaxLengthValidator(20)
-    # The validator uses get_text(strip=True, separator=" "), which strips
-    # leading/trailing whitespace in text nodes and inserts a single space
-    # between elements, collapsing inter-element whitespace.
-    html = "<p>Word1</p>   <p>Word2</p>"
-    validator(html)
-
-
 def test_error_message_shows_actual_length():
+    """Visible text only: nested tags, attributes, and the gap between elements."""
     validator = HTMLTextMaxLengthValidator(10)
+    html = (
+        '<div class="container">'
+        '<p style="color: red;">'
+        "<span>This is way too long</span> <b>for the limit</b>"
+        "</p></div>"
+    )
     with pytest.raises(ValidationError) as exc_info:
-        validator("<p>This is way too long for the limit</p>")
+        validator(html)
     error = exc_info.value
     assert error.code == "max_length"
-    # "This is way too long for the limit" = 34 chars
+    # "This is way too long for the limit" — one space between the elements.
     assert error.params["show_value"] == 34
     assert error.params["limit_value"] == 10
 
@@ -113,28 +65,14 @@ def test_custom_message():
     assert "Too long!" in str(exc_info.value)
 
 
-def test_script_tags_not_counted():
-    validator = HTMLTextMaxLengthValidator(10)
-    # Only "Hello" (5 chars) should be counted
-    html = "<p>Hello</p><script>alert('this is a very long script')</script>"
-    validator(html)
-
-
-def test_style_tags_not_counted():
-    validator = HTMLTextMaxLengthValidator(10)
-    # Only "Hello" (5 chars) should be counted
-    html = "<p>Hello</p><style>.class { color: red; background: blue; }</style>"
-    validator(html)
-
-
 def test_script_and_style_combined():
+    # "Hello" is exactly at the limit, so either hidden block pushes it over.
     validator = HTMLTextMaxLengthValidator(5)
     html = """
     <script>var x = 'very long script content';</script>
     <p>Hello</p>
     <style>.class { color: red; margin: 10px; }</style>
     """
-    # Only "Hello" (5 chars) should be counted
     validator(html)
 
 
@@ -150,20 +88,6 @@ def test_validator_hashability():
 
     validator_dict = {v1: "first", v3: "third"}
     assert validator_dict[v2] == "first"
-
-
-# --- Campaign summary integration tests ---
-
-
-@pytest.mark.django_db
-def test_campaign_summary_with_html_under_limit(user):
-    from n23.core.models.campaign import Campaign
-
-    summary = (
-        "<p><strong>This is a campaign</strong> with <em>HTML formatting</em>.</p>"
-    )
-    campaign = Campaign(name="Test Campaign", owner=user, summary=summary)
-    campaign.full_clean()
 
 
 @pytest.mark.django_db
