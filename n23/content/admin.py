@@ -336,17 +336,35 @@ def _use_all_content_queryset(db_field, kwargs):
         kwargs["queryset"] = manager.all_content()
 
 
-def _paid_profiles(instance):
-    """Profiles the equipment-list and default-assignment forms will accept.
+def _chosen_equipment_id(form):
+    """The equipment the profile field should be limited to.
 
-    Includes pack profiles. Restricted to the row's equipment once it has one,
-    and to profiles with a positive cost — a zero-cost profile is the standard
-    profile and is not chosen here.
+    A bound row posts the equipment select's current value. That has to win
+    over the saved equipment, or a profile chosen for the new equipment is
+    rejected as an invalid choice.
+    """
+    if form.is_bound:
+        return form.data.get(form.add_prefix("equipment")) or None
+    if form.instance is not None and form.instance.equipment_id:
+        return form.instance.equipment_id
+    return None
+
+
+def _paid_profiles(equipment_id):
+    """Profiles an equipment-list or default-assignment row will accept.
+
+    Includes pack profiles. Restricted to ``equipment_id`` once the row has
+    one, and to profiles with a positive cost — a zero-cost profile is the
+    standard profile and is not chosen here.
     """
     queryset = ContentWeaponProfile.objects.all_content().select_related("equipment")
-    if instance is not None and instance.equipment_id:
-        queryset = queryset.filter(equipment_id=instance.equipment_id)
-    return queryset.filter(cost__gt=0)
+    if not equipment_id:
+        return queryset.filter(cost__gt=0)
+    try:
+        uuid.UUID(str(equipment_id))
+    except ValueError:
+        return queryset.none()
+    return queryset.filter(equipment_id=equipment_id, cost__gt=0)
 
 
 def _stamp_equipment_id(form, field_name):
@@ -899,7 +917,9 @@ class ContentFighterEquipmentListItemAdminForm(forms.ModelForm):
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
 
-        self.fields["weapon_profile"].queryset = _paid_profiles(self.instance)
+        self.fields["weapon_profile"].queryset = _paid_profiles(
+            _chosen_equipment_id(self)
+        )
         _stamp_equipment_id(self, "weapon_profile")
 
         # An autocomplete widget does not render this option list. group_select
@@ -963,7 +983,9 @@ class ContentFighterEquipmentListUpgradeAdmin(ContentAdmin, admin.ModelAdmin):
 class ContentFighterDefaultAssignmentAdminForm(forms.ModelForm):
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
-        self.fields["weapon_profiles_field"].queryset = _paid_profiles(self.instance)
+        self.fields["weapon_profiles_field"].queryset = _paid_profiles(
+            _chosen_equipment_id(self)
+        )
         _stamp_equipment_id(self, "weapon_profiles_field")
 
         # An autocomplete widget does not render this option list. group_select
@@ -1689,13 +1711,20 @@ class ContentWeaponProfileAdmin(ContentAdmin):
         queryset, use_distinct = super().get_search_results(
             request, queryset, search_term
         )
-        # The fighter inlines validate profiles against one equipment item and
-        # a positive cost. The same limits have to apply to the search, or the
-        # dropdown offers a profile the form will reject. The profile
-        # changelist does not send field_name, so its search stays unfiltered.
-        if request.GET.get("field_name") not in {
-            "weapon_profile",
-            "weapon_profiles_field",
+        # Fighter equipment-list and default-assignment inlines validate
+        # profiles against the equipment on that row and a positive cost. The
+        # search has to use the same limits. Other autocompletes of
+        # weapon_profile, including equipment-list expansions, do not send an
+        # equipment id and must stay unfiltered. The profile changelist does
+        # not send these parameters either.
+        source = (
+            request.GET.get("app_label"),
+            request.GET.get("model_name"),
+            request.GET.get("field_name"),
+        )
+        if source not in {
+            ("content", "contentfighterequipmentlistitem", "weapon_profile"),
+            ("content", "contentfighterdefaultassignment", "weapon_profiles_field"),
         }:
             return queryset, use_distinct
         queryset = queryset.filter(cost__gt=0)

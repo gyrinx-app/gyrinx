@@ -373,6 +373,66 @@ def test_profile_autocomplete_matches_the_form_restrictions(
     assert paid.pk in listed_ids
     assert free.pk in listed_ids
 
+    expansion = client.get(
+        reverse("admin:autocomplete"),
+        {
+            "app_label": "content",
+            "model_name": "contentequipmentlistexpansionitem",
+            "field_name": "weapon_profile",
+            "term": "Filter",
+        },
+    )
+    assert expansion.status_code == 200, expansion.content
+    expansion_ids = {row["id"] for row in expansion.json()["results"]}
+    assert str(paid.pk) in expansion_ids
+    assert str(free.pk) in expansion_ids
+
+
+@pytest.mark.django_db
+def test_posted_equipment_accepts_its_own_profile(
+    admin_user, content_house, make_content_fighter, gear_category
+):
+    """Changing the row's equipment accepts a profile of the new equipment."""
+    from n23.content.models import ContentEquipment, ContentWeaponProfile
+
+    fighter = make_content_fighter(
+        type="Swap Ganger",
+        category="GANGER",
+        house=content_house,
+        base_cost=50,
+    )
+    original = ContentEquipment.objects.create(
+        name="Swap Stubber", category=gear_category, cost="10"
+    )
+    original_profile = ContentWeaponProfile.objects.create(
+        equipment=original, name="Swap Hotshot", cost=5
+    )
+    replacement = ContentEquipment.objects.create(
+        name="Swap Knife", category=gear_category, cost="8"
+    )
+    replacement_profile = ContentWeaponProfile.objects.create(
+        equipment=replacement, name="Swap Edge", cost=5
+    )
+    item = ContentFighterEquipmentListItem.objects.create(
+        fighter=fighter, equipment=original, weapon_profile=original_profile, cost=10
+    )
+    request = RequestFactory().post("/")
+    request.user = admin_user
+    inline = ContentFighterEquipmentInline(ContentFighter, AdminSite())
+    bound = _resubmit(inline, fighter, request)
+    prefix = bound.prefix
+    data = bound.data.copy()
+    data[f"{prefix}-0-equipment"] = str(replacement.pk)
+    data[f"{prefix}-0-weapon_profile"] = str(replacement_profile.pk)
+    swapped = inline.get_formset(request, fighter)(
+        data=data, instance=fighter, queryset=inline.get_queryset(request)
+    )
+    assert swapped.is_valid(), swapped.errors
+    swapped.save()
+    item.refresh_from_db()
+    assert item.equipment_id == replacement.pk
+    assert item.weapon_profile_id == replacement_profile.pk
+
 
 @pytest.mark.django_db
 def test_unchanged_pack_rows_save(

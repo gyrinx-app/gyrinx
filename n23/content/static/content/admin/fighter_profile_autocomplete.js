@@ -20,11 +20,17 @@
         if (!select2 || element.dataset.profileFilter === "1") {
             return;
         }
+        // Select2 copies ajax.data onto dataAdapter.ajaxOptions at init.
+        // Replacing the original options leaves the live requests unchanged.
+        const ajaxOptions =
+            select2.dataAdapter && select2.dataAdapter.ajaxOptions;
+        if (!ajaxOptions || typeof ajaxOptions.data !== "function") {
+            return;
+        }
         element.dataset.profileFilter = "1";
-        const ajax = select2.options.options.ajax;
-        const original = ajax.data.bind(ajax);
-        ajax.data = (params) => {
-            const data = original(params);
+        const original = ajaxOptions.data;
+        ajaxOptions.data = function (params) {
+            const data = original.call(this, params);
             data.equipment = equipmentId(element);
             return data;
         };
