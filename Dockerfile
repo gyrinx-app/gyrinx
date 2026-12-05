@@ -54,7 +54,7 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
 # Install node dependencies. Vite's root config and the shared TypeScript
 # compiler options are needed by `npm run build`; the test config is not.
 COPY package.json package-lock.json tsconfig.json vite.config.mts /app/
-RUN nodeenv -p
+RUN nodeenv -p --node=24
 RUN npm install
 
 # Build frontend

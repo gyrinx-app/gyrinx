@@ -41,7 +41,7 @@ uv sync --locked
 manage setupenv
 
 # Set up frontend toolchain
-nodeenv -p && npm install && npm run build
+nodeenv -p --node=24 && npm install && npm run build
 
 # One-time: install and initialise local PostgreSQL (macOS via Homebrew)
 ./scripts/setup-local-postgres.sh
@@ -125,7 +125,7 @@ The Quick Start above gets you running fast. For more detailed steps:
     virtual env.
 
     ```bash
-    nodeenv -p
+    nodeenv -p --node=24
     ```
 
     Check it has worked (you might need to `deactivate` then

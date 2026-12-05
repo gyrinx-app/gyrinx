@@ -4,6 +4,13 @@
   "description": "Core content library & application for Gyrinx",
   "private": true,
   "repository": "gyrinx-app/gyrinx",
+  "devEngines": {
+    "packageManager": {
+      "name": "npm",
+      "version": "11.x",
+      "onFail": "error"
+    }
+  },
   "scripts": {
     "build": "npm run js && npm run css",
     "build:dev": "npm run js:dev && npm run css",

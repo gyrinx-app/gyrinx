@@ -75,6 +75,17 @@ DB from current model definitions on every run.
 ./scripts/test.sh -k campaign      # by name
 ```
 
+### `scripts/update_package_lock.sh`
+
+Rewrites `package-lock.json` with npm 11. Review the lockfile diff before
+committing it. With `--check`, the script regenerates a temporary copy and
+fails if npm changes it. CI runs the check.
+
+```bash
+./scripts/update_package_lock.sh
+./scripts/update_package_lock.sh --check
+```
+
 ### `scripts/check_migrations.sh`
 
 Checks for any migration issues or conflicts.
