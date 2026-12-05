@@ -580,6 +580,7 @@ class ComputedCard:
     #: the stored values so a reading can state both and neither is
     #: mistaken for the other.
     counter_contributions: list[CounterContribution] = field(default_factory=list)
+    action_adjustments: list[Contribution] = field(default_factory=list)
     #: The category heading this model sorts under on the gang sheet,
     #: when a rule re-files them — None sorts by the profile's own.
     sorted_under: object = None
@@ -672,6 +673,8 @@ def compute(card, index):
     """
     from n26.library.models import Asset, Pickable
     from n26.library.models.modifier import (
+        ActionCreditBonus,
+        ActionLimitBonus,
         AddsAssignable,
         AllowsAtMost,
         ChangesCategory,
@@ -745,6 +748,8 @@ def compute(card, index):
         OffersChoice: 4,
         RequiresCompanions: 5,
         AllowsAtMost: 6,
+        ActionCreditBonus: 7,
+        ActionLimitBonus: 7,
         ContributesToCounter: 7,
         DrawsPick: 8,
         HidesCategories: 9,
@@ -1097,6 +1102,14 @@ def compute(card, index):
                         log.applied.append(
                             _Applied(source_key, holder, "stat_changes", change)
                         )
+                    elif isinstance(effect, (ActionCreditBonus, ActionLimitBonus)):
+                        contribution = Contribution(effect, label, label_kind)
+                        computed.action_adjustments.append(contribution)
+                        log.applied.append(
+                            _Applied(
+                                source_key, computed, "action_adjustments", contribution
+                            )
+                        )
                     elif isinstance(effect, ContributesToCounter):
                         # Never written down: the reading is worked out
                         # from these every time it is asked for, so a
@@ -1433,6 +1446,7 @@ class ComputedGang:
     tables: list = field(default_factory=list)
     counters: list = field(default_factory=list)
     counter_contributions: list[CounterContribution] = field(default_factory=list)
+    action_adjustments: list[Contribution] = field(default_factory=list)
     #: Empty today — placements land on models — but present so anything
     #: reading placements (``n26.core.browse.offered_by`` shaping a gang-level
     #: pick list) treats both computed kinds alike.
@@ -1714,6 +1728,7 @@ def compute_gang(gang_card, index):
         tables=computed.tables,
         counters=counter_readings(gang_card, computed),
         counter_contributions=computed.counter_contributions,
+        action_adjustments=computed.action_adjustments,
         placements=computed.placements,
         effects=computed.stored_effects,
         notes=[

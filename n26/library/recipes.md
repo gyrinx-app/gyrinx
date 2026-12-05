@@ -695,6 +695,26 @@ Train from the post-cycle sequence and gain 2 XP. The same grant covers
 Spyrers. Give a model the shared XP counter through its built-ins to make
 Train available to it.
 
+## Earn credits after a cycle
+
+On **Foundations**, create **Territory credit actions**. This sets up Work
+Territory, Terrorise Territory and Grub’s Up and grants them to the applicable
+subtypes and fighter entries.
+
+In **Action builder**, choose **Post-cycle sequence**. Enter the number of
+different fighters who may take the action for the gang. Leave it blank for
+an uncapped action. Add an **Apply changes** outcome. Under **Changes, in
+order**, choose **Give gang credits** and enter the amount. Grant the action
+to the fighter entries that can use it.
+
+For a fighter skill such as Tireless Worker, attach a modifier targeting the
+model. Choose **Adds credits to an action**, select Work Territory and enter
+10. On a gang rule, target the gang and choose **Adds fighters to an action**
+to increase its limit. Both adjustments use the selected action after a rename.
+
+Players and arbitrators can continue after a warning. Cancelling leaves the
+stash unchanged. Undoing a credit payment reverses the amount on its receipt.
+
 ## Suit Evolution and Suit Maintenance actions
 
 The shared actions already contain their outcomes and prices. Suit Evolution

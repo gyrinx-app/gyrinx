@@ -21,6 +21,15 @@ from n26.core.operations import Refusal, operation
 from n26.library.models import Action
 
 
+def _recorded_outcome(record):
+    target = record.review.get("target")
+    if record.completed_event_id and isinstance(target, list):
+        credits = sum(line["amount"] for line in target if line["kind"] == "credits")
+        if credits:
+            return f"{credits:+}¢ to stash"
+    return str(record.outcome or "")
+
+
 @login_required
 @never_cache
 @require_http_methods(["GET", "POST"])
@@ -155,9 +164,9 @@ def sequence(request, pk, gang_pk, cycle_pk):
             {
                 "id": str(r.pk),
                 "name": str(r.fighter),
-                "action": str(r.action),
+                "action": r.review.get("action_name", str(r.action)),
                 "state": r.get_state_display(),
-                "outcome": str(r.outcome or ""),
+                "outcome": _recorded_outcome(r),
                 "actor": str((r.completed_event or r.started_event).actor or "")
                 if (r.completed_event or r.started_event)
                 else "",

@@ -81,6 +81,24 @@ class TestCreatingAnAction:
         assert action.outcomes.get().outcome == existing
         assert Outcome.objects.count() == 1
 
+    def test_a_credit_reward_can_be_the_whole_outcome(self, default_pack):
+        action = create_from_draft(
+            draft(
+                useMode="free",
+                prices=[],
+                outcomes=[
+                    {
+                        "name": "Gather supplies",
+                        "operation": "changes",
+                        "changes": [{"kind": "credits", "amount": "15"}],
+                    }
+                ],
+            )
+        )
+
+        changes = action.outcomes.get().outcome.apply_changes
+        assert changes.changes.get().give_gang_credits.amount == 15
+
     def test_an_invalid_price_rolls_back_all_new_content(self, default_pack):
         tier = SlotType.objects.create(name="Augmentation")
         with pytest.raises(ValidationError, match="Price must be at least 1"):

@@ -56,6 +56,8 @@ COMPUTED_EFFECT_FIELDS = (
     "draws_pick",
     "requires_companions",
     "allows_at_most",
+    "action_credit_bonus",
+    "action_limit_bonus",
     "contributes_to_counter",
 )
 
@@ -2102,6 +2104,43 @@ class ChangesStat(models.Model):
         return target_kind in (MODEL, WEAPON_PROFILE)
 
 
+class ActionCreditBonus(models.Model):
+    """Adds credits when the fighter completes the selected action."""
+
+    is_stored = False
+    action = models.ForeignKey(
+        "library.Action", on_delete=models.PROTECT, related_name="+"
+    )
+    amount = models.PositiveIntegerField(help_text="Extra credits for this action.")
+
+    def __str__(self):
+        return f"{self.action} +{self.amount} credits"
+
+    def accepts(self, target_kind):
+        return target_kind == MODEL
+
+
+class ActionLimitBonus(models.Model):
+    """Allows additional fighters to perform the selected action each cycle."""
+
+    is_stored = False
+    action = models.ForeignKey(
+        "library.Action", on_delete=models.PROTECT, related_name="+"
+    )
+    amount = models.PositiveIntegerField(help_text="Extra fighters for this action.")
+    once_per_gang = models.BooleanField(
+        default=False,
+        help_text="Apply this bonus once even if the gang receives it from several sources.",
+    )
+
+    def __str__(self):
+        noun = "fighter" if self.amount == 1 else "fighters"
+        return f"{self.action} +{self.amount} {noun}"
+
+    def accepts(self, target_kind):
+        return target_kind == GANG
+
+
 class ContributesToCounter(models.Model):
     """Adds to a counter's reading for as long as the carrier is held.
 
@@ -2305,6 +2344,20 @@ class Modifier(Content):
     )
     allows_at_most = models.OneToOneField(
         AllowsAtMost,
+        on_delete=models.CASCADE,
+        null=True,
+        blank=True,
+        related_name="modifier",
+    )
+    action_credit_bonus = models.OneToOneField(
+        ActionCreditBonus,
+        on_delete=models.CASCADE,
+        null=True,
+        blank=True,
+        related_name="modifier",
+    )
+    action_limit_bonus = models.OneToOneField(
+        ActionLimitBonus,
         on_delete=models.CASCADE,
         null=True,
         blank=True,

@@ -338,6 +338,8 @@ def _build_registry():
     from n26.library.income import INCOME_HELP
     from n26.library.models import (
         Action,
+        ActionCreditBonus,
+        ActionLimitBonus,
         ActionOutcome,
         ActionPriceComponent,
         AddsAssignable,
@@ -369,6 +371,7 @@ def _build_registry():
         ExcludesCampaignAssets,
         GangHasPickable,
         GangType,
+        GiveGangCredits,
         HasPickable,
         HasStatus,
         HasSubtypes,
@@ -692,6 +695,27 @@ def _build_registry():
             label="Changes a stat",
             blurb="Shifts or sets one cell of the statline, better or worse.",
             example="Eye Injury: −1 BS. A bionic eye cancels it out.",
+        ),
+        Spec(
+            authoring.ef_action_credit_bonus,
+            {
+                "action": One(model=Action, source=(ActionCreditBonus, "action")),
+                "amount": Int(source=(ActionCreditBonus, "amount")),
+            },
+            label="Adds credits to an action",
+            blurb="Adds credits when the fighter completes the selected action.",
+            example="Tireless Worker adds 10 credits to Work Territory.",
+        ),
+        Spec(
+            authoring.ef_action_limit_bonus,
+            {
+                "action": One(model=Action, source=(ActionLimitBonus, "action")),
+                "amount": Int(source=(ActionLimitBonus, "amount")),
+                "once_per_gang": Bool(source=(ActionLimitBonus, "once_per_gang")),
+            },
+            label="Adds fighters to an action",
+            blurb="Allows additional fighters to perform the selected action each cycle.",
+            example="Orlock gangs can send one more fighter to Work Territory.",
         ),
         Spec(
             authoring.ef_contributes_to_counter,
@@ -1179,6 +1203,8 @@ def _build_registry():
             {
                 "name": Text(source=(Action, "name")),
                 "timing": Choice(source=(Action, "timing")),
+                "requires_ended_cycle": Bool(source=(Action, "requires_ended_cycle")),
+                "cycle_fighter_limit": Int(source=(Action, "cycle_fighter_limit")),
                 "price": Int(source=(Action, "price")),
                 "recruitment_allowance_rule": One(
                     model=RecruitmentAllowanceRule,
@@ -1283,7 +1309,12 @@ def _build_registry():
             model=AdvancementPromotion,
             identity="from_subtype",
         ),
-        Spec(authoring.apply_changes, {}, model=ApplyChanges, identity=None),
+        Spec(
+            authoring.apply_changes,
+            {},
+            model=ApplyChanges,
+            identity=None,
+        ),
         Spec(
             authoring.add_apply_change,
             {
@@ -1291,11 +1322,18 @@ def _build_registry():
                     over={
                         "counter_change": "library.CounterChange",
                         "remove_picks": "library.RemovePicks",
+                        "give_gang_credits": "library.GiveGangCredits",
                     }
                 ),
                 "position": Int(source=(ApplyChange, "position")),
             },
             model=ApplyChange,
+        ),
+        Spec(
+            authoring.give_gang_credits,
+            {"amount": Int(source=(GiveGangCredits, "amount"))},
+            model=GiveGangCredits,
+            identity="amount",
         ),
         Spec(
             authoring.counter_change,

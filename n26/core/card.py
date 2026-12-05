@@ -1033,6 +1033,8 @@ def build_modifier_index(assignables, max_depth=3):
         "adds_assignable__with_pick",
         *(f"removes_assignable__{name}" for name in GRANTABLE_FIELDS),
         "changes_stat__stat",
+        "action_credit_bonus__action",
+        "action_limit_bonus__action",
         "contributes_to_counter__counter",
         "contributes_to_counter__per_counter",
         "excludes_campaign_assets__asset_type",

@@ -352,6 +352,24 @@ def _says_changes_stat(effect, parts):
     )
 
 
+@_renders("action_credit_bonus")
+def _says_action_credit_bonus(effect, parts):
+    return (
+        f"{effect.action} pays {effect.amount} extra credits{parts.legacy_suffix}.",
+        "The bonus is recorded with the action’s payout.",
+    )
+
+
+@_renders("action_limit_bonus")
+def _says_action_limit_bonus(effect, parts):
+    return (
+        f"{effect.action} increases its fighter limit by {effect.amount}{parts.legacy_suffix}.",
+        "The gang receives this increase once per cycle, even with several sources."
+        if effect.once_per_gang
+        else "Each source adds to the number of different fighters who can take this action.",
+    )
+
+
 @_renders("contributes_to_counter")
 def _says_contributes_to_counter(effect, parts):
     who = parts.who

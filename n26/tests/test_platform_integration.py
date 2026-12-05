@@ -1582,7 +1582,13 @@ class TestTheFoundationsBackfill:
         from n26.library.standard_content import STANDARD_CONTENT
 
         call_command("n26_backfill_foundations")
-        assert all(item.status() == "complete" for item in STANDARD_CONTENT.values())
+        assert all(
+            item.status() == "complete"
+            for key, item in STANDARD_CONTENT.items()
+            if key != "territory-credit-actions"
+        )
+        # The import supplies the Ambot, Agitator and Slopper profiles.
+        assert STANDARD_CONTENT["territory-credit-actions"].check() == (1, 3)
         assert GangType.objects.count() == 17
 
         call_command("n26_backfill_foundations")
