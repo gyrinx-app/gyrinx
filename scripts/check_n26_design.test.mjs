@@ -161,7 +161,7 @@ test("checks icon-only controls when explicit props override unknown spreads", (
     );
 });
 
-test("ignores statically blank text alongside a decorative icon", () => {
+test("ignores statically blank or non-rendering children alongside a decorative icon", () => {
     const { findings } = scan(
         path,
         `
@@ -170,6 +170,12 @@ test("ignores statically blank text alongside a decorative icon", () => {
             <Button><Icon name="edit" />{" "}</Button>
             <Button><Icon name="edit" />{padding}</Button>
             <Button><Icon name="edit" />{\` \`}</Button>
+            <Button><Icon name="edit" />{null}</Button>
+            <Button><Icon name="edit" />{false}</Button>
+            <Button><Icon name="edit" />{true}</Button>
+            <Button><Icon name="edit" />{undefined}</Button>
+            <Button><Icon name="edit" />{void 0}</Button>
+            <Button><Icon name="edit" />{0}</Button>
             <Button><Icon name="edit" />{" Edit "}</Button>
             <Button><Icon name="edit" />{\`Edit\`}</Button>
             <Button><Icon name="edit" />{text}</Button>
@@ -178,7 +184,7 @@ test("ignores statically blank text alongside a decorative icon", () => {
     );
     assert.deepEqual(
         findings.map(({ rule, line }) => [rule, line]),
-        [4, 5, 6].map((line) => ["icon-name", line]),
+        [4, 5, 6, 7, 8, 9, 10, 11].map((line) => ["icon-name", line]),
     );
 });
 

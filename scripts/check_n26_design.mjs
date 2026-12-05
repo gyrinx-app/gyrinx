@@ -281,9 +281,12 @@ export function scan(path, content) {
     function isBlankChild(child) {
         if (child.type === "JSXText") return !child.value.trim();
         if (child.type !== "JSXExpressionContainer") return false;
+        if (child.expression.type === "JSXEmptyExpression") return true;
+        const value = localValue(child.expression);
         return (
-            child.expression.type === "JSXEmptyExpression" ||
-            staticString(localValue(child.expression))?.trim() === ""
+            staticString(value)?.trim() === "" ||
+            (value?.type === "Literal" &&
+                [null, undefined, true, false].includes(value.value))
         );
     }
 
