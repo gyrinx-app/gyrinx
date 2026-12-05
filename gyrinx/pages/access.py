@@ -10,21 +10,29 @@ from django.db.models import Q
 class FlatPageQuery(Protocol):
     """Pages a caller can filter, walk, and test for membership."""
 
-    def filter(self, *args: object, **kwargs: object) -> FlatPageQuery: ...
+    def filter(self, *args: object, **kwargs: object) -> FlatPageQuery:
+        pass
 
-    def exclude(self, *args: object, **kwargs: object) -> FlatPageQuery: ...
+    def exclude(self, *args: object, **kwargs: object) -> FlatPageQuery:
+        pass
 
-    def distinct(self, *args: object) -> FlatPageQuery: ...
+    def distinct(self, *args: object) -> FlatPageQuery:
+        pass
 
-    def only(self, *fields: str) -> FlatPageQuery: ...
+    def only(self, *fields: str) -> FlatPageQuery:
+        pass
 
-    def order_by(self, *fields: str) -> FlatPageQuery: ...
+    def order_by(self, *fields: str) -> FlatPageQuery:
+        pass
 
-    def first(self) -> FlatPage | None: ...
+    def first(self) -> FlatPage | None:
+        pass
 
-    def __iter__(self) -> Iterator[FlatPage]: ...
+    def __iter__(self) -> Iterator[FlatPage]:
+        pass
 
-    def __contains__(self, item: object) -> bool: ...
+    def __contains__(self, item: object) -> bool:
+        pass
 
 
 class FlatPageReader(Protocol):
@@ -35,10 +43,12 @@ class FlatPageReader(Protocol):
     """
 
     @property
-    def is_authenticated(self) -> bool: ...
+    def is_authenticated(self) -> bool:
+        pass
 
     @property
-    def groups(self) -> object: ...
+    def groups(self) -> object:
+        pass
 
 
 def _flatpages() -> FlatPageQuery:
