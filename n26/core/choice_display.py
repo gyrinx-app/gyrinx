@@ -7,10 +7,11 @@ from django.middleware.csrf import get_token
 from django.urls import reverse
 
 from n26.core.owned import with_query
+from n26.core.render import ChoiceOffer
 from n26.library.staged import sees_staged
 
 
-def offer_data(offer):
+def offer_data(offer: ChoiceOffer):
     return {
         "label": offer.label,
         "takesSeveral": offer.takes_several,
@@ -74,6 +75,9 @@ def picker(
     event = _roll_at(roll_key, gang, found) if found else None
     roll = None
     if event is not None:
+        # A recorded roll is only loaded for a slot that built an offer.
+        if not isinstance(offer, ChoiceOffer):
+            raise AttributeError
         roll, landed = _roll_result(event, found, offer, include_staged=shown)
         addable = [
             option
