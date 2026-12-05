@@ -287,6 +287,21 @@ def test_zero_weapon_base_keeps_the_accessory_line():
     assert sum(row.amount for row in fighter.receipt_rows()) == fighter.computed
 
 
+def test_receipt_does_not_load_the_action_history(client, user, gang):
+    """The receipt does not read every recorded action. That list only grows."""
+    client.force_login(user)
+    with CaptureQueriesContext(connection) as ctx:
+        response = client.get(_receipt_url(gang))
+    assert response.status_code == 200
+    assert response.context["sheet"].actions == ()
+    history = [
+        query["sql"]
+        for query in ctx.captured_queries
+        if "listaction" in query["sql"].lower() and "DISTINCT" not in query["sql"]
+    ]
+    assert history == []
+
+
 def test_list_actions_menu_links_to_the_receipt(client, user, gang):
     """The gang actions menu links to the receipt. The rating figure does not."""
     client.force_login(user)

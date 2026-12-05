@@ -568,7 +568,7 @@ def _fighter_balance(fighter, *, sources=True) -> FighterBalance:
     )
 
 
-def build_balance_sheet(lst: List, *, sources=True) -> ListBalance:
+def build_balance_sheet(lst: List, *, sources=True, actions=True) -> ListBalance:
     """Build the balance sheet for a list. Read-only; never writes.
 
     The decomposition mirrors the live cost computation (``cost_int()``) at
@@ -576,7 +576,8 @@ def build_balance_sheet(lst: List, *, sources=True) -> ListBalance:
     to cost semantics that this module doesn't track fails loudly rather than
     silently reconciling. ``sources=False`` skips the pin-source names. Amounts
     are unchanged; the gang receipt does not show those names, and each one
-    would query.
+    would query. ``actions=False`` skips the action history. The receipt does
+    not show it, and that read grows with every recorded action.
     """
     fighters = []
     stash = None
@@ -587,20 +588,23 @@ def build_balance_sheet(lst: List, *, sources=True) -> ListBalance:
         else:
             fighters.append(balance)
 
-    actions = tuple(
-        ActionLine(
-            action_id=a.id,
-            action_type=a.action_type,
-            description=a.description or "",
-            rating_before=a.rating_before,
-            rating_delta=a.rating_delta,
-            stash_before=a.stash_before,
-            stash_delta=a.stash_delta,
-            credits_before=a.credits_before,
-            credits_delta=a.credits_delta,
+    if actions:
+        action_lines = tuple(
+            ActionLine(
+                action_id=a.id,
+                action_type=a.action_type,
+                description=a.description or "",
+                rating_before=a.rating_before,
+                rating_delta=a.rating_delta,
+                stash_before=a.stash_before,
+                stash_delta=a.stash_delta,
+                credits_before=a.credits_before,
+                credits_delta=a.credits_delta,
+            )
+            for a in lst.actions.order_by("created", "id")
         )
-        for a in lst.actions.order_by("created", "id")
-    )
+    else:
+        action_lines = ()
 
     dirty_rows = []
     for f in fighters + ([stash] if stash else []):  # ListBalance not built yet
@@ -619,6 +623,6 @@ def build_balance_sheet(lst: List, *, sources=True) -> ListBalance:
         cached_stash=lst.stash_current,
         cached_credits=lst.credits_current,
         dirty=lst.dirty,
-        actions=actions,
+        actions=action_lines,
         dirty_rows=tuple(dirty_rows),
     )

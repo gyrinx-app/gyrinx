@@ -36,5 +36,8 @@ def list_receipt(request, id):
     return render(
         request,
         "core/list_receipt.html",
-        {"list": lst, "sheet": build_balance_sheet(lst, sources=False)},
+        {
+            "list": lst,
+            "sheet": build_balance_sheet(lst, sources=False, actions=False),
+        },
     )
