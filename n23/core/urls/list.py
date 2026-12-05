@@ -5,6 +5,7 @@ from ..views import print_config, vehicle
 from ..views.list import attributes as list_attributes
 from ..views.list import invitations as list_invitations
 from ..views.list import post_battle as list_post_battle
+from ..views.list import receipt as list_receipt
 from ..views.list import skill_trees as list_skill_trees
 from ..views.list import views as list_views
 
@@ -13,6 +14,7 @@ patterns = [
     path("lists/new/packs", list_views.new_list_packs, name="lists-new-packs"),
     path("lists/new", list_views.new_list, name="lists-new"),
     path("list/<id>", list_views.ListDetailView.as_view(), name="list"),
+    path("list/<id>/receipt", list_receipt.list_receipt, name="list-receipt"),
     path(
         "list/<id>/perf",
         list_views.ListPerformanceView.as_view(),

@@ -157,6 +157,23 @@ class AssignmentBalance:
 
 
 @dataclass(frozen=True)
+class ReceiptRow:
+    """One line of a fighter receipt. Amounts on a fighter sum to ``computed``."""
+
+    label: str
+    amount: int
+    depth: int = 0
+    note: str = ""
+
+
+_PART_LABELS = {
+    KIND_PROFILES: "Weapon profiles",
+    KIND_ACCESSORIES: "Accessories",
+    KIND_UPGRADES: "Upgrades",
+}
+
+
+@dataclass(frozen=True)
 class FighterBalance:
     fighter_id: UUID
     name: str
@@ -168,6 +185,88 @@ class FighterBalance:
     computed: int  # what cost_int() returns for this fighter
     cached_rating: int
     dirty: bool
+    # Roll-result rating increases are part of cost_int(). Leaving them out
+    # makes this sheet disagree with the fighter total.
+    roll_results: int = 0
+    base_is_override: bool = False
+    linked_parent: str = ""
+    zero_reason: str = ""
+
+    def receipt_rows(self) -> tuple[ReceiptRow, ...]:
+        """Itemise this fighter. The amounts add up to ``computed``."""
+        if self.zero_costed:
+            return (ReceiptRow(self.zero_reason or "Rating", 0),)
+
+        rows: list[ReceiptRow] = []
+        # Fighters always show a base line. The stash hides a zero base so the
+        # receipt is the gear it holds.
+        show_base = (
+            not self.is_stash
+            or self.base != 0
+            or self.base_is_override
+            or bool(self.linked_parent)
+        )
+        if show_base:
+            if self.base_is_override:
+                label = "Base cost override"
+            elif self.linked_parent:
+                label = f"Linked to {self.linked_parent}"
+            else:
+                label = "Base"
+            rows.append(ReceiptRow(label, self.base))
+
+        for assignment in self.assignments:
+            if assignment.computed == 0 and assignment.total_cost_override is None:
+                continue
+            if assignment.total_cost_override is not None:
+                rows.append(
+                    ReceiptRow(
+                        assignment.equipment_name,
+                        assignment.computed,
+                        note="Cost override",
+                    )
+                )
+                continue
+            base = next(
+                (line for line in assignment.lines if line.kind == KIND_BASE), None
+            )
+            extras = [
+                line
+                for line in assignment.lines
+                if line.kind != KIND_BASE and line.amount
+            ]
+            # A zero base still labels the weapon when a profile, accessory or
+            # upgrade is what the rating comes from. Collapsing to one line
+            # would hide that split.
+            if extras:
+                note = ""
+                amount = 0
+                if base is not None:
+                    amount = base.amount
+                    if base.pricing == PRICING_USER_OVERRIDE:
+                        note = "Cost override"
+                rows.append(ReceiptRow(assignment.equipment_name, amount, note=note))
+                for line in extras:
+                    rows.append(
+                        ReceiptRow(
+                            _PART_LABELS.get(line.kind, line.kind),
+                            line.amount,
+                            depth=1,
+                        )
+                    )
+                continue
+            note = ""
+            if base is not None and base.pricing == PRICING_USER_OVERRIDE:
+                note = "Cost override"
+            rows.append(
+                ReceiptRow(assignment.equipment_name, assignment.computed, note=note)
+            )
+
+        if self.advancements:
+            rows.append(ReceiptRow("Advancements", self.advancements))
+        if self.roll_results:
+            rows.append(ReceiptRow("Roll results", self.roll_results))
+        return tuple(rows)
 
     @property
     def is_mismatch(self) -> bool:
@@ -242,6 +341,11 @@ class ListBalance:
     @property
     def computed_stash(self) -> int:
         return self.stash.computed if self.stash else 0
+
+    @property
+    def computed_wealth(self) -> int:
+        """Gang rating, stash and credits — the same total as ``List.cost_int()``."""
+        return self.computed_rating + self.computed_stash + self.cached_credits
 
     def reconcile(self) -> list[str]:
         """Return human-readable reconciliation problems; [] == clean."""
@@ -322,7 +426,7 @@ class ListBalance:
         return problems
 
 
-def _assignment_balance(virtual) -> AssignmentBalance:
+def _assignment_balance(virtual, *, sources=True) -> AssignmentBalance:
     """Build the balance entry for one virtual assignment.
 
     Mirrors VirtualListFighterEquipmentAssignment.cost_int() exactly: default
@@ -353,10 +457,16 @@ def _assignment_balance(virtual) -> AssignmentBalance:
     elif assignment.pinned_base_amount is not None:
         base_pricing = PRICING_PINNED
         base_detail = assignment.pinned_base_state
-        base_source = _source_repr(
-            assignment.pinned_base_state,
-            assignment.pinned_base_amount,
-            _pin_fk(assignment),
+        # Source names are for the staff tooltip. Resolving each one queries,
+        # and the gang receipt does not show them.
+        base_source = (
+            _source_repr(
+                assignment.pinned_base_state,
+                assignment.pinned_base_amount,
+                _pin_fk(assignment),
+            )
+            if sources
+            else ""
         )
     else:
         base_pricing, base_detail, base_source = PRICING_LIVE, "", ""
@@ -364,6 +474,10 @@ def _assignment_balance(virtual) -> AssignmentBalance:
     profile_rows = assignment.profile_rows.all()
     accessory_rows = assignment.accessory_rows.all()
     upgrade_rows = assignment.upgrade_rows.all()
+
+    def _source(rows) -> str:
+        return _rows_source_repr(rows) if sources else ""
+
     lines = (
         ComponentLine(
             KIND_BASE,
@@ -376,19 +490,19 @@ def _assignment_balance(virtual) -> AssignmentBalance:
             KIND_PROFILES,
             assignment.weapon_profiles_cost_int(),
             _rows_pricing(profile_rows),
-            source_repr=_rows_source_repr(profile_rows),
+            source_repr=_source(profile_rows),
         ),
         ComponentLine(
             KIND_ACCESSORIES,
             assignment.weapon_accessories_cost_int(),
             _rows_pricing(accessory_rows),
-            source_repr=_rows_source_repr(accessory_rows),
+            source_repr=_source(accessory_rows),
         ),
         ComponentLine(
             KIND_UPGRADES,
             assignment.upgrade_cost_int(),
             _rows_pricing(upgrade_rows),
-            source_repr=_rows_source_repr(upgrade_rows),
+            source_repr=_source(upgrade_rows),
         ),
     )
 
@@ -409,17 +523,32 @@ def _assignment_balance(virtual) -> AssignmentBalance:
     )
 
 
-def _fighter_balance(fighter) -> FighterBalance:
+def _fighter_balance(fighter, *, sources=True) -> FighterBalance:
     zero_costed = fighter.should_have_zero_cost
 
-    assignments = tuple(_assignment_balance(v) for v in fighter.assignments())
+    assignments = tuple(
+        _assignment_balance(v, sources=sources) for v in fighter.assignments()
+    )
     base = fighter._base_cost_int
     advancements = fighter._advancement_cost_int
+    roll_results = fighter._roll_result_cost_int
+    parent = fighter.parent_list_fighter
+
+    if fighter.is_dead:
+        zero_reason = "Dead"
+    elif fighter.is_captured:
+        zero_reason = "Captured"
+    elif fighter.is_sold_to_guilders:
+        zero_reason = "Sold"
+    else:
+        zero_reason = ""
 
     if zero_costed:
         computed = 0
     else:
-        computed = base + advancements + sum(a.computed for a in assignments)
+        computed = (
+            base + advancements + roll_results + sum(a.computed for a in assignments)
+        )
 
     return FighterBalance(
         fighter_id=fighter.id,
@@ -432,40 +561,50 @@ def _fighter_balance(fighter) -> FighterBalance:
         computed=computed,
         cached_rating=fighter.rating_current,
         dirty=fighter.dirty,
+        roll_results=roll_results,
+        base_is_override=fighter.cost_override is not None and not zero_costed,
+        linked_parent=parent.name if parent is not None else "",
+        zero_reason=zero_reason,
     )
 
 
-def build_balance_sheet(lst: List) -> ListBalance:
+def build_balance_sheet(lst: List, *, sources=True, actions=True) -> ListBalance:
     """Build the balance sheet for a list. Read-only; never writes.
 
     The decomposition mirrors the live cost computation (``cost_int()``) at
     each level; the situation-matrix tests assert the two agree, so a change
     to cost semantics that this module doesn't track fails loudly rather than
-    silently reconciling.
+    silently reconciling. ``sources=False`` skips the pin-source names. Amounts
+    are unchanged; the gang receipt does not show those names, and each one
+    would query. ``actions=False`` skips the action history. The receipt does
+    not show it, and that read grows with every recorded action.
     """
     fighters = []
     stash = None
     for fighter in lst.fighters():
-        balance = _fighter_balance(fighter)
+        balance = _fighter_balance(fighter, sources=sources)
         if balance.is_stash:
             stash = balance
         else:
             fighters.append(balance)
 
-    actions = tuple(
-        ActionLine(
-            action_id=a.id,
-            action_type=a.action_type,
-            description=a.description or "",
-            rating_before=a.rating_before,
-            rating_delta=a.rating_delta,
-            stash_before=a.stash_before,
-            stash_delta=a.stash_delta,
-            credits_before=a.credits_before,
-            credits_delta=a.credits_delta,
+    if actions:
+        action_lines = tuple(
+            ActionLine(
+                action_id=a.id,
+                action_type=a.action_type,
+                description=a.description or "",
+                rating_before=a.rating_before,
+                rating_delta=a.rating_delta,
+                stash_before=a.stash_before,
+                stash_delta=a.stash_delta,
+                credits_before=a.credits_before,
+                credits_delta=a.credits_delta,
+            )
+            for a in lst.actions.order_by("created", "id")
         )
-        for a in lst.actions.order_by("created", "id")
-    )
+    else:
+        action_lines = ()
 
     dirty_rows = []
     for f in fighters + ([stash] if stash else []):  # ListBalance not built yet
@@ -484,6 +623,6 @@ def build_balance_sheet(lst: List) -> ListBalance:
         cached_stash=lst.stash_current,
         cached_credits=lst.credits_current,
         dirty=lst.dirty,
-        actions=actions,
+        actions=action_lines,
         dirty_rows=tuple(dirty_rows),
     )

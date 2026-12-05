@@ -203,6 +203,12 @@
                                                 <i class="bi-copy"></i> Clone
                                             </a>
                                         </li>
+                                        <li>
+                                            <a href="{% url 'core:list-receipt' list.id %}"
+                                               class="dropdown-item icon-link">
+                                                <i class="bi-receipt"></i> Rating
+                                            </a>
+                                        </li>
                                         {% if list.owner_cached == user %}
                                             {% if pending_invitations_count > 0 %}
                                                 <li>
