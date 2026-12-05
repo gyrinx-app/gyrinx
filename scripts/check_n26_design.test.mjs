@@ -71,6 +71,74 @@ test("requires accessible names on controls whose only child is a decorative ico
     );
 });
 
+test("checks static template imports for forbidden dependencies", () => {
+    const { findings } = scan(
+        path,
+        [
+            "const invalid = import(`../../generated/cotton.json`);",
+            "const valid = import(`./Component`);",
+        ].join("\n"),
+    );
+    assert.deepEqual(
+        findings.map(({ rule, details }) => [rule, details]),
+        [["import-boundary", ["../../generated/cotton.json"]]],
+    );
+});
+
+test("reports a statically absent name but accepts dynamic names", () => {
+    const { findings } = scan(
+        path,
+        `
+        const missing = undefined;
+        const absent = void 0;
+        const Row = ({ dynamic }) => <>
+            <Button aria-label={undefined}><Icon name="edit" /></Button>
+            <Button aria-labelledby={void 0}><Glyph name="edit" /></Button>
+            <Button aria-label={missing}><Icon name="edit" /></Button>
+            <Button aria-label={absent}><Icon name="edit" /></Button>
+            <Button><Icon name="edit" label={undefined} /></Button>
+            <Button aria-label={dynamic}><Icon name="edit" /></Button>
+        </>;
+        const WithShadow = (undefined) =>
+            <Button aria-label={undefined}><Icon name="edit" /></Button>;
+    `,
+    );
+    assert.deepEqual(
+        findings.map(({ rule }) => rule),
+        Array(5).fill("icon-name"),
+    );
+});
+
+test("reviews unknown Icon spreads and checks known labels", () => {
+    const { findings, review } = scan(
+        path,
+        `
+        const named = { name: "edit", label: "Edit" };
+        const unnamed = { name: "edit", label: "" };
+        const Row = ({ iconProps }) => <>
+            <Button><Icon {...iconProps} /></Button>
+            <Button><Icon {...iconProps} label={undefined} /></Button>
+            <Button><Icon {...named} /></Button>
+            <Button><Icon {...unnamed} /></Button>
+        </>;
+    `,
+    );
+    assert.deepEqual(
+        findings.map(({ rule, line }) => [rule, line]),
+        [
+            ["icon-name", 6],
+            ["icon-name", 8],
+        ],
+    );
+    assert.deepEqual(
+        review.map(({ attribute, line }) => [attribute, line]),
+        [
+            ["spread", 5],
+            ["spread", 6],
+        ],
+    );
+});
+
 test("runs the React Hooks rules on TypeScript and JSX source", () => {
     const diagnostics = scanHooks(
         path,

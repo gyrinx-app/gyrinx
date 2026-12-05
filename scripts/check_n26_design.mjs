@@ -130,6 +130,7 @@ export function scan(path, content) {
         });
     const parents = new WeakMap();
     const scopes = new Map();
+    const absent = { type: "Literal", value: undefined };
     const inIsland = path.startsWith(`${islands}/`);
     const location = (node) => content.slice(0, node.start).split("\n").length;
 
@@ -175,22 +176,35 @@ export function scan(path, content) {
                     : undefined;
             bind(owner, node.id, value);
         }
+        if (node.type === "ImportDeclaration")
+            for (const { local } of node.specifiers)
+                bind(scope(node), local, undefined);
         for (const param of node.params ?? []) bind(node, param);
         if (node.type === "CatchClause") bind(node, node.param);
     });
 
-    function lookup(node) {
+    function lookup(node, fallback) {
         for (let owner = scope(node); owner; owner = scope(owner)) {
             const bindings = scopes.get(owner);
             if (bindings?.has(node.name)) return bindings.get(node.name);
         }
+        return fallback;
     }
 
     function localValue(node) {
         const seen = new Set();
         while (node && !seen.has(node)) {
             seen.add(node);
-            if (node.type === "Identifier") node = lookup(node);
+            if (node.type === "Identifier")
+                node = lookup(
+                    node,
+                    node.name === "undefined" ? absent : undefined,
+                );
+            else if (
+                node.type === "UnaryExpression" &&
+                node.operator === "void"
+            )
+                return absent;
             else if (
                 node.type === "JSXExpressionContainer" ||
                 node.type === "TSAsExpression" ||
@@ -253,6 +267,15 @@ export function scan(path, content) {
         const value = localValue(attrs.get(name));
         const text = staticString(value);
         return text === undefined ? value?.type !== "Literal" : !!text.trim();
+    }
+
+    function iconMayHaveName(icon) {
+        if (icon.name.name !== "Icon") return false;
+        const attrs = attributes(icon);
+        return (
+            hasName(attrs, "label") ||
+            (!attrs.has("label") && review.has(`${icon.start}:spread`))
+        );
     }
 
     // Visit strings in class-producing positions, excluding condition expressions.
@@ -342,7 +365,7 @@ export function scan(path, content) {
             ].includes(node.type)
         )
             return;
-        const specifier = node.source?.value;
+        const specifier = staticString(node.source);
         if (typeof specifier !== "string" || !specifier.startsWith(".")) return;
         const target = normalize(`${dirname(path)}/${specifier}`);
         const island = path.startsWith(`${islands}/`)
@@ -391,10 +414,7 @@ export function scan(path, content) {
                     (icon.name.name === "Icon" || icon.name.name === "Glyph") &&
                     !hasName(attrs, "aria-label") &&
                     !hasName(attrs, "aria-labelledby") &&
-                    !(
-                        icon.name.name === "Icon" &&
-                        hasName(attributes(icon), "label")
-                    )
+                    !iconMayHaveName(icon)
                 )
                     add("icon-name", node, [tag]);
             }
