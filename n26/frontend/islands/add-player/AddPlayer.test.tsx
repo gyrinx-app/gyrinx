@@ -118,9 +118,7 @@ it("searches immediately for Enter and the Search button", async () => {
         expect(
             await screen.findByRole("link", { name: "Invite" }),
         ).toBeTruthy();
-        fireEvent.click(
-            screen.getByRole("button", { name: "Search", exact: true }),
-        );
+        fireEvent.click(screen.getByRole("button", { name: "Search" }));
         expect(fetchMock.mock.calls.length).toBeGreaterThanOrEqual(1);
     } finally {
         vi.unstubAllGlobals();
@@ -176,7 +174,7 @@ it("runs one search at a time and then reads the latest name", async () => {
     vi.useFakeTimers();
     let release: (response: Response) => void = () => {};
     const fetchMock = vi.fn(
-        () =>
+        (_href: string) =>
             new Promise<Response>((resolve) => {
                 release = resolve;
             }),
@@ -187,10 +185,7 @@ it("runs one search at a time and then reads the latest name", async () => {
         const field = screen.getByRole("searchbox", {
             name: "Search by username",
         });
-        const search = screen.getByRole("button", {
-            name: "Search",
-            exact: true,
-        });
+        const search = screen.getByRole("button", { name: "Search" });
         fireEvent.change(field, { target: { value: "v" } });
         await act(async () => {
             vi.advanceTimersByTime(300);
