@@ -711,6 +711,7 @@ def _build_registry():
             {
                 "action": One(model=Action, source=(ActionLimitBonus, "action")),
                 "amount": Int(source=(ActionLimitBonus, "amount")),
+                "once_per_gang": Bool(source=(ActionLimitBonus, "once_per_gang")),
             },
             label="Adds fighters to an action",
             blurb="Allows additional fighters to perform the selected action each cycle.",

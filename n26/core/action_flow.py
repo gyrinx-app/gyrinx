@@ -382,7 +382,7 @@ def action_panels(fighter, *, card, computed, counter_tracking_active=True):
         if quote is not None:
             panel.prices = payment_figures(quote)
         if sequence_only:
-            panel.problem = "Start Train from an ended cycle’s post-cycle sequence."
+            panel.problem = f"Start {action} from an ended cycle’s post-cycle sequence."
         elif action.pk not in effective_ids and not granted:
             panel.problem = "This model cannot start another flow."
         elif not counter_tracking_active and not panel.problem:

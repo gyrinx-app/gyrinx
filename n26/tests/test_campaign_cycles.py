@@ -2328,7 +2328,11 @@ def test_work_territory_shares_the_gang_limit_and_records_the_credits(
     from n26.tests.sandbox.actions import hire
 
     if orlock:
+        from n26.library.gang_supertypes import seed_gang_supertypes
+
         gang_type = authoring.create_gang_type("Orlock")
+        seed_gang_supertypes()
+        gang_type.refresh_from_db()
     gang = found_gang("Ash Lanterns", gang_type, owner=player, budget=1_000)
     join_campaign(gang, campaign)
     ganger = authoring.create_subtype("Ganger")
@@ -2336,7 +2340,17 @@ def test_work_territory_shares_the_gang_limit_and_records_the_credits(
     authoring.add_built_in(worker, ganger)
     ambot = make_profile("Luther Pattern Excavation Automata ('Ambot')")
     tireless = authoring.create_skill("Tireless Worker")
+    for role in ("Leader", "Prospect", "Champion"):
+        authoring.create_subtype(role)
+    make_profile("agitator")
+    qualified = make_profile("Slopper", qualifier="House rule")
     foundation = STANDARD_CONTENT["territory-credit-actions"]
+    foundation.create()
+    assert foundation.status() == "incomplete"
+    assert not qualified.modifiers.filter(
+        adds_assignable__action__name="Grub’s Up"
+    ).exists()
+    make_profile("Slopper")
     foundation.create()
     foundation.create()
     assert foundation.status() == "complete"
@@ -2375,6 +2389,8 @@ def test_work_territory_shares_the_gang_limit_and_records_the_credits(
     )
     first = review(models[0])
     assert first["facts"]["stage"] == "review"
+    fighter_edit = client.get(reverse("n26-edit-fighter", args=[models[0].pk]))
+    assert "Start Work Territory from an ended cycle" in fighter_edit.content.decode()
     assert [(line["label"], line["value"]) for line in first["facts"]["receipt"]] == [
         ("Work Territory", "+15¢"),
         ("Tireless Worker", "+10¢"),
@@ -2443,10 +2459,13 @@ def test_work_territory_shares_the_gang_limit_and_records_the_credits(
 
 
 @pytest.mark.parametrize(
-    ("profile_name", "subtype_name", "action_name", "amount"),
+    ("profile_name", "subtype_name", "action_name", "amount", "status"),
     [
-        ("Hunter", "Spyrer", "Terrorise Territory", 10),
-        ("Slopper", None, "Grub’s Up", 20),
+        ("Hunter", "Spyrer", "Terrorise Territory", 10, "recovery"),
+        ("Slopper", None, "Grub’s Up", 20, "critical"),
+        ("Slopper", None, "Grub’s Up", 20, "captured"),
+        ("Slopper", None, "Grub’s Up", 20, "ransomed"),
+        ("Slopper", None, "Grub’s Up", 20, "dead"),
     ],
 )
 def test_territory_credit_actions_warn_about_status_and_allow_cancel(
@@ -2463,6 +2482,7 @@ def test_territory_credit_actions_warn_about_status_and_allow_cancel(
     subtype_name,
     action_name,
     amount,
+    status,
 ):
     from django.urls import reverse
 
@@ -2482,7 +2502,7 @@ def test_territory_credit_actions_warn_about_status_and_allow_cancel(
     STANDARD_CONTENT["territory-credit-actions"].create()
     fighter = hire(gang, profile, profile_name)
     with operation(gang, actor=player) as op:
-        op.set_status(fighter, Status.RECOVERY)
+        op.set_status(fighter, Status(status))
     starting_balance = gang.recompute_credits()
 
     ended = start_campaign(campaign, owner)
@@ -2510,7 +2530,7 @@ def test_territory_credit_actions_warn_about_status_and_allow_cancel(
 
     review = start()
     assert review["facts"]["submit_label"] == "Record as an exception"
-    assert "is in recovery" in review["facts"]["post_cycle_warning"]
+    assert Status(status).label.lower() in review["facts"]["post_cycle_warning"]
     assert review["facts"]["receipt"][0]["value"] == f"+{amount}¢"
     cancel = client.get(review["facts"]["cancel_href"]).context["action_props"]
     assert client.post(cancel["commandHref"], cancel["values"]).status_code == 200
@@ -2544,7 +2564,7 @@ def test_pack_action_survives_renames_and_undo_uses_the_recorded_payment(
 
     from n26.core.operations import operation
     from n26.library import authoring
-    from n26.tests.sandbox.actions import hire
+    from n26.tests.sandbox.actions import add_asset, assign_asset, hire
 
     pack = authoring.create_pack("Rail Yard")
     reward = authoring.give_gang_credits(12, pack=pack)
@@ -2567,16 +2587,22 @@ def test_pack_action_survives_renames_and_undo_uses_the_recorded_payment(
         attach_to=skill,
         pack=pack,
     )
+    holding_type = authoring.add_asset_type(
+        campaign.campaign_type, "Salvage yard", ownership="pooled"
+    )
+    yard = authoring.create_asset("Scrapyard", holding_type)
     authoring.modifier(
         "Extra hands",
         authoring.targets_gang_alone(),
         authoring.ef_action_limit_bonus(action, 1),
-        attach_to=gang_type,
+        attach_to=yard,
         pack=pack,
     )
     profile = make_profile("Dock worker")
     gang = found_gang("Rail Yard Crew", gang_type, owner=player, budget=1000)
     join_campaign(gang, campaign)
+    for name in ("North yard", "South yard"):
+        assign_asset(add_asset(campaign, yard, name), gang)
     fighter = hire(gang, profile, "Mara")
     with operation(gang, actor=player) as op:
         op.assign(action, miniature=fighter)
@@ -2606,7 +2632,9 @@ def test_pack_action_survives_renames_and_undo_uses_the_recorded_payment(
 
     balance = gang.recompute_credits()
     first = review()
-    assert first["facts"]["post_cycle_usage"].startswith("0 of 2")
+    assert first["facts"]["post_cycle_usage"].startswith("0 of 3")
+    for name in ("North yard", "South yard"):
+        assert name in first["facts"]["post_cycle_usage"]
     original = confirm(first)
     assert gang.recompute_credits() == balance + 15
     authoring.revise(action, name="Dock Shift")
@@ -2614,7 +2642,7 @@ def test_pack_action_survives_renames_and_undo_uses_the_recorded_payment(
     second = review()
     assert second["facts"]["receipt"][-1]["value"] == "+21¢"
     assert "already taken" in second["facts"]["post_cycle_warning"]
-    assert second["facts"]["post_cycle_usage"].startswith("1 of 2")
+    assert second["facts"]["post_cycle_usage"].startswith("1 of 3")
     receipt = client.get(original).context["action_props"]
     assert receipt["title"] == "Salvage Run"
     assert receipt["facts"]["receipt"][-1]["value"] == "+15¢"

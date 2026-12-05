@@ -364,7 +364,9 @@ def _says_action_credit_bonus(effect, parts):
 def _says_action_limit_bonus(effect, parts):
     return (
         f"{effect.action} increases its fighter limit by {effect.amount}{parts.legacy_suffix}.",
-        "The limit counts different fighters in the gang for this cycle.",
+        "The gang receives this increase once per cycle, even with several sources."
+        if effect.once_per_gang
+        else "Each source adds to the number of different fighters who can take this action.",
     )
 
 

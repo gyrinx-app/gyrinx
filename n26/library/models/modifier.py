@@ -2128,9 +2128,14 @@ class ActionLimitBonus(models.Model):
         "library.Action", on_delete=models.PROTECT, related_name="+"
     )
     amount = models.PositiveIntegerField(help_text="Extra fighters for this action.")
+    once_per_gang = models.BooleanField(
+        default=False,
+        help_text="Apply this bonus once even if the gang receives it from several sources.",
+    )
 
     def __str__(self):
-        return f"{self.action} +{self.amount} fighters"
+        noun = "fighter" if self.amount == 1 else "fighters"
+        return f"{self.action} +{self.amount} {noun}"
 
     def accepts(self, target_kind):
         return target_kind == GANG
