@@ -15,7 +15,12 @@ from n23.content.models import (
     ContentWeaponProfile,
     VirtualWeaponProfile,
 )
-from n23.core.models.list.assignment import ListFighterEquipmentAssignment
+from n23.core.models.list.assignment import (
+    ListFighterEquipmentAssignment,
+    default_assignment_includes_upgrade,
+    equipment_upgrade_choices,
+    priced_upgrade_stack,
+)
 from n23.core.models.list.fighter import ListFighter
 from n23.models import format_cost_display
 
@@ -226,7 +231,7 @@ class VirtualListFighterEquipmentAssignment:
         if not self._assignment:
             return 0
 
-        # TODO: Support default assignment upgrades?
+        # Default kit, including a chosen upgrade, is free.
         if isinstance(self._assignment, ContentFighterDefaultAssignment):
             return 0
 
@@ -434,14 +439,19 @@ class VirtualListFighterEquipmentAssignment:
         if self.equipment.upgrade_mode != ContentEquipment.UpgradeMode.SINGLE:
             return None
 
+        if isinstance(self._assignment, ContentFighterDefaultAssignment):
+            return self._assignment.assigned_upgrades.first()
+
         # Get the first upgrade with fighter-specific cost override
         equipment_list_fighter = self.fighter.equipment_list_fighter
-        return self._assignment.upgrades_field.with_cost_for_fighter(
+        return self._assignment.assigned_upgrades.with_cost_for_fighter(
             equipment_list_fighter
         ).first()
 
     @cached_property
     def active_upgrade_cached(self):
+        if self.equipment.upgrade_mode_single and self._has_prefetched_upgrades:
+            return next(iter(self.active_upgrades_cached), None)
         return self.active_upgrade()
 
     @cached_property
@@ -470,14 +480,23 @@ class VirtualListFighterEquipmentAssignment:
         if not hasattr(self._assignment, "upgrades_field"):
             return None
 
+        if isinstance(self._assignment, ContentFighterDefaultAssignment):
+            return self._assignment.assigned_upgrades.all()
+
         # Get upgrades with fighter-specific cost overrides
         equipment_list_fighter = self.fighter.equipment_list_fighter
-        return self._assignment.upgrades_field.with_cost_for_fighter(
+        return self._assignment.assigned_upgrades.with_cost_for_fighter(
             equipment_list_fighter
         ).all()
 
     @cached_property
     def active_upgrades_cached(self):
+        if self._has_prefetched_upgrades:
+            return [
+                self._priced_upgrade_stack[upgrade.pk]
+                for upgrade in self._assignment.assigned_upgrades.all()
+                if upgrade.pk in self._priced_upgrade_stack
+            ]
         return self.active_upgrades()
 
     @cached_property
@@ -503,15 +522,34 @@ class VirtualListFighterEquipmentAssignment:
     # Note that this is about *available* upgrades, not the *active* upgrade.
 
     def upgrades(self) -> QuerySetOf[ContentEquipmentUpgrade]:
-        if not self.equipment.upgrades:
-            return []
+        if self._assignment is None:
+            # The new-equipment purchase form offers library upgrades.
+            return self.equipment.upgrades.with_cost_for_fighter(
+                self.fighter.equipment_list_fighter
+            )
+        return equipment_upgrade_choices(self.fighter, self.equipment, self._assignment)
 
-        # Use equipment list fighter for overrides (handles legacy fighters)
-        equipment_list_fighter = self.fighter.equipment_list_fighter
-        return self.equipment.upgrades.with_cost_for_fighter(equipment_list_fighter)
+    @property
+    def _has_prefetched_upgrades(self):
+        return self._assignment is not None and hasattr(
+            self.equipment, "prefetched_upgrade_stack"
+        )
+
+    @cached_property
+    def _priced_upgrade_stack(self):
+        return priced_upgrade_stack(self.fighter, self.equipment)
 
     @cached_property
     def upgrades_cached(self):
+        if self._has_prefetched_upgrades and getattr(
+            self.fighter, "_pack_prefetched", False
+        ):
+            retained = {upgrade.pk for upgrade in self.active_upgrades_cached}
+            return [
+                upgrade
+                for upgrade in self._priced_upgrade_stack.values()
+                if upgrade.available_to_list or upgrade.pk in retained
+            ]
         return self.upgrades()
 
     def _calculate_cumulative_upgrade_cost(self, upgrade):
@@ -519,26 +557,34 @@ class VirtualListFighterEquipmentAssignment:
         # Cost-pinning (#1826): a pinned amount is the upgrade's price on the
         # booking path, so display must show it too. Unpinned rows keep the
         # annotation-based walk below (no extra queries).
+        if isinstance(self._assignment, ContentFighterDefaultAssignment):
+            # Only the upgrade named on the default is free. The rest of the
+            # catalog still shows what it would cost.
+            if default_assignment_includes_upgrade(self._assignment, upgrade):
+                return 0
+
         if isinstance(self._assignment, ListFighterEquipmentAssignment):
+            # Membership outranks a receipt: an upgrade added to the default
+            # after it was bought is free, and the card must say 0 too.
+            if default_assignment_includes_upgrade(
+                self._assignment.from_default_assignment, upgrade
+            ):
+                return 0
             row = self._assignment._upgrade_row_by_upgrade_id.get(upgrade.id)
             if row is not None and row.pinned_amount is not None:
                 return row.pinned_amount
 
         # For MULTI mode, just return the individual cost
         if upgrade.equipment.upgrade_mode == ContentEquipment.UpgradeMode.MULTI:
+            if len(self.fighter.equipment_list_fighters) > 1:
+                return self._priced_upgrade_stack[upgrade.pk].cost_for_fighter
             return getattr(upgrade, "cost_for_fighter", upgrade.cost)
 
-        # For SINGLE mode, calculate cumulative cost with overrides
-        cumulative_cost = 0
-
-        # Get all upgrades up to this position
-        for u in self.upgrades_cached:
-            if u.position > upgrade.position:
-                break
-            # Use cost_for_fighter if available (already annotated by with_cost_for_fighter)
-            cumulative_cost += getattr(u, "cost_for_fighter", u.cost)
-
-        return cumulative_cost
+        return sum(
+            rung.cost_for_fighter
+            for rung in self._priced_upgrade_stack.values()
+            if rung.position <= upgrade.position
+        )
 
     def upgrades_display(self):
         return [

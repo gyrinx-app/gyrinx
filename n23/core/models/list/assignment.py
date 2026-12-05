@@ -1,4 +1,5 @@
 import logging
+from copy import copy
 from typing import TYPE_CHECKING, ClassVar, Self
 
 from django.contrib import admin
@@ -36,6 +37,64 @@ if TYPE_CHECKING:
 
 logger = logging.getLogger(__name__)
 pylist = list
+
+
+def default_assignment_includes_upgrade(default, upgrade) -> bool:
+    """Include pack upgrades and use the card's prefetch when available."""
+    return (
+        default is not None
+        and upgrade is not None
+        and default.assigned_upgrades.contains(upgrade)
+    )
+
+
+def equipment_upgrade_choices(fighter, equipment, assignment):
+    """Library and subscribed upgrades, plus any already assigned to this fighter."""
+    choices = ContentEquipmentUpgrade.objects.with_packs(
+        fighter.list.packs.all(), include_archived_items=True
+    )
+    retained = assignment.assigned_upgrades.values("pk")
+    choices = choices | ContentEquipmentUpgrade.objects.all_content().filter(
+        pk__in=retained
+    )
+    return (
+        choices.filter(equipment=equipment)
+        .select_related("equipment")
+        .with_cost_for_fighter(fighter.equipment_list_fighter)
+    )
+
+
+def priced_upgrade_stack(fighter, equipment):
+    """Price each rung for this fighter without modifying shared catalogue objects."""
+    rungs = getattr(equipment, "prefetched_upgrade_stack", None)
+    if rungs is None:
+        rungs = (
+            ContentEquipmentUpgrade.objects.all_content()
+            .filter(equipment=equipment)
+            .prefetch_related(
+                Prefetch(
+                    "contentfighterequipmentlistupgrade_set",
+                    queryset=ContentFighterEquipmentListUpgrade.objects.filter(
+                        fighter__in=fighter.equipment_list_fighters
+                    ),
+                )
+            )
+        )
+    fighter_types = {f.pk for f in fighter.equipment_list_fighters}
+    priced = {}
+    for rung in rungs:
+        overrides = (
+            row
+            for row in rung.contentfighterequipmentlistupgrade_set.all()
+            if row.fighter_id in fighter_types
+        )
+        override = preferred_equipment_list_override(overrides, fighter)
+        item = copy(rung)
+        item.equipment = equipment
+        item.cost_override = override.cost_int() if override else None
+        item.cost_for_fighter = item.cost_override if override else item.cost
+        priced[item.pk] = item
+    return priced
 
 
 class ListFighterEquipmentAssignmentQuerySet(models.QuerySet):
@@ -269,6 +328,11 @@ class ListFighterEquipmentAssignment(HistoryMixin, Base, Archived):
 
     history = HistoricalRecords()
 
+    @property
+    def assigned_upgrades(self):
+        """Upgrades on this assignment, including those from content packs."""
+        return self.upgrades_field(manager="all_objects")
+
     # Cache
 
     @cached_property
@@ -395,7 +459,7 @@ class ListFighterEquipmentAssignment(HistoryMixin, Base, Archived):
         """
         mods = [m for a in self.weapon_accessories_cached for m in a.modifiers.all()]
         mods += list(self.content_equipment_cached.modifiers.all())
-        mods += [m for u in self.upgrades_field.all() for m in u.modifiers.all()]
+        mods += [m for u in self.assigned_upgrades.all() for m in u.modifiers.all()]
         # Pack-scoped house rules targeting this equipment apply to every
         # profile of the weapon (and to fighter stats when they're equipped).
         mods += list(
@@ -830,6 +894,12 @@ class ListFighterEquipmentAssignment(HistoryMixin, Base, Archived):
     @traced("listfighterequipmentassignment_upgrade_cost_with_override")
     def _upgrade_cost_with_override(self, upgrade):
         """Calculate upgrade cost with fighter-specific overrides, respecting cumulative costs."""
+        # Default-kit upgrades are free by membership, same as profiles and
+        # accessories. Checked before the pin: a receipt on free kit must not
+        # start charging.
+        if default_assignment_includes_upgrade(self.from_default_assignment, upgrade):
+            return 0
+
         # Cost-pinning (#1826): a pinned amount is the upgrade's price. For
         # SINGLE-mode stacks the amount is the whole cumulative total at
         # acquisition (DERIVED), so it replaces the rung walk below entirely.
@@ -839,11 +909,11 @@ class ListFighterEquipmentAssignment(HistoryMixin, Base, Archived):
 
         # For MULTI mode, just return the individual cost (with override if present)
         if upgrade.equipment.upgrade_mode == ContentEquipment.UpgradeMode.MULTI:
-            if hasattr(upgrade, "cost_for_fighter"):
-                return upgrade.cost_for_fighter
-
-            # Get all fighters whose equipment lists we should check
             fighters = self.list_fighter.equipment_list_fighters
+            # Form choices are annotated for just one fighter type. When the
+            # fighter also has a legacy or promoted type, resolve all sources.
+            if len(fighters) == 1 and hasattr(upgrade, "cost_for_fighter"):
+                return upgrade.cost_for_fighter
 
             overrides = ContentFighterEquipmentListUpgrade.objects.filter(
                 fighter__in=fighters,
@@ -853,40 +923,18 @@ class ListFighterEquipmentAssignment(HistoryMixin, Base, Archived):
             override = preferred_equipment_list_override(overrides, self.list_fighter)
             return override.cost_int() if override else upgrade.cost
 
-        # For SINGLE mode, calculate cumulative cost with overrides.
-        # Get all upgrades up to this position via all_content() so
-        # pack-scoped rungs count in their own stack (#1933).
-        upgrades = (
-            ContentEquipmentUpgrade.objects.all_content()
-            .filter(equipment=upgrade.equipment, position__lte=upgrade.position)
-            .order_by("position")
+        return sum(
+            rung.cost_for_fighter
+            for rung in priced_upgrade_stack(
+                self.list_fighter, self.content_equipment
+            ).values()
+            if rung.position <= upgrade.position
         )
 
-        # Get all fighters whose equipment lists we should check
-        fighters = self.list_fighter.equipment_list_fighters
-
-        cumulative_cost = 0
-        for u in upgrades:
-            # Check for fighter-specific override
-            overrides = ContentFighterEquipmentListUpgrade.objects.filter(
-                fighter__in=fighters,
-                upgrade=u,
-            )
-
-            override = preferred_equipment_list_override(overrides, self.list_fighter)
-            cumulative_cost += override.cost_int() if override else u.cost
-
-        return cumulative_cost
-
     def upgrade_cost_int(self):
-        if not self.upgrades_field.exists():
-            return 0
-
         return sum(
-            [
-                self._upgrade_cost_with_override(upgrade)
-                for upgrade in self.upgrades_field.all()
-            ]
+            self._upgrade_cost_with_override(upgrade)
+            for upgrade in self.assigned_upgrades.all()
         )
 
     @cached_property
@@ -1001,7 +1049,7 @@ class ListFighterEquipmentAssignment(HistoryMixin, Base, Archived):
         return clone
 
     def clean(self):
-        for upgrade in self.upgrades_field.all():
+        for upgrade in self.assigned_upgrades.all():
             if upgrade.equipment != self.content_equipment:
                 raise ValidationError(
                     {

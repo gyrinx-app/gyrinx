@@ -682,6 +682,34 @@ def test_from_default_component_mask_forces_snapshot_fallback(sweep_ctx):
 
 
 @pytest.mark.django_db
+def test_from_default_upgrade_mask_forces_snapshot_fallback(sweep_ctx):
+    """A pinned upgrade that the default now includes must not book its
+    catalog movement. Membership keeps the resolved price at 0."""
+    ctx = sweep_ctx
+    assignment, equipment = ctx["assignment"], ctx["equipment"]
+    equipment.upgrade_mode = ContentEquipment.UpgradeMode.MULTI
+    equipment.save()
+    upgrade = ContentEquipmentUpgrade.objects.create(
+        equipment=equipment, name="Plate", cost=30
+    )
+    assignment.upgrades_field.add(upgrade)
+    assignment.upgrade_rows.update(pinned_amount=30, pin_state=PinState.CATALOG)
+    default = ContentFighterDefaultAssignment.objects.create(
+        fighter=assignment.list_fighter.content_fighter, equipment=equipment
+    )
+    default.upgrades_field.add(upgrade)
+    ListFighterEquipmentAssignment.objects.filter(pk=assignment.pk).update(
+        from_default_assignment=default
+    )
+
+    upgrade.cost = 40
+    sweep = rewrite_pinned_amounts_for_list(upgrade, ctx["lst"], old_cost=30)
+    assert sweep.has_masked is True
+    assert sweep.use_row_deltas is False
+    assert assignment.upgrade_rows.get().pinned_amount == 40
+
+
+@pytest.mark.django_db
 def test_unpinned_expression_rider_forces_snapshot_fallback(sweep_ctx):
     """An UNPINNED expression accessory reprices live off a rewritten base:
     its movement is invisible to per-row deltas, so it must flip the list to

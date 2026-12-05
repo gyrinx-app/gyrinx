@@ -11,6 +11,7 @@ from django.core.exceptions import ValidationError
 from django.db import models, transaction
 from django.db.models import (
     Case,
+    Exists,
     F,
     OuterRef,
     Prefetch,
@@ -360,6 +361,17 @@ class ListFighterQuerySet(models.QuerySet):
                 "promoted_content_fighter__rules",
             ]
 
+        upgrade_stack = ContentEquipmentUpgrade.objects.all_content().prefetch_related(
+            "contentfighterequipmentlistupgrade_set"
+        )
+        if packs is not None:
+            permitted = ContentEquipmentUpgrade.objects.with_packs(
+                packs, include_archived_items=True
+            )
+            upgrade_stack = upgrade_stack.annotate(
+                available_to_list=Exists(permitted.filter(pk=OuterRef("pk")))
+            )
+
         return (
             self.prefetch_related(None)  # Clear inherited lookups to prevent
             # doubling when called on a cached queryset (e.g. from
@@ -456,6 +468,32 @@ class ListFighterQuerySet(models.QuerySet):
                     queryset=ContentWeaponAccessory.objects.all_content().prefetch_related(
                         "modifiers"
                     ),
+                ),
+                Prefetch(
+                    "listfighterequipmentassignment_set__content_equipment__upgrades",
+                    queryset=upgrade_stack,
+                    to_attr="prefetched_upgrade_stack",
+                ),
+                Prefetch(
+                    "content_fighter__default_assignments__equipment__upgrades",
+                    queryset=upgrade_stack,
+                    to_attr="prefetched_upgrade_stack",
+                ),
+                # Same all_content() treatment for default-kit upgrades, so a
+                # pack-scoped upgrade chosen on the template is not dropped
+                # when the fighter is hired. modifiers ride along for stat mods.
+                Prefetch(
+                    "content_fighter__default_assignments__upgrades_field",
+                    queryset=ContentEquipmentUpgrade.objects.all_content().prefetch_related(
+                        "modifiers"
+                    ),
+                ),
+                # Converted kit reads from_default_assignment to keep those
+                # upgrades free. Prefetch the link so the card does not query
+                # once per assignment.
+                Prefetch(
+                    "listfighterequipmentassignment_set__from_default_assignment__upgrades_field",
+                    queryset=ContentEquipmentUpgrade.objects.all_content(),
                 ),
                 # Default-assignment equipment can carry injury links too, so
                 # a fighter template that grants a bionic doesn't drop to an
@@ -1887,9 +1925,11 @@ class ListFighter(AppBase):
         weapon_accessories: pylist[ContentWeaponAccessory] | None = None,
         from_default_assignment: ContentFighterDefaultAssignment | None = None,
         cost_override: int | None = None,
+        *,
+        upgrades: pylist[ContentEquipmentUpgrade] | None = None,
     ) -> ListFighterEquipmentAssignment:
         """
-        Assign equipment to the fighter, optionally with weapon profiles and accessories.
+        Assign equipment to the fighter, optionally with weapon profiles, accessories, and upgrades.
 
         The typical way things are assigned does not use this method:
         - We create a "virtual" assignment with main and profile fields
@@ -1914,6 +1954,12 @@ class ListFighter(AppBase):
         if weapon_accessories:
             for accessory in weapon_accessories:
                 assign.weapon_accessories_field.add(accessory)
+
+        if upgrades:
+            for upgrade in upgrades:
+                if upgrade.equipment_id != equipment.pk:
+                    raise ValueError(f"{upgrade} is not an upgrade for {equipment}")
+                assign.upgrades_field.add(upgrade)
 
         if from_default_assignment:
             assign.from_default_assignment = from_default_assignment
@@ -2726,6 +2772,7 @@ class ListFighter(AppBase):
         self.save()
 
     @traced("listfighter_convert_default_assignment")
+    @transaction.atomic
     def convert_default_assignment(
         self,
         assign: VirtualListFighterEquipmentAssignment | ContentFighterDefaultAssignment,
@@ -2746,6 +2793,7 @@ class ListFighter(AppBase):
             equipment=assignment.equipment,
             weapon_profiles=assignment.weapon_profiles_field.all(),
             weapon_accessories=assignment.weapon_accessories_field.all(),
+            upgrades=assignment.assigned_upgrades.all(),
             from_default_assignment=assignment,
             cost_override=0,
         )
@@ -3204,11 +3252,20 @@ def _materialise_child_fighter_defaults(list_fighter) -> int:
             # This will trigger the ListFighterEquipmentAssignment logic to
             # create the linked objects
             list_fighter.toggle_default_assignment(assign, enable=False)
-            ListFighterEquipmentAssignment.objects.create_with_facts(
-                list_fighter=list_fighter,
-                content_equipment=assign.equipment,
-                cost_override=0,
-                from_default_assignment=assign,
+            created_assignment = (
+                ListFighterEquipmentAssignment.objects.create_with_facts(
+                    list_fighter=list_fighter,
+                    content_equipment=assign.equipment,
+                    cost_override=0,
+                    from_default_assignment=assign,
+                )
             )
+            upgrades = list(assign.assigned_upgrades.all())
+            if upgrades:
+                created_assignment.upgrades_field.set(upgrades)
+                from n23.core.cost.pinning import pin_assignment
+
+                pin_assignment(created_assignment)
+                created_assignment.facts_from_db(update=True)
             created += 1
     return created

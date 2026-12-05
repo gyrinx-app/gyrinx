@@ -446,12 +446,14 @@ class ContentFighter(Content):
         for assignment in default_assignments:
             weapon_profiles = assignment.weapon_profiles_field.all()
             weapon_accessories = assignment.weapon_accessories_field.all()
+            upgrades = list(assignment.assigned_upgrades.all())
 
             assignment.pk = None
             assignment.fighter_id = fighter_id
             assignment.save()
             assignment.weapon_profiles_field.set(weapon_profiles)
             assignment.weapon_accessories_field.set(weapon_accessories)
+            assignment.upgrades_field.set(upgrades)
             assignment.save()
 
         self.save()

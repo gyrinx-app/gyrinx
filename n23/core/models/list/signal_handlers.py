@@ -1,7 +1,7 @@
 import logging
 
 from django.db import transaction
-from django.db.models.signals import post_delete, post_save, pre_delete
+from django.db.models.signals import m2m_changed, post_delete, post_save, pre_delete
 from django.dispatch import receiver
 
 from gyrinx.tracing import traced
@@ -10,6 +10,7 @@ from n23.content.models import (
     ContentEquipmentFighterProfile,
     ContentFighterDefaultAssignment,
 )
+from n23.core.models.list._common import bulk_mark_assignments_dirty
 from n23.core.models.list.assignment import ListFighterEquipmentAssignment
 from n23.core.models.list.fighter import (
     ListFighter,
@@ -81,6 +82,48 @@ def enqueue_propagate_default_child_fighter_assignment(
     # separate process (prod Pub/Sub backend) and must not race the commit or
     # run for an assignment that ends up rolled back.
     transaction.on_commit(_enqueue)
+
+
+def _assignments_masked_by_default_upgrades(instance, *, reverse, action, pk_set):
+    """Converted assignments whose price can change with this membership edit."""
+    qs = ListFighterEquipmentAssignment.objects.filter(archived=False)
+    if reverse:
+        if action == "post_clear" or not pk_set:
+            return qs.filter(
+                from_default_assignment__isnull=False,
+                upgrade_rows__contentequipmentupgrade=instance,
+            )
+        return qs.filter(
+            from_default_assignment_id__in=pk_set,
+            upgrade_rows__contentequipmentupgrade=instance,
+        )
+    qs = qs.filter(from_default_assignment=instance)
+    if action != "post_clear" and pk_set:
+        return qs.filter(upgrade_rows__contentequipmentupgrade_id__in=pk_set)
+    return qs.filter(upgrade_rows__isnull=False)
+
+
+@receiver(
+    m2m_changed,
+    sender=ContentFighterDefaultAssignment.upgrades_field.through,
+    dispatch_uid="default_upgrade_membership_marks_assignments_dirty",
+)
+def default_upgrade_membership_marks_assignments_dirty(
+    sender, instance, action, reverse, pk_set, **kwargs
+):
+    """A default upgrade becoming free, or stopping being free, reprices holders.
+
+    Cached assignment totals stay put until the assignment is marked dirty.
+    """
+    if action not in {"post_add", "post_remove", "post_clear"}:
+        return
+    if action != "post_clear" and not pk_set:
+        return
+    bulk_mark_assignments_dirty(
+        _assignments_masked_by_default_upgrades(
+            instance, reverse=reverse, action=action, pk_set=pk_set
+        ).distinct()
+    )
 
 
 @receiver(
