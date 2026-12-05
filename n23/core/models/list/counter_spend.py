@@ -12,15 +12,20 @@ is included in the description); outside a campaign the text is kept on the
 record itself.
 """
 
+from typing import Self
+
 from django.db import models
 from simple_history.models import HistoricalRecords
 
 from gyrinx.base_models import AppBase
+from gyrinx.typed_manager import HistoryAwareObjects
 from n23.core.models.list.fighter import ListFighter
 
 
 class ListFighterCounterSpend(AppBase):
     """A free-form spend of counter points by a fighter (no roll flow)."""
+
+    objects: HistoryAwareObjects[Self]
 
     help_text = (
         "Records counter points a fighter spent without a roll flow, along "

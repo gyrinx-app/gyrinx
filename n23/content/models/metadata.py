@@ -10,6 +10,7 @@ This module contains:
 
 import hashlib
 from difflib import SequenceMatcher
+from typing import Self
 
 from django.core.cache import caches
 from django.db import models
@@ -17,6 +18,8 @@ from django.db.models import Case, Q, When
 from django.db.models.functions import Cast
 from django.utils.functional import cached_property
 from simple_history.models import HistoricalRecords
+
+from gyrinx.typed_manager import ContentObjects
 
 from .base import Content
 
@@ -40,6 +43,8 @@ class ContentRule(Content):
     """
     Represents a specific rule from the game system.
     """
+
+    objects: ContentObjects[Self]
 
     name = models.CharField(max_length=255, unique=True)
     description = models.TextField(blank=True)
@@ -70,6 +75,8 @@ class ContentBook(Content):
     and whether it is obsolete.
     """
 
+    objects: ContentObjects[Self]
+
     help_text = "Captures rulebook information."
     name = models.CharField(max_length=255)
     shortname = models.CharField(max_length=50, blank=True, null=False)
@@ -92,6 +99,8 @@ class ContentPolicy(Content):
     """
     Captures rules for restricting or allowing certain equipment to fighters.
     """
+
+    objects: ContentObjects[Self]
 
     help_text = (
         "Not used currently. Captures the rules for equipment availability to fighters."
@@ -161,6 +170,8 @@ class ContentPageRef(Content):
     Represents a reference to a page (or pages) in a rulebook (:model:`content.ContentBook`). Provides a parent
     relationship for nested references, used to resolve page numbers.
     """
+
+    objects: ContentObjects[Self]
 
     help_text = "Captures the page references for game content. Title is used to match with other entities (e.g. Skills)."
     book = models.ForeignKey(ContentBook, on_delete=models.CASCADE)

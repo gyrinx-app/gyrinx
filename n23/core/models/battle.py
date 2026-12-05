@@ -1,3 +1,5 @@
+from typing import Self
+
 from django.contrib.auth import get_user_model
 from django.db import models
 from django.utils.functional import cached_property
@@ -5,6 +7,7 @@ from simple_history.models import HistoricalRecords
 
 from gyrinx.base_models import AppBase
 from gyrinx.state_machine import StateMachine
+from gyrinx.typed_manager import HistoryAwareObjects
 
 User = get_user_model()
 
@@ -17,6 +20,8 @@ class Battle(AppBase):
     post-battle) so the app can guide players through setup and resolution. The
     state machine is forward-only.
     """
+
+    objects: HistoryAwareObjects[Self]
 
     # Convenience constants for the state machine values.
     PRE_BATTLE = "pre_battle"
@@ -285,6 +290,8 @@ class BattleParticipant(AppBase):
     (:model:`core.List`), with an optional role such as Attacker or Defender.
     """
 
+    objects: HistoryAwareObjects[Self]
+
     battle = models.ForeignKey(
         Battle,
         on_delete=models.CASCADE,
@@ -324,6 +331,8 @@ class BattleNote(AppBase):
     """
     Notes added to a battle by different users.
     """
+
+    objects: HistoryAwareObjects[Self]
 
     battle = models.ForeignKey(
         Battle,

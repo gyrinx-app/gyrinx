@@ -8,8 +8,12 @@ options that a battle participant can take:
 - ContentBattleRoleOption: a pickable option within a role (e.g. "Attacker")
 """
 
+from typing import Self
+
 from django.db import models
 from simple_history.models import HistoricalRecords
+
+from gyrinx.typed_manager import ContentObjects
 
 from .base import Content
 
@@ -22,6 +26,8 @@ class ContentBattleRole(Content):
     assigned. A scenario can later reference a role to constrain which options
     apply to a battle.
     """
+
+    objects: ContentObjects[Self]
 
     help_text = "A named set of battle participant roles, e.g. Attacker/Defender."
     name = models.CharField(max_length=100, unique=True)
@@ -42,6 +48,8 @@ class ContentBattleRoleOption(Content):
     A single role a participant can take within a ContentBattleRole
     (e.g. "Attacker" or "Defender").
     """
+
+    objects: ContentObjects[Self]
 
     help_text = "A role a participant can take in a battle, e.g. Attacker or Defender."
     role = models.ForeignKey(

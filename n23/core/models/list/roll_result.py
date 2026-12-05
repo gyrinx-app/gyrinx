@@ -8,15 +8,20 @@ cost source (the copied rating_increase counts towards the fighter's rating),
 mirroring how advancements work.
 """
 
+from typing import Self
+
 from django.db import models
 from simple_history.models import HistoricalRecords
 
 from gyrinx.base_models import AppBase
+from gyrinx.typed_manager import HistoryAwareObjects
 from n23.core.models.list.fighter import ListFighter
 
 
 class ListFighterRollResult(AppBase):
     """A roll-table result a fighter has gained (e.g. a Power Boost)."""
+
+    objects: HistoryAwareObjects[Self]
 
     help_text = (
         "Records a roll-table result gained by a fighter, including the "

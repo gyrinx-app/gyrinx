@@ -10,7 +10,7 @@ from django.db import models, transaction
 from simple_history.models import HistoricalRecords
 
 from gyrinx.base_models import AppBase
-from gyrinx.typed_manager import ModelObjects
+from gyrinx.typed_manager import HistoryAwareObjects, ModelObjects
 from n23.core.validators import HTMLTextMaxLengthValidator
 
 logger = logging.getLogger(__name__)
@@ -607,6 +607,8 @@ class CampaignAction(AppBase):
 class CampaignAssetType(AppBase):
     """Type of asset that can be held in a campaign (e.g., Territory, Relic)"""
 
+    objects: HistoryAwareObjects[Self]
+
     campaign = models.ForeignKey(
         Campaign,
         on_delete=models.CASCADE,
@@ -782,6 +784,8 @@ class CampaignAsset(AppBase):
 class CampaignResourceType(AppBase):
     """Type of resource tracked in a campaign (e.g., Meat, Ammo, Credits)"""
 
+    objects: HistoryAwareObjects[Self]
+
     DEFAULT_NAME = "Reputation"
 
     campaign = models.ForeignKey(
@@ -866,6 +870,8 @@ class CampaignResourceType(AppBase):
 
 class CampaignListResource(AppBase):
     """Tracks the amount of a resource that a list has in a campaign"""
+
+    objects: HistoryAwareObjects[Self]
 
     campaign = models.ForeignKey(
         Campaign,
@@ -964,6 +970,8 @@ class CampaignListResource(AppBase):
 class CampaignSubAsset(AppBase):
     """A sub-asset belonging to a campaign asset (e.g., Structure in a Settlement)"""
 
+    objects: HistoryAwareObjects[Self]
+
     parent_asset = models.ForeignKey(
         CampaignAsset,
         on_delete=models.CASCADE,
@@ -1036,6 +1044,8 @@ class CampaignSubAsset(AppBase):
 class CampaignAttributeType(AppBase):
     """Type of attribute for campaign lists (e.g., Faction, Team, Alliance)"""
 
+    objects: HistoryAwareObjects[Self]
+
     campaign = models.ForeignKey(
         Campaign,
         on_delete=models.CASCADE,
@@ -1071,6 +1081,8 @@ class CampaignAttributeType(AppBase):
 
 class CampaignAttributeValue(AppBase):
     """Value for a campaign attribute type (e.g., 'Order', 'Chaos' for Faction)"""
+
+    objects: HistoryAwareObjects[Self]
 
     attribute_type = models.ForeignKey(
         CampaignAttributeType,
@@ -1113,6 +1125,8 @@ class CampaignAttributeValue(AppBase):
 
 class CampaignListAttributeAssignment(AppBase):
     """Links a list to a campaign attribute value"""
+
+    objects: HistoryAwareObjects[Self]
 
     campaign = models.ForeignKey(
         Campaign,

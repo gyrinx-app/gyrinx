@@ -15,6 +15,7 @@ This module contains:
 """
 
 import logging
+from typing import Self
 
 from django.contrib.contenttypes.fields import GenericForeignKey
 from django.contrib.contenttypes.models import ContentType
@@ -24,6 +25,7 @@ from django.utils.functional import cached_property
 from polymorphic.models import PolymorphicModel
 from simple_history.models import HistoricalRecords
 
+from gyrinx.typed_manager import ContentObjects, PolymorphicContentObjects
 from n23.core.models.util import ModContext
 
 from .base import Content
@@ -51,6 +53,8 @@ class ContentMod(PolymorphicModel, Content):
     """
     Base class for all modifications.
     """
+
+    objects: PolymorphicContentObjects[Self]
 
     help_text = "Base class for all modifications."
     history = HistoricalRecords()
@@ -213,6 +217,8 @@ class ContentModStat(ContentMod, ContentModStatApplyMixin):
     Weapon stat modifier
     """
 
+    objects: PolymorphicContentObjects[Self]
+
     help_text = "A modification to a specific value in a weapon statline"
     stat = models.CharField(
         max_length=50,
@@ -257,6 +263,8 @@ class ContentModFighterStat(ContentMod, ContentModStatApplyMixin):
     Note: The choices for the `stat` field are auto-generated dynamically in the admin form
     from ContentStat objects to ensure consistency across the system.
     """
+
+    objects: PolymorphicContentObjects[Self]
 
     help_text = "A modification to a specific value in a fighter statline"
     stat = models.CharField(
@@ -313,6 +321,8 @@ class ContentModTrait(ContentMod):
     Trait modifier
     """
 
+    objects: PolymorphicContentObjects[Self]
+
     help_text = "A modification to a weapon trait"
     trait = models.ForeignKey(
         "ContentWeaponTrait",
@@ -346,6 +356,8 @@ class ContentModFighterRule(ContentMod):
     """
     Rule modifier
     """
+
+    objects: PolymorphicContentObjects[Self]
 
     help_text = "A modification to a fighter rule"
     rule = models.ForeignKey(
@@ -381,6 +393,8 @@ class ContentModFighterSkill(ContentMod):
     Skill modifier
     """
 
+    objects: PolymorphicContentObjects[Self]
+
     help_text = "A modification to a fighter skills"
     skill = models.ForeignKey(
         "ContentSkill",
@@ -414,6 +428,8 @@ class ContentModSkillTreeAccess(ContentMod):
     """
     Modifies fighter skill tree access (primary/secondary)
     """
+
+    objects: PolymorphicContentObjects[Self]
 
     help_text = "A modification to fighter skill tree access"
 
@@ -458,6 +474,8 @@ class ContentModPsykerDisciplineAccess(ContentMod):
     Allows adding or removing psyker discipline access to fighters.
     """
 
+    objects: PolymorphicContentObjects[Self]
+
     help_text = "A modification to fighter psyker discipline access"
 
     discipline = models.ForeignKey(
@@ -500,6 +518,8 @@ class ContentModApplication(Content):
     lookup and its modifier is applied wherever the target appears on the
     list — without modifying the targeted library content directly.
     """
+
+    objects: ContentObjects[Self]
 
     # Models that may be targeted by a house-rule application.
     TARGET_MODELS = ("contentweaponprofile", "contentfighter")

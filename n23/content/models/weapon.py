@@ -13,6 +13,7 @@ This module contains:
 import logging
 import math
 from dataclasses import dataclass, field, replace
+from typing import Self
 
 from django.core.exceptions import ValidationError
 from django.db import models
@@ -22,6 +23,11 @@ from django.utils.functional import cached_property
 from simple_history.models import HistoricalRecords
 from simpleeval import simple_eval
 
+from gyrinx.typed_manager import (
+    ContentObjects,
+    ContentWeaponAccessoryObjects,
+    ContentWeaponProfileObjects,
+)
 from n23.models import FighterCostMixin, format_cost_display
 
 from .base import Content, ContentManager, ContentQuerySet, StatlineDisplay
@@ -34,6 +40,8 @@ class ContentWeaponTrait(Content):
     Represents a trait that can be associated with a weapon, such as 'Knockback'
     or 'Rapid Fire'.
     """
+
+    objects: ContentObjects[Self]
 
     name = models.CharField(max_length=255)
     description = models.TextField(
@@ -371,6 +379,7 @@ class ContentWeaponProfile(FighterCostMixin, Content):
 
         bulk_mark_assignments_dirty(assignments)
 
+    objects: ContentWeaponProfileObjects[Self]
     objects = ContentWeaponProfileManager.from_queryset(ContentWeaponProfileQuerySet)()
 
 
@@ -554,6 +563,7 @@ class ContentWeaponAccessory(FighterCostMixin, Content):
         verbose_name_plural = "Weapon Accessories"
         ordering = ["name"]
 
+    objects: ContentWeaponAccessoryObjects[Self]
     objects = ContentWeaponAccessoryManager.from_queryset(
         ContentWeaponAccessoryQuerySet
     )()

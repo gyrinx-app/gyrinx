@@ -11,10 +11,13 @@ gang of such a house picks a ranked set of skill trees (stored on the list as
 skill trees from these rules based on its rank.
 """
 
+from typing import Self
+
 from django.core.validators import MinValueValidator
 from django.db import models
 from simple_history.models import HistoricalRecords
 
+from gyrinx.typed_manager import ContentObjects
 from n23.models import FighterCategoryChoices
 
 from .base import Content
@@ -28,6 +31,8 @@ class ContentHouseSkillRankAccess(Content):
     gets the skill tree the gang ranked at ``slot`` as ``role``
     (primary or secondary)."
     """
+
+    objects: ContentObjects[Self]
 
     help_text = (
         "For a Gang-wide-skills House, maps a fighter rank to which ranked gang "

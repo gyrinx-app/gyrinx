@@ -360,6 +360,19 @@ bare class-body annotations (`objects: ModelObjects[Self]`,
 `DoesNotExist: ClassVar[type[ObjectDoesNotExist]]`). Django ignores those
 annotations. Use `TYPE_CHECKING` only when a runtime import cycles.
 
+Models whose manager is `HistoryAwareManager` or `ContentManager` use
+`HistoryAwareObjects[Self]` or `ContentObjects[Self]` from
+`gyrinx.typed_manager`. `filter()` returns the queryset contract:
+`create_with_user` and `all_content` stay on the manager.
+`PolymorphicContentObjects` adds `instance_of` for `ContentMod` and
+expansion rules. A manager that adds methods uses a subclass
+(`NotificationObjects`, `ContentFighterObjects`, and the others in that
+module). Annotate the concrete model, not `AppBase` or `Content`. A base
+annotation hides a specialized manager on a subclass, and ty then treats
+field values as the field class (`CharField`, `ForeignKey`) because this
+project has no Django stubs. Leave a model unannotated when that surfaces in
+a module ty already checks.
+
 Every Django app in `INSTALLED_APPS` lives under `n26`, `n23`, or `gyrinx`
 (`n26.core`, `n26.library`, `n26.designsystem`, `n23.core`, `n23.content`, and
 the `gyrinx.*` apps, including `gyrinx.devserver`). `analytics` is the

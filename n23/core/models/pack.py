@@ -1,3 +1,5 @@
+from typing import Self
+
 from django.conf import settings
 from django.contrib.contenttypes.fields import GenericForeignKey
 from django.contrib.contenttypes.models import ContentType
@@ -8,6 +10,7 @@ from django.utils import timezone
 from simple_history.models import HistoricalRecords
 
 from gyrinx.base_models import AppBase
+from gyrinx.typed_manager import HistoryAwareObjects
 
 from .upload import upload_to
 
@@ -80,6 +83,8 @@ class CustomContentPackItem(AppBase):
     to be associated with a pack via a single table.
     """
 
+    objects: HistoryAwareObjects[Self]
+
     pack = models.ForeignKey(
         CustomContentPack,
         on_delete=models.CASCADE,
@@ -137,6 +142,8 @@ class CustomContentPackItem(AppBase):
 
 class CustomContentPackPermission(AppBase):
     """Grants a user a role on a content pack (e.g. editor)."""
+
+    objects: HistoryAwareObjects[Self]
 
     ROLE_CHOICES = [
         ("editor", "Editor"),
@@ -220,6 +227,8 @@ class CustomContentPackAttachment(AppBase):
     Unlike :class:`CustomContentPackItem`, this is not a polymorphic link to
     a content model — it stores an uploaded file directly.
     """
+
+    objects: HistoryAwareObjects[Self]
 
     pack = models.ForeignKey(
         CustomContentPack,

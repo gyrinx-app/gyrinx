@@ -28,6 +28,7 @@ See ``.claude/notes/battle-crew-design.md`` for the full design.
 
 import re
 from random import Random  # nosec B311 - game dice, not crypto
+from typing import Self
 
 from django.conf import settings
 from django.core.exceptions import ValidationError
@@ -35,6 +36,7 @@ from django.db import models
 from simple_history.models import HistoricalRecords
 
 from gyrinx.base_models import AppBase
+from gyrinx.typed_manager import HistoryAwareObjects
 
 __all__ = [
     "Crew",
@@ -1091,6 +1093,8 @@ class CrewMember(AppBase):
     top), enrolled by ``handlers.crew.sync_included_crew_members``.
     """
 
+    objects: HistoryAwareObjects[Self]
+
     CHOSEN = "chosen"
     DRAWN = "random"
     LINKED = "linked"
@@ -1199,6 +1203,8 @@ class CrewLineItem(AppBase):
     are only ever recorded.
     """
 
+    objects: HistoryAwareObjects[Self]
+
     crew = models.ForeignKey(
         Crew,
         on_delete=models.CASCADE,
@@ -1270,6 +1276,8 @@ class CrewStashItem(AppBase):
     value therefore counts in the live totals but never in the frozen rating
     snapshots (which cover members only).
     """
+
+    objects: HistoryAwareObjects[Self]
 
     crew = models.ForeignKey(
         Crew,

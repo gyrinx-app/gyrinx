@@ -1,3 +1,5 @@
+from typing import Self
+
 from django.contrib import admin
 from django.core import validators
 from django.db import models
@@ -5,10 +7,13 @@ from django.utils.translation import ngettext
 from simple_history.models import HistoricalRecords
 
 from gyrinx.base_models import AppBase
+from gyrinx.typed_manager import HistoryAwareObjects
 
 
 class PrintConfig(AppBase):
     """Configuration for customizing print output of a list."""
+
+    objects: HistoryAwareObjects[Self]
 
     # Card-style choices — which renderer to use for the printout.
     WEB = "web"

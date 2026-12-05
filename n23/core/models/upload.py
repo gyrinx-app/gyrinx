@@ -1,4 +1,5 @@
 import uuid
+from typing import Self
 
 from django.conf import settings
 from django.core.exceptions import ValidationError
@@ -7,6 +8,7 @@ from django.utils import timezone
 from simple_history.models import HistoricalRecords
 
 from gyrinx.base_models import AppBase
+from gyrinx.typed_manager import HistoryAwareObjects
 
 UPLOAD_ALLOWED_EXTENSIONS = {"jpg", "jpeg", "png", "gif", "webp"}
 
@@ -20,6 +22,8 @@ def upload_to(instance, filename):
 
 class UploadedFile(AppBase):
     """Model to track user file uploads with metadata."""
+
+    objects: HistoryAwareObjects[Self]
 
     # File field
     file = models.FileField(upload_to=upload_to)
