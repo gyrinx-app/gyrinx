@@ -227,33 +227,40 @@ class FighterBalance:
                     )
                 )
                 continue
-            parts = [line for line in assignment.lines if line.amount]
-            if len(parts) <= 1:
+            base = next(
+                (line for line in assignment.lines if line.kind == KIND_BASE), None
+            )
+            extras = [
+                line
+                for line in assignment.lines
+                if line.kind != KIND_BASE and line.amount
+            ]
+            # A zero base still labels the weapon when a profile, accessory or
+            # upgrade is what the rating comes from. Collapsing to one line
+            # would hide that split.
+            if extras:
                 note = ""
-                if parts and parts[0].pricing == PRICING_USER_OVERRIDE:
-                    note = "Cost override"
-                rows.append(
-                    ReceiptRow(
-                        assignment.equipment_name, assignment.computed, note=note
+                amount = 0
+                if base is not None:
+                    amount = base.amount
+                    if base.pricing == PRICING_USER_OVERRIDE:
+                        note = "Cost override"
+                rows.append(ReceiptRow(assignment.equipment_name, amount, note=note))
+                for line in extras:
+                    rows.append(
+                        ReceiptRow(
+                            _PART_LABELS.get(line.kind, line.kind),
+                            line.amount,
+                            depth=1,
+                        )
                     )
-                )
                 continue
-            base = next((line for line in parts if line.kind == KIND_BASE), None)
-            if base is not None:
-                note = "Cost override" if base.pricing == PRICING_USER_OVERRIDE else ""
-                rows.append(
-                    ReceiptRow(assignment.equipment_name, base.amount, note=note)
-                )
-            else:
-                rows.append(ReceiptRow(assignment.equipment_name, 0))
-            for line in parts:
-                if line.kind == KIND_BASE:
-                    continue
-                rows.append(
-                    ReceiptRow(
-                        _PART_LABELS.get(line.kind, line.kind), line.amount, depth=1
-                    )
-                )
+            note = ""
+            if base is not None and base.pricing == PRICING_USER_OVERRIDE:
+                note = "Cost override"
+            rows.append(
+                ReceiptRow(assignment.equipment_name, assignment.computed, note=note)
+            )
 
         if self.advancements:
             rows.append(ReceiptRow("Advancements", self.advancements))
@@ -419,7 +426,7 @@ class ListBalance:
         return problems
 
 
-def _assignment_balance(virtual) -> AssignmentBalance:
+def _assignment_balance(virtual, *, sources=True) -> AssignmentBalance:
     """Build the balance entry for one virtual assignment.
 
     Mirrors VirtualListFighterEquipmentAssignment.cost_int() exactly: default
@@ -450,10 +457,16 @@ def _assignment_balance(virtual) -> AssignmentBalance:
     elif assignment.pinned_base_amount is not None:
         base_pricing = PRICING_PINNED
         base_detail = assignment.pinned_base_state
-        base_source = _source_repr(
-            assignment.pinned_base_state,
-            assignment.pinned_base_amount,
-            _pin_fk(assignment),
+        # Source names are for the staff tooltip. Resolving each one queries,
+        # and the gang receipt does not show them.
+        base_source = (
+            _source_repr(
+                assignment.pinned_base_state,
+                assignment.pinned_base_amount,
+                _pin_fk(assignment),
+            )
+            if sources
+            else ""
         )
     else:
         base_pricing, base_detail, base_source = PRICING_LIVE, "", ""
@@ -461,6 +474,10 @@ def _assignment_balance(virtual) -> AssignmentBalance:
     profile_rows = assignment.profile_rows.all()
     accessory_rows = assignment.accessory_rows.all()
     upgrade_rows = assignment.upgrade_rows.all()
+
+    def _source(rows) -> str:
+        return _rows_source_repr(rows) if sources else ""
+
     lines = (
         ComponentLine(
             KIND_BASE,
@@ -473,19 +490,19 @@ def _assignment_balance(virtual) -> AssignmentBalance:
             KIND_PROFILES,
             assignment.weapon_profiles_cost_int(),
             _rows_pricing(profile_rows),
-            source_repr=_rows_source_repr(profile_rows),
+            source_repr=_source(profile_rows),
         ),
         ComponentLine(
             KIND_ACCESSORIES,
             assignment.weapon_accessories_cost_int(),
             _rows_pricing(accessory_rows),
-            source_repr=_rows_source_repr(accessory_rows),
+            source_repr=_source(accessory_rows),
         ),
         ComponentLine(
             KIND_UPGRADES,
             assignment.upgrade_cost_int(),
             _rows_pricing(upgrade_rows),
-            source_repr=_rows_source_repr(upgrade_rows),
+            source_repr=_source(upgrade_rows),
         ),
     )
 
@@ -506,10 +523,12 @@ def _assignment_balance(virtual) -> AssignmentBalance:
     )
 
 
-def _fighter_balance(fighter) -> FighterBalance:
+def _fighter_balance(fighter, *, sources=True) -> FighterBalance:
     zero_costed = fighter.should_have_zero_cost
 
-    assignments = tuple(_assignment_balance(v) for v in fighter.assignments())
+    assignments = tuple(
+        _assignment_balance(v, sources=sources) for v in fighter.assignments()
+    )
     base = fighter._base_cost_int
     advancements = fighter._advancement_cost_int
     roll_results = fighter._roll_result_cost_int
@@ -549,18 +568,20 @@ def _fighter_balance(fighter) -> FighterBalance:
     )
 
 
-def build_balance_sheet(lst: List) -> ListBalance:
+def build_balance_sheet(lst: List, *, sources=True) -> ListBalance:
     """Build the balance sheet for a list. Read-only; never writes.
 
     The decomposition mirrors the live cost computation (``cost_int()``) at
     each level; the situation-matrix tests assert the two agree, so a change
     to cost semantics that this module doesn't track fails loudly rather than
-    silently reconciling.
+    silently reconciling. ``sources=False`` skips the pin-source names. Amounts
+    are unchanged; the gang receipt does not show those names, and each one
+    would query.
     """
     fighters = []
     stash = None
     for fighter in lst.fighters():
-        balance = _fighter_balance(fighter)
+        balance = _fighter_balance(fighter, sources=sources)
         if balance.is_stash:
             stash = balance
         else:

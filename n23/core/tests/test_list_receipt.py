@@ -11,7 +11,17 @@ from django.db import connection
 from django.test.utils import CaptureQueriesContext
 from django.urls import reverse
 
+from n23.content.models import ContentFighterEquipmentListItem
 from n23.content.models.roll_table import ContentRollTable, ContentRollTableRow
+from n23.core.cost.balance_sheet import (
+    KIND_ACCESSORIES,
+    KIND_BASE,
+    PRICING_LIVE,
+    PRICING_USER_OVERRIDE,
+    AssignmentBalance,
+    ComponentLine,
+    FighterBalance,
+)
 from n23.core.handlers.equipment.cost_override import handle_equipment_cost_override
 from n23.core.handlers.equipment.purchase import (
     handle_equipment_upgrade,
@@ -24,6 +34,7 @@ from n23.core.models.list import (
     ListFighterAdvancement,
     ListFighterRollResult,
 )
+from n23.core.models.list.assignment import PinState
 from n23.core.tests.test_balance_sheet import (
     buy_accessory,
     buy_equipment,
@@ -242,6 +253,40 @@ def test_receipt_permissions_follow_the_list(client, user, make_user, gang):
     assert client.get(missing).status_code == 404
 
 
+def test_zero_weapon_base_keeps_the_accessory_line():
+    """A free overridden weapon still labels the accessory that adds rating."""
+    assignment = AssignmentBalance(
+        assignment_id=None,
+        equipment_name="Lasgun",
+        kind="assigned",
+        lines=(
+            ComponentLine(KIND_BASE, 0, PRICING_USER_OVERRIDE),
+            ComponentLine(KIND_ACCESSORIES, 8, PRICING_LIVE),
+        ),
+        total_cost_override=None,
+        computed=8,
+        cached_rating=8,
+        dirty=False,
+    )
+    fighter = FighterBalance(
+        fighter_id=uuid.uuid4(),
+        name="Bob",
+        is_stash=False,
+        zero_costed=False,
+        base=50,
+        advancements=0,
+        assignments=(assignment,),
+        computed=58,
+        cached_rating=58,
+        dirty=False,
+    )
+    rows = {row.label: row for row in fighter.receipt_rows()}
+    assert rows["Lasgun"].amount == 0
+    assert rows["Lasgun"].note == "Cost override"
+    assert rows["Accessories"].amount == 8
+    assert sum(row.amount for row in fighter.receipt_rows()) == fighter.computed
+
+
 def test_list_actions_menu_links_to_the_receipt(client, user, gang):
     """The gang actions menu links to the receipt. The rating figure does not."""
     client.force_login(user)
@@ -268,7 +313,7 @@ def _stable_query_count(render):
 def test_receipt_query_count_does_not_grow_per_fighter(
     client, user, make_list, make_content_fighter, content_house, make_equipment
 ):
-    """A second fighter with a weapon does not add a query per fighter."""
+    """A second fighter with a source-pinned weapon does not add a query."""
     lst = make_list("Query Gang")
     fighter_type = make_content_fighter(
         type="Ganger",
@@ -277,6 +322,9 @@ def test_receipt_query_count_does_not_grow_per_fighter(
         base_cost=50,
     )
     weapon = make_equipment("Autogun", cost=10)
+    ContentFighterEquipmentListItem.objects.create(
+        fighter=fighter_type, equipment=weapon, cost=10
+    )
 
     def arm(name):
         fighter = hire_fighter(user, lst, fighter_type, name=name)
@@ -292,6 +340,13 @@ def test_receipt_query_count_does_not_grow_per_fighter(
             response = client.get(url)
         assert response.status_code == 200
         return len(ctx.captured_queries)
+
+    sheet = client.get(url).context["sheet"]
+    base = next(
+        line for line in sheet.fighters[0].assignments[0].lines if line.kind == "base"
+    )
+    assert base.detail == PinState.SOURCE
+    assert base.source_repr == ""
 
     before = _stable_query_count(render)
     arm("Two")
