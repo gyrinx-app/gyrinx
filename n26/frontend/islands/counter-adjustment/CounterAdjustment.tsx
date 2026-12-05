@@ -126,6 +126,9 @@ function AdjustmentPage({
                 />
                 <input type="hidden" name="adjust" value="1" />
                 <input type="hidden" name="back" value={page.back} />
+                {pending === "reset" && (
+                    <input type="hidden" name="reset" value="1" />
+                )}
                 {children}
             </WorkflowPage>
         </PageSubmit>

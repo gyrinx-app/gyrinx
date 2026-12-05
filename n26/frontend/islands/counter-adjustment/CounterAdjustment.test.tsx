@@ -244,15 +244,10 @@ it("shows the pending state on Reset adjustment and still posts reset", async ()
     const save = screen.getByRole<HTMLButtonElement>("button", {
         name: "Save",
     });
-    const posted: FormData[] = [];
-    reset.form!.addEventListener("submit", (event) => {
-        const formData = new FormData(reset.form!);
-        const submitter = event.submitter as HTMLButtonElement | null;
-        if (submitter?.name) formData.append(submitter.name, submitter.value);
-        posted.push(formData);
-    });
     await user.click(reset);
-    expect(posted[0].get("reset")).toBe("1");
+    // A disabled submit button is omitted from the POST. The hidden marker
+    // is what the browser still sends after Reset becomes pending.
+    expect(new FormData(reset.form!).get("reset")).toBe("1");
     expect(reset.name).toBe("reset");
     expect(reset.value).toBe("1");
     expect(reset.getAttribute("aria-busy")).toBe("true");
