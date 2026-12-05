@@ -27,7 +27,7 @@
             <p>{{ thing.library_author_help }}</p>
         </c-n26.prose>
     {% endif %}
-    <c-n26.form-section title="This slot type" class="mt-8">
+    <c-n26.form-section title="This slot type" :boxed="True" class="mt-8">
         <form method="post" class="max-w-xl space-y-5">
             {% csrf_token %}
             <input type="hidden" name="act" value="edit">
@@ -45,6 +45,7 @@
     {% for section in sections %}
         <c-n26.form-section title="{{ section.title }}"
                             description="{{ section.description }}"
+                            :boxed="True"
                             class="mt-10">
             {% if section.rows %}
                 <c-ui.table>
@@ -66,6 +67,7 @@
             {% endif %}
         </c-n26.form-section>
         <c-n26.form-section title="Add {{ section.part_article }} {{ section.part_name }}"
+                            :boxed="True"
                             class="mt-6">
             {% if section.part_help %}
                 <c-n26.prose class="max-w-2xl">
