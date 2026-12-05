@@ -145,9 +145,6 @@ class LedgerEntry(Base):
 
 
 class LedgerEvent(Base):
-    # Django's model metaclass installs ``_meta``. The annotation is for
-    # type checkers; nothing is assigned at runtime.
-    _meta: ClassVar[Options]
     """An append-only record of one change and who made it.
 
     It is about an assignment when money or kit moved, and about a model
@@ -155,6 +152,10 @@ class LedgerEvent(Base):
     characteristic set by hand. Every event is pinned to its gang, so a
     gang's whole history is one indexed query.
     """
+
+    # Django's model metaclass installs ``_meta``. The annotation is for
+    # type checkers; nothing is assigned at runtime.
+    _meta: ClassVar[Options]
 
     objects: ModelObjects[Self]
 
