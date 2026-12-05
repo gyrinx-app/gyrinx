@@ -128,11 +128,11 @@ function ChoiceFields({
     return (
         <RadioGroup legend={choice.legend}>
             {choice.items.length > 0 ? (
-                <ul className="text-sm">
+                <Text as="ul" variant="small">
                     {choice.items.map((item, index) => (
                         <li key={`${item}-${index}`}>{item}</li>
                     ))}
-                </ul>
+                </Text>
             ) : null}
             {choice.options.map((option) => (
                 <RadioOption
@@ -315,13 +315,17 @@ export function ConfirmAction(props: ConfirmActionProps) {
                         </div>
                     ))}
                     {section.links && section.links.length > 0 ? (
-                        <ul className="mt-2 space-y-1 text-sm">
+                        <Text
+                            as="ul"
+                            variant="small"
+                            className="mt-2 space-y-1"
+                        >
                             {section.links.map((link) => (
                                 <li key={link.href}>
                                     <Link href={link.href}>{link.label}</Link>
                                 </li>
                             ))}
-                        </ul>
+                        </Text>
                     ) : null}
                 </section>
             ))}
