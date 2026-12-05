@@ -587,6 +587,7 @@ def start_action(op, fighter, action, request_key, allowance=None, *, by_hand=Fa
         source={
             "action": str(action.pk),
             "name": str(action),
+            "requires_ended_cycle": action.requires_ended_cycle,
             "assignment": str(source_assignment.pk) if source_assignment else None,
         },
     )
@@ -608,7 +609,15 @@ def start_action(op, fighter, action, request_key, allowance=None, *, by_hand=Fa
     return record
 
 
-def _locked(op, record):
+def started_in_ended_cycle_flow(record):
+    """Use cycle attribution for records that predate the entry-rule snapshot."""
+    return record.source.get(
+        "requires_ended_cycle",
+        bool(record.cycle_id and record.action.requires_ended_cycle),
+    )
+
+
+def _locked(op, record, *, historical=False):
     locked = (
         ActionRecord.objects.select_for_update(of=("self",))
         .select_related("fighter", "fighter__membership", "action", "allowance")
@@ -617,7 +626,9 @@ def _locked(op, record):
     )
     if locked is None:
         raise Refusal("That action use does not belong to this gang.")
-    if locked.action.requires_ended_cycle:
+    if started_in_ended_cycle_flow(locked) or (
+        not historical and locked.action.requires_ended_cycle
+    ):
         from n26.core.post_cycle import can_use_ended_cycle
 
         if not can_use_ended_cycle(op.actor, op.gang, locked.cycle):
@@ -1053,7 +1064,7 @@ def has_recorded_action_roll(record):
 
 
 def cancel_action(op, record):
-    record = _locked(op, record)
+    record = _locked(op, record, historical=True)
     _refuse_unless_owned(op, record.fighter)
     if record.state == ActionRecord.State.CANCELLED:
         return record
@@ -1183,7 +1194,7 @@ def reopen_action(op, record):
     allowance, as if it had never been touched. Earlier ranks resolve first,
     so a use cannot reopen behind a later one that is already taken.
     """
-    record = _locked(op, record)
+    record = _locked(op, record, historical=True)
     _refuse_unless_owned(op, record.fighter)
     if record.state != ActionRecord.State.APPLIED_BY_HAND:
         raise Refusal("That action use was not applied by hand.")
@@ -1379,7 +1390,7 @@ def undo_action(op, record, *, expected):
     from n26.core.advancements import advancement_undo_snapshot, undo_advancement_result
     from n26.library.models import ResolveAdvancement
 
-    record = _locked(op, record)
+    record = _locked(op, record, historical=True)
     _refuse_unless_owned(op, record.fighter)
     if is_standard_action(record.action, TRAIN):
         return _undo_train(op, record, expected)

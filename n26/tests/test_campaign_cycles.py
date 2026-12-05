@@ -2678,6 +2678,7 @@ def test_pack_action_survives_renames_and_undo_uses_the_recorded_payment(
     assert any(
         row["action"] == "Salvage Run" and row["state"] == "Undone" for row in records
     )
+    authoring.revise(action, requires_ended_cycle=False, cycle_fighter_limit=None)
     post_cycle_flag.delete()
     assert client.get(original).status_code == 404
     assert client.post(second["commandHref"], second["values"]).status_code in {
@@ -2685,3 +2686,59 @@ def test_pack_action_survives_renames_and_undo_uses_the_recorded_payment(
         404,
     }
     assert gang.recompute_credits() == balance
+
+
+def test_changing_action_entry_keeps_cycle_free_receipts_and_cancellation(
+    client, owner, gang_type, make_profile, counter_tracking
+):
+    from n26.core.action_stages import flow_url
+    from n26.core.models import ActionRecord
+    from n26.core.operations import operation
+    from n26.library import authoring
+    from n26.tests.sandbox.actions import hire
+
+    gang = found_gang("Yard workers", gang_type, owner=owner, budget=500)
+    fighter = hire(gang, make_profile("Worker"), "Mara")
+    outcome = authoring.create_outcome(
+        "Finish shift", authoring.apply_changes(authoring.give_gang_credits(15))
+    )
+    action = authoring.create_action("Yard shift", "post_cycle", outcomes=[outcome])
+    with operation(gang, actor=owner) as op:
+        op.assign(action, miniature=fighter)
+    client.force_login(owner)
+    opening_balance = gang.recompute_credits()
+
+    def start():
+        with operation(gang, actor=owner) as op:
+            record = op.start_action(fighter, action, uuid4())
+            return op.save_action_choices(record, outcome=outcome, terms={})
+
+    def page(record, step):
+        return client.get(flow_url(fighter, record, step), follow=True).context[
+            "action_props"
+        ]
+
+    def submit(props):
+        return client.post(props["commandHref"], props["values"])
+
+    completed = start()
+    assert submit(page(completed, "review")).status_code == 200
+    assert gang.recompute_credits() == opening_balance + 15
+    draft = start()
+    stale = page(draft, "review")
+    # Records predating the entry-rule snapshot have only their cycle attribution.
+    ActionRecord.objects.filter(pk__in=[completed.pk, draft.pk]).update(source={})
+    authoring.revise(action, requires_ended_cycle=True)
+    refusal = submit(stale)
+    assert refusal.status_code == 422
+    assert "ended cycle" in refusal.json()["errors"]["__all__"][0]
+    held = page(draft, "resume")
+    assert held["facts"]["stage"] == "on-hold"
+    assert held["facts"]["cancel_href"]
+    assert submit(page(draft, "cancel")).status_code == 200
+    receipt = page(completed, "resume")
+    assert receipt["facts"]["receipt"][0]["value"] == "+15¢"
+    assert submit(page(completed, "undo")).status_code == 200
+    assert gang.recompute_credits() == opening_balance
+    with pytest.raises(Refusal, match="ended cycle"):
+        start()
