@@ -2154,7 +2154,12 @@ class Operation:
         model_name: str,
         paid: int | None = None,
         owner: User | None = None,
-        option: DefaultAssignmentSet | Iterable[DefaultAssignmentSet] | None = None,
+        option: (
+            DefaultAssignmentSet
+            | list[DefaultAssignmentSet]
+            | tuple[DefaultAssignmentSet, ...]
+            | None
+        ) = None,
         **kwargs,
     ) -> Miniature:
         """Hire a model: a gang-hosted assignment naming a profile.
@@ -2319,7 +2324,12 @@ class Operation:
     def rechoose(
         self,
         carrier: Assignment,
-        option: DefaultAssignmentSet | Iterable[DefaultAssignmentSet] | None = None,
+        option: (
+            DefaultAssignmentSet
+            | list[DefaultAssignmentSet]
+            | tuple[DefaultAssignmentSet, ...]
+            | None
+        ) = None,
         note: str = "",
     ) -> Assignment:
         """Replace an assignment's selected option sets and adjust its price.
@@ -2830,6 +2840,8 @@ class Operation:
                 )
             kwargs.setdefault("chosen_for_status_revision", host.status_revision)
         _clear_dismissal(anchor, slot, kwargs)
+        if holding:
+            kwargs.setdefault("kind", LedgerEvent.Kind.GRANTED)
         picked = self.assign(
             chosen,
             caused_by=kwargs.pop("caused_by", None if holding else anchor),
@@ -2839,7 +2851,6 @@ class Operation:
             chosen_for_holding_revision=anchor.ownership_revision if holding else None,
             paid=0,
             reason=Reason.GRANTED,
-            kind=LedgerEvent.Kind.GRANTED if holding else None,
             **kwargs,
         )
         record = kwargs.get("action_record")
@@ -3076,7 +3087,12 @@ class Operation:
         paid: int | None = None,
         trade_points: int | None = None,
         activity: Activity | None = None,
-        option: DefaultAssignmentSet | Iterable[DefaultAssignmentSet] | None = None,
+        option: (
+            DefaultAssignmentSet
+            | list[DefaultAssignmentSet]
+            | tuple[DefaultAssignmentSet, ...]
+            | None
+        ) = None,
         **kwargs,
     ) -> Assignment:
         """Buy an assignable using listing defaults or explicit purchase terms.
