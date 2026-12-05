@@ -411,12 +411,22 @@ class TestTheNamesOnACampaign:
             selected_badge="guilder",
         )
 
-        body = client.get(
-            f"/n26/campaigns/{table.pk}/players/add/?q=vex"
-        ).content.decode()
-        below_the_bar = body.split("</header>")[-1]
-        # Count the arbitrator breadcrumb, participant row and both search results.
-        assert below_the_bar.count(badge_svg(GUILDER).strip()) == 4
+        from n26.tests.test_react_helpers import island_props
+
+        response = client.get(f"/n26/campaigns/{table.pk}/players/add/?q=vex")
+        below_the_bar = response.content.decode().split("</header>")[-1]
+        # The breadcrumb still draws the arbitrator. The list shares one mark.
+        assert below_the_bar.count(badge_svg(GUILDER).strip()) == 1
+        props = island_props(response, "add-player")
+        assert [row["person"]["name"] for row in props["players"]] == ["vex"]
+        assert [(row["person"]["name"], row["note"]) for row in props["people"]] == [
+            ("vex", "Already asked"),
+            ("vexation", ""),
+        ]
+        named = [*props["players"], *props["people"]]
+        assert all(row["person"]["badge"] == "guilder" for row in named)
+        assert list(props["badges"]) == ["guilder"]
+        assert props["badges"]["guilder"]["svg"]["tag"] == "svg"
 
     def test_the_players_screen_reads_the_arbitrators_badge_with_the_campaign(
         self, table, supporter

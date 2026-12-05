@@ -61,20 +61,6 @@
 }
 
 /*
- * Overlay the loading indicator without changing result-list height during htmx
- * requests.
- */
-.n26-awaiting > .n26-awaiting-mark {
-    display: none;
-}
-
-.n26-awaiting.htmx-request > .n26-awaiting-mark {
-    display: flex;
-}
-
-/* Keep the overlay independent of the results element that htmx replaces. */
-
-/*
  * Set font-sans so the page, Tailwind utilities and kit components share Mynor and its
  * fallback stack. Leave the monospace token unchanged.
  */

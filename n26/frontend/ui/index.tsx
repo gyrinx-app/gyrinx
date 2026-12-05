@@ -1108,12 +1108,14 @@ export function Badge({
 }: {
     children: ReactNode;
     className?: string;
-    color?: "amber" | "ink" | "red";
+    color?: "amber" | "ink" | "red" | "green" | "orange";
 }) {
     const recipe = {
         amber: cotton.badge,
         ink: cotton.badgeInk,
         red: cotton.badgeRed,
+        green: cotton.badgeGreen,
+        orange: cotton.badgeOrange,
     }[color];
     return <span className={`${recipe} ${className}`}>{children}</span>;
 }
