@@ -6,8 +6,12 @@ This module contains:
 - ContentAttributeValue: Allowed values for attributes
 """
 
+from typing import Self
+
 from django.db import models
 from simple_history.models import HistoricalRecords
+
+from gyrinx.typed_manager import ContentObjects
 
 from .base import Content
 
@@ -17,6 +21,8 @@ class ContentAttribute(Content):
     Represents an attribute that can be associated with gangs/lists
     (e.g., Alignment, Alliance, Affiliation).
     """
+
+    objects: ContentObjects[Self]
 
     help_text = "Defines attributes that can be associated with gangs, such as Alignment, Alliance, or Affiliation."
     name = models.CharField(
@@ -52,6 +58,8 @@ class ContentAttributeValue(Content):
     """
     Represents allowed values for a ContentAttribute.
     """
+
+    objects: ContentObjects[Self]
 
     help_text = "Defines the allowed values for a gang attribute."
     attribute = models.ForeignKey(

@@ -18,7 +18,7 @@ from gyrinx.base_models import AppBase
 from gyrinx.history_aware_manager import HistoryAwareManager
 from gyrinx.models import Base
 from gyrinx.site import icons as banner_icons
-from gyrinx.typed_manager import ModelObjects
+from gyrinx.typed_manager import HistoryAwareObjects, ModelObjects, NotificationObjects
 
 logger = logging.getLogger(__name__)
 
@@ -63,6 +63,8 @@ class WritePause(Base):
 
 class Banner(AppBase):
     """Site-wide banner shown to all users on the homepage."""
+
+    objects: HistoryAwareObjects[Self]
 
     text = models.TextField(help_text="The main message text of the banner")
     cta_text = models.CharField(
@@ -178,6 +180,8 @@ class ImpersonationLog(AppBase):
     This is an append-only audit log — like :class:`~gyrinx.analytics.models.Event`
     it does not declare ``HistoricalRecords``.
     """
+
+    objects: HistoryAwareObjects[Self]
 
     class EndedReason(models.TextChoices):
         MANUAL = "manual", "Stopped manually"
@@ -356,6 +360,7 @@ class Notification(AppBase):
         help_text="Bootstrap icon class, e.g. 'bi-info-circle'.",
     )
 
+    objects: NotificationObjects[Self]
     objects = NotificationManager.from_queryset(NotificationQuerySet)()
 
     class Meta:
@@ -728,6 +733,8 @@ class ChangelogEntry(AppBase):
     admin and sanitised at render time by whatever page shows it — the
     n26 dashboard runs it through its ``richtext`` filter.
     """
+
+    objects: HistoryAwareObjects[Self]
 
     date = models.DateField(help_text="The day the change shipped.")
     title = models.CharField(max_length=255, help_text="One line naming the change.")

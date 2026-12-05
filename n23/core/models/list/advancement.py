@@ -1,11 +1,13 @@
 import logging
 from dataclasses import dataclass
+from typing import Self
 
 from django.core.exceptions import ValidationError
 from django.db import models
 from simple_history.models import HistoricalRecords
 
 from gyrinx.base_models import AppBase
+from gyrinx.typed_manager import HistoryAwareObjects
 from n23.content.models import (
     ContentFighter,
     ContentModStatApplyMixin,
@@ -100,6 +102,8 @@ class AdvancementStatMod(ContentModStatApplyMixin):
 
 class ListFighterAdvancement(AppBase):
     """Track advancements purchased by fighters using XP in campaign mode."""
+
+    objects: HistoryAwareObjects[Self]
 
     # Types of advancements
     ADVANCEMENT_STAT = "stat"

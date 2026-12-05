@@ -5,11 +5,14 @@ This module contains:
 - ContentAvailabilityPreset: Configurable availability defaults for fighters/categories/houses
 """
 
+from typing import Self
+
 from django.db import models
 from django.db.models import Case, IntegerField, Q, Value, When
 from multiselectfield import MultiSelectField
 from simple_history.models import HistoricalRecords
 
+from gyrinx.typed_manager import ContentObjects
 from n23.models import FighterCategoryChoices
 
 from .base import Content
@@ -40,6 +43,8 @@ class ContentAvailabilityPreset(Content):
         - Category only: fighter=null, category=LEADER, house=null
         - House only: fighter=null, category=null, house=Goliath
     """
+
+    objects: ContentObjects[Self]
 
     help_text = "Preset availability filters for equipment browsing based on fighter, category, or house."
 

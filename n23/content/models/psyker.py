@@ -8,9 +8,13 @@ This module contains:
 - ContentFighterPsykerPowerDefaultAssignment: Default power assignments for fighters
 """
 
+from typing import Self
+
 from django.core.exceptions import ValidationError
 from django.db import models
 from simple_history.models import HistoricalRecords
+
+from gyrinx.typed_manager import ContentObjects
 
 from .base import Content
 
@@ -19,6 +23,8 @@ class ContentPsykerDiscipline(Content):
     """
     Represents a discipline of Psyker/Wyrd powers.
     """
+
+    objects: ContentObjects[Self]
 
     name = models.CharField(max_length=255, unique=True)
     generic = models.BooleanField(
@@ -41,6 +47,8 @@ class ContentPsykerPower(Content):
     """
     Represents a specific power within a discipline of Psyker/Wyrd powers.
     """
+
+    objects: ContentObjects[Self]
 
     name = models.CharField(max_length=255)
     discipline = models.ForeignKey(
@@ -65,6 +73,8 @@ class ContentFighterPsykerDisciplineAssignment(Content):
     """
     Represents a discipline assignment for a Psyker content fighter.
     """
+
+    objects: ContentObjects[Self]
 
     fighter = models.ForeignKey(
         "ContentFighter",
@@ -112,6 +122,8 @@ class ContentFighterPsykerPowerDefaultAssignment(Content):
     """
     Represents a default power assignment for a Psyker content fighter.
     """
+
+    objects: ContentObjects[Self]
 
     fighter = models.ForeignKey(
         "ContentFighter",

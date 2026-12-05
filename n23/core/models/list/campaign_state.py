@@ -11,7 +11,7 @@ from simple_history.models import HistoricalRecords
 
 from gyrinx.base_models import AppBase
 from gyrinx.models import Archived, Base
-from gyrinx.typed_manager import ModelObjects
+from gyrinx.typed_manager import HistoryAwareObjects, ModelObjects
 from n23.content.models import (
     ContentAttributeValue,
     ContentSkillCategory,
@@ -26,6 +26,8 @@ pylist = list
 
 class ListFighterInjury(AppBase):
     """Track injuries for fighters in campaign mode."""
+
+    objects: HistoryAwareObjects[Self]
 
     help_text = "Tracks lasting injuries sustained by a fighter during campaign play."
 
@@ -74,6 +76,8 @@ class ListFighterCounter(AppBase):
     The counter row is displayed on the fighter card by detecting that
     the fighter's content_fighter is in a ContentCounter.restricted_to_fighters set.
     """
+
+    objects: HistoryAwareObjects[Self]
 
     help_text = "Tracks the value of a counter for a specific fighter."
 
@@ -215,6 +219,8 @@ class ListSkillTreeAssignment(Base, Archived):
 class CapturedFighter(AppBase):
     """Tracks a fighter being held captive by another gang."""
 
+    objects: HistoryAwareObjects[Self]
+
     # The captured fighter
     fighter = models.OneToOneField(
         ListFighter,
@@ -291,6 +297,8 @@ class ListFighterStatOverride(AppBase):
     Allows overriding individual stat values for a ListFighter
     when they have a custom statline.
     """
+
+    objects: HistoryAwareObjects[Self]
 
     help_text = (
         "Represents a stat override for a ListFighter with a custom statline. "

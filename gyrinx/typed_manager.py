@@ -6,15 +6,22 @@ model. ``ModelObjects`` names that contract: ``get`` returns the model,
 ``first`` and ``last`` may return ``None``, and ``values`` / ``values_list``
 return rows rather than model instances.
 
-Never assign this class as a model's manager. An explicit manager is stored
-on the model and can be written into migrations. The module lives in the
-platform package so a model file can name the contract without importing an
-edition's model package. Annotate ``objects`` on
-each model that does not already assign it, as a bare annotation:
-``objects: ModelObjects[Self]``. Django ignores annotations, so the real
-manager stays in place. Putting that annotation on ``Base`` would hide a
-custom manager such as ``ContentManager`` from the type checker, and field
-access on the result would be typed as ``CharField`` rather than ``str``.
+Never assign one of these classes as a model's manager. An explicit manager
+is stored on the model and can be written into migrations. The module lives
+in the platform package so a model file can name the contract without
+importing an edition's model package. Annotate ``objects`` on each concrete
+model, as a bare annotation: ``objects: ModelObjects[Self]``. Django ignores
+annotations, so the real manager stays in place.
+
+``HistoryAwareObjects`` is that contract for ``HistoryAwareManager``, including
+``create_with_user``. ``ContentObjects`` adds ``all_content`` and
+``with_packs``. A subclass that adds queryset methods gets its own subclass
+of those contracts. Do not put the annotation on ``AppBase`` or ``Content``:
+a subclass that assigns its own manager would keep the base annotation and
+lose those methods. Checked modules would also see field values as
+``CharField`` or ``ForeignKey``, and reverse relations such as
+``Crew.members`` would disappear, until Django field descriptors are visible
+to the type checker.
 """
 
 from collections.abc import Iterator
@@ -242,4 +249,118 @@ class ModelObjects[ModelT: models.Model]:
         raise NotImplementedError
 
     def iterator(self, chunk_size: int | None = None) -> Iterator[ModelT]:
+        raise NotImplementedError
+
+
+class HistoryAwareObjects[ModelT: models.Model](ModelObjects[ModelT]):
+    """``objects`` when the real manager is ``HistoryAwareManager``.
+
+    Not assigned on a model. ``create_with_user`` returns the model.
+    ``filter`` stays on this queryset. ``update_with_user`` counts rows.
+    """
+
+    def create_with_user(self, user: object = None, **kwargs: object) -> ModelT:
+        raise NotImplementedError
+
+    def bulk_create_with_history(
+        self, objs: object, user: object = None, **kwargs: object
+    ) -> list[ModelT]:
+        raise NotImplementedError
+
+    def update_with_user(self, user: object = None, **kwargs: object) -> int:
+        raise NotImplementedError
+
+    def delete_with_user(self, user: object = None) -> tuple[int, dict[str, int]]:
+        raise NotImplementedError
+
+
+class ContentObjects[ModelT: models.Model](ModelObjects[ModelT]):
+    """``objects`` when the real manager is ``ContentManager``.
+
+    ``all_content`` and ``with_packs`` return this queryset, including pack
+    rows that the default ``get_queryset`` leaves out.
+    """
+
+    def all_content(self) -> Self:
+        raise NotImplementedError
+
+    def with_packs(self, packs: object, include_archived_items: bool = False) -> Self:
+        raise NotImplementedError
+
+    def exclude_pack_content(self) -> Self:
+        raise NotImplementedError
+
+
+class NotificationObjects[ModelT: models.Model](HistoryAwareObjects[ModelT]):
+    """``Notification.objects``. Inbox filters return this queryset."""
+
+    def for_recipient(self, user: object) -> Self:
+        raise NotImplementedError
+
+    def active(self) -> Self:
+        raise NotImplementedError
+
+    def archived_bucket(self) -> Self:
+        raise NotImplementedError
+
+    def unread(self) -> Self:
+        raise NotImplementedError
+
+    def unread_count_for(self, user: object) -> int:
+        raise NotImplementedError
+
+    def banners_for(self, user: object, obj: object) -> Self:
+        raise NotImplementedError
+
+
+class ListActionObjects[ModelT: models.Model](HistoryAwareObjects[ModelT]):
+    """``ListAction.objects``. ``latest_for_list`` is the newest row, or none."""
+
+    def latest_for_list(self, list_id: object) -> ModelT | None:
+        raise NotImplementedError
+
+
+class ContentFighterObjects[ModelT: models.Model](ContentObjects[ModelT]):
+    """``ContentFighter.objects``, including house availability."""
+
+    def without_stash(self) -> Self:
+        raise NotImplementedError
+
+    def available_for_house(
+        self,
+        house: object,
+        include: object = (),
+        exclude: object = (),
+    ) -> Self:
+        raise NotImplementedError
+
+
+class ContentEquipmentUpgradeObjects[ModelT: models.Model](ContentObjects[ModelT]):
+    """``ContentEquipmentUpgrade.objects``."""
+
+    def with_cost_for_fighter(self, content_fighter: object) -> Self:
+        raise NotImplementedError
+
+
+class ContentWeaponProfileObjects[ModelT: models.Model](ContentObjects[ModelT]):
+    """``ContentWeaponProfile.objects``."""
+
+    def with_cost_for_fighter(self, content_fighter: object) -> Self:
+        raise NotImplementedError
+
+
+class ContentWeaponAccessoryObjects[ModelT: models.Model](ContentObjects[ModelT]):
+    """``ContentWeaponAccessory.objects``."""
+
+    def with_cost_for_fighter(self, content_fighter: object) -> Self:
+        raise NotImplementedError
+
+
+class AssignmentObjects[ModelT: models.Model](ModelObjects[ModelT]):
+    """``ListFighterEquipmentAssignment.objects``."""
+
+    def with_related_data(self) -> Self:
+        raise NotImplementedError
+
+    def create_with_facts(self, user: object = None, **kwargs: object) -> ModelT:
         raise NotImplementedError

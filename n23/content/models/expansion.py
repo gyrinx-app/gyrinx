@@ -13,7 +13,7 @@ This module contains:
 
 import logging
 from dataclasses import dataclass
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Self
 
 from django.core.exceptions import ValidationError
 from django.db import models
@@ -22,6 +22,7 @@ from multiselectfield import MultiSelectField
 from polymorphic.models import PolymorphicModel
 from simple_history.models import HistoricalRecords
 
+from gyrinx.typed_manager import ContentObjects
 from n23.models import FighterCategoryChoices, format_cost_display
 
 from .base import Content
@@ -53,6 +54,8 @@ class ContentEquipmentListExpansion(Content):
     Represents an expansion to equipment lists based on certain conditions.
     When all rules match for a fighter/list, the expansion items become available.
     """
+
+    objects: ContentObjects[Self]
 
     help_text = "An expansion to equipment lists that applies based on gang attributes, house, or fighter categories."
     name = models.CharField(
@@ -247,6 +250,8 @@ class ContentEquipmentListExpansionItem(Content):
     Represents a single equipment item that becomes available as part of an expansion.
     """
 
+    objects: ContentObjects[Self]
+
     help_text = "A piece of equipment that becomes available as part of an expansion."
     expansion = models.ForeignKey(
         ContentEquipmentListExpansion,
@@ -334,6 +339,8 @@ class ContentEquipmentListExpansionRule(PolymorphicModel, Content):
     Each subclass implements specific matching logic.
     """
 
+    objects: ContentObjects[Self]
+
     help_text = "Base class for equipment list expansion rules."
     history = HistoricalRecords()
 
@@ -362,6 +369,8 @@ class ContentEquipmentListExpansionRuleByAttribute(ContentEquipmentListExpansion
     Rule that matches based on gang attributes.
     If no attribute values are specified, matches any value except "not set".
     """
+
+    objects: ContentObjects[Self]
 
     help_text = (
         "Rule that matches based on gang attributes (e.g., affiliation, alignment)."
@@ -420,6 +429,8 @@ class ContentEquipmentListExpansionRuleByHouse(ContentEquipmentListExpansionRule
     Rule that matches based on the gang's house.
     """
 
+    objects: ContentObjects[Self]
+
     help_text = "Rule that matches based on the gang's house (e.g., Delaque, Goliath)."
     house = models.ForeignKey(
         "ContentHouse",
@@ -445,6 +456,8 @@ class ContentEquipmentListExpansionRuleByFighterCategory(
     """
     Rule that matches based on fighter categories.
     """
+
+    objects: ContentObjects[Self]
 
     help_text = "Rule that matches based on fighter categories (e.g., Leader, Champion, Vehicle)."
     fighter_categories = MultiSelectField(

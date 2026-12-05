@@ -8,10 +8,13 @@ This module contains:
 - ContentEquipmentInjuryLink: Ties equipment to the injuries it treats
 """
 
+from typing import Self
+
 from django.db import models
 from multiselectfield import MultiSelectField
 from simple_history.models import HistoricalRecords
 
+from gyrinx.typed_manager import ContentObjects
 from n23.models import FighterCategoryChoices
 
 from .base import Content
@@ -32,6 +35,8 @@ class ContentInjuryGroup(Content):
     """
     Represents a group of injuries that can be applied to specific fighter categories.
     """
+
+    objects: ContentObjects[Self]
 
     help_text = (
         "Groups injuries and specifies which fighter categories can receive them."
@@ -135,6 +140,8 @@ class ContentEquipmentInjuryLink(Content):
     location" rule expressible later: it needs to know which injury a fitted
     implant belongs to.
     """
+
+    objects: ContentObjects[Self]
 
     help_text = "Marks an item of equipment as treating a particular injury."
 

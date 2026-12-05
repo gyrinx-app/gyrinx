@@ -13,7 +13,7 @@ from simple_history.models import HistoricalRecords
 from gyrinx.history_mixin import HistoryMixin
 from gyrinx.models import Archived, Base
 from gyrinx.tracing import traced
-from gyrinx.typed_manager import ModelObjects
+from gyrinx.typed_manager import AssignmentObjects, ModelObjects
 from n23.content.models import (
     ContentEquipment,
     ContentEquipmentUpgrade,
@@ -1005,6 +1005,7 @@ class ListFighterEquipmentAssignment(HistoryMixin, Base, Archived):
                     }
                 )
 
+    objects: AssignmentObjects[Self]
     objects = ListFighterEquipmentAssignmentQuerySet.as_manager()
 
     class Meta:
