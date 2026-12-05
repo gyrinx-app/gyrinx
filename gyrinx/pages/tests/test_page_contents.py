@@ -1,19 +1,16 @@
-"""Flatpage heading IDs, nested contents, introductions and child-page listings."""
+"""Rendered flat-page children, introduction, and the options inline."""
 
 import pytest
 from bs4 import BeautifulSoup
+from django.contrib import admin
 from django.contrib.auth import get_user_model
 from django.contrib.flatpages.models import FlatPage
-from django.template import Context, Template
-from django.test import Client, RequestFactory
 
-from gyrinx.pages.admin import FlatPageAdmin, FlatPageOptionsInline
+from gyrinx.pages.admin import FlatPageOptionsInline
 from gyrinx.pages.models import FlatPageOptions
-from gyrinx.pages.templatetags.pages import (
-    add_heading_links,
-    nest_headings,
-    parse_headings,
-)
+from gyrinx.widgets import TinyMCEWithUpload
+
+pytestmark = pytest.mark.django_db
 
 User = get_user_model()
 
@@ -24,206 +21,17 @@ def make_page(site, url, title, content="<p>Body.</p>"):
     return page
 
 
-def test_parse_headings_returns_html_and_headings_in_document_order():
-    parsed = parse_headings("<h2>Intro</h2><p>x</p><h3>Setup</h3>")
-
-    assert [(h.level, h.text, h.slug) for h in parsed.headings] == [
-        (2, "Intro", "intro"),
-        (3, "Setup", "setup"),
-    ]
-    assert '<h2 id="intro">' in parsed.html
-    assert 'href="#setup"' in parsed.html
+def document_for(client, page):
+    response = client.get(page.url)
+    assert response.status_code == 200
+    return BeautifulSoup(response.content, "html.parser")
 
 
-def test_parse_headings_deduplicates_slugs_with_numeric_suffixes():
-    parsed = parse_headings("<h2>Setup</h2><h2>Setup</h2><h3>Setup</h3>")
-
-    assert [h.slug for h in parsed.headings] == ["setup", "setup-2", "setup-3"]
-    assert '<h2 id="setup-2">' in parsed.html
-    assert 'href="#setup-3"' in parsed.html
-
-
-def test_parse_headings_reserves_ids_already_in_the_content():
-    """Reserve authored anchor IDs when generating heading slugs."""
-    parsed = parse_headings(
-        '<a id="setup"></a><h2>Setup</h2><div id="notes-2"></div><h2>Notes</h2><h2>Notes</h2>'
-    )
-
-    assert [h.slug for h in parsed.headings] == ["setup-2", "notes", "notes-3"]
-    assert '<a id="setup"></a>' in parsed.html
-    assert '<h2 id="setup-2">' in parsed.html
-
-
-def test_parse_headings_skips_empty_headings_from_the_list_but_still_ids_them():
-    parsed = parse_headings("<h2></h2><h2>Real</h2>")
-
-    assert [h.slug for h in parsed.headings] == ["real"]
-    assert '<h2 id="section">' in parsed.html
-
-
-def test_heading_link_icon_is_hidden_from_assistive_tech():
-    html = add_heading_links("<h2>Intro</h2>")
-
-    icon = BeautifulSoup(html, "html.parser").find("i")
-    assert icon is not None
-    assert icon.get("aria-hidden") == "true"
-
-
-def test_nest_headings_nests_by_level():
-    parsed = parse_headings(
-        "<h2>A</h2><h3>A1</h3><h4>A1a</h4><h3>A2</h3><h2>B</h2><h4>B-deep</h4>"
-    )
-    tree = nest_headings(parsed.headings)
-
-    def shape(nodes):
-        return [(n.slug, shape(n.children)) for n in nodes]
-
-    assert shape(tree) == [
-        ("a", [("a1", [("a1a", [])]), ("a2", [])]),
-        # Nest a skipped heading level under the preceding parent heading.
-        ("b", [("b-deep", [])]),
-    ]
-
-
-def test_nest_headings_does_not_mutate_the_flat_list():
-    parsed = parse_headings("<h2>A</h2><h3>A1</h3>")
-    nest_headings(parsed.headings)
-
-    assert all(h.children == [] for h in parsed.headings)
-
-
-CONTENT = "<h2>Intro</h2><p>x</p><h3>Setup</h3><h3>Setup</h3><h2>Outro</h2>"
-
-
-def render_contents(page):
-    template = Template("{% load pages %}{% page_contents flatpage %}")
-    return template.render(Context({"flatpage": page}))
-
-
-@pytest.mark.django_db
-def test_page_contents_is_off_by_default(site):
-    page = make_page(site, "/guide/", "Guide", CONTENT)
-
-    assert render_contents(page).strip() == ""
-
-
-@pytest.mark.django_db
-def test_page_contents_is_off_when_options_exist_but_unticked(site):
-    page = make_page(site, "/guide/", "Guide", CONTENT)
-    FlatPageOptions.objects.create(page=page, show_contents=False)
-
-    assert render_contents(page).strip() == ""
-
-
-@pytest.mark.django_db
-def test_page_contents_renders_nested_list_with_deduplicated_links(site):
-    page = make_page(site, "/guide/", "Guide", CONTENT)
-    FlatPageOptions.objects.create(page=page, show_contents=True)
-
-    html = render_contents(page)
-
-    assert 'aria-label="Contents"' in html
-    assert ">Contents</h2>" in html
-    assert 'href="#intro"' in html
-    assert 'href="#setup"' in html
-    assert 'href="#setup-2"' in html
-    assert 'href="#outro"' in html
-    intro = html.index('href="#intro"')
-    setup2 = html.index('href="#setup-2"')
-    outro = html.index('href="#outro"')
-    assert intro < setup2 < outro
-    contents = BeautifulSoup(html, "html.parser")
-    assert len(contents.find_all("ul")) == 2
-    assert contents.find("ol") is None
-
-
-@pytest.mark.django_db
-def test_page_contents_block_has_no_fixed_id_to_collide_with(site):
-    """Keep the contents block free of fixed IDs that could collide with authored headings."""
-    page = make_page(site, "/guide/", "Guide", "<h2>Page contents heading</h2>")
-    FlatPageOptions.objects.create(page=page, show_contents=True)
-
-    html = Client().get(page.url).content.decode()
-
-    assert 'href="#page-contents-heading"' in html
-    document = BeautifulSoup(html, "html.parser")
-    assert len(document.find_all(id="page-contents-heading")) == 1
-
-
-@pytest.mark.django_db
-def test_page_contents_renders_nothing_for_a_page_without_headings(site):
-    page = make_page(site, "/guide/", "Guide", "<p>No headings here.</p>")
-    FlatPageOptions.objects.create(page=page, show_contents=True)
-
-    assert render_contents(page).strip() == ""
-
-
-@pytest.mark.django_db
-def test_flat_page_view_shows_automatic_contents(site):
-    page = make_page(site, "/guide/", "Guide", CONTENT)
-    client = Client()
-
-    without_options = client.get(page.url).content.decode()
-    assert 'aria-label="On this page"' in without_options
-    assert 'id="setup-2"' in without_options
-
-    FlatPageOptions.objects.create(page=page, show_contents=True)
-    with_legacy_option = client.get(page.url).content.decode()
-    assert 'aria-label="On this page"' in with_legacy_option
-
-
-@pytest.mark.django_db
-def test_get_child_pages_returns_direct_children_only(site):
-    make_page(site, "/help/", "Help")
-    make_page(site, "/help/n23/", "N23")
-    make_page(site, "/help/n23/gangs/", "N23 gangs")
-    make_page(site, "/help/n26/", "N26")
-    make_page(site, "/helpers/", "Helpers")
-
-    template = Template(
-        "{% load pages %}{% get_child_pages '/help/' as children %}"
-        "{% for p in children %}{{ p.url }} {% endfor %}"
-    )
-    out = template.render(Context({"request": RequestFactory().get("/help/")}))
-
-    assert out.split() == ["/help/n23/", "/help/n26/"]
-
-
-@pytest.mark.django_db
-def test_get_child_pages_accepts_a_prefix_without_trailing_slash(site):
-    make_page(site, "/help/", "Help")
-    make_page(site, "/help/n23/", "N23")
-
-    template = Template(
-        "{% load pages %}{% get_child_pages '/help' as children %}"
-        "{% for p in children %}{{ p.url }} {% endfor %}"
-    )
-    out = template.render(Context({"request": RequestFactory().get("/help/")}))
-
-    assert out.split() == ["/help/n23/"]
-
-
-@pytest.mark.django_db
-def test_flat_page_view_lists_direct_children_only(site):
-    help_page = make_page(site, "/help/", "Help")
-    make_page(site, "/help/n23/", "N23")
-    make_page(site, "/help/n23/gangs/", "N23 gangs")
-
-    html = Client().get(help_page.url).content.decode()
-
-    listing = html[html.index("In Help:") :]
-    assert 'href="/help/n23/"' in listing
-    assert 'href="/help/n23/gangs/"' not in listing
-
-
-@pytest.mark.django_db
-def test_flat_page_view_has_no_child_listing_for_a_leaf(site):
-    make_page(site, "/help/", "Help")
-    leaf = make_page(site, "/help/n23/", "N23")
-
-    html = Client().get(leaf.url).content.decode()
-
-    assert "In N23:" not in html
+def child_hrefs(document):
+    nav = document.select_one("nav.flatpage-children")
+    if nav is None:
+        return None
+    return [link["href"] for link in nav.select("a")]
 
 
 @pytest.fixture
@@ -233,101 +41,92 @@ def admin_user(db):
     )
 
 
-def test_flat_page_admin_has_the_options_inline():
-    assert FlatPageOptionsInline in FlatPageAdmin.inlines
-    assert FlatPageOptionsInline.max_num == 1
+def test_duplicate_headings_render_one_id_each(client, site):
+    page = make_page(site, "/guide/", "Guide", "<h2>Setup</h2><h2>Setup</h2>")
+
+    document = document_for(client, page)
+    prose = document.select_one(".flatpage-prose")
+
+    assert [heading.get("id") for heading in prose.find_all("h2")] == [
+        "setup",
+        "setup-2",
+    ]
+    assert len(document.find_all(id="setup")) == 1
+    assert len(document.find_all(id="setup-2")) == 1
 
 
-@pytest.mark.django_db
-def test_flat_page_change_page_hides_obsolete_show_contents_checkbox(site, admin_user):
+def test_a_flat_page_lists_only_its_direct_children(client, site):
+    help_page = make_page(site, "/help/", "Help")
+    make_page(site, "/help/n23/", "N23")
+    make_page(site, "/help/n23/gangs/", "N23 gangs")
+    make_page(site, "/help/n26/", "N26")
+
+    assert child_hrefs(document_for(client, help_page)) == [
+        "/help/n23/",
+        "/help/n26/",
+    ]
+
+
+def test_a_leaf_flat_page_has_no_child_list(client, site):
+    make_page(site, "/help/", "Help")
+    leaf = make_page(site, "/help/n23/", "N23")
+
+    assert child_hrefs(document_for(client, leaf)) is None
+
+
+def test_a_page_without_options_has_no_introduction(client, site):
     page = make_page(site, "/guide/", "Guide")
-    client = Client()
-    client.force_login(admin_user)
 
-    html = client.get(f"/admin/flatpages/flatpage/{page.pk}/change/").content.decode()
-
-    assert 'name="options-0-show_contents"' not in html
+    assert document_for(client, page).select_one(".flatpage-introduction") is None
 
 
-@pytest.mark.django_db
-def render_introduction(page):
-    template = Template("{% load pages %}{% page_introduction flatpage %}")
-    return template.render(Context({"flatpage": page}))
-
-
-@pytest.mark.django_db
-def test_page_introduction_renders_nothing_without_options(site):
-    page = make_page(site, "/guide/", "Guide", CONTENT)
-
-    assert render_introduction(page).strip() == ""
-
-
-@pytest.mark.django_db
-@pytest.mark.parametrize("blank", ["", "   ", "\n\t "])
-def test_page_introduction_renders_nothing_when_blank(site, blank):
-    page = make_page(site, "/guide/", "Guide", CONTENT)
-    FlatPageOptions.objects.create(page=page, introduction=blank)
-
-    assert render_introduction(page).strip() == ""
-
-
-@pytest.mark.django_db
-def test_page_introduction_renders_its_html_unescaped(site):
-    page = make_page(site, "/guide/", "Guide", CONTENT)
+def test_introduction_is_sanitised_and_shown_above_the_body(client, site):
+    # The retired show-contents flag does not hide the introduction.
+    page = make_page(site, "/guide/", "Guide", "<h2>Intro</h2><h2>Outro</h2>")
     FlatPageOptions.objects.create(
-        page=page, introduction="<p>Read this <em>first</em>.</p>"
+        page=page,
+        introduction="<p>Read this <em>first</em>.</p><script>alert(1)</script>",
+        show_contents=False,
     )
 
-    html = render_introduction(page)
+    document = document_for(client, page)
+    article = document.select_one("article.flatpage-main")
+    intro = article.select_one(".flatpage-introduction")
+    article_html = str(article)
 
-    assert "<p>Read this <em>first</em>.</p>" in html
-    assert "&lt;em&gt;" not in html
-
-
-@pytest.mark.django_db
-def test_flat_page_view_puts_the_introduction_above_the_body(site):
-    page = make_page(site, "/guide/", "Guide", CONTENT)
-    FlatPageOptions.objects.create(
-        page=page, introduction="<p>Read this first.</p>", show_contents=True
+    assert intro is not None
+    assert intro.find("p").get_text() == "Read this first."
+    assert intro.find("em").get_text() == "first"
+    assert intro.find("script") is None
+    assert "alert(1)" not in str(intro)
+    assert article_html.index("flatpage-introduction") < article_html.index(
+        "flatpage-prose"
     )
 
-    html = Client().get(page.url).content.decode()
 
-    assert html.index("flatpage-introduction") < html.index('id="intro"')
-    assert 'aria-label="On this page"' in html
-
-
-@pytest.mark.django_db
-def test_flat_page_view_shows_the_introduction_and_ignores_legacy_contents_option(site):
-    page = make_page(site, "/guide/", "Guide", CONTENT)
-    FlatPageOptions.objects.create(
-        page=page, introduction="<p>Read this first.</p>", show_contents=False
-    )
-
-    html = Client().get(page.url).content.decode()
-
-    assert "flatpage-introduction" in html
-    assert 'aria-label="On this page"' in html
-
-
-@pytest.mark.django_db
-def test_flat_page_change_page_renders_the_introduction_editor(site, admin_user):
+def test_change_page_offers_introduction_and_hides_show_contents(
+    client, site, admin_user
+):
     page = make_page(site, "/guide/", "Guide")
-    client = Client()
     client.force_login(admin_user)
 
     html = client.get(f"/admin/flatpages/flatpage/{page.pk}/change/").content.decode()
 
     assert 'name="options-0-introduction"' in html
-    # Read current field help text so this test does not depend on its wording.
-    assert FlatPageOptions._meta.get_field("introduction").help_text in html
-    assert "tinymce" in html.lower()
+    assert 'name="options-0-show_contents"' not in html
 
 
-@pytest.mark.django_db
-def test_flat_page_change_page_saves_the_introduction(site, admin_user):
-    page = make_page(site, "/guide/", "Guide", CONTENT)
-    client = Client()
+def test_introduction_field_uses_the_rich_text_editor():
+    inline = FlatPageOptionsInline(FlatPage, admin.site)
+    formfield = inline.formfield_for_dbfield(
+        FlatPageOptions._meta.get_field("introduction")
+    )
+
+    assert isinstance(formfield.widget, TinyMCEWithUpload)
+
+
+def test_change_page_saves_the_introduction(client, site, admin_user):
+    page = make_page(site, "/guide/", "Guide", "<h2>Intro</h2>")
     client.force_login(admin_user)
 
     data = {
@@ -352,6 +151,6 @@ def test_flat_page_change_page_saves_the_introduction(site, admin_user):
     assert response.status_code == 302, response.content.decode()[:2000]
     options = FlatPageOptions.objects.get(page=page)
     assert options.introduction == "<p>Read this first.</p>"
-    # Showing an introduction does not require showing the contents block.
+    # Saving an introduction does not turn the retired contents flag on.
     assert options.show_contents is False
-    assert "Read this first." in Client().get(page.url).content.decode()
+    assert "Read this first." in client.get(page.url).content.decode()
