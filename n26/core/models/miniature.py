@@ -6,6 +6,7 @@ from n26.core.models.abstract import Base, Owned, Rated
 from n26.core.status import Status
 
 if TYPE_CHECKING:
+    from n26.core.models.assignment import Assignment
     from n26.core.models.typed_manager import ModelObjects
 
 
@@ -21,6 +22,10 @@ class Miniature(Base, Owned, Rated):
 
     if TYPE_CHECKING:
         objects: ClassVar[ModelObjects[Self]]
+        # The forward descriptor loads an Assignment. ty sees the field class,
+        # and that declaration hides the generated membership_id attribute.
+        membership: Assignment | None
+        membership_id: object | None
 
     name = models.CharField(max_length=200)
     #: The model's status between battles. Written only by
