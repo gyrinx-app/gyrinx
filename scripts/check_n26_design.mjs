@@ -1,12 +1,17 @@
 import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import { readFileSync, readdirSync, writeFileSync } from "node:fs";
-import { resolve } from "node:path";
+import { dirname, normalize, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { parseSync } from "rolldown/utils";
+import { scanHooks } from "./check_n26_react_hooks.mjs";
 
 const islands = "n26/frontend/islands";
+const frontend = "n26/frontend";
+const productionPath =
+    /^n26\/frontend\/(?:islands|ui|runtime|http)\/.+\.(?:ts|tsx)$/;
 const baselinePath = "n26/frontend/tooling/design-baseline.json";
+const adoptableRules = new Set(["layout", "hook-deps"]);
 
 const guidance = {
     heading: "Use FormSection or a shared heading component.",
@@ -18,6 +23,10 @@ const guidance = {
         'Use ActionMenu’s default trigger or trigger="inline-ellipsis" for compact rows.',
     feedback: "Use Alert or the matching shared status component.",
     layout: "Use the shared layout component for this recipe.",
+    "import-boundary": "Use the island's own modules or shared frontend APIs.",
+    "icon-name": "Give the icon-only control an aria-label or aria-labelledby.",
+    "hook-order": "Call Hooks in the same order on each render.",
+    "hook-deps": "Review which values the Hook uses and when it needs to run.",
 };
 
 const layoutRecipes = new Map([
@@ -42,6 +51,21 @@ const stackElements = new Set([
     "ul",
     "dl",
 ]);
+const stackWrapperUtility = /^(?:min-w-0|w-full|m[trblxy]-(?:[1-9]|1[0-2]))$/;
+const iconControls = new Set(["Button", "ButtonLink", "Link", "button", "a"]);
+
+function finding(path, line, rule, details, signature) {
+    return {
+        rule,
+        path,
+        line,
+        fingerprint: createHash("sha256")
+            .update(JSON.stringify(signature))
+            .digest("hex")
+            .slice(0, 16),
+        details,
+    };
+}
 
 const typographyUtility =
     /^(?:font-|leading-|-?tracking-|text-(?!(?:left|right|center|justify|start|end|wrap|nowrap|balance|pretty|ellipsis|clip)$)|\[(?:font(?:-[\w-]+)?|line-height|letter-spacing|color|text-transform):|(?:italic|not-italic|uppercase|lowercase|capitalize|normal-case)$)/;
@@ -285,30 +309,81 @@ export function scan(path, content) {
             ?.children?.filter((child) => child.type === "JSXText")
             .map((child) => child.value.trim().replace(/\s+/g, " "))
             .filter(Boolean);
-        const signature = JSON.stringify([
+        const signature = [
             node.name.name ?? content.slice(node.name.start, node.name.end),
             identity,
             rule === "heading" ? directText : undefined,
             details,
-        ]);
-        const fingerprint = createHash("sha256")
-            .update(signature)
-            .digest("hex")
-            .slice(0, 16);
-        findings.push({
-            rule,
-            path,
-            line: location(node),
-            fingerprint,
-            details,
-        });
+        ];
+        findings.push(finding(path, location(node), rule, details, signature));
+    }
+
+    function checkImport(node) {
+        if (
+            ![
+                "ImportDeclaration",
+                "ExportNamedDeclaration",
+                "ExportAllDeclaration",
+                "ImportExpression",
+            ].includes(node.type)
+        )
+            return;
+        const specifier = node.source?.value;
+        if (typeof specifier !== "string" || !specifier.startsWith(".")) return;
+        const target = normalize(`${dirname(path)}/${specifier}`);
+        const island = path.startsWith(`${islands}/`)
+            ? path.split("/")[3]
+            : null;
+        const targetIsland = target.startsWith(`${islands}/`)
+            ? target.split("/")[3]
+            : null;
+        if (
+            target.startsWith(`${frontend}/tooling/`) ||
+            (island && target.startsWith(`${frontend}/generated/`)) ||
+            (targetIsland && targetIsland !== island)
+        ) {
+            findings.push(
+                finding(
+                    path,
+                    location(node),
+                    "import-boundary",
+                    [specifier],
+                    [target],
+                ),
+            );
+        }
     }
 
     function visit(node) {
-        if (node.type === "JSXOpeningElement") {
+        checkImport(node);
+        if (
+            path.startsWith(`${islands}/`) &&
+            node.type === "JSXOpeningElement"
+        ) {
             const tag =
                 node.name.name ?? content.slice(node.name.start, node.name.end);
             const attrs = attributes(node);
+            if (iconControls.has(tag) && !review.has(`${node.start}:spread`)) {
+                const children = (parents.get(node)?.children ?? []).filter(
+                    (child) => child.type !== "JSXText" || child.value.trim(),
+                );
+                const icon =
+                    children.length === 1 && children[0].openingElement;
+                if (
+                    icon &&
+                    (icon.name.name === "Icon" || icon.name.name === "Glyph") &&
+                    !["aria-label", "aria-labelledby"].some((name) => {
+                        if (!attrs.has(name)) return false;
+                        const value = localValue(attrs.get(name));
+                        return (
+                            value?.type !== "Literal" ||
+                            (typeof value.value === "string" &&
+                                value.value.trim())
+                        );
+                    })
+                )
+                    add("icon-name", node, [tag]);
+            }
             if (tag === "ActionMenu") {
                 const chevrons = new Set();
                 strings(
@@ -405,11 +480,19 @@ export function scan(path, content) {
                         ? value.quasis[0].value.cooked
                         : value?.value;
                 if (typeof classes === "string") {
-                    const recipe = classes.trim().split(/\s+/).sort().join(" ");
-                    const component = layoutRecipes.get(recipe);
+                    const tokens = classes.trim().split(/\s+/).sort();
+                    const recipe = tokens.join(" ");
+                    const layout = tokens
+                        .filter((token) => !stackWrapperUtility.test(token))
+                        .join(" ");
+                    const component =
+                        layoutRecipes.get(recipe) ??
+                        (layout.startsWith("space-y-")
+                            ? layoutRecipes.get(layout)
+                            : undefined);
                     if (
                         component &&
-                        (tag === "div" || recipe.startsWith("space-y-"))
+                        (tag === "div" || layout.startsWith("space-y-"))
                     )
                         add("layout", node, [
                             tag === "div"
@@ -460,14 +543,32 @@ function tally(values) {
     return totals;
 }
 
+function scanFile(path, source) {
+    const result = scan(path, source);
+    const lines = source.split("\n");
+    for (const { rule, line, message } of scanHooks(path, source)) {
+        result.findings.push(
+            finding(
+                path,
+                line,
+                rule,
+                [message],
+                [message, lines[line - 1]?.trim()],
+            ),
+        );
+    }
+    return result;
+}
+
 function baselineGrowth(candidate, previous, baseSha) {
-    const baseLayouts = new Map();
+    const inherited = new Map();
     return compare(candidate, previous).added.filter(([id, count]) => {
-        const match =
-            /^layout (n26\/frontend\/islands\/.+\.tsx) [a-f0-9]{16}$/.exec(id);
+        const match = /^(\S+) (.+) [a-f0-9]{16}$/.exec(id);
         if (!match || previous[id]) return true;
-        const [, path] = match;
-        if (!baseLayouts.has(path)) {
+        const [, rule, path] = match;
+        if (!adoptableRules.has(rule) || !productionPath.test(path))
+            return true;
+        if (!inherited.has(path)) {
             const tracked = execFileSync(
                 "git",
                 ["ls-tree", "-r", "--name-only", baseSha, "--", path],
@@ -479,29 +580,34 @@ function baselineGrowth(candidate, previous, baseSha) {
                           encoding: "utf8",
                       })
                     : "";
-            baseLayouts.set(path, counts(scan(path, source).findings));
+            inherited.set(path, counts(scanFile(path, source).findings));
         }
-        return count > (baseLayouts.get(path)[id] ?? 0);
+        return count > (inherited.get(path)[id] ?? 0);
     });
 }
 
 function main() {
     const [mode = "--check"] = process.argv.slice(2);
-    const files = readdirSync(islands, { recursive: true })
+    const files = readdirSync(frontend, { recursive: true })
+        .map((path) => `${frontend}/${path}`)
         .filter(
             (path) =>
-                path.endsWith(".tsx") && !/\.(?:test|spec)\.tsx$/.test(path),
+                productionPath.test(path) &&
+                !/\.(?:test|spec|d)\.tsx?$/.test(path),
         )
-        .sort()
-        .map((path) => `${islands}/${path}`);
-    const scans = files.map((path) => scan(path, readFileSync(path, "utf8")));
+        .sort();
+    const scans = files.map((path) =>
+        scanFile(path, readFileSync(path, "utf8")),
+    );
     const findings = scans.flatMap((result) => result.findings);
     const review = scans.flatMap((result) => result.review);
     const current = counts(findings);
     if (mode === "--report") {
         const byWorkflowAndRule = {};
         for (const { path, rule } of findings) {
-            const workflow = path.slice(islands.length + 1).split("/")[0];
+            const workflow = path.startsWith(`${islands}/`)
+                ? path.split("/")[3]
+                : `shared/${path.split("/")[2]}`;
             const rules = (byWorkflowAndRule[workflow] ??= {});
             rules[rule] = (rules[rule] ?? 0) + 1;
         }
@@ -532,9 +638,10 @@ function main() {
     }
     const baseline = JSON.parse(readFileSync(baselinePath, "utf8"));
     const baseSha = process.env.N26_DESIGN_BASE_SHA;
-    const adoptLayout = mode === "--adopt-layout";
-    if (adoptLayout && !baseSha)
-        throw new Error("--adopt-layout requires N26_DESIGN_BASE_SHA.");
+    const adoptCoverage =
+        mode === "--adopt-coverage" || mode === "--adopt-layout";
+    if (adoptCoverage && !baseSha)
+        throw new Error(`${mode} requires N26_DESIGN_BASE_SHA.`);
     if (baseSha) {
         if (!/^[a-f0-9]{40}$/.test(baseSha))
             throw new Error("Expected a full base commit SHA.");
@@ -550,7 +657,7 @@ function main() {
                 }),
             );
             const growth = baselineGrowth(
-                adoptLayout ? current : baseline,
+                adoptCoverage ? current : baseline,
                 previous,
                 baseSha,
             );
@@ -560,13 +667,13 @@ function main() {
                 );
                 process.exitCode = 1;
             }
-        } else if (adoptLayout) {
+        } else if (adoptCoverage) {
             throw new Error(
                 "Expected an N26 design baseline in the target commit.",
             );
         }
     }
-    if (adoptLayout) {
+    if (adoptCoverage) {
         if (!process.exitCode)
             writeFileSync(
                 baselinePath,
@@ -576,7 +683,7 @@ function main() {
     }
     const { added, stale } = compare(current, baseline);
     console.log(
-        `${findings.length} findings across ${files.length} TSX files. ${review.length} dynamic expressions for review.`,
+        `${findings.length} findings across ${files.length} production TS/TSX files. ${review.length} dynamic expressions for review.`,
     );
     console.log(tally(findings.map(({ rule }) => rule)));
     const addedKeys = new Set(added.map(([id]) => id));

@@ -6,8 +6,77 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { test } from "node:test";
 import { compare, counts, scan } from "./check_n26_design.mjs";
+import { scanHooks } from "./check_n26_react_hooks.mjs";
 
 const path = "n26/frontend/islands/test-workflow/Feature.tsx";
+
+test("keeps production islands independent of other islands and build inputs", () => {
+    const { findings } = scan(
+        path,
+        `
+        import { Button } from "../../ui";
+        import { ReorderItem } from "../../ui/reorder";
+        import { Component } from "./Component";
+        import type { Props } from "../other-workflow/types";
+        export { recipes } from "../../tooling/recipes";
+        const legacy = import("../../generated/cotton.json");
+    `,
+    );
+    assert.deepEqual(
+        findings.map(({ rule, details }) => [rule, details[0]]),
+        [
+            ["import-boundary", "../other-workflow/types"],
+            ["import-boundary", "../../tooling/recipes"],
+            ["import-boundary", "../../generated/cotton.json"],
+        ],
+    );
+    const shared = scan(
+        "n26/frontend/ui/Layout.tsx",
+        `
+        import cotton from "../generated/cotton.json";
+        export * from "../islands/test-workflow/Feature";
+    `,
+    );
+    assert.equal(shared.findings.length, 1);
+});
+
+test("requires accessible names on controls whose only child is a decorative icon", () => {
+    const { findings } = scan(
+        path,
+        `
+        const row = (attrs) => <>
+            <Button aria-label="Remove"><Icon name="remove" /></Button>
+            <ButtonLink aria-labelledby="edit"><Glyph name="edit" /></ButtonLink>
+            <Button><Icon name="edit" /><span className="sr-only">Edit</span></Button>
+            <Button {...attrs}><Icon name="edit" /></Button>
+            <Button title="Remove"><Icon name="remove" /></Button>
+            <Button aria-label=""><Icon name="remove" /></Button>
+        </>;
+    `,
+    );
+    assert.deepEqual(
+        findings.map(({ rule }) => rule),
+        ["icon-name", "icon-name"],
+    );
+});
+
+test("runs the React Hooks rules on TypeScript and JSX source", () => {
+    const diagnostics = scanHooks(
+        path,
+        `
+        import { useEffect, useState } from "react";
+        export function Panel({ open }: { open: boolean }) {
+            if (open) useState(false);
+            useEffect(() => { console.log(open); }, []);
+            return <div />;
+        }
+    `,
+    );
+    assert.deepEqual(
+        diagnostics.map(({ rule }) => rule),
+        ["hook-order", "hook-deps"],
+    );
+});
 
 test("recognizes shared components, layout utilities and hidden form fields", () => {
     const { findings, review } = scan(
@@ -96,6 +165,9 @@ test("requires shared components for exact static layout recipes", () => {
             <div className="flex flex-wrap items-center justify-between gap-3"><Label /><Button /></div>
             <div className="flex flex-wrap gap-2"><Label /><Button /></div>
             <div className="space-y-2 relative"><Card /><Card /></div>
+            <fieldset className="min-w-0 space-y-6"><Field /><Field /></fieldset>
+            <div className="mt-3 space-y-3"><Field /><Field /></div>
+            <div className="min-w-0 space-y-2 md:space-y-4"><Field /></div>
             <form className="flex flex-wrap items-center gap-3"><Field /><Button /></form>
         </>;
     `,
@@ -111,6 +183,8 @@ test("requires shared components for exact static layout recipes", () => {
             ["layout", 'Stack spacing="compact" as="ul"'],
             ["layout", "SplitRow"],
             ["layout", 'InlineGroup variant="stretch"'],
+            ["layout", 'Stack spacing="spacious" as="fieldset"'],
+            ["layout", "Stack"],
         ],
     );
 });
