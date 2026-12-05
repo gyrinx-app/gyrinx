@@ -225,6 +225,11 @@ that has not been fast-forwarded makes `git diff main...HEAD` include weeks
 of already-merged files. `scripts/check_microcopy.py --diff` uses
 `origin/main` when that ref exists.
 
+- When authorised to merge a standalone PR into `main` opened by
+  `@tgvashworth`, run `gh pr merge <number> --auto --squash` using the
+  authenticated `@tgvashworth` account. Leave out `--admin` so GitHub waits
+  for the required checks before merging.
+
 For stacked PRs, prefer `gh stack` to manual merge, retarget and squash
 workarounds that can cause conflicts and redundant CI runs. Inspect with
 `gh stack view`; adopt existing branches in bottom-to-top order with
