@@ -5,14 +5,6 @@ from n23.content.models import ContentHouse
 
 
 @pytest.mark.django_db
-def test_contenthouse_has_legacy_field():
-    """Test that ContentHouse model has the legacy field."""
-    house = ContentHouse(name="Test House", legacy=True)
-    assert hasattr(house, "legacy")
-    assert house.legacy is True
-
-
-@pytest.mark.django_db
 def test_contenthouse_legacy_defaults_to_false():
     """Test that ContentHouse legacy field defaults to False."""
     house = ContentHouse(name="Test House")
@@ -20,11 +12,16 @@ def test_contenthouse_legacy_defaults_to_false():
 
 
 @pytest.mark.django_db
-def test_copyselectedtohouseform_groups_by_legacy():
-    """Test that CopySelectedToHouseForm groups houses by legacy status."""
-    # Create the form
-    form = CopySelectedToHouseForm()
+def test_copy_form_lists_current_houses_before_legacy_houses():
+    """CopySelectedToHouseForm lists current houses, then legacy ones.
 
-    # Check that the form has the grouped choices structure
-    # The form should have choices grouped as [(group_name, [(id, label), ...]), ...]
-    assert hasattr(form.fields["to_houses"].widget, "choices")
+    Alpha sorts before Zulu, so dropping the group sort would list the
+    legacy house first.
+    """
+    older = ContentHouse.objects.create(name="Alpha", legacy=True)
+    current = ContentHouse.objects.create(name="Zulu")
+    groups = list(CopySelectedToHouseForm().fields["to_houses"].widget.choices)
+
+    assert [label for label, _options in groups] == ["House", "Legacy House"]
+    assert {pk for pk, _label in groups[0][1]} == {current.pk}
+    assert {pk for pk, _label in groups[1][1]} == {older.pk}
