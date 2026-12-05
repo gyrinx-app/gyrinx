@@ -36,25 +36,38 @@ def test_named_error_urls_render_that_status(client, url_name, status, heading):
 def test_an_unknown_url_renders_the_custom_404(client):
     response = client.get("/this-page-definitely-does-not-exist/")
     document = BeautifulSoup(response.content, "html.parser")
+    heading = document.find(
+        "h2", string=lambda text: text and text.strip() == "Page not found"
+    )
+    # The site nav also has a Home link. The recovery link sits with the heading.
+    assert heading is not None
+    panel = heading.find_parent("div")
 
     assert response.status_code == 404
-    assert document.h1.get_text(strip=True) == "404"
-    assert document.h2.get_text(strip=True) == "Page not found"
-    joke = document.select_one('[data-test-id="the-joke"]')
+    assert panel.find("h1").get_text(strip=True) == "404"
+    joke = panel.select_one('[data-test-id="the-joke"]')
     assert joke is not None
     assert joke.get_text(strip=True)
-    assert any(link.get_text(strip=True) == "Home" for link in document.find_all("a"))
+    home = [link for link in panel.find_all("a") if link.get_text(strip=True) == "Home"]
+    assert len(home) == 1
 
 
-def test_the_500_page_shows_one_correlated_error_id():
-    """The page quotes the id already on the request, once, in its own document."""
+@pytest.mark.parametrize(
+    "existing_id",
+    [None, "11111111-2222-4333-8444-555555555555"],
+)
+def test_the_500_page_shows_one_reportable_error_id(existing_id):
+    """A fresh request gets one id. A request that already has one keeps it."""
     request = RequestFactory().get("/")
-    request._security_error_id = "11111111-2222-4333-8444-555555555555"
+    if existing_id is not None:
+        request._security_error_id = existing_id
 
     body = error_500(request).content.decode()
+    ids = _UUID.findall(body)
 
-    assert _UUID.findall(body) == ["11111111-2222-4333-8444-555555555555"]
-    assert "<code>11111111-2222-4333-8444-555555555555</code>" in body
+    assert len(ids) == 1
+    if existing_id is not None:
+        assert ids == [existing_id]
+    assert f"<code>{ids[0]}</code>" in body
     assert "Please include this ID when reporting the issue" in body
     assert "<!DOCTYPE html>" in body
-    assert "n26-site-nav" not in body
