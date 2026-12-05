@@ -54,6 +54,21 @@ from n26.write_pause import WritesPaused
 logger = logging.getLogger(__name__)
 
 
+def _json_int(value: object) -> int:
+    """Coerce a JSON number. Summary values are object to the type checker."""
+    return int(value)  # ty: ignore[invalid-argument-type]
+
+
+def _json_dict(value: object) -> dict[str, object]:
+    """Copy a JSON object. Summary values are object to the type checker."""
+    return dict(value)  # ty: ignore[no-matching-overload]
+
+
+def _json_list(value: object) -> list[object]:
+    """Copy a JSON list. Summary values are object to the type checker."""
+    return list(value)  # ty: ignore[invalid-argument-type]
+
+
 def register_operation(operation):
     """Register every n26 maintenance page as an n26 writer."""
     register_platform_operation(replace(operation, write_scope="n26"))
@@ -342,7 +357,7 @@ def _claim(backfill_id):
             return False, "the record this run would write to is gone"
         if backfill.status != Backfill.Status.RUNNING:
             return False, f"the record is already {backfill.get_status_display()}"
-        attempts = int(backfill.summary.get("attempts", 0)) + 1
+        attempts = _json_int(backfill.summary.get("attempts", 0)) + 1
         backfill.summary = {**backfill.summary, "attempts": attempts}
         backfill.save()
         if attempts > MAX_ATTEMPTS:
@@ -512,9 +527,9 @@ def _work_through(backfill_id, what, items, do_one, batch_size, budget):
     started = timezone.now()
     backfill = Backfill.objects.get(pk=backfill_id)
     cursor = backfill.summary.get("cursor", "")
-    settled = int(backfill.summary.get("done", 0))
-    failures = dict(backfill.summary.get("failures", {}))
-    report = list(backfill.summary.get("report", []))
+    settled = _json_int(backfill.summary.get("done", 0))
+    failures = _json_dict(backfill.summary.get("failures", {}))
+    report = _json_list(backfill.summary.get("report", []))
     # Keep the original total across deliveries so progress does not change as the
     # queryset is processed.
     total = backfill.summary.get("total")
@@ -1336,13 +1351,13 @@ def backfill_built_ins(backfill_id, **said_by_whoever_enqueued_it):
     from n26.core.models import Gang
 
     record = Backfill.objects.get(pk=backfill_id)
-    totals = dict(record.summary.get("totals", {}))
-    held_another_way = list(record.summary.get("held_another_way", []))
+    totals = _json_dict(record.summary.get("totals", {}))
+    held_another_way = _json_list(record.summary.get("held_another_way", []))
 
     def do_one(pk):
         outcome = catch_up(pk)
         for key, count in outcome.counts().items():
-            totals[key] = int(totals.get(key, 0)) + count
+            totals[key] = _json_int(totals.get(key, 0)) + count
         held_another_way.extend(outcome.held_another_way)
         _write(
             backfill_id,
@@ -1440,8 +1455,8 @@ def drop_duplicate_grants(backfill_id, **said_by_whoever_enqueued_it):
     from n26.core.models import Gang
 
     record = Backfill.objects.get(pk=backfill_id)
-    totals = dict(record.summary.get("totals", {}))
-    kept_a_tally = list(record.summary.get("kept_a_tally", []))
+    totals = _json_dict(record.summary.get("totals", {}))
+    kept_a_tally = _json_list(record.summary.get("kept_a_tally", []))
     # A targeted repair records the model and its gang so only that gang is visited.
     only_model = record.summary.get("only_model")
     only_gang = record.summary.get("only_gang")
@@ -1449,7 +1464,7 @@ def drop_duplicate_grants(backfill_id, **said_by_whoever_enqueued_it):
     def do_one(pk):
         outcome = de_duplicate(pk, only_miniature_id=only_model)
         for key, count in outcome.counts().items():
-            totals[key] = int(totals.get(key, 0)) + count
+            totals[key] = _json_int(totals.get(key, 0)) + count
         kept_a_tally.extend(outcome.kept_a_tally)
         _write(
             backfill_id,
@@ -1502,7 +1517,10 @@ def drop_duplicate_grants_view(request):
         summary = {"attempts": 0}
         if one is not None:
             summary["only_model"] = str(one.pk)
-            summary["only_gang"] = str(one.membership.gang_root_id)
+            # membership_id was checked above. ty does not connect that to the relation.
+            summary["only_gang"] = str(
+                one.membership.gang_root_id  # ty: ignore[missing-union-attribute]
+            )
             summary["only_model_name"] = one.name
         backfill = Backfill.objects.create(
             operation=operation,
@@ -1560,10 +1578,10 @@ def open_founding_actions(backfill_id, **said_by_whoever_enqueued_it):
     from n26.core.operations import Refusal, operation
 
     record = Backfill.objects.get(pk=backfill_id)
-    totals = dict(record.summary.get("totals", {}))
+    totals = _json_dict(record.summary.get("totals", {}))
 
     def add_to_totals(key):
-        totals[key] = int(totals.get(key, 0)) + 1
+        totals[key] = _json_int(totals.get(key, 0)) + 1
         _write(backfill_id, summary_patch={"totals": totals})
 
     def do_one(pk):
@@ -1882,7 +1900,11 @@ def initialise_action_allowances_view(request):
             return HttpResponseRedirect(
                 reverse("admin:maintenance_backfill_detail", args=[running.id])
             )
-        if plan is None or request.POST.get("preview_id") != str(preview.pk):
+        if (
+            preview is None
+            or plan is None
+            or request.POST.get("preview_id") != str(preview.pk)
+        ):
             messages.error(
                 request, "Prepare and review a completed allowance preview first."
             )

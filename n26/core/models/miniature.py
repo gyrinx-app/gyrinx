@@ -4,6 +4,7 @@ from django.db import models
 
 from gyrinx.typed_manager import ModelObjects
 from n26.core.models.abstract import Base, Owned, Rated
+from n26.core.models.assignment import Assignment
 from n26.core.status import Status
 
 
@@ -18,6 +19,9 @@ class Miniature(Base, Owned, Rated):
     """
 
     objects: ModelObjects[Self]
+    # Declaring the loaded assignment hides the generated membership_id.
+    membership: Assignment | None
+    membership_id: object | None
 
     name = models.CharField(max_length=200)
     #: The model's status between battles. Written only by

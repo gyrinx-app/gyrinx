@@ -15,6 +15,11 @@ SESSION_SCRUB_BATCH_SIZE = 5000
 FIRST_UUID = "00000000-0000-0000-0000-000000000000"
 
 
+def _json_count(value: object) -> int:
+    """Read a JSON number. Summary values are object to the type checker."""
+    return value + 0  # ty: ignore[unsupported-operator]
+
+
 def count_legacy_session_keys():
     with connection.cursor() as cursor:
         cursor.execute("SELECT count(*) FROM core_event WHERE session_id IS NOT NULL")
@@ -42,9 +47,11 @@ def scrub_event_sessions(backfill_id: str, batch_size: int = SESSION_SCRUB_BATCH
             summary = dict(backfill.summary)
             if "total" not in summary:
                 summary["total"] = count_legacy_session_keys()
-            summary["deliveries"] = summary.get("deliveries", 0) + 1
-            max_deliveries = (summary["total"] + batch_size - 1) // batch_size + 10
-            if summary["deliveries"] > max_deliveries:
+            deliveries = _json_count(summary.get("deliveries", 0)) + 1
+            summary["deliveries"] = deliveries
+            total = _json_count(summary["total"])
+            max_deliveries = (total + batch_size - 1) // batch_size + 10
+            if deliveries > max_deliveries:
                 backfill.status = Backfill.Status.FAILED
                 backfill.error = "Too many task deliveries without completion."
                 backfill.summary = summary
@@ -67,9 +74,10 @@ def scrub_event_sessions(backfill_id: str, batch_size: int = SESSION_SCRUB_BATCH
                 )
                 cleared_ids = [row[0] for row in cursor.fetchall()]
 
-            summary["batches"] = summary.get("batches", 0) + 1
-            summary["cleared"] = summary.get("cleared", 0) + len(cleared_ids)
-            summary["remaining"] = max(0, summary["total"] - summary["cleared"])
+            summary["batches"] = _json_count(summary.get("batches", 0)) + 1
+            cleared = _json_count(summary.get("cleared", 0)) + len(cleared_ids)
+            summary["cleared"] = cleared
+            summary["remaining"] = max(0, total - cleared)
             if cleared_ids:
                 summary["cursor"] = str(max(cleared_ids))
             else:

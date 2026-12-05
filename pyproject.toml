@@ -277,7 +277,6 @@ exclude = [
     "gyrinx/history_mixin.py",
     "gyrinx/maintenance/admin.py",
     "gyrinx/maintenance/models.py",
-    "gyrinx/maintenance/tasks.py",
     "gyrinx/maintenance/views.py",
     "gyrinx/middleware.py",
     "gyrinx/migration_overlap.py",
@@ -373,7 +372,6 @@ exclude = [
     "n23/core/models/print_config.py",
     "n23/core/models/upload.py",
     "n23/core/signals.py",
-    "n23/core/tasks.py",
     "n23/core/utils.py",
     "n23/core/views/auth.py",
     "n23/core/views/battle.py",
@@ -518,7 +516,6 @@ exclude = [
     "n26/library/territory_boon_choices.py",
     "n26/library/territory_boons.py",
     "n26/library/views.py",
-    "n26/maintenance.py",
     "n26/profiles.py",
 ]
 
