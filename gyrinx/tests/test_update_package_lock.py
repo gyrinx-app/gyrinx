@@ -1,10 +1,6 @@
-"""npm 10 can leave a nested dependency after an overrides change.
-
-``./scripts/update_package_lock.sh`` rewrites ``package-lock.json`` with npm 11.
-``--check`` runs ``npm ls --package-lock-only`` and does not rewrite the file.
-"""
-
+import json
 import os
+import shutil
 import stat
 import subprocess
 from pathlib import Path
@@ -65,7 +61,7 @@ def test_npm_10_update_dry_run_selects_npm_11(tmp_path):
     assert result.returncode == 0, result.stderr
     assert result.stdout.splitlines() == [
         "npx --yes npm@11 install --package-lock-only --ignore-scripts --no-audit --no-fund",
-        "npx --yes npm@11 ls --package-lock-only",
+        "npm ls --all --package-lock-only",
     ]
     assert recorded == ""
 
@@ -75,7 +71,7 @@ def test_npm_11_update_dry_run_uses_local_npm(tmp_path):
     assert result.returncode == 0, result.stderr
     assert result.stdout.splitlines() == [
         "npm install --package-lock-only --ignore-scripts --no-audit --no-fund",
-        "npm ls --package-lock-only",
+        "npx --yes npm@10 ls --all --package-lock-only",
     ]
     assert recorded == ""
 
@@ -83,14 +79,19 @@ def test_npm_11_update_dry_run_uses_local_npm(tmp_path):
 def test_npm_10_check_uses_local_npm_ls(tmp_path):
     result, recorded = _run(tmp_path, "--check", "--dry-run", version="10.9.2")
     assert result.returncode == 0, result.stderr
-    assert result.stdout.splitlines() == ["npm ls --package-lock-only"]
+    assert result.stdout.splitlines() == ["npm ls --all --package-lock-only"]
     assert recorded == ""
 
 
-def test_missing_npm_check_uses_npm_11(tmp_path):
-    result, recorded = _run(tmp_path, "--check", "--dry-run", missing=True)
+@pytest.mark.parametrize("missing", [False, True])
+def test_check_falls_back_to_npm_10(tmp_path, missing):
+    result, recorded = _run(
+        tmp_path, "--check", "--dry-run", version="11.6.2", missing=missing
+    )
     assert result.returncode == 0, result.stderr
-    assert result.stdout.splitlines() == ["npx --yes npm@11 ls --package-lock-only"]
+    assert result.stdout.splitlines() == [
+        "npx --yes npm@10 ls --all --package-lock-only"
+    ]
     assert recorded == ""
 
 
@@ -100,7 +101,7 @@ def test_check_failure_names_the_regeneration_command(tmp_path):
     assert result.returncode == 1
     assert "package-lock.json does not satisfy package.json overrides." in result.stderr
     assert "./scripts/update_package_lock.sh" in result.stderr
-    assert recorded == "ls --package-lock-only\n"
+    assert recorded == "ls --all --package-lock-only\n"
     assert LOCK.read_bytes() == before
 
 
@@ -122,3 +123,48 @@ def test_repository_lockfile_satisfies_overrides():
     )
     assert result.returncode == 0, result.stderr + result.stdout
     assert LOCK.read_bytes() == before
+
+
+def test_check_rejects_stale_nested_override(tmp_path):
+    scripts = tmp_path / "scripts"
+    scripts.mkdir()
+    script = shutil.copy2(SCRIPT, scripts)
+    root_package = {"name": "fixture", "dependencies": {"fixture-parent": "1.0.0"}}
+    (tmp_path / "package.json").write_text(
+        json.dumps(
+            {
+                **root_package,
+                "overrides": {"fixture-parent": {"fixture-leaf": "2.0.0"}},
+            }
+        ),
+        encoding="utf-8",
+    )
+    lockfile = tmp_path / "package-lock.json"
+    leaf = {"version": "1.0.0"}
+    lock = {
+        "name": "fixture",
+        "lockfileVersion": 3,
+        "packages": {
+            "": root_package,
+            "node_modules/fixture-parent": {
+                "version": "1.0.0",
+                "dependencies": {"fixture-leaf": "1.0.0"},
+            },
+            "node_modules/fixture-parent/node_modules/fixture-leaf": leaf,
+        },
+    }
+    stale_lock = json.dumps(lock).encode()
+    lockfile.write_bytes(stale_lock)
+
+    result = subprocess.run([script, "--check"], capture_output=True, text=True)
+    assert result.returncode == 1
+    assert "invalid: fixture-leaf@1.0.0" in result.stderr
+    assert lockfile.read_bytes() == stale_lock
+
+    leaf["version"] = "2.0.0"
+    updated_lock = json.dumps(lock).encode()
+    lockfile.write_bytes(updated_lock)
+
+    result = subprocess.run([script, "--check"], capture_output=True, text=True)
+    assert result.returncode == 0, result.stderr + result.stdout
+    assert lockfile.read_bytes() == updated_lock

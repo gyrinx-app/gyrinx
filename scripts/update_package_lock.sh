@@ -1,12 +1,4 @@
 #!/usr/bin/env bash
-# Rewrite package-lock.json with npm 11 after a package.json overrides change.
-#
-# npm 10 can leave an already installed nested dependency in place, so the
-# lockfile no longer matches the override. npm 11 rewrites the lockfile from
-# package.json. --check only runs npm ls and leaves the lockfile untouched.
-#
-#   ./scripts/update_package_lock.sh
-#   ./scripts/update_package_lock.sh --check
 set -euo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -26,20 +18,15 @@ for arg in "$@"; do
   esac
 done
 
-npm_major=""
-if npm_version="$(npm --version 2>/dev/null)"; then
-  npm_major="${npm_version%%.*}"
-fi
-
-# npm ls on npm 10 already reports an override the lockfile missed. Rewriting
-# the lockfile needs npm 11, including when this machine has no npm at all.
-if [[ "$check" == "1" && "$npm_major" =~ ^[0-9]+$ ]]; then
-  npm_cmd=(npm)
-elif [[ "$npm_major" =~ ^[0-9]+$ ]] && ((npm_major >= 11)); then
-  npm_cmd=(npm)
-else
-  npm_cmd=(npx --yes npm@11)
-fi
+select_npm_command() {
+  local required_major="$1"
+  local npm_version
+  if npm_version="$(npm --version 2>/dev/null)" && [[ "${npm_version%%.*}" == "$required_major" ]]; then
+    npm_cmd=(npm)
+  else
+    npm_cmd=(npx --yes "npm@${required_major}")
+  fi
+}
 
 print_cmd() {
   printf '%q' "$1"
@@ -52,25 +39,23 @@ print_cmd() {
 
 cd "$ROOT"
 
-if [[ "$check" == "1" ]]; then
+if [[ "$check" == "0" ]]; then
+  select_npm_command 11
+  install_args=(install --package-lock-only --ignore-scripts --no-audit --no-fund)
   if [[ "$dry_run" == "1" ]]; then
-    print_cmd "${npm_cmd[@]}" ls --package-lock-only
-    exit 0
+    print_cmd "${npm_cmd[@]}" "${install_args[@]}"
+  else
+    "${npm_cmd[@]}" "${install_args[@]}"
   fi
-  if ! "${npm_cmd[@]}" ls --package-lock-only; then
-    echo "package-lock.json does not satisfy package.json overrides." >&2
-    echo "npm 10 can leave a nested dependency in place after an override change." >&2
-    echo "Regenerate with ./scripts/update_package_lock.sh and review the lockfile diff." >&2
-    exit 1
-  fi
-  exit 0
 fi
 
+# npm 11's full-tree listing can flag valid dependencies under scoped overrides.
+select_npm_command 10
+check_args=(ls --all --package-lock-only)
 if [[ "$dry_run" == "1" ]]; then
-  print_cmd "${npm_cmd[@]}" install --package-lock-only --ignore-scripts --no-audit --no-fund
-  print_cmd "${npm_cmd[@]}" ls --package-lock-only
-  exit 0
+  print_cmd "${npm_cmd[@]}" "${check_args[@]}"
+elif ! "${npm_cmd[@]}" "${check_args[@]}"; then
+  echo "package-lock.json does not satisfy package.json overrides." >&2
+  echo "Regenerate with ./scripts/update_package_lock.sh and review the lockfile diff." >&2
+  exit 1
 fi
-
-"${npm_cmd[@]}" install --package-lock-only --ignore-scripts --no-audit --no-fund
-"${npm_cmd[@]}" ls --package-lock-only
