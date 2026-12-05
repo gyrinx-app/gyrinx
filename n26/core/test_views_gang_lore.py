@@ -69,6 +69,18 @@ class TestReadingTheLore:
 
 
 class TestTheEditAffordance:
+    def test_script_only_gang_lore_keeps_the_edit_link(
+        self, client, tester, gang, roster
+    ):
+        with operation(gang, actor=tester) as op:
+            op.edit_gang_lore("<script>alert(1)</script>")
+        client.force_login(tester)
+        props = lore_props(client.get(lore_url(gang)))
+        assert props["prose"] == []
+        assert props["gap"] == ""
+        assert props["showEdit"] is True
+        assert props["editUrl"].endswith("?tab=notes")
+
     def test_the_owner_gets_edit_links(self, client, tester, gang, roster):
         vex, _ = roster
         client.force_login(tester)
@@ -90,7 +102,7 @@ class TestTheEditAffordance:
             op.edit_lore(vex, "<p>Nobody knows where Vex came from.</p>")
         client.force_login(tester)
         body = client.get(lore_url(gang)).content.decode()
-        assert "No gang-wide Lore yet" in body
+        assert "No gang-wide lore yet" in body
         assert "Nobody knows where Vex came from" in body
         assert reverse("n26-edit-gang", args=[gang.pk]) + "?tab=notes" in body
         assert "Nothing written yet" not in body

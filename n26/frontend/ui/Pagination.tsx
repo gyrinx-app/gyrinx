@@ -52,7 +52,16 @@ function Step({
             <a
                 href={off ? "#" : href}
                 aria-label={label}
+                aria-disabled={off || undefined}
+                tabIndex={off ? -1 : undefined}
                 className={off ? recipe.disabled : recipe.previous}
+                onClick={
+                    off
+                        ? (event) => {
+                              event.preventDefault();
+                          }
+                        : undefined
+                }
             >
                 <Chevron direction={direction} />
             </a>

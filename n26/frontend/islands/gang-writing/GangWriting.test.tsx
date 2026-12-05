@@ -39,6 +39,7 @@ const page: GangWritingProps = {
         },
     ],
     editUrl: "/n26/gangs/gang/edit/?tab=notes",
+    showEdit: true,
     gap: "",
     gapLink: "the edit page",
     editAction: "Edit",
@@ -92,17 +93,28 @@ it("names a missing gang-wide story and keeps model lore", () => {
         <GangWriting
             {...page}
             prose={[]}
-            gap="No gang-wide Lore yet. Add it via "
+            showEdit={false}
+            gap="No gang-wide lore yet. Add it via "
             entries={[{ ...page.entries[0], editUrl: page.entries[0].editUrl }]}
         />,
     );
-    expect(screen.getByText(/No gang-wide Lore yet/)).toBeTruthy();
+    expect(screen.getByText(/No gang-wide lore yet/)).toBeTruthy();
     expect(
         screen
             .getByRole("link", { name: "the edit page" })
             .getAttribute("href"),
     ).toBe(page.editUrl);
     expect(screen.queryByText("Nothing written yet.")).toBeNull();
+});
+
+it("keeps the edit link when stored writing has no visible text", () => {
+    render(<GangWriting {...page} prose={[]} showEdit gap="" />);
+    expect(
+        screen
+            .getAllByRole("link", { name: "Edit" })
+            .map((link) => link.getAttribute("href")),
+    ).toContain(page.editUrl);
+    expect(screen.queryByText(/No gang-wide lore yet/)).toBeNull();
 });
 
 it("hides edit links from a reader and says when nothing is written", () => {
@@ -113,6 +125,7 @@ it("hides edit links from a reader and says when nothing is written", () => {
             pageLabel="Notes"
             prose={[]}
             editUrl=""
+            showEdit={false}
             gap=""
             imageUrl=""
             entries={[]}

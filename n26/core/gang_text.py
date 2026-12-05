@@ -18,7 +18,7 @@ from n26.core.views.permissions import credits_href, trade_points_href
 
 _LABELS = {"lore": "Lore", "notes": "Notes"}
 _GAPS = {
-    "lore": "No gang-wide Lore yet. Add it via ",
+    "lore": "No gang-wide lore yet. Add it via ",
     "notes": "No gang-wide notes yet. Add them via ",
 }
 
@@ -76,6 +76,9 @@ def writing_props(request, gang, field):
         "imageAlt": f"A picture of {gang.name}" if image else "",
         "prose": rich_text_nodes(prose),
         "editUrl": edit,
+        # Follow the stored field, not the sanitised tree, so script-only
+        # writing can still be opened and cleared.
+        "showEdit": bool(yours and prose),
         "gap": _GAPS[field] if yours and not prose else "",
         "gapLink": "the edit page",
         "editAction": "Edit",

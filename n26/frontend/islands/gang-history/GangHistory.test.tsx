@@ -168,6 +168,8 @@ it("disables the previous control on the first page", () => {
     const previous = screen.getByRole("link", { name: "Previous page" });
     expect(previous.className).toContain("pointer-events-none");
     expect(previous.getAttribute("href")).toBe("#");
+    expect(previous.getAttribute("aria-disabled")).toBe("true");
+    expect(previous.tabIndex).toBe(-1);
     expect(screen.getByText("Page 1 of 2")).toBeTruthy();
     const next = screen.getByRole("link", { name: "Next page" });
     expect(next.getAttribute("href")).toBe("?page=2");

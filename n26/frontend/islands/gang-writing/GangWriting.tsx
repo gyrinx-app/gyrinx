@@ -37,6 +37,7 @@ export type GangWritingProps = {
     imageAlt: string;
     prose: RichTextNode[];
     editUrl: string;
+    showEdit: boolean;
     gap: string;
     gapLink: string;
     editAction: string;
@@ -119,7 +120,7 @@ export function GangWriting(props: GangWritingProps) {
                         </Text>
                     )
                 )}
-                {props.editUrl && props.prose.length > 0 && (
+                {props.showEdit && (
                     <EditLink href={props.editUrl} label={props.editAction} />
                 )}
             </div>
