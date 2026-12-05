@@ -30,6 +30,8 @@ from copy import copy
 from dataclasses import dataclass, field
 
 from n26.core.models import CampaignAsset
+from n26.library.models.category import Category
+from n26.library.models.collection import Collection, CollectionSection
 from n26.library.models.modifier import GANG, MODEL, WEAPON_PROFILE
 
 #: Limit grant and retraction depth for cyclic or excessively nested content.
@@ -76,10 +78,10 @@ def is_orphan_pick(node):
 
 
 @dataclass(frozen=True)
-class Contribution:
+class Contribution[ThingT = object]:
     """Something a modifier added, and what added it."""
 
-    thing: object
+    thing: ThingT
     source: str
     source_kind: str = ""
     #: Whether the granting scope makes this gang grant affect members.
@@ -266,8 +268,8 @@ class ChoiceSlot:
 class HiddenCategories:
     """Categories hidden from one collection, with their modifier's source."""
 
-    collection: object
-    categories: tuple
+    collection: Collection
+    categories: tuple[Category, ...]
     source: str
     source_kind: str
 
@@ -285,7 +287,7 @@ class CategoryPlacement:
     #: The collection section this places into — the collection's own
     #: schema, carrying the section's name, its position, and which
     #: collection this placement is scoped to.
-    section: object
+    section: CollectionSection
     source: str
     source_kind: str
 
@@ -550,7 +552,7 @@ class ComputedCard:
     powers: list[Contribution] = field(default_factory=list)
     #: Collections granted computedly — Tech Bazaar's standing Trading Post
     #: access. Access to browse, gone when the granter goes.
-    collections: list[Contribution] = field(default_factory=list)
+    collections: list[Contribution[Collection]] = field(default_factory=list)
     #: Named special rules granted computedly — a gang type's "all our
     #: fighters may…", reaching each member through the broadcast.
     rules: list[Contribution] = field(default_factory=list)
@@ -1420,7 +1422,7 @@ class ComputedGang:
     plan: list = field(default_factory=list)
     choices: list = field(default_factory=list)
     rules: list = field(default_factory=list)
-    collections: list = field(default_factory=list)
+    collections: list[Contribution[Collection]] = field(default_factory=list)
     #: Picks a grant dealt onto the gang beside a hidden slot — what a
     #: gang-scoped "has picked" condition reads, and what every member's
     #: facts inherit.
