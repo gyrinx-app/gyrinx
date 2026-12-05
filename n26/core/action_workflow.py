@@ -248,7 +248,7 @@ def _request_key(data, target, actor, fighter):
     raise Refusal("Reload this page before continuing. Nothing changed.")
 
 
-def _saved_facts(record):
+def _saved_facts(record, *, skill_attempt):
     from n26.core.action_stages import _selection_summary
 
     skill = getattr(record, "skill_selection", None) if record else None
@@ -265,6 +265,13 @@ def _saved_facts(record):
         if record
         else [],
         "attempts": skill.random_attempts if skill else [],
+        "skill_attempt": {
+            "roll": skill_attempt["roll"],
+            "result_name": skill_attempt.get("result_name"),
+            "is_available": skill_attempt["is_available"],
+        }
+        if skill_attempt is not None
+        else None,
     }
 
 
@@ -274,13 +281,18 @@ def _current_review_url(gang, pk, saved):
     current_model = Miniature.objects.filter(
         pk=pk, membership__gang=gang, membership__archived=False
     ).exists()
-    record = saved.get("facts", {}).get("record") or saved.get("resume_record")
-    if (
-        current_model
-        and record
-        and ActionRecord.objects.filter(pk=record, fighter_id=pk, gang=gang).exists()
-    ):
-        return saved.get("next_url") or saved["review_url"]
+    facts = saved.get("facts", {})
+    record = facts.get("record") or saved.get("resume_record")
+    if current_model and record:
+        current = (
+            ActionRecord.objects.filter(pk=record, fighter_id=pk, gang=gang)
+            .values("revision", "state")
+            .first()
+        )
+        if current:
+            if facts and any(value != facts.get(key) for key, value in current.items()):
+                return reverse("n26-action-flow", args=[pk, record, "resume"])
+            return saved.get("next_url") or saved["review_url"]
     return reverse("n26-gang", args=[gang.pk])
 
 
@@ -553,7 +565,7 @@ def change(actor, pk, target, data):
                     record = active_action_record(
                         fighter, Action.objects.get(pk=target.key)
                     )
-                facts = _saved_facts(record)
+                facts = _saved_facts(record, skill_attempt=response.skill_attempt)
                 stored = {
                     "format": FORMAT,
                     "next_url": response.href,

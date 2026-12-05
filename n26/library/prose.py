@@ -13,6 +13,7 @@ Hints explain arrival, removal and other player-visible mechanics.
 """
 
 from dataclasses import dataclass, field, replace
+from enum import StrEnum
 
 from django.utils.text import capfirst
 
@@ -23,17 +24,13 @@ from n26.library.references import (
     references_to,
 )
 
-#: How a thing comes to be held, which is what decides who its modifiers
-#: speak of. Not a property of the thing: a rule reaches every fighter
-#: when the gang holds it and one fighter when they do, and the same row
-#: is read both ways.
-GANG = "gang"
-SUBTYPE = "subtype"
-KIT = "kit"
-CARD = "card"
-#: Nothing carries it yet — the composer's case, where a modifier is
-#: being written before there is anything to hang it on.
-UNATTACHED = "unattached"
+
+class Carriage(StrEnum):
+    GANG = "gang"
+    SUBTYPE = "subtype"
+    KIT = "kit"
+    CARD = "card"
+    UNATTACHED = "unattached"
 
 
 @dataclass(frozen=True)
@@ -87,8 +84,6 @@ class _Who:
     weapons: str
     #: Whether ``subject`` takes a plural verb.
     plural: bool
-    #: When what is given holds good — the tail of a giving sentence.
-    persistence: str
     #: Who an offer is put to.
     asked: str = "them"
     #: Whether a narrowing may follow the subject as a phrase — "every
@@ -116,32 +111,29 @@ def _a(name):
     return f"{article} {name}"
 
 
-def _who(carriage, thing=None):
-    if carriage is GANG:
+def _who(carriage: Carriage | None, thing=None):
+    if carriage is Carriage.GANG:
         return _Who(
             subject="every fighter",
             possessive="every fighter's",
             weapons="every fighter's weapons",
             plural=False,
-            persistence="while the gang holds this",
         )
-    if carriage is SUBTYPE:
+    if carriage is Carriage.SUBTYPE:
         return _Who(
             subject=f"{_a(thing)} fighter",
             possessive=f"{_a(thing)} fighter's",
             weapons=f"{_a(thing)} fighter's weapons",
             plural=False,
-            persistence="while the subtype stands",
         )
-    if carriage is KIT:
+    if carriage is Carriage.KIT:
         return _Who(
             subject="its bearer",
             possessive="its bearer's",
             weapons="its bearer's weapons",
             plural=False,
-            persistence="while they carry it",
         )
-    if carriage is UNATTACHED:
+    if carriage is Carriage.UNATTACHED:
         # Nothing is carrying it, so the sentence names the carrier
         # instead of pointing at one.
         return _Who(
@@ -149,7 +141,6 @@ def _who(carriage, thing=None):
             possessive="the carrier's",
             weapons="the weapons of whoever ends up carrying this",
             plural=False,
-            persistence="while they carry it",
             qualifiable=False,
         )
     return _Who(
@@ -157,7 +148,6 @@ def _who(carriage, thing=None):
         possessive="their",
         weapons="their weapons",
         plural=True,
-        persistence="while they have it",
         qualifiable=False,
     )
 
@@ -168,7 +158,7 @@ def _who(carriage, thing=None):
 _CARRIED = ("weapon", "wargear", "weaponaccessory", "weaponprofile")
 
 
-def carriage_of(thing, edges):
+def carriage_of(thing, edges) -> Carriage:
     """Determine how content is held for sentence subject selection.
 
     Gang-reaching references take precedence. Otherwise distinguish subtype
@@ -179,14 +169,14 @@ def carriage_of(thing, edges):
     # Both types are assigned to the gang itself: a gang is founded on
     # one and joins a campaign on the other.
     if isinstance(thing, (CampaignType, GangType)):
-        return GANG
+        return Carriage.GANG
     if _reaches_the_gang(edges):
-        return GANG
+        return Carriage.GANG
     if isinstance(thing, Subtype):
-        return SUBTYPE
+        return Carriage.SUBTYPE
     if type(thing)._meta.model_name in _CARRIED:
-        return KIT
-    return CARD
+        return Carriage.KIT
+    return Carriage.CARD
 
 
 # --- Downstream: what it does ---------------------------------------------
@@ -212,15 +202,12 @@ class _Parts:
     who: _Who
     target: str
     chain: dict
+    legacy_card: bool = False
+    legacy_suffix: str = ""
 
 
 def _agrees(who, singular, plural):
     return plural if who.plural else singular
-
-
-def _while(who):
-    """Add a persistence clause unless a leading condition already describes it."""
-    return f", {who.persistence}" if who.persistence else ""
 
 
 def _gained(thing):
@@ -277,8 +264,7 @@ def _says_adds(effect, parts):
         else ""
     )
     hint = (
-        "Applies while the item carrying this modifier is assigned, and "
-        "goes with it. Free — adds nothing to any rating."
+        "Removing the source also removes the grant. The grant adds nothing to rating."
     )
     if type(thing)._meta.model_name == "asset":
         hint += (
@@ -286,7 +272,7 @@ def _says_adds(effect, parts):
             "asset type. The asset’s boons can affect the gang and its models."
         )
     if parts.target == WEAPON_PROFILE:
-        return f"{who.weapons} gain {thing}{_while(who)}{tail}.", hint
+        return f"{who.weapons} gain {thing}{parts.legacy_suffix}{tail}.", hint
     if parts.target == GANG_TARGET:
         landing = _ON_THE_GANG.get(type(thing)._meta.model_name, "held by the gang")
         return (
@@ -295,7 +281,7 @@ def _says_adds(effect, parts):
         )
     verb = _agrees(who, "gains", "gain")
     return (
-        f"{who.subject} {verb} {_gained(thing)}{settled}{_while(who)}{tail}.",
+        f"{who.subject} {verb} {_gained(thing)}{settled}{parts.legacy_suffix}{tail}.",
         hint,
     )
 
@@ -312,8 +298,12 @@ def _says_removes(effect, parts):
         "modifier and they come back."
     )
     if parts.target == WEAPON_PROFILE:
-        return f"{who.weapons} lose {thing}{_while(who)}.", hint
-    gone = f"{_gained(thing)}, and everything it gave goes with it"
+        return f"{who.weapons} lose {thing}{parts.legacy_suffix}.", hint
+    gone = (
+        f"{_gained(thing)}, and everything it gave goes with it"
+        if parts.legacy_card
+        else f"{_gained(thing)} and any content it granted"
+    )
     if parts.target == GANG_TARGET:
         return f"the gang loses {gone}.", f"{hint} {_GANG_REACH}"
     verb = _agrees(who, "loses", "lose")
@@ -340,21 +330,24 @@ def _says_changes_stat(effect, parts):
     who = parts.who
     if effect.mode == effect.Mode.SET:
         change = f"set to {effect.amount}"
+    elif parts.legacy_card:
+        direction = "better" if effect.mode == effect.Mode.IMPROVE else "worse"
+        change = f"{effect.amount} {direction}"
     else:
-        better = "better" if effect.mode == effect.Mode.IMPROVE else "worse"
-        change = f"{effect.amount} {better}"
+        verb = "improved" if effect.mode == effect.Mode.IMPROVE else "worsened"
+        amount = "one" if effect.amount == 1 else effect.amount
+        change = f"{verb} by {amount}"
     hint = (
-        "“Better” and “worse” adapt to the characteristic: a 4+ target "
-        "worsens to 5+, a plain number worsens downwards. The card shows "
-        "what changed each cell."
+        "Improving a 4+ target by one changes it to 3+. Improving Strength "
+        "by one changes 3 to 4."
     )
     if parts.target == WEAPON_PROFILE:
         return (
-            f"on {who.weapons}, {effect.stat.full_name} is {change}{_while(who)}.",
+            f"on {who.weapons}, {effect.stat.full_name} is {change}{parts.legacy_suffix}.",
             hint,
         )
     return (
-        f"{_owned(who, effect.stat.full_name)} is {change}{_while(who)}.",
+        f"{_owned(who, effect.stat.full_name)} is {change}{parts.legacy_suffix}.",
         hint,
     )
 
@@ -365,7 +358,7 @@ def _says_contributes_to_counter(effect, parts):
     reading = _owned(who, f"{effect.counter} reading")
     per_point = f" for each {effect.per_counter} point" if effect.per_counter_id else ""
     return (
-        f"{effect.amount} is added to {reading}{per_point}{_while(who)}.",
+        f"{effect.amount} is added to {reading}{per_point}{parts.legacy_suffix}.",
         (
             "Worked out on every read, so the reading drops back when "
             "the item carrying this modifier goes. Nothing is written "
@@ -377,15 +370,14 @@ def _says_contributes_to_counter(effect, parts):
 @_renders("changes_category")
 def _says_changes_category(effect, parts):
     who = parts.who
-    verb = _agrees(who, "files", "file")
+    verb = (
+        _agrees(who, "files", "file")
+        if parts.legacy_card
+        else _agrees(who, "appears", "appear")
+    )
     return (
-        f"{who.subject} {verb} under {effect.category.name} on the gang "
-        f"page{_while(who)}.",
-        (
-            "Where they sort on the gang page, and nothing else: the hire "
-            "list and every collection go on filing them where their "
-            "entry says."
-        ),
+        f"{who.subject} {verb} under {effect.category.name} on the gang page{parts.legacy_suffix}.",
+        "This only changes where the model appears on the gang page.",
     )
 
 
@@ -393,24 +385,24 @@ def _says_changes_category(effect, parts):
 def _says_offers_choice(effect, parts):
     who = parts.who
     said = (
-        f"it asks {who.asked} to choose one {effect.kind_label} — the "
-        "card says Choose until they pick."
+        f"it asks {who.asked} to choose one {effect.kind_label} — the card says Choose until they pick."
+        if parts.legacy_card
+        else f"{who.subject} can choose one {effect.kind_label}."
     )
     hint = (
-        "The offered choice stays on the card until the choice is made. "
-        "Making the choice late costs nothing."
+        "The choice stays on the card until you make it. You can choose later "
+        "at no extra charge."
     )
     if effect.from_section_id is not None:
         hint += (
-            f" Only what appears as {effect.from_section.name} for that "
-            "model is listed — a placement is what puts a set there, and "
-            "an offered choice with no placement behind it has nothing "
-            "on it."
+            f" Only sets shown under {effect.from_section.name} for that model "
+            "are available. Add a placement to make a set appear there."
         )
     if effect.will_be_assigned_to == effect.WillBeAssignedTo.GANG:
         said += (
-            " What is chosen belongs to the gang and is broadcast, not to "
-            "whoever was asked."
+            " What is chosen belongs to the gang and is broadcast, not to whoever was asked."
+            if parts.legacy_card
+            else " The gang receives the selection."
         )
     return said, hint
 
@@ -420,8 +412,7 @@ def _says_hides_categories(effect, parts):
     who = parts.who
     categories = ", ".join(category.name for category in effect.categories.all())
     return (
-        f"{categories} equipment is hidden from {effect.collection} "
-        f"for {who.asked}{_while(who)}.",
+        f"{categories} equipment is hidden from {effect.collection} for {who.asked}{parts.legacy_suffix}.",
         "Other lists and Unrestricted still offer the equipment. "
         "Equipment already owned stays on the model's card.",
     )
@@ -429,9 +420,15 @@ def _says_hides_categories(effect, parts):
 
 @_renders("randomises_skill_advancements")
 def _says_randomises_skill_advancements(effect, parts):
+    if parts.legacy_card:
+        return (
+            f"{parts.who.subject} must roll skill advancements from "
+            f"{effect.from_section.name} randomly{parts.legacy_suffix}.",
+            "",
+        )
     return (
-        f"{parts.who.subject} must roll skill advancements from "
-        f"{effect.from_section.name} randomly{_while(parts.who)}.",
+        f"{parts.who.subject} must roll for skill advancements from "
+        f"{effect.from_section.name}.",
         "Access to those skill sets stays the same.",
     )
 
@@ -463,7 +460,7 @@ def _says_draws_pick(effect, parts):
     card = _agrees(who, "card", "cards")
     lists = _agrees(who, "lists", "list")
     return (
-        f"{_owned(who, card)} {lists} this pick{_while(who)}.",
+        f"{_owned(who, card)} {lists} this pick{parts.legacy_suffix}.",
         (
             "Adds a line to the card naming this pick — a fact, not a "
             "control. The choice is made and changed on the card that "
@@ -581,11 +578,34 @@ def _and_then(names, joiner="and"):
     return f"{', '.join(names[:-1])} {joiner} {names[-1]}"
 
 
-def sentence_for(modifier, carriage=UNATTACHED, thing=None, chain=None):
-    """Describe one modifier using its carriage context and optional carrier.
+def sentence_for(
+    modifier, carriage: Carriage | None = Carriage.UNATTACHED, thing=None, chain=None
+):
+    return _sentence_for(modifier, carriage, thing, chain, legacy_card=False)
 
-    ``carriage`` is KIT, CARD, SUBTYPE, GANG or UNATTACHED.
-    """
+
+def legacy_card_sentence_for(modifier, thing):
+    return _sentence_for(modifier, Carriage.CARD, thing, None, legacy_card=True)
+
+
+def _subject_for_scope(scope, target, carriage, thing):
+    from n26.library.models.modifier import GANG as GANG_TARGET
+
+    if target == GANG_TARGET:
+        return _Who(
+            subject="the gang",
+            possessive="the gang's",
+            weapons="the gang's weapons",
+            plural=False,
+            asked="the gang",
+        )
+    who = _who(carriage, thing)
+    if getattr(scope, "reach", None) == "every_model":
+        return replace(_who(Carriage.GANG), asked=who.asked)
+    return who
+
+
+def _sentence_for(modifier, carriage, thing, chain, *, legacy_card):
     from n26.library.models.modifier import GANG as GANG_TARGET
     from n26.library.models.modifier import _possible_kinds
 
@@ -594,37 +614,23 @@ def sentence_for(modifier, carriage=UNATTACHED, thing=None, chain=None):
     # rather than restated here: a sentence that disagreed with the
     # constraint would describe a modifier the database refuses.
     target = _possible_kinds(scope)[0].kind
-    who = _who(carriage, thing)
-    if getattr(scope, "reach", None) == "every_model" and carriage is not GANG:
-        # The author said everyone, so the sentence speaks of everyone —
-        # while the carrier's own persistence still says how long, since
-        # whoever holds it is not the gang.
-        spoken = _who(GANG)
-        who = _Who(
-            subject=spoken.subject,
-            possessive=spoken.possessive,
-            weapons=spoken.weapons,
-            plural=spoken.plural,
-            persistence=who.persistence,
-            asked=who.asked,
-        )
-    if target == GANG_TARGET:
-        # The gang is the one thing every carrier reaches the same way,
-        # so who holds the carrier stops mattering here.
-        who = _Who(
-            subject="the gang",
-            possessive="the gang's",
-            weapons="the gang's weapons",
-            plural=False,
-            persistence="",
-            asked="the gang",
-        )
-    who, lead = _narrowed(who, scope)
+    who, lead = _narrowed(_subject_for_scope(scope, target, carriage, thing), scope)
     renderer = DOWNSTREAM[_effect_field(modifier)]
-    said, hint = renderer(effect, _Parts(who=who, target=target, chain=chain or {}))
+    said, hint = renderer(
+        effect,
+        _Parts(
+            who=who,
+            target=target,
+            chain=chain or {},
+            legacy_card=legacy_card,
+            legacy_suffix=", while they have it"
+            if legacy_card and target != GANG_TARGET and not lead
+            else "",
+        ),
+    )
     if lead:
         said = f"{lead}, {said}"
-    if getattr(scope, "reach", None) == "bearer" and carriage is GANG:
+    if getattr(scope, "reach", None) == "bearer" and carriage is Carriage.GANG:
         # A bearer-reach modifier on something the gang holds: the
         # broadcast copy reaches nobody, and only saying so stops the
         # sentence promising everyone.
@@ -772,8 +778,6 @@ def _narrowed(who, scope):
             subject = f"{subject} except {_and_then(found.left_out)}"
         qualified = bool(found.picks or found.left_out)
     else:
-        # "They with Cawdor" is no sentence: a pronoun's narrowings are
-        # said up front instead, and the closing "while" gives way to them.
         clauses.extend(
             f"while {'not holding' if left_out else 'holding'} {held}"
             for left_out, held in found.picks
@@ -795,7 +799,6 @@ def _narrowed(who, scope):
             possessive=possessive,
             weapons=weapons,
             plural=plural,
-            persistence="" if lead else who.persistence,
             asked=who.asked,
             qualifiable=who.qualifiable,
             qualified=qualified,
@@ -840,15 +843,12 @@ def _asks(slot):
         )
     said = f"Asks for {count} {named}, chosen from {slot.picklist}."
     if slot.assigned_to == slot.WillBeAssignedTo.GANG:
-        said += (
-            " What is chosen belongs to the gang and is broadcast, not to "
-            "whoever was asked."
-        )
+        said += " The gang receives the selection."
     return Sentence(
         text=said,
         hint=(
-            f"The choice stays on the card until it is made, and making it "
-            f"late costs nothing. {bounds}"
+            f"The choice stays on the card until you make it. You can choose later "
+            f"at no extra charge. {bounds}"
         ),
         key=_identity(slot.picklist),
     )
@@ -1523,7 +1523,7 @@ def _prose_for_modifier(modifier):
     carriage = (
         carriage_of(carrier, _edges_into(carrier))
         if carrier is not None
-        else UNATTACHED
+        else Carriage.UNATTACHED
     )
     return Prose(
         referenced_by=tuple(

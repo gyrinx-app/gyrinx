@@ -1,6 +1,8 @@
 import type { ComponentProps, ReactNode } from "react";
 import cotton from "../generated/cotton.json";
-import { ButtonLink, FormSection, Icon, Tally } from "./index";
+import { choiceRecipes } from "./ChoiceRecipes";
+import { RollResult } from "./RollResult";
+import { Alert, ButtonLink, FormSection, Icon, Tally } from "./index";
 
 const recipe = cotton.actionFacts;
 export function ActionDetail({ children }: { children: ReactNode }) {
@@ -40,20 +42,6 @@ export function ActionFooterLink({
         />
     );
 }
-export function ActionRollSummary({
-    value,
-    explanation,
-}: {
-    value?: number;
-    explanation?: string;
-}) {
-    return (
-        <>
-            {value ? <p className={recipe.rollValue}>2D6: {value}</p> : null}
-            {explanation && <p className={recipe.explanation}>{explanation}</p>}
-        </>
-    );
-}
 type Attempt = {
     roll: number;
     result_name: string | null;
@@ -79,7 +67,9 @@ export function ActionAttempts({ attempts }: { attempts: Attempt[] }) {
         </ol>
     ) : null;
 }
-type Facts = {
+type TallyFact = ComponentProps<typeof Tally>["facts"][number];
+
+export type ActionFactsData = {
     stage: string;
     outcome: string;
     selection_summary?: string;
@@ -90,6 +80,8 @@ type Facts = {
         title: string;
         description: string;
         meta: string;
+        source?: string;
+        roll?: number | null;
     } | null;
     changes: {
         kind: string;
@@ -103,177 +95,221 @@ type Facts = {
     correction?: boolean;
     retained_payment?: boolean;
     retained_roll?: boolean;
-    receipt: { label: string; value: string }[];
+    receipt: { label: string; value: string; kind?: string }[];
+    payments?: TallyFact[][];
     hold_reason?: string;
-    allowanceThreshold: boolean;
     keeps_stashed_weapons?: boolean;
 };
-/** Prepared action facts using the same Cotton stages as the native call sites. */
+function ActionSummary({ facts: f }: { facts: ActionFactsData }) {
+    const selected = f.reviewChoice;
+    const changes = [
+        ...f.changes.flatMap((change) => {
+            if (change.kind === "counter")
+                return [
+                    {
+                        label: change.name,
+                        value: `${change.before} → ${change.after}`,
+                    },
+                ];
+            if (change.removed_count)
+                return [
+                    {
+                        label:
+                            f.stage === "review"
+                                ? `${change.slot_type} choices to remove`
+                                : `${change.slot_type} choices removed`,
+                        value: String(change.removed_count),
+                    },
+                ];
+            return [];
+        }),
+        ...f.receipt.filter(
+            (line) =>
+                !(line.kind === "rating" && selected?.meta) &&
+                !(line.kind === "payment" && f.payments?.length),
+        ),
+    ];
+    return (
+        <>
+            {selected?.roll != null ? (
+                <RollResult
+                    total={selected.roll}
+                    dice="D6"
+                    faces={[selected.roll]}
+                    description={
+                        <>
+                            <strong
+                                className={choiceRecipes.rollResult.landing}
+                            >
+                                {selected.title}
+                            </strong>
+                            {selected.meta && (
+                                <span className="block">{selected.meta}</span>
+                            )}
+                            {selected.source && (
+                                <span className="block">{selected.source}</span>
+                            )}
+                            {selected.description && (
+                                <span className="block">
+                                    {selected.description}
+                                </span>
+                            )}
+                        </>
+                    }
+                />
+            ) : (
+                (selected || f.show_outcome) && (
+                    <div className={recipe.summary}>
+                        {f.show_outcome && (
+                            <div className={recipe.outcome}>
+                                <h3 className={recipe.title}>{f.outcome}</h3>
+                                {f.outcome_description && (
+                                    <p className={recipe.muted}>
+                                        {f.outcome_description}
+                                    </p>
+                                )}
+                            </div>
+                        )}
+                        {selected && (
+                            <div className={recipe.selection}>
+                                <h3 className={recipe.title}>
+                                    {selected.title}
+                                </h3>
+                                {selected.description && (
+                                    <p className={recipe.description}>
+                                        {selected.description}
+                                    </p>
+                                )}
+                                {selected.meta && (
+                                    <p className={recipe.description}>
+                                        {selected.meta}
+                                    </p>
+                                )}
+                                {selected.source && (
+                                    <p className={recipe.muted}>
+                                        {selected.source}
+                                    </p>
+                                )}
+                            </div>
+                        )}
+                    </div>
+                )
+            )}
+            {changes.length > 0 && (
+                <div className={recipe.changes}>
+                    <h3 className={recipe.caption}>Changes</h3>
+                    <Tally
+                        facts={changes.map((row) => ({
+                            ...row,
+                            sub: "",
+                            ruled: false,
+                            strong: false,
+                        }))}
+                    />
+                </div>
+            )}
+            {f.payments?.map((facts, index) => (
+                <div key={index} className={recipe.changes}>
+                    <h3 className={recipe.caption}>Payment</h3>
+                    <Tally facts={facts} />
+                </div>
+            ))}
+        </>
+    );
+}
+
 export function ActionFacts({
     facts: f,
     modelName,
     frozen,
     onNavigate,
 }: {
-    facts: Facts;
+    facts: ActionFactsData;
     modelName: string;
     frozen: boolean;
     onNavigate: (href: string) => void;
 }) {
-    if (f.stage === "review")
+    if (f.stage === "review" || f.stage === "done" || f.stage === "undo") {
+        const reviewing = f.stage === "review";
+        const undoing = f.stage === "undo";
+        const changeHref = reviewing && f.change_href;
         return (
-            <FormSection title="Review">
-                <div className={recipe.review}>
-                    {f.show_outcome && (
-                        <div className={recipe.outcome}>
-                            <p className={recipe.caption}>Choice</p>
-                            <h3 className={recipe.outcomeTitle}>{f.outcome}</h3>
-                            {f.outcome_description && (
-                                <p className={recipe.muted}>
-                                    {f.outcome_description}
-                                </p>
-                            )}
-                        </div>
-                    )}
-                    {f.reviewChoice && (
-                        <div className={recipe.selection}>
-                            <div className={recipe.selectionRow}>
-                                <div className={recipe.selectionContent}>
-                                    <p className={recipe.caption}>
-                                        {f.reviewChoice.label}
-                                    </p>
-                                    <h3 className={recipe.title}>
-                                        {f.reviewChoice.title}
-                                    </h3>
-                                    {f.reviewChoice.description && (
-                                        <p className={recipe.description}>
-                                            {f.reviewChoice.description}
-                                        </p>
-                                    )}
-                                    {f.reviewChoice.meta && (
-                                        <p className={recipe.muted}>
-                                            {f.reviewChoice.meta}
-                                        </p>
-                                    )}
-                                </div>
-                                {f.change_href && (
-                                    <ButtonLink
-                                        href={f.change_href}
-                                        variant="default"
-                                        size="sm"
-                                        aria-disabled={frozen}
-                                        onClick={(event) => {
-                                            event.preventDefault();
-                                            if (!frozen)
-                                                onNavigate(f.change_href!);
-                                        }}
-                                    >
-                                        Change selection
-                                    </ButtonLink>
-                                )}
-                            </div>
-                        </div>
-                    )}
-                    {f.changes.length > 0 && (
-                        <div className={recipe.changes}>
-                            <p className={recipe.caption}>Changes</p>
-                            {f.changes.map((change, index) => (
-                                <p key={index}>
-                                    {change.kind === "counter"
-                                        ? `${change.name}: ${change.before} → ${change.after}`
-                                        : change.removed_count
-                                          ? `Remove ${change.removed_count} ${change.slot_type} choice${change.removed_count === 1 ? "" : "s"}.`
-                                          : ""}
-                                </p>
-                            ))}
-                        </div>
-                    )}
-                </div>
-                {f.correction && f.retained_payment && (
-                    <p className={recipe.retainedPayment}>
+            <FormSection
+                boxed
+                title={
+                    reviewing ? (
+                        "Review"
+                    ) : undoing ? (
+                        "Undo advancement"
+                    ) : (
+                        <span className="flex items-center gap-2">
+                            <Icon
+                                name="circle-check"
+                                tone="accent"
+                                className="size-5 shrink-0"
+                            />
+                            Completed
+                        </span>
+                    )
+                }
+            >
+                <ActionSummary facts={f} />
+                {f.reviewChoice && changeHref && (
+                    <ButtonLink
+                        href={changeHref}
+                        variant="default"
+                        size="sm"
+                        aria-disabled={frozen}
+                        onClick={(event) => {
+                            event.preventDefault();
+                            if (!frozen) onNavigate(changeHref);
+                        }}
+                    >
+                        Change selection
+                    </ButtonLink>
+                )}
+                {reviewing && f.correction && f.retained_payment && (
+                    <p className={recipe.note}>
                         The original payment is retained.
                     </p>
                 )}
-                {f.correction && f.retained_roll && (
+                {reviewing && f.correction && f.retained_roll && (
                     <p className={recipe.note}>
                         The recorded rolls are retained.
                     </p>
                 )}
-            </FormSection>
-        );
-    if (f.stage === "done")
-        return (
-            <FormSection title="Completed">
-                <div className={recipe.completed}>
-                    <div className={recipe.completedRow}>
-                        <Icon
-                            name="circle-check"
-                            label="Completed"
-                            className={recipe.completedIcon}
-                        />
-                        <div className={recipe.selectionContent}>
-                            <p className={recipe.caption}>Choice</p>
-                            <h3 className={recipe.title}>{f.outcome}</h3>
-                            {f.selection_summary && (
-                                <p>{f.selection_summary}</p>
-                            )}
-                        </div>
-                    </div>
-                </div>
-                {f.receipt.length > 0 && (
-                    <div className={recipe.result}>
-                        <h3 className={recipe.resultTitle}>Result</h3>
-                        <Tally
-                            facts={f.receipt.map((row) => ({
-                                ...row,
-                                sub: "",
-                                ruled: false,
-                                strong: false,
-                            }))}
-                        />
-                    </div>
+                {undoing && (
+                    <Alert tone="warning" dismissible={false} role="note">
+                        <strong>What undoing will do</strong>
+                        <p>
+                            This removes the advancement and reverses any rating
+                            change or promotion it granted. Saved rolls and
+                            choices are kept.
+                        </p>
+                        <p>
+                            {f.hold_reason ||
+                                "The earned use will be available again."}
+                        </p>
+                        {f.keeps_stashed_weapons && (
+                            <p>Weapons moved to the stash stay there.</p>
+                        )}
+                    </Alert>
                 )}
             </FormSection>
         );
+    }
     if (f.stage === "on-hold")
         return (
-            <FormSection title="On hold">
+            <FormSection title="On hold" boxed>
                 <p>{f.hold_reason}</p>
                 <p className={recipe.note}>
                     Recorded rolls and choices are kept.
                 </p>
             </FormSection>
         );
-    if (f.stage === "undo")
-        return (
-            <FormSection title="Undo advancement">
-                <p className={recipe.title}>
-                    Undo this advancement for {modelName}?
-                </p>
-                {f.selection_summary && (
-                    <p className={recipe.undoSummary}>{f.selection_summary}</p>
-                )}
-                <p className={recipe.note}>
-                    Its result, rating increase and any promotion will be
-                    removed. The earned use will be waiting again, with its
-                    recorded rolls and choices kept.
-                </p>
-                {f.allowanceThreshold && (
-                    <p className={recipe.note}>
-                        The earned use is available only while its rank
-                        threshold is met.
-                    </p>
-                )}
-                {f.keeps_stashed_weapons && (
-                    <p className={recipe.note}>
-                        Weapons moved to the stash stay there.
-                    </p>
-                )}
-            </FormSection>
-        );
     if (f.stage === "by-hand")
         return (
-            <FormSection title="Mark as applied">
+            <FormSection title="Mark as applied" boxed>
                 <p className={recipe.title}>
                     Did you apply this result to {modelName} outside Gyrinx?
                 </p>
@@ -285,7 +321,7 @@ export function ActionFacts({
         );
     if (f.stage === "cancel")
         return (
-            <FormSection title="Cancel flow">
+            <FormSection title="Cancel flow" boxed>
                 <div className={recipe.cancel}>
                     <p className={recipe.title}>Cancel this unfinished flow?</p>
                     <p className={recipe.note}>

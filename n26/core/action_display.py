@@ -49,6 +49,7 @@ def page_data(request, page, target, *, errors=None, conflict=False):
         "earned_threshold",
         "back",
         "back_href",
+        "resume_href",
         "back_label",
         "done_href",
         "cancel_href",
@@ -87,9 +88,6 @@ def page_data(request, page, target, *, errors=None, conflict=False):
     facts.update(
         {
             "outcome": str(record.outcome) if record and record.outcome_id else "",
-            "allowanceThreshold": bool(
-                record and record.allowance_id and record.allowance.threshold
-            ),
             "steps": [asdict(step) for step in context.get("steps", [])],
             "prices": [asdict(price) for price in context.get("prices", [])],
             "payments": [
@@ -122,6 +120,7 @@ def page_data(request, page, target, *, errors=None, conflict=False):
             ],
             "roll": context.get("advancement_roll"),
             "skillRoll": context.get("skill_roll"),
+            "skillResultRoll": context.get("skill_result_roll"),
             "skillGroups": context.get("skill_groups", []),
             "attempts": context.get("skill_attempts", []),
             "reviewChoice": context.get("review_choice"),

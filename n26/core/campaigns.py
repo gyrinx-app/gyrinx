@@ -2891,7 +2891,7 @@ def summarise_campaign_type(campaign_type, checked=False):
     once. Three or four queries per type; the screen offers a handful.
     """
     from n26.library.models.defaults import DEFAULT_ASSIGNABLE_FIELDS
-    from n26.library.prose import GANG, sentence_for
+    from n26.library.prose import Carriage, sentence_for
     from n26.library.references import reading_sentences
 
     kinds = tuple(
@@ -2908,7 +2908,7 @@ def summarise_campaign_type(campaign_type, checked=False):
     given = [_given(member) for member in members]
     starts_with = f"Every gang starts with {_and(given)}." if given else ""
     rules = tuple(
-        sentence_for(modifier, GANG, thing=campaign_type).text
+        sentence_for(modifier, Carriage.GANG, thing=campaign_type).text
         for modifier in reading_sentences(campaign_type.modifiers.all())
     )
     return CampaignTypeSummary(

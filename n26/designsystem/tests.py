@@ -586,15 +586,16 @@ class TestTheHeaderBandSpecimens:
 
 
 class TestTheActionFactsPage:
-    """Prepared action facts render every gallery stage without library data."""
-
-    def test_review_completed_and_consequence_examples_render(self, reader):
+    def test_action_facts_examples_mount_with_their_stage_options(self, reader):
         page = reader.get("/n26/design/c/action-facts/")
         assert page.status_code == 200
         rendered = BeautifulSoup(page.content, "html.parser")
-        for part in ("review", "completed", "cancel", "undoSummary"):
-            assert rendered.select_one(f'[data-action-part="{part}"]')
-        assert "Selection" in rendered.get_text(" ", strip=True)
+        hosts = rendered.select('[data-react-name="action-facts-demo"]')
+        assert [
+            json.loads(rendered.find(id=host["data-react-props"]).string)
+            for host in hosts
+        ] == [None, {"undo": True}]
+        assert rendered.select_one('[data-action-part="cancel"]')
         assert "Did you apply this result to Mara outside Gyrinx?" in rendered.get_text(
             " ", strip=True
         )

@@ -71,6 +71,7 @@ class ActionPanel:
 class ReceiptLine:
     label: str
     value: str
+    kind: str
 
 
 @dataclass(frozen=True)
@@ -525,12 +526,16 @@ def receipt_lines(record):
 
     changes = action_changes(record)
     lines = [
-        ReceiptLine(movement.name, f"{movement.before} → {movement.after}")
+        ReceiptLine(
+            movement.name,
+            f"{movement.before} → {movement.after}",
+            "payment" if movement.payment else "counter",
+        )
         for movement in changes.counters
         if movement.before != movement.after
     ]
     if changes.credits_paid:
-        lines.append(ReceiptLine("Credits paid", f"{changes.credits_paid}¢"))
+        lines.append(ReceiptLine("Credits paid", f"{changes.credits_paid}¢", "payment"))
     if changes.rating_delta:
-        lines.append(ReceiptLine("Rating", f"{changes.rating_delta:+}¢"))
+        lines.append(ReceiptLine("Rating", f"{changes.rating_delta:+}¢", "rating"))
     return tuple(lines)

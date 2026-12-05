@@ -1,0 +1,10 @@
+{% comment %}
+<c-n26.flow-layout> — lay out workflow progress and form content.
+{% endcomment %}
+<c-vars progress="" class="" />
+<div {{ attrs }} class="@container max-w-5xl {{ class }}">
+    <div class="grid items-start gap-6 @3xl:grid-cols-[12rem_minmax(0,1fr)] @3xl:gap-8">
+        {{ progress }}
+        <div class="min-w-0 space-y-8">{{ slot }}</div>
+    </div>
+</div>

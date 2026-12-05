@@ -532,6 +532,8 @@ def test_a_held_rolled_flow_keeps_its_history_without_blocking_a_later_battle(
             "request_key": str(uuid4()),
             "allowance": str(later.pk),
             "outcome": str(s.outcome.pk),
+            "roll_mode": "record",
+            "rolled": "12",
         },
     )
     assert response.status_code == 302
@@ -544,8 +546,6 @@ def test_a_held_rolled_flow_keeps_its_history_without_blocking_a_later_battle(
         with operation(s.gang, actor=s.owner) as op:
             op.record_action_roll(held, s.outcome.operation, uuid4(), rolled=12)
     with operation(s.gang, actor=s.owner) as op:
-        op.record_action_roll(new, s.outcome.operation, uuid4(), rolled=12)
-        new.refresh_from_db()
         new = op.review_action(
             new, outcome=s.outcome, terms={"pickable_id": str(s.pick.pk)}
         )

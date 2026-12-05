@@ -742,9 +742,9 @@ def record_action_roll(
     return selection
 
 
-def _effect_text(pickable, index=None, seen=None):
+def advancement_effect_text(pickable, index=None, seen=None, *, legacy_card=False):
     """Describe fixed hidden choices by their effects, not their container slot."""
-    from n26.library.prose import CARD, sentence_for
+    from n26.library.prose import Carriage, legacy_card_sentence_for, sentence_for
 
     seen = set() if seen is None else seen
     if pickable.pk in seen:
@@ -756,10 +756,34 @@ def _effect_text(pickable, index=None, seen=None):
     for modifier, _ in index.for_thing(pickable):
         grant = modifier.adds_assignable
         if grant and grant.slot_id and grant.slot.hidden and grant.with_pick_id:
-            sentences.append(_effect_text(grant.with_pick, index, seen))
+            sentences.append(
+                advancement_effect_text(
+                    grant.with_pick, index, seen, legacy_card=legacy_card
+                )
+            )
+        elif legacy_card:
+            sentences.append(legacy_card_sentence_for(modifier, pickable).text)
         else:
-            sentences.append(sentence_for(modifier, carriage=CARD, thing=pickable).text)
+            sentences.append(sentence_for(modifier, Carriage.CARD, thing=pickable).text)
     return " ".join(dict.fromkeys(filter(None, sentences)))
+
+
+def reviewed_advancement_effect(target):
+    from n26.library.models import Pickable
+
+    effect = target["effect"]
+    if "effect_text_version" in target:
+        return effect
+    pickable = Pickable.objects.filter(pk=target["pickable_id"]).first()
+    if pickable:
+        index = build_modifier_index([pickable])
+        current = advancement_effect_text(pickable, index)
+        if (
+            current == effect
+            or advancement_effect_text(pickable, index, legacy_card=True) == effect
+        ):
+            return current
+    return effect
 
 
 def advancement_options(record, configured):
@@ -887,7 +911,7 @@ def _advancement_read(record, configured):
             gainable[member.pk],
             offers[member.pickable_id] is not None,
             offers[member.pickable_id].mode if offers[member.pickable_id] else "",
-            _effect_text(member.pickable, index),
+            advancement_effect_text(member.pickable, index),
             member.roll_low,
             member in landed,
             _choice_noun(offers[member.pickable_id])
@@ -939,6 +963,11 @@ def _skill_access(record, configured, pickable_id):
 
 def recorded_skill(record, configured, pickable_id, *, offer=None):
     """Return the immutable random result only when it belongs to this choice."""
+    result = recorded_skill_result(record, configured, pickable_id, offer=offer)
+    return result[0] if result else None
+
+
+def recorded_skill_result(record, configured, pickable_id, *, offer=None):
     pickable = (
         result_slot(record, configured)
         .picklist.members.get(pickable_id=pickable_id)
@@ -961,15 +990,19 @@ def recorded_skill(record, configured, pickable_id, *, offer=None):
             or selection.skill_set_id != skill.category_id
         ):
             return None
-        accepted = any(
-            attempt.get("is_available")
-            and attempt.get("pickable_id") == str(pickable.pk)
-            and attempt.get("skill_id") == str(skill.pk)
-            and attempt.get("skill_kind", "skill") == skill._meta.model_name
-            and attempt.get("skill_set_id") == str(skill.category_id)
-            for attempt in selection.random_attempts
+        accepted = next(
+            (
+                attempt
+                for attempt in reversed(selection.random_attempts)
+                if attempt.get("is_available")
+                and attempt.get("pickable_id") == str(pickable.pk)
+                and attempt.get("skill_id") == str(skill.pk)
+                and attempt.get("skill_kind", "skill") == skill._meta.model_name
+                and attempt.get("skill_set_id") == str(skill.category_id)
+            ),
+            None,
         )
-        return skill if accepted else None
+        return (skill, accepted) if accepted else None
     accepted = next(
         (
             attempt
@@ -984,11 +1017,12 @@ def recorded_skill(record, configured, pickable_id, *, offer=None):
     )
     if accepted is None:
         return None
-    return (
+    skill = (
         _attempt_kind(accepted)
         .objects.filter(pk=accepted["skill_id"], category_id=accepted["skill_set_id"])
         .first()
     )
+    return (skill, accepted) if skill is not None else None
 
 
 def _attempt_kind(attempt):
@@ -1272,7 +1306,8 @@ def preview_advancement(record, configured, terms):
         "slot_assignment_id": str(selection.slot_assignment_id),
         "pickable_id": str(pickable.pk),
         "result": str(pickable),
-        "effect": _effect_text(pickable),
+        "effect": advancement_effect_text(pickable),
+        "effect_text_version": 2,
         "rating": pick_rating + bonus_rating,
         "pick_rating": pick_rating,
         "skill_id": str(skill.pk) if skill else None,

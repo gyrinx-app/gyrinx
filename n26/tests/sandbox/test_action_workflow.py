@@ -190,21 +190,17 @@ def test_real_csrf_required_and_get_does_not_create_a_draft(client, hunt):
 
 
 def test_roll_receipt_recalls_original_roll_after_later_stage_changes(
-    client, advancement, monkeypatch
+    client, advancement
 ):
     data = advancement
     client.force_login(data.owner)
     props, body = issued(
         client, reverse("n26-action-start", args=[data.fighter.pk, data.action.pk])
     )
-    assert client.post(props["commandHref"], body).status_code == 200
-    record = ActionRecord.objects.get(fighter=data.fighter)
-    url = reverse("n26-action-flow", args=[data.fighter.pk, record.pk, "roll"])
-    props, body = issued(client, url)
-    body["roll_mode"] = "roll"
-    body.pop("rolled", None)
+    body.update(roll_mode="record", rolled="12")
     first = client.post(props["commandHref"], body)
     assert first.status_code == 200
+    record = ActionRecord.objects.get(fighter=data.fighter)
     original = first.json()["facts"]
     choose = reverse("n26-action-flow", args=[data.fighter.pk, record.pk, "choose"])
     later, selection = issued(client, choose)
@@ -215,6 +211,9 @@ def test_roll_receipt_recalls_original_roll_after_later_stage_changes(
     assert replay.status_code == 200
     assert replay.json()["replayed"] is True
     assert replay.json()["facts"] == original
+    assert replay.json()["reviewUrl"] == reverse(
+        "n26-action-flow", args=[data.fighter.pk, record.pk, "resume"]
+    )
     assert counts() == before
     assert original["rolls"]
 
@@ -483,13 +482,9 @@ def test_correction_query_preserves_absent_and_explicitly_blank_pick(
     props, body = issued(
         client, reverse("n26-action-start", args=[data.fighter.pk, data.action.pk])
     )
-    assert client.post(props["commandHref"], body).status_code == 200
-    record = ActionRecord.objects.get(fighter=data.fighter)
-    props, body = issued(
-        client, reverse("n26-action-flow", args=[data.fighter.pk, record.pk, "roll"])
-    )
     body.update(roll_mode="record", rolled="12")
     assert client.post(props["commandHref"], body).status_code == 200
+    record = ActionRecord.objects.get(fighter=data.fighter)
     props, body = issued(
         client, reverse("n26-action-flow", args=[data.fighter.pk, record.pk, "choose"])
     )
@@ -563,12 +558,7 @@ def test_explicit_recovery_mounts_after_a_successful_navigation(
     client, advancement, step
 ):
     data = advancement
-    client.force_login(data.owner)
-    props, body = issued(
-        client, reverse("n26-action-start", args=[data.fighter.pk, data.action.pk])
-    )
-    assert client.post(props["commandHref"], body).status_code == 200
-    record = ActionRecord.objects.get(fighter=data.fighter)
+    record = earned_flows._start(client, data)
     url = reverse("n26-action-flow", args=[data.fighter.pk, record.pk, step])
     props, body = issued(client, url)
     original = client.post(props["commandHref"], body)

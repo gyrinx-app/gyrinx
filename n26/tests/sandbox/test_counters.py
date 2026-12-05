@@ -1553,7 +1553,7 @@ class TestAuthoringAContribution:
             carried_by=carrier,
         )
 
-        said = prose.sentence_for(row, carriage=prose.SUBTYPE, thing=carrier)
+        said = prose.sentence_for(row, carriage=prose.Carriage.SUBTYPE, thing=carrier)
 
         assert "2 is added to" in said.text
         assert "Trading Post visit contribution reading" in said.text

@@ -102,14 +102,19 @@ def _confirm(client, response):
     return response.url, token
 
 
-@pytest.mark.parametrize("random", [False, True])
-def test_a_power_only_advancement_uses_power_wording(client, monkeypatch, wyrd, random):
+@pytest.mark.parametrize(
+    ("random", "old_copy"), [(False, False), (False, True), (True, False)]
+)
+def test_a_power_only_advancement_uses_power_wording(
+    client, monkeypatch, wyrd, random, old_copy
+):
     data = wyrd.advancement
     result = data.results["random" if random else "primary"]
     a.revise(
         result.modifiers.get().effect,
         of_kind=ContentType.objects.get_for_model(Power),
         power_access_collection=None,
+        label="Primary power",
     )
     _load_rolls(monkeypatch, 12, 1, 2)
     record = _start(client, data)
@@ -156,6 +161,11 @@ def test_a_power_only_advancement_uses_power_wording(client, monkeypatch, wyrd, 
         assert resolved["facts"]["skill_title"] == "Random power result"
         assert resolved["facts"]["skill_selected"] == str(wyrd.powers["primary"])
         assert resolved["facts"]["skill_selected_group"] == str(wyrd.family)
+        assert resolved["facts"]["skillResultRoll"] == {
+            "total": 2,
+            "resultName": str(wyrd.powers["primary"]),
+            "unavailableReason": None,
+        }
         assert resolved["facts"]["submit_label"] == "Review result"
         assert len(resolved["facts"]["attempts"]) == 2
         assert (
@@ -168,7 +178,21 @@ def test_a_power_only_advancement_uses_power_wording(client, monkeypatch, wyrd, 
         response = post_action(
             client, choice_url, {"skill_id": str(wyrd.powers["primary"].pk)}
         )
+    if old_copy:
+        record.refresh_from_db()
+        target = record.review["target"]
+        assert target["effect"] == "They can choose one Primary power."
+        target["effect"] = (
+            "It asks them to choose one Primary power — the card says Choose until they pick."
+        )
+        del target["effect_text_version"]
+        ActionRecord.objects.filter(pk=record.pk).update(review=record.review)
+    review = client.get(response.url).context["action_props"]["facts"]["reviewChoice"]
+    assert review["roll"] == (2 if random else None)
+    assert review["title"] == str(wyrd.powers["primary"])
     _confirm(client, response)
+    done = reverse("n26-action-flow", args=[data.fighter.pk, record.pk, "done"])
+    assert client.get(done).context["action_props"]["facts"]["reviewChoice"] == review
     record.refresh_from_db()
     assert record.skill_selection.selected_power == wyrd.powers["primary"]
 
@@ -599,6 +623,43 @@ def _random_power_flow(client, monkeypatch, wyrd, *rolls):
     _post_roll(client, data, record)
     url = _choose_result(client, data, record, data.results["random"])
     return record, url
+
+
+def test_review_keeps_the_recorded_die_after_a_result_leaves_the_picklist(
+    client, monkeypatch, wyrd
+):
+    record, url = _random_power_flow(client, monkeypatch, wyrd, 2)
+    roll = client.get(url).context["form"]
+    assert (
+        post_action(
+            client,
+            url,
+            {
+                "request_key": roll["request_key"].value(),
+                "skill_set_id": str(wyrd.family.pk),
+            },
+        ).status_code
+        == 302
+    )
+    review = post_action(client, url, {"continue": "1"})
+    assert review.status_code == 302
+    a.remove_picklist_member(
+        record.outcome.operation.slot.picklist.members.get(
+            pickable=wyrd.advancement.results["random"]
+        )
+    )
+
+    page = client.get(review.url)
+    assert page.status_code == 200
+    choice = page.context["review_choice"]
+    assert choice["title"] == str(wyrd.powers["primary"])
+    assert choice["roll"] == 2
+    response = post_action(
+        client, review.url, {"review": page.context["form"]["review"].value()}
+    )
+    assert response.status_code == 200
+    record.refresh_from_db()
+    assert record.state == ActionRecord.State.STARTED
 
 
 class TestShortPowerFamilies:
