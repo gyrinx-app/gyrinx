@@ -6,6 +6,8 @@ import {
     Field,
     FieldErrors,
     Input,
+    SectionHeading,
+    Text,
     Textarea,
 } from "../../ui";
 
@@ -124,7 +126,7 @@ export function ScenarioAuthoring(props: ScenarioAuthoringProps) {
             {props.table && (
                 <Stack>
                     <div className="flex flex-wrap items-center gap-4">
-                        <p className="text-sm text-muted">
+                        <Text variant="supporting">
                             {props.table.purpose} ·{" "}
                             {props.table.archived
                                 ? "Retired"
@@ -132,7 +134,7 @@ export function ScenarioAuthoring(props: ScenarioAuthoringProps) {
                                   ? "Staged"
                                   : "Live"}{" "}
                             · {props.entries.length} of 6 entries
-                        </p>
+                        </Text>
                         {props.previewUrl && (
                             <ButtonLink
                                 href={props.previewUrl}
@@ -160,23 +162,23 @@ export function ScenarioAuthoring(props: ScenarioAuthoringProps) {
                         )}
                     </div>
                     {!props.complete && (
-                        <p className="text-sm text-muted">
+                        <Text variant="supporting">
                             Complete all six D6 entries before previewing or
                             putting this table live.
-                        </p>
+                        </Text>
                     )}
                     {!props.table.staged && (
-                        <p className="text-sm text-muted">
+                        <Text variant="supporting">
                             Changes to live wording also appear on saved
                             scenarios.
-                        </p>
+                        </Text>
                     )}
                 </Stack>
             )}
             <Stack spacing="roomy" as="section">
-                <h2 className="text-lg font-semibold">
+                <SectionHeading level={2}>
                     {props.table ? "Table details" : "Create a side-job set"}
-                </h2>
+                </SectionHeading>
                 <form method="post" className="max-w-xl space-y-4">
                     {csrf}
                     <input type="hidden" name="act" value="edit" />
@@ -188,14 +190,14 @@ export function ScenarioAuthoring(props: ScenarioAuthoringProps) {
             </Stack>
             {props.entries.length > 0 && (
                 <Stack spacing="roomy" as="section">
-                    <h2 className="text-lg font-semibold">Entries</h2>
+                    <SectionHeading level={2}>Entries</SectionHeading>
                     <ol className="divide-y divide-box-border rounded-box border border-box-border">
                         {props.entries.map((entry) => (
                             <li key={entry.id} className="space-y-3 p-4">
                                 <div className="flex items-start justify-between gap-3">
-                                    <h3 className="font-semibold">
+                                    <SectionHeading level={3} variant="card">
                                         {entry.roll}. {entry.name}
-                                    </h3>
+                                    </SectionHeading>
                                     <Button
                                         variant="text"
                                         size="sm"
@@ -255,7 +257,7 @@ export function ScenarioAuthoring(props: ScenarioAuthoringProps) {
             )}
             {props.addForm && (
                 <Stack spacing="roomy" as="section">
-                    <h2 className="text-lg font-semibold">Add an entry</h2>
+                    <SectionHeading level={2}>Add an entry</SectionHeading>
                     <form
                         method="post"
                         encType="multipart/form-data"
