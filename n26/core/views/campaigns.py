@@ -2197,10 +2197,14 @@ def _campaign_asset_types(campaign):
     )
 
 
-def _addition_page(request, campaign, form, template, act, back, **context):
+def _addition_page(
+    request, campaign, form, template, act, back, *, island=None, **context
+):
     """Validate and run a campaign-addition form through campaign_operation.
 
     Attach operation refusals to the form; redirect successful writes to back.
+    ``island`` runs after the owner badge is loaded and is passed to the
+    template as ``addition``.
     """
     from n26.core.campaigns import campaign_operation
     from n26.core.operations import Refusal
@@ -2215,6 +2219,8 @@ def _addition_page(request, campaign, form, template, act, back, **context):
             messages.success(request, said)
             return redirect(back)
     _badge_a_redrawn_page(request, campaign)
+    if island is not None:
+        context["addition"] = island()
     return render(
         request,
         template,
@@ -2369,8 +2375,17 @@ def add_counter(request, pk):
         counter = op.add_counter(data["name"], opening=data["opening"])
         return f"Added the counter {counter}. Every gang starts at {data['opening']}."
 
+    back = _campaign_settings_url(found)
+    from n26.core.addition_pages import add_counter_page
+
     return _addition_page(
-        request, found, form, "n26/add_counter.html", act, _campaign_settings_url(found)
+        request,
+        found,
+        form,
+        "n26/add_counter.html",
+        act,
+        back,
+        island=lambda: add_counter_page(request, found, form, back),
     )
 
 
@@ -2386,8 +2401,17 @@ def add_label(request, pk):
         slot = op.add_label(data["name"], data["options"])
         return f"Added the label {slot.choice_label}. Every gang picks one option."
 
+    back = _campaign_settings_url(found)
+    from n26.core.addition_pages import add_label_page
+
     return _addition_page(
-        request, found, form, "n26/add_label.html", act, _campaign_settings_url(found)
+        request,
+        found,
+        form,
+        "n26/add_label.html",
+        act,
+        back,
+        island=lambda: add_label_page(request, found, form, back),
     )
 
 

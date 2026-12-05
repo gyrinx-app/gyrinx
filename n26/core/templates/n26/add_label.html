@@ -1,8 +1,8 @@
 {% extends "n26/layouts/base.html" %}
-{% load navigation %}
+{% load navigation react %}
 {% comment %}
-Create the choice and its options in the campaign pack. Build the slot into the private
-campaign additions type for participating gangs.
+Add a label every gang picks from. The island posts this view's form.
+Cancel returns to counters and labels without writing.
 {% endcomment %}
 {% block head_title %}Add a label to {{ campaign.name }}{% endblock head_title %}
 {% block nav_switcher %}
@@ -13,54 +13,5 @@ campaign additions type for participating gangs.
     {% include "n26/_nav.html" with here="campaigns" %}
 {% endblock %}
 {% block content %}
-    <c-n26.form-page action="{% url 'n26-campaign-add-label' campaign.pk %}"
-                     title="Add a label"
-                     lead="An optional set of categories gangs can be placed into, such as factions."
-                     :form="form"
-                     submit_label="Add label"
-                     cancel_url="{{ back }}">
-        <c-slot name="breadcrumb">
-            <c-ui.breadcrumbs>
-                <c-ui.breadcrumbs.item>
-                    <c-n26.user-link :user="campaign.owner" tone="current" />
-                </c-ui.breadcrumbs.item>
-                <c-ui.breadcrumbs.item href="{% url 'n26-campaigns' %}">Campaigns</c-ui.breadcrumbs.item>
-                <c-ui.breadcrumbs.item href="{% url 'n26-campaign' campaign.pk %}">{{ campaign.name }}</c-ui.breadcrumbs.item>
-                <c-ui.breadcrumbs.item href="{{ back }}">
-                    Counters and labels
-                </c-ui.breadcrumbs.item>
-                <c-ui.breadcrumbs.item :current="True">
-                    Add a label
-                </c-ui.breadcrumbs.item>
-            </c-ui.breadcrumbs>
-        </c-slot>
-        {% csrf_token %}
-        <c-n26.form-section title="The label">
-            <c-ui.field label="Name *"
-                        description="{{ form.name.help_text }}"
-                        error="x"
-                        :form="form"
-                        name="name"
-                        for="label-name">
-                <c-ui.input id="label-name"
-                            name="name"
-                            autocomplete="off"
-                            value="{{ form.name.value|default:'' }}" />
-            </c-ui.field>
-            <c-ui.field label="Options *"
-                        description='One option per line, e.g. "Law Abiding" then "Outlaw".'
-                        error="x"
-                        :form="form"
-                        name="options"
-                        for="label-options">
-                {% comment %}
-                Use a native textarea because the kit wrapper consumes name without
-                forwarding it to the input.
-                {% endcomment %}
-                {# djlint:off #}
-                <c-ui.textarea.impl id="label-options" name="options" rows="4">{{ form.options.value|default:'' }}</c-ui.textarea.impl>
-                {# djlint:on #}
-            </c-ui.field>
-        </c-n26.form-section>
-    </c-n26.form-page>
+    {% react_island "campaign-addition" addition %}
 {% endblock content %}

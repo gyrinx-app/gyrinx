@@ -65,6 +65,27 @@ def reading(gang):
     )
 
 
+def test_the_full_page_mounts_the_counter_adjustment_island(client, setup):
+    _, _, _, gang, held = setup
+    response = client.get(address(held))
+    props = response.context["counter_preview"]
+    assert props["page"]["title"] == "Edit Meat"
+    assert props["page"]["action"] == address(held)
+    assert props["page"]["submitLabel"] == "Save"
+    assert props["page"]["cancelUrl"] == reverse("n26-gang", args=[gang.pk])
+    assert props["page"]["back"] == props["page"]["cancelUrl"]
+    assert props["page"]["csrfToken"]
+    assert [crumb["label"] for crumb in props["page"]["breadcrumbs"]] == [
+        gang.name,
+        "Edit Meat",
+    ]
+    assert island_props(response.content, "counter-adjustment")["page"]["title"] == (
+        "Edit Meat"
+    )
+    dialog = client.get(address(held), HTTP_HX_REQUEST="true")
+    assert "page" not in dialog.context["counter_preview"]
+
+
 def test_amount_form_is_read_only_and_separates_recorded_from_contributed_values(
     client, setup
 ):

@@ -1,4 +1,4 @@
-import { render, screen } from "@testing-library/react";
+import { fireEvent, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it } from "vitest";
 import { CounterAdjustment } from "./CounterAdjustment";
@@ -162,6 +162,82 @@ it("keeps a legacy below-minimum balance preview consistent with its displayed f
     expect(
         view.container.querySelector("[data-counter-delta]")?.textContent,
     ).toBe("+1");
+});
+
+const page = {
+    title: "Edit Meat",
+    action: "/n26/counters/meat/tally/",
+    csrfToken: "csrf",
+    submitLabel: "Save",
+    cancelUrl: "/n26/gangs/rust/",
+    back: "/n26/gangs/rust/",
+    breadcrumbs: [
+        { label: "Rust Kings", href: "/n26/gangs/rust/" },
+        { label: "Edit Meat" },
+    ],
+};
+
+it("posts an amount from the counter page with the same fields as the dialog", async () => {
+    const user = userEvent.setup();
+    const view = render(<CounterAdjustment {...props} page={page} />);
+    const input = screen.getByRole("spinbutton", { name: "Change *" });
+    await user.type(input, "4");
+    const form = screen.getByRole<HTMLButtonElement>("button", {
+        name: "Save",
+    }).form!;
+    const data = new FormData(form);
+    expect(form.method).toBe("post");
+    expect(form.getAttribute("action")).toBe(page.action);
+    expect(data.get("csrfmiddlewaretoken")).toBe("csrf");
+    expect(data.get("adjust")).toBe("1");
+    expect(data.get("back")).toBe(page.back);
+    expect(data.get("change")).toBe("4");
+    expect(
+        view.container.querySelector("[data-counter-preview]")?.textContent,
+    ).toBe("9");
+    expect(
+        screen.getByRole("link", { name: "Cancel" }).getAttribute("href"),
+    ).toBe(page.cancelUrl);
+    expect(
+        screen.getByRole("link", { name: "Rust Kings" }).getAttribute("href"),
+    ).toBe("/n26/gangs/rust/");
+    expect(screen.getByRole("heading", { name: "Edit Meat" })).toBeTruthy();
+});
+
+it("posts an income total and a reset from the counter page", () => {
+    const view = render(
+        <CounterAdjustment
+            {...props}
+            page={{ ...page, title: "Edit Income" }}
+            isIncome
+            value={25}
+            recorded={5}
+        />,
+    );
+    const form = view.container.querySelector("form")!;
+    const data = new FormData(form);
+    expect(data.get("value")).toBe("25");
+    expect(data.has("change")).toBe(false);
+    expect(data.get("adjust")).toBe("1");
+    const reset = screen.getByRole("button", {
+        name: "Reset adjustment",
+    }) as HTMLButtonElement;
+    expect(reset.form).toBe(form);
+    expect(reset.name).toBe("reset");
+    expect(screen.queryByRole("spinbutton", { name: "Change *" })).toBeNull();
+});
+
+it("keeps the counter page submit control busy after the form is sent", () => {
+    render(<CounterAdjustment {...props} page={page} />);
+    const form = screen.getByRole<HTMLButtonElement>("button", {
+        name: "Save",
+    }).form!;
+    fireEvent.submit(form);
+    expect(form.getAttribute("aria-busy")).toBe("true");
+    expect(
+        screen.getByRole<HTMLButtonElement>("button", { name: "Save" })
+            .disabled,
+    ).toBe(true);
 });
 
 it("includes the recorded minimum when editing an income total", () => {

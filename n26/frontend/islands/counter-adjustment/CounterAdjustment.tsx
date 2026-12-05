@@ -1,5 +1,31 @@
-import { useId, useState } from "react";
-import { Button, Field, Input, Stack } from "../../ui";
+import {
+    useEffect,
+    useId,
+    useRef,
+    useState,
+    type FormEvent,
+    type ReactNode,
+} from "react";
+import {
+    Breadcrumbs,
+    Button,
+    ButtonLink,
+    Field,
+    FormActions,
+    Input,
+    Stack,
+    WorkflowPage,
+} from "../../ui";
+
+type CounterPage = {
+    title: string;
+    action: string;
+    csrfToken: string;
+    submitLabel: string;
+    cancelUrl: string;
+    back: string;
+    breadcrumbs: Array<{ label: string; href?: string }>;
+};
 
 export type CounterAdjustmentProps = {
     value: number;
@@ -10,13 +36,88 @@ export type CounterAdjustmentProps = {
     minimum?: number;
     isIncome?: boolean;
     inputValue?: string;
+    page?: CounterPage;
 };
 
 export function CounterAdjustment(props: CounterAdjustmentProps) {
-    return props.isIncome ? (
+    const fields = props.isIncome ? (
         <IncomeAdjustment {...props} />
     ) : (
         <AmountAdjustment {...props} />
+    );
+    if (!props.page) return fields;
+    return <AdjustmentPage page={props.page}>{fields}</AdjustmentPage>;
+}
+
+function AdjustmentPage({
+    page,
+    children,
+}: {
+    page: CounterPage;
+    children: ReactNode;
+}) {
+    const [pending, setPending] = useState(false);
+    const submitting = useRef(false);
+
+    useEffect(() => {
+        function restored(event: PageTransitionEvent) {
+            if (!event.persisted) return;
+            submitting.current = false;
+            setPending(false);
+        }
+        window.addEventListener("pageshow", restored);
+        return () => window.removeEventListener("pageshow", restored);
+    }, []);
+
+    function onSubmit(event: FormEvent) {
+        if (submitting.current) {
+            event.preventDefault();
+            return;
+        }
+        submitting.current = true;
+        setPending(true);
+    }
+
+    return (
+        <WorkflowPage
+            method="post"
+            action={page.action}
+            aria-busy={pending}
+            onSubmit={onSubmit}
+            title={page.title}
+            breadcrumb={
+                <Breadcrumbs
+                    items={page.breadcrumbs.map((crumb) => ({
+                        label: crumb.label,
+                        href: crumb.href,
+                    }))}
+                />
+            }
+            footer={
+                <FormActions>
+                    <ButtonLink href={page.cancelUrl} variant="ghost">
+                        Cancel
+                    </ButtonLink>
+                    <Button
+                        type="submit"
+                        variant="success"
+                        busy={pending}
+                        disabled={pending}
+                    >
+                        {page.submitLabel}
+                    </Button>
+                </FormActions>
+            }
+        >
+            <input
+                type="hidden"
+                name="csrfmiddlewaretoken"
+                value={page.csrfToken}
+            />
+            <input type="hidden" name="adjust" value="1" />
+            <input type="hidden" name="back" value={page.back} />
+            {children}
+        </WorkflowPage>
     );
 }
 
