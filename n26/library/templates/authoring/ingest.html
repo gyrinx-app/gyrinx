@@ -21,7 +21,8 @@
     </c-n26.page-header>
     <c-n26.form-section title="Sheets"
                         description="Upload any sheets you need. A new upload replaces that sheet's previous file. Missing references are listed in the preview."
-                        class="mt-8">
+                        class="mt-8"
+                        :boxed="True">
         <c-ui.table>
             <thead>
                 <tr>
@@ -87,7 +88,8 @@
     </c-n26.form-section>
     <c-n26.form-section title="What happens next"
                         description="Preview the new content and updates before importing."
-                        class="mt-10">
+                        class="mt-10"
+                        :boxed="True">
         {% if held %}
             <div class="flex flex-wrap items-center gap-3">
                 <c-ui.button href="{% url 'authoring-ingest-preview' %}" variant="primary">
