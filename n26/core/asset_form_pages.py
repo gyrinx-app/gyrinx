@@ -46,11 +46,13 @@ def asset_gang_page(
     gangs = []
     for membership in memberships:
         gang = membership.gang
+        # A gang can be saved with no owner. The card still names its type.
+        username = gang.owner.username if gang.owner_id else ""
         gangs.append(
             {
                 "value": str(membership.pk),
                 "label": gang.name,
-                "description": f"{gang.gang_type} · {gang.owner.username}",
+                "description": f"{gang.gang_type} · {username}",
                 "checked": str(membership.pk) == chosen,
             }
         )

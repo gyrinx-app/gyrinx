@@ -622,6 +622,25 @@ class TestTheAssetsOnTheCampaignPage:
         assert "until it is unassigned" not in html
         assert "<!DOCTYPE" not in html
 
+    def test_a_gang_without_an_owner_still_appears(
+        self, client, campaign_assets, gang, campaign, arbitrator
+    ):
+        gang.owner = None
+        gang.save(update_fields=["owner"])
+        client.force_login(arbitrator)
+        response = client.get(
+            reverse(
+                "n26-campaign-asset-assign", args=[campaign.pk, campaign_assets[0].pk]
+            )
+        )
+        assert response.status_code == 200
+        card = next(
+            item
+            for item in island_props(response.content, "asset-gang")["gangs"]
+            if item["label"] == gang.name
+        )
+        assert card["description"] == f"{gang.gang_type} · "
+
     def test_an_invalid_dialog_selection_stays_open_without_assigning(
         self, client, campaign_assets, gang, campaign, arbitrator
     ):
