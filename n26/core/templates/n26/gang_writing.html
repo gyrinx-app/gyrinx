@@ -1,0 +1,17 @@
+{% extends "n26/layouts/base.html" %}
+{% load navigation react %}
+{% comment %}
+Gang and model lore or notes for every sheet reader. The island draws the
+header, pictures and sanitised writing. Edit links are owner-only.
+{% endcomment %}
+{% block head_title %}{{ page_title }}{% endblock head_title %}
+{% block nav_switcher %}
+    {% gang_switcher gang as gang_switcher_ %}
+    <c-n26.quick-switcher.of :switcher="gang_switcher_" hotkey="f" />
+{% endblock nav_switcher %}
+{% block nav_items %}
+    {% include "n26/_nav.html" with here="gangs" %}
+{% endblock %}
+{% block content %}
+    {% react_island "gang-writing" writing %}
+{% endblock content %}

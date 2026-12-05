@@ -17,8 +17,12 @@ function renderNode(node: RichTextNode, index: number): ReactNode {
 }
 
 /** Render the element tree projected by the server's rich text sanitiser. */
-export function RichText({ content }: { content: RichTextNode[] }) {
-    return (
-        <div className="rich-text mt-1 text-sm">{content.map(renderNode)}</div>
-    );
+export function RichText({
+    content,
+    className = "rich-text mt-1 text-sm",
+}: {
+    content: RichTextNode[];
+    className?: string;
+}) {
+    return <div className={className}>{content.map(renderNode)}</div>;
 }

@@ -1264,6 +1264,22 @@ export function ColorSwatch({ color }: { color: string }) {
     ) : null;
 }
 
+/** A name with optional trailing artwork, in the surrounding text colour. */
+export function FlairName({
+    name,
+    artwork,
+}: {
+    name: string;
+    artwork: SvgNode | null;
+}) {
+    return (
+        <span className={cotton.userLink.plain}>
+            {name}
+            {artwork && <Artwork node={artwork} />}
+        </span>
+    );
+}
+
 /**
  * Render a name and optional badge using the current text colour. Omit href to
  * use plain text inside other controls.
@@ -1387,13 +1403,18 @@ export function SearchBar({
     value,
     onChange,
     label,
+    name,
 }: {
     value: string;
-    onChange: (value: string) => void;
+    onChange?: (value: string) => void;
     label: string;
+    /** When set, the field posts with the surrounding form and Enter submits it. */
+    name?: string;
 }) {
-    const id = useId();
+    const generatedId = useId();
+    const id = name ? `search-${name}` : generatedId;
     const input = useRef<HTMLInputElement>(null);
+    const posted = name !== undefined;
     return (
         <div role="search" className={cotton.search.root}>
             <div className={cotton.search.group}>
@@ -1407,22 +1428,34 @@ export function SearchBar({
                     ref={input}
                     id={id}
                     type="search"
-                    value={value}
+                    name={name}
                     placeholder={label}
                     autoComplete="off"
                     className={cotton.search.input}
-                    onChange={(event) => onChange(event.target.value)}
-                    onKeyDown={(event) => {
-                        if (event.key === "Enter") event.preventDefault();
-                    }}
+                    {...(posted
+                        ? { defaultValue: value }
+                        : {
+                              value,
+                              onChange: (event: {
+                                  target: { value: string };
+                              }) => onChange?.(event.target.value),
+                          })}
+                    onKeyDown={
+                        posted
+                            ? undefined
+                            : (event) => {
+                                  if (event.key === "Enter")
+                                      event.preventDefault();
+                              }
+                    }
                 />
-                {value && (
+                {!posted && value && (
                     <button
                         type="button"
                         className={cotton.search.clear}
                         aria-label="Clear search"
                         onClick={() => {
-                            onChange("");
+                            onChange?.("");
                             input.current?.focus();
                         }}
                     >
@@ -1597,6 +1630,7 @@ export {
 export { HelpPopover } from "./HelpPopover";
 export { Tooltip } from "./Tooltip";
 export { GangFigures, type GangFiguresData } from "./GangFigures";
+export { Pagination, type PaginationData } from "./Pagination";
 export { RosterBreakdown, type RosterSummaryData } from "./RosterBreakdown";
 export { IncomeTooltip, type IncomeTooltipProps } from "./IncomeTooltip";
 export { NameList, type CountedName } from "./NameList";
@@ -1631,8 +1665,8 @@ export {
 } from "./campaignNavigation";
 
 type WorkflowContentsProps = {
-    title: string;
-    lead?: string;
+    title: ReactNode;
+    lead?: ReactNode;
     breadcrumb: ReactNode;
     actions?: ReactNode;
     trailing?: ReactNode;
@@ -1718,6 +1752,18 @@ export function WorkflowLayout({
             }
         >
             <WorkflowContents {...props} />
+        </div>
+    );
+}
+
+/** Page-header chrome without the form page's width or section spacing. */
+export function PageFrame({
+    className = "flex flex-col gap-6",
+    ...props
+}: Omit<WorkflowContentsProps, "footer"> & { className?: string }) {
+    return (
+        <div className={className}>
+            <WorkflowContents {...props} footer={null} />
         </div>
     );
 }

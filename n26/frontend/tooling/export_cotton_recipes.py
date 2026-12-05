@@ -2240,6 +2240,49 @@ def payment_figures_recipe():
     )
 
 
+def pagination_recipe():
+    """Classes and chevrons from c-ui.pagination, including the disabled state."""
+
+    def link(source, *, icon=False):
+        rendered = Template(CottonCompiler().process(source)).render(Context())
+        elements = Elements(rendered).elements
+        anchors = [attrs for tag, attrs in elements if tag == "a"]
+        paths = [attrs for tag, attrs in elements if tag == "path"]
+        icons = [attrs for tag, attrs in elements if tag == "svg"]
+        if len(anchors) != 1 or (icon and (len(paths) != 1 or len(icons) != 1)):
+            raise ValueError(f"Cotton pagination link changed: {source}")
+        return (
+            class_name(anchors[0]),
+            paths[0]["d"] if icon else "",
+            class_name(icons[0]) if icon else "",
+        )
+
+    previous, previous_path, icon = link(
+        '<c-ui.pagination.prev href="/prev" />', icon=True
+    )
+    disabled, _, _ = link('<c-ui.pagination.prev :disabled="True" />', icon=True)
+    idle, _, _ = link('<c-ui.pagination.item href="/n">2</c-ui.pagination.item>')
+    current, _, _ = link(
+        '<c-ui.pagination.item href="/n" :current="True">1</c-ui.pagination.item>'
+    )
+    following, next_path, _ = link('<c-ui.pagination.next href="/next" />', icon=True)
+    if following != previous or "pointer-events-none" not in disabled:
+        raise ValueError("Cotton pagination ends no longer share one recipe")
+    nav, items = classes("<c-ui.pagination></c-ui.pagination>", "nav", "ul")
+    return {
+        "nav": nav,
+        "list": items,
+        "previous": previous,
+        "disabled": disabled,
+        "idle": idle,
+        "current": current,
+        "ellipsis": classes("<c-ui.pagination.ellipsis />", "span")[0],
+        "icon": icon,
+        "previousPath": previous_path,
+        "nextPath": next_path,
+    }
+
+
 def recipes():
     from n26.core.icons import resolve
     from n26.frontend.tooling.export_choice_recipes import choice_recipes
@@ -2504,6 +2547,7 @@ def recipes():
         "actionBarPlain": classes(
             "<c-n26.action-bar>Control</c-n26.action-bar>", "div"
         )[0],
+        "pagination": pagination_recipe(),
         "search": dict(
             zip(
                 ("root", "group", "icon", "label", "input", "clear"),

@@ -400,57 +400,49 @@ class TestThePageIsTheOwners:
     def test_the_owner_reads_real_acts_and_address_filters_narrow_them(
         self, client, gang, vex
     ):
-        from bs4 import BeautifulSoup
+        from n26.tests.test_react_helpers import island_props
 
         def shown(response):
-            return [act for day in response.context["days"] for act in day.acts]
+            props = island_props(response, "gang-history")
+            return [act for day in props["days"] for act in day["acts"]], props
 
         def told(act):
-            return "".join(span.text for span in act.spans)
+            return "".join(span["text"] for span in act["spans"])
 
         client.force_login(gang.owner)
         at = reverse("n26-gang-history", args=[gang.pk])
         response = client.get(at)
-        assert response.status_code == 200
-        hired = [act for act in shown(response) if told(act) == "hired Vex, a Ganger"]
+        acts, props = shown(response)
+        hired = [act for act in acts if told(act) == "hired Vex, a Ganger"]
         assert len(hired) == 1
-        assert hired[0].miniature_pk == str(vex.pk)
-        assert hired[0].category == "credits"
-        assert hired[0].actor == "You"
-
-        page = response.content.decode()
-        soup = BeautifulSoup(page, "html.parser")
-        search = soup.find("input", attrs={"name": "q"})
-        assert search is not None
-        assert search.find_parent("form")["method"].lower() == "get"
-        assert search.find_parent("form")["action"] == at
+        assert hired[0]["miniatureId"] == str(vex.pk)
+        assert hired[0]["category"] == "credits"
+        assert hired[0]["actor"] == "You"
+        assert props["action"] == at
+        assert props["query"] == ""
+        assert props["kindField"]["name"] == "kind"
+        assert props["modelField"]["name"] == "model"
 
         with edit(gang) as op:
             op.rename(vex, "Vex the Bold")
         credits = client.get(at, {"kind": "credits"})
-        assert credits.status_code == 200
-        credit_acts = shown(credits)
+        credit_acts, credit_props = shown(credits)
         assert len(credit_acts) == 1
-        assert credit_acts[0].category == "credits"
-        assert credit_acts[0].miniature_pk == str(vex.pk)
-        assert credit_acts[0].when == hired[0].when
+        assert credit_acts[0]["category"] == "credits"
+        assert credit_acts[0]["miniatureId"] == str(vex.pk)
+        assert credit_acts[0]["when"] == hired[0]["when"]
         assert told(credit_acts[0]).startswith("hired ")
-        assert credits.context["narrowed"]
-        assert {
-            option["value"]
-            for option in credits.context["kind_options"]
-            if option["selected"]
-        } == {"credits"}
+        assert credit_props["narrowed"]
+        assert credit_props["kindField"]["value"] == "credits"
 
         searched = client.get(at, {"q": "renamed"})
-        assert searched.status_code == 200
-        renamed = shown(searched)
+        renamed, searched_props = shown(searched)
         assert len(renamed) == 1
         assert told(renamed[0]) == "renamed Vex to Vex the Bold"
-        assert renamed[0].category == "model"
-        assert renamed[0].miniature_pk == str(vex.pk)
-        assert searched.context["query"] == "renamed"
-        assert searched.context["narrowed"]
+        assert renamed[0]["category"] == "model"
+        assert renamed[0]["miniatureId"] == str(vex.pk)
+        assert searched_props["query"] == "renamed"
+        assert searched_props["narrowed"]
 
     def test_a_stranger_is_told_nothing_is_here(self, client, gang):
         client.force_login(User.objects.create_user("a-stranger"))
@@ -468,20 +460,24 @@ class TestThePageIsTheOwners:
         for number in range(PER_PAGE + 2):
             with edit(gang) as op:
                 op.rename(vex, f"Vex {number}")
+        from n26.tests.test_react_helpers import island_props
+
         client.force_login(gang.owner)
         at = reverse("n26-gang-history", args=[gang.pk])
-        first = client.get(at)
-        assert first.context["shown"] == PER_PAGE
-        assert first.context["pages"]["of"] == 2
-        # The previous-page control is disabled on the first page.
-        drawn = first.content.decode()
-        assert "page=2" in drawn
-        back = drawn[drawn.index('aria-label="Previous page"') - 200 :][:400]
-        assert "pointer-events-none" in back
-        second = client.get(at, {"page": 2, "q": "renamed"})
-        assert second.status_code == 200
-        assert "q=renamed" in second.context["pages"]["previous"]
-        assert "Page 2 of 2" in second.content.decode()
+        first = island_props(client.get(at), "gang-history")
+        assert sum(len(day["acts"]) for day in first["days"]) == PER_PAGE
+        assert first["pages"]["of"] == 2
+        assert first["pages"]["previous"] == ""
+        assert any(
+            "page=2" in number["href"]
+            for number in first["pages"]["numbers"]
+            if not number["elided"]
+        )
+        second = island_props(
+            client.get(at, {"page": 2, "q": "renamed"}), "gang-history"
+        )
+        assert "q=renamed" in second["pages"]["previous"]
+        assert second["pages"]["label"] == "Page 2 of 2"
 
 
 class TestCounterBookkeepingStaysOutOfHistory:

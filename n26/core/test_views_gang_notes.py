@@ -10,6 +10,7 @@ from PIL import Image
 
 from n26.core.models import Gang
 from n26.core.operations import operation
+from n26.tests.test_react_helpers import island_props
 
 pytestmark = pytest.mark.django_db
 
@@ -43,6 +44,10 @@ def notes_url(gang):
     return reverse("n26-gang-notes", args=[gang.pk])
 
 
+def notes_props(response):
+    return island_props(response, "gang-writing")
+
+
 def png_upload(name="banner.png"):
     buffer = BytesIO()
     Image.new("RGB", (16, 9), "teal").save(buffer, format="PNG")
@@ -62,11 +67,11 @@ class TestReadingTheNotes:
         assert "Founded on a debt" not in body
 
     def test_a_model_with_nothing_written_is_left_off(self, client, gang, roster):
-        # Check entry markers because the header roster tally names models without notes
+        # Check entry names because the header roster tally names models without notes
         # too.
-        body = client.get(notes_url(gang)).content.decode()
-        assert 'data-notes-entry="Vex"' in body
-        assert 'data-notes-entry="Sull"' not in body
+        props = notes_props(client.get(notes_url(gang)))
+        assert [entry["name"] for entry in props["entries"]] == ["Vex"]
+        assert props["kind"] == "notes"
 
     def test_hostile_notes_never_reach_the_page_alive(
         self, client, tester, gang, roster
@@ -86,9 +91,9 @@ class TestThePicture:
         with operation(gang, actor=tester) as op:
             op.set_gang_image(png_upload())
         gang.refresh_from_db()
-        body = client.get(notes_url(gang)).content.decode()
-        assert gang.image.url in body
-        assert f'alt="A picture of {gang.name}"' in body
+        props = notes_props(client.get(notes_url(gang)))
+        assert props["imageUrl"] == gang.image.url
+        assert props["imageAlt"] == f"A picture of {gang.name}"
 
     def test_a_pictured_model_with_no_notes_still_appears(
         self, client, tester, gang, roster, own_storage
@@ -97,9 +102,10 @@ class TestThePicture:
         with operation(gang, actor=tester) as op:
             op.set_image(sull, png_upload("sull.png"))
         sull.refresh_from_db()
-        body = client.get(notes_url(gang)).content.decode()
-        assert 'data-notes-entry="Sull"' in body
-        assert sull.image.url in body
+        props = notes_props(client.get(notes_url(gang)))
+        names = {entry["name"]: entry for entry in props["entries"]}
+        assert names["Sull"]["imageUrl"] == sull.image.url
+        assert names["Sull"]["prose"] == []
 
 
 class TestTheEditAffordance:

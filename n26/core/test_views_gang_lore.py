@@ -6,6 +6,7 @@ from django.urls import reverse
 
 from n26.core.models import Gang
 from n26.core.operations import operation
+from n26.tests.test_react_helpers import island_props
 
 pytestmark = pytest.mark.django_db
 
@@ -39,6 +40,10 @@ def lore_url(gang):
     return reverse("n26-gang-lore", args=[gang.pk])
 
 
+def lore_props(response):
+    return island_props(response, "gang-writing")
+
+
 class TestReadingTheLore:
     def test_anyone_reads_it_signed_in_or_not(self, client, gang, roster):
         body = client.get(lore_url(gang)).content.decode()
@@ -46,11 +51,11 @@ class TestReadingTheLore:
         assert "Nobody knows where Vex came from" in body
 
     def test_a_model_with_nothing_written_is_left_off(self, client, gang, roster):
-        # Check entry markers because the header roster tally names models without lore
+        # Check entry names because the header roster tally names models without lore
         # too.
-        body = client.get(lore_url(gang)).content.decode()
-        assert 'data-lore-entry="Vex"' in body
-        assert 'data-lore-entry="Sull"' not in body
+        props = lore_props(client.get(lore_url(gang)))
+        assert [entry["name"] for entry in props["entries"]] == ["Vex"]
+        assert props["kind"] == "lore"
 
     def test_hostile_lore_never_reaches_the_page_alive(
         self, client, tester, gang, roster

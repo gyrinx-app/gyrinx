@@ -434,11 +434,20 @@ class TestAStandingGrantNamesTheFighter:
         assert line.actor == ""
         assert line.told == "Krago gained Out Cold"
 
+        from n26.tests.test_react_helpers import island_props
+
         client.force_login(owner)
-        page = client.get(reverse("n26-gang-history", args=[gang.pk])).content.decode()
-        assert "gained Out Cold" in page
-        assert "Krago" in page
-        assert "You gained Out Cold" not in page
+        props = island_props(
+            client.get(reverse("n26-gang-history", args=[gang.pk])), "gang-history"
+        )
+        told = [
+            "".join(span["text"] for span in act["spans"])
+            for day in props["days"]
+            for act in day["acts"]
+        ]
+        assert any("gained Out Cold" in line for line in told)
+        assert any("Krago" in line for line in told)
+        assert not any("You gained Out Cold" in line for line in told)
 
 
 class TestThePickScreen:
