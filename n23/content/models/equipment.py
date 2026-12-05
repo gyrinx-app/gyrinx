@@ -759,6 +759,9 @@ class ContentEquipmentUpgrade(CostMixin, Content):
     objects = ContentEquipmentUpgradeManager.from_queryset(
         ContentEquipmentUpgradeQuerySet
     )()
+    # Select this manager on an assignment's M2M when reading or replacing
+    # its saved upgrades, including rows owned by content packs.
+    all_objects = ContentEquipmentUpgradeQuerySet.as_manager()
 
 
 class ContentEquipmentFighterProfile(models.Model):

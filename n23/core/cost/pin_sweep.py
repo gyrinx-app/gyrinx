@@ -428,6 +428,7 @@ def _single_stack_delta_rewrite(
         ),
         new_amount,
         sweep,
+        defaults_can_mask=True,
     )
 
 
@@ -447,6 +448,7 @@ def _sweep_upgrade(instance, lst, old_cost=None):
             ),
             lambda r: new,
             sweep,
+            defaults_can_mask=True,
         )
         affected_upgrade_ids = [instance.pk]
     else:
@@ -595,6 +597,7 @@ def _sweep_equipment_list_upgrade(instance, lst, old_cost=None):
         ),
         lambda r: new,
         sweep,
+        defaults_can_mask=True,
     )
     # SINGLE-mode pins are DERIVED amount-snapshots with no FK — this
     # override's contribution is folded into the cumulative receipt of every
@@ -622,6 +625,7 @@ def _sweep_equipment_list_upgrade(instance, lst, old_cost=None):
                     derived_rows,
                     lambda r: r.pinned_amount + delta,
                     sweep,
+                    defaults_can_mask=True,
                 )
     sweep.has_unpinned = (
         sweep.has_unpinned

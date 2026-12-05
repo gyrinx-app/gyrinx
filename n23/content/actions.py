@@ -5,7 +5,18 @@ from django.utils.translation import gettext as _
 
 from gyrinx.models import QuerySetOf
 from n23.content.forms import CopySelectedToFighterForm, CopySelectedToHouseForm
-from n23.content.models import ContentFighter, ContentHouse
+from n23.content.models import (
+    ContentFighter,
+    ContentFighterDefaultAssignment,
+    ContentHouse,
+)
+
+
+def _default_assignment_upgrades(item):
+    """Upgrades to copy with a default assignment, including pack-scoped ones."""
+    if isinstance(item, ContentFighterDefaultAssignment):
+        return list(item.assigned_upgrades.all())
+    return []
 
 
 @admin.action(description="Copy to another Fighter")
@@ -17,9 +28,12 @@ def copy_selected_to_fighter(self, request, queryset):
             with transaction.atomic():
                 for fighter_id in request.POST.getlist("to_fighters"):
                     for item in queryset:
+                        upgrades = _default_assignment_upgrades(item)
                         item.pk = None
                         item.fighter_id = fighter_id
                         item.save()
+                        if upgrades:
+                            item.upgrades_field.set(upgrades)
         except Exception as e:
             self.message_user(
                 request,

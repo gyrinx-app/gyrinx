@@ -26,6 +26,7 @@ from n23.core.models.list import (
     ListFighter,
     ListFighterEquipmentAssignment,
 )
+from n23.core.models.list.assignment import equipment_upgrade_choices
 from n23.core.widgets import ColorRadioSelect
 from n23.models import FighterCategoryChoices
 
@@ -465,11 +466,10 @@ class ListFighterEquipmentAssignmentUpgradeForm(forms.ModelForm):
 
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
-        upgrade_queryset = ContentEquipmentUpgrade.objects.with_cost_for_fighter(
-            self.instance.list_fighter.equipment_list_fighter
-        ).filter(
-            equipment=self.instance.content_equipment,
+        upgrade_queryset = equipment_upgrade_choices(
+            self.instance.list_fighter, self.instance.content_equipment, self.instance
         )
+        selected = list(self.instance.upgrades_field(manager="all_objects").all())
         label = self.instance.content_equipment.upgrade_stack_name_display
 
         if self.instance.content_equipment.upgrade_mode_single:
@@ -489,10 +489,8 @@ class ListFighterEquipmentAssignmentUpgradeForm(forms.ModelForm):
             self.fields[
                 "upgrades_field"
             ].label_from_instance = self._upgrade_label_from_instance
-            # Set initial value from the current upgrades
-            current_upgrades = self.instance.upgrades_field.all()
-            if current_upgrades.exists():
-                self.initial["upgrades_field"] = current_upgrades.first().pk
+            if selected:
+                self.initial["upgrades_field"] = selected[0].pk
             else:
                 self.initial["upgrades_field"] = None
         else:
@@ -502,6 +500,7 @@ class ListFighterEquipmentAssignmentUpgradeForm(forms.ModelForm):
             self.fields[
                 "upgrades_field"
             ].label_from_instance = self._upgrade_label_from_instance
+            self.initial["upgrades_field"] = [upgrade.pk for upgrade in selected]
 
     def clean_upgrades_field(self):
         """Normalize single-mode radio value to a list for consistent handling."""
@@ -510,7 +509,7 @@ class ListFighterEquipmentAssignmentUpgradeForm(forms.ModelForm):
             # Radio returns a single object or None; wrap in list for the view
             if value is None:
                 return ContentEquipmentUpgrade.objects.none()
-            return ContentEquipmentUpgrade.objects.filter(pk=value.pk)
+            return ContentEquipmentUpgrade.objects.all_content().filter(pk=value.pk)
         return value
 
     class Meta:
@@ -599,6 +598,7 @@ def available_injuries_for_fighter(fighter):
     :class:`AddInjuryForm` and the bulk post-battle editor so the two can't
     drift apart.
     """
+
     from django.db.models import Q
 
     from n23.content.models import ContentInjury, ContentInjuryGroup
