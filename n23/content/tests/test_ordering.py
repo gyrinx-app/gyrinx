@@ -1,3 +1,12 @@
+"""ContentEquipment lists follow the manager order: category name, then name.
+
+Meta.ordering is name only. The manager orders by category name, then
+equipment name, then id. weapons() and non_weapons() filter that list;
+they do not set an order of their own.
+"""
+
+import uuid
+
 import pytest
 
 from n23.content.models import (
@@ -7,139 +16,60 @@ from n23.content.models import (
 )
 
 
-@pytest.mark.django_db
-def test_content_equipment_default_ordering_is_alphabetical():
-    """Test that ContentEquipment.objects.all() returns equipment in alphabetical order by name."""
-    # Create a test category
-    category = ContentEquipmentCategory.objects.create(name="Test Weapons")
+def _equipment(category, name, id_int, *, weapon=False):
+    # id is the reverse of name order inside the category, so a missing
+    # name key cannot pass by falling through to the uuid tie-break.
+    item = ContentEquipment.objects.create(
+        id=uuid.UUID(int=id_int),
+        name=name,
+        category=category,
+        cost="10",
+    )
+    if weapon:
+        ContentWeaponProfile.objects.create(equipment=item, name="", cost=0)
+    return item
 
-    # Create equipment with names that would be out of order if not sorted
-    equipment_names = ["Zzz Weapon", "Aaa Weapon", "Mmm Weapon", "Bbb Weapon"]
-    created_ids = []
-    for name in equipment_names:
-        eq = ContentEquipment.objects.create(name=name, category=category, cost="10")
-        created_ids.append(eq.id)
 
-    # Filter to only our test equipment
-    equipment = ContentEquipment.objects.filter(id__in=created_ids)
-    equipment_names = [e.name for e in equipment]
-
-    # Expected order is alphabetical by name only
-    expected_order = ["Aaa Weapon", "Bbb Weapon", "Mmm Weapon", "Zzz Weapon"]
-
-    assert equipment_names == expected_order
+def _names(queryset):
+    return list(queryset.values_list("name", flat=True))
 
 
 @pytest.mark.django_db
-def test_weapons_ordering_is_alphabetical():
-    """Test that weapons() queryset returns equipment in alphabetical order by name."""
-    category = ContentEquipmentCategory.objects.create(name="Test Weapons")
-
-    # Create weapons with out-of-order names
-    weapon_names = ["Zzz Gun", "Aaa Rifle", "Mmm Pistol", "Bbb Launcher"]
-    created_ids = []
-    for name in weapon_names:
-        equipment = ContentEquipment.objects.create(
-            name=name, category=category, cost="10"
-        )
-        created_ids.append(equipment.id)
-        # Add a weapon profile to make it a weapon
-        ContentWeaponProfile.objects.create(equipment=equipment, name="", cost=0)
-
-    weapons = ContentEquipment.objects.filter(id__in=created_ids).weapons()
-    weapon_names = [w.name for w in weapons]
-
-    # Expected order is alphabetical by name only
-    expected_order = ["Aaa Rifle", "Bbb Launcher", "Mmm Pistol", "Zzz Gun"]
-
-    assert weapon_names == expected_order
-
-
-@pytest.mark.django_db
-def test_non_weapons_ordering_is_alphabetical():
-    """Test that non_weapons() queryset returns equipment in alphabetical order by name."""
-    category = ContentEquipmentCategory.objects.create(name="Test Gear")
-
-    # Create non-weapons with out-of-order names
-    gear_names = ["Zzz Armor", "Aaa Pack", "Mmm Tool", "Bbb Device"]
-    created_ids = []
-    for name in gear_names:
-        eq = ContentEquipment.objects.create(name=name, category=category, cost="5")
-        created_ids.append(eq.id)
-
-    # These have no weapon profiles, so they're all non-weapons
-    non_weapons = ContentEquipment.objects.filter(id__in=created_ids).non_weapons()
-    non_weapon_names = [e.name for e in non_weapons]
-
-    # Expected order is alphabetical by name only
-    expected_order = ["Aaa Pack", "Bbb Device", "Mmm Tool", "Zzz Armor"]
-
-    assert non_weapon_names == expected_order
-
-
-@pytest.mark.django_db
-def test_multiple_categories_ordered_by_category_and_name():
-    """Test that equipment from multiple categories is ordered by name only, not by category."""
-    # Create multiple categories - names chosen to test that category name doesn't affect ordering
-    category1 = ContentEquipmentCategory.objects.create(name="Z Category")
-    category2 = ContentEquipmentCategory.objects.create(name="A Category")
-
-    # Add equipment to both categories
-    created_ids = []
-    eq1 = ContentEquipment.objects.create(name="Ddd Item", category=category2, cost="5")
-    created_ids.append(eq1.id)
-    eq2 = ContentEquipment.objects.create(name="Bbb Item", category=category1, cost="5")
-    created_ids.append(eq2.id)
-    eq3 = ContentEquipment.objects.create(name="Ccc Item", category=category2, cost="5")
-    created_ids.append(eq3.id)
-    eq4 = ContentEquipment.objects.create(name="Aaa Item", category=category1, cost="5")
-    created_ids.append(eq4.id)
-
-    equipment = ContentEquipment.objects.filter(id__in=created_ids)
-    equipment_names = [e.name for e in equipment]
-
-    # Expected order is alphabetical by name only, after category
-    expected_order = ["Ccc Item", "Ddd Item", "Aaa Item", "Bbb Item"]
-
-    assert equipment_names == expected_order
-
-
-@pytest.mark.django_db
-def test_equipment_with_special_characters_ordering():
-    """Test that equipment with special characters and numbers are ordered correctly."""
-    category = ContentEquipmentCategory.objects.create(name="Test Category")
-
-    # Create equipment with various special characters and numbers
-    special_names = [
-        "10mm Rifle",
-        "2-handed Sword",
-        "'Zerker Axe",
-        "Armor (Heavy)",
-        "Bolt Pistol",
-        "Chainaxe",
+def test_equipment_is_listed_by_category_then_name():
+    """Name-only order would list Aaa before Ccc. Category order does not."""
+    later = ContentEquipmentCategory.objects.create(name="Z Category")
+    earlier = ContentEquipmentCategory.objects.create(name="A Category")
+    created = [
+        _equipment(earlier, "Ddd Item", 1),
+        _equipment(later, "Bbb Item", 3),
+        _equipment(earlier, "Ccc Item", 2),
+        _equipment(later, "Aaa Item", 4),
     ]
 
-    created_ids = []
-    for name in special_names:
-        eq = ContentEquipment.objects.create(name=name, category=category, cost="10")
-        created_ids.append(eq.id)
-
-    equipment = ContentEquipment.objects.filter(id__in=created_ids)
-    equipment_names = [e.name for e in equipment]
-
-    # The actual order follows the manager's default ordering (category__name, name, id)
-    # Since all items have the same category, they're ordered by name.
-    # The position of names starting with special characters (like 'Zerker Axe)
-    # varies by platform collation (glibc vs macOS libc vs ICU), so we only
-    # assert the relative order of alphanumeric-starting names.
-    alphanumeric_names = [n for n in equipment_names if n[0].isalnum()]
-    expected_alphanumeric = [
-        "10mm Rifle",
-        "2-handed Sword",
-        "Armor (Heavy)",
-        "Bolt Pistol",
-        "Chainaxe",
+    assert _names(
+        ContentEquipment.objects.filter(id__in=[item.id for item in created])
+    ) == [
+        "Ccc Item",
+        "Ddd Item",
+        "Aaa Item",
+        "Bbb Item",
     ]
-    assert alphanumeric_names == expected_alphanumeric
-    # All items should still be present
-    assert set(equipment_names) == set(special_names)
+
+
+@pytest.mark.django_db
+def test_weapons_and_non_weapons_keep_category_then_name():
+    """A gun and a pack in the earlier category stay ahead of the later one."""
+    guns = ContentEquipmentCategory.objects.create(name="Guns")
+    gear = ContentEquipmentCategory.objects.create(name="Gear")
+    created = [
+        _equipment(guns, "Rifle", 1, weapon=True),
+        _equipment(gear, "Zap", 2, weapon=True),
+        _equipment(guns, "Blade", 3, weapon=True),
+        _equipment(gear, "Tool", 4),
+        _equipment(guns, "Armour", 5),
+        _equipment(gear, "Pack", 6),
+    ]
+    listed = ContentEquipment.objects.filter(id__in=[item.id for item in created])
+
+    assert _names(listed.weapons()) == ["Zap", "Blade", "Rifle"]
+    assert _names(listed.non_weapons()) == ["Pack", "Tool", "Armour"]
