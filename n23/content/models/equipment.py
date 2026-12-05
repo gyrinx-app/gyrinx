@@ -13,9 +13,9 @@ This module contains:
 - ContentEquipmentEquipmentProfile: Links equipment to other equipment
 """
 
-from typing import TYPE_CHECKING, ClassVar, Self
+from typing import ClassVar, Self
 
-from django.core.exceptions import ValidationError
+from django.core.exceptions import ObjectDoesNotExist, ValidationError
 from django.db import models
 from django.db.models import Case, Exists, OuterRef, Q, Subquery, When
 from django.db.models.functions import Cast, Coalesce
@@ -23,6 +23,7 @@ from django.utils.functional import cached_property
 from simple_history.models import HistoricalRecords
 
 from gyrinx.models import QuerySetOf
+from gyrinx.typed_manager import ModelObjects
 from n23.models import (
     CostMixin,
     FighterCategoryChoices,
@@ -32,6 +33,7 @@ from n23.models import (
 )
 
 from .base import Content, ContentManager, ContentQuerySet
+from .weapon import ContentWeaponProfile
 
 # Pack VEHICLE / EXOTIC_BEAST fighters are accompanied by an auto-created
 # ContentEquipment (see ``_ensure_auto_equipment_for_fighter`` in views/pack.py
@@ -42,13 +44,6 @@ AUTO_EQUIPMENT_CATEGORY_BY_FIGHTER_CATEGORY = {
     FighterCategoryChoices.VEHICLE: ("Vehicles", "Vehicle & Mount"),
     FighterCategoryChoices.EXOTIC_BEAST: ("Status Items", "Gear"),
 }
-
-if TYPE_CHECKING:
-    from django.core.exceptions import ObjectDoesNotExist
-
-    from n26.core.models.typed_manager import ModelObjects
-
-    from .weapon import ContentWeaponProfile
 
 
 class ContentEquipmentCategory(Content):
@@ -101,11 +96,8 @@ class ContentEquipmentCategory(Content):
 class ContentEquipmentCategoryFighterRestriction(models.Model):
     # Bare ``models.Model``: Django creates ``objects`` and ``DoesNotExist``
     # in the metaclass. The declarations are for type checkers only.
-    if TYPE_CHECKING:
-        objects: ClassVar[ModelObjects[Self]]
-
-        class DoesNotExist(ObjectDoesNotExist):
-            pass
+    objects: ModelObjects[Self]
+    DoesNotExist: ClassVar[type[ObjectDoesNotExist]]
 
     equipment_category = models.ForeignKey(
         ContentEquipmentCategory,
@@ -766,11 +758,8 @@ class ContentEquipmentFighterProfile(models.Model):
     Links ContentEquipment to a ContentFighter for assigning Exotic Beasts and Vehicles.
     """
 
-    if TYPE_CHECKING:
-        objects: ClassVar[ModelObjects[Self]]
-
-        class DoesNotExist(ObjectDoesNotExist):
-            pass
+    objects: ModelObjects[Self]
+    DoesNotExist: ClassVar[type[ObjectDoesNotExist]]
 
     equipment = models.ForeignKey(
         ContentEquipment, on_delete=models.CASCADE, verbose_name="Equipment"
@@ -797,11 +786,8 @@ class ContentEquipmentEquipmentProfile(models.Model):
     Links ContentEquipment to another ContentEquipment for auto-assigns.
     """
 
-    if TYPE_CHECKING:
-        objects: ClassVar[ModelObjects[Self]]
-
-        class DoesNotExist(ObjectDoesNotExist):
-            pass
+    objects: ModelObjects[Self]
+    DoesNotExist: ClassVar[type[ObjectDoesNotExist]]
 
     equipment = models.ForeignKey(
         ContentEquipment,

@@ -1,11 +1,9 @@
-from typing import TYPE_CHECKING, ClassVar, Self
+from typing import Self
 
 from django.db import models
 
+from gyrinx.typed_manager import ModelObjects
 from n26.core.models.abstract import Base, Rated
-
-if TYPE_CHECKING:
-    from n26.core.models.typed_manager import ModelObjects
 
 
 class Stash(Base, Rated):
@@ -16,8 +14,7 @@ class Stash(Base, Rated):
     what the gang is worth, not toward its rating.
     """
 
-    if TYPE_CHECKING:
-        objects: ClassVar[ModelObjects[Self]]
+    objects: ModelObjects[Self]
 
     gang = models.OneToOneField(
         "n26.Gang", on_delete=models.CASCADE, related_name="stash"

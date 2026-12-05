@@ -355,6 +355,11 @@ changed-file filter.
 severities stay at ty's defaults. Fix a diagnostic in the file. The config
 does not use `ty: ignore` comments.
 
+Declare attributes Django creates, such as `objects` and `DoesNotExist`, as
+bare class-body annotations (`objects: ModelObjects[Self]`,
+`DoesNotExist: ClassVar[type[ObjectDoesNotExist]]`). Django ignores those
+annotations. Use `TYPE_CHECKING` only when a runtime import cycles.
+
 Every Django app in `INSTALLED_APPS` lives under `n26`, `n23`, or `gyrinx`
 (`n26.core`, `n26.library`, `n26.designsystem`, `n23.core`, `n23.content`, and
 the `gyrinx.*` apps, including `gyrinx.devserver`). `analytics` is the
@@ -376,7 +381,7 @@ Three exclude groups come before the per-file backlog:
 
 Every other file with a diagnostic is one path in `[tool.ty.src] exclude`,
 under the backlog comment (258 paths on ty 1.1.0). Those entries are files,
-not directory globs, so a new file is always checked. 444 modules are checked
+not directory globs, so a new file is always checked. 445 modules are checked
 and clean. Fixing a backlog file means removing its line in the same pull
 request.
 

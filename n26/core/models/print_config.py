@@ -8,20 +8,17 @@ Each gang has at most one unnamed scratch config, reused by ad-hoc prints.
 Naming it preserves the same row as a saved config.
 """
 
-from typing import TYPE_CHECKING, ClassVar, Self
+from typing import Self
 
 from django.db import models
 from django.db.models.functions import Lower
 
+from gyrinx.typed_manager import ModelObjects
 from n26.core.models.abstract import Base
-
-if TYPE_CHECKING:
-    from n26.core.models.typed_manager import ModelObjects
 
 
 class PrintConfig(Base):
-    if TYPE_CHECKING:
-        objects: ClassVar[ModelObjects[Self]]
+    objects: ModelObjects[Self]
 
     class Orientation(models.TextChoices):
         PORTRAIT = "portrait", "Portrait"

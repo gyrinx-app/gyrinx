@@ -5,14 +5,12 @@ model from models/__init__.py so its decorator runs and registers it in
 SETTING_GROUPS. New setting kinds require a model and migration.
 """
 
-from typing import TYPE_CHECKING, ClassVar, Self
+from typing import Self
 
 from django.db import models
 
+from gyrinx.typed_manager import ModelObjects
 from n26.core.models.abstract import Base
-
-if TYPE_CHECKING:
-    from n26.core.models.typed_manager import ModelObjects
 
 SETTING_GROUPS = {}
 
@@ -29,8 +27,7 @@ def setting_group(key, applies_to):
 
 @setting_group("profile-role", "assignment")
 class ProfileRole(Base):
-    if TYPE_CHECKING:
-        objects: ClassVar[ModelObjects[Self]]
+    objects: ModelObjects[Self]
 
     class Role(models.TextChoices):
         PRIMARY = "primary", "Primary"
@@ -58,8 +55,7 @@ class ChosenProfileOption(Base):
     previous option. One row per set taken.
     """
 
-    if TYPE_CHECKING:
-        objects: ClassVar[ModelObjects[Self]]
+    objects: ModelObjects[Self]
 
     assignment = models.ForeignKey(
         "n26.Assignment", on_delete=models.CASCADE, related_name="chosen_options"
@@ -89,8 +85,7 @@ class CounterValue(Base):
     Hiring and cloning also create it.
     """
 
-    if TYPE_CHECKING:
-        objects: ClassVar[ModelObjects[Self]]
+    objects: ModelObjects[Self]
 
     assignment = models.OneToOneField(
         "n26.Assignment", on_delete=models.CASCADE, related_name="counter_value"

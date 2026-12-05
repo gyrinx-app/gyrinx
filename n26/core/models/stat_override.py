@@ -9,21 +9,18 @@ each change; display preferences such as AssignmentSet and PrintConfig
 use plain saves.
 """
 
-from typing import TYPE_CHECKING, ClassVar, Self
+from typing import Self
 
 from django.db import models
 
+from gyrinx.typed_manager import ModelObjects
 from n26.core.models.abstract import Base
-
-if TYPE_CHECKING:
-    from n26.core.models.typed_manager import ModelObjects
 
 
 class StatOverride(Base):
     """One characteristic an owner has set by hand on one model."""
 
-    if TYPE_CHECKING:
-        objects: ClassVar[ModelObjects[Self]]
+    objects: ModelObjects[Self]
 
     miniature = models.ForeignKey(
         "n26.Miniature", on_delete=models.CASCADE, related_name="stat_overrides"

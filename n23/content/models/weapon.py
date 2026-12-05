@@ -13,7 +13,6 @@ This module contains:
 import logging
 import math
 from dataclasses import dataclass, field, replace
-from typing import TYPE_CHECKING
 
 from django.core.exceptions import ValidationError
 from django.db import models
@@ -26,9 +25,6 @@ from simpleeval import simple_eval
 from n23.models import FighterCostMixin, format_cost_display
 
 from .base import Content, ContentManager, ContentQuerySet, StatlineDisplay
-
-if TYPE_CHECKING:
-    pass
 
 logger = logging.getLogger(__name__)
 
