@@ -5,10 +5,17 @@ maintenance run sets every counter's opening balance before writers are
 enabled.
 """
 
+from typing import Self
+
 from django.db import models
+
+from gyrinx.typed_manager import ModelObjects
 
 
 class CounterTracking(models.Model):
+    # Bare ``models.Model``: Django creates ``objects`` in the metaclass.
+    objects: ModelObjects[Self]
+
     id = models.PositiveSmallIntegerField(primary_key=True, default=1, editable=False)
     activated_at = models.DateTimeField(null=True, blank=True, editable=False)
     activation_run = models.UUIDField(null=True, blank=True, editable=False)

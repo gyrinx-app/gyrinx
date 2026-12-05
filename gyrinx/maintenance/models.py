@@ -6,6 +6,7 @@ name and existing records when changing the Python package.
 """
 
 import uuid
+from collections.abc import Callable
 from typing import ClassVar, Self
 
 from django.contrib.auth import get_user_model
@@ -30,9 +31,16 @@ class Backfill(models.Model):
         CANCELLED = "cancelled", "Cancelled"
 
     # Bare ``models.Model``: Django creates ``objects`` and ``DoesNotExist``
-    # in the metaclass. The declarations are for type checkers only.
+    # in the metaclass. Column access and ``get_status_display`` are
+    # descriptors. These annotations name the Python values for type
+    # checkers and do not assign those attributes.
     objects: ModelObjects[Self]
     DoesNotExist: ClassVar[type[ObjectDoesNotExist]]
+    status: str
+    error: str
+    operation: str
+    summary: dict[str, object]
+    get_status_display: Callable[[], str]
 
     id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
     created = models.DateTimeField(auto_now_add=True, db_index=True)

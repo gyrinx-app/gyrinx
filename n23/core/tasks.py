@@ -1,11 +1,30 @@
 import logging
 from collections import defaultdict
+from typing import TypedDict
 
 from django.tasks import task
 
 from gyrinx.tasks import TaskRoute
 
 logger = logging.getLogger(__name__)
+
+
+class _MovedList(TypedDict):
+    list_id: str
+    rating_before: int
+    rating_after: int
+    stash_before: int
+    stash_after: int
+
+
+def _append_rows(existing: object, extra: list[object]) -> list[object]:
+    """Concatenate a stored JSON list. Summary values are object to the type checker."""
+    return existing + extra  # ty: ignore[unsupported-operator]
+
+
+def _moved_lists(value: object) -> list[_MovedList]:
+    """Read the per-list reconcile detail stored on the backfill summary."""
+    return value  # ty: ignore[invalid-explicit-return]
 
 
 @task
@@ -168,14 +187,17 @@ def propagate_content_cost_change(
     (the instance lookup returns and the task is a no-op).
     """
     from django.contrib.contenttypes.models import ContentType
+    from django.core.exceptions import ObjectDoesNotExist
 
     from n23.content.models.signal_handlers import (
         _create_content_cost_change_actions,
     )
 
+    # ContentType.DoesNotExist subclasses ObjectDoesNotExist. Django creates
+    # that subclass in the metaclass, so the class body has no such name.
     try:
         content_type = ContentType.objects.get_for_id(content_type_id)
-    except ContentType.DoesNotExist:
+    except ObjectDoesNotExist:
         logger.warning(
             "propagate_content_cost_change: unknown content_type_id %s",
             content_type_id,
@@ -410,7 +432,9 @@ def _update_backfill(
             backfill.summary = {**backfill.summary, **summary_patch}
         if summary_extend:
             for key, rows in summary_extend.items():
-                backfill.summary[key] = backfill.summary.get(key, []) + list(rows)
+                backfill.summary[key] = _append_rows(
+                    backfill.summary.get(key, []), list(rows)
+                )
         if status:
             backfill.status = status
         if error:
@@ -584,7 +608,11 @@ def reconcile_all_lists(
                 from n23.core.cost.reconcile_notify import notify_lists_reconciled
 
                 record = Backfill.objects.filter(pk=backfill_id).first()
-                per_list = record.summary.get("per_list", []) if record else []
+                per_list = (
+                    _moved_lists(record.summary.get("per_list", []))
+                    if record is not None
+                    else []
+                )
                 deltas = {
                     row["list_id"]: [
                         row["rating_after"] - row["rating_before"],
