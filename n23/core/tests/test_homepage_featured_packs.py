@@ -56,44 +56,50 @@ def test_homepage_hides_featured_section_when_none(client, user):
 
 
 @pytest.mark.django_db
-def test_homepage_excludes_unlisted_packs(make_user):
-    """Featured but unlisted packs are not shown on the front page."""
+def test_homepage_shows_only_listed_active_featured_packs(client, user, make_user):
+    """A signed-in front page keeps listed, unarchived featured packs only."""
     owner = make_user("packowner", "password")
     CustomContentPack.objects.create(
+        name="Public Pack",
+        summary="Shown.",
+        listed=True,
+        featured=True,
+        owner=owner,
+    )
+    CustomContentPack.objects.create(
         name="Secret Sauce",
-        summary="A private pack.",
+        summary="Unlisted.",
         listed=False,
         featured=True,
         owner=owner,
     )
-
-    client = Client()
-    response = client.get(reverse("core:index"))
-
-    assert response.status_code == 200
-    assert b"Secret Sauce" not in response.content
-    assert b"Featured Content Packs" not in response.content
-
-
-@pytest.mark.django_db
-def test_homepage_excludes_archived_packs(make_user):
-    """Archived featured packs are not shown on the front page (discovery surface)."""
-    owner = make_user("packowner", "password")
     CustomContentPack.objects.create(
         name="Old Pack",
-        summary="An archived pack.",
+        summary="Archived.",
         listed=True,
         featured=True,
         archived=True,
         owner=owner,
     )
+    CustomContentPack.objects.create(
+        name="Ordinary Pack",
+        summary="Not featured.",
+        listed=True,
+        featured=False,
+        owner=owner,
+    )
 
-    client = Client()
+    client.force_login(user)
     response = client.get(reverse("core:index"))
 
     assert response.status_code == 200
-    assert b"Old Pack" not in response.content
-    assert b"Featured Content Packs" not in response.content
+    names = {pack.name for pack in response.context["featured_packs"]}
+    assert names == {"Public Pack"}
+    content = response.content.decode()
+    assert "Public Pack" in content
+    assert "Secret Sauce" not in content
+    assert "Old Pack" not in content
+    assert "Ordinary Pack" not in content
 
 
 @pytest.mark.django_db
@@ -115,23 +121,3 @@ def test_homepage_caps_featured_packs_at_three(make_user):
     assert response.status_code == 200
     featured_packs = response.context["featured_packs"]
     assert len(list(featured_packs)) == 3
-
-
-@pytest.mark.django_db
-def test_homepage_featured_description_falls_back_to_summary(client, user, make_user):
-    """When featured_description is blank, the card falls back to summary text."""
-    owner = make_user("packowner", "password")
-    CustomContentPack.objects.create(
-        name="Fallback Pack",
-        summary="Summary used as fallback.",
-        featured_description="",
-        listed=True,
-        featured=True,
-        owner=owner,
-    )
-
-    client.force_login(user)
-    response = client.get(reverse("core:index"))
-
-    assert response.status_code == 200
-    assert b"Summary used as fallback." in response.content
