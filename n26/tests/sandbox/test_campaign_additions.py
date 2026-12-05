@@ -309,11 +309,35 @@ class TestTransferOnThePage:
     def test_the_form_offers_every_other_gang(
         self, client, campaign_asset, gang, rival
     ):
+        from n26.tests.fixtures import island_props
+
         client.force_login(gang.owner)
-        body = client.get(self.address(campaign_asset)).content.decode()
-        assert "Hand over Old Ruins" in body
-        assert "The Rust Kings" in body
-        assert 'value="' + str(campaign_asset.holder_id) + '"' not in body
+        response = client.get(self.address(campaign_asset))
+        props = island_props(response.content, "asset-gang")
+        assert props["presentation"] == "page"
+        assert props["title"] == "Hand over Old Ruins"
+        assert props["heldBy"] == gang.name
+        assert props["legend"] == "Receiving gang"
+        labels = {card["label"] for card in props["gangs"]}
+        assert "The Rust Kings" in labels
+        assert gang.name not in labels
+        assert str(campaign_asset.holder_id) not in {
+            card["value"] for card in props["gangs"]
+        }
+
+    def test_hand_over_still_opens_when_the_campaign_has_no_owner(
+        self, client, campaign_asset, gang, campaign
+    ):
+        from n26.tests.fixtures import island_props
+
+        campaign.owner = None
+        campaign.save(update_fields=["owner"])
+        client.force_login(gang.owner)
+        response = client.get(self.address(campaign_asset))
+        assert response.status_code == 200
+        props = island_props(response.content, "asset-gang")
+        assert props["breadcrumbs"][0]["person"] is None
+        assert props["title"] == "Hand over Old Ruins"
 
     def test_the_owner_hands_the_asset_over(
         self, client, campaign_asset, gang, rival, campaign

@@ -611,12 +611,35 @@ class TestTheAssetsOnTheCampaignPage:
         assert response["HX-Replace-Url"] == address
         assert 'id="n26-asset-dialog-host" hx-swap-oob="true"' in html
         assert "hx-post=" in html
-        assert gang.name in html
-        assert gang.gang_type.name in html
-        assert gang.owner.username in html
-        assert html.count("<legend") == 1
+        props = island_props(response.content, "asset-gang")
+        assert props["presentation"] == "dialog"
+        assert props["legend"] == "Gang"
+        assert props["title"] == f"Assign {campaign_assets[0]}"
+        card = props["gangs"][0]
+        assert card["label"] == gang.name
+        assert gang.gang_type.name in card["description"]
+        assert gang.owner.username in card["description"]
         assert "until it is unassigned" not in html
         assert "<!DOCTYPE" not in html
+
+    def test_a_gang_without_an_owner_still_appears(
+        self, client, campaign_assets, gang, campaign, arbitrator
+    ):
+        gang.owner = None
+        gang.save(update_fields=["owner"])
+        client.force_login(arbitrator)
+        response = client.get(
+            reverse(
+                "n26-campaign-asset-assign", args=[campaign.pk, campaign_assets[0].pk]
+            )
+        )
+        assert response.status_code == 200
+        card = next(
+            item
+            for item in island_props(response.content, "asset-gang")["gangs"]
+            if item["label"] == gang.name
+        )
+        assert card["description"] == f"{gang.gang_type} · "
 
     def test_an_invalid_dialog_selection_stays_open_without_assigning(
         self, client, campaign_assets, gang, campaign, arbitrator
