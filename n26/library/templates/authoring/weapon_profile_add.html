@@ -30,14 +30,13 @@
           class="mt-6 space-y-5">
         {% csrf_token %}
         <div class="max-w-xl space-y-5">{% include "authoring/_form.html" with form=form %}</div>
-        <c-n26.form-section title="Who can see it"
-                            class="max-w-xl rounded-box border border-box-border p-4">
+        <c-n26.form-section title="Who can see it" class="max-w-xl" :boxed="True">
             {% include "authoring/_form.html" with form=staged_form %}
         </c-n26.form-section>
         {% if statline_cells %}
             <c-n26.form-section title="{{ weapon.statline_type }}"
                                 description="An empty box is a characteristic this {{ verbose_name }} does not have; a card prints it as a dash."
-                                class="rounded-box border border-box-border p-4">
+                                :boxed="True">
                 <c-n26.statline.edit :cells="statline_cells" />
             </c-n26.form-section>
         {% else %}

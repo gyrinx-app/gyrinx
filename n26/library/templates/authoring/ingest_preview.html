@@ -19,7 +19,7 @@
             </c-ui.breadcrumbs>
         </c-slot>
     </c-n26.page-header>
-    <c-n26.form-section title="Uploaded sheets" class="mt-8">
+    <c-n26.form-section title="Uploaded sheets" class="mt-8" :boxed="True">
         <c-ui.table>
             <thead>
                 <tr>
@@ -48,7 +48,7 @@
             </c-n26.prose>
         {% endif %}
     </c-n26.form-section>
-    <c-n26.form-section title="Import summary" class="mt-10">
+    <c-n26.form-section title="Import summary" class="mt-10" :boxed="True">
         <div class="flex flex-wrap items-center gap-2">
             {% if preview.ok %}
                 <c-ui.badge color="green" size="sm">
@@ -115,7 +115,8 @@
     {% if preview.diffs %}
         <c-n26.form-section title="Changes to existing content"
                             description="Library content that this import will update, grouped by content type and changed fields."
-                            class="mt-10">
+                            class="mt-10"
+                            :boxed="True">
             {% if preview.mostly_changed %}
                 <c-ui.alert variant="warning"
                             title="More than half of the matching records would change"
@@ -150,7 +151,8 @@
     {% if preview.shapes %}
         <c-n26.form-section title="Problems"
                             description="Fix blocking problems before importing. Notes do not stop the import."
-                            class="mt-10">
+                            class="mt-10"
+                            :boxed="True">
             <c-ui.table>
                 <tbody>
                     {% for shape in preview.shapes %}
@@ -187,7 +189,8 @@
     {% if preview.examples %}
         <c-n26.form-section title="Examples"
                             description="Sample spreadsheet lines and the resulting library content."
-                            class="mt-10">
+                            class="mt-10"
+                            :boxed="True">
             {% for example in preview.examples %}
                 <div class="rounded-box border border-box-border px-4 py-3">
                     <div class="text-sm font-medium text-ink-900 dark:text-ink-100">

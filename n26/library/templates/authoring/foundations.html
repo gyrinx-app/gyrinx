@@ -20,7 +20,8 @@
     </c-n26.page-header>
     <c-n26.form-section title="Fighter progression"
                         class="mt-8"
-                        description="Prepare the shared advancement definitions, test them, then apply the content setup.">
+                        description="Prepare the shared advancement definitions, test them, then apply the content setup."
+                        :boxed="True">
         <p>{{ progression_attached }} of {{ progression_eligible }} eligible content entries configured. {{ progression_excluded }} profiles excluded.</p>
         {% if progression_review %}
             <c-ui.alert variant="warning">
@@ -86,7 +87,8 @@
     </c-n26.form-section>
     <c-n26.form-section title="Territory boons"
                         class="mt-10"
-                        description="Create the standard territory income, standing boons and Income-or-alternative choices from the rulebook.">
+                        description="Create the standard territory income, standing boons and Income-or-alternative choices from the rulebook."
+                        :boxed="True">
         <c-n26.prose>
             <p>First review income and standing boons, then review boon choices for Settlement and the 11 supported territories. Each preview lists the changes and any authored content it preserves.</p>
             <p>Current holders start with Income selected. Recruitment discounts and equipment rewards are resolved manually.</p>
@@ -106,7 +108,7 @@
             </c-ui.description>
         {% endif %}
     </c-n26.form-section>
-    <c-n26.form-section title="Standard content" class="mt-10">
+    <c-n26.form-section title="Standard content" class="mt-10" :boxed="True">
         <c-ui.table>
             <tbody>
                 {% for entry in entries %}
@@ -155,7 +157,8 @@
     </c-n26.form-section>
     <c-n26.form-section title="Types"
                         description="A model's Type is Fighter or Vehicle and nothing else, so these are not authored — they arrive with the standard content above."
-                        class="mt-10">
+                        class="mt-10"
+                        :boxed="True">
         <c-n26.prose>
             <p>
                 Everything else a model might be called is a
@@ -179,7 +182,7 @@
             </c-ui.description>
         {% endif %}
     </c-n26.form-section>
-    <c-n26.form-section title="Pages" class="mt-10">
+    <c-n26.form-section title="Pages" class="mt-10" :boxed="True">
         <c-ui.table>
             <thead>
                 <tr>
