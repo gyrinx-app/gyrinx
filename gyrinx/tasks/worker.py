@@ -17,14 +17,17 @@ Nothing here runs in production — prod delivers via Pub/Sub push.
 import enum
 import logging
 import threading
-from datetime import timedelta
+from collections.abc import Sequence
+from datetime import datetime, timedelta
+from typing import Protocol
 
 from django.db import close_old_connections
 from django.utils import timezone
 
-from gyrinx.tasks.executor import run_task
+from gyrinx.tasks.executor import TaskFunction, run_task
 from gyrinx.tasks.faults import FaultConfig
 from gyrinx.tasks.registry import get_task
+from gyrinx.tasks.route import TaskRoute
 
 logger = logging.getLogger(__name__)
 
@@ -38,6 +41,29 @@ class InjectedFailure(Exception):
     a transient nack that never reflects a real bug in the task."""
 
 
+class ClaimedQueuedTask(Protocol):
+    task_id: str
+    task_name: str
+    args: list[object]
+    kwargs: dict[str, object]
+    enqueued_at: datetime
+    attempts: int
+    available_at: datetime
+    locked_until: datetime | None
+    locked_by: str
+    last_error: str
+
+    @property
+    def attempts_exhausted(self) -> bool:
+        pass
+
+    def delete(self) -> None:
+        pass
+
+    def save(self, *, update_fields: Sequence[str]) -> None:
+        pass
+
+
 class Outcome(enum.StrEnum):
     SUCCESS = "success"
     DROPPED = "dropped"  # fault-injected message loss
@@ -47,14 +73,14 @@ class Outcome(enum.StrEnum):
     DEFERRED = "deferred"  # pause gate; does not consume an attempt
 
 
-def _resolve(task_name):
+def _resolve(task_name: str) -> tuple[TaskFunction | None, TaskRoute | None]:
     route = get_task(task_name)
     if route is None:
         return None, None
     return route._underlying_func, route
 
 
-def compute_backoff(route, attempts: int) -> timedelta:
+def compute_backoff(route: TaskRoute | None, attempts: int) -> timedelta:
     """Exponential backoff bounded by the route's retry-delay window.
 
     ``attempts`` is the number of attempts made so far (>= 1), so the first retry
@@ -88,7 +114,7 @@ def _reset_execution_for_attempt(task_id: str) -> None:
     )
 
 
-def _mark_execution_failed(task_id: str, error) -> None:
+def _mark_execution_failed(task_id: str, error: str | BaseException | None) -> None:
     """Mark the observability row FAILED on final give-up, if not already terminal.
 
     After real task exceptions the row is already FAILED (run_task marked it). This
@@ -103,12 +129,12 @@ def _mark_execution_failed(task_id: str, error) -> None:
 
 
 def deliver(
-    qt,
+    qt: ClaimedQueuedTask,
     *,
     force_fail: bool = False,
     drop: bool = False,
     fault: FaultConfig | None = None,
-    sender=None,
+    sender: type[object] | None = None,
 ) -> Outcome:
     """Deliver one already-claimed ``QueuedTask`` and settle its row.
 
@@ -164,7 +190,16 @@ def deliver(
         )
 
 
-def _deliver_admitted(qt, *, route, func, force_fail, drop, fault, sender):
+def _deliver_admitted(
+    qt: ClaimedQueuedTask,
+    *,
+    route: TaskRoute | None,
+    func: TaskFunction,
+    force_fail: bool,
+    drop: bool,
+    fault: FaultConfig | None,
+    sender: type[object] | None,
+) -> Outcome:
     """Run while task_delivery_gate holds its session-level shared lock."""
     if fault is not None:
         fault.sleep()

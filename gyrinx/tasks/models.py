@@ -1,6 +1,7 @@
 """Execution results and durable delivery records for background tasks."""
 
 import logging
+from typing import TYPE_CHECKING, ClassVar
 
 from django.db import models, transaction
 from django.db.models import Q
@@ -8,6 +9,20 @@ from django.utils import timezone
 
 from gyrinx.models import Base
 from gyrinx.state_machine import StateMachine
+
+if TYPE_CHECKING:
+    from collections.abc import Iterator
+
+    from n26.core.models.typed_manager import ModelObjects, ValueRows
+
+    class _TaskExecutionRows(ValueRows):
+        def __iter__(self) -> Iterator[dict[str, object]]:
+            raise NotImplementedError
+
+    class _TaskExecutionObjects(ModelObjects["TaskExecution"]):
+        def values(self, *fields: str, **expressions: object) -> _TaskExecutionRows:
+            raise NotImplementedError
+
 
 logger = logging.getLogger(__name__)
 
@@ -91,6 +106,11 @@ class TaskExecution(Base):
     enqueued_at = models.DateTimeField(db_index=True)
     started_at = models.DateTimeField(null=True, blank=True)
     finished_at = models.DateTimeField(null=True, blank=True)
+
+    if TYPE_CHECKING:
+        objects: ClassVar[_TaskExecutionObjects]
+        status: str
+        DoesNotExist: ClassVar[type[Exception]]
 
     class Meta:
         ordering = ["-enqueued_at"]
