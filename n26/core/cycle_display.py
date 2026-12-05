@@ -122,13 +122,17 @@ def _generated_index(source: s.CycleSource) -> int:
 class _RowQuery(Protocol):
     """Queryset methods the schedule display uses on a reverse relation."""
 
-    def filter(self, *args: object, **kwargs: object) -> _RowQuery: ...
+    def filter(self, *args: object, **kwargs: object) -> _RowQuery:
+        pass
 
-    def order_by(self, *args: object) -> _RowQuery: ...
+    def order_by(self, *args: object) -> _RowQuery:
+        pass
 
-    def values(self, *fields: str) -> _RowQuery: ...
+    def values(self, *fields: str) -> _RowQuery:
+        pass
 
-    def annotate(self, *args: object, **kwargs: object) -> _RowQuery: ...
+    def annotate(self, *args: object, **kwargs: object) -> _RowQuery:
+        pass
 
 
 def _battles(campaign: Campaign) -> _RowQuery:
@@ -238,7 +242,7 @@ def current_cycle_summary(
     name = _cycle_name(
         cycle,
         ordinal=_whole(_annotated(cycle, "ordinal")),
-        phase_ordinal=_whole(_annotated(cycle, "phase_ordinal")),
+        phase_ordinal=_whole_or_none(_annotated(cycle, "phase_ordinal")) or 0,
         number_by_phase=_flag(_annotated(cycle, "number_by_phase")),
     )
     return CurrentCycleSummary(
@@ -784,7 +788,6 @@ def _build_locked(
             moreHref="",
         )
     current = _saved_cycle(header.current_cycle)
-    current_order = _whole(current.order) if current is not None else 0
     phases = list(
         CampaignPhase.objects.filter(campaign=campaign, archived=False)
         .annotate(saved_count=Count("cycles", filter=Q(cycles__archived=False)))

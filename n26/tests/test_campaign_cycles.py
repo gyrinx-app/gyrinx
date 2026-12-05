@@ -1962,6 +1962,30 @@ def test_gang_sheet_cycle_name_matches_the_dashboard_after_an_archive(
     assert summary.phase == "Takeover"
 
 
+def test_a_current_cycle_without_a_phase_block_still_names_itself(
+    campaign, owner, template, opened, post_cycle_flag
+):
+    """A current cycle with no phase block still appears on the gang sheet."""
+    from n26.core.cycle_display import current_cycle_summary
+
+    cycles.configure(
+        campaign,
+        actor=owner,
+        template_id=template.pk,
+        current_position=5,
+        mode="fixed",
+        number_cycles_by_phase=True,
+        request_key=uuid4(),
+    )
+    state = start_campaign(campaign, owner)
+    campaign.cycles.filter(pk=state.current_cycle_id).update(phase_occurrence=None)
+
+    summary = current_cycle_summary(campaign.pk, owner)
+
+    assert summary.name == "Cycle 6"
+    assert summary.phase == "Takeover"
+
+
 def test_post_cycle_handoff(
     post_cycle_flag,
     configured,
