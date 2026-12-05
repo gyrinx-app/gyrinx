@@ -1,5 +1,4 @@
 from django import forms
-from django.db.models import Q
 
 from gyrinx.forms import (
     group_select,
@@ -27,6 +26,7 @@ from n23.core.models.list import (
     ListFighter,
     ListFighterEquipmentAssignment,
 )
+from n23.core.models.list.assignment import equipment_upgrade_choices
 from n23.core.widgets import ColorRadioSelect
 from n23.models import FighterCategoryChoices
 
@@ -464,39 +464,12 @@ class ListFighterEquipmentAssignmentUpgradeForm(forms.ModelForm):
     def _upgrade_label_from_instance(self, obj):
         return f"{obj.name} ({self.instance.upgrade_cost_display(obj)})"
 
-    def _upgrade_queryset(self):
-        """Upgrades for this equipment the fighter may keep or choose.
-
-        Library upgrades and this list's pack upgrades, plus any upgrade
-        already on the assignment. The default manager would hide a
-        pack-scoped upgrade and a later save would drop it.
-        """
-        fighter = self.instance.list_fighter
-        equipment = self.instance.content_equipment
-        permitted = ContentEquipmentUpgrade.objects.with_packs(
-            fighter.list.packs.all(), include_archived_items=True
-        ).filter(equipment=equipment)
-        selected = ContentEquipmentUpgrade.objects.all_content().filter(
-            fighter_equipment_assignments=self.instance
-        )
-        return (
-            ContentEquipmentUpgrade.objects.all_content()
-            .with_cost_for_fighter(fighter.equipment_list_fighter)
-            .filter(equipment=equipment)
-            .filter(Q(pk__in=permitted.values("pk")) | Q(pk__in=selected.values("pk")))
-        )
-
-    def _selected_upgrades(self):
-        return list(
-            ContentEquipmentUpgrade.objects.all_content().filter(
-                fighter_equipment_assignments=self.instance
-            )
-        )
-
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
-        upgrade_queryset = self._upgrade_queryset()
-        selected = self._selected_upgrades()
+        upgrade_queryset = equipment_upgrade_choices(
+            self.instance.list_fighter, self.instance.content_equipment, self.instance
+        )
+        selected = list(self.instance.upgrades_field(manager="all_objects").all())
         label = self.instance.content_equipment.upgrade_stack_name_display
 
         if self.instance.content_equipment.upgrade_mode_single:
@@ -625,6 +598,7 @@ def available_injuries_for_fighter(fighter):
     :class:`AddInjuryForm` and the bulk post-battle editor so the two can't
     drift apart.
     """
+
     from django.db.models import Q
 
     from n23.content.models import ContentInjury, ContentInjuryGroup

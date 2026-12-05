@@ -18,6 +18,8 @@ from n23.content.models import (
 from n23.core.models.list.assignment import (
     ListFighterEquipmentAssignment,
     default_assignment_includes_upgrade,
+    equipment_upgrade_choices,
+    upgrade_stack_costs,
 )
 from n23.core.models.list.fighter import ListFighter
 from n23.models import format_cost_display
@@ -516,12 +518,16 @@ class VirtualListFighterEquipmentAssignment:
     # Note that this is about *available* upgrades, not the *active* upgrade.
 
     def upgrades(self) -> QuerySetOf[ContentEquipmentUpgrade]:
-        if not self.equipment.upgrades:
-            return []
+        if self._assignment is None:
+            # The new-equipment purchase form offers library upgrades.
+            return self.equipment.upgrades.with_cost_for_fighter(
+                self.fighter.equipment_list_fighter
+            )
+        return equipment_upgrade_choices(self.fighter, self.equipment, self._assignment)
 
-        # Use equipment list fighter for overrides (handles legacy fighters)
-        equipment_list_fighter = self.fighter.equipment_list_fighter
-        return self.equipment.upgrades.with_cost_for_fighter(equipment_list_fighter)
+    @cached_property
+    def _upgrade_stack_costs(self):
+        return upgrade_stack_costs(self.fighter, self.equipment.pk)
 
     @cached_property
     def upgrades_cached(self):
@@ -553,17 +559,11 @@ class VirtualListFighterEquipmentAssignment:
         if upgrade.equipment.upgrade_mode == ContentEquipment.UpgradeMode.MULTI:
             return getattr(upgrade, "cost_for_fighter", upgrade.cost)
 
-        # For SINGLE mode, calculate cumulative cost with overrides
-        cumulative_cost = 0
-
-        # Get all upgrades up to this position
-        for u in self.upgrades_cached:
-            if u.position > upgrade.position:
-                break
-            # Use cost_for_fighter if available (already annotated by with_cost_for_fighter)
-            cumulative_cost += getattr(u, "cost_for_fighter", u.cost)
-
-        return cumulative_cost
+        return sum(
+            cost
+            for position, cost in self._upgrade_stack_costs
+            if position <= upgrade.position
+        )
 
     def upgrades_display(self):
         return [

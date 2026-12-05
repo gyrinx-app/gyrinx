@@ -677,13 +677,15 @@ def test_admin_save_removes_a_pack_upgrade_that_was_cleared(
         category=content_equipment_categories[0],
         cost=10,
     )
-    upgrade = _upgrade(armour, "Hidden Plate", 12)
-    CustomContentPackItem.objects.create(
-        pack=pack,
-        content_type=ContentType.objects.get_for_model(upgrade),
-        object_id=upgrade.pk,
-        owner=pack.owner,
-    )
+    lower = _upgrade(armour, "Underlay", 5)
+    upgrade = _upgrade(armour, "Hidden Plate", 7, position=1)
+    for rung in (lower, upgrade):
+        CustomContentPackItem.objects.create(
+            pack=pack,
+            content_type=ContentType.objects.get_for_model(rung),
+            object_id=rung.pk,
+            owner=pack.owner,
+        )
     fighter_type = make_content_fighter("Clear", "GANGER", content_house, 20)
     assignment = _default(fighter_type, armour, upgrade)
     lst, fighter = _hire(make_list, make_list_fighter, fighter_type)
@@ -719,6 +721,13 @@ def test_admin_save_removes_a_pack_upgrade_that_was_cleared(
     direct.refresh_from_db()
     assert direct.rating_current == 12
     assert lst.rating_current == 32
+    card = ListFighter.objects.with_related_data().get(pk=fighter.pk).assignments()[0]
+    assert set(card.upgrades_cached) == {lower, upgrade}
+    # An owned pack tier stays editable after the list drops its subscription.
+    lst.packs.remove(pack)
+    card = ListFighter.objects.with_related_data().get(pk=fighter.pk).assignments()[0]
+    assert list(card.upgrades_cached) == [upgrade]
+    assert card.active_upgrade_cost_int == direct.upgrade_cost_int() == 12
 
 
 @pytest.mark.django_db

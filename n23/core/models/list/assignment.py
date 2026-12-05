@@ -47,6 +47,45 @@ def default_assignment_includes_upgrade(default, upgrade) -> bool:
     )
 
 
+def equipment_upgrade_choices(fighter, equipment, assignment):
+    """Library and subscribed upgrades, plus any already assigned to this fighter."""
+    choices = ContentEquipmentUpgrade.objects.with_packs(
+        fighter.list.packs.all(), include_archived_items=True
+    )
+    retained = assignment.upgrades_field(manager="all_objects").values("pk")
+    choices = choices | ContentEquipmentUpgrade.objects.all_content().filter(
+        pk__in=retained
+    )
+    return (
+        choices.filter(equipment=equipment)
+        .select_related("equipment")
+        .with_cost_for_fighter(fighter.equipment_list_fighter)
+    )
+
+
+def upgrade_stack_costs(fighter, equipment_id):
+    """Price every rung, including pack rungs that contribute to a higher tier."""
+    rungs = (
+        ContentEquipmentUpgrade.objects.all_content()
+        .filter(equipment_id=equipment_id)
+        .order_by("position")
+        .prefetch_related(
+            Prefetch(
+                "contentfighterequipmentlistupgrade_set",
+                queryset=ContentFighterEquipmentListUpgrade.objects.filter(
+                    fighter__in=fighter.equipment_list_fighters
+                ),
+                to_attr="fighter_overrides",
+            )
+        )
+    )
+    costs = []
+    for rung in rungs:
+        override = preferred_equipment_list_override(rung.fighter_overrides, fighter)
+        costs.append((rung.position, override.cost_int() if override else rung.cost))
+    return costs
+
+
 class ListFighterEquipmentAssignmentQuerySet(models.QuerySet):
     """
     Custom QuerySet for :model:`content.ListFighterEquipmentAssignment`.
@@ -868,30 +907,13 @@ class ListFighterEquipmentAssignment(HistoryMixin, Base, Archived):
             override = preferred_equipment_list_override(overrides, self.list_fighter)
             return override.cost_int() if override else upgrade.cost
 
-        # For SINGLE mode, calculate cumulative cost with overrides.
-        # Get all upgrades up to this position via all_content() so
-        # pack-scoped rungs count in their own stack (#1933).
-        upgrades = (
-            ContentEquipmentUpgrade.objects.all_content()
-            .filter(equipment=upgrade.equipment, position__lte=upgrade.position)
-            .order_by("position")
-        )
-
-        # Get all fighters whose equipment lists we should check
-        fighters = self.list_fighter.equipment_list_fighters
-
-        cumulative_cost = 0
-        for u in upgrades:
-            # Check for fighter-specific override
-            overrides = ContentFighterEquipmentListUpgrade.objects.filter(
-                fighter__in=fighters,
-                upgrade=u,
+        return sum(
+            cost
+            for position, cost in upgrade_stack_costs(
+                self.list_fighter, upgrade.equipment_id
             )
-
-            override = preferred_equipment_list_override(overrides, self.list_fighter)
-            cumulative_cost += override.cost_int() if override else u.cost
-
-        return cumulative_cost
+            if position <= upgrade.position
+        )
 
     def upgrade_cost_int(self):
         return sum(
