@@ -13,8 +13,8 @@ The question is a section card. The block heading and Continue stay outside it.
 {% endcomment %}
 
 <c-vars :question="None" class="" />
-<c-n26.form-section :boxed="True" class="{{ class }}" {{ attrs }}>
-<div class="space-y-4">
+<c-n26.form-section :boxed="True" class="{{ class }}">
+<div {{ attrs }} class="space-y-4">
     <div class="space-y-1">
         <h3 id="{{ question.heading_id }}" class="text-lg font-semibold text-ink-900 dark:text-ink-100">
             {{ question.label }}
