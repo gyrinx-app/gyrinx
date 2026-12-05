@@ -3685,7 +3685,7 @@ def operation(
     gang: Gang | None,
     actor: User | None = None,
     batch: UUID | None = None,
-    also: Iterable[Gang] = (),
+    also: Iterable[Gang | None] = (),
     post_battle_revision: PostBattleRevision | None = None,
     cycle_context: CycleContext | None = None,
 ) -> Generator[Operation]:
@@ -3693,6 +3693,7 @@ def operation(
 
     ``also`` includes every other gang to be modified, such as a transfer
     recipient, so their locks are acquired together in primary-key order.
+    None is skipped, so a ransom paid outside Gyrinx can name no recipient.
     A new ``cycle_context`` locks its campaign before those gangs. Existing
     action lifecycle steps read their pinned context without taking that lock.
     """
