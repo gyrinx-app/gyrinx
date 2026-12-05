@@ -18,8 +18,14 @@ def _crumb(label, href=""):
 
 
 def _trail(campaign, current):
+    # A campaign can be saved with no arbitrator. The trail then has no person.
+    owner = (
+        {"label": "", "person": page_owner(campaign.owner)}
+        if campaign.owner_id
+        else _crumb("")
+    )
     return [
-        {"label": "", "person": page_owner(campaign.owner)},
+        owner,
         _crumb("Campaigns", reverse("n26-campaigns")),
         _crumb(campaign.name, reverse("n26-campaign", args=[campaign.pk])),
         _crumb(current),

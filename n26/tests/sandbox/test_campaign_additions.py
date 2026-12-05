@@ -325,6 +325,20 @@ class TestTransferOnThePage:
             card["value"] for card in props["gangs"]
         }
 
+    def test_hand_over_still_opens_when_the_campaign_has_no_owner(
+        self, client, campaign_asset, gang, campaign
+    ):
+        from n26.tests.fixtures import island_props
+
+        campaign.owner = None
+        campaign.save(update_fields=["owner"])
+        client.force_login(gang.owner)
+        response = client.get(self.address(campaign_asset))
+        assert response.status_code == 200
+        props = island_props(response.content, "asset-gang")
+        assert props["breadcrumbs"][0]["person"] is None
+        assert props["title"] == "Hand over Old Ruins"
+
     def test_the_owner_hands_the_asset_over(
         self, client, campaign_asset, gang, rival, campaign
     ):
