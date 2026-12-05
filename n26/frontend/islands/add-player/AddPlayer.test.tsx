@@ -1,4 +1,4 @@
-import { fireEvent, render, screen } from "@testing-library/react";
+import { act, fireEvent, render, screen } from "@testing-library/react";
 import { beforeEach, expect, it, vi } from "vitest";
 import {
     AddPlayer,
@@ -65,6 +65,14 @@ it("searches after a pause and leaves an empty search alone", () => {
     );
     expect(onNavigate).not.toHaveBeenCalled();
     fireEvent.click(screen.getByRole("button", { name: "Search" }));
+    expect(onNavigate).toHaveBeenCalledWith(
+        "/n26/campaigns/1/players/add/?q=vex",
+    );
+    onNavigate.mockClear();
+    fireEvent.keyDown(
+        screen.getByRole("searchbox", { name: "Search by username" }),
+        { key: "Enter" },
+    );
     expect(onNavigate).toHaveBeenCalledWith(
         "/n26/campaigns/1/players/add/?q=vex",
     );
@@ -169,8 +177,25 @@ it("ignores a second invitation while the first is still leaving the page", () =
     }).form!;
     const first = new Event("submit", { bubbles: true, cancelable: true });
     const second = new Event("submit", { bubbles: true, cancelable: true });
-    form.dispatchEvent(first);
-    form.dispatchEvent(second);
+    act(() => {
+        form.dispatchEvent(first);
+        form.dispatchEvent(second);
+    });
     expect(first.defaultPrevented).toBe(false);
     expect(second.defaultPrevented).toBe(true);
+    expect(
+        screen.getByRole<HTMLButtonElement>("button", {
+            name: "Send invitation",
+        }).disabled,
+    ).toBe(true);
+    act(() => {
+        window.dispatchEvent(
+            new PageTransitionEvent("pageshow", { persisted: true }),
+        );
+    });
+    expect(
+        screen.getByRole<HTMLButtonElement>("button", {
+            name: "Send invitation",
+        }).disabled,
+    ).toBe(false);
 });

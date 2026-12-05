@@ -82,6 +82,16 @@ export function AddPlayer({
     const submitting = useRef(false);
 
     useEffect(() => {
+        function restored(event: PageTransitionEvent) {
+            if (!event.persisted) return;
+            submitting.current = false;
+            setPending(false);
+        }
+        window.addEventListener("pageshow", restored);
+        return () => window.removeEventListener("pageshow", restored);
+    }, []);
+
+    useEffect(() => {
         const trimmed = query.trim();
         if (trimmed === props.query) return;
         const timer = window.setTimeout(() => {
@@ -89,6 +99,10 @@ export function AddPlayer({
         }, 300);
         return () => window.clearTimeout(timer);
     }, [query, props.query, props.action, onNavigate]);
+
+    function searchNow() {
+        onNavigate(searchHref(props.action, query));
+    }
 
     function onSubmit(event: FormEvent) {
         if (submitting.current) {
@@ -147,7 +161,15 @@ export function AddPlayer({
                     <SectionHeading level={2} variant="supporting-label">
                         Invite somebody
                     </SectionHeading>
-                    <div className="flex w-full max-w-xl items-center gap-2">
+                    <div
+                        className="flex w-full max-w-xl items-center gap-2"
+                        onKeyDown={(event) => {
+                            if (event.key !== "Enter") return;
+                            if (!(event.target instanceof HTMLInputElement))
+                                return;
+                            searchNow();
+                        }}
+                    >
                         <div className="min-w-0 flex-1">
                             <SearchBar
                                 value={query}
@@ -159,9 +181,7 @@ export function AddPlayer({
                             type="button"
                             variant="primary"
                             className="shrink-0"
-                            onClick={() =>
-                                onNavigate(searchHref(props.action, query))
-                            }
+                            onClick={searchNow}
                         >
                             Search
                         </Button>
