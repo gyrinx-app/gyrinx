@@ -175,6 +175,8 @@ def edit_list_fighter_equipment(request, id, fighter_id, is_weapon=False):
                 query_dict["flash"] = assign.id
                 if show_other_exclusives:
                     query_dict["other_exclusives"] = "1"
+                if is_stash_gear and "mal" in request.GET:
+                    query_dict["mal"] = request.GET["mal"]
 
                 # From POST
                 if request.POST.get("filter"):
@@ -465,7 +467,7 @@ def edit_list_fighter_equipment(request, id, fighter_id, is_weapon=False):
             availability &= within_level
 
         if is_stash_gear:
-            if default_to_all:
+            if default_to_all and not als_raw and "mal" not in request.GET:
                 # Keep the list gear normally included for unrestricted buyers.
                 availability |= Q(id__in=equipment_list_ids) & ~Q(rarity="E")
             if not show_other_exclusives:

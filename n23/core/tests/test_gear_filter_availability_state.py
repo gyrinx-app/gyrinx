@@ -16,6 +16,7 @@ from django.test.utils import CaptureQueriesContext
 from django.urls import reverse
 
 from n23.content.models import (
+    ContentAvailabilityPreset,
     ContentEquipmentCategory,
     ContentFighterEquipmentListItem,
     ContentFighterEquipmentListUpgrade,
@@ -136,6 +137,9 @@ def test_stash_gear_shows_other_gangs_exclusives_only_when_requested(
         "Second gang terrain", category=category, rarity="E", cost="30"
     )
     ContentFighterEquipmentListItem.objects.create(
+        fighter=stash.content_fighter, equipment=common, cost=10
+    )
+    ContentFighterEquipmentListItem.objects.create(
         fighter=stash.content_fighter, equipment=own, cost=20
     )
     ContentFighterEquipmentListItem.objects.create(
@@ -175,3 +179,38 @@ def test_stash_gear_shows_other_gangs_exclusives_only_when_requested(
     assert {item.id for item in response.context["equipment"]} == {own.id}
     response = client.get(url, {"other_exclusives": "1", "al": "E", "q": "Second"})
     assert {item.id for item in response.context["equipment"]} == {other.id}
+    response = client.get(url, {"al": ""})
+    assert not response.context["equipment"]
+
+
+@pytest.mark.django_db
+def test_stash_gear_purchase_preserves_cleared_availability_limit(
+    client, user, make_list, make_equipment
+):
+    gang = make_list("First gang")
+    stash = gang.ensure_stash()
+    ContentAvailabilityPreset.objects.create(
+        fighter=stash.content_fighter,
+        availability_types=["C", "R"],
+        max_availability_level=10,
+    )
+    category = ContentEquipmentCategory.objects.create(name="Terrain", group="Gear")
+    gear = make_equipment(
+        "Defence tower", category=category, rarity="R", rarity_roll=12, cost="20"
+    )
+    client.force_login(user)
+    url = reverse("core:list-fighter-gear-edit", args=[gang.id, stash.id])
+
+    response = client.get(url)
+    assert gear not in response.context["equipment"]
+
+    response = client.get(url, {"mal": "", "other_exclusives": "1"})
+    assert gear in response.context["equipment"]
+    html = BeautifulSoup(response.content, "html.parser")
+    purchase_url = html.find("form", id=f"gear-{gear.id}")["action"]
+    response = client.post(purchase_url, {"content_equipment": gear.id}, follow=True)
+
+    assert response.status_code == 200
+    assert response.wsgi_request.GET["mal"] == ""
+    assert response.wsgi_request.GET["other_exclusives"] == "1"
+    assert gear in response.context["equipment"]
