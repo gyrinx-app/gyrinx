@@ -1,4 +1,5 @@
 import operator
+import uuid
 from collections import defaultdict
 from functools import reduce
 from itertools import groupby
@@ -6,6 +7,11 @@ from itertools import groupby
 from django import forms
 from django.contrib import admin, messages
 from django.contrib.admin.utils import flatten_fieldsets
+from django.contrib.admin.widgets import (
+    AutocompleteMixin,
+    AutocompleteSelect,
+    AutocompleteSelectMultiple,
+)
 from django.contrib.contenttypes.models import ContentType
 from django.db import models, transaction
 from django.db.models import Case, When
@@ -156,6 +162,225 @@ def share_field_choices(formset, field_name, build_choices):
 def share_grouped_fighter_choices(formset, field_name):
     """Share one house-grouped fighter option list across every inline row."""
     return share_field_choices(formset, field_name, grouped_fighter_choices)
+
+
+class _CachedAutocompleteLabels:
+    """Render an autocomplete's selected option from a label dict.
+
+    The stock widget loads each selected pk with its own query. On a fighter
+    page that is one query per row per field, and a profile label also reads
+    its equipment. ``with_cached_autocomplete_labels`` fills ``labels`` from
+    the inline queryset, which has already loaded those relations.
+    """
+
+    def optgroups(self, name, value, attr=None):
+        field = getattr(self.choices, "field", None)
+        empty_values = field.empty_values if field is not None else (None, "")
+        selected = {
+            str(item)
+            for item in value
+            if item is not None and str(item) not in empty_values
+        }
+        labels = getattr(self, "labels", None) or {}
+        if selected and not selected <= labels.keys():
+            return super().optgroups(name, value, attr)
+
+        default = (None, [], 0)
+        groups = [default]
+        if not self.is_required and not self.allow_multiple_selected:
+            default[1].append(self.create_option(name, "", "", False, 0))
+        for item in value:
+            pk = "" if item is None else str(item)
+            if pk not in selected:
+                continue
+            default[1].append(
+                self.create_option(name, pk, labels[pk], True, len(default[1]))
+            )
+        return groups
+
+
+class _ProfileAutocompleteMedia:
+    @property
+    def media(self):
+        # Loaded with the autocomplete widget. The script waits until select2
+        # has been initialised, whichever script tag comes first.
+        return super().media + forms.Media(
+            js=("content/admin/fighter_profile_autocomplete.js",)
+        )
+
+
+class CachedAutocompleteSelect(
+    _ProfileAutocompleteMedia, _CachedAutocompleteLabels, AutocompleteSelect
+):
+    pass
+
+
+class CachedAutocompleteSelectMultiple(
+    _ProfileAutocompleteMedia, _CachedAutocompleteLabels, AutocompleteSelectMultiple
+):
+    pass
+
+
+def _cache_related_labels(obj, labels_by_field):
+    for name, labels in labels_by_field.items():
+        field = obj._meta.get_field(name)
+        if field.many_to_many:
+            for related in getattr(obj, name).all():
+                labels[str(related.pk)] = str(related)
+        else:
+            related = getattr(obj, name)
+            if related is not None:
+                labels[str(related.pk)] = str(related)
+
+
+def _inner_autocomplete(widget):
+    """The autocomplete widget itself.
+
+    Admin wraps it in ``RelatedFieldWidgetWrapper`` for the add/change links.
+    ``group_select`` and the label cache have to see through that wrapper:
+    grouping would replace the lazy choice iterator with a concrete list and
+    the stock widget would then query once per row.
+    """
+    inner = getattr(widget, "widget", None)
+    if isinstance(inner, AutocompleteMixin):
+        return inner
+    if isinstance(widget, AutocompleteMixin):
+        return widget
+    return None
+
+
+def _install_label_cache(field, labels):
+    """Use a label-cached autocomplete for ``field``. Return whether it did."""
+    widget = field.widget
+    target = _inner_autocomplete(widget)
+    if target is None:
+        return False
+    if isinstance(target, AutocompleteSelectMultiple):
+        cached_cls = CachedAutocompleteSelectMultiple
+    else:
+        cached_cls = CachedAutocompleteSelect
+    cached = cached_cls(target.field, target.admin_site, using=target.db)
+    cached.labels = labels
+    cached.choices = target.choices
+    cached.attrs = dict(target.attrs)
+    cached.is_required = target.is_required
+    if target is widget:
+        field.widget = cached
+    else:
+        widget.widget = cached
+    return True
+
+
+def with_cached_autocomplete_labels(formset, field_names):
+    """Label every autocomplete on ``formset`` from one pass over its rows.
+
+    Call this only when the inline queryset select_related / prefetch_related
+    the autocomplete targets, including anything their string labels read.
+    """
+    labels_by_field = {}
+    for name in field_names:
+        field = formset.form.base_fields.get(name)
+        if field is None:
+            continue
+        cache = {}
+        if not _install_label_cache(field, cache):
+            continue
+        labels_by_field[name] = cache
+    if not labels_by_field:
+        return formset
+
+    class LabelCachingFormSet(formset):
+        def get_queryset(self):
+            qs = super().get_queryset()
+            if getattr(self, "_autocomplete_labels_ready", False):
+                return qs
+            self._autocomplete_labels_ready = True
+            for obj in qs:
+                _cache_related_labels(obj, labels_by_field)
+            return qs
+
+    return LabelCachingFormSet
+
+
+class _AutocompleteLabelCacheMixin:
+    def get_formset(self, request, obj=None, **kwargs):
+        formset = super().get_formset(request, obj, **kwargs)
+        return with_cached_autocomplete_labels(
+            formset, self.get_autocomplete_fields(request)
+        )
+
+
+class _AllContentChoicesMixin:
+    """Validate inline relations against every content row, including packs.
+
+    The inline queryset uses ``all_content()``, so a row can show a pack
+    equipment item or profile. The form field's default queryset does not, and
+    saving then fails with "Select a valid choice" on a value the page itself
+    rendered.
+    """
+
+    def formfield_for_foreignkey(self, db_field, request, **kwargs):
+        _use_all_content_queryset(db_field, kwargs)
+        return super().formfield_for_foreignkey(db_field, request, **kwargs)
+
+    def formfield_for_manytomany(self, db_field, request, **kwargs):
+        _use_all_content_queryset(db_field, kwargs)
+        return super().formfield_for_manytomany(db_field, request, **kwargs)
+
+
+def _use_all_content_queryset(db_field, kwargs):
+    if "queryset" in kwargs or not getattr(db_field, "remote_field", None):
+        return
+    manager = db_field.remote_field.model._default_manager
+    if hasattr(manager, "all_content"):
+        kwargs["queryset"] = manager.all_content()
+
+
+def _chosen_equipment_id(form):
+    """The equipment the profile field should be limited to.
+
+    A bound row posts the equipment select's current value. That has to win
+    over the saved equipment, or a profile chosen for the new equipment is
+    rejected as an invalid choice.
+    """
+    if form.is_bound:
+        return form.data.get(form.add_prefix("equipment")) or None
+    if form.instance is not None and form.instance.equipment_id:
+        return form.instance.equipment_id
+    return None
+
+
+def _paid_profiles(equipment_id):
+    """Profiles an equipment-list or default-assignment row will accept.
+
+    Includes pack profiles. Restricted to ``equipment_id`` once the row has
+    one, and to profiles with a positive cost — a zero-cost profile is the
+    standard profile and is not chosen here.
+    """
+    queryset = ContentWeaponProfile.objects.all_content().select_related("equipment")
+    if not equipment_id:
+        return queryset.filter(cost__gt=0)
+    try:
+        uuid.UUID(str(equipment_id))
+    except ValueError:
+        return queryset.none()
+    return queryset.filter(equipment_id=equipment_id, cost__gt=0)
+
+
+def _stamp_equipment_id(form, field_name):
+    """Remember the row's equipment on the profile widget.
+
+    The autocomplete request reads it so the search matches the queryset the
+    form validates against. The browser script replaces it with the equipment
+    select's current value when that row has one.
+    """
+    widget = _inner_autocomplete(form.fields[field_name].widget)
+    if widget is None or form.instance is None:
+        return
+    equipment_id = form.instance.equipment_id
+    widget.attrs["data-equipment-id"] = (
+        "" if equipment_id is None else str(equipment_id)
+    )
 
 
 def _fighter_stat_mods(queryset):
@@ -692,20 +917,17 @@ class ContentFighterEquipmentListItemAdminForm(forms.ModelForm):
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
 
-        if self.instance.equipment_id:
-            self.fields[
-                "weapon_profile"
-            ].queryset = ContentWeaponProfile.objects.filter(
-                equipment=self.instance.equipment,
-            )
-
-        self.fields["weapon_profile"].queryset = self.fields[
-            "weapon_profile"
-        ].queryset.filter(
-            cost__gt=0,
+        self.fields["weapon_profile"].queryset = _paid_profiles(
+            _chosen_equipment_id(self)
         )
+        _stamp_equipment_id(self, "weapon_profile")
 
-        group_select(self, "weapon_profile", key=lambda x: x.equipment.name)
+        # An autocomplete widget does not render this option list. group_select
+        # would still walk every matching profile, and its equipment, once per
+        # inline row — the walk that made the fighter change page unusable.
+        # The widget may be wrapped for the related-object links.
+        if _inner_autocomplete(self.fields["weapon_profile"].widget) is None:
+            group_select(self, "weapon_profile", key=lambda x: x.equipment.name)
 
 
 @admin.register(ContentFighterEquipmentListItem)
@@ -761,20 +983,46 @@ class ContentFighterEquipmentListUpgradeAdmin(ContentAdmin, admin.ModelAdmin):
 class ContentFighterDefaultAssignmentAdminForm(forms.ModelForm):
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
-        if self.instance.equipment_id:
-            self.fields[
-                "weapon_profiles_field"
-            ].queryset = ContentWeaponProfile.objects.filter(
-                equipment=self.instance.equipment
-            )
-
-        self.fields["weapon_profiles_field"].queryset = self.fields[
-            "weapon_profiles_field"
-        ].queryset.filter(
-            cost__gt=0,
+        self.fields["weapon_profiles_field"].queryset = _paid_profiles(
+            _chosen_equipment_id(self)
         )
+        _stamp_equipment_id(self, "weapon_profiles_field")
 
-        group_select(self, "weapon_profiles_field", key=lambda x: x.equipment.name)
+        # An autocomplete widget does not render this option list. group_select
+        # would still walk every matching profile, and its equipment, once per
+        # inline row. The widget may be wrapped for the related-object links.
+        if _inner_autocomplete(self.fields["weapon_profiles_field"].widget) is None:
+            group_select(self, "weapon_profiles_field", key=lambda x: x.equipment.name)
+
+    def _post_clean(self):
+        # Model.clean reads weapon_profiles_field from the database. On an
+        # existing row those are the old profiles, and Django validates the
+        # model before it writes the submitted many-to-many. Compare the
+        # submitted profiles with the posted equipment instead.
+        profiles = self.cleaned_data.get("weapon_profiles_field")
+        equipment = self.cleaned_data.get("equipment")
+        if profiles is None or equipment is None:
+            super()._post_clean()
+            return
+
+        from django.core.exceptions import ValidationError
+
+        original = self.instance.clean
+
+        def clean():
+            if self.instance.cost_int() < 0:
+                raise ValidationError("Cost cannot be negative.")
+            for profile in profiles:
+                if profile.equipment_id != equipment.pk:
+                    raise ValidationError(
+                        "Weapon profiles must be for the same equipment."
+                    )
+
+        self.instance.clean = clean
+        try:
+            super()._post_clean()
+        finally:
+            self.instance.clean = original
 
 
 @admin.register(ContentFighterDefaultAssignment)
@@ -785,18 +1033,75 @@ class ContentFighterDefaultAssignmentAdmin(ContentAdmin, admin.ModelAdmin):
     actions = [copy_selected_to_fighter]
 
 
-class ContentFighterEquipmentInline(ContentTabularInline):
+class ContentFighterEquipmentInline(
+    _AllContentChoicesMixin, _AutocompleteLabelCacheMixin, ContentTabularInline
+):
     form = ContentFighterEquipmentListItemAdminForm
     model = ContentFighterEquipmentListItem
+    extra = 0
+    autocomplete_fields = ["equipment", "weapon_profile"]
+
+    def get_queryset(self, request):
+        # The row label is "{fighter}: {equipment} ({profile})", and the
+        # profile's own label includes its equipment.
+        return (
+            super()
+            .get_queryset(request)
+            .select_related(
+                "fighter__house",
+                "equipment",
+                "weapon_profile__equipment",
+            )
+        )
 
 
-class ContentFighterDefaultAssignmentInline(ContentTabularInline):
+class ContentFighterDefaultAssignmentInline(
+    _AllContentChoicesMixin, _AutocompleteLabelCacheMixin, ContentTabularInline
+):
     form = ContentFighterDefaultAssignmentAdminForm
     model = ContentFighterDefaultAssignment
+    extra = 0
+    autocomplete_fields = [
+        "equipment",
+        "weapon_profiles_field",
+        "weapon_accessories_field",
+    ]
+
+    def get_queryset(self, request):
+        # __str__ names the fighter, the equipment, each chosen profile and
+        # each accessory's modifiers. Prefetch those so it is not a query per row.
+        return (
+            super()
+            .get_queryset(request)
+            .select_related("fighter__house", "equipment")
+            .prefetch_related(
+                models.Prefetch(
+                    "weapon_profiles_field",
+                    queryset=ContentWeaponProfile.objects.all_content().select_related(
+                        "equipment"
+                    ),
+                ),
+                models.Prefetch(
+                    "weapon_accessories_field",
+                    queryset=ContentWeaponAccessory.objects.all_content().prefetch_related(
+                        "modifiers"
+                    ),
+                ),
+            )
+        )
 
 
-class ContentFighterHouseOverrideInline(ContentTabularInline):
+class ContentFighterHouseOverrideInline(
+    _AllContentChoicesMixin, _AutocompleteLabelCacheMixin, ContentTabularInline
+):
     model = ContentFighterHouseOverride
+    extra = 0
+    autocomplete_fields = ["house"]
+
+    def get_queryset(self, request):
+        # The row label is "{fighter} for {house}", and a fighter's label
+        # includes its house.
+        return super().get_queryset(request).select_related("fighter__house", "house")
 
 
 class ContentFighterPsykerDisciplineAssignmentInline(ContentTabularInline):
@@ -942,9 +1247,9 @@ class ContentFighterAdmin(ContentAdmin, admin.ModelAdmin):
     list_filter = ["category", "house", "psyker_disciplines__discipline"]
     autocomplete_fields = ["house"]
     inlines = [
-        # ContentFighterHouseOverrideInline,
-        # ContentFighterEquipmentInline,
-        # ContentFighterDefaultAssignmentInline,
+        ContentFighterHouseOverrideInline,
+        ContentFighterEquipmentInline,
+        ContentFighterDefaultAssignmentInline,
         ContentFighterEquipmentCategoryLimitForFighterInline,
         ContentFighterPsykerDisciplineAssignmentInline,
         ContentFighterPsykerPowerDefaultAssignmentInline,
@@ -1423,9 +1728,44 @@ class ContentWeaponProfileAdminForm(forms.ModelForm):
 @admin.register(ContentWeaponProfile)
 class ContentWeaponProfileAdmin(ContentAdmin):
     form = ContentWeaponProfileAdminForm
-    search_fields = ["name"]
+    search_fields = ["name", "equipment__name"]
     list_display_links = ["equipment", "name"]
     autocomplete_fields = ["equipment"]
+
+    def get_queryset(self, request):
+        # The label is "{equipment} {name}". Autocomplete renders a page of
+        # these, and the changelist links the equipment column.
+        return super().get_queryset(request).select_related("equipment")
+
+    def get_search_results(self, request, queryset, search_term):
+        queryset, use_distinct = super().get_search_results(
+            request, queryset, search_term
+        )
+        # Fighter equipment-list and default-assignment inlines validate
+        # profiles against the equipment on that row and a positive cost. The
+        # search has to use the same limits. Other autocompletes of
+        # weapon_profile, including equipment-list expansions, do not send an
+        # equipment id and must stay unfiltered. The profile changelist does
+        # not send these parameters either.
+        source = (
+            request.GET.get("app_label"),
+            request.GET.get("model_name"),
+            request.GET.get("field_name"),
+        )
+        if source not in {
+            ("content", "contentfighterequipmentlistitem", "weapon_profile"),
+            ("content", "contentfighterdefaultassignment", "weapon_profiles_field"),
+        }:
+            return queryset, use_distinct
+        queryset = queryset.filter(cost__gt=0)
+        equipment = request.GET.get("equipment") or ""
+        if not equipment:
+            return queryset.none(), use_distinct
+        try:
+            uuid.UUID(str(equipment))
+        except ValueError:
+            return queryset.none(), use_distinct
+        return queryset.filter(equipment=equipment), use_distinct
 
 
 def mods(obj):
