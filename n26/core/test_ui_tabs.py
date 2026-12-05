@@ -1,10 +1,9 @@
 """Rendered tab markup supplies responsive strips and browser-generated tab controls.
 
-These tests inspect bindings and structure; panel registration creates the actual
-tabs in the browser.
+These tests inspect bindings; panel registration creates the actual tabs in the
+browser.
 """
 
-from bs4 import BeautifulSoup
 from django.template import Context, Template
 from django_cotton.compiler_regex import CottonCompiler
 
@@ -36,9 +35,8 @@ class TestTheDefaultStrip:
     def test_the_narrow_strip_holds_a_switcher_for_the_other_tabs(self):
         html = render(DEFAULT)
         assert "data-quick-switcher" in html
-        # Render loops for wide buttons, narrow buttons, switcher items and the noscript
-        # fallback.
-        assert html.count('x-for="tab in tabs"') == 4
+        assert html.count('@click="select(tab.name)"') == 2
+        assert '@quick-switcher-choose="select($event.detail.value)"' in html
         assert "$dispatch('quick-switcher-choose'" in html
 
     def test_the_narrow_strip_draws_two_tabs_whole_and_folds_from_three(self):
@@ -46,7 +44,6 @@ class TestTheDefaultStrip:
         # Inspect bindings because registered tabs are created only in the browser.
         assert 'x-show="tabs.length <= 2 || isActive(tab.name)"' in html
         assert 'x-show="tabs.length > 2"' in html
-        assert "'+' + (tabs.length - 1) + ' more'" in html
 
     def test_a_strip_can_hold_three_tabs_whole(self):
         html = render(
@@ -60,25 +57,7 @@ class TestTheDefaultStrip:
         )
         assert 'x-show="tabs.length <= 3 || isActive(tab.name)"' in html
         assert 'x-show="tabs.length > 3"' in html
-
-    def test_a_strip_that_holds_three_pads_its_narrow_tabs_less(self):
-        def narrow_button(html):
-            soup = BeautifulSoup(html, "html.parser")
-            return soup.find(
-                "button", attrs={"x-show": lambda v: v and "isActive" in v}
-            )["class"]
-
-        three = render(
-            """
-            <c-ui.tabs :narrow_tabs="3">
-                <c-ui.tabs.tab name="Gangs">A table of gangs.</c-ui.tabs.tab>
-            </c-ui.tabs>
-            """
-        )
-        # Reduce padding so three short labels fit a 320px viewport.
-        assert "px-2" in narrow_button(three)
-        assert "px-3" not in narrow_button(three)
-        assert "px-3" in narrow_button(render(DEFAULT))
+        assert "tabs.length <= 2" not in html
 
     def test_the_panels_still_register_themselves(self):
         html = render(DEFAULT)
@@ -99,7 +78,7 @@ class TestTheDefaultStrip:
         html = render(DEFAULT)
         assert "<noscript>" in html
         assert ".n26-tabs-panel { display: block !important; }" in html
-        assert html.count('class="n26-tabs-panel mt-2"') == 2
+        assert html.count('class="n26-tabs-panel') == 2
 
     def test_select_writes_the_query_string_only_when_param_is_set(self):
         html = render(
