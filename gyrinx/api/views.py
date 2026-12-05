@@ -253,6 +253,6 @@ def _handle_discord_command(interaction: dict, signature: str) -> JsonResponse:
     return JsonResponse(
         {
             "type": DISCORD_DEFERRED_CHANNEL_MESSAGE_WITH_SOURCE,
-            "data": {"flags": 64},  # Ephemeral
+            "data": {"flags": 64},  # Ephemeral - only visible to the user
         }
     )

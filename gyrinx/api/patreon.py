@@ -60,7 +60,11 @@ def _find_user_by_email(email):
 
 
 def process_patreon_webhook(payload, event):
-    """Returns a dict with 'matched' (bool), 'user' (username or None), and 'email'."""
+    """
+    Process a Patreon webhook payload and update the matched user's profile.
+
+    Returns a dict with 'matched' (bool), 'user' (username or None), and 'email'.
+    """
     data = payload.get("data", {})
     attributes = data.get("attributes", {})
 
