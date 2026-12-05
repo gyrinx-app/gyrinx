@@ -38,6 +38,28 @@ logger = logging.getLogger(__name__)
 pylist = list
 
 
+def default_assignment_includes_upgrade(default, upgrade) -> bool:
+    """Whether ``upgrade`` is part of this default assignment's kit.
+
+    A prefetched ``upgrades_field`` (loaded with ``all_content()``) is the
+    list-page path, so a pack-scoped upgrade counts. Otherwise query
+    ``all_content()``: the related manager hides pack rows.
+    """
+    if default is None or upgrade is None:
+        return False
+    prefetched = getattr(default, "_prefetched_objects_cache", None)
+    if prefetched is not None and "upgrades_field" in prefetched:
+        cached = prefetched["upgrades_field"]
+        result_cache = getattr(cached, "_result_cache", None)
+        if result_cache is not None:
+            return any(item.pk == upgrade.pk for item in result_cache)
+    return (
+        ContentEquipmentUpgrade.objects.all_content()
+        .filter(pk=upgrade.pk, default_assignments=default)
+        .exists()
+    )
+
+
 class ListFighterEquipmentAssignmentQuerySet(models.QuerySet):
     """
     Custom QuerySet for :model:`content.ListFighterEquipmentAssignment`.
@@ -830,6 +852,12 @@ class ListFighterEquipmentAssignment(HistoryMixin, Base, Archived):
     @traced("listfighterequipmentassignment_upgrade_cost_with_override")
     def _upgrade_cost_with_override(self, upgrade):
         """Calculate upgrade cost with fighter-specific overrides, respecting cumulative costs."""
+        # Default-kit upgrades are free by membership, same as profiles and
+        # accessories. Checked before the pin: a receipt on free kit must not
+        # start charging.
+        if default_assignment_includes_upgrade(self.from_default_assignment, upgrade):
+            return 0
+
         # Cost-pinning (#1826): a pinned amount is the upgrade's price. For
         # SINGLE-mode stacks the amount is the whole cumulative total at
         # acquisition (DERIVED), so it replaces the rung walk below entirely.

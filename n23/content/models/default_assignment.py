@@ -39,6 +39,13 @@ class ContentFighterDefaultAssignment(CostMixin, Content):
         "ContentWeaponAccessory",
         blank=True,
     )
+    upgrades_field = models.ManyToManyField(
+        "ContentEquipmentUpgrade",
+        blank=True,
+        related_name="default_assignments",
+        verbose_name="Upgrades",
+        help_text="Upgrades that come with this equipment assignment.",
+    )
     cost = models.IntegerField(
         default=0, help_text="You typically should not overwrite this."
     )
@@ -98,6 +105,7 @@ class ContentFighterDefaultAssignment(CostMixin, Content):
     def _mods(self):
         accessories = self.weapon_accessories_cached
         mods = [m for a in accessories for m in a.modifiers.all()]
+        mods += [m for u in self.upgrades_field.all() for m in u.modifiers.all()]
         return mods
 
     # Behaviour
@@ -127,3 +135,26 @@ class ContentFighterDefaultAssignment(CostMixin, Content):
         for profile in self.weapon_profiles_field.all():
             if profile.equipment != self.equipment:
                 raise ValidationError("Weapon profiles must be for the same equipment.")
+
+        # M2M rows exist only after the assignment is saved. The admin form
+        # checks the submitted selection; this covers a later full_clean().
+        if not self.pk or not self.equipment_id:
+            return
+
+        from .equipment import ContentEquipment, ContentEquipmentUpgrade
+
+        # all_content() so a pack-scoped upgrade is still checked. The related
+        # manager's default queryset hides pack rows.
+        upgrades = list(
+            ContentEquipmentUpgrade.objects.all_content().filter(
+                default_assignments=self
+            )
+        )
+        for upgrade in upgrades:
+            if upgrade.equipment_id != self.equipment_id:
+                raise ValidationError("Upgrades must be for the same equipment.")
+        if (
+            self.equipment.upgrade_mode == ContentEquipment.UpgradeMode.SINGLE
+            and len(upgrades) > 1
+        ):
+            raise ValidationError("This equipment takes one upgrade.")

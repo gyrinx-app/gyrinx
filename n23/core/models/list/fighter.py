@@ -457,6 +457,22 @@ class ListFighterQuerySet(models.QuerySet):
                         "modifiers"
                     ),
                 ),
+                # Same all_content() treatment for default-kit upgrades, so a
+                # pack-scoped upgrade chosen on the template is not dropped
+                # when the fighter is hired. modifiers ride along for stat mods.
+                Prefetch(
+                    "content_fighter__default_assignments__upgrades_field",
+                    queryset=ContentEquipmentUpgrade.objects.all_content().prefetch_related(
+                        "modifiers"
+                    ),
+                ),
+                # Converted kit reads from_default_assignment to keep those
+                # upgrades free. Prefetch the link so the card does not query
+                # once per assignment.
+                Prefetch(
+                    "listfighterequipmentassignment_set__from_default_assignment__upgrades_field",
+                    queryset=ContentEquipmentUpgrade.objects.all_content(),
+                ),
                 # Default-assignment equipment can carry injury links too, so
                 # a fighter template that grants a bionic doesn't drop to an
                 # N+1 when the card resolves treatments.
@@ -1885,11 +1901,12 @@ class ListFighter(AppBase):
         equipment,
         weapon_profiles: pylist[ContentWeaponProfile] | None = None,
         weapon_accessories: pylist[ContentWeaponAccessory] | None = None,
+        upgrades: pylist[ContentEquipmentUpgrade] | None = None,
         from_default_assignment: ContentFighterDefaultAssignment | None = None,
         cost_override: int | None = None,
     ) -> ListFighterEquipmentAssignment:
         """
-        Assign equipment to the fighter, optionally with weapon profiles and accessories.
+        Assign equipment to the fighter, optionally with weapon profiles, accessories, and upgrades.
 
         The typical way things are assigned does not use this method:
         - We create a "virtual" assignment with main and profile fields
@@ -1914,6 +1931,12 @@ class ListFighter(AppBase):
         if weapon_accessories:
             for accessory in weapon_accessories:
                 assign.weapon_accessories_field.add(accessory)
+
+        if upgrades:
+            for upgrade in upgrades:
+                if upgrade.equipment_id != equipment.pk:
+                    raise ValueError(f"{upgrade} is not an upgrade for {equipment}")
+                assign.upgrades_field.add(upgrade)
 
         if from_default_assignment:
             assign.from_default_assignment = from_default_assignment
@@ -2742,10 +2765,15 @@ class ListFighter(AppBase):
             )
 
         self.toggle_default_assignment(assignment, enable=False)
+        # all_content() so a pack-scoped default upgrade is copied. Calling
+        # all_content() on the related manager would drop the relation filter.
         self.assign(
             equipment=assignment.equipment,
             weapon_profiles=assignment.weapon_profiles_field.all(),
             weapon_accessories=assignment.weapon_accessories_field.all(),
+            upgrades=ContentEquipmentUpgrade.objects.all_content().filter(
+                default_assignments=assignment
+            ),
             from_default_assignment=assignment,
             cost_override=0,
         )

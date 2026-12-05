@@ -50,6 +50,7 @@ from n23.core.models.list import (
     ListFighterEquipmentAssignment,
     PinState,
 )
+from n23.core.models.list.assignment import default_assignment_includes_upgrade
 
 
 def pin_assignment(assignment) -> int:
@@ -179,6 +180,8 @@ def pin_assignment(assignment) -> int:
         if row.pinned_amount is not None:
             continue
         upgrade = row.contentequipmentupgrade
+        if default_assignment_includes_upgrade(default, upgrade):
+            continue  # default-kit upgrade: free by membership
         if upgrade.equipment.upgrade_mode == ContentEquipment.UpgradeMode.SINGLE:
             # Cumulative stacks pin the whole override-inclusive rung walk
             # at acquisition; the amount is a sum, so the state is DERIVED

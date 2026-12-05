@@ -15,7 +15,10 @@ from n23.content.models import (
     ContentWeaponProfile,
     VirtualWeaponProfile,
 )
-from n23.core.models.list.assignment import ListFighterEquipmentAssignment
+from n23.core.models.list.assignment import (
+    ListFighterEquipmentAssignment,
+    default_assignment_includes_upgrade,
+)
 from n23.core.models.list.fighter import ListFighter
 from n23.models import format_cost_display
 
@@ -226,7 +229,7 @@ class VirtualListFighterEquipmentAssignment:
         if not self._assignment:
             return 0
 
-        # TODO: Support default assignment upgrades?
+        # Default kit, including a chosen upgrade, is free.
         if isinstance(self._assignment, ContentFighterDefaultAssignment):
             return 0
 
@@ -434,6 +437,12 @@ class VirtualListFighterEquipmentAssignment:
         if self.equipment.upgrade_mode != ContentEquipment.UpgradeMode.SINGLE:
             return None
 
+        if isinstance(self._assignment, ContentFighterDefaultAssignment):
+            # The price is 0, so the fighter-cost annotation is unused.
+            # .first() reads a prefetched all_content() cache, which is what
+            # keeps a pack-scoped upgrade visible.
+            return self._assignment.upgrades_field.first()
+
         # Get the first upgrade with fighter-specific cost override
         equipment_list_fighter = self.fighter.equipment_list_fighter
         return self._assignment.upgrades_field.with_cost_for_fighter(
@@ -469,6 +478,9 @@ class VirtualListFighterEquipmentAssignment:
 
         if not hasattr(self._assignment, "upgrades_field"):
             return None
+
+        if isinstance(self._assignment, ContentFighterDefaultAssignment):
+            return self._assignment.upgrades_field.all()
 
         # Get upgrades with fighter-specific cost overrides
         equipment_list_fighter = self.fighter.equipment_list_fighter
@@ -519,10 +531,17 @@ class VirtualListFighterEquipmentAssignment:
         # Cost-pinning (#1826): a pinned amount is the upgrade's price on the
         # booking path, so display must show it too. Unpinned rows keep the
         # annotation-based walk below (no extra queries).
+        if isinstance(self._assignment, ContentFighterDefaultAssignment):
+            return 0
+
         if isinstance(self._assignment, ListFighterEquipmentAssignment):
             row = self._assignment._upgrade_row_by_upgrade_id.get(upgrade.id)
             if row is not None and row.pinned_amount is not None:
                 return row.pinned_amount
+            if default_assignment_includes_upgrade(
+                self._assignment.from_default_assignment, upgrade
+            ):
+                return 0
 
         # For MULTI mode, just return the individual cost
         if upgrade.equipment.upgrade_mode == ContentEquipment.UpgradeMode.MULTI:

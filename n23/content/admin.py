@@ -759,6 +759,10 @@ class ContentFighterEquipmentListUpgradeAdmin(ContentAdmin, admin.ModelAdmin):
 
 
 class ContentFighterDefaultAssignmentAdminForm(forms.ModelForm):
+    class Meta:
+        model = ContentFighterDefaultAssignment
+        fields = "__all__"
+
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
         if self.instance.equipment_id:
@@ -767,6 +771,14 @@ class ContentFighterDefaultAssignmentAdminForm(forms.ModelForm):
             ].queryset = ContentWeaponProfile.objects.filter(
                 equipment=self.instance.equipment
             )
+            if "upgrades_field" in self.fields:
+                # all_content() so a pack-scoped upgrade on this equipment
+                # stays selectable and still validates.
+                self.fields[
+                    "upgrades_field"
+                ].queryset = ContentEquipmentUpgrade.objects.all_content().filter(
+                    equipment=self.instance.equipment
+                )
 
         self.fields["weapon_profiles_field"].queryset = self.fields[
             "weapon_profiles_field"
@@ -776,12 +788,57 @@ class ContentFighterDefaultAssignmentAdminForm(forms.ModelForm):
 
         group_select(self, "weapon_profiles_field", key=lambda x: x.equipment.name)
 
+    def clean(self):
+        cleaned = super().clean()
+        equipment = cleaned.get("equipment")
+        upgrades = cleaned.get("upgrades_field")
+        if equipment is None or upgrades is None:
+            return cleaned
+        chosen = list(upgrades)
+        if any(upgrade.equipment_id != equipment.id for upgrade in chosen):
+            self.add_error(
+                "upgrades_field",
+                "Upgrades must be for the same equipment.",
+            )
+        if (
+            equipment.upgrade_mode == ContentEquipment.UpgradeMode.SINGLE
+            and len(chosen) > 1
+        ):
+            self.add_error(
+                "upgrades_field",
+                "This equipment takes one upgrade.",
+            )
+        return cleaned
+
 
 @admin.register(ContentFighterDefaultAssignment)
 class ContentFighterDefaultAssignmentAdmin(ContentAdmin, admin.ModelAdmin):
     search_fields = ["fighter__type", "equipment__name", "weapon_profiles_field__name"]
     autocomplete_fields = ["fighter", "equipment"]
     form = ContentFighterDefaultAssignmentAdminForm
+    filter_horizontal = ["upgrades_field"]
+    fieldsets = (
+        (
+            None,
+            {
+                "fields": (
+                    "fighter",
+                    "equipment",
+                    "weapon_profiles_field",
+                    "weapon_accessories_field",
+                    "cost",
+                    "packs_display",
+                )
+            },
+        ),
+        (
+            "Upgrades",
+            {
+                "fields": ("upgrades_field",),
+                "description": "Select the upgrades that come with this equipment assignment.",
+            },
+        ),
+    )
     actions = [copy_selected_to_fighter]
 
 

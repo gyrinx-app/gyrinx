@@ -92,10 +92,11 @@ INVENTORY = {
     ("n23/core/models/list/advancement.py", "manager-create"): (1, "PINNED"),
     ("n23/core/models/list/advancement.py", "m2m-write"): (1, "PINNED"),
     # ListFighter.assign(): instantiates + adds components, pins at the end.
-    # (The m2m writes are assign()'s own adds; assign_profile is its
-    # sub-step. The create_with_facts is default-kit materialisation.)
+    # (The m2m writes are assign()'s accessory and upgrade adds; assign_profile
+    # is its sub-step in assignment.py. The create_with_facts is default-kit
+    # materialisation.)
     ("n23/core/models/list/fighter.py", "instantiate"): (1, "PINNED"),
-    ("n23/core/models/list/fighter.py", "m2m-write"): (1, "PINNED"),
+    ("n23/core/models/list/fighter.py", "m2m-write"): (2, "PINNED"),
     ("n23/core/models/list/fighter.py", "manager-create"): (1, "ANCHORED"),
     # clone(): one create + three through-row copies, receipts carried over.
     # The fourth m2m write is assign_profile (a sub-step of assign()).
@@ -107,7 +108,7 @@ INVENTORY = {
     # above) and pins any straggler first (PIN_CALL_COUNTS), so it matches no
     # creation pattern here.
     # Content-side models sharing the M2M field names.
-    ("n23/content/models/fighter.py", "m2m-write"): (2, "CONTENT"),
+    ("n23/content/models/fighter.py", "m2m-write"): (3, "CONTENT"),
     ("n23/core/views/pack.py", "m2m-write"): (1, "CONTENT"),
 }
 # The admin write surface (core/admin/list.py) creates assignments and

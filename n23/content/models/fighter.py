@@ -373,6 +373,7 @@ class ContentFighter(Content):
         from n23.content.statlines import set_fighter_statline
 
         from .default_assignment import ContentFighterDefaultAssignment
+        from .equipment import ContentEquipmentUpgrade
         from .equipment_list import (
             ContentFighterEquipmentListItem,
             ContentFighterEquipmentListUpgrade,
@@ -446,12 +447,19 @@ class ContentFighter(Content):
         for assignment in default_assignments:
             weapon_profiles = assignment.weapon_profiles_field.all()
             weapon_accessories = assignment.weapon_accessories_field.all()
+            # Read before pk is cleared. all_content() keeps pack-scoped upgrades.
+            upgrades = list(
+                ContentEquipmentUpgrade.objects.all_content().filter(
+                    default_assignments=assignment
+                )
+            )
 
             assignment.pk = None
             assignment.fighter_id = fighter_id
             assignment.save()
             assignment.weapon_profiles_field.set(weapon_profiles)
             assignment.weapon_accessories_field.set(weapon_accessories)
+            assignment.upgrades_field.set(upgrades)
             assignment.save()
 
         self.save()
