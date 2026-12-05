@@ -13,10 +13,15 @@ import {
     Badge,
     Button,
     ButtonLink,
+    Checkbox,
     Field,
+    InlineError,
     Input,
     Link,
     NativeSelect,
+    SectionHeading,
+    StatusText,
+    Text,
 } from "../../ui";
 
 type RichNode =
@@ -295,19 +300,8 @@ export function NotificationInbox(props: NotificationInboxProps) {
                 </Field>
                 <Button type="submit">Apply</Button>
             </form>
-            {error && (
-                <p
-                    role="alert"
-                    className="text-sm text-red-600 dark:text-red-400"
-                >
-                    {error}
-                </p>
-            )}
-            {notice && (
-                <p role="status" className="text-sm text-muted">
-                    {notice}
-                </p>
-            )}
+            {error && <InlineError>{error}</InlineError>}
+            {notice && <StatusText>{notice}</StatusText>}
             {rows.length > 0 ? (
                 <>
                     <div
@@ -315,10 +309,13 @@ export function NotificationInbox(props: NotificationInboxProps) {
                         aria-label="Selected notifications"
                         className="flex flex-wrap items-center gap-3 rounded-box border border-box-border bg-box px-4 py-2"
                     >
-                        <label className="flex items-center gap-2 text-sm">
-                            <input
+                        <Text
+                            as="label"
+                            variant="small"
+                            className="flex items-center gap-2"
+                        >
+                            <Checkbox
                                 ref={selectAll}
-                                type="checkbox"
                                 checked={allSelected}
                                 disabled={pending}
                                 onChange={(event) =>
@@ -330,13 +327,12 @@ export function NotificationInbox(props: NotificationInboxProps) {
                                         ),
                                     )
                                 }
-                                className="size-4 accent-accent"
                             />
                             Select this page
-                        </label>
-                        <span className="text-sm text-muted">
+                        </Text>
+                        <Text as="span" variant="supporting">
                             {selected.size} selected
-                        </span>
+                        </Text>
                         {(
                             [
                                 ["mark_read", "Mark read"],
@@ -364,10 +360,9 @@ export function NotificationInbox(props: NotificationInboxProps) {
                                 key={row.id}
                                 className={`flex gap-3 border-l-4 p-4 ${row.read ? "border-l-transparent" : "border-l-accent"}`}
                             >
-                                <input
-                                    type="checkbox"
+                                <Checkbox
                                     aria-label={`Select: ${row.subject}`}
-                                    className="mt-1 size-4 shrink-0 accent-accent"
+                                    className="mt-1"
                                     checked={selected.has(row.id)}
                                     disabled={pending}
                                     onChange={(event) => {
@@ -379,7 +374,11 @@ export function NotificationInbox(props: NotificationInboxProps) {
                                     }}
                                 />
                                 <div className="min-w-0 flex-1 space-y-2">
-                                    <div className="flex flex-wrap items-center gap-2 text-xs text-muted">
+                                    <Text
+                                        as="div"
+                                        variant="caption"
+                                        className="flex flex-wrap items-center gap-2"
+                                    >
                                         <span>{row.sender}</span>
                                         <span aria-hidden="true">·</span>
                                         <time dateTime={row.created}>
@@ -387,8 +386,8 @@ export function NotificationInbox(props: NotificationInboxProps) {
                                         </time>
                                         <Badge>{row.type}</Badge>
                                         {!row.read && <Badge>Unread</Badge>}
-                                    </div>
-                                    <h3 className="font-semibold">
+                                    </Text>
+                                    <SectionHeading level={3} variant="card">
                                         {row.openUrl ? (
                                             <Link href={row.openUrl}>
                                                 {row.subject}
@@ -396,11 +395,15 @@ export function NotificationInbox(props: NotificationInboxProps) {
                                         ) : (
                                             row.subject
                                         )}
-                                    </h3>
+                                    </SectionHeading>
                                     {row.content.length > 0 && (
-                                        <div className="rich-text break-words text-sm text-muted">
+                                        <Text
+                                            as="div"
+                                            variant="supporting"
+                                            className="rich-text break-words"
+                                        >
                                             {richText(row.content)}
-                                        </div>
+                                        </Text>
                                     )}
                                     <div className="flex flex-wrap gap-x-4 gap-y-1">
                                         <Button
@@ -454,7 +457,7 @@ export function NotificationInbox(props: NotificationInboxProps) {
                     </ul>
                 </>
             ) : (
-                <p className="py-8 text-center text-muted">
+                <Text variant="muted" className="py-8 text-center">
                     {inbox.rows.length > 0
                         ? "No notifications remain on this page."
                         : filters.q || filters.type || filters.status !== "all"
@@ -462,7 +465,7 @@ export function NotificationInbox(props: NotificationInboxProps) {
                           : filters.bucket === "archived"
                             ? "No archived notifications yet."
                             : "No notifications yet."}
-                </p>
+                </Text>
             )}
             <nav
                 aria-label="Notification pages"
@@ -475,9 +478,9 @@ export function NotificationInbox(props: NotificationInboxProps) {
                         </ButtonLink>
                     )}
                 </div>
-                <span className="text-sm text-muted">
+                <Text as="span" variant="supporting">
                     Page {inbox.page} of {inbox.pages}
-                </span>
+                </Text>
                 <div>
                     {inbox.nextUrl && (
                         <ButtonLink href={inbox.nextUrl}>Next</ButtonLink>
