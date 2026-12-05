@@ -237,6 +237,17 @@ class Action(Content, Assignable, UsableBy):
             or self.battle_allowance_rule
         )
 
+    @classmethod
+    def validate_cycle_rules(
+        cls, requires_ended_cycle, timing, allowance_rule, cycle_fighter_limit
+    ):
+        if requires_ended_cycle and (timing != cls.Timing.POST_CYCLE or allowance_rule):
+            raise ValidationError(
+                "An ended-cycle action needs after-cycle timing and cannot use earned allowances."
+            )
+        if cycle_fighter_limit is not None and not requires_ended_cycle:
+            raise ValidationError("A fighter limit needs an ended-cycle action.")
+
     def clean(self):
         super().clean()
         if (
@@ -251,6 +262,12 @@ class Action(Content, Assignable, UsableBy):
             > 1
         ):
             raise ValidationError("An action can have only one allowance rule.")
+        self.validate_cycle_rules(
+            self.requires_ended_cycle,
+            self.timing,
+            self.allowance_rule,
+            self.cycle_fighter_limit,
+        )
         if self.allowance_rule and self.pk and self.use_price.exists():
             raise ValidationError(
                 "An action with an allowance rule cannot also have a use price."

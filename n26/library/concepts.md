@@ -358,11 +358,11 @@ Where the slot type does not allow repeats, the picker marks the pickables alrea
 
 An **action** is an assignable capability a fighter may use at recruitment or after a cycle. Its inherited price is the price of acquiring the capability. Its **use price** is a separate ordered list: every component is paid together. A component spends either gang credits or an identified counter on the gang or fighter. An empty list means that using the action is free.
 
-An action lists one or more **outcomes** in order. Each outcome has one typed operation: augment one carried item's tier ladder, resolve an advancement slot, or apply an ordered set of counter changes and pick removals. Several actions may list the same outcome.
+An action lists one or more **outcomes** in order. Each outcome has one typed operation: augment one carried item's tier ladder, resolve an advancement slot, or apply an ordered set of counter changes, pick removals and gang credit payments. Several actions may list the same outcome.
 
 An action can require an ended campaign cycle. Its optional fighter limit counts different fighters in the gang who have completed that action during the cycle. Players and arbitrators can exceed the limit after reviewing a warning.
 
-**Give gang credits** adds its amount to the stash on confirmation. A fighter modifier can add credits to one action, and a gang modifier can increase that action’s fighter limit. The receipt keeps the amount paid, including bonuses.
+**Give gang credits** adds its amount to the stash on confirmation. A fighter modifier can add credits to one action, and a gang modifier can increase that action’s fighter limit. Each source of a fighter-limit bonus adds to the limit. Select **Once per gang** when several sources grant the same entitlement, such as a gang type and its House pick. The receipt keeps the amount paid, including bonuses.
 
 An optional **allowance rule** says when one use is earned. Recruitment grants one use when recruitment completes. A rank rule grants uses when an increase to its counter crosses thresholds in the fighter's effective rank table. A battle rule grants one use when a post-battle report awards at least its minimum XP to the fighter. Each qualifying report grants independently. Corrections below the minimum hold unresolved uses; completed results must be undone first. The original report remains linked to the earned use. An action with an allowance has no use price.
 

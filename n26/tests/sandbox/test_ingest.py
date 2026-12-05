@@ -2218,15 +2218,24 @@ class TestClearing:
                 for model in (Weapon, Wargear, Profile, Trait, Skill, Subtype)
             }
 
+        sheets["profiles"] = read_csv(PROFILES_CSV.replace("Sumpkroc", "Slopper"))
         perform(plan_ingest(pack=None, **sheets))
+        assert (
+            Profile.objects.get(name="Slopper")
+            .modifiers.filter(adds_assignable__action__name="Grub’s Up")
+            .exists()
+        )
         first = census()
         assert Weapon.objects.exists()
 
         gone = clear_imported()
 
-        # Clearing must preserve every standard seed’s complete status.
         for key, seed in STANDARD_CONTENT.items():
-            assert seed.status() == "complete", key
+            if key == "territory-credit-actions":
+                # The cleared profiles are prerequisites of Work Territory and Grub’s Up.
+                assert seed.check() == (1, 3)
+            else:
+                assert seed.status() == "complete", key
 
         assert Weapon.objects.count() == 0
         assert Wargear.objects.count() == 0
@@ -2245,6 +2254,12 @@ class TestClearing:
         perform(plan_ingest(pack=None, **sheets))
 
         assert census() == first
+        assert (
+            Profile.objects.get(name="Slopper")
+            .modifiers.filter(adds_assignable__action__name="Grub’s Up")
+            .count()
+            == 1
+        )
 
     def test_a_modifier_naming_imported_content_goes_with_it(
         self, full_foundation, sheets
@@ -2275,6 +2290,7 @@ class TestClearing:
             VISIT_CONTRIBUTION_MODIFIERS,
             fighter_advancement_modifiers,
             lasting_effect_status_modifiers,
+            territory_foundation_modifiers,
             train_action_grant_modifiers,
         )
 
@@ -2283,6 +2299,7 @@ class TestClearing:
             standing.exclude(
                 lasting_effect_status_modifiers()
                 | fighter_advancement_modifiers()
+                | territory_foundation_modifiers()
                 | train_action_grant_modifiers()
             ).values_list("name", flat=True)
         ) == sorted(VISIT_CONTRIBUTION_MODIFIERS)
@@ -2312,7 +2329,10 @@ class TestClearing:
         xp = Counter.objects.in_default_pack().get(name="XP")
         train_grant = Modifier.objects.get(train_action_grant_modifiers())
         train_grant.name = "Reworded Train grant"
-        train_grant.save(update_fields=["name"])
+        train_grant.staged = True
+        train_grant.save(update_fields=["name", "staged"])
+        STANDARD_CONTENT["train-action"].create()
+        assert xp.modifiers.filter(adds_assignable__action=train).count() == 1
         narrower_grant = authoring.modifier(
             "Train for Leaders",
             authoring.targets_model(

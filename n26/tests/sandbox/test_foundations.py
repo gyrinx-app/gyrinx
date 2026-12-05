@@ -38,7 +38,12 @@ class TestTheSeedsThemselves:
         assert total > 0
 
     @pytest.mark.parametrize("key", sorted(STANDARD_CONTENT), ids=str)
-    def test_creating_makes_it_complete(self, key, default_pack):
+    def test_creating_makes_it_complete(self, key, default_pack, request):
+        if key == "territory-credit-actions":
+            make_profile = request.getfixturevalue("make_profile")
+            for name in ("Ambot", "Agitator", "Slopper"):
+                make_profile(name)
+            STANDARD_CONTENT["core-subtypes"].create()
         seed = STANDARD_CONTENT[key]
         seed.create()
         present, total = seed.check()

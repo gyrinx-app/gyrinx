@@ -25,7 +25,7 @@ from n26.core.models import (
 )
 from n26.core.models.cycle import CycleIncomeReceipt
 from n26.core.operations import Refusal
-from n26.core.status import Status
+from n26.core.status import OUT_OF_ACTION, Status
 from n26.library.fighter_action_content import is_standard_action
 from n26.library.income import is_income_counter
 from n26.library.models import Action
@@ -150,7 +150,7 @@ def action_review(record):
     if not record.action.requires_ended_cycle:
         return PostCycleActionReview(" ".join(warnings))
     status = record.fighter.status
-    if status in {Status.RECOVERY, Status.CRITICAL}:
+    if status in OUT_OF_ACTION:
         warnings.append(f"{record.fighter.name} is {Status(status).label.lower()}.")
     if (
         record.action_id in prior
@@ -167,16 +167,19 @@ def action_review(record):
     if limit is not None:
         card = build_gang_card(record.gang, with_statlines=False)
         computed = compute_gang(card, build_modifier_index(carriers(card)))
-        adjustments = {
-            entry.thing.pk: entry
-            for entry in computed.action_adjustments
-            if entry.thing.action_id == record.action_id and entry.thing.amount
-        }
-        limit += sum(entry.thing.amount for entry in adjustments.values())
-        limit_details = tuple(
-            f"{entry.source} adds {entry.thing.amount} to the limit."
-            for entry in adjustments.values()
-        )
+        applied_once = set()
+        details = []
+        for entry in computed.action_adjustments:
+            bonus = entry.thing
+            if bonus.action_id != record.action_id or not bonus.amount:
+                continue
+            if bonus.once_per_gang:
+                if bonus.pk in applied_once:
+                    continue
+                applied_once.add(bonus.pk)
+            limit += bonus.amount
+            details.append(f"{entry.source} adds {bonus.amount} to the limit.")
+        limit_details = tuple(details)
         count = (
             completed.filter(action=record.action)
             .order_by()

@@ -1065,12 +1065,9 @@ def create_action(
         }
         field = fields[type(allowance_rule)]
         rule_kwargs[field] = allowance_rule
-    if requires_ended_cycle and (timing != Action.Timing.POST_CYCLE or allowance_rule):
-        raise ValidationError(
-            "An ended-cycle action needs after-cycle timing and cannot use earned allowances."
-        )
-    if cycle_fighter_limit is not None and not requires_ended_cycle:
-        raise ValidationError("A fighter limit needs an ended-cycle action.")
+    Action.validate_cycle_rules(
+        requires_ended_cycle, timing, allowance_rule, cycle_fighter_limit
+    )
     action = Action.objects.create(
         requires_ended_cycle=requires_ended_cycle,
         cycle_fighter_limit=cycle_fighter_limit,
@@ -2714,11 +2711,13 @@ def ef_action_credit_bonus(action, amount):
 
 
 @guarded_write
-def ef_action_limit_bonus(action, amount):
+def ef_action_limit_bonus(action, amount, once_per_gang=False):
     """Allows additional fighters to perform the selected action each cycle."""
     from n26.library.models import ActionLimitBonus
 
-    return ActionLimitBonus.objects.create(action=action, amount=amount)
+    return ActionLimitBonus.objects.create(
+        action=action, amount=amount, once_per_gang=once_per_gang
+    )
 
 
 @guarded_write
