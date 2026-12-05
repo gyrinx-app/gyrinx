@@ -5,14 +5,11 @@ This module contains:
 - ContentFighterDefaultAssignment: Default equipment for fighters
 """
 
-from typing import Self
-
 from django.core.exceptions import ValidationError
 from django.db import models
 from django.utils.functional import cached_property
 from simple_history.models import HistoricalRecords
 
-from gyrinx.typed_manager import ContentObjects
 from n23.models import CostMixin
 
 from .base import Content
@@ -23,8 +20,6 @@ class ContentFighterDefaultAssignment(CostMixin, Content):
     """
     Associates a fighter with a piece of equipment by default, including weapon profiles.
     """
-
-    objects: ContentObjects[Self]
 
     help_text = "Captures the default equipment assignments for a fighter."
     fighter = models.ForeignKey(
