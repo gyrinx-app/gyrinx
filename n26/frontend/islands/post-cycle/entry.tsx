@@ -1,11 +1,13 @@
-import { useEffect, useState } from "react";
+import { type ReactNode, useEffect, useState } from "react";
 import { postForm } from "../../http/command";
 import { mount as mountRoot } from "../../runtime/mount";
 import {
     Alert,
     Breadcrumbs,
     Button,
+    ButtonLink,
     Card,
+    InlineGroup,
     Link,
     NativeSelect,
     SectionHeading,
@@ -26,6 +28,7 @@ type Props = {
     fighters: {
         id: string;
         name: string;
+        completedCount: number;
         actions: { id: string; name: string; key: string }[];
     }[];
     records: {
@@ -36,6 +39,7 @@ type Props = {
         actor: string;
         outcome: string;
         href: string;
+        inProgress: boolean;
     }[];
     otherDrafts: {
         id: string;
@@ -54,6 +58,87 @@ type Props = {
 
 function showingRecordedActions() {
     return new URLSearchParams(location.search).get("actions") === "recorded";
+}
+
+function FighterActionControls({
+    detail,
+    children,
+}: {
+    detail: ReactNode;
+    children: ReactNode;
+}) {
+    return (
+        <div className="max-w-92">
+            <InlineGroup>
+                <div className="min-w-0 flex-1 basis-28">{detail}</div>
+                <div className="ml-auto w-18">{children}</div>
+            </InlineGroup>
+        </div>
+    );
+}
+
+function FighterActionPicker({
+    fighter,
+    pending,
+    submit,
+}: {
+    fighter: Props["fighters"][number];
+    pending: string | null;
+    submit: (key: string, fields: Record<string, string>) => void;
+}) {
+    const [selectedId, setSelectedId] = useState(
+        fighter.actions.length === 1 ? fighter.actions[0].id : "",
+    );
+    const selectedAction = fighter.actions.find(
+        (action) => action.id === selectedId,
+    );
+
+    return (
+        <FighterActionControls
+            detail={
+                <NativeSelect
+                    aria-label={`Action for ${fighter.name}`}
+                    controlSize="sm"
+                    value={selectedId}
+                    disabled={pending !== null}
+                    onChange={(event) =>
+                        setSelectedId(event.currentTarget.value)
+                    }
+                >
+                    {fighter.actions.length > 1 && (
+                        <option value="" disabled>
+                            Select action
+                        </option>
+                    )}
+                    {fighter.actions.map((action) => (
+                        <option key={action.id} value={action.id}>
+                            {action.name}
+                        </option>
+                    ))}
+                </NativeSelect>
+            }
+        >
+            <Button
+                size="sm"
+                variant="primary"
+                className="w-full"
+                aria-label={`Start ${selectedAction?.name ?? "action"} for ${fighter.name}`}
+                disabled={!selectedAction || pending !== null}
+                busy={pending !== null && pending === selectedAction?.key}
+                onClick={() => {
+                    if (!selectedAction) return;
+                    submit(selectedAction.key, {
+                        command: "start",
+                        fighter: fighter.id,
+                        action: selectedAction.id,
+                        key: selectedAction.key,
+                    });
+                }}
+            >
+                Start
+            </Button>
+        </FighterActionControls>
+    );
 }
 
 function Sequence(p: Props) {
@@ -111,14 +196,17 @@ function Sequence(p: Props) {
         }
     }
 
-    const available = p.fighters.filter((fighter) => fighter.actions.length);
+    const available = p.fighters
+        .filter((fighter) => fighter.actions.length)
+        .sort(
+            (a, b) =>
+                Number(a.completedCount > 0) - Number(b.completedCount > 0),
+        );
     const idle = p.fighters.filter((fighter) => !fighter.actions.length);
-    const records = [...p.records].sort(
-        (a, b) => Number(!!b.href) - Number(!!a.href),
-    );
+    const records = p.records;
     const inProgress = [
         ...records
-            .filter((record) => record.href)
+            .filter((record) => record.inProgress && record.href)
             .map((record) => ({ ...record, state: "In progress" })),
         ...p.otherDrafts,
     ];
@@ -180,8 +268,8 @@ function Sequence(p: Props) {
                     {error}
                 </Alert>
             )}
-            <div className="grid min-w-0 items-start gap-4 lg:grid-cols-3">
-                <div className="grid min-w-0 gap-4 lg:col-span-2">
+            <div className="grid min-w-0 grid-cols-1 items-start gap-4 lg:grid-cols-3">
+                <div className="grid min-w-0 grid-cols-1 gap-4 lg:col-span-2">
                     <Card
                         flush
                         header={
@@ -201,7 +289,9 @@ function Sequence(p: Props) {
                                         )
                                     }
                                 >
-                                    <option value="todo">To do</option>
+                                    <option value="todo">
+                                        Available actions
+                                    </option>
                                     <option value="recorded">
                                         Recorded actions
                                     </option>
@@ -236,22 +326,17 @@ function Sequence(p: Props) {
                                                     </strong>
                                                 </th>
                                                 <td className="wrap-anywhere">
-                                                    <div>{record.action}</div>
-                                                    {record.href && (
-                                                        <Link
-                                                            href={record.href}
-                                                            aria-label={`Resume ${record.action} for ${record.name}`}
-                                                        >
-                                                            Resume
-                                                        </Link>
-                                                    )}
+                                                    {record.action}
                                                 </td>
                                                 <td className="wrap-anywhere">
                                                     <div>
-                                                        {record.outcome ||
-                                                            (record.href
-                                                                ? "In progress"
-                                                                : record.state)}
+                                                        {record.inProgress
+                                                            ? "In progress"
+                                                            : record.state ===
+                                                                "Completed"
+                                                              ? record.outcome ||
+                                                                record.state
+                                                              : record.state}
                                                     </div>
                                                     {record.actor && (
                                                         <Text
@@ -260,6 +345,16 @@ function Sequence(p: Props) {
                                                         >
                                                             {record.actor}
                                                         </Text>
+                                                    )}
+                                                    {record.href && (
+                                                        <Link
+                                                            href={record.href}
+                                                            aria-label={`${record.inProgress ? "Resume" : "View result for"} ${record.action} for ${record.name}`}
+                                                        >
+                                                            {record.inProgress
+                                                                ? "Resume"
+                                                                : "View result"}
+                                                        </Link>
                                                     )}
                                                 </td>
                                             </tr>
@@ -275,21 +370,19 @@ function Sequence(p: Props) {
                                 </div>
                             )
                         ) : hasWork ? (
-                            <Table hover={false} className="relative">
+                            <Table
+                                hover={false}
+                                className="relative table-fixed"
+                            >
                                 <caption className="sr-only">
-                                    Fighter actions to do
+                                    Available fighter actions
                                 </caption>
                                 <thead>
                                     <tr>
-                                        <th scope="col" className="w-1/4">
+                                        <th scope="col" className="w-1/3">
                                             Fighter
                                         </th>
-                                        <th scope="col">Action</th>
-                                        <th scope="col" className="w-px">
-                                            <span className="sr-only">
-                                                Start action
-                                            </span>
-                                        </th>
+                                        <th scope="col">Actions</th>
                                     </tr>
                                 </thead>
                                 <tbody>
@@ -301,64 +394,65 @@ function Sequence(p: Props) {
                                                 </strong>
                                             </th>
                                             <td className="wrap-anywhere">
-                                                {record.action}
-                                                <Text
-                                                    as="div"
-                                                    variant="supporting"
+                                                <FighterActionControls
+                                                    detail={
+                                                        <>
+                                                            {record.action}
+                                                            <Text
+                                                                as="div"
+                                                                variant="supporting"
+                                                            >
+                                                                {record.state}
+                                                            </Text>
+                                                        </>
+                                                    }
                                                 >
-                                                    {record.state}
-                                                </Text>
-                                            </td>
-                                            <td className="text-right">
-                                                <Link
-                                                    href={record.href}
-                                                    aria-label={`Resume ${record.action} for ${record.name}`}
-                                                >
-                                                    Resume
-                                                </Link>
+                                                    <ButtonLink
+                                                        href={record.href}
+                                                        size="sm"
+                                                        variant="default"
+                                                        className="w-full"
+                                                        aria-label={`Resume ${record.action} for ${record.name}`}
+                                                    >
+                                                        Resume
+                                                    </ButtonLink>
+                                                </FighterActionControls>
                                             </td>
                                         </tr>
                                     ))}
-                                    {available.flatMap((fighter) =>
-                                        fighter.actions.map((action) => (
-                                            <tr key={action.key}>
-                                                <th scope="row">
-                                                    <strong className="whitespace-normal wrap-anywhere">
-                                                        {fighter.name}
-                                                    </strong>
-                                                </th>
-                                                <td className="wrap-anywhere">
-                                                    {action.name}
-                                                </td>
-                                                <td className="text-right">
-                                                    <Button
-                                                        size="sm"
-                                                        variant="primary"
-                                                        aria-label={`Start ${action.name} for ${fighter.name}`}
-                                                        disabled={
-                                                            pending !== null
-                                                        }
-                                                        busy={
-                                                            pending ===
-                                                            action.key
-                                                        }
-                                                        onClick={() =>
-                                                            submit(action.key, {
-                                                                command:
-                                                                    "start",
-                                                                fighter:
-                                                                    fighter.id,
-                                                                action: action.id,
-                                                                key: action.key,
-                                                            })
-                                                        }
+                                    {available.map((fighter) => (
+                                        <tr
+                                            key={fighter.id}
+                                            className="align-top"
+                                        >
+                                            <th scope="row">
+                                                <strong className="whitespace-normal wrap-anywhere">
+                                                    {fighter.name}
+                                                </strong>
+                                                {fighter.completedCount > 0 && (
+                                                    <Text
+                                                        as="div"
+                                                        variant="supporting"
+                                                        className="whitespace-normal"
                                                     >
-                                                        Start
-                                                    </Button>
-                                                </td>
-                                            </tr>
-                                        )),
-                                    )}
+                                                        {fighter.completedCount}{" "}
+                                                        {fighter.completedCount ===
+                                                        1
+                                                            ? "action"
+                                                            : "actions"}{" "}
+                                                        recorded
+                                                    </Text>
+                                                )}
+                                            </th>
+                                            <td>
+                                                <FighterActionPicker
+                                                    fighter={fighter}
+                                                    pending={pending}
+                                                    submit={submit}
+                                                />
+                                            </td>
+                                        </tr>
+                                    ))}
                                 </tbody>
                             </Table>
                         ) : (

@@ -19,6 +19,7 @@ from n26.core.models import (
 )
 from n26.core.models.action_record import RESERVING_STATES
 from n26.core.operations import LibraryError, Refusal
+from n26.library.fighter_action_content import TRAIN, is_standard_action
 
 
 @dataclass(frozen=True)
@@ -474,6 +475,17 @@ def start_action(op, fighter, action, request_key, allowance=None, *, by_hand=Fa
         raise Refusal(
             "Fighter actions are unavailable until counter tracking is active."
         )
+
+    if is_standard_action(action, TRAIN):
+        from n26 import flags
+        from n26.core.post_cycle import can_open, ending_for
+
+        if not op.cycle_context or not flags.post_cycle_enabled(op.actor):
+            raise Refusal("Start Train from an ended cycle’s post-cycle sequence.")
+        cycle = op.cycle_context.resolve()
+        ended = ending_for(cycle.campaign, cycle.pk)
+        if ended is None or not can_open(op.actor, cycle.campaign, op.gang, ended):
+            raise Refusal("Start Train from an ended cycle’s post-cycle sequence.")
 
     rule = action.allowance_rule
     source_kind = _allowance_source_kind(action)
@@ -1175,13 +1187,92 @@ def reopen_action(op, record):
     return record
 
 
+def train_undo_snapshot(record):
+    if record.state != ActionRecord.State.COMPLETED or not is_standard_action(
+        record.action, TRAIN
+    ):
+        raise Refusal("Only completed training can be undone.")
+    changes = action_changes(record)
+    movement = changes.counters[0] if len(changes.counters) == 1 else None
+    if (
+        movement is None
+        or movement.delta != 2
+        or movement.payment
+        or changes.credits_paid
+        or changes.picks
+        or changes.rating_delta
+    ):
+        raise Refusal("This training has no 2 XP award to undo.")
+    assignment = (
+        Assignment.objects.filter(
+            pk=movement.assignment_id,
+            miniature_root=record.fighter,
+            archived=False,
+        )
+        .select_related("counter", "counter_value")
+        .first()
+    )
+    if assignment is None or not hasattr(assignment, "counter_value"):
+        raise Refusal("This model’s XP counter is no longer available.")
+    before = assignment.counter_value.value
+    after = before - movement.delta
+    if after < assignment.counter.minimum:
+        raise Refusal("This model no longer has enough XP to undo this training.")
+    if ActionRecord.objects.filter(
+        fighter=record.fighter,
+        state__in=(ActionRecord.State.COMPLETED, ActionRecord.State.APPLIED_BY_HAND),
+        allowance__source_kind=ActionAllowance.Source.RANK,
+        allowance__rank_table__counter_id=assignment.counter_id,
+        allowance__threshold__gt=after,
+        allowance__threshold__lte=before,
+    ).exists():
+        raise Refusal("Undo the advancement earned with this XP first.")
+    return {
+        "record": str(record.pk),
+        "completed": str(record.completed_event_id),
+        "revision": record.revision,
+        "counter": str(assignment.pk),
+        "before": before,
+        "after": after,
+    }
+
+
+def _undo_train(op, record, expected):
+    if (
+        record.state == ActionRecord.State.UNDONE
+        and str(record.completed_event_id) == expected.get("completed")
+        and record.revision == expected.get("revision", -2) + 1
+    ):
+        return record
+    if not op.counter_tracking_active:
+        raise Refusal("Training cannot be undone while counter tracking is paused.")
+    if expected != train_undo_snapshot(record):
+        raise Refusal(
+            "This model’s XP changed. Review it again before undoing training."
+        )
+    assignment = Assignment.objects.get(pk=expected["counter"])
+    op.tally(assignment, expected["after"] - expected["before"], action_record=record)
+    record.state = ActionRecord.State.UNDONE
+    record.revision += 1
+    record.save(update_fields=["state", "revision", "modified"])
+    op.event(
+        record.fighter,
+        LedgerEvent.Kind.ACTION_USE_UNDONE,
+        action_record=record,
+        note="2 XP removed",
+    )
+    return record
+
+
 def undo_action(op, record, *, expected):
-    """Reopen one completed earned advancement after a checked confirmation."""
+    """Reverse a completed result after a checked confirmation."""
     from n26.core.advancements import advancement_undo_snapshot, undo_advancement_result
     from n26.library.models import ResolveAdvancement
 
     record = _locked(op, record)
     _refuse_unless_owned(op, record.fighter)
+    if is_standard_action(record.action, TRAIN):
+        return _undo_train(op, record, expected)
     if (
         record.state == ActionRecord.State.STARTED
         and str(record.completed_event_id) == expected.get("completed")

@@ -173,3 +173,39 @@ test("undo shows the applied roll, rating and consequences", () => {
         "Weapons moved to the stash stay there.",
     );
 });
+
+test("training undo shows the XP reversal in the shared card", () => {
+    const detail = "Recorded actions will show this training as undone.";
+    render(
+        <ActionFacts
+            facts={{
+                ...base,
+                stage: "undo",
+                show_outcome: false,
+                reviewChoice: null,
+                receipt: [],
+                undo_label: "Undo training",
+                undo_detail: detail,
+                changes: [
+                    {
+                        kind: "counter",
+                        name: "XP",
+                        before: 7,
+                        after: 5,
+                        removed_count: 0,
+                        slot_type: "",
+                    },
+                ],
+            }}
+            modelName="Mara"
+            frozen={false}
+            onNavigate={vi.fn()}
+        />,
+    );
+    const card = screen
+        .getByRole("heading", { name: "Undo training" })
+        .closest("section");
+    expect(card?.classList.contains("n26-form-section-card")).toBe(true);
+    expect(card?.textContent).toContain("7 → 5");
+    expect(screen.getByRole("note").textContent).toContain(detail);
+});

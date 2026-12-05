@@ -4,8 +4,6 @@ from contextlib import nullcontext
 from urllib.parse import urlencode
 from uuid import uuid4
 
-from django import forms
-
 from n26.core.action_forms import (
     ActionRollForm,
     AdvancementForm,
@@ -13,17 +11,10 @@ from n26.core.action_forms import (
     EmptyActionForm,
     SkillRollForm,
     SkillSelectionForm,
+    with_start_fields,
 )
 from n26.core.action_stages import navigate
 from n26.core.operations import Refusal
-
-
-def _with_start_fields(form, start_form):
-    if start_form is not None:
-        form.fields.update(start_form.fields)
-        form.fields["outcome"].widget = forms.HiddenInput()
-        form.initial.update(start_form.initial)
-    return form
 
 
 def advancement_step(
@@ -49,7 +40,7 @@ def advancement_step(
     selection = getattr(record, "advancement_selection", None)
     replacement = replaces_roll(record, configured)
     if replacement and command.submitted and command.data.get("decline_promotion"):
-        form = _with_start_fields(ActionRollForm(command.data), start_form)
+        form = with_start_fields(ActionRollForm(command.data), start_form)
         if form.is_valid():
             try:
                 with nullcontext(command.op) as op:
@@ -69,7 +60,7 @@ def advancement_step(
                     fighter,
                     record.action,
                     refusal,
-                    record=record if start is None else None,
+                    record=None if record._state.adding else record,
                 )
             return navigate(flow_url(fighter, record, "choose"))
     if (
@@ -87,7 +78,7 @@ def advancement_step(
         previous_roll = (
             selection.roll_event if selection and selection.roll_event_id else None
         )
-        form = _with_start_fields(
+        form = with_start_fields(
             AdvancementRollForm(
                 command.data or None,
                 initial={
@@ -120,8 +111,8 @@ def advancement_step(
             command,
             fighter,
             record.action,
-            record=record if start is None else None,
-            preview=record if start is not None else None,
+            record=None if record._state.adding else record,
+            preview=record if record._state.adding else None,
             allowance=record.allowance,
             stage="roll",
             promotion=replacement,
@@ -166,7 +157,7 @@ def advancement_step(
         )
 
     previous = record.review.get("terms", record.terms) if correction else record.terms
-    form = _with_start_fields(
+    form = with_start_fields(
         AdvancementForm(
             command.data or None,
             options=options,
@@ -217,8 +208,8 @@ def advancement_step(
         command,
         fighter,
         record.action,
-        record=record if start is None else None,
-        preview=record if start is not None else None,
+        record=None if record._state.adding else record,
+        preview=record if record._state.adding else None,
         allowance=record.allowance,
         stage="advancement",
         promotion=replacement,

@@ -180,6 +180,7 @@ class ActionRecord(Base):
         STARTED = "started", "Started"
         COMPLETED = "completed", "Completed"
         CANCELLED = "cancelled", "Cancelled"
+        UNDONE = "undone", "Undone"
         #: The player gave the fighter the result outside Gyrinx. The earned
         #: use stays spent; nothing on the fighter changed here.
         APPLIED_BY_HAND = "applied_by_hand", "Applied by hand"

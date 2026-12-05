@@ -1211,6 +1211,68 @@ class TestSuitEvolutionForms:
         assert record.outcome_id == hunt.upgrade.pk
         assert ActionRecord.objects.filter(fighter=hunt.fighter).count() == 1
 
+    @pytest.mark.parametrize("resume_draft", [False, True])
+    @pytest.mark.parametrize("outcome_name", ["clear", "upgrade"])
+    def test_a_single_result_opens_at_the_first_real_step(
+        self, client, hunt, resume_draft, outcome_name
+    ):
+        outcome = getattr(hunt, outcome_name)
+        action = a.create_action("Maintain suit", "post_cycle", outcomes=[outcome])
+        with operation(hunt.gang, actor=hunt.owner) as op:
+            op.assign(action, miniature=hunt.fighter)
+            draft = (
+                op.start_action(hunt.fighter, action, uuid4()) if resume_draft else None
+            )
+        client.force_login(hunt.owner)
+        entry = (
+            reverse("n26-action-flow", args=[hunt.fighter.pk, draft.pk, "resume"])
+            if draft
+            else reverse("n26-action-start", args=[hunt.fighter.pk, action.pk])
+        )
+
+        first = client.get(entry, follow=True)
+        props = first.context["action_props"]
+        assert props["facts"]["stage"] == (
+            "review" if outcome_name == "clear" else "choose"
+        )
+        assert not props["facts"]["outcomes"]
+        assert not props["facts"]["outcome_href"]
+        assert "Choice" not in {step["label"] for step in props["facts"]["steps"]}
+        if draft:
+            draft.refresh_from_db()
+            assert draft.outcome_id is None
+        else:
+            assert not ActionRecord.objects.filter(action=action).exists()
+
+        if outcome_name == "clear":
+            assert props["facts"]["changes"][0]["after"] == 0
+            if not draft:
+                mixed_request = {**props["values"], "request_key": str(uuid4())}
+                assert (
+                    client.post(props["commandHref"], mixed_request).status_code == 422
+                )
+                assert not ActionRecord.objects.filter(action=action).exists()
+        else:
+            response = client.post(
+                props["commandHref"],
+                {
+                    **props["values"],
+                    "selection": f"{hunt.item.pk}|{hunt.tiers[0].pk}",
+                },
+            )
+            assert response.status_code == 200
+            props = client.get(response.json()["nextUrl"]).context["action_props"]
+            assert props["facts"]["stage"] == "review"
+            assert props["facts"]["reviewChoice"]["title"] == "Hunting rig: Tier 1"
+
+        assert client.post(props["commandHref"], props["values"]).status_code == 200
+        assert client.post(props["commandHref"], props["values"]).json()["replayed"]
+        record = ActionRecord.objects.get(action=action)
+        assert record.state == ActionRecord.State.COMPLETED
+        assert record.outcome_id == outcome.pk
+        if draft:
+            assert record.pk == draft.pk
+
     @pytest.mark.parametrize("outcome_name", ["upgrade", "clear"])
     def test_the_roll_route_keeps_non_advancement_flows_in_their_own_forms(
         self, client, hunt, outcome_name

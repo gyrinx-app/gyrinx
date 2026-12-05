@@ -526,3 +526,24 @@ def test_foundations_page_reports_a_number_collision_to_the_author(
     assert response.status_code == 200
     assert "already uses D6 result 3" in response.content.decode()
     assert not Skill.objects.exists()
+
+
+def test_foundations_page_reports_an_existing_conflicting_train(
+    client, author, default_pack
+):
+    from n26.library import authoring
+    from n26.library.models import Action, Counter
+
+    existing = authoring.create_action("Train", "post_cycle")
+    counters = Counter.objects.count()
+    response = client.post(
+        "/n26/authoring/foundations/", {"create": "train-action"}, follow=True
+    )
+
+    assert response.status_code == 200
+    assert (
+        "Another Train action in the default pack conflicts"
+        in response.content.decode()
+    )
+    assert Action.objects.get(name="Train") == existing
+    assert Counter.objects.count() == counters

@@ -2269,19 +2269,21 @@ class TestClearing:
         clear_imported()
 
         assert Trait.objects.count() == 0
-        # Retain standard visit-contribution, lasting-effect status and
-        # fighter-advancement modifiers. Founding-budget modifiers reference imported
-        # fighter entries and are removed.
+        # The standard visit, status, advancement and Train modifiers survive.
+        # Founding-budget modifiers reference imported fighters and are removed.
         from n26.library.standard_content import (
             VISIT_CONTRIBUTION_MODIFIERS,
             fighter_advancement_modifiers,
             lasting_effect_status_modifiers,
+            train_action_grant_modifiers,
         )
 
         standing = Modifier.objects.all()
         assert sorted(
             standing.exclude(
-                lasting_effect_status_modifiers() | fighter_advancement_modifiers()
+                lasting_effect_status_modifiers()
+                | fighter_advancement_modifiers()
+                | train_action_grant_modifiers()
             ).values_list("name", flat=True)
         ) == sorted(VISIT_CONTRIBUTION_MODIFIERS)
         assert standing.filter(lasting_effect_status_modifiers()).exists()
@@ -2289,12 +2291,15 @@ class TestClearing:
     def test_a_reworded_seed_modifier_still_stands_after_a_clear(
         self, full_foundation, sheets
     ):
-        """Recognise visit-contribution seed modifiers by their counter effect rather than
-        their names.
-        """
+        """Identify a standard grant by its scope and effect after renaming."""
+        from n26.library import authoring
         from n26.library.ingest import clear_imported
+        from n26.library.models import Action, Counter
         from n26.library.models.modifier import Modifier
-        from n26.library.standard_content import visit_contribution_counter
+        from n26.library.standard_content import (
+            train_action_grant_modifiers,
+            visit_contribution_counter,
+        )
 
         seeded = Modifier.objects.filter(
             contributes_to_counter__counter=visit_contribution_counter()
@@ -2303,6 +2308,19 @@ class TestClearing:
         for row in seeded:
             row.name = f"Reworded {row.name}"
             row.save()
+        train = Action.objects.in_default_pack().get(name="Train")
+        xp = Counter.objects.in_default_pack().get(name="XP")
+        train_grant = Modifier.objects.get(train_action_grant_modifiers())
+        train_grant.name = "Reworded Train grant"
+        train_grant.save(update_fields=["name"])
+        narrower_grant = authoring.modifier(
+            "Train for Leaders",
+            authoring.targets_model(
+                authoring.has_subtypes(Subtype.objects.get(name="Leader"))
+            ),
+            authoring.ef_adds(train),
+            attach_to=xp,
+        )
 
         perform(plan_ingest(pack=None, **sheets))
         clear_imported()
@@ -2312,6 +2330,8 @@ class TestClearing:
             name.startswith("Reworded ")
             for name in seeded.values_list("name", flat=True)
         )
+        assert xp.modifiers.filter(pk=train_grant.pk).exists()
+        assert not Modifier.objects.filter(pk=narrower_grant.pk).exists()
 
     def test_a_gang_using_the_content_refuses_the_clear_and_takes_nothing(
         self, full_foundation, sheets

@@ -92,6 +92,9 @@ export type ActionFactsData = {
         slot_type: string;
     }[];
     change_href?: string;
+    post_cycle_warning?: string;
+    undo_label?: string;
+    undo_detail?: string;
     correction?: boolean;
     retained_payment?: boolean;
     retained_roll?: boolean;
@@ -240,7 +243,7 @@ export function ActionFacts({
                     reviewing ? (
                         "Review"
                     ) : undoing ? (
-                        "Undo advancement"
+                        f.undo_label || "Undo advancement"
                     ) : (
                         <span className="flex items-center gap-2">
                             <Icon
@@ -253,6 +256,11 @@ export function ActionFacts({
                     )
                 }
             >
+                {reviewing && f.post_cycle_warning && (
+                    <Alert tone="warning" dismissible={false}>
+                        {f.post_cycle_warning}
+                    </Alert>
+                )}
                 <ActionSummary facts={f} />
                 {f.reviewChoice && changeHref && (
                     <ButtonLink
@@ -281,15 +289,21 @@ export function ActionFacts({
                 {undoing && (
                     <Alert tone="warning" dismissible={false} role="note">
                         <strong>What undoing will do</strong>
-                        <p>
-                            This removes the advancement and reverses any rating
-                            change or promotion it granted. Saved rolls and
-                            choices are kept.
-                        </p>
-                        <p>
-                            {f.hold_reason ||
-                                "The earned use will be available again."}
-                        </p>
+                        {f.undo_detail ? (
+                            <p>{f.undo_detail}</p>
+                        ) : (
+                            <>
+                                <p>
+                                    This removes the advancement and reverses
+                                    any rating change or promotion it granted.
+                                    Saved rolls and choices are kept.
+                                </p>
+                                <p>
+                                    {f.hold_reason ||
+                                        "The earned use will be available again."}
+                                </p>
+                            </>
+                        )}
                         {f.keeps_stashed_weapons && (
                             <p>Weapons moved to the stash stay there.</p>
                         )}

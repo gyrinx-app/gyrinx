@@ -688,6 +688,13 @@ When a later tier replaces an earlier effect, attach only the final version
 of that effect to the later tier. A tier must contain every effect that still
 applies, including benefits recorded as special rules.
 
+## Train after a cycle
+
+On **Foundations**, create **Train**. Models with the shared XP counter can
+Train from the post-cycle sequence and gain 2 XP. The same grant covers
+Spyrers. Give a model the shared XP counter through its built-ins to make
+Train available to it.
+
 ## Suit Evolution and Suit Maintenance actions
 
 The shared actions already contain their outcomes and prices. Suit Evolution

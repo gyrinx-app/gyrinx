@@ -11,7 +11,7 @@ from django.views.decorators.http import require_http_methods
 
 from n26 import flags
 from n26.core import post_cycle
-from n26.core.action_stages import flow_url
+from n26.core.action_stages import flow_url, single_outcome
 from n26.core.card import build_gang_card, build_modifier_index, carriers
 from n26.core.cycle_context import CycleContext
 from n26.core.fields import to_ulid
@@ -69,17 +69,13 @@ def sequence(request, pk, gang_pk, cycle_pk):
                     timing=Action.Timing.POST_CYCLE,
                 )
                 key = UUID(request.POST["key"])
-                if (
-                    action.allowance_rule is None
-                    and post_cycle.settled_actions(gang, cycle.pk)
-                    .filter(fighter=fighter, action=action)
-                    .exclude(request_key=key)
-                    .exists()
-                ):
-                    raise Refusal(
-                        "This fighter has already resolved this action for the cycle."
-                    )
                 record = op.start_action(fighter, action, key)
+                if record.state == ActionRecord.State.STARTED and not record.outcome_id:
+                    outcome = single_outcome(action)
+                    if outcome:
+                        record = op.save_action_choices(
+                            record, outcome=outcome, terms={}
+                        )
                 return JsonResponse({"href": flow_url(fighter, record, "resume")})
         except Refusal as exc:
             return JsonResponse({"error": exc.public_message}, status=422)
@@ -100,13 +96,15 @@ def sequence(request, pk, gang_pk, cycle_pk):
         else post_cycle.income(gang, card=card, index=index)
     )
     records = list(
-        ActionRecord.objects.filter(gang=gang, cycle=cycle).select_related(
+        ActionRecord.objects.filter(gang=gang, cycle=cycle)
+        .select_related(
             "action",
-            "fighter",
+            "fighter__membership",
             "outcome",
             "completed_event__actor",
             "started_event__actor",
         )
+        .order_by("-modified", "-pk")
     )
     drafts = list(
         post_cycle.drafts_for(gang).select_related("cycle", "fighter", "action")
@@ -163,9 +161,16 @@ def sequence(request, pk, gang_pk, cycle_pk):
                 "actor": str((r.completed_event or r.started_event).actor or "")
                 if (r.completed_event or r.started_event)
                 else "",
-                "href": flow_url(r.fighter, r, "resume")
-                if r.state == "started"
+                "href": flow_url(
+                    r.fighter,
+                    r,
+                    "resume" if r.state == ActionRecord.State.STARTED else "done",
+                )
+                if not r.fighter.membership.archived
+                and r.state
+                in (ActionRecord.State.STARTED, ActionRecord.State.COMPLETED)
                 else "",
+                "inProgress": r.state == ActionRecord.State.STARTED,
             }
             for r in records
         ],

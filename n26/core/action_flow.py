@@ -19,6 +19,7 @@ from n26.core.allowances import allowance_hold_reason
 from n26.core.confirm import Fact
 from n26.core.flow import PaymentFigures
 from n26.core.models import ActionAllowance, ActionRecord, Assignment
+from n26.library.fighter_action_content import TRAIN, is_standard_action
 from n26.library.models import Action, ActionPriceComponent
 
 
@@ -361,6 +362,9 @@ def action_panels(fighter, *, card, computed, counter_tracking_active=True):
         by_action[record.action_id].append(record)
     panels = []
     for action in actions:
+        sequence_only = is_standard_action(action, TRAIN)
+        if sequence_only and not by_action[action.pk]:
+            continue
         granted = available[action.pk]
         panel = ActionPanel(
             action_id=str(action.pk),
@@ -377,7 +381,9 @@ def action_panels(fighter, *, card, computed, counter_tracking_active=True):
         )
         if quote is not None:
             panel.prices = payment_figures(quote)
-        if action.pk not in effective_ids and not granted:
+        if sequence_only:
+            panel.problem = "Start Train from an ended cycle’s post-cycle sequence."
+        elif action.pk not in effective_ids and not granted:
             panel.problem = "This model cannot start another flow."
         elif not counter_tracking_active and not panel.problem:
             panel.problem = "This flow is temporarily unavailable."
