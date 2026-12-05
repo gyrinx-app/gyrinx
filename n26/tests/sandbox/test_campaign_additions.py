@@ -1057,6 +1057,12 @@ class TestTheArbitratorsControlsOnThePage:
         )
         assert response.status_code == 200
         assert "already has a counter called Meat" in response.content.decode()
+        from n26.tests.fixtures import island_props
+
+        assert (
+            "already has a counter called Meat"
+            in island_props(response.content, "campaign-addition")["errors"][0]
+        )
         assert Counter.objects.filter(pack=campaign.pack).count() == 1
 
     def test_adding_a_counter_and_a_label(self, client, campaign):
@@ -1087,6 +1093,11 @@ class TestTheArbitratorsControlsOnThePage:
         )
         assert response.status_code == 200
         assert "outlaw is listed twice." in response.content.decode()
+        from n26.tests.fixtures import island_props
+
+        assert island_props(response.content, "campaign-addition")["options"][
+            "errors"
+        ] == ["outlaw is listed twice."]
         assert not Slot.objects.filter(pack=campaign.pack).exists()
 
 

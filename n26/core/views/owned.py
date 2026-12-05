@@ -972,6 +972,25 @@ def tally_counter(request, pk):
                 "maximum": MOST_A_TALLY_MOVES,
                 "isIncome": income,
             }
+            if not is_htmx(request):
+                # The dialog keeps the field island inside its own form.
+                from django.middleware.csrf import get_token
+
+                preview["page"] = {
+                    "title": f"Edit {name}",
+                    "action": reverse("n26-tally", args=[assignment.pk]),
+                    "csrfToken": get_token(request),
+                    "submitLabel": "Save",
+                    "cancelUrl": back,
+                    "back": back,
+                    "breadcrumbs": [
+                        {
+                            "label": gang.name,
+                            "href": reverse("n26-gang", args=[gang.pk]),
+                        },
+                        {"label": f"Edit {name}"},
+                    ],
+                }
             response = render(
                 request,
                 "n26/includes/campaign_counter_dialog.html"

@@ -1,5 +1,33 @@
-import { useId, useState } from "react";
-import { Button, Field, Input, Stack } from "../../ui";
+import {
+    createContext,
+    useContext,
+    useEffect,
+    useId,
+    useRef,
+    useState,
+    type FormEvent,
+    type ReactNode,
+} from "react";
+import {
+    Breadcrumbs,
+    Button,
+    ButtonLink,
+    Field,
+    FormActions,
+    Input,
+    Stack,
+    WorkflowPage,
+} from "../../ui";
+
+type CounterPage = {
+    title: string;
+    action: string;
+    csrfToken: string;
+    submitLabel: string;
+    cancelUrl: string;
+    back: string;
+    breadcrumbs: Array<{ label: string; href?: string }>;
+};
 
 export type CounterAdjustmentProps = {
     value: number;
@@ -10,18 +38,106 @@ export type CounterAdjustmentProps = {
     minimum?: number;
     isIncome?: boolean;
     inputValue?: string;
+    page?: CounterPage;
 };
 
+const PageSubmit = createContext<null | "save" | "reset">(null);
+
 export function CounterAdjustment(props: CounterAdjustmentProps) {
-    return props.isIncome ? (
+    const fields = props.isIncome ? (
         <IncomeAdjustment {...props} />
     ) : (
         <AmountAdjustment {...props} />
+    );
+    if (!props.page) return fields;
+    return <AdjustmentPage page={props.page}>{fields}</AdjustmentPage>;
+}
+
+function AdjustmentPage({
+    page,
+    children,
+}: {
+    page: CounterPage;
+    children: ReactNode;
+}) {
+    const [pending, setPending] = useState<null | "save" | "reset">(null);
+    const submitting = useRef(false);
+
+    useEffect(() => {
+        function restored(event: PageTransitionEvent) {
+            if (!event.persisted) return;
+            submitting.current = false;
+            setPending(null);
+        }
+        window.addEventListener("pageshow", restored);
+        return () => window.removeEventListener("pageshow", restored);
+    }, []);
+
+    function onSubmit(event: FormEvent) {
+        if (submitting.current) {
+            event.preventDefault();
+            return;
+        }
+        const submitter = (event.nativeEvent as SubmitEvent).submitter;
+        submitting.current = true;
+        setPending(
+            submitter instanceof HTMLButtonElement && submitter.name === "reset"
+                ? "reset"
+                : "save",
+        );
+    }
+
+    return (
+        <PageSubmit value={pending}>
+            <WorkflowPage
+                method="post"
+                action={page.action}
+                aria-busy={pending !== null}
+                onSubmit={onSubmit}
+                title={page.title}
+                breadcrumb={
+                    <Breadcrumbs
+                        items={page.breadcrumbs.map((crumb) => ({
+                            label: crumb.label,
+                            href: crumb.href,
+                        }))}
+                    />
+                }
+                footer={
+                    <FormActions>
+                        <ButtonLink href={page.cancelUrl} variant="ghost">
+                            Cancel
+                        </ButtonLink>
+                        <Button
+                            type="submit"
+                            variant="success"
+                            busy={pending === "save"}
+                            disabled={pending !== null}
+                        >
+                            {page.submitLabel}
+                        </Button>
+                    </FormActions>
+                }
+            >
+                <input
+                    type="hidden"
+                    name="csrfmiddlewaretoken"
+                    value={page.csrfToken}
+                />
+                <input type="hidden" name="adjust" value="1" />
+                <input type="hidden" name="back" value={page.back} />
+                {pending === "reset" && (
+                    <input type="hidden" name="reset" value="1" />
+                )}
+                {children}
+            </WorkflowPage>
+        </PageSubmit>
     );
 }
 
 function IncomeAdjustment(props: CounterAdjustmentProps) {
     const id = useId();
+    const pending = useContext(PageSubmit);
     const [value, setValue] = useState(props.inputValue ?? String(props.value));
     const minimum = props.minimum ?? 0;
     const contributions = props.value - Math.max(minimum, props.recorded);
@@ -57,7 +173,8 @@ function IncomeAdjustment(props: CounterAdjustmentProps) {
                     value="1"
                     formNoValidate
                     size="sm"
-                    disabled={props.recorded === minimum}
+                    busy={pending === "reset"}
+                    disabled={props.recorded === minimum || pending !== null}
                 >
                     Reset adjustment
                 </Button>
