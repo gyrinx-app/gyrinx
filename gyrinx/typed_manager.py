@@ -258,31 +258,11 @@ class _ManagerView[ModelT: models.Model, QueryT]:
     """Manager-side ``objects``. Chain methods return ``QueryT``, not this class.
 
     Queryset-only helpers stay on ``QueryT``. Manager-only helpers stay here,
-    so ``filter()`` cannot call them.
+    so ``filter()`` cannot call them. A manager is not a sequence and has no
+    ``delete``; use ``all()`` first.
     """
 
     model: type[ModelT]
-
-    def __iter__(self) -> Iterator[ModelT]:
-        raise NotImplementedError
-
-    def __len__(self) -> int:
-        raise NotImplementedError
-
-    def __bool__(self) -> bool:
-        raise NotImplementedError
-
-    def __contains__(self, item: object) -> bool:
-        raise NotImplementedError
-
-    @overload
-    def __getitem__(self, index: int) -> ModelT: ...
-
-    @overload
-    def __getitem__(self, index: slice) -> QueryT: ...
-
-    def __getitem__(self, index: int | slice) -> ModelT | QueryT:
-        raise NotImplementedError
 
     def all(self) -> QueryT:
         raise NotImplementedError
@@ -394,9 +374,6 @@ class _ManagerView[ModelT: models.Model, QueryT]:
     def update(self, **kwargs: object) -> int:
         raise NotImplementedError
 
-    def delete(self) -> tuple[int, dict[str, int]]:
-        raise NotImplementedError
-
     def count(self) -> int:
         raise NotImplementedError
 
@@ -465,8 +442,8 @@ class ContentObjects[ModelT: models.Model](_ManagerView[ModelT, ContentQuery[Mod
         raise NotImplementedError
 
 
-class PolymorphicContentQuery[ModelT: models.Model](ContentQuery[ModelT]):
-    """Content queryset that can narrow to a polymorphic subclass."""
+class PolymorphicContentQuery[ModelT: models.Model](ModelObjects[ModelT]):
+    """Polymorphic queryset. ``PolymorphicManager`` has no content filters."""
 
     def instance_of(self, *models: object) -> Self:
         raise NotImplementedError
@@ -477,22 +454,11 @@ class PolymorphicContentObjects[ModelT: models.Model](
 ):
     """``objects`` for ``ContentMod`` and expansion rules."""
 
-    def all_content(self) -> PolymorphicContentQuery[ModelT]:
-        raise NotImplementedError
-
-    def with_packs(
-        self, packs: object, include_archived_items: bool = False
-    ) -> PolymorphicContentQuery[ModelT]:
-        raise NotImplementedError
-
-    def exclude_pack_content(self) -> PolymorphicContentQuery[ModelT]:
-        raise NotImplementedError
-
     def instance_of(self, *models: object) -> PolymorphicContentQuery[ModelT]:
         raise NotImplementedError
 
 
-class NotificationQuery[ModelT: models.Model](HistoryQuery[ModelT]):
+class NotificationQuery[ModelT: models.Model](ModelObjects[ModelT]):
     """Inbox queryset. Filters return this queryset."""
 
     def for_recipient(self, user: object) -> Self:
@@ -530,9 +496,6 @@ class NotificationObjects[ModelT: models.Model](
     def update_with_user(self, user: object = None, **kwargs: object) -> int:
         raise NotImplementedError
 
-    def delete_with_user(self, user: object = None) -> tuple[int, dict[str, int]]:
-        raise NotImplementedError
-
     def for_recipient(self, user: object) -> NotificationQuery[ModelT]:
         raise NotImplementedError
 
@@ -552,7 +515,7 @@ class NotificationObjects[ModelT: models.Model](
         raise NotImplementedError
 
 
-class ListActionQuery[ModelT: models.Model](HistoryQuery[ModelT]):
+class ListActionQuery[ModelT: models.Model](ModelObjects[ModelT]):
     def latest_for_list(self, list_id: object) -> ModelT | None:
         raise NotImplementedError
 
@@ -571,9 +534,6 @@ class ListActionObjects[ModelT: models.Model](
         raise NotImplementedError
 
     def update_with_user(self, user: object = None, **kwargs: object) -> int:
-        raise NotImplementedError
-
-    def delete_with_user(self, user: object = None) -> tuple[int, dict[str, int]]:
         raise NotImplementedError
 
     def latest_for_list(self, list_id: object) -> ModelT | None:
