@@ -73,7 +73,7 @@
                 </c-n26.prose>
             {% endif %}
             {% if edit_form %}
-                <c-n26.form-section title="This {{ verbose_name }}" class="mt-8">
+                <c-n26.form-section title="This {{ verbose_name }}" class="mt-8" :boxed="True">
                     {# Use multipart encoding when the form includes a file upload. #}
                     {# Limit ordinary fields without constraining the wider characteristic editor. #}
                     <form method="post"
@@ -117,7 +117,8 @@
             {% for section in part_sections %}
                 <c-n26.form-section title="{{ section.part_verbose_name_plural|capfirst }}"
                                     description="{{ section.parts_description }}"
-                                    class="mt-8">
+                                    class="mt-8"
+                                    :boxed="True">
                     {% if section.coverage %}
                         {% include "authoring/_coverage.html" with coverage=section.coverage.coverage unclaimed_said=section.coverage.unclaimed_said doubled_said=section.coverage.doubled_said bandless_said=section.coverage.bandless_said %}
                     {% endif %}
@@ -191,7 +192,7 @@
                         </c-ui.button>
                     </div>
                 {% else %}
-                    <c-n26.form-section title="{{ section.add_title }}" class="mt-10">
+                    <c-n26.form-section title="{{ section.add_title }}" class="mt-10" :boxed="True">
                         {% if section.part_help %}
                             <c-n26.prose class="max-w-2xl">
                                 {% for paragraph in section.part_help %}<p>{{ paragraph }}</p>{% endfor %}
@@ -238,7 +239,8 @@
             {% for section in related_sections %}
                 <c-n26.form-section title="{{ section.title }}"
                                     description="{{ section.description }}"
-                                    class="mt-10">
+                                    class="mt-10"
+                                    :boxed="True">
                     {% if section.rows %}
                         <c-ui.table>
                             <tbody>
@@ -264,7 +266,8 @@
             {% if with_modifiers %}
                 <c-n26.form-section title="Modifiers"
                                     description="What this {{ verbose_name }} does once assigned — each modifier is one scope and one effect, computed onto cards."
-                                    class="mt-10">
+                                    class="mt-10"
+                                    :boxed="True">
                     {% if modifier_rows %}
                         <c-ui.table>
                             <tbody>

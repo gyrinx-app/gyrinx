@@ -28,15 +28,14 @@
         {% csrf_token %}
         {% include "authoring/_form.html" %}
         {% if staged_form %}
-            <c-n26.form-section title="Who can see it"
-                                class="rounded-box border border-box-border p-4">
+            <c-n26.form-section title="Who can see it" :boxed="True">
                 {% include "authoring/_form.html" with form=staged_form %}
             </c-n26.form-section>
         {% endif %}
         {% if suggestion_form %}
             <c-n26.form-section title="Comes with"
                                 description="All optional — blank to skip."
-                                class="rounded-box border border-box-border p-4">
+                                :boxed="True">
                 {% include "authoring/_form.html" with form=suggestion_form %}
             </c-n26.form-section>
         {% endif %}

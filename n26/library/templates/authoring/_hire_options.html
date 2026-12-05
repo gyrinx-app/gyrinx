@@ -4,7 +4,8 @@ The selected set comes from ?set= or ?add=option and is submitted as a hidden fi
 {% endcomment %}
 <c-n26.form-section title="{{ hire_options.title }}"
                     description="{{ hire_options.description }}"
-                    class="mt-8">
+                    class="mt-8"
+                    :boxed="True">
     {% if hire_options.groups %}
         {% for group in hire_options.groups %}
             <c-ui.card variant="outline"

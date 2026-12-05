@@ -390,7 +390,7 @@ export function BattleEditor(props: BattleEditorProps) {
                 disabled={form.frozen || props.archived}
                 className="min-w-0 space-y-6"
             >
-                <FormSection title="Battle">
+                <FormSection boxed title="Battle">
                     <Field
                         label="Name"
                         htmlFor="battle-scenario"
@@ -447,7 +447,7 @@ export function BattleEditor(props: BattleEditorProps) {
                     {checkboxList("gangs", "Participants")}
                 </FormSection>
                 {props.scenario && (
-                    <FormSection title="Scenario">
+                    <FormSection boxed title="Scenario">
                         <BattleScenario
                             {...props.scenario}
                             disabled={form.frozen}
@@ -477,7 +477,7 @@ export function BattleEditor(props: BattleEditorProps) {
                     <>
                         {"stake" in values && (
                             <div id="stakes" className="scroll-mt-24">
-                                <FormSection title="Stakes">
+                                <FormSection boxed title="Stakes">
                                     <Text variant="supporting">
                                         Record the stake before or after the
                                         battle. Saving gives it to the gang you
@@ -490,7 +490,7 @@ export function BattleEditor(props: BattleEditorProps) {
                             </div>
                         )}
                         <div id="outcome" className="scroll-mt-24">
-                            <FormSection title="After the game">
+                            <FormSection boxed title="After the game">
                                 <Text variant="supporting">
                                     Record the outcome once the battle is
                                     played. Saving does not change credits, XP
