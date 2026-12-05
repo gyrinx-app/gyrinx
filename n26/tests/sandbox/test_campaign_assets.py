@@ -692,7 +692,16 @@ class TestTheAssetsOnTheCampaignPage:
         address = reverse(
             "n26-campaign-asset-unassign", args=[campaign.pk, campaign_assets[0].pk]
         )
-        assert client.get(address).status_code == 200
+        page = client.get(address)
+        props = island_props(page.content.decode(), "confirm-action")
+        assert props["submitLabel"] == "Unassign"
+        assert props["action"] == address
+        assert props["bullets"] == [
+            "The Ashen Choir stops holding this territory.",
+            "Benefits that depend on holding it stop.",
+            "The gang's history and campaign log will record this change.",
+            "You can immediately reassign this territory.",
+        ]
         response = client.post(address, follow=True)
         assert "Unassigned Old Ruins from The Ashen Choir." in response.content.decode()
         assert CampaignAsset.objects.get(pk=campaign_assets[0].pk).holder is None
@@ -713,8 +722,6 @@ class TestTheAssetsOnTheCampaignPage:
     def test_asset_removal_keeps_table_preferences_on_cancel_and_submission(
         self, client, campaign_assets, gang, campaign, arbitrator, held
     ):
-        from bs4 import BeautifulSoup
-
         from n26.core.campaigns import campaign_operation
 
         with campaign_operation(campaign, actor=arbitrator) as op:
@@ -731,10 +738,12 @@ class TestTheAssetsOnTheCampaignPage:
         )
         opened = client.get(entry.remove_href)
         assert opened.context["back"] == current + "#assets"
-        soup = BeautifulSoup(opened.content, "html.parser")
-        assert soup.find("a", href=current + "#assets").get_text(strip=True) == "Cancel"
-        action = soup.find("form", method="post")["action"]
-        assert action == entry.remove_href
+        props = island_props(opened.content.decode(), "confirm-action")
+        assert props["cancelLabel"] == "Cancel"
+        assert props["cancelUrl"] == current + "#assets"
+        assert props["submitLabel"] == "Remove"
+        assert props["action"] == entry.remove_href
+        action = props["action"]
         if held:
             assign_asset(campaign_assets[0], gang)
         response = client.post(action)
@@ -747,6 +756,13 @@ class TestTheAssetsOnTheCampaignPage:
     ):
         assign_asset(campaign_assets[0], gang)
         client.force_login(arbitrator)
+        address = reverse(
+            "n26-campaign-asset-remove", args=[campaign.pk, campaign_assets[0].pk]
+        )
+        props = island_props(client.get(address).content.decode(), "confirm-action")
+        assert props["alerts"][0]["title"] == f"{gang.name} holds this asset"
+        assert "Unassign it first" in props["alerts"][0]["body"]
+        assert props["submitLabel"] == "Remove"
         response = client.post(
             reverse(
                 "n26-campaign-asset-remove", args=[campaign.pk, campaign_assets[0].pk]

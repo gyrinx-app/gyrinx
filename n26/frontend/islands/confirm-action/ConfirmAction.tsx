@@ -12,6 +12,10 @@ import {
     ButtonLink,
     Checkbox,
     FormActions,
+    InlineError,
+    Link,
+    RadioGroup,
+    RadioOption,
     SectionHeading,
     Tally,
     Text,
@@ -22,6 +26,8 @@ import {
 
 type Person = ComponentProps<typeof UserLink>;
 type Fact = ComponentProps<typeof Tally>["facts"][number];
+type Line = { label: string; value: string; muted: boolean };
+type NoteTone = "body" | "small" | "supporting";
 
 export type ConfirmActionProps = {
     title: string;
@@ -42,6 +48,7 @@ export type ConfirmActionProps = {
         title: string;
         body: string;
         aside: { lead: string; rest: string } | null;
+        person?: Person | null;
     }>;
     facts: Fact[];
     checkbox: {
@@ -52,13 +59,95 @@ export type ConfirmActionProps = {
         checked: boolean;
     } | null;
     hidden: Array<[string, string]>;
-    notes: string[];
+    notes: Array<string | { text: string; tone?: NoteTone }>;
     sections: Array<{
         title: string;
-        lines: Array<{ label: string; value: string; muted: boolean }>;
+        note?: string;
+        lines: Line[];
+        groups?: Array<{ title: string; lines: Line[] }>;
+        links?: Array<{ label: string; href: string }>;
     }>;
     empty: string;
+    bullets: string[];
+    choice: {
+        name: string;
+        legend: string;
+        items: string[];
+        options: Array<{
+            value: string;
+            label: string;
+            description: string;
+            checked: boolean;
+        }>;
+    } | null;
+    errors: string[];
 };
+
+function noteCopy(note: ConfirmActionProps["notes"][number]) {
+    if (typeof note === "string") return { text: note, tone: "small" as const };
+    return { text: note.text, tone: note.tone ?? "small" };
+}
+
+function Lines({ lines }: { lines: Line[] }) {
+    return (
+        <Text
+            as="dl"
+            variant="small"
+            className="mt-2 grid grid-cols-[minmax(0,1fr)_minmax(0,2fr)] gap-x-4 gap-y-1"
+        >
+            {lines.map((line, index) => (
+                <Fragment key={index}>
+                    <Text
+                        as="dt"
+                        variant="muted"
+                        className="[overflow-wrap:anywhere]"
+                    >
+                        {line.label}
+                    </Text>
+                    <Text
+                        as="dd"
+                        variant={line.muted ? "muted" : "small"}
+                        className="[overflow-wrap:anywhere]"
+                    >
+                        {line.value}
+                    </Text>
+                </Fragment>
+            ))}
+        </Text>
+    );
+}
+
+function ChoiceFields({
+    choice,
+}: {
+    choice: NonNullable<ConfirmActionProps["choice"]>;
+}) {
+    const initial =
+        choice.options.find((option) => option.checked)?.value ?? "";
+    const [selected, setSelected] = useState(initial);
+    return (
+        <RadioGroup legend={choice.legend}>
+            {choice.items.length > 0 ? (
+                <ul className="text-sm">
+                    {choice.items.map((item, index) => (
+                        <li key={`${item}-${index}`}>{item}</li>
+                    ))}
+                </ul>
+            ) : null}
+            {choice.options.map((option) => (
+                <RadioOption
+                    key={option.value}
+                    name={choice.name}
+                    value={option.value}
+                    label={option.label}
+                    description={option.description}
+                    checked={selected === option.value}
+                    onChange={() => setSelected(option.value)}
+                />
+            ))}
+        </RadioGroup>
+    );
+}
 
 export function ConfirmAction(props: ConfirmActionProps) {
     const [pending, setPending] = useState(false);
@@ -131,6 +220,9 @@ export function ConfirmAction(props: ConfirmActionProps) {
                     value={value}
                 />
             ))}
+            {props.errors.map((error) => (
+                <InlineError key={error}>{error}</InlineError>
+            ))}
             {props.alerts.map((alert, index) => (
                 <Alert
                     key={index}
@@ -138,7 +230,14 @@ export function ConfirmAction(props: ConfirmActionProps) {
                     title={alert.title}
                     dismissible={false}
                 >
-                    <p>{alert.body}</p>
+                    <p>
+                        {alert.person ? (
+                            <>
+                                <UserLink {...alert.person} />{" "}
+                            </>
+                        ) : null}
+                        {alert.body}
+                    </p>
                     {alert.aside ? (
                         <p className="mt-1">
                             <strong>{alert.aside.lead}</strong>
@@ -172,40 +271,58 @@ export function ConfirmAction(props: ConfirmActionProps) {
                     </span>
                 </label>
             ) : null}
-            {props.notes.map((note) => (
-                <Text key={note} as="p" variant="small">
-                    {note}
+            {props.bullets.length > 0 ? (
+                <Text
+                    as="ul"
+                    variant="body"
+                    className="list-disc space-y-2 pl-5"
+                >
+                    {props.bullets.map((line, index) => (
+                        <li key={index}>{line}</li>
+                    ))}
                 </Text>
-            ))}
-            {props.sections.map((section) => (
-                <section key={section.title}>
+            ) : null}
+            {props.choice ? <ChoiceFields choice={props.choice} /> : null}
+            {props.notes.map((note, index) => {
+                const written = noteCopy(note);
+                return (
+                    <Text key={index} as="p" variant={written.tone}>
+                        {written.text}
+                    </Text>
+                );
+            })}
+            {props.sections.map((section, index) => (
+                <section key={`${section.title}-${index}`}>
                     <SectionHeading level={2} variant="compact">
                         {section.title}
                     </SectionHeading>
-                    <Text
-                        as="dl"
-                        variant="small"
-                        className="mt-2 grid grid-cols-[minmax(0,1fr)_minmax(0,2fr)] gap-x-4 gap-y-1"
-                    >
-                        {section.lines.map((line, index) => (
-                            <Fragment key={index}>
-                                <Text
-                                    as="dt"
-                                    variant="muted"
-                                    className="[overflow-wrap:anywhere]"
-                                >
-                                    {line.label}
-                                </Text>
-                                <Text
-                                    as="dd"
-                                    variant={line.muted ? "muted" : "small"}
-                                    className="[overflow-wrap:anywhere]"
-                                >
-                                    {line.value}
-                                </Text>
-                            </Fragment>
-                        ))}
-                    </Text>
+                    {section.note ? (
+                        <Text as="p" variant="supporting" className="mt-1">
+                            {section.note}
+                        </Text>
+                    ) : null}
+                    {section.lines.length > 0 ? (
+                        <Lines lines={section.lines} />
+                    ) : null}
+                    {section.groups?.map((group, groupIndex) => (
+                        <div key={groupIndex} className="mt-2">
+                            <SectionHeading level={3} variant="summary">
+                                {group.title}
+                            </SectionHeading>
+                            {group.lines.length > 0 ? (
+                                <Lines lines={group.lines} />
+                            ) : null}
+                        </div>
+                    ))}
+                    {section.links && section.links.length > 0 ? (
+                        <ul className="mt-2 space-y-1 text-sm">
+                            {section.links.map((link) => (
+                                <li key={link.href}>
+                                    <Link href={link.href}>{link.label}</Link>
+                                </li>
+                            ))}
+                        </ul>
+                    ) : null}
                 </section>
             ))}
             {props.empty ? (

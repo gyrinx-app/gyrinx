@@ -11,7 +11,6 @@ from datetime import date
 from uuid import uuid4
 
 import pytest
-from bs4 import BeautifulSoup
 from django.apps import apps
 from django.contrib.auth.models import User
 from django.urls import reverse
@@ -43,6 +42,7 @@ from n26.tests.sandbox.actions import (
     remove_from_campaign,
     tally,
 )
+from n26.tests.test_react_helpers import island_props
 
 pytestmark = pytest.mark.django_db
 
@@ -463,24 +463,29 @@ class TestTheLeavePage:
     ):
         played(gang, alignment, old_ruins)
 
-        drawn = client.get(address).content.decode()
+        props = island_props(client.get(address), "confirm-action")
 
-        assert "Your gangs will be removed from Dust Falls" in drawn
-        sections = {
-            section.h2.get_text(strip=True): section
-            for section in BeautifulSoup(drawn, "html.parser").select(
-                "[data-leaving-gang]"
-            )
-        }
-        assert sections.keys() == {"The Ashen Choir", "The Grey Hounds"}
-        ashen, grey = sections["The Ashen Choir"], sections["The Grey Hounds"]
-        assert re.search(
-            r"<dt[^>]*>Territory</dt>\s*<dd[^>]*>\s*Old Ruins\s*</dd>", str(ashen)
+        assert props["alerts"][0]["title"] == (
+            "Your gangs will be removed from Dust Falls"
         )
-        assert "Old Ruins" not in str(grey)
-        assert re.search(
-            r"<dt[^>]*>Settlement</dt>\s*<dd[^>]*>\s*Settlement\s*</dd>", str(grey)
+        assert props["submitLabel"] == "Leave campaign"
+        assert props["action"] == address
+
+        def lines(section):
+            found = list(section["lines"])
+            for group in section.get("groups") or []:
+                found.extend(group["lines"])
+            return found
+
+        sections = {section["title"]: section for section in props["sections"]}
+        assert set(sections) >= {"The Ashen Choir", "The Grey Hounds"}
+        ashen, grey = (
+            lines(sections["The Ashen Choir"]),
+            lines(sections["The Grey Hounds"]),
         )
+        assert {"label": "Territory", "value": "Old Ruins", "muted": False} in ashen
+        assert {"label": "Territory", "value": "Old Ruins", "muted": False} not in grey
+        assert {"label": "Settlement", "value": "Settlement", "muted": False} in grey
 
     def test_unfinished_battles_are_listed(
         self, client, player, gang, rival, campaign, address
@@ -488,29 +493,32 @@ class TestTheLeavePage:
         drafted = fight(campaign, gang, rival)
         report = start_report(gang, actor=player, battle=drafted, request_key=uuid4())
 
-        drawn = client.get(address).content.decode()
+        props = island_props(client.get(address), "confirm-action")
+        sections = {section["title"]: section for section in props["sections"]}
 
-        assert "Post-battle reports in draft" in drawn
-        assert reverse("n26-post-battle-editor", args=[report.pk]) in drawn
-        assert "Battles with no result" in drawn
-        assert reverse("n26-battle", args=[campaign.pk, drafted.pk]) in drawn
+        drafts = sections["Post-battle reports in draft"]
+        assert drafts["note"] == "You can still finish these after you leave."
+        assert {
+            "label": f"{gang.name}: {drafted.title}",
+            "href": reverse("n26-post-battle-editor", args=[report.pk]),
+        } in drafts["links"]
+        unrecorded = sections["Battles with no result"]
+        assert reverse("n26-battle", args=[campaign.pk, drafted.pk]) in {
+            link["href"] for link in unrecorded["links"]
+        }
 
     def test_opening_the_page_changes_nothing(
         self, client, player, gang, campaign, address
     ):
         before = (LedgerEvent.objects.count(), CampaignEvent.objects.count())
 
-        drawn = client.get(address).content.decode()
+        props = island_props(client.get(address), "confirm-action")
 
         assert (LedgerEvent.objects.count(), CampaignEvent.objects.count()) == before
         assert CampaignMembership.objects.get(gang=gang).playing
         # Cancel goes back to the campaign without submitting anything.
-        (cancel,) = [
-            link
-            for link in BeautifulSoup(drawn, "html.parser").find_all("a")
-            if link.get_text(strip=True) == "Cancel"
-        ]
-        assert cancel["href"] == f"/n26/campaigns/{campaign.pk}/"
+        assert props["cancelLabel"] == "Cancel"
+        assert props["cancelUrl"] == f"/n26/campaigns/{campaign.pk}/"
 
     def test_leaving_takes_the_gangs_out_and_says_so(
         self, client, player, gang, campaign, address
@@ -622,19 +630,24 @@ class TestTheRemovePlayerPage:
     def test_the_page_names_their_gangs_and_offers_the_choice(
         self, client, gang, second, address
     ):
-        drawn = client.get(address).content.decode()
+        props = island_props(client.get(address), "confirm-action")
+        choice = props["choice"]
 
-        assert "The Ashen Choir" in drawn
-        assert "The Grey Hounds" in drawn
-        assert re.search(r'value="keep"\s+checked', drawn)
-        assert 'value="remove"' in drawn
+        assert choice["items"] == ["The Ashen Choir", "The Grey Hounds"]
+        assert choice["name"] == "gangs"
+        assert choice["options"][0]["value"] == "keep"
+        assert choice["options"][0]["checked"] is True
+        assert choice["options"][1]["value"] == "remove"
+        assert props["submitLabel"] == "Remove"
+        assert props["action"] == address
 
     def test_with_no_gangs_there_is_no_choice(self, client, gang, campaign, address):
         remove_from_campaign(gang, campaign)
 
-        drawn = client.get(address).content.decode()
+        props = island_props(client.get(address), "confirm-action")
 
-        assert 'name="gangs"' not in drawn
+        assert props["choice"] is None
+        assert "no gangs" in props["alerts"][0]["title"]
 
     def test_by_default_their_gangs_stay(self, client, gang, address):
         client.post(address, {"gangs": "keep"})

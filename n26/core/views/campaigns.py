@@ -1580,15 +1580,18 @@ def remove_gang(request, pk, gang_pk):
         return redirect(back)
 
     losing, returning = _what_the_gang_loses(found, gang)
+    from n26.core.confirm_page import remove_gang_page
+
+    cancel = back + "#gangs"
     return render(
         request,
-        "n26/remove_gang_from_campaign.html",
+        "n26/confirm_action.html",
         {
+            "page": remove_gang_page(request, found, gang, losing, returning, cancel),
+            "head_title": f"Remove {gang.name} from {found.name}",
+            "nav_here": "campaigns",
             "campaign": found,
-            "gang": gang,
-            "losing": losing,
-            "returning": returning,
-            "back": back + "#gangs",
+            "back": cancel,
         },
     )
 
@@ -1671,12 +1674,16 @@ def remove_battle(request, pk, battle_pk):
             messages.success(request, "Battle archived.")
             return redirect("n26-campaign", pk=found.pk)
 
+    from n26.core.confirm_page import remove_battle_page
+
     return render(
         request,
-        "n26/remove_battle.html",
+        "n26/confirm_action.html",
         {
+            "page": remove_battle_page(request, found, battle),
+            "head_title": f"Archive {battle.title}",
+            "nav_here": "campaigns",
             "campaign": found,
-            "battle": battle,
         },
     )
 
@@ -2034,18 +2041,30 @@ def unassign_asset(request, pk, asset_pk):
             return _asset_update(request, found, campaign_asset)
         return redirect(_asset_back(request, found, campaign_asset))
 
-    response = render(
-        request,
-        "n26/includes/campaign_unassign_dialog.html"
-        if is_htmx(request)
-        else "n26/unassign_asset.html",
-        {
+    from n26.core.confirm_page import unassign_asset_page, unassign_consequences
+
+    back = _asset_back(request, found, campaign_asset)
+    action = _table_action_href(request)
+    consequences = unassign_consequences(campaign_asset)
+    if is_htmx(request):
+        template = "n26/includes/campaign_unassign_dialog.html"
+        context = {
             "campaign": found,
             "campaign_asset": campaign_asset,
-            "back": _asset_back(request, found, campaign_asset),
-            "action": _table_action_href(request),
-        },
-    )
+            "back": back,
+            "action": action,
+            "bullets": consequences,
+        }
+    else:
+        template = "n26/confirm_action.html"
+        context = {
+            "page": unassign_asset_page(request, found, campaign_asset, action, back),
+            "head_title": f"Unassign {campaign_asset}",
+            "nav_here": "campaigns",
+            "campaign": found,
+            "back": back,
+        }
+    response = render(request, template, context)
 
     if is_htmx(request):
         response["HX-Replace-Url"] = _table_action_href(request)
@@ -2165,12 +2184,16 @@ def remove_asset(request, pk, asset_pk):
                 messages.success(request, f"Removed {name}.")
         return redirect(back)
 
+    from n26.core.confirm_page import remove_asset_page
+
     return render(
         request,
-        "n26/remove_asset.html",
+        "n26/confirm_action.html",
         {
+            "page": remove_asset_page(request, found, campaign_asset, back),
+            "head_title": f"Remove {campaign_asset}",
+            "nav_here": "campaigns",
             "campaign": found,
-            "campaign_asset": campaign_asset,
             "back": back,
         },
     )
@@ -3152,13 +3175,17 @@ def remove_player(request, pk, user_pk):
             messages.success(request, f"Removed {name}.")
         return redirect("n26-campaign-add-player", pk=found.pk)
 
+    from n26.core.confirm_page import remove_player_page
+
+    gangs = list(_gangs_of(found, player.user))
     return render(
         request,
-        "n26/remove_player.html",
+        "n26/confirm_action.html",
         {
+            "page": remove_player_page(request, found, player, gangs),
+            "head_title": f"Remove {player.user.username}",
+            "nav_here": "campaigns",
             "campaign": found,
-            "player": player,
-            "gangs": list(_gangs_of(found, player.user)),
         },
     )
 
@@ -3203,14 +3230,18 @@ def leave_campaign(request, pk):
         GangLosses(line.name, *_what_the_line_loses(sheet, line)) for line in lines
     ]
     drafts, unrecorded = _unfinished_battles(found, [line.gang_id for line in lines])
+    from n26.core.confirm_page import leave_campaign_page
+
     return render(
         request,
-        "n26/leave_campaign.html",
+        "n26/confirm_action.html",
         {
+            "page": leave_campaign_page(
+                request, found, losses, drafts, unrecorded, back
+            ),
+            "head_title": f"Leave {found.name}",
+            "nav_here": "campaigns",
             "campaign": found,
-            "losses": losses,
-            "drafts": drafts,
-            "unrecorded": unrecorded,
             "back": back,
         },
     )

@@ -33,6 +33,9 @@ function page(overrides: Partial<ConfirmActionProps> = {}): ConfirmActionProps {
         notes: [],
         sections: [],
         empty: "",
+        bullets: [],
+        choice: null,
+        errors: [],
         ...overrides,
     };
 }
@@ -176,6 +179,151 @@ it("lists each gang and a muted empty pick", () => {
     expect(
         screen.getByText("Ash Wolves").nextElementSibling?.className ?? "",
     ).not.toContain("text-muted");
+});
+
+it("lists consequences and posts the selected gang choice", () => {
+    render(
+        <ConfirmAction
+            {...page({
+                title: "Remove vex from Dust Falls?",
+                submitLabel: "Remove",
+                alerts: [
+                    {
+                        tone: "warning",
+                        title: "Choose what happens to their gangs",
+                        body: "will stop being a player in Dust Falls. They can be invited again.",
+                        aside: null,
+                        person: {
+                            name: "vex",
+                            href: "/u/vex/",
+                            badge: null,
+                        },
+                    },
+                ],
+                bullets: [
+                    "The Ashen Choir stops holding this territory.",
+                    "You can immediately reassign this territory.",
+                ],
+                choice: {
+                    name: "gangs",
+                    legend: "Their gangs in Dust Falls",
+                    items: ["The Ashen Choir", "The Grey Hounds"],
+                    options: [
+                        {
+                            value: "keep",
+                            label: "Keep their gangs in the campaign",
+                            description:
+                                "Each gang keeps playing, and you can still record battles for it.",
+                            checked: true,
+                        },
+                        {
+                            value: "remove",
+                            label: "Remove their gangs from the campaign",
+                            description:
+                                "Each gang loses its campaign data, and any assets it holds are returned to Dust Falls. Its models, gear and credits stay.",
+                            checked: false,
+                        },
+                    ],
+                },
+            })}
+        />,
+    );
+    expect(screen.getByRole("link", { name: "vex" }).getAttribute("href")).toBe(
+        "/u/vex/",
+    );
+    expect(
+        screen.getByText("The Ashen Choir stops holding this territory."),
+    ).toBeTruthy();
+    expect(submitted("Remove").data.get("gangs")).toBe("keep");
+    fireEvent.click(screen.getByRole("radio", { name: /Remove their gangs/ }));
+    expect(submitted("Remove").data.get("gangs")).toBe("remove");
+});
+
+it("shows a leaving gang, its losses, and unfinished battles", () => {
+    render(
+        <ConfirmAction
+            {...page({
+                title: "Leave Dust Falls?",
+                submitLabel: "Leave campaign",
+                notes: [
+                    {
+                        text: "Saved crews, post-battle reports, dice rolls and gang history will be kept.",
+                        tone: "supporting",
+                    },
+                ],
+                errors: [
+                    "This model card changed. Reload the page before saving or removing it.",
+                ],
+                sections: [
+                    {
+                        title: "The Ashen Choir",
+                        lines: [],
+                        groups: [
+                            {
+                                title: "Removed from the gang",
+                                lines: [
+                                    {
+                                        label: "Settlement",
+                                        value: "Settlement",
+                                        muted: false,
+                                    },
+                                ],
+                            },
+                            {
+                                title: "Returned to Dust Falls",
+                                lines: [
+                                    {
+                                        label: "Territory",
+                                        value: "Old Ruins",
+                                        muted: false,
+                                    },
+                                ],
+                            },
+                        ],
+                    },
+                    {
+                        title: "Returned to Dust Falls",
+                        note: "These will be unassigned.",
+                        lines: [
+                            {
+                                label: "Territory",
+                                value: "Old Ruins",
+                                muted: false,
+                            },
+                        ],
+                    },
+                    {
+                        title: "Post-battle reports in draft",
+                        note: "You can still finish these after you leave.",
+                        lines: [],
+                        links: [
+                            {
+                                label: "The Ashen Choir: Ambush",
+                                href: "/n26/reports/1/",
+                            },
+                        ],
+                    },
+                ],
+            })}
+        />,
+    );
+    expect(screen.getByText(/This model card changed/)).toBeTruthy();
+    expect(
+        screen.getByText(
+            "Saved crews, post-battle reports, dice rolls and gang history will be kept.",
+        ).className,
+    ).toContain("text-muted");
+    expect(
+        screen.getByRole("heading", { name: "Removed from the gang" }),
+    ).toBeTruthy();
+    expect(screen.getByText("These will be unassigned.").className).toContain(
+        "text-muted",
+    );
+    expect(
+        screen
+            .getByRole("link", { name: "The Ashen Choir: Ambush" })
+            .getAttribute("href"),
+    ).toBe("/n26/reports/1/");
 });
 
 it("ignores a second submit while the first is still leaving the page", () => {
