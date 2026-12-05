@@ -108,6 +108,8 @@ def edit_list_fighter_equipment(request, id, fighter_id, is_weapon=False):
         if is_weapon
         else "core/list_fighter_gear_edit.html"
     )
+    is_stash_gear = fighter.is_stash and not is_weapon
+    show_other_exclusives = is_stash_gear and request.GET.get("other_exclusives") == "1"
 
     packs = lst.packs.all()
 
@@ -171,6 +173,8 @@ def edit_list_fighter_equipment(request, id, fighter_id, is_weapon=False):
                 # Build query parameters, preserving filters from both POST and GET
                 query_dict = {}
                 query_dict["flash"] = assign.id
+                if show_other_exclusives:
+                    query_dict["other_exclusives"] = "1"
 
                 # From POST
                 if request.POST.get("filter"):
@@ -382,13 +386,15 @@ def edit_list_fighter_equipment(request, id, fighter_id, is_weapon=False):
     # Get preset values (or defaults if no preset)
     preset_al = preset.availability_types_list if preset else ["C", "R", "I"]
     preset_mal = preset.max_availability_level if preset else None
+    if is_stash_gear and "E" not in preset_al:
+        preset_al.append("E")
 
     # Figure out default view - show all if house OR preset allows it
     default_to_all = house_can_buy_any or (preset and preset.fighter_can_buy_any)
 
     # If defaulting to all and no filter is provided, redirect to filter=all
     # with preset values applied, unless user has provided explicit values.
-    if default_to_all and "filter" not in request.GET:
+    if default_to_all and not is_stash_gear and "filter" not in request.GET:
         query_dict = request.GET.copy()
         query_dict["filter"] = "all"
 
@@ -404,7 +410,7 @@ def edit_list_fighter_equipment(request, id, fighter_id, is_weapon=False):
         )
 
     filter_value = request.GET.get("filter", "equipment-list")
-    is_equipment_list = filter_value == "equipment-list"
+    is_equipment_list = not is_stash_gear and filter_value == "equipment-list"
 
     # Determine whether to render preset values in the form (for next submission)
     # Render preset when: equipment-list mode, OR filter=all with no explicit al/mal in URL
@@ -417,6 +423,8 @@ def edit_list_fighter_equipment(request, id, fighter_id, is_weapon=False):
         if request.GET.get("mal") and is_int(request.GET.get("mal"))
         else None
     )
+    if is_stash_gear and "mal" not in request.GET:
+        mal = preset_mal
 
     # Get equipment list IDs once - used in multiple places
     equipment_list_ids = ContentFighterEquipmentListItem.objects.filter(
@@ -445,31 +453,31 @@ def edit_list_fighter_equipment(request, id, fighter_id, is_weapon=False):
                 fighter.equipment_list_fighter, expansion_inputs
             )
     else:
-        # Apply availability filters (either explicit or default)
-        # Note: `als` is also used later for profile filtering, so we must always set it
+        # An empty submitted value represents the Availability menu's None option.
         als_raw = request.GET.getlist("al")
-        als = [a for a in als_raw if a]
-        if als:
-            equipment = equipment.filter(rarity__in=set(als))
-        elif als_raw:
-            # Had values but all filtered out (e.g. empty string for "None") - show nothing
-            equipment = equipment.none()
-            als = []  # No profiles should match either
-        else:
-            # No parameter at all - use defaults
-            als = preset_al
-            equipment = equipment.filter(rarity__in=set(als))
+        als = [a for a in als_raw if a] if als_raw else preset_al
+        availability = Q(rarity__in=set(als))
+
+        if mal:
+            within_level = Q(rarity="C") | Q(rarity_roll__lte=mal)
+            if is_stash_gear:
+                within_level |= Q(rarity="E", rarity_roll__isnull=True)
+            availability &= within_level
+
+        if is_stash_gear:
+            if default_to_all:
+                # Keep the list gear normally included for unrestricted buyers.
+                availability |= Q(id__in=equipment_list_ids) & ~Q(rarity="E")
+            if not show_other_exclusives:
+                availability &= ~Q(rarity="E") | Q(id__in=equipment_list_ids)
+
+        equipment = equipment.filter(availability)
 
         # Still need profiles for weapons when not in equipment list mode
         if is_weapon:
             equipment = equipment.with_profiles_for_fighter(
                 fighter.equipment_list_fighter
             )
-
-        if mal:
-            # Only filter by rarity_roll for items that aren't Common
-            # Common items should always be visible
-            equipment = equipment.filter(Q(rarity="C") | Q(rarity_roll__lte=mal))
 
     # Apply maximum cost filter if provided (works in both filter modes)
     mc = (
@@ -481,7 +489,7 @@ def edit_list_fighter_equipment(request, id, fighter_id, is_weapon=False):
         equipment = equipment.filter(cost_for_fighter__lte=mc)
 
     # If defaulting to all (house or preset), also include equipment from equipment list
-    if default_to_all:
+    if default_to_all and not is_stash_gear:
         # Filter equipment list items to match the current equipment type
         # (weapons or non-weapons) to prevent cross-type items from leaking
         # into the combine (e.g. Armour appearing on the weapons page).
@@ -529,6 +537,16 @@ def edit_list_fighter_equipment(request, id, fighter_id, is_weapon=False):
         # Re-apply cost filter after re-annotation
         if mc is not None:
             equipment = equipment.filter(cost_for_fighter__lte=mc)
+
+    if is_stash_gear:
+        upgrade_options = ContentEquipmentUpgrade.objects.with_cost_for_fighter(
+            fighter.equipment_list_fighter
+        )
+        equipment = equipment.select_related("category").prefetch_related(
+            Prefetch(
+                "upgrades", queryset=upgrade_options, to_attr="stash_gear_upgrades"
+            )
+        )
 
     # Create assignment objects
     assigns = []
@@ -612,6 +630,9 @@ def edit_list_fighter_equipment(request, id, fighter_id, is_weapon=False):
                 VirtualListFighterEquipmentAssignment(
                     fighter=fighter,
                     equipment=item,
+                    available_upgrades=item.stash_gear_upgrades
+                    if is_stash_gear
+                    else None,
                 )
             )
 
@@ -635,6 +656,8 @@ def edit_list_fighter_equipment(request, id, fighter_id, is_weapon=False):
         "list": lst,
         "error_message": error_message,
         "is_weapon": is_weapon,
+        "is_stash_gear": is_stash_gear,
+        "show_other_exclusives": show_other_exclusives,
         "is_equipment_list": is_equipment_list,
         "render_preset_al": render_preset_al,
         "render_preset_mal": render_preset_mal,
