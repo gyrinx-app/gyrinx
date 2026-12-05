@@ -16,7 +16,7 @@ from django.tasks.backends.base import BaseTaskBackend
 from django.tasks.base import TaskResultStatus
 from django.tasks.signals import task_enqueued
 
-from gyrinx.tasks.registry import get_task
+from gyrinx.tasks.registry import get_registered_task, get_task
 from gyrinx.tracker import track
 
 logger = logging.getLogger(__name__)
@@ -167,7 +167,7 @@ class PubSubBackend(BaseTaskBackend):
             errors = [execution.error_message]
 
         return TaskResult(
-            task=None,  # We don't have the task object when retrieving results
+            task=get_registered_task(execution.task_name),
             id=execution.task_id,
             status=status_map.get(execution.status, TaskResultStatus.READY),
             enqueued_at=execution.enqueued_at,

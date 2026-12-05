@@ -77,6 +77,50 @@ def test_eager_runs_inline_on_enqueue():
 
 
 @pytest.mark.django_db
+def test_get_result_returns_the_enqueued_task():
+    """Task.get_result reads result.task on the stored execution."""
+    enqueued = _record_task.enqueue("hello")
+    backend = _record_task.get_backend()
+
+    stored = backend.get_result(enqueued.id)
+
+    assert stored is not None
+    assert stored.task is _record_task
+    assert stored.task.func is _record_task.func
+
+    fetched = _record_task.get_result(enqueued.id)
+
+    assert fetched.task is _record_task
+    assert fetched.id == enqueued.id
+
+
+@pytest.mark.django_db
+def test_get_result_rejects_a_different_task():
+    from django.tasks.exceptions import TaskResultMismatch
+
+    enqueued = _record_task.enqueue("hello")
+
+    with pytest.raises(TaskResultMismatch):
+        _boom_task.get_result(enqueued.id)
+
+
+@pytest.mark.django_db
+def test_get_result_requires_a_registered_task():
+    from django.utils import timezone
+
+    TaskExecution.objects.create(
+        task_id="missing-task",
+        task_name="_no_such_task",
+        args=[],
+        kwargs={},
+        enqueued_at=timezone.now(),
+    )
+
+    with pytest.raises(ValueError, match="_no_such_task"):
+        _record_task.get_backend().get_result("missing-task")
+
+
+@pytest.mark.django_db
 @pytest.mark.parametrize("exclusive_write", [False, True])
 def test_eager_retains_a_scoped_task_while_writes_are_paused(
     monkeypatch, exclusive_write
