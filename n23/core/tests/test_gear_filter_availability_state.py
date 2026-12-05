@@ -11,6 +11,7 @@ server-rendered behaviour so the deletion stays safe.
 import pytest
 from bs4 import BeautifulSoup
 from django.db import connection
+from django.http import QueryDict
 from django.test import Client
 from django.test.utils import CaptureQueriesContext
 from django.urls import reverse
@@ -28,6 +29,14 @@ def _availability_button(html):
     return BeautifulSoup(html, "html.parser").find(
         "button", id="availability-dropdown-button"
     )
+
+
+def _form_query(html, form_id):
+    query = QueryDict(mutable=True)
+    for field in html.select(f'#{form_id} input[name], input[form="{form_id}"][name]'):
+        if field["type"] != "checkbox" or field.has_attr("checked"):
+            query.appendlist(field["name"], field.get("value", ""))
+    return query
 
 
 @pytest.mark.django_db
@@ -214,3 +223,45 @@ def test_stash_gear_purchase_preserves_cleared_availability_limit(
     assert response.wsgi_request.GET["mal"] == ""
     assert response.wsgi_request.GET["other_exclusives"] == "1"
     assert gear in response.context["equipment"]
+
+
+@pytest.mark.django_db
+def test_stash_gear_search_form_preserves_implicit_availability(
+    client, user, make_list, make_content_house, make_equipment
+):
+    house = make_content_house("First house", can_buy_any=True)
+    gang = make_list("First gang", content_house=house)
+    stash = gang.ensure_stash()
+    ContentAvailabilityPreset.objects.create(
+        fighter=stash.content_fighter,
+        availability_types=["C", "R"],
+        max_availability_level=10,
+    )
+    category = ContentEquipmentCategory.objects.create(name="Terrain", group="Gear")
+    tower = make_equipment(
+        "Defence tower", category=category, rarity="R", rarity_roll=12, cost="20"
+    )
+    ContentFighterEquipmentListItem.objects.create(
+        fighter=stash.content_fighter, equipment=tower, cost=20
+    )
+    client.force_login(user)
+    url = reverse("core:list-fighter-gear-edit", args=[gang.id, stash.id])
+
+    response = client.get(url)
+    assert tower in response.context["equipment"]
+    html = BeautifulSoup(response.content, "html.parser")
+    assert html.find(id="mal-value")["form"] == "stash-availability"
+
+    filters = _form_query(html, "search")
+    assert "al" not in filters and "mal" not in filters
+    filters["q"] = "tower"
+    filters["other_exclusives"] = html.find(id="other-exclusives")["value"]
+    response = client.get(url, filters)
+    assert tower in response.context["equipment"]
+
+    html = BeautifulSoup(response.content, "html.parser")
+    filters = _form_query(html, "stash-availability")
+    assert filters["other_exclusives"] == "1"
+    assert filters["mal"] == "10"
+    response = client.get(url, filters)
+    assert tower not in response.context["equipment"]
