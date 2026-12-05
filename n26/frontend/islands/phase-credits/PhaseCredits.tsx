@@ -330,7 +330,7 @@ export function PhaseCredits(page: PhaseCreditsProps) {
             }
         >
             {pending.length > 0 && (
-                <FormSection title="Open awards">
+                <FormSection boxed title="Open awards">
                     {pending.map((award) => (
                         <Card key={award.entry}>
                             <Stack>
@@ -342,7 +342,7 @@ export function PhaseCredits(page: PhaseCreditsProps) {
                 </FormSection>
             )}
             {receipts.length > 0 && (
-                <FormSection title="Receipts">
+                <FormSection boxed title="Receipts">
                     {receipts.map((award) => (
                         <Card key={award.entry}>
                             <Stack>

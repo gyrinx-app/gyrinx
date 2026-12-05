@@ -179,7 +179,7 @@ export function EditAssetType(
             )}
             <fieldset disabled={form.frozen} className="contents">
                 <Stack spacing="page">
-                    <FormSection title="The asset type">
+                    <FormSection boxed title="The asset type">
                         {(
                             [
                                 "label_singular",
@@ -211,7 +211,7 @@ export function EditAssetType(
                             </Field>
                         ))}
                     </FormSection>
-                    <FormSection title="Ownership">
+                    <FormSection boxed title="Ownership">
                         {props.ownershipNote ? (
                             <>
                                 <p className="text-sm">{props.ownershipNote}</p>

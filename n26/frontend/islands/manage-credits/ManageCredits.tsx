@@ -146,7 +146,7 @@ export function ManageCredits(
                 </div>
             )}
             <fieldset disabled={form.frozen} className="contents">
-                <FormSection title="The change">
+                <FormSection boxed title="The change">
                     <RadioCards
                         legend="Add or remove *"
                         min="12rem"

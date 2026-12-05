@@ -13,7 +13,7 @@
     {% if edit_props %}
         {% react_island "gang-edit" edit_props %}
     {% else %}
-        <c-n26.form-section title="Dismissed choices">
+        <c-n26.form-section title="Dismissed choices" :boxed="True">
             {% if dismissed_choices %}
                 <ul class="space-y-1">
                     {% for choice in dismissed_choices %}
