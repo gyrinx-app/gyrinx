@@ -195,6 +195,8 @@ def test_change_page_query_count_does_not_scale_with_unlinked_options(
     assert 'data-field-name="weapon_profiles_field"' in html
     assert 'data-field-name="weapon_accessories_field"' in html
     assert "admin-autocomplete" in html
+    assert 'data-equipment-id="' in html
+    assert "content/admin/fighter_profile_autocomplete.js" in html
 
 
 @pytest.mark.django_db
@@ -245,7 +247,7 @@ def test_inline_autocomplete_finds_equipment_and_profiles(
     client = Client()
     client.force_login(admin_user)
 
-    def search(model_name, field_name, term):
+    def search(model_name, field_name, term, **extra):
         response = client.get(
             reverse("admin:autocomplete"),
             {
@@ -253,6 +255,7 @@ def test_inline_autocomplete_finds_equipment_and_profiles(
                 "model_name": model_name,
                 "field_name": field_name,
                 "term": term,
+                **extra,
             },
         )
         assert response.status_code == 200, response.content
@@ -262,5 +265,173 @@ def test_inline_autocomplete_finds_equipment_and_profiles(
         "contentfighterequipmentlistitem", "equipment", "Search stubber"
     )
     assert str(item.weapon_profile_id) in search(
-        "contentfighterequipmentlistitem", "weapon_profile", "Search stubber"
+        "contentfighterequipmentlistitem",
+        "weapon_profile",
+        "Search stubber",
+        equipment=str(item.equipment_id),
     )
+
+
+def _in_pack(obj, owner):
+    from django.contrib.contenttypes.models import ContentType
+
+    from n23.core.models import CustomContentPack, CustomContentPackItem
+
+    pack = CustomContentPack.objects.create(
+        name=f"Pack {obj.pk}", owner=owner, listed=True
+    )
+    CustomContentPackItem.objects.create(
+        pack=pack,
+        content_type=ContentType.objects.get_for_model(obj),
+        object_id=obj.pk,
+        owner=owner,
+    )
+    return obj
+
+
+def _resubmit(inline, fighter, request):
+    """POST the inline's current rows back unchanged."""
+    formset_class = inline.get_formset(request, fighter)
+    blank = formset_class(instance=fighter, queryset=inline.get_queryset(request))
+    prefix = blank.prefix
+    data = {
+        f"{prefix}-{key}": str(value)
+        for key, value in blank.management_form.initial.items()
+    }
+    for form in blank.initial_forms:
+        for name in form.fields:
+            value = form[name].value()
+            key = form.add_prefix(name)
+            if isinstance(value, (list, tuple)):
+                data[key] = [str(item) for item in value]
+            elif value is None:
+                data[key] = ""
+            else:
+                data[key] = str(value)
+    return formset_class(
+        data=data, instance=fighter, queryset=inline.get_queryset(request)
+    )
+
+
+@pytest.mark.django_db
+def test_profile_autocomplete_matches_the_form_restrictions(
+    admin_user, content_house, make_content_fighter, gear_category
+):
+    """The search offers the same profiles the form will accept."""
+    from n23.content.admin import ContentWeaponProfileAdmin
+    from n23.content.models import ContentEquipment, ContentWeaponProfile
+
+    fighter = make_content_fighter(
+        type="Filter Ganger",
+        category="GANGER",
+        house=content_house,
+        base_cost=50,
+    )
+    equipment = ContentEquipment.objects.create(
+        name="Filter Stubber", category=gear_category, cost="10"
+    )
+    other = ContentEquipment.objects.create(
+        name="Filter Knife", category=gear_category, cost="10"
+    )
+    paid = ContentWeaponProfile.objects.create(
+        equipment=equipment, name="Filter Hotshot", cost=5
+    )
+    free = ContentWeaponProfile.objects.create(
+        equipment=equipment, name="Filter Standard", cost=0
+    )
+    other_paid = ContentWeaponProfile.objects.create(
+        equipment=other, name="Filter Hotshot", cost=5
+    )
+    ContentFighterEquipmentListItem.objects.create(
+        fighter=fighter, equipment=equipment, weapon_profile=paid, cost=10
+    )
+    client = Client()
+    client.force_login(admin_user)
+    response = client.get(
+        reverse("admin:autocomplete"),
+        {
+            "app_label": "content",
+            "model_name": "contentfighterequipmentlistitem",
+            "field_name": "weapon_profile",
+            "term": "Filter",
+            "equipment": str(equipment.pk),
+        },
+    )
+    assert response.status_code == 200, response.content
+    found = {row["id"] for row in response.json()["results"]}
+    assert str(paid.pk) in found
+    assert str(free.pk) not in found
+    assert str(other_paid.pk) not in found
+
+    request = RequestFactory().get("/admin/content/contentweaponprofile/")
+    request.user = admin_user
+    admin = ContentWeaponProfileAdmin(ContentWeaponProfile, AdminSite())
+    listed, _ = admin.get_search_results(
+        request, ContentWeaponProfile.objects.all_content(), "Filter"
+    )
+    listed_ids = set(listed.values_list("pk", flat=True))
+    assert paid.pk in listed_ids
+    assert free.pk in listed_ids
+
+
+@pytest.mark.django_db
+def test_unchanged_pack_rows_save(
+    admin_user, content_house, make_content_fighter, gear_category
+):
+    """A row that points at pack content can be saved without changing it."""
+    from n23.content.admin import (
+        ContentFighterDefaultAssignmentInline,
+        ContentFighterHouseOverrideInline,
+    )
+    from n23.content.models import (
+        ContentEquipment,
+        ContentHouse,
+        ContentWeaponAccessory,
+        ContentWeaponProfile,
+    )
+
+    fighter = make_content_fighter(
+        type="Pack Row Ganger",
+        category="GANGER",
+        house=content_house,
+        base_cost=50,
+    )
+    equipment = _in_pack(
+        ContentEquipment.objects.create(
+            name="Pack Stubber", category=gear_category, cost="10"
+        ),
+        admin_user,
+    )
+    profile = _in_pack(
+        ContentWeaponProfile.objects.create(
+            equipment=equipment, name="Pack Hotshot", cost=5
+        ),
+        admin_user,
+    )
+    ContentFighterEquipmentListItem.objects.create(
+        fighter=fighter, equipment=equipment, weapon_profile=profile, cost=10
+    )
+    house = _in_pack(ContentHouse.objects.create(name="Pack House"), admin_user)
+    ContentFighterHouseOverride.objects.create(fighter=fighter, house=house, cost=40)
+    accessory = _in_pack(
+        ContentWeaponAccessory.objects.create(name="Pack sight", cost=5),
+        admin_user,
+    )
+    assignment = ContentFighterDefaultAssignment.objects.create(
+        fighter=fighter, equipment=equipment, cost=10
+    )
+    assignment.weapon_profiles_field.add(profile)
+    assignment.weapon_accessories_field.add(accessory)
+
+    request = RequestFactory().post("/")
+    request.user = admin_user
+    site = AdminSite()
+    for inline_cls in (
+        ContentFighterEquipmentInline,
+        ContentFighterHouseOverrideInline,
+        ContentFighterDefaultAssignmentInline,
+    ):
+        inline = inline_cls(ContentFighter, site)
+        bound = _resubmit(inline, fighter, request)
+        assert bound.is_valid(), bound.errors
+        bound.save()
