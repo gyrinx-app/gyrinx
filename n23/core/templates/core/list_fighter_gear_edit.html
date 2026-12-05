@@ -29,7 +29,7 @@
                     </div>
                     <div class="card-body vstack p-0 px-sm-2 py-sm-1 {% flash "search" %}">
                         {% for assign in assigns %}
-                            <form action="{% url 'core:list-fighter-gear-edit' list.id fighter.id %}"
+                            <form action="{% url 'core:list-fighter-gear-edit' list.id fighter.id %}{% if is_stash_gear %}{% querystring %}{% endif %}"
                                   method="post"
                                   id="gear-{{ assign.equipment.id }}"
                                   class="p-2 p-sm-0 py-sm-2 hstack gap-2">
@@ -129,7 +129,7 @@
                 </div>
             {% empty %}
                 <div class="g-col-12 {% flash "search" %}">
-                    {% if not request.GET.filter %}
+                    {% if is_equipment_list and not request.GET.filter %}
                         No gear found in the equipment list of {{ fighter.term_proximal_demonstrative|lower }}.
                     {% else %}
                         No gear found.
