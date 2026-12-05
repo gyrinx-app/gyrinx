@@ -120,7 +120,7 @@ export function CampaignAddition(props: CampaignAdditionProps) {
                 value={props.csrfToken}
             />
             {props.errors.length > 0 && <FieldErrors errors={props.errors} />}
-            <FormSection title={props.sectionTitle}>
+            <FormSection boxed title={props.sectionTitle}>
                 <Field
                     label={`${props.name.label} *`}
                     htmlFor={nameId}

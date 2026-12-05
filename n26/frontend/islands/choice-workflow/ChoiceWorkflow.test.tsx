@@ -71,6 +71,36 @@ afterEach(() => {
     sessionStorage.clear();
 });
 
+test("boxes the roll and the picks and leaves the page heading outside", () => {
+    render(<ChoiceWorkflow {...props} />);
+    const roll = screen
+        .getByRole("heading", { name: "Roll", level: 2 })
+        .closest("section");
+    const picks = screen
+        .getByRole("button", { name: "Add Extra armour again" })
+        .closest("section");
+    expect(roll?.className).toContain("n26-form-section-card");
+    expect(picks?.className).toContain("n26-form-section-card");
+    expect(picks).not.toBe(roll);
+    expect(
+        roll?.contains(
+            screen.getByRole("heading", {
+                name: "Equipment results",
+                level: 1,
+            }),
+        ),
+    ).toBe(false);
+    expect(roll?.contains(screen.getByText("or add a result by hand"))).toBe(
+        false,
+    );
+    expect(picks?.contains(screen.getByText("or add a result by hand"))).toBe(
+        false,
+    );
+    expect(roll?.contains(screen.getByRole("link", { name: "Cancel" }))).toBe(
+        false,
+    );
+});
+
 test("draws repeat controls, separate ratings, band and authored copy", () => {
     render(<ChoiceWorkflow {...props} />);
     expect(screen.getByText("Primary")).toBeTruthy();
@@ -379,8 +409,20 @@ test("repeated arrival questions keep distinct headings that label their control
         );
         expect(fieldset).not.toBeNull();
         expect(fieldset!.querySelector("input[type=radio]")).not.toBeNull();
-        expect(document.getElementById(id)?.tagName).toBe("H3");
+        const heading = document.getElementById(id);
+        expect(heading?.tagName).toBe("H3");
+        expect(heading?.closest("section")?.className).toContain(
+            "n26-form-section-card",
+        );
     }
+    expect(
+        screen.getByRole("heading", { name: "First screen" }).closest("section")
+            ?.className,
+    ).not.toContain("n26-form-section-card");
+    expect(
+        screen.getByRole("button", { name: "Continue" }).closest("section")
+            ?.className ?? "",
+    ).not.toContain("n26-form-section-card");
 });
 
 test("an externally inserted campaign dialog owns its controls and restores trigger focus on removal", async () => {

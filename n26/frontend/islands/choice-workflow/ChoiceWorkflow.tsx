@@ -1064,104 +1064,113 @@ export function ChoiceWorkflow(
                                 )}
                             </div>
                             {block.questions.map((question, questionIndex) => (
-                                <div
+                                <FormSection
+                                    boxed
                                     key={`${question.key}:${questionIndex}`}
-                                    className={recipes.arrivalQuestion.root}
                                 >
                                     <div
-                                        className={
-                                            recipes.arrivalQuestion.header
-                                        }
+                                        className={recipes.arrivalQuestion.root}
                                     >
-                                        <h3
-                                            id={question.headingId}
+                                        <div
                                             className={
-                                                recipes.arrivalQuestion.heading
+                                                recipes.arrivalQuestion.header
                                             }
                                         >
-                                            {question.label}{" "}
-                                            <span
+                                            <h3
+                                                id={question.headingId}
                                                 className={
                                                     recipes.arrivalQuestion
-                                                        .caption
+                                                        .heading
                                                 }
                                             >
-                                                for {question.bearer}
-                                            </span>
-                                        </h3>
-                                        {question.chosen ? (
-                                            <p
-                                                className={
-                                                    recipes.arrivalQuestion
-                                                        .status
-                                                }
-                                            >
-                                                Chosen: {question.chosen}
-                                            </p>
-                                        ) : (
-                                            !question.settled && (
+                                                {question.label}{" "}
+                                                <span
+                                                    className={
+                                                        recipes.arrivalQuestion
+                                                            .caption
+                                                    }
+                                                >
+                                                    for {question.bearer}
+                                                </span>
+                                            </h3>
+                                            {question.chosen ? (
                                                 <p
                                                     className={
                                                         recipes.arrivalQuestion
                                                             .status
                                                     }
                                                 >
-                                                    Not chosen yet.
+                                                    Chosen: {question.chosen}
                                                 </p>
-                                            )
-                                        )}
-                                        {question.rollHref && (
-                                            <p
-                                                className={
-                                                    recipes.arrivalQuestion
-                                                        .status
-                                                }
-                                            >
-                                                You can roll for this choice.{" "}
-                                                <Link
-                                                    href={question.rollHref}
-                                                    onClick={(event) => {
-                                                        event.preventDefault();
-                                                        openArrivalRoll(
-                                                            question.rollHref,
-                                                            question.key,
-                                                        );
-                                                    }}
-                                                >
-                                                    Roll on its own page
-                                                </Link>{" "}
-                                                and come back here.
-                                            </p>
-                                        )}
-                                    </div>
-                                    <Offer
-                                        offer={question.offer}
-                                        name={`display-${index}-${question.key}`}
-                                        question={question.key}
-                                        labelledBy={question.headingId}
-                                        value={
-                                            selected[question.key] ??
-                                            question.offer.groups
-                                                .flatMap(
-                                                    (group) => group.options,
+                                            ) : (
+                                                !question.settled && (
+                                                    <p
+                                                        className={
+                                                            recipes
+                                                                .arrivalQuestion
+                                                                .status
+                                                        }
+                                                    >
+                                                        Not chosen yet.
+                                                    </p>
                                                 )
-                                                .find(
-                                                    (option) => option.current,
-                                                )?.key ??
-                                            ""
-                                        }
-                                        frozen={frozen}
-                                        change={(value) =>
-                                            update(
-                                                "selection",
-                                                JSON.stringify({
-                                                    ...selected,
-                                                    [question.key]: value,
-                                                }),
-                                            )
-                                        }
-                                    />
-                                </div>
+                                            )}
+                                            {question.rollHref && (
+                                                <p
+                                                    className={
+                                                        recipes.arrivalQuestion
+                                                            .status
+                                                    }
+                                                >
+                                                    You can roll for this
+                                                    choice.{" "}
+                                                    <Link
+                                                        href={question.rollHref}
+                                                        onClick={(event) => {
+                                                            event.preventDefault();
+                                                            openArrivalRoll(
+                                                                question.rollHref,
+                                                                question.key,
+                                                            );
+                                                        }}
+                                                    >
+                                                        Roll on its own page
+                                                    </Link>{" "}
+                                                    and come back here.
+                                                </p>
+                                            )}
+                                        </div>
+                                        <Offer
+                                            offer={question.offer}
+                                            name={`display-${index}-${question.key}`}
+                                            question={question.key}
+                                            labelledBy={question.headingId}
+                                            value={
+                                                selected[question.key] ??
+                                                question.offer.groups
+                                                    .flatMap(
+                                                        (group) =>
+                                                            group.options,
+                                                    )
+                                                    .find(
+                                                        (option) =>
+                                                            option.current,
+                                                    )?.key ??
+                                                ""
+                                            }
+                                            frozen={frozen}
+                                            change={(value) =>
+                                                update(
+                                                    "selection",
+                                                    JSON.stringify({
+                                                        ...selected,
+                                                        [question.key]: value,
+                                                    }),
+                                                )
+                                            }
+                                        />
+                                    </div>
+                                </FormSection>
                             ))}
                         </section>
                     ))}
@@ -1243,6 +1252,7 @@ export function ChoiceWorkflow(
                     )}
                     {props.rollTable && (
                         <FormSection
+                            boxed
                             title="Roll"
                             description="The roll is recorded in the gang’s history immediately, whether or not you choose a result."
                         >
@@ -1336,26 +1346,28 @@ export function ChoiceWorkflow(
                         </div>
                     )}
                     {props.offer && (
-                        <Offer
-                            offer={props.offer}
-                            name="display-choice"
-                            value={values.thing || ""}
-                            frozen={frozen}
-                            change={(value) => {
-                                update("thing", value);
-                                const label = props
-                                    .offer!.groups.flatMap(
-                                        (group) => group.options,
-                                    )
-                                    .find(
-                                        (option) => option.key === value,
-                                    )?.name;
-                                update(
-                                    "summary",
-                                    `Choose ${label || value} — ${props.offer!.label}.`,
-                                );
-                            }}
-                        />
+                        <FormSection boxed>
+                            <Offer
+                                offer={props.offer}
+                                name="display-choice"
+                                value={values.thing || ""}
+                                frozen={frozen}
+                                change={(value) => {
+                                    update("thing", value);
+                                    const label = props
+                                        .offer!.groups.flatMap(
+                                            (group) => group.options,
+                                        )
+                                        .find(
+                                            (option) => option.key === value,
+                                        )?.name;
+                                    update(
+                                        "summary",
+                                        `Choose ${label || value} — ${props.offer!.label}.`,
+                                    );
+                                }}
+                            />
+                        </FormSection>
                     )}
                 </>
             )}
