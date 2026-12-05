@@ -597,7 +597,8 @@ class TestTheQueryBudget:
 
     Each is measured after one warm request. The first request of a
     session writes its own row and reads the site, so measuring it would
-    pin the session machinery alongside the page.
+    pin the session machinery alongside the page. An unchanged client
+    updates its session's last seen in one query.
     """
 
     def measure(self, client, url):
@@ -615,7 +616,7 @@ class TestTheQueryBudget:
         client.force_login(tester)
 
         # Include one batched option-selection read rather than a read for each copy.
-        assert self.measure(client, equip_url(gang, house_list)) == 40
+        assert self.measure(client, equip_url(gang, house_list)) == 36
 
     def test_the_library_costs_a_fixed_number(self, client, tester, gang, house_list):
         create_wargear("Mesh Armour", price=15)
@@ -624,7 +625,7 @@ class TestTheQueryBudget:
         client.force_login(tester)
 
         # Library kinds and held-list pricing add fixed reads, including selected options.
-        assert self.measure(client, equip_url(gang, scope="all")) == 45
+        assert self.measure(client, equip_url(gang, scope="all")) == 41
 
     def test_the_library_costs_the_same_however_much_it_holds(
         self, client, tester, gang, house_list
