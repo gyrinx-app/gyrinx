@@ -2438,6 +2438,7 @@ def recipes():
         ),
         "table": classes("<c-ui.table />", "div", "table"),
         "tableStatic": classes('<c-ui.table :hover="False" />', "div", "table"),
+        "tableCompact": classes('<c-ui.table density="compact" />', "div", "table"),
         "sortableGroup": sortable_group_recipe(),
         "layout": {
             variant: classes(f'<c-n26.layout variant="{variant}" />', "div")[0]
@@ -2506,6 +2507,7 @@ def recipes():
                     "fine-strong",
                     "inherit",
                     "error",
+                    "small-error",
                 )
             },
         },
