@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Button, Icon } from "../../ui";
 
 export type ProfilePinProps = {
@@ -10,14 +10,28 @@ export type ProfilePinProps = {
     pinned: boolean;
 };
 
+export const profilePinNavigation = { reload: () => window.location.reload() };
+
 export function ProfilePin(props: ProfilePinProps) {
     const [pending, setPending] = useState(false);
+    const submitted = useRef(false);
+    useEffect(() => {
+        function restore(event: PageTransitionEvent) {
+            if (event.persisted && submitted.current)
+                profilePinNavigation.reload();
+        }
+        window.addEventListener("pageshow", restore);
+        return () => window.removeEventListener("pageshow", restore);
+    }, []);
     const label = `${props.pinned ? "Unpin" : "Pin"} ${props.name} ${props.pinned ? "from" : "to"} your profile`;
     return (
         <form
             method="post"
             action={props.actionUrl}
-            onSubmit={() => setPending(true)}
+            onSubmit={() => {
+                submitted.current = true;
+                setPending(true);
+            }}
         >
             <input
                 type="hidden"
