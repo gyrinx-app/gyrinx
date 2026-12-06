@@ -1030,13 +1030,13 @@ export function ActionWorkflow(props: ActionWorkflowProps) {
                                                             ),
                                                         )}
                                                     </TickList>
-                                                    <p aria-live="polite">
+                                                    <LiveRegion>
                                                         Selection cost{" "}
                                                         {selectedEffects.length *
                                                             f.effectSelection
                                                                 .unitPrice}
                                                         ¢
-                                                    </p>
+                                                    </LiveRegion>
                                                 </>
                                             ) : (
                                                 <p>

@@ -7,6 +7,7 @@ import {
     ButtonLink,
     Field,
     Input,
+    Checkbox,
     NativeSelect,
     InlineGroup,
     Icon,
@@ -1372,8 +1373,7 @@ export function ActionBuilder(props: ActionBuilderProps) {
                                                         />
                                                     </Field>
                                                     <label className="flex gap-2">
-                                                        <input
-                                                            type="checkbox"
+                                                        <Checkbox
                                                             checked={
                                                                 !!outcome.clearCritical
                                                             }
