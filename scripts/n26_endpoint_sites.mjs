@@ -39,8 +39,8 @@ function isLocation(receiver) {
     );
 }
 
-function fetchMayWrite(options) {
-    if (!options) return false;
+function optionsMayWrite(options, inherited = false) {
+    if (!options) return inherited;
     if (options.type !== "ObjectExpression") return true;
     // Later properties override earlier ones, including methods from a spread.
     for (const property of options.properties.toReversed()) {
@@ -51,7 +51,15 @@ function fetchMayWrite(options) {
                 String(staticValue(property.value)).toUpperCase(),
             );
     }
-    return false;
+    return inherited;
+}
+
+function requestMayWrite(input) {
+    if (input?.type !== "NewExpression") return false;
+    const name = input.callee.name ?? input.callee.property?.name;
+    if (name !== "Request") return false;
+    const [source, options] = input.arguments;
+    return optionsMayWrite(options, requestMayWrite(source));
 }
 
 export function clientSites(file, source) {
@@ -73,6 +81,7 @@ export function clientSites(file, source) {
             const tag = imports.get(localTag) ?? localTag;
             if (
                 tag === "NativeFormPage" ||
+                optionsMayWrite(attr("formProps")?.expression) ||
                 (method && String(staticValue(method)).toLowerCase() !== "get")
             ) {
                 const handler = attr("onSubmit")?.expression;
@@ -109,7 +118,13 @@ export function clientSites(file, source) {
                 )
                     add("implicit reload");
             }
-            if (name === "fetch" && fetchMayWrite(node.arguments[1]))
+            if (
+                name === "fetch" &&
+                optionsMayWrite(
+                    node.arguments[1],
+                    requestMayWrite(node.arguments[0]),
+                )
+            )
                 add("fetch write");
             if (isLocation(node.callee.object)) {
                 const destination = node.arguments[0];

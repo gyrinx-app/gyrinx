@@ -66,6 +66,43 @@ test("registers fetch options whose method cannot be proven read-only", () => {
     );
 });
 
+test("uses the Request method unless fetch overrides it", () => {
+    assert.deepEqual(
+        clientSites(
+            "receipt.ts",
+            `
+            function save() { fetch(new Request(url, {method: "POST"})); }
+            function inherit() { fetch(new Request(url, options), {headers}); }
+            function read() { fetch(new Request(url, {method: "POST"}), {method: "GET"}); }
+            function plain() { fetch(new Request(url)); }
+        `,
+        ),
+        ["save", "inherit"].map((name) => `receipt.ts#${name} fetch write`),
+    );
+});
+
+test("finds Dialog POST forms and their submission handlers", () => {
+    assert.deepEqual(
+        clientSites(
+            "Dialog.tsx",
+            `
+            import {Dialog as Modal} from "./ui";
+            function Page() {
+                return <><Modal formProps={{method:"post"}} onSubmit={form.save}/>
+                    <Modal formProps={options}/>
+                    <ScheduleForm formProps={{method:"POST"}} onSubmit={commit}/>
+                    <Modal formProps={{method:"get"}}/></>;
+            }
+        `,
+        ),
+        [
+            "Dialog.tsx#Page form Dialog save",
+            "Dialog.tsx#Page form Dialog native",
+            "Dialog.tsx#Page form ScheduleForm commit",
+        ],
+    );
+});
+
 test("counts both player mount tags and ignores commented examples", () => {
     assert.deepEqual(
         playerMounts(
