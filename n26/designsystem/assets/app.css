@@ -1357,6 +1357,60 @@ dialog:modal {
     }
 }
 
+.n26-button:is(.n26-button-primary, .n26-button-text) {
+    --button-purpose-ink: var(--color-accent-text);
+}
+
+.n26-button-success {
+    --button-purpose-ink: var(--color-green-700);
+}
+
+.n26-button:is(.n26-button-danger, .n26-button-text-danger) {
+    --button-purpose-ink: var(--color-red-700);
+}
+
+.dark .n26-button-success {
+    --button-purpose-ink: var(--color-green-400);
+}
+
+.dark .n26-button:is(.n26-button-danger, .n26-button-text-danger) {
+    --button-purpose-ink: var(--color-red-400);
+}
+
+/* The busy controller temporarily disables controls while keeping their variant colours. */
+.n26-button:disabled:not([data-busy-disabled]) {
+    cursor: not-allowed;
+    color: color-mix(
+        in oklab,
+        var(--button-purpose-ink, var(--color-muted)) 55%,
+        var(--color-muted)
+    );
+    background-color: transparent;
+    text-decoration: none;
+}
+
+.n26-button:disabled:not([data-busy-disabled], .n26-button-outlined):is(
+        .n26-button-default,
+        .n26-button-primary,
+        .n26-button-success,
+        .n26-button-subtle,
+        .n26-button-danger
+    ) {
+    background-color: color-mix(
+        in oklab,
+        var(--button-purpose-ink, var(--color-ink-500)) 13%,
+        transparent
+    );
+}
+
+.n26-button:disabled:not([data-busy-disabled]):is(
+        .n26-button-default,
+        .n26-button-outlined
+    ) {
+    border-color: color-mix(in oklab, currentColor 65%, transparent);
+    border-style: dashed;
+}
+
 /*
  * Keep joined-button overrides unlayered to outrank rounded-button utilities. Include
  * wrapped dropdown triggers while excluding menu items and scriptless action lists;

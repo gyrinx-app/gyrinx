@@ -75,6 +75,8 @@ There is no disabled prop. A static off control is the bare HTML attribute; a co
 {% else %}
 {# attrs first so a call-site type=submit wins over type=button. #}
 <button {{ attrs }} type="button" class="
+    n26-button n26-button-{{ variant }}
+    {% if outlined and variant != 'text' and variant != 'text-danger' %}n26-button-outlined{% endif %}
     {% if outlined %}{{ outlined_variants|get_item:variant }}{% else %}{{ variants|get_item:variant }}{% endif %}
     {% if variant == 'text' or variant == 'text-danger' %}inline{% else %}inline-flex items-center justify-center gap-1.5 align-middle{% endif %} [&>svg]:inline-block [&>svg]:shrink-0 [&>svg]:align-middle
     cursor-pointer whitespace-nowrap rounded-button
@@ -83,8 +85,6 @@ There is no disabled prop. A static off control is the bare HTML attribute; a co
     font-medium transition text-center
     focus-ring
     active:opacity-100
-    disabled:opacity-75
-    disabled:cursor-not-allowed
     {{ class }}">
     {{ slot }}
 </button>

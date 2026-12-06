@@ -1,0 +1,25 @@
+{# title: Disabled buttons #}
+{# note: Each variant appears in its standard and outlined styles. Pass the disabled attribute to disable a button. #}
+{# layout: col #}
+<div class="grid grid-cols-2 items-center gap-3">
+    <h4 class="text-sm font-semibold">Enabled</h4>
+    <h4 class="text-sm font-semibold">Disabled</h4>
+    {% for variant in component.api.enums.variant %}
+        <div class="flex flex-wrap items-center gap-2">
+            <c-ui.button variant="{{ variant }}">
+                {{ variant|capfirst }}
+            </c-ui.button>
+            <c-ui.button variant="{{ variant }}" :outlined="True">
+                {{ variant|capfirst }}
+            </c-ui.button>
+        </div>
+        <div class="flex flex-wrap items-center gap-2">
+            <c-ui.button variant="{{ variant }}" disabled>
+                {{ variant|capfirst }}
+            </c-ui.button>
+            <c-ui.button variant="{{ variant }}" :outlined="True" disabled>
+                {{ variant|capfirst }}
+            </c-ui.button>
+        </div>
+    {% endfor %}
+</div>
