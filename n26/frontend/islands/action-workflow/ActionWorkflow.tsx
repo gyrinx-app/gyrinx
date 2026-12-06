@@ -50,6 +50,10 @@ type Facts = ActionFactsData & {
     resume_href?: string;
     back_label?: string;
     done_href?: string;
+    tactics_href?: string;
+    tacticTables?:
+        | { value: string; label: string; description: string; full: boolean }[]
+        | null;
     visit_href?: string;
     blocked_visit_href?: string;
     cancel_href?: string;
@@ -789,7 +793,7 @@ export function ActionWorkflow(props: ActionWorkflowProps) {
                     {link(
                         f.done_href,
                         "Done",
-                        f.visit_href ? "default" : "primary",
+                        f.visit_href || f.tactics_href ? "default" : "primary",
                     )}
                     {f.submit_label && !f.recovery_only && (
                         <Button
@@ -1077,7 +1081,66 @@ export function ActionWorkflow(props: ActionWorkflowProps) {
                                         </Stack>
                                     </FormSection>
                                 )}
+                                {f.stage === "choose" && f.tacticTables && (
+                                    <FormSection
+                                        title={
+                                            f.tacticTables.length
+                                                ? undefined
+                                                : "Gang Tactics table"
+                                        }
+                                        boxed
+                                    >
+                                        <Stack spacing="compact">
+                                            {f.tacticTables.length ? (
+                                                <RadioCards
+                                                    legend="Choose a Gang Tactics table"
+                                                    errors={errors.selection}
+                                                >
+                                                    {f.tacticTables.map(
+                                                        (table) => (
+                                                            <RadioCard
+                                                                key={
+                                                                    table.value
+                                                                }
+                                                                name="selection"
+                                                                value={
+                                                                    table.value
+                                                                }
+                                                                label={
+                                                                    table.label
+                                                                }
+                                                                description={
+                                                                    table.description
+                                                                }
+                                                                checked={
+                                                                    values.selection ===
+                                                                    table.value
+                                                                }
+                                                                disabled={
+                                                                    frozen ||
+                                                                    table.full
+                                                                }
+                                                                onChange={() =>
+                                                                    change(
+                                                                        "selection",
+                                                                        table.value,
+                                                                    )
+                                                                }
+                                                            />
+                                                        ),
+                                                    )}
+                                                </RadioCards>
+                                            ) : (
+                                                <p>
+                                                    This gang has no Gang
+                                                    Tactics tables.
+                                                </p>
+                                            )}
+                                        </Stack>
+                                    </FormSection>
+                                )}
                                 {!f.effectSelection &&
+                                    !f.tacticTables &&
                                     ["choose", "correct"].includes(f.stage) && (
                                         <FormSection title="Choose tier" boxed>
                                             {!!errors.selection?.length && (
@@ -1396,8 +1459,10 @@ export function ActionWorkflow(props: ActionWorkflowProps) {
                                     <ActionFacts
                                         facts={f}
                                         completedAction={link(
-                                            f.visit_href,
-                                            "View gang visit",
+                                            f.tactics_href || f.visit_href,
+                                            f.tactics_href
+                                                ? "View gang tactics"
+                                                : "View gang visit",
                                             "primary",
                                         )}
                                         modelName={props.modelName}

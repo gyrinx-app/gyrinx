@@ -80,6 +80,16 @@ class TestCreatingAnAction:
             )
         assert not Action.objects.filter(name="Invalid").exists()
 
+    def test_authored_action_can_generate_a_tactic(self, default_pack):
+        action = create_from_draft(
+            draft(
+                name="Gather intelligence",
+                useMode="free",
+                outcomes=[{"name": "Learn a tactic", "operation": "generate_tactic"}],
+            )
+        )
+        assert action.outcomes.get().outcome.generate_gang_tactic_id
+
     def test_a_paid_action_creates_its_outcome_without_granting_it(self, default_pack):
         tier = SlotType.objects.create(name="Augmentation")
         action = create_from_draft(

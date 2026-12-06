@@ -95,6 +95,27 @@ afterEach(() => {
     window.history.replaceState(null, "", "/");
 });
 
+test("the completed tactic links to the awarded card", () => {
+    render(
+        <ActionWorkflow
+            {...props}
+            facts={{
+                ...props.facts,
+                stage: "done",
+                tactics_href: "/gang/tactics/?card=held",
+                done_href: "/cycle/",
+                submit_label: undefined,
+            }}
+        />,
+    );
+    const receipt = screen
+        .getByRole("heading", { name: "Completed" })
+        .closest("section");
+    const link = screen.getByRole("link", { name: "View gang tactics" });
+    expect(receipt?.contains(link)).toBe(true);
+    expect(link.getAttribute("href")).toBe("/gang/tactics/?card=held");
+});
+
 test("the completed receipt takes the player to their open gang visit", () => {
     const onNavigate = vi.fn();
     render(

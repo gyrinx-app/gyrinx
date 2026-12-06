@@ -38,6 +38,14 @@ class GangTactic(Base, Archived):
         related_name="gang_tactics",
         help_text="The model whose rank this tactic was rolled for.",
     )
+    action_record = models.ForeignKey(
+        "n26.ActionRecord",
+        on_delete=models.RESTRICT,
+        null=True,
+        blank=True,
+        related_name="gang_tactics",
+        help_text="The Develop Tactics action this tactic was rolled for, if any.",
+    )
     bonus = models.BooleanField(
         default=False,
         help_text=(

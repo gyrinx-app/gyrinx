@@ -74,6 +74,7 @@ class TacticCard:
     reference: str = ""
     #: Drawn as a bonus, outside the ranks' allowance.
     bonus: bool = False
+    developed: bool = False
 
 
 @dataclass(frozen=True)
@@ -109,6 +110,9 @@ class Table:
         from n26.library.models.slots import Dice
 
         return Dice.label_for(self.picklist.dice)
+
+    def full(self, holding):
+        return all(member.pickable_id in holding for member in self.members)
 
     def landing(self, roll):
         """The row a roll lands on, or None for a roll nothing claims."""
@@ -185,7 +189,11 @@ def allowance(gang, tactics=None, members=None, *, computed=None):
     members = roster(gang) if members is None else members
     spent = {}
     # A bonus tactic is held but was never paid for by a rank.
-    counted = [tactic for tactic in tactics if not tactic.bonus]
+    counted = [
+        tactic
+        for tactic in tactics
+        if not tactic.bonus and tactic.action_record_id is None
+    ]
     for tactic in counted:
         spent[tactic.source_id] = spent.get(tactic.source_id, 0) + 1
     readings = (
@@ -292,7 +300,7 @@ def table_choices(gang, tactics, chosen="", *, bonus=False, available=None):
     if available is None:
         available = every_table() if bonus else tables(gang)
     for table in available:
-        full = all(member.pickable_id in holding for member in table.members)
+        full = table.full(holding)
         if not full:
             open_tables.append(table.key)
         choices.append((table, full))
@@ -367,10 +375,62 @@ def cards(tactics, show_text=None):
                 timing=timing,
                 effect=effect,
                 bonus=tactic.bonus,
+                developed=tactic.action_record_id is not None,
                 reference=tactic.pickable.summary,
             )
         )
     return shown
+
+
+class TacticTableUnavailable(Refusal):
+    """The chosen table can no longer award a card to this gang."""
+
+
+def develop_tables(record):
+    return table_choices(record.gang, held(record.gang), record.terms.get("table", ""))
+
+
+def _develop_table(record, terms, *, select_only=False):
+    granted = tables(record.gang)
+    holding = {row.pickable_id for row in held(record.gang)}
+    available = [table for table in granted if not table.full(holding)]
+    if select_only and len(available) == 1:
+        return available[0], holding, False
+    for table in available:
+        if table.key == terms.get("table"):
+            return table, holding, len(available) > 1
+    if any(table.key == terms.get("table") for table in granted):
+        raise TacticTableUnavailable(
+            "The gang holds every tactic on this table. Choose another table."
+        )
+    raise TacticTableUnavailable(
+        "This table is no longer available to the gang. Choose another table."
+    )
+
+
+def preview_develop(record, terms, *, select_only=False):
+    table, _, can_change = _develop_table(record, terms, select_only=select_only)
+    return {
+        "table": table.key,
+        "table_name": table.name,
+        "dice": table.dice,
+        "dice_label": table.dice_label,
+    }, can_change
+
+
+def apply_develop(op, record, terms):
+    table, holding, _ = _develop_table(record, terms)
+    roll, landed, rolls = _roll_free(table, holding, None)
+    card = op.gain_tactic(
+        picklist=table.picklist,
+        pickable=landed.pickable,
+        roll=roll,
+        dice=table.dice,
+        source=record.fighter,
+        note=_rolled_note(table, landed, rolls),
+        action_record=record,
+    )
+    return {"name": landed.pickable.name, "card": str(card.pk), "roll": roll}
 
 
 def roll_tactics(op, table_key, count, rng=None):
@@ -476,6 +536,7 @@ def reroll_tactic(op, old, table_key, rng=None):
         roll=roll,
         dice=table.dice,
         source=old.source,
+        action_record=old.action_record,
         bonus=old.bonus,
         note=f"{was} into {_rolled_note(table, landed, rolls)}",
         kind=LedgerEvent.Kind.TACTIC_REROLLED,
@@ -522,7 +583,9 @@ def too_many_for(campaign, gang):
 
     return (
         campaign.status == Campaign.Status.PRE_CAMPAIGN
-        and GangTactic.objects.filter(gang=gang, archived=False, bonus=False).exists()
+        and GangTactic.objects.filter(
+            gang=gang, archived=False, bonus=False, action_record__isnull=True
+        ).exists()
         and allowance(gang).over_by > 0
     )
 
@@ -540,7 +603,9 @@ def too_many_among(campaign, cards):
     if campaign.status != Campaign.Status.PRE_CAMPAIGN or not cards:
         return set()
     totals = (
-        GangTactic.objects.filter(gang_id__in=cards, archived=False, bonus=False)
+        GangTactic.objects.filter(
+            gang_id__in=cards, archived=False, bonus=False, action_record__isnull=True
+        )
         .values("gang_id")
         .annotate(count=Count("pk"))
         .values_list("gang_id", "count")

@@ -2775,6 +2775,7 @@ def _imported(pack=None):
         TRADING_POST_COLLECTION,
         VEHICLE_SUBTYPES,
         chop_shop_grants,
+        develop_tactics_action,
         fighter_advancement_modifiers,
         gang_tactics_modifiers,
         lasting_effect_status_modifiers,
@@ -2822,6 +2823,8 @@ def _imported(pack=None):
     # The lasting-effect tables' own status effects are standard content
     # too, and they hold nothing an import made.
     spared |= lasting_effect_status_modifiers()
+    if developed := develop_tactics_action():
+        spared |= Q(adds_assignable__action=developed)
     spared |= Q(pk__in=chop_shop_grants())
     # Advancement results carry the modifiers that make their stat and skill
     # rewards work.  They are foundations too, and deleting their typed scope

@@ -52,6 +52,7 @@ def page_data(request, page, target, *, errors=None, conflict=False):
         "resume_href",
         "back_label",
         "done_href",
+        "tactics_href",
         "visit_href",
         "blocked_visit_href",
         "visit_note",
@@ -103,6 +104,9 @@ def page_data(request, page, target, *, errors=None, conflict=False):
             ],
             "receipt": [asdict(fact) for fact in context.get("receipt", [])],
             "outcomes": context.get("outcomes", []),
+            "tacticTables": [asdict(row) for row in context["tactic_tables"]]
+            if "tactic_tables" in context
+            else None,
             "effectSelection": context.get("effect_selection"),
             "items": [
                 {

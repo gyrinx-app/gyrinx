@@ -23,6 +23,7 @@ from n26.core.action_stages import (
 from n26.core.effect_removal import EffectSelectionChanged
 from n26.core.models import ActionRecord, Gang, Miniature, ModelChoiceReceipt
 from n26.core.operations import Refusal, operation
+from n26.core.tactics import TacticTableUnavailable
 from n26.core.trading import ConflictingVisit
 from n26.write_pause import guarded_write
 
@@ -581,7 +582,7 @@ def change(actor, pk, target, data):
                         "notices": command.notices,
                     }
                     op.record_model_choice_receipt(request_key, payload, stored)
-            except EffectSelectionChanged as refusal:
+            except (EffectSelectionChanged, TacticTableUnavailable) as refusal:
                 with operation(gang, actor=actor) as op:
                     _terminal(
                         op,

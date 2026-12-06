@@ -16,6 +16,7 @@ export type Card = {
     reference: string;
     tableKey: string;
     /** Drawn as a bonus, outside the ranks' allowance. */
+    developed?: boolean;
     bonus?: boolean;
 };
 const referenceText = (reference: string) =>
@@ -64,6 +65,9 @@ export function TacticCard({
                 >
                     {card.name}
                 </SectionHeading>
+                {card.developed && (
+                    <span className="n26-tactic-bonus">Developed</span>
+                )}
                 {card.bonus && <span className="n26-tactic-bonus">Bonus</span>}
             </header>
             <div className="n26-tactic-content" ref={content}>

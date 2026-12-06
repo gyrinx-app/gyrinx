@@ -56,6 +56,7 @@ export type GangTacticsProps = {
     bonusChoices: GangTacticsProps["tableChoices"];
     bonusUrl: string;
     printView: boolean;
+    initialCard?: string;
     initialLayout: string;
 };
 const MIN_COLUMNS = 3;
@@ -90,7 +91,13 @@ export function GangTactics(props: GangTacticsProps) {
               ? "carousel"
               : "grid",
     );
-    const [active, setActive] = useState(0);
+    const orderedCards = printView ? cards : [...cards].reverse();
+    const [active, setActive] = useState(() =>
+        Math.max(
+            0,
+            orderedCards.findIndex((card) => card.pk === props.initialCard),
+        ),
+    );
     const [columns, setColumns] = useState(5);
     const [screenScale, setScreenScale] = useState(1);
     const [lastStart, setLastStart] = useState(Math.max(0, cards.length - 1));
@@ -100,6 +107,12 @@ export function GangTactics(props: GangTacticsProps) {
     const activeIndex = useRef(active);
     activeIndex.current = active;
     const track = useRef<HTMLUListElement>(null);
+    useEffect(() => {
+        if (props.initialCard && layout === "grid" && !printView)
+            document
+                .getElementById(`tactic-${props.initialCard}`)
+                ?.scrollIntoView({ block: "nearest" });
+    }, [props.initialCard, layout, printView]);
     const dragging = useCarouselGestures(
         track,
         layout === "carousel" && !printView,
@@ -344,7 +357,6 @@ export function GangTactics(props: GangTacticsProps) {
     }
     const selectAll = () => setSelected(new Set(cards.map((card) => card.pk)));
     const selectNone = () => setSelected(new Set());
-    const orderedCards = printView ? cards : [...cards].reverse();
     const cardItems = orderedCards.map((card) => {
         const notesAction = yours
             ? card.notes

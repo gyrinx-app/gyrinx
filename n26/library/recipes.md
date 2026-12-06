@@ -948,6 +948,14 @@ A gang type created later needs the Universal table too: attach the
 **Gang Tactics: Universal table** modifier to it from the gang types page.
 A variant represented by an archetype keeps the grants on its gang type. For a separately authored variant gang type, attach the same Universal and House table modifiers. The collection reads those grants when it offers tables.
 
+On **Foundations**, set up **Develop Tactics** to grant the post-cycle action to
+Leaders and Champions. In **Action builder**, select **Generate a Gang Tactic**
+for any outcome that should award one card. The gang's table grants supply
+the choices. Confirming rolls on the chosen table and adds the card, even
+when the gang has used every draw from its ranks. The completed action keeps
+the original tactic and roll. Discarding a developed card leaves the gang's
+rank draws unchanged.
+
 Do not put a tactic's timing or effect anywhere in the library.
 
 ## Replace a campaign settlement with a base camp
