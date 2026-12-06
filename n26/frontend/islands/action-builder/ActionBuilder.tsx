@@ -22,13 +22,20 @@ type Price = {
     amount: string;
 };
 type Change = {
-    kind: "counter" | "picks" | "credits";
+    kind:
+        | "counter"
+        | "picks"
+        | "credits"
+        | "trade_points"
+        | "trade_points_from_counter";
     counter: string;
     mode: "set" | "add" | "subtract";
     amount: string;
     slotType: string;
 };
 type Outcome = {
+    eligibilityCounter: string;
+    additionalUse: boolean;
     existing: string;
     name: string;
     operation: "augment" | "advancement" | "changes";
@@ -119,6 +126,14 @@ function OutcomeChange({
                             { value: "counter", label: "Change counter" },
                             { value: "picks", label: "Remove picks" },
                             { value: "credits", label: "Give gang credits" },
+                            {
+                                value: "trade_points",
+                                label: "Add Trade Points to visit",
+                            },
+                            {
+                                value: "trade_points_from_counter",
+                                label: "Add Trade Points from counter",
+                            },
                         ]}
                         onChange={(value) =>
                             onChange({ kind: value as Change["kind"] })
@@ -146,7 +161,15 @@ function OutcomeChange({
                             />
                         </>
                     )}
-                    {change.kind === "picks" ? (
+                    {change.kind === "trade_points_from_counter" ? (
+                        <Select
+                            labelText={`${label} contribution counter`}
+                            placeholder="Choose a contribution counter"
+                            value={change.counter}
+                            options={counters}
+                            onChange={(counter) => onChange({ counter })}
+                        />
+                    ) : change.kind === "picks" ? (
                         <Select
                             labelText={`${label} slot type`}
                             value={change.slotType}
@@ -157,7 +180,7 @@ function OutcomeChange({
                         <Input
                             aria-label={`${label} amount`}
                             type="number"
-                            min={change.kind === "credits" ? 1 : 0}
+                            min={change.kind === "counter" ? 0 : 1}
                             value={change.amount}
                             onChange={(event) =>
                                 onChange({ amount: event.target.value })
@@ -223,7 +246,10 @@ function readChange(value: unknown): Change | null {
     if (!change) return null;
     return {
         kind:
-            change.kind === "credits" || change.kind === "picks"
+            change.kind === "credits" ||
+            change.kind === "picks" ||
+            change.kind === "trade_points" ||
+            change.kind === "trade_points_from_counter"
                 ? change.kind
                 : "counter",
         counter: string(change.counter),
@@ -242,6 +268,8 @@ function readOutcome(value: unknown): Outcome | null {
     return {
         existing: string(outcome.existing),
         name: string(outcome.name),
+        eligibilityCounter: string(outcome.eligibilityCounter),
+        additionalUse: outcome.additionalUse === true,
         operation:
             outcome.operation === "advancement" ||
             outcome.operation === "changes"
@@ -324,13 +352,21 @@ function outcomeDetail(outcome: Outcome, props: ActionBuilderProps): string {
         return `Advance a carried item in ${props.slotTypes.find((item) => item.value === outcome.slotType)?.label || "the selected tier ladder"}`;
     if (outcome.operation === "advancement")
         return `Resolve the ${props.slots.find((item) => item.value === outcome.slot)?.label || "selected"} slot`;
-    const changes = outcome.changes.map((change) =>
-        change.kind === "credits"
+    const changes = outcome.changes.map((change) => {
+        if (change.kind === "trade_points")
+            return `Add ${change.amount || "?"} TP to the visit`;
+        if (change.kind === "trade_points_from_counter") {
+            const name = props.counters.find(
+                (item) => item.value === change.counter,
+            )?.label;
+            return `Add Trade Points from ${name || "the selected counter"}`;
+        }
+        return change.kind === "credits"
             ? `Give the gang ${change.amount || "?"}¢`
             : change.kind === "picks"
               ? `Remove picks from ${props.slotTypes.find((item) => item.value === change.slotType)?.label || "slot"}`
-              : `${change.mode === "set" ? "Set" : change.mode === "add" ? "Add to" : "Subtract from"} ${props.counters.find((item) => item.value === change.counter)?.label || "counter"} ${change.mode === "set" ? "to" : "by"} ${change.amount || "?"}`,
-    );
+              : `${change.mode === "set" ? "Set" : change.mode === "add" ? "Add to" : "Subtract from"} ${props.counters.find((item) => item.value === change.counter)?.label || "counter"} ${change.mode === "set" ? "to" : "by"} ${change.amount || "?"}`;
+    });
     return changes.join("; ");
 }
 
@@ -382,6 +418,26 @@ function issues(draft: Draft): string[] {
                     found.push(
                         `Enter at least one credit for change ${at + 1} in outcome ${index + 1}.`,
                     );
+                if (
+                    change.kind === "trade_points" ||
+                    change.kind === "trade_points_from_counter"
+                ) {
+                    if (!draft.requiresEndedCycle)
+                        found.push(
+                            "Start this action from an ended cycle to contribute Trade Points.",
+                        );
+                    if (
+                        change.kind === "trade_points" &&
+                        (!Number.isInteger(Number(change.amount)) ||
+                            Number(change.amount) < 1)
+                    )
+                        found.push("Enter at least one Trade Point.");
+                    if (
+                        change.kind === "trade_points_from_counter" &&
+                        !change.counter
+                    )
+                        found.push("Choose a contribution counter.");
+                }
                 if (change.kind === "picks" && !change.slotType)
                     found.push(
                         `Choose a slot type for change ${at + 1} in outcome ${index + 1}.`,
@@ -552,6 +608,22 @@ export function ActionBuilder(props: ActionBuilderProps) {
                                                         requiresEndedCycle:
                                                             value ===
                                                             "ended_cycle",
+                                                        ...(value !==
+                                                        "ended_cycle"
+                                                            ? {
+                                                                  outcomes:
+                                                                      draft.outcomes.map(
+                                                                          (
+                                                                              way,
+                                                                          ) => ({
+                                                                              ...way,
+                                                                              eligibilityCounter:
+                                                                                  "",
+                                                                              additionalUse: false,
+                                                                          }),
+                                                                      ),
+                                                              }
+                                                            : {}),
                                                         cycleFighterLimit:
                                                             value ===
                                                             "ended_cycle"
@@ -1051,6 +1123,78 @@ export function ActionBuilder(props: ActionBuilderProps) {
                                             </Button>
                                         </div>
                                     </div>
+                                    {draft.requiresEndedCycle && (
+                                        <div className="grid gap-4 sm:grid-cols-2">
+                                            <Field
+                                                label="Offer this outcome"
+                                                htmlFor={`eligibility-${index}`}
+                                            >
+                                                <NativeSelect
+                                                    id={`eligibility-${index}`}
+                                                    value={
+                                                        outcome.eligibilityCounter
+                                                    }
+                                                    onChange={(event) =>
+                                                        editOutcome(index, {
+                                                            eligibilityCounter:
+                                                                event.target
+                                                                    .value,
+                                                        })
+                                                    }
+                                                >
+                                                    <option value="">
+                                                        To every model with this
+                                                        action
+                                                    </option>
+                                                    {props.counters.map(
+                                                        (counter) => (
+                                                            <option
+                                                                key={
+                                                                    counter.value
+                                                                }
+                                                                value={
+                                                                    counter.value
+                                                                }
+                                                            >
+                                                                When{" "}
+                                                                {counter.label}{" "}
+                                                                is positive
+                                                            </option>
+                                                        ),
+                                                    )}
+                                                </NativeSelect>
+                                            </Field>
+                                            <Field
+                                                label="Cycle allowance"
+                                                htmlFor={`allowance-${index}`}
+                                            >
+                                                <NativeSelect
+                                                    id={`allowance-${index}`}
+                                                    value={
+                                                        outcome.additionalUse
+                                                            ? "additional"
+                                                            : "ordinary"
+                                                    }
+                                                    onChange={(event) =>
+                                                        editOutcome(index, {
+                                                            additionalUse:
+                                                                event.target
+                                                                    .value ===
+                                                                "additional",
+                                                        })
+                                                    }
+                                                >
+                                                    <option value="ordinary">
+                                                        Uses the ordinary action
+                                                    </option>
+                                                    <option value="additional">
+                                                        One additional use per
+                                                        model
+                                                    </option>
+                                                </NativeSelect>
+                                            </Field>
+                                        </div>
+                                    )}
                                     {outcome.existing ? (
                                         <Field
                                             label="Existing outcome"
@@ -1270,6 +1414,8 @@ export function ActionBuilder(props: ActionBuilderProps) {
                                                 {
                                                     existing: "",
                                                     name: "",
+                                                    eligibilityCounter: "",
+                                                    additionalUse: false,
                                                     operation: "augment",
                                                     slotType: "",
                                                     slot: "",
@@ -1292,6 +1438,8 @@ export function ActionBuilder(props: ActionBuilderProps) {
                                                     existing:
                                                         props.outcomes[0].value,
                                                     name: "",
+                                                    eligibilityCounter: "",
+                                                    additionalUse: false,
                                                     operation: "augment",
                                                     slotType: "",
                                                     slot: "",
@@ -1379,6 +1527,15 @@ export function ActionBuilder(props: ActionBuilderProps) {
                                                         props,
                                                     )}
                                                 </Text>
+                                                {draft.requiresEndedCycle && (
+                                                    <Text variant="small">
+                                                        {outcome.eligibilityCounter &&
+                                                            `Requires a positive ${props.counters.find((counter) => counter.value === outcome.eligibilityCounter)?.label} counter. `}
+                                                        {outcome.additionalUse
+                                                            ? "One additional use per model each cycle."
+                                                            : "Uses the ordinary action."}
+                                                    </Text>
+                                                )}
                                             </div>
                                         </div>
                                     ))}

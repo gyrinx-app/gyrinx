@@ -337,6 +337,19 @@ class ActionOutcome(Content):
     )
     position = models.PositiveIntegerField(default=0)
 
+    eligibility_counter = models.ForeignKey(
+        "library.Counter",
+        on_delete=models.PROTECT,
+        null=True,
+        blank=True,
+        related_name="eligible_outcomes",
+        help_text="Offer this outcome when the model has at least one point on this counter.",
+    )
+    additional_use = models.BooleanField(
+        default=False,
+        help_text="Allow this outcome once per cycle in addition to the model's ordinary action.",
+    )
+
     class Meta:
         ordering = ["action", "position", "created"]
         constraints = [
@@ -521,6 +534,37 @@ class ApplyChanges(Content):
     family = Family.FOUNDATION
 
 
+class ContributeTradePoints(Content):
+    """Add Trade Points to the gang's visit for the ended cycle."""
+
+    family = Family.FOUNDATION
+    amount = models.PositiveIntegerField(
+        null=True, blank=True, help_text="Fixed Trade Points to contribute."
+    )
+    counter = models.ForeignKey(
+        "library.Counter",
+        on_delete=models.PROTECT,
+        null=True,
+        blank=True,
+        related_name="visit_contributions",
+        help_text="Use this model's effective counter value.",
+    )
+
+    class Meta:
+        constraints = [
+            models.CheckConstraint(
+                condition=exactly_one_of(("counter", "amount"))
+                & (models.Q(amount__isnull=True) | models.Q(amount__gt=0)),
+                name="trade_contribution_has_one_amount",
+            ),
+        ]
+
+    def __str__(self):
+        if self.counter_id:
+            return f"Add Trade Points from {self.counter}"
+        return f"Add {self.amount} TP to the visit"
+
+
 class GiveGangCredits(Content):
     """Add credits to the gang’s stash."""
 
@@ -564,6 +608,13 @@ class ApplyChange(Content):
     apply_changes = models.ForeignKey(
         ApplyChanges, on_delete=models.CASCADE, related_name="changes"
     )
+    contribute_trade_points = models.OneToOneField(
+        ContributeTradePoints,
+        on_delete=models.PROTECT,
+        null=True,
+        blank=True,
+        related_name="applied_as",
+    )
     give_gang_credits = models.OneToOneField(
         GiveGangCredits,
         on_delete=models.PROTECT,
@@ -592,7 +643,12 @@ class ApplyChange(Content):
         constraints = [
             models.CheckConstraint(
                 condition=exactly_one_of(
-                    ("counter_change", "remove_picks", "give_gang_credits")
+                    (
+                        "counter_change",
+                        "remove_picks",
+                        "give_gang_credits",
+                        "contribute_trade_points",
+                    )
                 ),
                 name="apply_change_exactly_one_change",
             )
@@ -600,4 +656,9 @@ class ApplyChange(Content):
 
     @property
     def change(self):
-        return self.counter_change or self.remove_picks or self.give_gang_credits
+        return (
+            self.counter_change
+            or self.remove_picks
+            or self.give_gang_credits
+            or self.contribute_trade_points
+        )

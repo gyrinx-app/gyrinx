@@ -48,6 +48,8 @@ type Facts = ActionFactsData & {
     resume_href?: string;
     back_label?: string;
     done_href?: string;
+    visit_href?: string;
+    blocked_visit_href?: string;
     cancel_href?: string;
     undo_href?: string;
     tracking_unavailable?: boolean;
@@ -755,7 +757,11 @@ export function ActionWorkflow(props: ActionWorkflowProps) {
                         !f.correction &&
                         link(f.cancel_href, "Cancel")}
                     {link(f.undo_href, f.undo_label || "Undo advancement")}
-                    {link(f.done_href, "Done", "primary")}
+                    {link(
+                        f.done_href,
+                        "Done",
+                        f.visit_href ? "default" : "primary",
+                    )}
                     {f.submit_label && !f.recovery_only && (
                         <Button
                             type="submit"
@@ -866,6 +872,33 @@ export function ActionWorkflow(props: ActionWorkflowProps) {
                 {recovery}
                 {!acknowledged && !recovering && (
                     <>
+                        {f.stage === "visit-blocked" && (
+                            <FormSection
+                                title="Another Trading Post visit is open"
+                                boxed
+                            >
+                                {f.blocked_visit_href ? (
+                                    <>
+                                        <p>
+                                            Finish the open visit before adding
+                                            points for this cycle. Finishing
+                                            discards its unspent Trade Points.
+                                        </p>
+                                        {link(
+                                            f.blocked_visit_href,
+                                            "Manage existing visit",
+                                            "primary",
+                                        )}
+                                    </>
+                                ) : (
+                                    <p>
+                                        Ask the gang owner to finish the open
+                                        visit from Actions on the gang page.
+                                        Then resume this fighter’s action.
+                                    </p>
+                                )}
+                            </FormSection>
+                        )}
                         {f.prices.length > 0 && (
                             <FormSection title="Price" boxed>
                                 {f.prices.map((price, index) => (
@@ -1224,6 +1257,11 @@ export function ActionWorkflow(props: ActionWorkflowProps) {
                                 ].includes(f.stage) && (
                                     <ActionFacts
                                         facts={f}
+                                        completedAction={link(
+                                            f.visit_href,
+                                            "View gang visit",
+                                            "primary",
+                                        )}
                                         modelName={props.modelName}
                                         frozen={frozen}
                                         onNavigate={leave}

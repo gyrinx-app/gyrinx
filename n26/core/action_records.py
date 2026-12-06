@@ -227,6 +227,33 @@ def quote_for(fighter, action, *, gang=None):
     return Quote.coalesce(lines)
 
 
+def eligible_outcomes(action, fighter):
+    """Evaluate configured outcome requirements once for the acting model."""
+    from n26.core.trading import model_counter_readings
+
+    members = list(
+        action.outcomes.select_related(
+            "outcome__augment_carried_item__slot_type",
+            "outcome__resolve_advancement__slot",
+            "outcome__apply_changes",
+        )
+    )
+    if not any(member.eligibility_counter_id for member in members):
+        return [member.outcome for member in members]
+    readings = model_counter_readings(fighter)
+    return [
+        member.outcome
+        for member in members
+        if not member.eligibility_counter_id
+        or readings.get(member.eligibility_counter_id, (0, ""))[0] > 0
+    ]
+
+
+def _require_eligible_outcome(record, outcome):
+    if outcome not in eligible_outcomes(record.action, record.fighter):
+        raise Refusal("That outcome is not available for this model.")
+
+
 def _content_snapshot(action):
     """Content facts whose change requires another player review."""
     outcomes = []
@@ -242,6 +269,12 @@ def _content_snapshot(action):
             {
                 "membership": str(member.pk),
                 "membership_modified": member.modified.isoformat(),
+                **(
+                    {"eligibility_counter": str(member.eligibility_counter_id)}
+                    if member.eligibility_counter_id
+                    else {}
+                ),
+                **({"additional_use": True} if member.additional_use else {}),
                 "outcome": str(member.outcome_id),
                 "outcome_modified": member.outcome.modified.isoformat(),
                 "operation": type(configured).__name__,
@@ -280,9 +313,19 @@ def _operation_snapshot(configured):
     if isinstance(configured, ApplyChanges):
         values = []
         for member in configured.changes.select_related(
-            "counter_change", "remove_picks", "give_gang_credits"
+            "counter_change",
+            "remove_picks",
+            "give_gang_credits",
+            "contribute_trade_points",
         ):
-            if member.give_gang_credits_id:
+            if member.contribute_trade_points_id:
+                change = member.contribute_trade_points
+                value = {
+                    "kind": "trade_points",
+                    "counter": str(change.counter_id) if change.counter_id else None,
+                    "amount": change.amount,
+                }
+            elif member.give_gang_credits_id:
                 change = member.give_gang_credits
                 value = {"kind": "credits", "amount": change.amount}
             elif member.counter_change_id:
@@ -325,14 +368,25 @@ def _target_snapshot(record, configured, terms, *, quote=None):
     if isinstance(configured, ApplyChanges):
         values = []
         applied_bonus = False
-        simulated = {}
         # A normal review supplies its final quote and previews the state after
         # payment. Correction previews omit it because corrections never repay.
         projected = post_payment_counters(quote) if quote is not None else {}
         for member in configured.changes.select_related(
-            "counter_change__counter", "remove_picks__slot_type", "give_gang_credits"
+            "counter_change__counter",
+            "remove_picks__slot_type",
+            "give_gang_credits",
+            "contribute_trade_points__counter",
         ):
-            if member.give_gang_credits_id:
+            if member.contribute_trade_points_id:
+                from n26.core.trading import contribution_for
+
+                contribution = contribution_for(
+                    record, member.contribute_trade_points, projected
+                )
+                values.append(
+                    {"kind": "trade_points", "change": str(member.pk), **contribution}
+                )
+            elif member.give_gang_credits_id:
                 from n26.core.post_cycle import action_credit_bonuses
 
                 bonuses = [] if applied_bonus else action_credit_bonuses(record)
@@ -354,12 +408,11 @@ def _target_snapshot(record, configured, terms, *, quote=None):
                     "fighter",
                     record.action,
                 )
-                before = simulated.setdefault(
-                    assignment.pk,
-                    projected.get(str(assignment.pk), assignment.counter_value.value),
+                before = projected.get(
+                    str(assignment.pk), assignment.counter_value.value
                 )
                 after = before + _counter_change_delta(member.counter_change, before)
-                simulated[assignment.pk] = after
+                projected[str(assignment.pk)] = after
                 values.append(
                     {
                         "kind": "counter",
@@ -740,8 +793,7 @@ def review_action(op, record, *, outcome, terms=None):
         raise Refusal("That action use is no longer awaiting confirmation.")
     _validate_draft_definition(record)
     _validate_recorded_outcome(record, outcome)
-    if not record.action.outcomes.filter(outcome=outcome).exists():
-        raise Refusal("That outcome is not available for this action.")
+    _require_eligible_outcome(record, outcome)
     quote = quote_action(op, record.fighter, record.action)
     record.revision += 1
     record.terms = {
@@ -749,6 +801,7 @@ def review_action(op, record, *, outcome, terms=None):
         **_recorded_action_terms(record),
         "outcome": str(outcome.pk),
     }
+    record.outcome = outcome
     configured = outcome.operation
     if configured is None:
         raise LibraryError(f"{outcome} has no operation.")
@@ -758,7 +811,6 @@ def review_action(op, record, *, outcome, terms=None):
         "target": _target_snapshot(record, configured, record.terms, quote=quote),
         "terms": record.terms,
     }
-    record.outcome = outcome
     record.save(update_fields=["outcome", "revision", "terms", "review", "modified"])
     return record
 
@@ -783,8 +835,7 @@ def save_action_choices(op, record, *, outcome, terms):
     if record.state != ActionRecord.State.STARTED:
         raise Refusal("That action use is no longer being selected.")
     _validate_draft_definition(record)
-    if not record.action.outcomes.filter(outcome=outcome).exists():
-        raise Refusal("That outcome is not available for this action.")
+    _require_eligible_outcome(record, outcome)
     supplied = deepcopy(terms)
     _validate_recorded_outcome(record, outcome)
     supplied.pop("outcome", None)
@@ -805,7 +856,10 @@ def save_action_choices(op, record, *, outcome, terms):
 def _plan_apply_changes(op, record, operation, quote, rewards):
     changes = list(
         operation.changes.select_related(
-            "counter_change__counter", "remove_picks__slot_type", "give_gang_credits"
+            "counter_change__counter",
+            "remove_picks__slot_type",
+            "give_gang_credits",
+            "contribute_trade_points__counter",
         )
     )
     planned = []
@@ -813,7 +867,10 @@ def _plan_apply_changes(op, record, operation, quote, rewards):
     starting = {}
     projected = post_payment_counters(quote)
     for change in changes:
-        if change.give_gang_credits_id:
+        if change.contribute_trade_points_id:
+            line = next(line for line in rewards if line["change"] == str(change.pk))
+            planned.append(("trade_points", line["amount"], line["source"]))
+        elif change.give_gang_credits_id:
             planned.extend(
                 ("credits", line["amount"], line["name"])
                 for line in rewards
@@ -847,7 +904,7 @@ def _plan_apply_changes(op, record, operation, quote, rewards):
         after != starting[assignment_id] for assignment_id, after in simulated.items()
     )
     if (
-        not any(kind == "credits" for kind, _, _ in planned)
+        not any(kind in {"credits", "trade_points"} for kind, _, _ in planned)
         and not changed_counter
         and not any(kind == "picks" and target for kind, target, _ in planned)
     ):
@@ -866,7 +923,9 @@ def _plan_apply_changes(op, record, operation, quote, rewards):
 
 def _apply_changes(op, record, planned):
     for kind, target, configured in planned:
-        if kind == "credits":
+        if kind == "trade_points":
+            op.contribute_to_cycle_visit(record, amount=target, source=configured)
+        elif kind == "credits":
             op.receive_credits(target, configured, action_record=record)
         elif kind == "counter":
             assignment = Assignment.objects.select_related(
@@ -898,9 +957,11 @@ def _prepare_outcome(op, record, configured, quote, target):
     from n26.library.models import ApplyChanges, AugmentCarriedItem, ResolveAdvancement
 
     if isinstance(configured, ApplyChanges):
-        rewards = [change for change in target if change["kind"] == "credits"]
+        rewards = [
+            change for change in target if change["kind"] in {"credits", "trade_points"}
+        ]
         planned = _plan_apply_changes(op, record, configured, quote, rewards)
-        reward = sum(line["amount"] for line in rewards)
+        reward = sum(line["amount"] for line in rewards if line["kind"] == "credits")
         if reward and (balance := op.gang.recompute_credits()) is not None:
             payment = sum(
                 line.amount
@@ -980,6 +1041,19 @@ def _review_target_matches(record, configured, terms, reviewed, *, quote=None):
     from n26.library.models import ResolveAdvancement
 
     current = _target_snapshot(record, configured, terms, quote=quote)
+    if (
+        isinstance(current, list)
+        and isinstance(reviewed, list)
+        and len(current) == len(reviewed)
+    ):
+        # Two fighters may review before either has opened this cycle's visit.
+        # A review naming an existing visit remains pinned to that visit.
+        current = [
+            {**now, "visit": None}
+            if now["kind"] == "trade_points" and old.get("visit") is None
+            else now
+            for now, old in zip(current, reviewed, strict=True)
+        ]
     if current == reviewed:
         return True
     return (
@@ -1031,6 +1105,8 @@ def complete_action(op, record, *, revision, review, outcome):
     if outcome_member is None:
         raise Refusal("That outcome is not available for this action.")
     outcome = outcome_member.outcome
+    if outcome_member.eligibility_counter_id:
+        _require_eligible_outcome(record, outcome)
     quote = quote_action(op, record.fighter, record.action)
     if not quote.matches(review.get("price", [])):
         raise Refusal("The price changed. Review this action again.")
@@ -1049,11 +1125,13 @@ def complete_action(op, record, *, revision, review, outcome):
     apply_outcome()
     rating_after = record.fighter.recompute_rating()
     record.outcome = outcome
-    record.review = review
+    record.review = (
+        {**review, "additional_use": True} if outcome_member.additional_use else review
+    )
     if isinstance(configured, ApplyChanges) and any(
         line["kind"] == "credits" for line in review["target"]
     ):
-        record.review = {**review, "action_name": record.action.name}
+        record.review = {**record.review, "action_name": record.action.name}
     record.state = ActionRecord.State.COMPLETED
     record.completed_event = op.event(
         record.fighter,
@@ -1281,6 +1359,14 @@ def train_undo_snapshot(record):
         raise Refusal("Only completed training can be undone.")
     changes = action_changes(record)
     movement = changes.counters[0] if len(changes.counters) == 1 else None
+    if any(
+        line.get("kind") == "trade_points"
+        for line in record.review.get("target", [])
+        if isinstance(line, dict)
+    ):
+        raise Refusal(
+            "This training also contributed Trade Points. Undo cannot remove the XP on its own."
+        )
     if changes.credits_received:
         raise Refusal(
             "This training also paid credits. Undo cannot remove the XP on its own."
@@ -1355,6 +1441,77 @@ def _undo_train(op, record, expected):
     return record
 
 
+def visit_only_receipt(record):
+    target = record.review.get("target")
+    return (
+        isinstance(target, list)
+        and bool(target)
+        and not record.payment_id
+        and all(line["kind"] == "trade_points" for line in target)
+    )
+
+
+def visit_undo_snapshot(record):
+    from n26.core.reconcile import trade_points_spent_for
+
+    if record.state != ActionRecord.State.COMPLETED or not visit_only_receipt(record):
+        raise Refusal("This action has no completed contribution to undo.")
+    attendance = list(
+        record.ledger_events.filter(
+            kind=LedgerEvent.Kind.VISITED_TRADING_POST
+        ).select_related("trading_post_visit")
+    )
+    target = record.review["target"]
+    if (
+        len(attendance) != len(target)
+        or len({event.trading_post_visit_id for event in attendance}) != 1
+    ):
+        raise Refusal("The recorded contribution no longer matches the visit.")
+    visit = attendance[0].trading_post_visit
+    if visit is None or visit.closed_id or visit.gang_id != record.gang_id:
+        raise Refusal("This Trading Post visit has already ended.")
+    amount = sum(line["amount"] for line in target)
+    if visit.trade_points - trade_points_spent_for(visit) < amount:
+        raise Refusal(
+            "Refund the purchases that used these Trade Points before undoing this contribution."
+        )
+    return {
+        "record": str(record.pk),
+        "completed": str(record.completed_event_id),
+        "revision": record.revision,
+        "visit": str(visit.pk),
+        "amount": amount,
+    }
+
+
+def _undo_visit(op, record, expected):
+    from n26.core.models import Activity
+
+    if (
+        record.state == ActionRecord.State.UNDONE
+        and str(record.completed_event_id) == expected.get("completed")
+        and record.revision == expected.get("revision", -2) + 1
+    ):
+        return record
+    if expected != visit_undo_snapshot(record):
+        raise Refusal("Review the Trading Post contribution again.")
+    visit = Activity.objects.get(pk=expected["visit"], gang=op.gang)
+    visit.trade_points -= expected["amount"]
+    visit.save(update_fields=["trade_points", "modified"])
+    op.gang.forget_open_activities()
+    record.state = ActionRecord.State.UNDONE
+    record.revision += 1
+    record.save(update_fields=["state", "revision", "modified"])
+    op.event(
+        record.fighter,
+        LedgerEvent.Kind.ACTION_USE_UNDONE,
+        action_record=record,
+        trading_post_visit=visit,
+        note=f"{expected['amount']} TP removed",
+    )
+    return record
+
+
 def credit_only_receipt(record):
     target = record.review.get("target")
     return (
@@ -1422,6 +1579,8 @@ def undo_action(op, record, *, expected):
     _refuse_unless_owned(op, record.fighter)
     if is_standard_action(record.action, TRAIN):
         return _undo_train(op, record, expected)
+    if visit_only_receipt(record):
+        return _undo_visit(op, record, expected)
     if credit_only_receipt(record):
         return _undo_credit_action(op, record, expected)
     if (
@@ -1470,6 +1629,7 @@ def review_action_correction(op, record, *, terms):
     record.revision += 1
     record.review = {
         "correction": True,
+        "additional_use": record.review.get("additional_use", False),
         "content": _content_snapshot(record.action),
         "target": _target_snapshot(record, configured, proposed),
         "terms": proposed,
@@ -1521,6 +1681,10 @@ def correct_action(op, record, *, revision, review, terms):
         note=str(record.outcome),
     )
     record.terms = {**proposed, **_recorded_action_terms(record)}
-    record.review = {"correction_completed": True, "revision": record.revision}
+    record.review = {
+        "correction_completed": True,
+        "revision": record.revision,
+        "additional_use": record.review.get("additional_use", False),
+    }
     record.save(update_fields=["terms", "review", "modified"])
     return record, result

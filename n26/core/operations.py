@@ -1084,7 +1084,9 @@ class Operation:
                 "before starting another."
             )
 
-    def open_activity(self, kind, trade_points=None, *, miniature=None):
+    def open_activity(
+        self, kind, trade_points=None, *, miniature=None, action_record=None
+    ):
         """Open an activity and record its starting Trade Points in the journal.
 
         The activity references its opening event. Purchases record the activity
@@ -1103,6 +1105,7 @@ class Operation:
             miniature,
             LedgerEvent.Kind.ACTION_OPENED,
             note=note_for(kind, trade_points),
+            action_record=action_record,
         )
         activity = Activity.objects.create(
             gang=gang,
@@ -1187,14 +1190,50 @@ class Operation:
         self._refuse_if_open(kind)
         going = [visitor for visitor in visitors if visitor.visiting]
         amount = minted(going) if brought is None else brought
-        self.open_activity(kind, trade_points=amount)
+        visit = self.open_activity(kind, trade_points=amount)
         for visitor in going:
             self.event(
                 visitor.miniature,
                 LedgerEvent.Kind.VISITED_TRADING_POST,
+                trading_post_visit=visit,
                 note=visitor.rank[:255],
             )
         return self.gang
+
+    def contribute_to_cycle_visit(self, record, *, amount, source):
+        """Apply a reviewed fighter contribution to the gang's spending allowance.
+
+        The operation holds the gang lock across attendance, allowance changes
+        and purchases. After a visit closes, its unspent points expire.
+        """
+        from n26.core.models import Activity
+        from n26.core.trading import cycle_visit
+
+        if record.gang_id != self.gang.pk or not record.cycle_id:
+            raise Refusal("Choose a post-cycle action for this gang.")
+        if record.fighter.membership.gang_id != self.gang.pk:
+            raise Refusal("That model does not belong to this gang.")
+        if amount <= 0:
+            raise Refusal("The contribution must add at least one Trade Point.")
+        visit = cycle_visit(self.gang, record.cycle_id)
+        allowance = (visit.trade_points if visit else 0) + amount
+        if allowance > 2_147_483_647:
+            raise Refusal("This contribution exceeds the Trading Post allowance limit.")
+        if visit is None:
+            visit = self.open_activity(
+                Activity.Kind.TRADING_POST_VISIT, allowance, action_record=record
+            )
+        else:
+            visit.trade_points = allowance
+            visit.save(update_fields=["trade_points", "modified"])
+            self.gang.forget_open_activities()
+        return self.event(
+            record.fighter,
+            LedgerEvent.Kind.VISITED_TRADING_POST,
+            action_record=record,
+            trading_post_visit=visit,
+            note=source[:255],
+        )
 
     def leave_trading_post(self):
         """Close the current Trading Post visit and record its unused allowance.

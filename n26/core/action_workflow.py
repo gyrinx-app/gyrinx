@@ -22,6 +22,7 @@ from n26.core.action_stages import (
 )
 from n26.core.models import ActionRecord, Gang, Miniature, ModelChoiceReceipt
 from n26.core.operations import Refusal, operation
+from n26.core.trading import ConflictingVisit
 from n26.write_pause import guarded_write
 
 FORMAT = "fighter-action-v1"
@@ -589,7 +590,9 @@ def change(actor, pk, target, data):
                     "This action is no longer available. Review the current flow before continuing."
                 ]
             }
-    except ReviewChanged as refusal:
+    except (ReviewChanged, ConflictingVisit) as refusal:
+        if target.kind != "flow":
+            return ActionResult(errors={"__all__": [str(refusal)]})
         return ActionResult(
             conflict=True,
             code="revision_conflict",

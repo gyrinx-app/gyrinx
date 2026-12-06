@@ -466,6 +466,187 @@ def _create_visit_contribution():
         better.append(subtype)
 
 
+VISIT_ACTION = "Visit Trading Post"
+CONNECTED_COUNTER = "Additional Trading Post visit"
+
+
+def _visit_parts():
+    from n26.library.models import Action, Counter, Profile, Skill, Subtype
+
+    return (
+        _by_name(Action, VISIT_ACTION, qualifier=""),
+        visit_contribution_counter(),
+        _by_name(Counter, CONNECTED_COUNTER),
+        [_by_name(Subtype, rank, qualifier="") for rank, _ in VISIT_CONTRIBUTIONS],
+        _by_name(Subtype, "Spyrer", qualifier=""),
+        _by_name(Skill, "Connected", qualifier=""),
+        _by_name(Profile, "Underhive Trader", qualifier=""),
+    )
+
+
+def _visit_definition_matches(action, ordinary, extra):
+    if not action or not action.requires_ended_cycle or not ordinary or not extra:
+        return False
+    ways = action.outcomes
+    return (
+        ways.count() == 2
+        and ways.filter(
+            additional_use=False,
+            eligibility_counter=ordinary,
+            outcome__apply_changes__changes__contribute_trade_points__counter=ordinary,
+        ).exists()
+        and ways.filter(
+            additional_use=True,
+            eligibility_counter=extra,
+            outcome__apply_changes__changes__contribute_trade_points__amount=1,
+        ).exists()
+    )
+
+
+def _check_cycle_visit():
+    action, ordinary, extra, ranks, spyrer, skill, trader = _visit_parts()
+    if not _visit_definition_matches(action, ordinary, extra):
+        return 0, 5
+    present = 1
+    for rank in ranks:
+        if (
+            rank
+            and _action_grants(rank, action, excluded_subtype=spyrer).exists()
+            and _raises_visit_counter(rank, ordinary).exists()
+        ):
+            present += 1
+    if (
+        skill
+        and _action_grants(skill, action, excluded_subtype=spyrer).exists()
+        and _raises_visit_counter(skill, extra)
+        .filter(contributes_to_counter__amount=1)
+        .exists()
+    ):
+        present += 1
+    if (
+        trader
+        and _action_grants(trader, action, excluded_subtype=spyrer).exists()
+        and set(
+            _raises_visit_counter(trader, ordinary).values_list(
+                "contributes_to_counter__amount", flat=True
+            )
+        )
+        == {1, 2}
+    ):
+        present += 1
+    return present, 5
+
+
+def visit_foundation_modifiers():
+    from django.db.models import Q
+
+    action, _, extra, ranks, spyrer, skill, _ = _visit_parts()
+    keep = Q(pk__in=())
+    if action and spyrer:
+        for carrier in (*ranks, skill):
+            if carrier:
+                keep |= Q(
+                    pk__in=_action_grants(
+                        carrier, action, excluded_subtype=spyrer
+                    ).values("pk")
+                )
+    if skill and extra:
+        keep |= Q(pk__in=_raises_visit_counter(skill, extra).values("pk"))
+    return keep
+
+
+def _configure_visit_carriers(action, ordinary, extra, ranks, spyrer, skill, trader):
+    from n26.library import authoring
+
+    _attach_action_grants(
+        action, [carrier for carrier in (*ranks, skill, trader) if carrier], spyrer
+    )
+    if skill and not _raises_visit_counter(skill, extra).exists():
+        authoring.modifier(
+            "Connected additional visit",
+            authoring.targets_model(),
+            authoring.ef_contributes_to_counter(extra, 1),
+            attach_to=skill,
+        )
+    if trader:
+        leader, champion = ranks
+        # Top up a Champion to two and leave a Leader's existing two intact.
+        for amount, excluded, required in [
+            (2, [leader, champion, spyrer], []),
+            (1, [leader, spyrer], [champion]),
+        ]:
+            if (
+                _raises_visit_counter(trader, ordinary)
+                .filter(contributes_to_counter__amount=amount)
+                .exists()
+            ):
+                continue
+            conditions = [authoring.has_subtypes(*excluded, negate=True)]
+            if required:
+                conditions.append(authoring.has_subtypes(*required))
+            authoring.modifier(
+                f"Underhive Trader contributes {amount} TP",
+                authoring.targets_model(*conditions),
+                authoring.ef_contributes_to_counter(ordinary, amount),
+                attach_to=trader,
+            )
+
+
+def _create_cycle_visit():
+    from django.db import transaction
+
+    from n26.library import authoring
+
+    with transaction.atomic():
+        _create_visit_contribution()
+        action, ordinary, extra, ranks, spyrer, skill, trader = _visit_parts()
+        if extra is None:
+            extra = authoring.create_counter(CONNECTED_COUNTER, drawn=False)
+        if action is None:
+            action = authoring.create_action(
+                VISIT_ACTION, "post_cycle", requires_ended_cycle=True
+            )
+            for name, change, gate, additional in [
+                (
+                    "Ordinary visit",
+                    authoring.contribute_trade_points(counter=ordinary),
+                    ordinary,
+                    False,
+                ),
+                (
+                    "Connected visit",
+                    authoring.contribute_trade_points(amount=1),
+                    extra,
+                    True,
+                ),
+            ]:
+                outcome = authoring.create_outcome(
+                    name, authoring.apply_changes(change)
+                )
+                authoring.add_action_outcome(
+                    action, outcome, eligibility_counter=gate, additional_use=additional
+                )
+        if not _visit_definition_matches(action, ordinary, extra):
+            raise ValidationError(
+                "The existing Visit Trading Post action conflicts with this setup."
+            )
+        _configure_visit_carriers(action, ordinary, extra, ranks, spyrer, skill, trader)
+
+
+def grant_imported_visit_actions(created):
+    from n26.library.models import Profile, Skill
+
+    if not any(
+        isinstance(row, (Profile, Skill))
+        and row.name.casefold() in {"connected", "underhive trader"}
+        for row in created
+    ):
+        return
+    action, ordinary, extra, ranks, spyrer, skill, trader = _visit_parts()
+    if all(ranks) and spyrer and _visit_definition_matches(action, ordinary, extra):
+        _configure_visit_carriers(action, ordinary, extra, ranks, spyrer, skill, trader)
+
+
 def _create_built_in_actions():
     from n26.library.authoring import configure_trading_post_visit, create_gang_type
     from n26.library.models import BuiltInAction, GangType
@@ -2714,10 +2895,10 @@ def _create_territory_actions():
                 )
             if name == WORK_TERRITORY:
                 _work_territory_adjustments(action, create=True)
-            _attach_territory_grants(action, carriers, excluded_subtype)
+            _attach_action_grants(action, carriers, excluded_subtype)
 
 
-def _attach_territory_grants(action, carriers, excluded_subtype, *, incoming=None):
+def _attach_action_grants(action, carriers, excluded_subtype, *, incoming=None):
     from n26.library import authoring
 
     missing = [
@@ -2798,7 +2979,7 @@ def grant_imported_territory_actions(created):
         if name != TERRORISE_TERRITORY and excluded is None:
             continue
         if new.intersection(carriers):
-            _attach_territory_grants(action, carriers, excluded, incoming=new)
+            _attach_action_grants(action, carriers, excluded, incoming=new)
         if name == WORK_TERRITORY and any(
             isinstance(row, (Skill, GangType)) for row in new
         ):
@@ -2984,6 +3165,13 @@ STANDARD_CONTENT = {
             ),
             check=_check_trading_post,
             create=_create_trading_post,
+        ),
+        StandardContent(
+            key="post-cycle-trading-post",
+            name="Visit Trading Post",
+            help="Set up ordinary visits for Leaders, Champions and Underhive Traders, and additional visits for models with Connected.",
+            check=_check_cycle_visit,
+            create=_create_cycle_visit,
         ),
         StandardContent(
             key="territory-credit-actions",

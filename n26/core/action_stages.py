@@ -38,14 +38,18 @@ from n26.core.action_records import (
     check_record_cycle,
     credit_only_receipt,
     credit_undo_snapshot,
+    eligible_outcomes,
     preview_changes_review,
     quote_for,
     train_undo_snapshot,
+    visit_only_receipt,
+    visit_undo_snapshot,
 )
 from n26.core.counter_tracking import is_active as counter_tracking_is_active
 from n26.core.flow import FlowStep
 from n26.core.models import ActionAllowance, ActionRecord, LedgerEvent
 from n26.core.operations import Refusal
+from n26.core.trading import ConflictingVisit
 from n26.library.fighter_action_content import TRAIN, is_standard_action
 from n26.library.models import (
     Action,
@@ -182,8 +186,8 @@ def _outcomes(action):
     ]
 
 
-def single_outcome(action):
-    outcomes = _outcomes(action)
+def single_outcome(action, fighter):
+    outcomes = eligible_outcomes(action, fighter)
     return outcomes[0] if len(outcomes) == 1 else None
 
 
@@ -257,7 +261,12 @@ def _steps(
         middle = (
             [("choose", "Item and tier")]
             if isinstance(configured, AugmentCarriedItem)
-            else ([("choose", "Selection")] if configured is None else [])
+            else (
+                [("choose", "Selection")]
+                if configured is None
+                and any(not item.apply_changes_id for item in outcomes)
+                else []
+            )
         )
         stages = [("correct", "Choose tier")] if correction else [*choice, *middle]
         stages += [("review", "Review"), ("done", "Completed")]
@@ -385,7 +394,7 @@ def _page(
     sequence = back != reverse("n26-edit-fighter", args=[fighter.pk])
     direct_train = is_standard_action(action, TRAIN) and stage in {"review", "done"}
     if available_outcomes is None and not direct_train:
-        available_outcomes = _outcomes(action)
+        available_outcomes = eligible_outcomes(action, fighter)
     cancel_href = flow_url(fighter, record, "cancel") if _can_cancel(record) else ""
     outcome_href = (
         flow_url(fighter, record, "outcome")
@@ -496,9 +505,57 @@ def _page(
     )
 
 
+def _completed_visit(record, actor, visit_only):
+    visit_href = ""
+    visit_note = ""
+    can_undo_visit = False
+    target = record.review.get("target")
+    if isinstance(target, list) and any(
+        line["kind"] == "trade_points" for line in target
+    ):
+        open_visit = record.ledger_events.filter(
+            kind=LedgerEvent.Kind.VISITED_TRADING_POST,
+            trading_post_visit__isnull=False,
+            trading_post_visit__closed__isnull=True,
+        ).exists()
+        if not open_visit:
+            visit_note = "This Trading Post visit has ended."
+        elif record.gang.owner_id == actor.pk:
+            visit_href = reverse("n26-gang-trade-points", args=[record.gang_id])
+        else:
+            visit_note = "The gang owner can spend these Trade Points or finish the visit from Actions on the gang page."
+        if visit_only and open_visit:
+            try:
+                visit_undo_snapshot(record)
+                can_undo_visit = True
+            except Refusal as refusal:
+                visit_note = " ".join(filter(None, (visit_note, str(refusal))))
+    return visit_href, visit_note, can_undo_visit
+
+
 def _refusal_page(command, fighter, action, refusal, *, record=None, correction=False):
     if command.submitted:
         raise refusal
+    if isinstance(refusal, ConflictingVisit):
+        manage_href = ""
+        if fighter.gang.owner_id == command.actor.pk:
+            manage_href = reverse("n26-gang-trade-points", args=[fighter.gang.pk])
+            if record:
+                manage_href += "?" + urlencode(
+                    {
+                        "return_url": flow_url(fighter, record, "resume"),
+                        "visit": str(refusal.visit_id),
+                    }
+                )
+        return _page(
+            command,
+            fighter,
+            action,
+            record=record,
+            stage="visit-blocked",
+            form=EmptyActionForm(),
+            blocked_visit_href=manage_href,
+        )
     form = EmptyActionForm({})
     form.add_error(None, str(refusal))
     return _page(
@@ -631,6 +688,14 @@ def _review_choice(record, *, include_roll=True):
     return None
 
 
+def _visit_receipt_lines(changes):
+    return [
+        ReceiptLine(line["source"], f"+{line['amount']} TP", "trade_points")
+        for line in changes
+        if line["kind"] == "trade_points"
+    ]
+
+
 def _applied_facts(record):
     from n26.core.advancements import advancement_effect_text
 
@@ -648,6 +713,7 @@ def _applied_facts(record):
         else []
     )
     credit_rewards = [change for change in target if change["kind"] == "credits"]
+    receipt = (*receipt, *_visit_receipt_lines(target))
     if len(credit_rewards) > 1:
         receipt = (
             *(
@@ -706,7 +772,9 @@ def _applied_facts(record):
         if record.payment_id and applied_review
         else (),
         "change_preview": [
-            change for change in target if change["kind"] not in {"counter", "credits"}
+            change
+            for change in target
+            if change["kind"] not in {"counter", "credits", "trade_points"}
         ],
         "post_cycle_warning": record.review.get("cycle_warning", ""),
         "show_outcome": not is_standard_action(record.action, TRAIN)
@@ -783,7 +851,7 @@ def action_start(command, fighter, action_id):
     allowances = [row for row in allowances if not allowance_hold_reason(row)]
     if not allowances and held:
         return _held_page(command, fighter, action, allowance_hold_reason(held[0]))
-    outcomes = _outcomes(action)
+    outcomes = eligible_outcomes(action, fighter)
     initial = {
         "request_key": uuid4(),
         "outcome": str(outcomes[0].pk) if len(outcomes) == 1 else "",
@@ -1077,7 +1145,15 @@ def action_flow(command, fighter, record_id, step):
         "outcome",
         "review",
     }:
-        outcomes = _outcomes(record.action)
+        outcomes = eligible_outcomes(record.action, fighter)
+        if not outcomes:
+            return _refusal_page(
+                command,
+                fighter,
+                record.action,
+                Refusal("This model has no available outcomes for this action."),
+                record=record,
+            )
         if len(outcomes) == 1:
             (outcome,) = outcomes
             first_step = (
@@ -1144,6 +1220,10 @@ def action_flow(command, fighter, record_id, step):
         can_correct = not isinstance(record.outcome.operation, ApplyChanges)
         train = is_standard_action(record.action, TRAIN)
         credit_action = credit_only_receipt(record)
+        visit = visit_only_receipt(record)
+        visit_href, visit_note, can_undo_visit = _completed_visit(
+            record, command.actor, visit
+        )
         return _page(
             command,
             fighter,
@@ -1151,10 +1231,13 @@ def action_flow(command, fighter, record_id, step):
             record=record,
             stage="done",
             **_applied_facts(record),
+            visit_href=visit_href,
+            visit_note=visit_note,
             correct_href=flow_url(fighter, record, "correct") if can_correct else "",
             undo_href=flow_url(fighter, record, "undo")
             if train
             or credit_action
+            or can_undo_visit
             or (
                 record.allowance_id
                 and isinstance(record.outcome.operation, ResolveAdvancement)
@@ -1165,12 +1248,14 @@ def action_flow(command, fighter, record_id, step):
                 if train
                 else f"Undo {record.review.get('action_name', str(record.action))}"
                 if credit_action
+                else "Undo contribution"
+                if visit
                 else "Undo advancement"
             ),
         )
     correction = record.state == ActionRecord.State.COMPLETED
     if step == "outcome" and not correction:
-        outcomes = _outcomes(record.action)
+        outcomes = eligible_outcomes(record.action, fighter)
         if not _has_outcome_choice(outcomes, record):
             return navigate(flow_url(fighter, record, "resume"))
         return _choose_outcome(command, fighter, record, outcomes)
@@ -1244,22 +1329,29 @@ def _choose_outcome(command, fighter, record, outcomes):
                 raise
             form.add_error(None, str(refusal))
     try:
-        prices = payment_figures(quote_for(fighter, record.action))
+        quote = quote_for(fighter, record.action)
     except Refusal as refusal:
         return _refusal_page(command, fighter, record.action, refusal, record=record)
+    from n26.core.trading import visit_choice_descriptions
+
+    descriptions = (
+        visit_choice_descriptions(record, outcomes, quote)
+        if record.action.requires_ended_cycle
+        else {}
+    )
     return _page(
         command,
         fighter,
         record.action,
         record=record,
         form=form,
-        prices=prices,
+        prices=payment_figures(quote),
         available_outcomes=outcomes,
         outcomes=[
             {
                 "key": str(item.pk),
                 "name": str(item),
-                "description": _description(item),
+                "description": descriptions.get(item.pk, _description(item)),
                 "checked": str(form["outcome"].value()) == str(item.pk),
             }
             for item in outcomes
@@ -1354,7 +1446,7 @@ def _review(command, fighter, record, *, correction, start_form=None, start=None
             flow_url(fighter, record, "correct" if correction else "outcome")
         )
     train = is_standard_action(record.action, TRAIN)
-    outcomes = [] if train else _outcomes(record.action)
+    outcomes = [] if train else eligible_outcomes(record.action, fighter)
     change_href = ""
     if not train:
         if applies_changes:
@@ -1413,7 +1505,7 @@ def _review(command, fighter, record, *, correction, start_form=None, start=None
                         if warning
                         and applies_changes
                         and any(
-                            line["kind"] == "credits"
+                            line["kind"] in {"credits", "trade_points"}
                             for line in reviewed["review"]["target"]
                         )
                         else reviewed["review"],
@@ -1430,6 +1522,7 @@ def _review(command, fighter, record, *, correction, start_form=None, start=None
         ReceiptLine(line["name"], f"{line['amount']:+}¢", "credits")
         for line in credit_rewards
     ]
+    review_lines.extend(_visit_receipt_lines(changes))
     if len(credit_rewards) > 1:
         total = sum(line["amount"] for line in credit_rewards)
         review_lines.append(
@@ -1466,7 +1559,9 @@ def _review(command, fighter, record, *, correction, start_form=None, start=None
         post_cycle_warning=warning,
         post_cycle_usage=" ".join((usage, *cycle_review.limit_details)),
         receipt=review_lines,
-        change_preview=changes,
+        change_preview=[
+            change for change in changes if change["kind"] != "trade_points"
+        ],
         retained_payment=bool(record.payment_id),
         retained_roll=bool(
             getattr(
@@ -1493,11 +1588,14 @@ def _undo(command, fighter, record):
 
     train = is_standard_action(record.action, TRAIN)
     credit_action = credit_only_receipt(record)
+    visit = visit_only_receipt(record)
     subject = (
         "training"
         if train
         else record.review.get("action_name", str(record.action))
         if credit_action
+        else "contribution"
+        if visit
         else "advancement"
     )
     label = f"Undo {subject}"
@@ -1516,11 +1614,13 @@ def _undo(command, fighter, record):
             "Training undone. 2 XP removed."
             if train
             else f"{subject} undone."
-            if credit_action
+            if credit_action or visit
             else "Advancement undone. Its earned use is waiting again.",
         )
         home = record_home(fighter, record, command.actor)
-        if credit_action and home != reverse("n26-edit-fighter", args=[fighter.pk]):
+        if (credit_action or visit) and home != reverse(
+            "n26-edit-fighter", args=[fighter.pk]
+        ):
             home += "?actions=recorded"
         return navigate(home)
     try:
@@ -1529,6 +1629,8 @@ def _undo(command, fighter, record):
             if train
             else credit_undo_snapshot(record)
             if credit_action
+            else visit_undo_snapshot(record)
+            if visit
             else advancement_undo_snapshot(record)
         )
     except Refusal as refusal:
@@ -1545,6 +1647,16 @@ def _undo(command, fighter, record):
                     "before": expected["before"],
                     "after": expected["after"],
                 }
+            ],
+        }
+    elif visit:
+        facts = {
+            "undo_label": label,
+            "undo_detail": "This removes the model’s contribution from the open visit.",
+            "receipt": [
+                ReceiptLine(
+                    "Trading Post visit", f"−{expected['amount']} TP", "trade_points"
+                )
             ],
         }
     elif credit_action:

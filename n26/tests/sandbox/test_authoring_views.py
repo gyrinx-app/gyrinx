@@ -104,6 +104,26 @@ class TestTheMenuIsBackedBySpecs:
             response = client.get(f"/n26/authoring/{kind}/")
             assert response.status_code == 200, kind
 
+    def test_listing_more_counter_contributions_uses_the_same_queries(
+        self, author, client, default_pack
+    ):
+        from django.db import connection
+        from django.test.utils import CaptureQueriesContext
+
+        from n26.library import authoring
+
+        url = "/n26/authoring/contribute-trade-points/"
+        counter = authoring.create_counter("Contact rating")
+        authoring.contribute_trade_points(counter=counter)
+        client.get(url)
+        with CaptureQueriesContext(connection) as small:
+            assert client.get(url).status_code == 200
+        for _ in range(8):
+            authoring.contribute_trade_points(counter=counter)
+        with CaptureQueriesContext(connection) as large:
+            assert client.get(url).status_code == 200
+        assert len(large) == len(small)
+
     def test_an_unknown_kind_is_a_404(self, author, client, default_pack):
         assert client.get("/n26/authoring/gadget/").status_code == 404
 

@@ -133,13 +133,29 @@ def action_review(record):
     ):
         return PostCycleActionReview()
     completed = completed_actions(record.gang, record.cycle_id).exclude(pk=record.pk)
-    prior = set(
+    uses = list(
         completed.filter(fighter_id=record.fighter_id).values_list(
-            "action_id", flat=True
+            "action_id", "outcome_id", "review__additional_use"
         )
     )
+    prior = {action for action, _, _ in uses}
+    ordinary = {action for action, _, additional in uses if not additional}
+    additional_use = (
+        record.outcome_id
+        and record.action.outcomes.filter(
+            outcome_id=record.outcome_id, additional_use=True
+        ).exists()
+    )
     warnings = []
-    if prior and not (
+    if additional_use:
+        if any(
+            action == record.action_id and outcome == record.outcome_id and extra
+            for action, outcome, extra in uses
+        ):
+            warnings.append(
+                f"{record.fighter.name} has already used {record.outcome} in {record.cycle.name}. Continuing records another use."
+            )
+    elif ordinary and not (
         record.action_id in prior
         and is_standard_action(record.action, "Suit Evolution")
     ):
@@ -191,10 +207,15 @@ def action_review(record):
             warnings.append(
                 f"This gang has reached its limit of {limit} fighters for {record.action} this cycle."
             )
+    if additional_use:
+        limit_details = (
+            *limit_details,
+            "This uses the model’s additional action for this outcome.",
+        )
     return PostCycleActionReview(" ".join(warnings), count, limit, limit_details)
 
 
-def fighter_rows(gang, card, index, cycle, drafts):
+def fighter_rows(gang, card, index, cycle, drafts, *, tracking=None):
     blocked = {(draft.fighter_id, draft.action_id) for draft in drafts}
     completed = dict(
         completed_actions(gang, cycle.pk)
@@ -206,7 +227,8 @@ def fighter_rows(gang, card, index, cycle, drafts):
     fighters = list(
         Miniature.objects.filter(membership__gang=gang, membership__archived=False)
     )
-    tracking = counter_tracking_active()
+    if tracking is None:
+        tracking = counter_tracking_active()
     earned = defaultdict(dict)
     if tracking:
         for fighter_id, action_id, name in (
@@ -333,14 +355,30 @@ def links(actor, *, campaign=None, gang=None, card=None):
         else None
     )
     available_count = None
+    visit_action = None
     if card is not None:
         index = build_modifier_index(carriers(card, *card.members.values()))
+        drafts = list(drafts_for(gang))
+        tracking = counter_tracking_active()
+        fighters = fighter_rows(gang, card, index, cycle, drafts, tracking=tracking)
+        if actor.pk == gang.owner_id and tracking:
+            offered = {action["id"] for row in fighters for action in row["actions"]}
+            offered.update(str(d.action_id) for d in drafts if d.cycle_id == cycle.pk)
+            visit_action = (
+                Action.objects.filter(
+                    pk__in=offered,
+                    outcomes__outcome__apply_changes__changes__contribute_trade_points__isnull=False,
+                )
+                .order_by("name", "pk")
+                .values_list("pk", flat=True)
+                .first()
+            )
         available_count = sum(
             any(
                 action["earned"] or not row["completedCount"]
                 for action in row["actions"]
             )
-            for row in fighter_rows(gang, card, index, cycle, drafts_for(gang))
+            for row in fighters
         )
     rows = []
     phase = entry.receipt["current_phase"]["name"]
@@ -355,6 +393,7 @@ def links(actor, *, campaign=None, gang=None, card=None):
             dict(
                 name=member.gang.name,
                 available_count=available_count,
+                visit_action=visit_action,
                 cycle=entry.receipt[
                     "current_cycle" if entry.kind == "finished" else "previous_cycle"
                 ],

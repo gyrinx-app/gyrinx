@@ -9,7 +9,7 @@ from django.contrib.auth.decorators import login_required
 from django.core.paginator import Paginator
 from django.db.models import Count, OuterRef, Subquery
 from django.db.models.functions import Coalesce
-from django.http import Http404, JsonResponse
+from django.http import Http404, HttpResponseRedirect, JsonResponse
 from django.shortcuts import redirect, render
 from django.urls import reverse
 from django.views.decorators.cache import never_cache
@@ -1698,20 +1698,33 @@ def gang_trade_points(request, pk):
     visit_excluded = not trading_post_visit_relevant(gang)
     at = reverse("n26-gang-trade-points", args=[gang.pk])
 
+    from n26.flags import post_cycle_enabled
+
+    manual = request.GET.get("manual") == "1" and post_cycle_enabled(request.user)
+    if manual:
+        at += "?manual=1"
+    resume = own_address(request, request.GET.get("return_url"))
+    expected_visit = request.GET.get("visit")
     if request.method == "POST" and request.POST.get("act") == "finish":
-        if gang.visiting_trading_post:
+        with operation(gang, actor=request.user) as op:
+            visit = gang.open_visit
+            if visit is None or (expected_visit and str(visit.pk) != expected_visit):
+                return HttpResponseRedirect(resume or at)
             left = gang.trade_points_left
-            with operation(gang, actor=request.user) as op:
-                op.leave_trading_post()
-            record(request, N26Noun.GANG, EventVerb.UPDATE, gang, trade_points=None)
-            if left == 1:
-                lost = " 1 unspent Trade Point was discarded."
-            elif left > 0:
-                lost = f" {left} unspent Trade Points were discarded."
-            else:
-                lost = ""
-            messages.success(request, f"{gang.name} left the Trading Post.{lost}")
-        return redirect(at)
+            op.leave_trading_post()
+        record(request, N26Noun.GANG, EventVerb.UPDATE, gang, trade_points=None)
+        if left == 1:
+            lost = " 1 unspent Trade Point was discarded."
+        elif left > 0:
+            lost = f" {left} unspent Trade Points were discarded."
+        else:
+            lost = ""
+        messages.success(request, f"{gang.name} left the Trading Post.{lost}")
+        return HttpResponseRedirect(resume or at)
+
+    if request.method == "GET" and resume and expected_visit:
+        if not gang.open_visit or str(gang.open_visit.pk) != expected_visit:
+            return HttpResponseRedirect(resume)
 
     if request.method == "POST":
         # Do not replace an open visit or silently discard its remaining points.
@@ -1791,7 +1804,11 @@ def gang_trade_points(request, pk):
             "gang": gang,
             "action": at,
             "post": _the_trading_post(),
-            "visit_card": visit_card(receipt, at) if receipt else None,
+            "visit_card": visit_card(
+                receipt, request.get_full_path() if resume and expected_visit else at
+            )
+            if receipt
+            else None,
             "founding_card": founding_card(gang, founding_at) if founding_at else None,
             "start_founding": founding_at
             if completed is None and not gang.visiting_trading_post
@@ -1801,7 +1818,13 @@ def gang_trade_points(request, pk):
             if reopen_founding
             else None,
             "visitors": offered,
-            "start_help": _start_help(offered),
+            "visit_title": "Manual Trading Post visit"
+            if manual
+            else "Visit Trading Post",
+            "start_help": (
+                "This visit is separate from the campaign cycle. " if manual else ""
+            )
+            + _start_help(offered),
             "amount_label": amount_label,
             "trade_points_form": _trade_points_form(
                 offered,

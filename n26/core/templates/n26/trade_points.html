@@ -38,7 +38,7 @@ their own endpoint and return to this tab through a validated return URL.
         {% else %}
             <form method="post" action="{{ action }}">
                 {% csrf_token %}
-                <c-n26.form-section title="Visit Trading Post"
+                <c-n26.form-section title="{{ visit_title }}"
                                     :boxed="True"
                                     description="{{ start_help }}">
                     {% react_host "trade-points" trade_points_form %}

@@ -703,6 +703,37 @@ class TestAFigureInPlaceOfARank:
         assert receipt_for(gang).summary == "Champion"
 
 
+def test_visit_receipt_includes_later_attendance_and_keeps_legacy_history(
+    gang, fighter
+):
+    from n26.core.operations import operation
+    from n26.core.trading import Visitor
+
+    with operation(gang, actor=gang.owner) as op:
+        op.visit_trading_post([Visitor(fighter, "Leader", 2, visiting=True)])
+    visit = gang.open_visit
+    first = visit.attendance_events.get()
+    assert first.kind == LedgerEvent.Kind.VISITED_TRADING_POST
+    # Earlier visits linked attendance only by the opening batch.
+    LedgerEvent.objects.filter(pk=first.pk).update(trading_post_visit=None)
+    with operation(gang, actor=gang.owner) as op:
+        op.event(
+            fighter,
+            LedgerEvent.Kind.VISITED_TRADING_POST,
+            trading_post_visit=visit,
+            note="Connected",
+        )
+    with operation(gang, actor=gang.owner) as op:
+        op.event(fighter, LedgerEvent.Kind.VISITED_TRADING_POST, note="Different batch")
+    assert sorted(row.rank for row in receipt_for(gang).contributors) == [
+        "Connected",
+        "Leader",
+    ]
+    leave_trading_post(gang)
+    visit_trading_post(gang, brought=1)
+    assert not receipt_for(gang).contributors
+
+
 class TestWhatTheHistorySays:
     """History shows Trade Points spent or refunded per purchase and unspent points
     discarded when a visit closes.
