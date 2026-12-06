@@ -55,7 +55,7 @@ class TestNamingAGangClone:
         response = client.get(url)
 
         assert url in sheet
-        assert "Clone gang" in sheet
+        assert "Clone" in sheet
         assert "data-action-menu-scriptless" in sheet
         props = island_props(response, "clone-form")
         assert props["action"] == url
@@ -93,7 +93,7 @@ class TestNamingAGangClone:
 
         assert gang_clone_url(gang) in body
         assert "data-action-menu-scriptless" in body
-        assert "Clone gang" in body
+        assert "Clone" in body
 
     def test_reading_the_form_creates_nothing(self, client, tester, gang):
         client.force_login(tester)

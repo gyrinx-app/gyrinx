@@ -2628,6 +2628,15 @@ def recipes():
                 "printer",
                 "dices",
                 "trophy",
+                "layout-grid",
+                "gallery-horizontal",
+                "book-open",
+                "chevron-left",
+                "chevron-right",
+                "rotate-cw",
+                "circle-minus",
+                "zoom-in",
+                "zoom-out",
             )
         },
     }
