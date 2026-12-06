@@ -1818,6 +1818,26 @@ class CampaignGroupingForm(forms.Form):
         return colours
 
 
+class TacticNotesForm(forms.Form):
+    """Limit the stored HTML after stripping unsupported formatting."""
+
+    revision = forms.IntegerField(min_value=0)
+    notes = forms.CharField(required=False, strip=False, max_length=100_000)
+
+    def clean_notes(self):
+        from n26.core.templatetags.richtext import (
+            TACTICS_NOTES_MAX_LENGTH,
+            clean_tactics_notes,
+        )
+
+        notes = clean_tactics_notes(self.cleaned_data["notes"])
+        if len(notes) > TACTICS_NOTES_MAX_LENGTH:
+            raise forms.ValidationError(
+                "These notes are too long to save. Shorten them and try again."
+            )
+        return notes
+
+
 class RollTacticsForm(forms.Form):
     """Which table to roll Gang Tactics on, and how many to roll.
 

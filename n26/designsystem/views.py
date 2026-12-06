@@ -229,6 +229,24 @@ def reorder_demo(request):
 
 
 @staff_member_required
+def tactic_card_preview(request):
+    from n26.core.colours import GANG_COLOURS
+
+    return render(
+        request,
+        "designsystem/tactic_card_preview.html",
+        _base_context("tactic_card_preview")
+        | {
+            "demo": {"colours": GANG_COLOURS},
+            "source": (
+                Path(__file__).resolve().parent.parent
+                / "frontend/islands/gang-tactics/CardDemo.tsx"
+            ).read_text(),
+        },
+    )
+
+
+@staff_member_required
 def react_model_preview(request):
     """Compare the two preview renderers using the same database-free cards."""
     from dataclasses import replace

@@ -19,12 +19,14 @@ export function fitRules(
 
 export function useFittedRules(
     ref: RefObject<HTMLDivElement | null>,
-    content: unknown,
+    content: string,
+    printView: boolean,
 ) {
     useLayoutEffect(() => {
         const box = ref.current;
         const rules = box?.firstElementChild as HTMLElement | null;
-        if (!box || !rules) return;
+        if (!content || !box || !rules) return;
+        const printMedia = window.matchMedia("print");
         let disposed = false;
         const fit = () => {
             if (disposed || !box.clientHeight) return;
@@ -42,18 +44,26 @@ export function useFittedRules(
             });
             rules.style.fontSize = `${size}px`;
         };
-        fit();
-        const observer = new ResizeObserver(fit);
+        const fitForMedia = () => {
+            if (printView || printMedia.matches) fit();
+            else rules.style.removeProperty("font-size");
+        };
+        fitForMedia();
+        const observer = new ResizeObserver(fitForMedia);
         observer.observe(box);
         // Print uses physical dimensions rather than screen zoom.
         window.addEventListener("beforeprint", fit);
-        window.addEventListener("afterprint", fit);
-        document.fonts?.ready.then(fit);
+        window.addEventListener("afterprint", fitForMedia);
+        printMedia.addEventListener("change", fitForMedia);
+        document.fonts?.ready.then(() => {
+            if (!disposed) fitForMedia();
+        });
         return () => {
             disposed = true;
             observer.disconnect();
             window.removeEventListener("beforeprint", fit);
-            window.removeEventListener("afterprint", fit);
+            window.removeEventListener("afterprint", fitForMedia);
+            printMedia.removeEventListener("change", fitForMedia);
         };
-    }, [ref, content]);
+    }, [ref, content, printView]);
 }

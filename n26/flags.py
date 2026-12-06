@@ -8,6 +8,7 @@ __all__ = [
     "BUILT_IN_PROPAGATION",
     "CYCLE_TRACKING",
     "GANG_TACTICS_TEXT",
+    "TACTICS_NOTES",
     "POST_CYCLE_SEQUENCE",
     "post_cycle_enabled",
     "STAGED_CONTENT",
@@ -29,6 +30,7 @@ CYCLE_TRACKING = "campaign-cycles"
 
 POST_CYCLE_SEQUENCE = "post-cycle-sequence"
 
+TACTICS_NOTES = "tactics-notes"
 GANG_TACTICS_TEXT = "gang-tactics-text"
 
 register_flags(
@@ -37,6 +39,7 @@ register_flags(
     CYCLE_TRACKING,
     POST_CYCLE_SEQUENCE,
     GANG_TACTICS_TEXT,
+    TACTICS_NOTES,
 )
 
 

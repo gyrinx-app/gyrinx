@@ -415,6 +415,11 @@ urlpatterns = [
     ),
     path("gangs/<str:pk>/lore/", views.gang_lore, name="n26-gang-lore"),
     path("gangs/<str:pk>/notes/", views.gang_notes, name="n26-gang-notes"),
+    path(
+        "gangs/<str:pk>/tactics/<str:tactic_pk>/notes/",
+        views.gang_tactic_notes,
+        name="n26-gang-tactic-notes",
+    ),
     path("gangs/<str:pk>/tactics/", views.gang_tactics, name="n26-gang-tactics"),
     path(
         "gangs/<str:pk>/tactics/bonus/",

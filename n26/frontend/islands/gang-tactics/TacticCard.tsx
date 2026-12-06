@@ -1,5 +1,5 @@
 import { useRef } from "react";
-import { Icon, SectionHeading } from "../../ui";
+import { Icon, RichText, SectionHeading, type RichTextNode } from "../../ui";
 import { useFittedRules } from "./useFittedRules";
 
 export type Card = {
@@ -8,6 +8,9 @@ export type Card = {
     table_name: string;
     dice_label: string;
     roll: number;
+    notes: string;
+    notes_revision: number;
+    notes_content: RichTextNode[];
     timing: string;
     effect: string;
     reference: string;
@@ -30,10 +33,7 @@ export function TacticCard({
     onToggle: () => void;
 }) {
     const content = useRef<HTMLDivElement>(null);
-    useFittedRules(content, card);
-    const referenceOnly =
-        !printView && !card.timing && !card.effect && Boolean(card.reference);
-
+    useFittedRules(content, card.notes, printView);
     return (
         <article
             className="n26-tactic-card"
@@ -64,46 +64,25 @@ export function TacticCard({
                 >
                     {card.name}
                 </SectionHeading>
-                {card.bonus && (
-                    <span className="n26-tactic-bonus">Bonus card</span>
-                )}
+                {card.bonus && <span className="n26-tactic-bonus">Bonus</span>}
             </header>
             <div className="n26-tactic-content" ref={content}>
-                <div className="n26-tactic-rules">
-                    {referenceOnly && (
-                        <div className="n26-tactic-rule">
-                            <SectionHeading
-                                level={4}
-                                variant="supporting-label"
-                            >
-                                Book reference
-                            </SectionHeading>
-                            <p>{referenceText(card.reference)}</p>
-                        </div>
-                    )}
-                    {card.timing.length > 0 && (
-                        <div className="n26-tactic-rule">
-                            <SectionHeading
-                                level={4}
-                                variant="supporting-label"
-                            >
-                                Timing
-                            </SectionHeading>
-                            <p>{card.timing}</p>
-                        </div>
-                    )}
-                    {card.effect.length > 0 && (
-                        <div className="n26-tactic-rule">
-                            <SectionHeading
-                                level={4}
-                                variant="supporting-label"
-                            >
-                                Effect
-                            </SectionHeading>
-                            <p>{card.effect}</p>
-                        </div>
-                    )}
-                </div>
+                {card.notes ? (
+                    <RichText
+                        className="n26-tactic-rules rich-text"
+                        content={card.notes_content}
+                    />
+                ) : (
+                    <>
+                        {!printView && (
+                            <p className="print:hidden">No notes yet.</p>
+                        )}
+                        <div
+                            className={`n26-tactic-notes-lines${printView ? "" : " hidden print:block"}`}
+                            aria-label="Space for notes"
+                        />
+                    </>
+                )}
             </div>
             <div className="n26-tactic-strip">
                 <span>{card.table_name} gang tactics</span>
@@ -111,7 +90,7 @@ export function TacticCard({
                     {card.dice_label} <strong>{card.roll}</strong>
                 </span>
             </div>
-            {card.reference && !referenceOnly && (
+            {card.reference && (
                 <footer className="n26-tactic-footer">
                     <Icon name="book-open" strokeWidth={1.7} />
                     <p>{referenceText(card.reference)}</p>

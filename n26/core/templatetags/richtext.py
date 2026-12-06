@@ -243,3 +243,23 @@ def rich_text_widget(field, description):
     if description and field.auto_id:
         return field.as_widget(attrs={"aria-describedby": f"{field.auto_id}_helptext"})
     return field.as_widget()
+
+
+TACTICS_NOTES_TAGS = {"p", "br", "strong", "b", "em", "i", "u", "ul", "ol", "li"}
+
+#: The most a card's notes may hold, in characters of HTML. Far more than
+#: fits on a card, and small enough that no save can bloat a row.
+TACTICS_NOTES_MAX_LENGTH = 5000
+
+
+def clean_tactics_notes(value):
+    """Keep only card-sized formatting on save and display."""
+    if not value:
+        return ""
+    return bleach.clean(
+        _DROP_WITH_CONTENT.sub("", str(value)),
+        tags=TACTICS_NOTES_TAGS,
+        attributes={},
+        strip=True,
+        strip_comments=True,
+    ).strip()

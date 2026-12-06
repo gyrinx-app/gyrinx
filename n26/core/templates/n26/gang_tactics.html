@@ -7,6 +7,9 @@ one card per tactic held.
 The header is the sheet's, as on Notes and Lore. Anyone holding the
 address reads it; only the owner sees the roll form.
 {% endcomment %}
+{% block extra_head %}
+    {% if editor_script %}<script src="{{ editor_script }}"></script>{% endif %}
+{% endblock extra_head %}
 {% block head_title %}Gang Tactics of {{ gang.name }}{% endblock head_title %}
 {% block nav_switcher %}
     {% gang_switcher gang as gang_switcher_ %}

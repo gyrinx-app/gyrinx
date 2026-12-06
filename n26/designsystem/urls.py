@@ -11,6 +11,7 @@ urlpatterns = [
     path("theming/", views.theming, name="theming"),
     path("react/", views.react_demo, name="react"),
     path("react/reorder/", views.reorder_demo, name="reorder"),
+    path("react/tactic-card/", views.tactic_card_preview, name="tactic_card_preview"),
     path("react/model-preview/", views.react_model_preview, name="react_model_preview"),
     path("tokens/", views.token_reference, name="tokens"),
     # The lab is the harness; the sheet is the thing under test, and has to be a

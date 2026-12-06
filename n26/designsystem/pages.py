@@ -31,6 +31,11 @@ PAGES = {
         "React islands",
         "Compare the same content rendered with Cotton and React.",
     ),
+    "tactic_card_preview": GalleryPage(
+        "Gang Tactics card",
+        "Gang Tactics card",
+        "Preview gang colours and long names on a sample card.",
+    ),
     "reorder": GalleryPage(
         "Reordering",
         "Drag and drop",

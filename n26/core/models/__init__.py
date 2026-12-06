@@ -37,7 +37,7 @@ from n26.core.models.cycle import (
 from n26.core.models.dismissed_offer import DismissedOffer
 from n26.core.models.equip_receipt import EquipReceipt
 from n26.core.models.gang import Gang
-from n26.core.models.gang_tactic import GangTactic
+from n26.core.models.gang_tactic import GangTactic, GangTacticNotes
 from n26.core.models.hire_receipt import HireReceipt
 from n26.core.models.ledger import LedgerEntry, LedgerEvent, Reason
 from n26.core.models.miniature import Miniature
@@ -97,6 +97,7 @@ __all__ = [
     "Gang",
     "HireReceipt",
     "GangTactic",
+    "GangTacticNotes",
     "LedgerEntry",
     "LedgerEvent",
     "Miniature",

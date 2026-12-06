@@ -209,6 +209,7 @@ class LedgerEvent(Base):
         VISITED_TRADING_POST = "visited_post", "Visited the trading post"
         # Journal-only: a Gang Tactic rolled and added to the roster. The
         # note holds the tactic's name and the roll that found it.
+        TACTIC_NOTES_EDITED = "tactic_notes_edited", "Gang Tactic notes edited"
         TACTIC_GAINED = "tactic_gained", "Gang Tactic gained"
         # Journal-only: a held Gang Tactic discarded, or swapped for a new
         # roll. The note names the tactic, and for a re-roll what replaced it.
