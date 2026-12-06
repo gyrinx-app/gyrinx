@@ -696,17 +696,22 @@ def model_preview_recipe():
 
 
 def model_card_recipe():
+    from unittest import mock
+
     from n26.core.listing import Action
     from n26.core.render import CounterLine
 
-    controls = Elements(
-        Template(
-            CottonCompiler().process(
-                '<c-n26.owned-actions :sell="sell" layout="menu" label="Weapon" />'
-                '<c-n26.counter-controls :counter="counter" />'
-                '{% include "n26/includes/row_edit.html" %}'
-            )
-        ).render(
+    source = (
+        '<c-n26.owned-actions :sell="sell" layout="menu" label="Weapon" />'
+        '<c-n26.counter-controls :counter="counter" />'
+        '{% include "n26/includes/row_edit.html" %}'
+    )
+    # Only the server-rendered trigger supplies the recipe. Vite has yet to
+    # write the action menu's asset manifest during a clean build.
+    with mock.patch(
+        "n26.core.templatetags.react._entry", return_value=("/island.js", "")
+    ):
+        rendered = Template(CottonCompiler().process(source)).render(
             Context(
                 {
                     "sell": Action("Sell", "link", "/sell/", "danger"),
@@ -716,7 +721,7 @@ def model_card_recipe():
                 }
             )
         )
-    ).elements
+    controls = Elements(rendered).elements
 
     def control(label):
         return class_name(
