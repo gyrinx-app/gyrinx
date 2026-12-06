@@ -10,16 +10,22 @@ from n26.core.status import Status
 from n26.library.models import Modifier
 
 
+def _held_picks(record):
+    # Model picks have an assignment anchor. Holding choices belong to the gang.
+    return Assignment.objects.filter(
+        gang_root_id=record.gang_id,
+        miniature_root_id=record.fighter_id,
+        archived=False,
+        removes=False,
+        pickable__record_only=False,
+        chosen_for__archived=False,
+    )
+
+
 def assignments(record, configured):
     return (
-        Assignment.objects.filter(
-            gang_root_id=record.gang_id,
-            miniature_root_id=record.fighter_id,
-            archived=False,
-            removes=False,
-            pickable__record_only=False,
-            pickable__slot_type_id=configured.slot_type_id,
-        )
+        _held_picks(record)
+        .filter(pickable__slot_type_id=configured.slot_type_id)
         .select_related("pickable")
         .annotate(
             causes_critical=Exists(
@@ -70,11 +76,8 @@ def target(record, configured, terms):
         and record.fighter.status == Status.CRITICAL
         and any(row.causes_critical for row in chosen)
         and not any(row.causes_critical for row in rows if str(row.pk) not in keys)
-        and not Assignment.objects.filter(
-            miniature_root_id=record.fighter_id,
-            archived=False,
-            removes=False,
-            pickable__record_only=False,
+        and not _held_picks(record)
+        .filter(
             pickable__modifiers__op_sets_status__status=Status.CRITICAL,
         )
         .exclude(pickable__slot_type_id=configured.slot_type_id)

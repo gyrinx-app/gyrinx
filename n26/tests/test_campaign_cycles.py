@@ -2798,7 +2798,7 @@ def ended_sequence(
 @pytest.fixture
 def chop_shop(ended_sequence, vehicle_type, make_profile, player):
     from n26.core.operations import operation
-    from n26.library.models import Action, Pickable
+    from n26.library.models import Action, Pickable, Slot
     from n26.library.standard_content import STANDARD_CONTENT
     from n26.tests.sandbox.actions import hire
 
@@ -2820,9 +2820,10 @@ def chop_shop(ended_sequence, vehicle_type, make_profile, player):
         .first()
     )
     with operation(gang, actor=player) as op:
-        critical = op.assign(damage, miniature=vehicle)
-        duplicate = op.assign(damage, miniature=vehicle)
-        remaining = op.assign(other, miniature=vehicle)
+        anchor = op.assign(Slot.objects.get(name="Lasting Damage"), miniature=vehicle)
+        critical = op.choose(anchor, damage)
+        duplicate = op.choose(anchor, damage)
+        remaining = op.choose(anchor, other)
         op.set_status(vehicle, "critical")
     action = Action.objects.get(name="Visit Chop Shop")
     return gang, vehicle, action, start, (critical, duplicate, remaining)
@@ -2843,8 +2844,10 @@ def test_chop_shop_lists_current_damage_on_this_vehicle_in_one_query(
         name="Resolved damage", slot_type=damage, record_only=True
     )
     with operation(gang, actor=player) as op:
-        op.assign(historical, miniature=vehicle)
-        op.assign(rows[0].pickable, miniature=other_model)
+        op.choose(rows[0].chosen_for, historical)
+        op.assign(rows[0].pickable, miniature=vehicle)
+        other_anchor = op.assign(rows[0].chosen_for.slot, miniature=other_model)
+        op.choose(other_anchor, rows[0].pickable)
     preview = ActionRecord(gang=gang, fighter=vehicle, action=action)
     configured = action.outcomes.get().outcome.operation
     with django_assert_num_queries(1):
@@ -2949,7 +2952,7 @@ def test_repair_keeps_the_meaning_of_held_critical_modifiers(chop_shop, player):
     from n26.core.effect_removal import target
     from n26.core.models import ActionRecord
     from n26.core.operations import operation
-    from n26.library.models import Pickable, SlotType
+    from n26.library.models import Pickable, Slot
 
     gang, vehicle, action, _, (first, second, _) = chop_shop
     configured = action.outcomes.get().outcome.operation
@@ -2960,15 +2963,14 @@ def test_repair_keeps_the_meaning_of_held_critical_modifiers(chop_shop, player):
     modifier.staged = True
     modifier.save(update_fields=["archived", "staged"])
     assert target(preview, configured, terms)["clear_critical"]
-    other = Pickable.objects.create(
-        name="Structural damage",
-        slot_type=SlotType.objects.create(
-            name="Chassis damage", is_lasting_effect=True
-        ),
-    )
+    slot = Slot.objects.get(name="Lasting Injury")
+    other = Pickable.objects.create(name="Structural damage", slot_type=slot.slot_type)
     other.modifiers.add(modifier)
     with operation(gang, actor=player) as op:
         op.assign(other, miniature=vehicle)
+    assert target(preview, configured, terms)["clear_critical"]
+    with operation(gang, actor=player) as op:
+        op.choose(op.assign(slot, miniature=vehicle), other)
     assert not target(preview, configured, terms)["clear_critical"]
 
 
