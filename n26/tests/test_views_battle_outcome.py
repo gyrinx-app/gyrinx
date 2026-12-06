@@ -3,7 +3,6 @@
 from datetime import date
 
 import pytest
-from bs4 import BeautifulSoup
 from django.contrib.auth.models import User
 from django.db import connection
 from django.test.utils import CaptureQueriesContext
@@ -13,6 +12,7 @@ from n26.core.campaigns import campaign_operation
 from n26.core.models import Battle, CampaignEvent
 from n26.core.operations import Refusal
 from n26.tests.sandbox.actions import found_campaign, found_gang
+from n26.tests.test_react_helpers import island_props
 
 pytestmark = [pytest.mark.django_db, pytest.mark.usefixtures("scenario_content")]
 
@@ -74,7 +74,7 @@ def test_a_player_who_fought_records_the_outcome(client, battle, player):
         outcome_url(battle),
         {"result": "winners", "winners": [ours.pk], "revision": battle.revision},
     )
-    assert response.status_code == 302
+    assert response.url == battle_url(battle)
     battle.refresh_from_db()
     assert battle.result == Battle.Result.WINNERS
     assert list(battle.winners.all()) == [ours]
@@ -151,25 +151,38 @@ def test_the_outcome_page_uses_the_shared_form_and_only_offers_participants(
     client.force_login(player)
     response = client.get(outcome_url(battle))
     assert response.status_code == 200
-    soup = BeautifulSoup(
-        response.content, "html.parser", on_duplicate_attribute="ignore"
-    )
-    form = soup.select_one(f'form[action="{outcome_url(battle)}"]')
-    assert {field["name"] for field in form.select("input, select")} == {
-        "csrfmiddlewaretoken",
-        "revision",
-        "result",
-        "winners",
-    }
-    assert {option["value"] for option in form.select("select option")} == {
+    page = island_props(response, "record-battle-outcome")
+    assert page["action"] == outcome_url(battle)
+    assert page["cancelUrl"] == battle_url(battle)
+    assert page["revision"] == str(battle.revision)
+    assert {option["value"] for option in page["result"]["options"]} == {
         "draw",
         "winners",
     }
-    assert {field["value"] for field in form.select('[name="winners"]')} == {
+    assert {field["value"] for field in page["winners"]["options"]} == {
         str(gang.pk) for gang in battle.gangs.all()
     }
-    assert "bg-green-700" in form.select_one('[type="submit"]')["class"]
-    assert form.select_one(f'a[href="{battle_url(battle)}"]')
+
+
+def test_invalid_outcome_keeps_the_submitted_winner_and_original_revision(
+    client, battle, player
+):
+    client.force_login(player)
+    winner = battle.gangs.get(owner=player)
+    response = client.post(
+        outcome_url(battle),
+        {"result": "draw", "winners": [winner.pk], "revision": battle.revision},
+    )
+    assert response.status_code == 200
+    page = island_props(response, "record-battle-outcome")
+    assert page["result"]["value"] == "draw"
+    assert page["revision"] == str(battle.revision)
+    assert [
+        choice["value"] for choice in page["winners"]["options"] if choice["checked"]
+    ] == [str(winner.pk)]
+    assert page["winners"]["errors"] == [
+        "Clear the winners for a draw or an outcome not yet recorded."
+    ]
 
 
 @pytest.mark.parametrize("actor", ["player", "arbitrator"])
