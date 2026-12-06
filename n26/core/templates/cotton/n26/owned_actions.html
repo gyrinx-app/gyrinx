@@ -1,59 +1,19 @@
 {% comment %}
-<c-n26.owned-actions> — Sell, more, and add controls for something the fighter already holds.
-
-The add control is drawn only when layout is menu. The buttons layout ignores it.
-Pass htmx so the included snippets fetch confirmations in place.
-This file never names htmx. The includes read it from context.
-Turn htmx on only on a screen that already hosts the update panels.
-The included snippets decide which actions appear and which are red. An action added there appears here without editing this file.
-Walk more twice so danger actions come last, behind a separator.
-Only the menu layout uses strategy=fixed, so an ancestor's overflow does not clip it.
-A doubled colon passes Alpine bindings through. A single colon is a Cotton prop and resolves to nothing.
+<c-n26.owned-actions> — Sell, more and add controls for something the model holds.
+The compact menu includes the add action. The buttons layout keeps Sell beside the
+menu. Set htmx on a sheet that provides the matching confirmation and update hosts.
 {% endcomment %}
 
-{% load listing %}
+{% load action_menu %}
 <c-vars :sell="None" :more="None" :add="None" layout="buttons" label="" :htmx="False" class="" />
 
 {% if layout == "menu" %}
-    {% if sell or more or add %}
+    {% owned_action_links more sell=sell add=add as items %}
+    {% if items %}
         <span class="flex shrink-0 items-center {{ class }}">
-
-            <c-ui.dropdown align="end" min_width="10rem" strategy="fixed">
-                <c-slot name="trigger">
-                    {# A doubled colon passes this Alpine binding through. A single colon resolves to nothing. #}
-                    <c-ui.button size="xs"
-                                 variant="ghost"
-                                 class="flex items-center px-1! py-0! text-ink-500 dark:text-ink-400"
-                                 aria-label="More for {{ label }}"
-                                 aria-haspopup="menu"
-                                 ::aria-expanded="dropdownMenu">
-                        <span class="n26-icon-only">
-                            <c-n26.icon name="chevron-down"
-                                        class="size-3 transition-transform"
-                                        stroke_width="2.5"
-                                        ::class="{ 'rotate-180': dropdownMenu }" />
-                        </span>
-                    </c-ui.button>
-                </c-slot>
-                {% if add %}
-                    {% include "n26/includes/menu_item.html" with action=add variant="" %}
-                    {% if sell or more %}<c-ui.dropdown.separator />{% endif %}
-                {% endif %}
-                {% if sell %}
-                    {% include "n26/includes/menu_item.html" with action=sell variant="" %}
-                {% endif %}
-                {% for action in more %}
-                    {% if action.tone|tone_variant != "danger" %}
-                        {% include "n26/includes/menu_item.html" with action=action variant="" %}
-                    {% endif %}
-                {% endfor %}
-                {% for action in more %}
-                    {% if action.tone|tone_variant == "danger" %}
-                        {% if add or sell or more|length > 1 %}<c-ui.dropdown.separator />{% endif %}
-                        {% include "n26/includes/menu_item.html" with action=action variant="danger" %}
-                    {% endif %}
-                {% endfor %}
-            </c-ui.dropdown>
+            <c-n26.action-menu :items="items" label="More for {{ label }}"
+                               trigger="inline-ellipsis" align="end" min_width="10rem"
+                               :sheet_dialog="htmx" :scriptless="True" />
         </span>
     {% endif %}
 {% elif sell or more %}
@@ -62,35 +22,10 @@ A doubled colon passes Alpine bindings through. A single colon is a Cotton prop 
             {% include "n26/includes/row_action.html" with action=sell %}
         {% endif %}
         {% if more %}
-            <c-ui.dropdown align="end" min_width="10rem">
-                <c-slot name="trigger">
-                    <c-ui.button size="sm"
-                                 class="px-1.5!"
-                                 aria-label="More for {{ label }}"
-                                 title="More for {{ label }}"
-                                 aria-haspopup="menu"
-                                 ::aria-expanded="dropdownMenu">
-                        <span class="n26-icon-only">
-                            <c-n26.icon name="chevron-down"
-                                        class="size-3 transition-transform"
-                                        stroke_width="2.5"
-                                        ::class="{ 'rotate-180': dropdownMenu }" />
-                        </span>
-                    </c-ui.button>
-                </c-slot>
-
-                {% for action in more %}
-                    {% if action.tone|tone_variant != "danger" %}
-                        {% include "n26/includes/menu_item.html" with action=action variant="" %}
-                    {% endif %}
-                {% endfor %}
-                {% for action in more %}
-                    {% if action.tone|tone_variant == "danger" %}
-                        {% if more|length > 1 %}<c-ui.dropdown.separator />{% endif %}
-                        {% include "n26/includes/menu_item.html" with action=action variant="danger" %}
-                    {% endif %}
-                {% endfor %}
-            </c-ui.dropdown>
+            {% owned_action_links more as items %}
+            <c-n26.action-menu :items="items" label="More for {{ label }}"
+                               align="end" min_width="10rem"
+                               :sheet_dialog="htmx" :scriptless="True" />
         {% endif %}
     </span>
 {% endif %}

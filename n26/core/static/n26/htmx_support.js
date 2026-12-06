@@ -1,11 +1,11 @@
 /* Browser support for the partial-response contract in n26/core/views/htmx.py. */
 
 /*
- * Alpine can insert links after htmx has scanned the page. Handle their clicks
- * by delegation, skipping events htmx already prevented.
+ * Alpine can insert links after htmx has scanned the page. Handle their
+ * clicks by delegation, skipping events htmx already prevented.
  *
- * Pass the link as the request source so request listeners, including busy-
- * state cleanup, can identify its control.
+ * Keep the original request source for Alpine controls so busy-state cleanup
+ * can identify the link.
  */
 document.body.addEventListener("click", function (event) {
     if (event.defaultPrevented || event.button !== 0) return;
@@ -18,6 +18,23 @@ document.body.addEventListener("click", function (event) {
         source: link,
         swap: "none",
     });
+});
+
+document.body.addEventListener("n26:sheet-dialog", function (event) {
+    if (event.defaultPrevented || !window.htmx) return;
+    var link = event.target.closest("a[href]");
+    if (!link || link.origin !== window.location.origin) return;
+    // The surrounding sheet owns the dialog and any out-of-band updates.
+    // The request source stays outside the React host, which disables htmx.
+    var source = link.closest("[data-react-name]")?.parentElement;
+    if (!source) return;
+    event.preventDefault();
+    window.htmx
+        .ajax("GET", link.href, {
+            source: source,
+            swap: "none",
+        })
+        .then(event.detail.complete, event.detail.complete);
 });
 
 /*

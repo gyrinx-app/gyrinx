@@ -10,6 +10,7 @@ import cotton from "../generated/cotton.json";
 import { useAnchoredPlacement, useDismiss } from "./anchoredPanel";
 import { Glyph } from "./glyph";
 import { useBusyControl } from "./Busy";
+import { useSheetDialog } from "./useSheetDialog";
 
 export type ActionMenuItem = {
     label: string;
@@ -30,6 +31,8 @@ export type ActionMenuProps = {
     align?: "start" | "end";
     /** A CSS length. */
     minWidth?: string;
+    /** The surrounding sheet can open the link in its confirmation host. */
+    sheetDialog?: boolean;
 };
 
 type Edge = "first" | "last";
@@ -62,11 +65,13 @@ export function ActionMenu({
     variant = "default",
     align = "start",
     minWidth = "12rem",
+    sheetDialog = false,
 }: ActionMenuProps) {
     const inline =
         trigger === "inline-ellipsis" || trigger === "inline-chevron";
     const showDots = trigger === "ellipsis" || trigger === "inline-ellipsis";
-    const busyProps = useBusyControl();
+    const { pending, openSheetDialog } = useSheetDialog(sheetDialog);
+    const busyProps = useBusyControl(pending);
     const triggerId = useId();
     const panelId = useId();
     const root = useRef<HTMLDivElement>(null);
@@ -285,7 +290,8 @@ export function ActionMenu({
                                         preventScroll: true,
                                     })
                                 }
-                                onClick={() => {
+                                onClick={(event) => {
+                                    openSheetDialog(event);
                                     button.current?.focus();
                                     setOpen(false);
                                 }}

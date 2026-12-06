@@ -3,6 +3,7 @@
 import json
 import re
 from functools import cache
+from html import unescape
 from pathlib import Path
 from urllib.parse import urljoin
 from uuid import uuid4
@@ -14,10 +15,17 @@ from django.core.exceptions import ImproperlyConfigured
 from django.template.base import token_kwargs
 from django.templatetags.static import static
 from django.utils.html import format_html, format_html_join, json_script
-from django.utils.safestring import mark_safe
+from django.utils.safestring import SafeData, mark_safe
 
 register = template.Library()
 BUILD = Path(__file__).resolve().parents[1] / "static" / "n26" / "react"
+
+
+def cotton_text(value):
+    """Decode Cotton's escaped attributes before React escapes the props again."""
+    if value is None:
+        return ""
+    return unescape(str(value)) if isinstance(value, SafeData) else str(value)
 
 
 @cache
@@ -157,11 +165,13 @@ def static_fallback(content):
     """Keep native links, inputs and values without client bindings."""
     # Cotton lists a call-site button type before its default. Browsers keep the first.
     html = BeautifulSoup(content, "html.parser", on_duplicate_attribute="ignore")
-    for disclosure in html.select("template, [x-cloak][x-show]"):
-        disclosure.decompose()
+    for dynamic in reversed(
+        html.select("template, [x-cloak][x-show], script, link[rel=modulepreload]")
+    ):
+        dynamic.decompose()
     for element in html.find_all(True):
         for name in tuple(element.attrs):
-            if name.startswith(("x-", "hx-", ":", "@")):
+            if name.startswith(("x-", "hx-", "data-react-", ":", "@")):
                 del element.attrs[name]
     # The block already passed through Django's template escaping.
     return mark_safe(html.decode_contents())  # nosec B703 B308

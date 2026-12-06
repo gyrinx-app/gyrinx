@@ -86,14 +86,6 @@ class TestScriptlessMenus:
         assert "<noscript>" not in html
 
 
-class TestTheCardMenuAsksForIt:
-    def test_the_menu_beside_a_name_escapes_the_weapon_tables_scroll_box(self):
-        """The model card draws its weapons in a table that scrolls sideways
-        on a narrow screen. A menu placed inside that box loses whatever hangs
-        past its edges, which is most of the menu on the last weapon."""
-        assert 'strategy="fixed"' in source_of("cotton/n26/owned_actions.html")
-
-
 class TestPopoversUseTheSamePlacer:
     """A popover asking for the fixed strategy is placed by the same script,
     so a popover in a scrolling table is not cut off at the table's edges."""
