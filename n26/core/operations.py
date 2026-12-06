@@ -920,7 +920,7 @@ class Operation:
         self.event(miniature, LedgerEvent.Kind.RENAMED, note=f"{was} → {name}"[:255])
         return miniature
 
-    def set_status(self, miniature, status, note=""):
+    def set_status(self, miniature, status, note="", *, action_record=None):
         """Change a model's status and journal the old and new statuses.
 
         The note includes the cause when supplied. Mark the model for rating
@@ -941,6 +941,7 @@ class Operation:
         self.event(
             miniature,
             LedgerEvent.Kind.STATUS_SET,
+            action_record=action_record,
             note=_movement_note(f"{was} → {status}", note),
         )
         return miniature

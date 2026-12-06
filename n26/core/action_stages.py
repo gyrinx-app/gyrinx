@@ -27,6 +27,7 @@ from n26.core.action_forms import (
     ActionSelectionForm,
     ApplyByHandForm,
     ConfirmActionForm,
+    EffectSelectionForm,
     EmptyActionForm,
     StartActionForm,
     with_start_fields,
@@ -55,6 +56,7 @@ from n26.library.models import (
     Action,
     ApplyChanges,
     AugmentCarriedItem,
+    RemoveSelectedEffects,
     ResolveAdvancement,
 )
 
@@ -182,6 +184,7 @@ def _outcomes(action):
             "outcome__augment_carried_item__slot_type",
             "outcome__resolve_advancement__slot",
             "outcome__apply_changes",
+            "outcome__remove_selected_effects",
         )
     ]
 
@@ -199,6 +202,8 @@ def _has_outcome_choice(outcomes, record):
 
 def _description(outcome):
     configured = outcome.operation
+    if isinstance(configured, RemoveSelectedEffects):
+        return configured.guidance
     if isinstance(configured, AugmentCarriedItem):
         return "Raise the level of one carried item by one tier."
     if isinstance(configured, ApplyChanges):
@@ -268,6 +273,8 @@ def _steps(
                 else []
             )
         )
+        if isinstance(configured, RemoveSelectedEffects):
+            middle = [("choose", "Select effects")]
         stages = [("correct", "Choose tier")] if correction else [*choice, *middle]
         stages += [("review", "Review"), ("done", "Completed")]
     keys = [key for key, _ in stages]
@@ -636,6 +643,18 @@ def _review_choice(record, *, include_roll=True):
     target = record.review.get("target", {})
     if not isinstance(target, dict):
         return None
+    if target.get("effects"):
+        return {
+            "label": "",
+            "title": "Effects to remove"
+            if record.state == ActionRecord.State.STARTED
+            else "Effects removed",
+            "details": [row["label"] for row in target["effects"]],
+            "description": "The model returns to Active."
+            if target["clear_critical"]
+            else "",
+            "meta": f"{len(target['effects'])} × {target['unit_price']}¢",
+        }
     selected = target.get("selection")
     if selected:
         return {
@@ -777,7 +796,8 @@ def _applied_facts(record):
             if change["kind"] not in {"counter", "credits", "trade_points"}
         ],
         "post_cycle_warning": record.review.get("cycle_warning", ""),
-        "show_outcome": not is_standard_action(record.action, TRAIN)
+        "show_outcome": not isinstance(configured, RemoveSelectedEffects)
+        and not is_standard_action(record.action, TRAIN)
         and not credit_action
         and (not isinstance(configured, ResolveAdvancement) or choice is None),
         "outcome_description": _description(record.outcome),
@@ -999,6 +1019,24 @@ def _single_outcome_step(command, fighter, record, *, start, start_form=None):
             start_form=start_form,
             start=start,
         )
+    if isinstance(configured, RemoveSelectedEffects):
+        from n26.core.effect_removal import single_effect
+
+        key = None if command.submitted else single_effect(record, configured)
+        if key:
+            record.terms = {**record.terms, "effects": [key]}
+        if key or command.data.get("review"):
+            return _review(
+                command,
+                fighter,
+                record,
+                correction=False,
+                start=start,
+                start_form=start_form,
+            )
+        return _choose_effects(
+            command, fighter, record, configured, start=start, start_form=start_form
+        )
     return advancement_step(
         command, fighter, record, start_form=start_form, start=start
     )
@@ -1217,7 +1255,9 @@ def action_flow(command, fighter, record_id, step):
     if step == "done":
         if record.state != ActionRecord.State.COMPLETED:
             return navigate(flow_url(fighter, record, "resume"))
-        can_correct = not isinstance(record.outcome.operation, ApplyChanges)
+        can_correct = isinstance(
+            record.outcome.operation, (AugmentCarriedItem, ResolveAdvancement)
+        )
         train = is_standard_action(record.action, TRAIN)
         credit_action = credit_only_receipt(record)
         visit = visit_only_receipt(record)
@@ -1266,6 +1306,10 @@ def action_flow(command, fighter, record_id, step):
     if correction and step not in {"correct", "skill"}:
         return navigate(flow_url(fighter, record, "done"))
     configured = record.outcome.operation if record.outcome_id else None
+    if isinstance(configured, RemoveSelectedEffects):
+        if correction:
+            return navigate(flow_url(fighter, record, "done"))
+        return _choose_effects(command, fighter, record, configured)
     if step == "roll" and not isinstance(configured, ResolveAdvancement):
         return navigate(flow_url(fighter, record, "choose"))
     if isinstance(configured, AugmentCarriedItem):
@@ -1361,6 +1405,45 @@ def _choose_outcome(command, fighter, record, outcomes):
     )
 
 
+def _choose_effects(
+    command, fighter, record, configured, *, start_form=None, start=None
+):
+    from n26.core.effect_removal import assignments, options
+
+    choices = options(list(assignments(record, configured)))
+    form = with_start_fields(
+        EffectSelectionForm(
+            command.data or None,
+            initial={"selection": ",".join(record.terms.get("effects", ()))},
+        ),
+        start_form,
+    )
+    if command.submitted and form.is_valid():
+        terms = {"effects": form.cleaned_data["selection"].split(",")}
+        if start:
+            record = start(form.cleaned_data, terms=terms)
+        record = command.op.review_action(record, outcome=record.outcome, terms=terms)
+        return navigate(flow_url(fighter, record, "review"))
+    return _page(
+        command,
+        fighter,
+        record.action,
+        record=None if record._state.adding else record,
+        preview=record if record._state.adding else None,
+        allowance=record.allowance,
+        stage="choose",
+        form=form,
+        effect_selection={
+            "choices": choices,
+            "guidance": configured.guidance,
+            "unitPrice": configured.unit_price,
+            "type": str(configured.slot_type),
+        },
+        submit_label="Review" if choices else "",
+        submit_variant="primary",
+    )
+
+
 def _choose_augmentation(
     command, fighter, record, configured, *, correction, start_form=None, start=None
 ):
@@ -1427,13 +1510,20 @@ def _review(command, fighter, record, *, correction, start_form=None, start=None
     from n26.core.post_cycle import PostCycleActionReview, action_review
 
     applies_changes = isinstance(record.outcome.operation, ApplyChanges)
-    if not command.submitted and not correction and applies_changes:
+    removes_effects = isinstance(record.outcome.operation, RemoveSelectedEffects)
+    if (
+        not command.submitted
+        and not correction
+        and (applies_changes or removes_effects)
+    ):
         try:
             # The signed form carries this preview into confirmation. Reading
             # a draft must not rewrite it or invalidate another open tab.
             record = copy(record)
             record.review = preview_changes_review(record)
         except Refusal as refusal:
+            if removes_effects:
+                return navigate(flow_url(fighter, record, "choose"))
             return _refusal_page(
                 command,
                 fighter,
@@ -1452,7 +1542,7 @@ def _review(command, fighter, record, *, correction, start_form=None, start=None
         if applies_changes:
             if start is None and _has_outcome_choice(outcomes, record):
                 change_href = flow_url(fighter, record, "outcome")
-        else:
+        elif not (removes_effects and start is not None):
             change_href = flow_url(
                 fighter, record, "correct" if correction else "choose"
             )
@@ -1496,17 +1586,30 @@ def _review(command, fighter, record, *, correction, start_form=None, start=None
                             raise Refusal(
                                 "Review this action again before confirming it."
                             )
-                        record = start(form.cleaned_data)
+                        if removes_effects:
+                            record = start(
+                                form.cleaned_data,
+                                terms={
+                                    "effects": reviewed["review"]["terms"]["effects"]
+                                },
+                            )
+                        else:
+                            record = start(form.cleaned_data)
                         revision = record.revision
                     op.complete_action(
                         record,
                         revision=revision,
                         review={**reviewed["review"], "cycle_warning": warning}
                         if warning
-                        and applies_changes
-                        and any(
-                            line["kind"] in {"credits", "trade_points"}
-                            for line in reviewed["review"]["target"]
+                        and (
+                            removes_effects
+                            or (
+                                applies_changes
+                                and any(
+                                    line["kind"] in {"credits", "trade_points"}
+                                    for line in reviewed["review"]["target"]
+                                )
+                            )
                         )
                         else reviewed["review"],
                         outcome=record.outcome,

@@ -62,6 +62,7 @@ LEAF_KINDS = {
     "action": "create_action",
     "rank-table": "create_rank_table",
     "outcome": "create_outcome",
+    "remove-selected-effects": "remove_selected_effects",
     "augment-carried-item": "augment_carried_item",
     "resolve-advancement": "resolve_advancement",
     "apply-changes": "apply_changes",

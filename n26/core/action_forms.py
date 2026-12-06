@@ -44,6 +44,14 @@ def with_start_fields(form, start_form):
     return form
 
 
+class EffectSelectionForm(forms.Form):
+    selection = forms.CharField(
+        widget=forms.HiddenInput,
+        label="Effects to remove",
+        error_messages={"required": "Select at least one effect to remove."},
+    )
+
+
 class ActionSelectionForm(forms.Form):
     selection = forms.ChoiceField(label="Choose tier")
 

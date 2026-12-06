@@ -1444,6 +1444,9 @@ def _create_gang_types():
         slot = Slot.objects.filter(pack=pack, name="Escape", qualifier="").first()
         _create_escape_status_modifier(slot)
     _attach_gang_tactics_tables()
+    grant = chop_shop_grants().first()
+    if grant:
+        _attach_vehicle_repair(grant)
 
 
 def _check_gang_types():
@@ -2182,6 +2185,7 @@ def _create_fighter_actions():
         return row
 
     def replace_operation(outcome, field, operation):
+        outcome.remove_selected_effects = None
         outcome.augment_carried_item = None
         outcome.resolve_advancement = None
         outcome.apply_changes = None
@@ -2189,6 +2193,7 @@ def _create_fighter_actions():
         outcome.save(
             update_fields=[
                 "augment_carried_item",
+                "remove_selected_effects",
                 "resolve_advancement",
                 "apply_changes",
                 "modified",
@@ -3219,6 +3224,128 @@ def grant_imported_territory_actions(created):
             _work_territory_adjustments(action, create=True, incoming=new)
 
 
+CHOP_SHOP = "Visit Chop Shop"
+
+
+def chop_shop_grants():
+    from django.conf import settings
+    from django.db.models import Count
+
+    from n26.library.models import Modifier, TargetsMiniature
+
+    return (
+        Modifier.objects.in_default_pack()
+        .annotate(
+            type_rules=Count("targets_miniature__is_profile_type", distinct=True),
+            types=Count(
+                "targets_miniature__is_profile_type__profile_types", distinct=True
+            ),
+        )
+        .filter(
+            type_rules=1,
+            types=1,
+            **{
+                f"targets_miniature__{kind}__isnull": True
+                for kind in TargetsMiniature.CONDITIONS
+                if kind != "is_profile_type"
+            },
+            adds_assignable__action__name=CHOP_SHOP,
+            adds_assignable__action__qualifier="",
+            adds_assignable__action__pack__slug=settings.DEFAULT_CONTENT_PACK_SLUG,
+            targets_miniature__reach="every_model",
+            targets_miniature__is_profile_type__profile_types__name="Vehicle",
+            targets_miniature__is_profile_type__negate=False,
+        )
+    )
+
+
+def _repair_parts():
+    from n26.library.models import Action, ProfileType, SlotType
+
+    return (
+        _by_name(Action, CHOP_SHOP, qualifier=""),
+        _by_name(SlotType, "Lasting Damage"),
+        _by_name(ProfileType, "Vehicle"),
+    )
+
+
+def _repair_definition(action, damage):
+    return (
+        action
+        and damage
+        and action.requires_ended_cycle
+        and action.timing == "post_cycle"
+        and not action.archived
+        and not action.staged
+        and not action.allowance_rule
+        and not action.use_price.exists()
+        and action.outcomes.count() == 1
+        and action.outcomes.filter(
+            outcome__remove_selected_effects__slot_type=damage
+        ).exists()
+    )
+
+
+def _repair_gang_types():
+    from n26.library.models import GangType
+
+    return GangType.objects.in_default_pack().filter(name__in=GANG_TYPES, qualifier="")
+
+
+def _attach_vehicle_repair(grant):
+    for gang_type in _repair_gang_types().exclude(modifiers=grant):
+        gang_type.modifiers.add(grant)
+
+
+def _check_chop_shop():
+    action, damage, vehicle = _repair_parts()
+    if not vehicle or not _repair_definition(action, damage):
+        return 0, 1
+    grants = chop_shop_grants().unarchived().live()
+    return int(
+        grants.exists()
+        and not _repair_gang_types().exclude(modifiers__in=grants).exists()
+    ), 1
+
+
+def _create_chop_shop():
+    from django.db import transaction
+
+    from n26.library import authoring
+
+    with transaction.atomic():
+        action, damage, vehicle = _repair_parts()
+        if not damage or not vehicle:
+            raise ValidationError(
+                "Set up the model characteristics and lasting effect tables first."
+            )
+        if not action:
+            outcome = authoring.create_outcome(
+                "Repair lasting damage",
+                authoring.remove_selected_effects(
+                    damage,
+                    50,
+                    "Resolve at the start of Update Roster, after collecting income.",
+                    True,
+                ),
+            )
+            action = authoring.create_action(
+                CHOP_SHOP, "post_cycle", requires_ended_cycle=True, outcomes=[outcome]
+            )
+        if not _repair_definition(action, damage):
+            raise ValidationError(
+                "The existing Visit Chop Shop action conflicts with this setup."
+            )
+        grant = chop_shop_grants().first()
+        if grant is None:
+            grant = authoring.modifier(
+                "Visit Chop Shop for vehicles",
+                authoring.targets_every_model(authoring.is_profile_type(vehicle)),
+                authoring.ef_adds(action),
+            )
+        _attach_vehicle_repair(grant)
+
+
 STANDARD_CONTENT = {
     item.key: item
     for item in [
@@ -3273,6 +3400,13 @@ STANDARD_CONTENT = {
             ),
             check=_check_lasting_effect_tables,
             create=_create_lasting_effect_tables,
+        ),
+        StandardContent(
+            key="visit-chop-shop",
+            name=CHOP_SHOP,
+            help="Let vehicles repair selected Lasting Damage at the start of Update Roster.",
+            check=_check_chop_shop,
+            create=_create_chop_shop,
         ),
         StandardContent(
             key="power-boost-table",

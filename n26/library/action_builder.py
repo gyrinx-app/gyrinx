@@ -69,6 +69,17 @@ def _outcome(spec):
         operation = authoring.augment_carried_item(
             _choice(SlotType, spec.get("slotType"), "tier slot type")
         )
+    elif kind == "remove_effects":
+        guidance = spec.get("guidance", "")
+        clear_critical = spec.get("clearCritical", False)
+        if not isinstance(guidance, str) or not isinstance(clear_critical, bool):
+            raise ValidationError("Choose valid effect removal settings.")
+        operation = authoring.remove_selected_effects(
+            _choice(SlotType, spec.get("slotType"), "lasting effect type"),
+            _integer(spec.get("unitPrice"), "credits per effect"),
+            guidance.strip(),
+            clear_critical,
+        )
     elif kind == "advancement":
         operation = authoring.resolve_advancement(
             _choice(Slot, spec.get("slot"), "advancement slot")
@@ -257,7 +268,7 @@ def create_from_draft(raw):
 
 @transaction.atomic
 def grant_to_profiles(action, profile_ids):
-    """Grant a live action to selected fighter entries, skipping existing grants."""
+    """Grant a live action to selected model entries, skipping existing grants."""
     action = (
         Action.objects.select_related("pack")
         .select_for_update(of=("self", "pack"))
@@ -265,13 +276,13 @@ def grant_to_profiles(action, profile_ids):
     )
     if action.staged:
         raise ValidationError(
-            "Put the action live before granting it to fighter entries."
+            "Put the action live before granting it to model entries."
         )
     if action.archived or action.pack.archived:
         raise ValidationError("Archived actions cannot be granted.")
     ids = list(dict.fromkeys(profile_ids))
     if not ids:
-        raise ValidationError("Select at least one fighter entry.")
+        raise ValidationError("Select at least one model entry.")
     profiles = list(
         Profile.objects.outside_campaign_packs()
         .unarchived()
@@ -280,10 +291,8 @@ def grant_to_profiles(action, profile_ids):
         .order_by("pk")
         .select_for_update(of=("self",))
     )
-    if len(profiles) != len(ids) or any(
-        p.profile_type.name != "Fighter" for p in profiles
-    ):
-        raise ValidationError("Select valid fighter entries.")
+    if len(profiles) != len(ids):
+        raise ValidationError("Select valid model entries.")
     for profile in profiles:
         refusal = cross_pack_refusal(profile.pack, action)
         if refusal:
@@ -304,7 +313,7 @@ def grant_to_profiles(action, profile_ids):
                 others = others.exclude(pk__in=selected)
             if others.exists():
                 raise ValidationError(
-                    "A selected fighter entry shares its built-ins with other content. "
+                    "A selected model entry shares its built-ins with other content. "
                     "Select every entry sharing that set, or give it separate built-ins first."
                 )
     already_granted_sets = set(
@@ -360,10 +369,6 @@ def set_use_limit(action, value):
     refusal = cross_pack_refusal(action.pack, row)
     if refusal:
         raise ValidationError(refusal)
-    if kind == "entry" and row.profile_type.name != "Fighter":
-        raise ValidationError("Choose a fighter entry.")
-    if kind == "type" and row.name != "Fighter":
-        raise ValidationError("Choose the Fighter profile type.")
     authoring.set_usable_by(
         action,
         usable_by_profile_types=[row] if kind == "type" else [],

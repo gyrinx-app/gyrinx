@@ -689,6 +689,40 @@ test("review of an earlier stage conflict preserves the current passive draft", 
     expect(sessionStorage.getItem(currentKey)).toBe(currentDraft);
 });
 
+test("submits the selected effect instances and updates the cost", async () => {
+    const { container } = render(
+        <ActionWorkflow
+            {...props}
+            fields={["selection"]}
+            hiddenFields={["selection"]}
+            values={{ ...props.values, selection: "" }}
+            facts={{
+                ...props.facts,
+                stage: "choose",
+                roll: null,
+                effectSelection: {
+                    unitPrice: 50,
+                    guidance: "After income.",
+                    type: "Lasting Damage",
+                    choices: [
+                        { key: "first", label: "First result" },
+                        { key: "second", label: "Second result" },
+                    ],
+                },
+            }}
+        />,
+    );
+    for (const name of ["First result", "Second result"])
+        await userEvent.click(screen.getByRole("checkbox", { name }));
+    expect(screen.getByText("Selection cost 100¢")).toBeTruthy();
+    const form = container.querySelector("form")!;
+    expect(new FormData(form).get("selection")).toBe("first,second");
+    await userEvent.click(
+        screen.getByRole("checkbox", { name: "First result" }),
+    );
+    expect(new FormData(form).get("selection")).toBe("second");
+});
+
 test("tier details remain inside the radio label and empty errors do not change spacing", async () => {
     render(
         <ActionWorkflow

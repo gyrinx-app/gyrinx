@@ -20,6 +20,7 @@ from n26.core.models import (
 from n26.core.models.action_record import RESERVING_STATES
 from n26.core.operations import LibraryError, Refusal
 from n26.library.fighter_action_content import TRAIN, is_standard_action
+from n26.library.models import RemoveSelectedEffects
 
 
 @dataclass(frozen=True)
@@ -227,6 +228,30 @@ def quote_for(fighter, action, *, gang=None):
     return Quote.coalesce(lines)
 
 
+def _outcome_quote(record, outcome, terms):
+    quote = quote_for(record.fighter, record.action, gang=record.gang)
+    configured = outcome.operation
+    if not isinstance(configured, RemoveSelectedEffects):
+        return quote
+    effects = terms.get("effects")
+    amount = configured.unit_price * len(effects) if isinstance(effects, list) else 0
+    if amount > 2_147_483_647:
+        raise Refusal("The selected effects cost too many credits.")
+    if not amount:
+        return quote
+    return Quote.coalesce(
+        [
+            *quote.lines,
+            QuotedLine(
+                balance=Balance(Resource.CREDITS, str(record.gang_id)),
+                amount=amount,
+                available=record.gang.recompute_credits(),
+                name="Credits",
+            ),
+        ]
+    )
+
+
 def eligible_outcomes(action, fighter):
     """Evaluate configured outcome requirements once for the acting model."""
     from n26.core.trading import model_counter_readings
@@ -236,6 +261,7 @@ def eligible_outcomes(action, fighter):
             "outcome__augment_carried_item__slot_type",
             "outcome__resolve_advancement__slot",
             "outcome__apply_changes",
+            "outcome__remove_selected_effects",
         )
     )
     if not any(member.eligibility_counter_id for member in members):
@@ -261,6 +287,7 @@ def _content_snapshot(action):
         "outcome__augment_carried_item",
         "outcome__resolve_advancement",
         "outcome__apply_changes",
+        "outcome__remove_selected_effects",
     ):
         configured = member.outcome.operation
         if configured is None:
@@ -306,6 +333,13 @@ def _content_snapshot(action):
 def _operation_snapshot(configured):
     from n26.library.models import ApplyChanges, AugmentCarriedItem, ResolveAdvancement
 
+    if isinstance(configured, RemoveSelectedEffects):
+        return {
+            "slot_type": str(configured.slot_type_id),
+            "unit_price": configured.unit_price,
+            "guidance": configured.guidance,
+            "clear_critical": configured.clear_critical,
+        }
     if isinstance(configured, AugmentCarriedItem):
         return {"slot_type": str(configured.slot_type_id)}
     if isinstance(configured, ResolveAdvancement):
@@ -365,6 +399,10 @@ def _target_snapshot(record, configured, terms, *, quote=None):
     """Exact player state a typed outcome will read when it writes."""
     from n26.library.models import ApplyChanges, AugmentCarriedItem, ResolveAdvancement
 
+    if isinstance(configured, RemoveSelectedEffects):
+        from n26.core.effect_removal import target
+
+        return target(record, configured, terms)
     if isinstance(configured, ApplyChanges):
         values = []
         applied_bonus = False
@@ -794,7 +832,7 @@ def review_action(op, record, *, outcome, terms=None):
     _validate_draft_definition(record)
     _validate_recorded_outcome(record, outcome)
     _require_eligible_outcome(record, outcome)
-    quote = quote_action(op, record.fighter, record.action)
+    quote = _outcome_quote(record, outcome, terms or {})
     record.revision += 1
     record.terms = {
         **deepcopy(terms or {}),
@@ -817,7 +855,7 @@ def review_action(op, record, *, outcome, terms=None):
 
 def preview_changes_review(record):
     """Read current balances and targets without changing a saved draft."""
-    quote = quote_for(record.fighter, record.action, gang=record.gang)
+    quote = _outcome_quote(record, record.outcome, record.terms)
     return {
         "price": quote.snapshot(),
         "content": _content_snapshot(record.action),
@@ -850,6 +888,11 @@ def save_action_choices(op, record, *, outcome, terms):
     record.revision += 1
     record.review = {}
     record.save(update_fields=["outcome", "terms", "revision", "review", "modified"])
+    if isinstance(outcome.operation, RemoveSelectedEffects) and not terms:
+        from n26.core.effect_removal import single_effect
+
+        if key := single_effect(record, outcome.operation):
+            return review_action(op, record, outcome=outcome, terms={"effects": [key]})
     return record
 
 
@@ -956,6 +999,10 @@ def _prepare_outcome(op, record, configured, quote, target):
     """Validate one typed outcome and return its transactional writer."""
     from n26.library.models import ApplyChanges, AugmentCarriedItem, ResolveAdvancement
 
+    if isinstance(configured, RemoveSelectedEffects):
+        from n26.core.effect_removal import apply
+
+        return lambda: apply(op, record, configured, target)
     if isinstance(configured, ApplyChanges):
         rewards = [
             change for change in target if change["kind"] in {"credits", "trade_points"}
@@ -1088,7 +1135,10 @@ def complete_action(op, record, *, revision, review, outcome):
         raise Refusal("Review this action again before confirming it.")
     # Counter and removal previews are refreshed on read. Confirmation checks
     # the signed preview against current state and stores it with the receipt.
-    if not isinstance(outcome.operation, ApplyChanges) and review != record.review:
+    if (
+        not isinstance(outcome.operation, (ApplyChanges, RemoveSelectedEffects))
+        and review != record.review
+    ):
         raise Refusal("Review this action again before confirming it.")
     _validate_draft_definition(record)
     if record.terms.get("outcome") != str(outcome.pk):
@@ -1098,6 +1148,7 @@ def complete_action(op, record, *, revision, review, outcome):
             "outcome__augment_carried_item",
             "outcome__resolve_advancement",
             "outcome__apply_changes",
+            "outcome__remove_selected_effects",
         )
         .filter(outcome_id=outcome.pk)
         .first()
@@ -1107,7 +1158,7 @@ def complete_action(op, record, *, revision, review, outcome):
     outcome = outcome_member.outcome
     if outcome_member.eligibility_counter_id:
         _require_eligible_outcome(record, outcome)
-    quote = quote_action(op, record.fighter, record.action)
+    quote = _outcome_quote(record, outcome, record.terms)
     if not quote.matches(review.get("price", [])):
         raise Refusal("The price changed. Review this action again.")
     if _content_snapshot(record.action) != review.get("content"):

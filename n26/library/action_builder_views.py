@@ -25,16 +25,21 @@ from n26.library.models import (
 )
 
 
-def _options(model):
+def _options(model, **filters):
     return [
         {"value": str(row.pk), "label": str(row)}
         for row in model.objects.outside_campaign_packs()
         .unarchived()
-        .filter(staged=False, pack__archived=False, pack__owner__isnull=True)
+        .filter(staged=False, pack__archived=False, pack__owner__isnull=True, **filters)
     ]
 
 
 def _outcome_detail(row):
+    if row.remove_selected_effects_id:
+        effect = row.remove_selected_effects
+        return (
+            f"Remove selected {effect.slot_type} effects for {effect.unit_price}¢ each"
+        )
     if row.augment_carried_item_id:
         return f"Advance a carried item in {row.augment_carried_item.slot_type}"
     if row.resolve_advancement_id:
@@ -97,6 +102,7 @@ def new_action(request):
                     .select_related("counter")
                 ],
                 "slotTypes": _options(SlotType),
+                "effectTypes": _options(SlotType, is_lasting_effect=True),
                 "slots": _options(Slot),
                 "outcomes": [
                     {
@@ -111,6 +117,7 @@ def new_action(request):
                     )
                     .select_related(
                         "augment_carried_item__slot_type",
+                        "remove_selected_effects__slot_type",
                         "resolve_advancement__slot",
                         "apply_changes",
                     )
@@ -151,13 +158,12 @@ def grant_action(request, pk):
                 return redirect("authoring-action-grant", pk=action.pk)
             messages.success(
                 request,
-                f"Granted {action.name} to {count} fighter entr{'y' if count == 1 else 'ies'}.",
+                f"Granted {action.name} to {count} model entr{'y' if count == 1 else 'ies'}.",
             )
             return redirect("authoring-detail", kind="action", pk=action.pk)
     profiles = list(
         Profile.objects.outside_campaign_packs()
         .unarchived()
-        .filter(profile_type__name="Fighter")
         .select_related("gang_type", "profile_type", "built_ins", "pack")
         .prefetch_related("built_ins__members")
         .order_by("gang_type__name", "name")
@@ -193,11 +199,7 @@ def grant_action(request, pk):
             model.objects.outside_campaign_packs().unarchived().select_related("pack")
         )
         if kind == "entry":
-            source = source.filter(profile_type__name="Fighter").select_related(
-                "gang_type", "profile_type"
-            )
-        elif kind == "type":
-            source = source.filter(name="Fighter")
+            source = source.select_related("gang_type", "profile_type")
         limit_options.extend(
             {
                 "value": f"{kind}:{row.pk}",

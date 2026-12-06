@@ -34,6 +34,8 @@ import {
     SectionHeading,
     Tally,
     WorkflowPage,
+    TickList,
+    TickListOption,
     choiceRecipes,
     useWorkflowForm,
     Stack,
@@ -78,6 +80,12 @@ type Facts = ActionFactsData & {
         remaining: string;
     }[];
     outcomes: { key: string; name: string; description: string }[];
+    effectSelection?: {
+        choices: { key: string; label: string }[];
+        guidance: string;
+        unitPrice: number;
+        type: string;
+    } | null;
     items: {
         key: string;
         name: string;
@@ -376,6 +384,14 @@ function readable(
     const parts: string[] = [];
     if (decline) parts.push("Keep current rank and roll 2D6");
     const outcome = f.outcomes.find((row) => row.key === values.outcome);
+    if (f.effectSelection)
+        parts.push(
+            ...f.effectSelection.choices
+                .filter((row) =>
+                    (values.selection || "").split(",").includes(row.key),
+                )
+                .map((row) => row.label),
+        );
     const item = f.items.find((row) => row.key === values.selection);
     const advancement = f.advancements.find(
         (row) => row.key === values.pickable_id,
@@ -474,6 +490,7 @@ export function ActionWorkflow(props: ActionWorkflowProps) {
         },
     });
     const { values, errors, frozen } = workflow;
+    const selectedEffects = (values.selection || "").split(",").filter(Boolean);
     submittedDraft.current = values.draft_key || props.draftKey;
     function change(name: string, value: string) {
         const next = { ...values, [name]: value };
@@ -944,58 +961,154 @@ export function ActionWorkflow(props: ActionWorkflowProps) {
                                         </RadioCards>
                                     </FormSection>
                                 )}
-                                {["choose", "correct"].includes(f.stage) && (
-                                    <FormSection title="Choose tier" boxed>
-                                        {!!errors.selection?.length && (
-                                            <FieldErrors
-                                                errors={errors.selection}
-                                            />
-                                        )}
-                                        {f.items.length ? (
-                                            f.items.map((item) => (
-                                                <RadioCards
-                                                    key={item.key}
-                                                    legend={item.name}
-                                                    description={`Current: ${item.current}`}
-                                                    min="min(100%, 18rem)"
-                                                >
-                                                    <RadioCard
-                                                        name="selection"
-                                                        value={item.key}
-                                                        label={item.tier}
-                                                        details={
-                                                            <ActionDetail>
-                                                                Model rating{" "}
-                                                                {item.before}¢ →{" "}
-                                                                {item.after}¢
-                                                            </ActionDetail>
+                                {f.stage === "choose" && f.effectSelection && (
+                                    <FormSection
+                                        title={f.effectSelection.type}
+                                        boxed
+                                    >
+                                        <Stack>
+                                            {f.effectSelection.guidance && (
+                                                <p>
+                                                    {f.effectSelection.guidance}
+                                                </p>
+                                            )}
+                                            {f.effectSelection.choices
+                                                .length ? (
+                                                <>
+                                                    <p>
+                                                        Select the effects to
+                                                        remove for{" "}
+                                                        {
+                                                            f.effectSelection
+                                                                .unitPrice
                                                         }
-                                                        description={
-                                                            item.effect
-                                                        }
-                                                        wrap
-                                                        checked={
-                                                            values.selection ===
-                                                            item.key
-                                                        }
-                                                        disabled={frozen}
-                                                        onChange={() =>
-                                                            change(
-                                                                "selection",
-                                                                item.key,
-                                                            )
-                                                        }
-                                                    ></RadioCard>
-                                                </RadioCards>
-                                            ))
-                                        ) : (
-                                            <ActionText>
-                                                No carried item has an available
-                                                tier.
-                                            </ActionText>
-                                        )}
+                                                        ¢ each.
+                                                    </p>
+                                                    <TickList>
+                                                        {f.effectSelection.choices.map(
+                                                            (row) => (
+                                                                <TickListOption
+                                                                    key={
+                                                                        row.key
+                                                                    }
+                                                                    name=""
+                                                                    value={
+                                                                        row.key
+                                                                    }
+                                                                    label={
+                                                                        row.label
+                                                                    }
+                                                                    checked={selectedEffects.includes(
+                                                                        row.key,
+                                                                    )}
+                                                                    disabled={
+                                                                        frozen
+                                                                    }
+                                                                    onChange={(
+                                                                        checked,
+                                                                    ) =>
+                                                                        change(
+                                                                            "selection",
+                                                                            (checked
+                                                                                ? [
+                                                                                      ...selectedEffects,
+                                                                                      row.key,
+                                                                                  ]
+                                                                                : selectedEffects.filter(
+                                                                                      (
+                                                                                          key,
+                                                                                      ) =>
+                                                                                          key !==
+                                                                                          row.key,
+                                                                                  )
+                                                                            ).join(
+                                                                                ",",
+                                                                            ),
+                                                                        )
+                                                                    }
+                                                                />
+                                                            ),
+                                                        )}
+                                                    </TickList>
+                                                    <p aria-live="polite">
+                                                        Selection cost{" "}
+                                                        {selectedEffects.length *
+                                                            f.effectSelection
+                                                                .unitPrice}
+                                                        ¢
+                                                    </p>
+                                                </>
+                                            ) : (
+                                                <p>
+                                                    This model has no matching
+                                                    effects to remove.
+                                                </p>
+                                            )}
+                                            {!!errors.selection?.length && (
+                                                <FieldErrors
+                                                    errors={errors.selection}
+                                                />
+                                            )}
+                                        </Stack>
                                     </FormSection>
                                 )}
+                                {!f.effectSelection &&
+                                    ["choose", "correct"].includes(f.stage) && (
+                                        <FormSection title="Choose tier" boxed>
+                                            {!!errors.selection?.length && (
+                                                <FieldErrors
+                                                    errors={errors.selection}
+                                                />
+                                            )}
+                                            {f.items.length ? (
+                                                f.items.map((item) => (
+                                                    <RadioCards
+                                                        key={item.key}
+                                                        legend={item.name}
+                                                        description={`Current: ${item.current}`}
+                                                        min="min(100%, 18rem)"
+                                                    >
+                                                        <RadioCard
+                                                            name="selection"
+                                                            value={item.key}
+                                                            label={item.tier}
+                                                            details={
+                                                                <ActionDetail>
+                                                                    Model rating{" "}
+                                                                    {
+                                                                        item.before
+                                                                    }
+                                                                    ¢ →{" "}
+                                                                    {item.after}
+                                                                    ¢
+                                                                </ActionDetail>
+                                                            }
+                                                            description={
+                                                                item.effect
+                                                            }
+                                                            wrap
+                                                            checked={
+                                                                values.selection ===
+                                                                item.key
+                                                            }
+                                                            disabled={frozen}
+                                                            onChange={() =>
+                                                                change(
+                                                                    "selection",
+                                                                    item.key,
+                                                                )
+                                                            }
+                                                        ></RadioCard>
+                                                    </RadioCards>
+                                                ))
+                                            ) : (
+                                                <ActionText>
+                                                    No carried item has an
+                                                    available tier.
+                                                </ActionText>
+                                            )}
+                                        </FormSection>
+                                    )}
                                 {f.stage === "roll" && f.roll && (
                                     <FormSection boxed>
                                         <RollControls

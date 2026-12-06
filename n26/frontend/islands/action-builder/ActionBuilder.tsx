@@ -38,7 +38,10 @@ type Outcome = {
     additionalUse: boolean;
     existing: string;
     name: string;
-    operation: "augment" | "advancement" | "changes";
+    operation: "augment" | "advancement" | "changes" | "remove_effects";
+    unitPrice?: string;
+    guidance?: string;
+    clearCritical?: boolean;
     slotType: string;
     slot: string;
     changes: Change[];
@@ -60,6 +63,7 @@ export type ActionBuilderProps = {
     draft: string;
     counters: Option[];
     rankTables: RankOption[];
+    effectTypes?: Option[];
     slotTypes: Option[];
     slots: Option[];
     outcomes: OutcomeOption[];
@@ -69,12 +73,14 @@ const field = "space-y-1.5";
 const panel = "rounded-box border border-box-border bg-box p-5";
 
 function Select({
+    id,
     value,
     options,
     onChange,
     placeholder,
     labelText,
 }: {
+    id?: string;
     value: string;
     options: Option[];
     onChange: (value: string) => void;
@@ -83,6 +89,7 @@ function Select({
 }) {
     return (
         <NativeSelect
+            id={id}
             aria-label={labelText}
             value={value}
             onChange={(event) => onChange(event.target.value)}
@@ -271,10 +278,14 @@ function readOutcome(value: unknown): Outcome | null {
         eligibilityCounter: string(outcome.eligibilityCounter),
         additionalUse: outcome.additionalUse === true,
         operation:
+            outcome.operation === "remove_effects" ||
             outcome.operation === "advancement" ||
             outcome.operation === "changes"
                 ? outcome.operation
                 : "augment",
+        unitPrice: string(outcome.unitPrice),
+        guidance: string(outcome.guidance),
+        clearCritical: outcome.clearCritical === true,
         slotType: string(outcome.slotType),
         slot: string(outcome.slot),
         changes: Array.isArray(outcome.changes)
@@ -348,6 +359,8 @@ function outcomeDetail(outcome: Outcome, props: ActionBuilderProps): string {
             props.outcomes.find((item) => item.value === outcome.existing)
                 ?.detail || "Existing outcome"
         );
+    if (outcome.operation === "remove_effects")
+        return `Remove selected ${props.effectTypes?.find((item) => item.value === outcome.slotType)?.label || "effects"} for ${outcome.unitPrice || "0"}¢ each`;
     if (outcome.operation === "augment")
         return `Advance a carried item in ${props.slotTypes.find((item) => item.value === outcome.slotType)?.label || "the selected tier ladder"}`;
     if (outcome.operation === "advancement")
@@ -392,6 +405,16 @@ function issues(draft: Draft): string[] {
     draft.outcomes.forEach((outcome, index) => {
         if (outcome.existing) return;
         if (!outcome.name.trim()) found.push(`Name outcome ${index + 1}.`);
+        if (
+            outcome.operation === "remove_effects" &&
+            (!outcome.slotType ||
+                !outcome.unitPrice ||
+                !Number.isInteger(Number(outcome.unitPrice)) ||
+                Number(outcome.unitPrice) < 0)
+        )
+            found.push(
+                `Choose the effect type and enter credits per effect for outcome ${index + 1}.`,
+            );
         if (outcome.operation === "augment" && !outcome.slotType)
             found.push(`Choose a tier slot type for outcome ${index + 1}.`);
         if (outcome.operation === "advancement" && !outcome.slot)
@@ -1246,6 +1269,10 @@ export function ActionBuilder(props: ActionBuilderProps) {
                                                     value={outcome.operation}
                                                     options={[
                                                         {
+                                                            value: "remove_effects",
+                                                            label: "Remove selected lasting effects",
+                                                        },
+                                                        {
                                                             value: "augment",
                                                             label: "Augment a carried item",
                                                         },
@@ -1266,6 +1293,109 @@ export function ActionBuilder(props: ActionBuilderProps) {
                                                     }
                                                 />
                                             </Field>
+                                            {outcome.operation ===
+                                                "remove_effects" && (
+                                                <>
+                                                    <Field
+                                                        label="Lasting effect type"
+                                                        htmlFor={`effect-type-${index}`}
+                                                    >
+                                                        <Select
+                                                            id={`effect-type-${index}`}
+                                                            labelText="Lasting effect type"
+                                                            value={
+                                                                outcome.slotType
+                                                            }
+                                                            options={
+                                                                props.effectTypes ||
+                                                                []
+                                                            }
+                                                            onChange={(
+                                                                slotType,
+                                                            ) =>
+                                                                editOutcome(
+                                                                    index,
+                                                                    {
+                                                                        slotType,
+                                                                    },
+                                                                )
+                                                            }
+                                                        />
+                                                    </Field>
+                                                    <Field
+                                                        label="Credits per effect"
+                                                        htmlFor={`effect-price-${index}`}
+                                                    >
+                                                        <Input
+                                                            id={`effect-price-${index}`}
+                                                            type="number"
+                                                            min={0}
+                                                            value={
+                                                                outcome.unitPrice ||
+                                                                ""
+                                                            }
+                                                            onChange={(event) =>
+                                                                editOutcome(
+                                                                    index,
+                                                                    {
+                                                                        unitPrice:
+                                                                            event
+                                                                                .target
+                                                                                .value,
+                                                                    },
+                                                                )
+                                                            }
+                                                        />
+                                                    </Field>
+                                                    <Field
+                                                        label="Timing guidance"
+                                                        htmlFor={`effect-guidance-${index}`}
+                                                    >
+                                                        <Input
+                                                            id={`effect-guidance-${index}`}
+                                                            maxLength={300}
+                                                            value={
+                                                                outcome.guidance ||
+                                                                ""
+                                                            }
+                                                            onChange={(event) =>
+                                                                editOutcome(
+                                                                    index,
+                                                                    {
+                                                                        guidance:
+                                                                            event
+                                                                                .target
+                                                                                .value,
+                                                                    },
+                                                                )
+                                                            }
+                                                        />
+                                                    </Field>
+                                                    <label className="flex gap-2">
+                                                        <input
+                                                            type="checkbox"
+                                                            checked={
+                                                                !!outcome.clearCritical
+                                                            }
+                                                            onChange={(event) =>
+                                                                editOutcome(
+                                                                    index,
+                                                                    {
+                                                                        clearCritical:
+                                                                            event
+                                                                                .target
+                                                                                .checked,
+                                                                    },
+                                                                )
+                                                            }
+                                                        />
+                                                        Return the model to
+                                                        Active when its last
+                                                        critical effect is
+                                                        removed
+                                                    </label>
+                                                </>
+                                            )}
                                             {outcome.operation ===
                                                 "augment" && (
                                                 <Field

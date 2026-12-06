@@ -2774,6 +2774,7 @@ def _imported(pack=None):
         SKILLS_SECTION,
         TRADING_POST_COLLECTION,
         VEHICLE_SUBTYPES,
+        chop_shop_grants,
         fighter_advancement_modifiers,
         gang_tactics_modifiers,
         lasting_effect_status_modifiers,
@@ -2821,6 +2822,7 @@ def _imported(pack=None):
     # The lasting-effect tables' own status effects are standard content
     # too, and they hold nothing an import made.
     spared |= lasting_effect_status_modifiers()
+    spared |= Q(pk__in=chop_shop_grants())
     # Advancement results carry the modifiers that make their stat and skill
     # rewards work.  They are foundations too, and deleting their typed scope
     # or effect rows makes the seed incomplete even though its table survives.

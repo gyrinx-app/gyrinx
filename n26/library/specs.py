@@ -405,6 +405,7 @@ def _build_registry():
         RankThreshold,
         RecruitmentAllowanceRule,
         RemovePicks,
+        RemoveSelectedEffects,
         RequiresCompanions,
         ResolveAdvancement,
         Rule,
@@ -1265,6 +1266,21 @@ def _build_registry():
             model=RankThreshold,
         ),
         Spec(
+            authoring.remove_selected_effects,
+            {
+                "slot_type": One(
+                    model=SlotType, source=(RemoveSelectedEffects, "slot_type")
+                ),
+                "unit_price": Int(source=(RemoveSelectedEffects, "unit_price")),
+                "guidance": Text(source=(RemoveSelectedEffects, "guidance")),
+                "clear_critical": Bool(
+                    source=(RemoveSelectedEffects, "clear_critical")
+                ),
+            },
+            model=RemoveSelectedEffects,
+            identity="slot_type",
+        ),
+        Spec(
             authoring.augment_carried_item,
             {
                 "slot_type": One(
@@ -1390,6 +1406,11 @@ def _build_registry():
             authoring.create_outcome,
             {
                 "name": Text(source=(Outcome, "name")),
+                "remove_selected_effects": One(
+                    model=RemoveSelectedEffects,
+                    source=(Outcome, "remove_selected_effects"),
+                    optional=True,
+                ),
                 "augment_carried_item": One(
                     model=AugmentCarriedItem,
                     source=(Outcome, "augment_carried_item"),

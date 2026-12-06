@@ -30,6 +30,14 @@ def _income_receipt(receipt):
 
 def _recorded_outcome(record):
     target = record.review.get("target")
+    if record.completed_event_id and isinstance(target, dict) and target.get("effects"):
+        count = len(target["effects"])
+        price = sum(
+            line["amount"]
+            for line in record.review["price"]
+            if line["resource"] == "credits"
+        )
+        return f"{count} effect{'s' if count != 1 else ''} removed, {price}¢ paid"
     if record.completed_event_id and isinstance(target, list):
         credits = sum(line["amount"] for line in target if line["kind"] == "credits")
         results = []

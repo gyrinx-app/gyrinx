@@ -715,6 +715,21 @@ to increase its limit. Both adjustments use the selected action after a rename.
 Players and arbitrators can continue after a warning. Cancelling leaves the
 stash unchanged. Undoing a credit payment reverses the amount on its receipt.
 
+## Repair a vehicle after a cycle
+
+On **Foundations**, set up **Lasting effect tables** and **Visit Chop Shop**.
+From the ended cycle, a player or arbitrator starts Visit Chop Shop for the
+vehicle. Each selected Lasting Damage costs 50¢. Two copies of the same
+damage appear separately. Confirming pays the total from the gang stash and
+removes the selected results.
+
+To author a similar action, choose **Post-cycle sequence** and **No use
+price** in **Action builder**. Create an outcome and choose **Remove selected
+lasting effects**. Select the lasting effect type and enter the credits per
+effect. Add timing guidance for the player. For a repair that clears
+Critical status, tick **Return the model to Active when its last critical
+effect is removed**. Grant the action to the model entries that can use it.
+
 ## Visit the Trading Post after a cycle
 
 On **Foundations**, create **Visit Trading Post**. Leaders, Champions and
