@@ -1466,28 +1466,31 @@ class ComputedGang:
         )
 
 
+def _active_counter_nodes(card):
+    from n26.library.models import Counter
+
+    return (
+        node
+        for node in card.all_nodes()
+        if isinstance(node.assignable, Counter)
+        and not node.broadcast
+        and not node.suppressed
+    )
+
+
 def _scale_counter_contributions(computed):
     """Compute per-point amounts from the current counter values."""
     if not any(item.per_counter is not None for item in computed.counter_contributions):
         return
-    from n26.library.models import Counter
-
     recorded = {}
-    for node in computed.card.all_nodes():
-        if (
-            isinstance(node.assignable, Counter)
-            and not node.suppressed
-            and not node.broadcast
-        ):
-            key = ModifierIndex.key(node.assignable)
-            held = (
-                getattr(node.assignment, "counter_value", None)
-                if node.assignment
-                else None
-            )
-            recorded.setdefault(
-                key, max(node.assignable.minimum, held.value if held else node.opens_at)
-            )
+    for node in _active_counter_nodes(computed.card):
+        key = ModifierIndex.key(node.assignable)
+        held = (
+            getattr(node.assignment, "counter_value", None) if node.assignment else None
+        )
+        recorded.setdefault(
+            key, max(node.assignable.minimum, held.value if held else node.opens_at)
+        )
     by_counter = {}
     for contribution in computed.counter_contributions:
         by_counter.setdefault(ModifierIndex.key(contribution.counter), []).append(
@@ -1526,17 +1529,13 @@ def counter_readings(card, computed=None):
     A counter without an assignment still has a computed reading, with
     no stored value to tally.
     """
-    from n26.library.models import Counter
-
     contributed = counter_totals(computed)
     sources = {}
     for contribution in computed.counter_contributions if computed else ():
         key = ModifierIndex.key(contribution.counter)
         sources.setdefault(key, []).append(contribution)
     readings, taken = [], set()
-    for node in card.all_nodes():
-        if not isinstance(node.assignable, Counter):
-            continue
+    for node in _active_counter_nodes(card):
         held = (
             getattr(node.assignment, "counter_value", None)
             if node.assignment is not None

@@ -1153,6 +1153,19 @@ class TestWhatAModifierContributes:
             if contribution.counter == counter
         )
 
+    def test_a_suppressed_counter_does_not_supply_a_balance(self, budget):
+        from n26.core.card import Card, Node
+        from n26.core.effects import counter_readings
+
+        card = Card(
+            miniature=None,
+            roots=[
+                Node(budget, "suppressed", opens_at=7, suppressed=True),
+                Node(budget, "active", opens_at=3),
+            ],
+        )
+        assert [reading.value for reading in counter_readings(card)] == [3]
+
     def test_a_counter_nobody_holds_still_reads(self, gang, plain, budget):
 
         vex = hire_with_option(gang, plain, "Vex")

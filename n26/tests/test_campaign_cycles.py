@@ -3128,6 +3128,49 @@ def test_paid_visit_uses_the_counter_at_each_change_and_links_the_mixed_receipt(
     assert not client.get(done_url).context["action_props"]["facts"]["visit_href"]
 
 
+def test_visit_uses_only_active_model_counters_and_model_targeted_bonuses(
+    ended_sequence, player, client
+):
+    from n26.core.action_records import eligible_outcomes
+    from n26.core.operations import operation
+    from n26.core.trading import model_counter_readings
+    from n26.library import authoring as a
+    from n26.tests.sandbox.actions import modifier, targets_every_model
+
+    gang, fighter, start = ended_sequence
+    counter = a.create_counter("Market contacts")
+    visit = a.create_outcome(
+        "Visit", a.apply_changes(a.contribute_trade_points(counter=counter))
+    )
+    action = a.create_action("Trade run", "post_cycle", requires_ended_cycle=True)
+    a.add_action_outcome(action, visit, eligibility_counter=counter)
+    with operation(gang, actor=player) as op:
+        op.assign(action, miniature=fighter)
+        op.tally(op.assign(counter, gang=gang), 7)
+    assert visit not in eligible_outcomes(action, fighter)
+
+    contact = a.create_rule("Market introduction")
+    modifier(
+        "Contacts for each fighter",
+        targets_every_model(),
+        a.ef_contributes_to_counter(counter, 2),
+        carried_by=contact,
+    )
+    with operation(gang, actor=player) as op:
+        op.assign(contact, gang=gang)
+    assert model_counter_readings(fighter)[counter.pk][0] == 2
+    with operation(gang, actor=player) as op:
+        op.tally(op.assign(counter, miniature=fighter), 3)
+    assert model_counter_readings(fighter)[counter.pk][0] == 5
+
+    review = start(action)
+    assert review["facts"]["receipt"][0]["value"] == "+5 TP"
+    confirmed = client.post(review["commandHref"], review["values"])
+    assert confirmed.status_code == 200, confirmed.content
+    gang.refresh_from_db()
+    assert gang.open_visit.trade_points == 5
+
+
 def test_first_visit_refuses_an_overflowing_contribution(
     ended_sequence, player, client
 ):
