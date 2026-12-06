@@ -1711,9 +1711,11 @@ function WorkflowContents({
     return (
         <>
             <div className={h[0]}>
-                <div className={h[1]}>
-                    <div className={h[2]}>{breadcrumb}</div>
-                </div>
+                {breadcrumb != null && (
+                    <div className={h[1]}>
+                        <div className={h[2]}>{breadcrumb}</div>
+                    </div>
+                )}
                 <div className={h[3]}>
                     <div className={h[4]}>
                         <div className="flex items-center gap-2">

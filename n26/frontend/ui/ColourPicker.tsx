@@ -11,20 +11,24 @@ export function ColourPicker({
 }: {
     name: string;
     label: string;
-    description: string;
+    description?: string;
     value: string;
     errors?: string[];
 }) {
     const id = useId();
-    const helpId = `${id}-help`;
+    const helpId = description ? `${id}-help` : undefined;
     const errorId = errors.length ? `${id}-errors` : undefined;
+    const describedBy =
+        [helpId, errorId].filter(Boolean).join(" ") || undefined;
     const recipe = cotton.colourPicker;
     return (
-        <fieldset aria-describedby={errorId ? `${helpId} ${errorId}` : helpId}>
+        <fieldset aria-describedby={describedBy}>
             <legend className={recipe.legend}>{label}</legend>
-            <p id={helpId} className={recipe.description}>
-                {description}
-            </p>
+            {description && (
+                <p id={helpId} className={recipe.description}>
+                    {description}
+                </p>
+            )}
             <div className={recipe.grid}>
                 {recipe.choices.map((choice) => (
                     <label

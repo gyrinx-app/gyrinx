@@ -388,6 +388,7 @@ def test_arbitrator_sets_shared_grouping_and_colours_with_viewer_override(
     from n26.core.operations import operation
     from n26.library.models import Pickable
     from n26.tests.sandbox.actions import choose
+    from n26.tests.test_react_helpers import island_props
 
     gang, campaign, _, _ = grouped
     with campaign_operation(campaign, actor=campaign.owner) as op:
@@ -404,6 +405,13 @@ def test_arbitrator_sets_shared_grouping_and_colours_with_viewer_override(
     campaign.refresh_from_db()
     assert campaign.gang_grouping_id == slot.pk
     assert campaign.group_colours == {str(slot.pk): {str(upper.pk): "red"}}
+    editor = island_props(client.get(url), "campaign-grouping")
+    assert editor["grouping"]["value"] == str(slot.pk)
+    assert {row["label"]: row["value"] for row in editor["groups"][0]["rows"]} == {
+        "Upper": "red",
+        "Lower": "",
+    }
+    assert editor["cancelUrl"].endswith("#gangs")
     events = campaign.events.filter(kind=CampaignEvent.Kind.GROUPING_CHANGED).count()
     assert client.post(url, payload).status_code == 302
     assert (
@@ -414,9 +422,7 @@ def test_arbitrator_sets_shared_grouping_and_colours_with_viewer_override(
     assert response.context["sheet"].table_group == f"label:{slot.pk}"
     group = response.context["sheet"].table_groups[0]
     assert (group["label"], group["colour"]) == ("Upper", "red")
-    from n26.tests.fixtures import island_props
-
-    props = island_props(response.content, "campaign-gangs")
+    props = island_props(response, "campaign-gangs")
     assert props["group"] == f"label:{slot.pk}"
     assert props["labels"][0]["colours"]["Upper"] == "var(--color-red-500)"
     assert props["gangs"][0]["labels"] == ["Upper"]
@@ -435,6 +441,7 @@ def test_group_settings_reject_foreign_labels_invalid_colours_and_other_players(
 ):
     from n26.core.campaigns import campaign_operation
     from n26.library.models import Pickable
+    from n26.tests.test_react_helpers import island_props
 
     _, campaign, _, _ = grouped
     with campaign_operation(campaign, actor=campaign.owner) as op:
@@ -444,17 +451,17 @@ def test_group_settings_reject_foreign_labels_invalid_colours_and_other_players(
     response = client.post(url, {"grouping": "not-a-label"})
     assert response.status_code == 200
     assert response.context["form"].errors["grouping"]
-    text = BeautifulSoup(response.content, "html.parser").get_text(" ", strip=True)
-    assert all(error in text for error in response.context["form"].errors["grouping"])
+    props = island_props(response, "campaign-grouping")
+    assert props["grouping"]["errors"] == response.context["form"].errors["grouping"]
     response = client.post(
         url, {"grouping": str(slot.pk), f"colour_{slot.pk}_{upper.pk}": "invalid"}
     )
     assert response.status_code == 200
     assert response.context["form"].errors[f"colour_{slot.pk}_{upper.pk}"]
-    text = BeautifulSoup(response.content, "html.parser").get_text(" ", strip=True)
-    assert all(
-        error in text
-        for error in response.context["form"].errors[f"colour_{slot.pk}_{upper.pk}"]
+    props = island_props(response, "campaign-grouping")
+    (row,) = props["groups"][0]["rows"]
+    assert (
+        row["errors"] == response.context["form"].errors[f"colour_{slot.pk}_{upper.pk}"]
     )
     other = User.objects.create_user("group-settings-player")
     client.force_login(other)
