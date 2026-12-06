@@ -1,0 +1,9 @@
+{% extends "designsystem/page.html" %}
+{% load react %}
+{% block page_content %}
+    <div class="max-w-xs">{% react_island "gang-tactics" demo %}</div>
+    <details class="mt-6">
+        <summary>Example source</summary>
+        <pre class="overflow-x-auto"><code>{{ source }}</code></pre>
+    </details>
+{% endblock %}

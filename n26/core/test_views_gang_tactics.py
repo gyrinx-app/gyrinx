@@ -89,6 +89,18 @@ def page(gang):
 
 
 class TestWhichTables:
+    def test_an_orlock_gang_gets_the_orlock_table(self, tester, default_pack):
+        from n26.library.models import GangType
+        from n26.library.standard_content import STANDARD_CONTENT
+
+        orlock = GangType.objects.create(name="Orlock", pack_id=default_pack.pk)
+        STANDARD_CONTENT["gang-tactics-tables"].create()
+        gang = found("The Iron Lords", orlock, tester)
+        assert [(one.name, one.dice_label) for one in tables(gang)] == [
+            ("Universal", "D66"),
+            ("Orlock", "D6"),
+        ]
+
     def test_a_gang_gets_the_universal_table_and_its_own(self, gang):
         assert [(one.name, one.dice_label) for one in tables(gang)] == [
             ("Universal", "D66"),
@@ -106,16 +118,19 @@ class TestWhichTables:
         gang = found("The Ash Wardens", cawdor, tester)
         assert [one.name for one in tables(gang)] == ["Universal"]
 
-    def test_qualified_house_variant_gets_both_tables(self, tester, default_pack):
+    @pytest.mark.parametrize("house", ["Escher", "Orlock"])
+    def test_qualified_house_variant_gets_both_tables(
+        self, tester, default_pack, house
+    ):
         from n26.library.models import GangType
         from n26.library.standard_content import STANDARD_CONTENT
 
         variant = GangType.objects.create(
-            name="Escher", qualifier="Wyld Hunt", pack=default_pack
+            name=house, qualifier="Wyld Hunt", pack=default_pack
         )
         STANDARD_CONTENT["gang-tactics-tables"].create()
         gang = found("Wyld Hunt", variant, tester)
-        assert [table.name for table in tables(gang)] == ["Universal", "Escher"]
+        assert [table.name for table in tables(gang)] == ["Universal", house]
 
     def test_a_table_staff_author_reaches_the_gang(self, gang, gang_type):
         """The authoring verbs staff use: a pickable, a banded picklist, a
@@ -159,7 +174,7 @@ class TestWhichTables:
         from n26.core.tactics import every_table
 
         with django_assert_num_queries(2):
-            assert len(every_table()) == 3
+            assert len(every_table()) == 4
 
 
 class TestHowManyAGangMayHold:
@@ -697,3 +712,160 @@ class TestBonusCards:
         response = self.draw(client, gang, key("Universal"), 0)
         assert response.status_code == 400
         assert response.json()["error"] == "Draw at least one bonus card."
+
+
+def save_notes(client, gang, tactic, notes, revision=0):
+    return client.post(
+        reverse("n26-gang-tactic-notes", args=[gang.pk, tactic.pk]),
+        {"notes": notes, "revision": revision},
+    )
+
+
+class TestSavingTacticsNotes:
+    def test_the_owner_saves_notes_onto_the_card(
+        self, client, tester, gang, roster, endpoint_result
+    ):
+        with operation(gang, actor=tester) as op:
+            (gained,) = op.roll_tactics(key("Escher"), 1)
+        client.force_login(tester)
+        response = save_notes(client, gang, gained, "<p>Use on <b>turn 2</b>.</p>")
+        assert response.status_code == 200
+        assert endpoint_result(response)["revision"] == 1
+        (card,) = cards(held(gang), show_text=False)
+        assert card.notes == "<p>Use on <b>turn 2</b>.</p>"
+
+    def test_saving_is_logged_without_the_words(self, client, tester, gang, roster):
+        with operation(gang, actor=tester) as op:
+            (gained,) = op.roll_tactics(key("Escher"), 1)
+        client.force_login(tester)
+        save_notes(client, gang, gained, "<p>Secret plan.</p>")
+        save_notes(client, gang, gained, "<p>Secret plan.</p>")
+        (event,) = LedgerEvent.objects.filter(
+            gang=gang, kind=LedgerEvent.Kind.TACTIC_NOTES_EDITED
+        )
+        assert event.note == gained.pickable.name
+
+    def test_everything_but_emphasis_and_lists_is_stripped(
+        self, client, tester, gang, roster
+    ):
+        with operation(gang, actor=tester) as op:
+            (gained,) = op.roll_tactics(key("Escher"), 1)
+        client.force_login(tester)
+        pasted = (
+            '<h1 style="color:red">Big</h1><script>alert(1)</script>'
+            '<p onclick="x()" class="y"><a href="javascript:x()">link</a> '
+            '<img src="x" onerror="x()"><span style="font-size:90px">'
+            "<u>under</u></span></p><table><tr><td>cell</td></tr></table>"
+            "<ul><li><em>one</em></li></ul>"
+        )
+        stored = save_notes(client, gang, gained, pasted).json()["notes"]
+        assert stored == (
+            "Big<p>link <u>under</u></p>\ncell<ul><li><em>one</em></li></ul>"
+        )
+
+    def test_notes_too_long_once_cleaned_are_refused(
+        self, client, tester, gang, roster
+    ):
+        from n26.core.templatetags.richtext import TACTICS_NOTES_MAX_LENGTH
+
+        with operation(gang, actor=tester) as op:
+            (gained,) = op.roll_tactics(key("Escher"), 1)
+        client.force_login(tester)
+        response = save_notes(
+            client, gang, gained, "x" * (TACTICS_NOTES_MAX_LENGTH + 1)
+        )
+        assert response.status_code == 400
+        assert "too long" in response.json()["error"]
+        assert not gang.tactic_notes.exists()
+
+    def test_markup_that_cleans_away_does_not_count_against_the_length(
+        self, client, tester, gang, roster
+    ):
+        from n26.core.templatetags.richtext import TACTICS_NOTES_MAX_LENGTH
+
+        with operation(gang, actor=tester) as op:
+            (gained,) = op.roll_tactics(key("Escher"), 1)
+        client.force_login(tester)
+        words = TACTICS_NOTES_MAX_LENGTH // 2
+        pasted = '<span style="color:red">x</span>' * words
+        assert len(pasted) > TACTICS_NOTES_MAX_LENGTH
+        response = save_notes(client, gang, gained, pasted)
+        assert response.status_code == 200
+        assert response.json()["notes"] == "x" * words
+
+    def test_someone_else_cannot_save(self, client, gang, roster, tester):
+        with operation(gang, actor=tester) as op:
+            (gained,) = op.roll_tactics(key("Escher"), 1)
+        client.force_login(User.objects.create_user("stranger"))
+        assert save_notes(client, gang, gained, "<p>Mine now.</p>").status_code == 404
+        assert not gang.tactic_notes.exists()
+
+    def test_signed_out_cannot_save(self, client, gang, roster, tester):
+        with operation(gang, actor=tester) as op:
+            (gained,) = op.roll_tactics(key("Escher"), 1)
+        response = save_notes(client, gang, gained, "<p>Hello.</p>")
+        assert response.status_code == 401
+        assert not gang.tactic_notes.exists()
+
+    def test_a_gang_archived_after_the_ownership_check_cannot_take_notes(
+        self, tester, gang, roster
+    ):
+        with operation(gang, actor=tester) as op:
+            (gained,) = op.roll_tactics(key("Escher"), 1)
+            op.archive_gang()
+        with pytest.raises(Refusal), operation(gang, actor=tester) as op:
+            op.edit_tactic_notes(gained.pk, 0, "Too late")
+        assert not gang.tactic_notes.exists()
+        assert not LedgerEvent.objects.filter(
+            gang=gang, kind=LedgerEvent.Kind.TACTIC_NOTES_EDITED
+        ).exists()
+
+    def test_a_discarded_card_cannot_take_notes(self, client, tester, gang, roster):
+        with operation(gang, actor=tester) as op:
+            (gained,) = op.roll_tactics(key("Escher"), 1)
+            op.discard_tactic(gained, note="")
+        client.force_login(tester)
+        assert save_notes(client, gang, gained, "<p>Late.</p>").status_code == 404
+
+    def test_notes_come_back_when_the_tactic_is_rolled_again(
+        self, client, tester, gang, roster
+    ):
+        with operation(gang, actor=tester) as op:
+            (gained,) = op.roll_tactics(key("Escher"), 1)
+        client.force_login(tester)
+        save_notes(client, gang, gained, "<p>Kept.</p>")
+        with operation(gang, actor=tester) as op:
+            op.discard_tactic(gained, note="")
+            op.gain_tactic(
+                picklist=gained.picklist,
+                pickable=gained.pickable,
+                roll=gained.roll,
+                dice=gained.picklist.dice,
+                source=None,
+                note="",
+            )
+        (card,) = cards(held(gang), show_text=False)
+        assert card.pk != str(gained.pk)
+        assert card.notes == "<p>Kept.</p>"
+
+    def test_stale_notes_keep_the_newer_version(self, client, gang, tester, roster):
+        with operation(gang, actor=tester) as op:
+            (gained,) = op.roll_tactics(key("Escher"), 1)
+        client.force_login(tester)
+        first = save_notes(client, gang, gained, "First").json()
+        stale = save_notes(client, gang, gained, "Second")
+        assert stale.status_code == 409
+        assert stale.json() == first
+        assert gang.tactic_notes.get().notes == "First"
+        assert save_notes(client, gang, gained, "", revision=1).json()["revision"] == 2
+        assert (
+            save_notes(client, gang, gained, "Old draft", revision=0).status_code == 409
+        )
+
+    def test_notes_query_count_is_flat(self, gang, tester, django_assert_num_queries):
+        with operation(gang, actor=tester) as op:
+            op.roll_bonus_tactics(key("Escher"), 4)
+        tactics = list(held(gang))
+        for group in (tactics[:1], tactics):
+            with django_assert_num_queries(1):
+                assert len(cards(group, show_text=False)) == len(group)

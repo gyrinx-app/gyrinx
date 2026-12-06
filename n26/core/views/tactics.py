@@ -9,6 +9,7 @@ from django.middleware.csrf import get_token
 from django.shortcuts import redirect, render
 from django.urls import reverse
 from django.views.decorators.http import require_POST
+from tinymce.settings import get_js_url
 
 from n26.core.tactics import check_draw_revision, collection_revision
 from n26.core.views.permissions import (
@@ -99,6 +100,10 @@ def gang_tactics(request, pk):
         "errors": dict(form.errors) if form else {},
         "csrfToken": get_token(request),
         "rollUrl": at,
+        "notesActor": str(request.user.pk) if yours else "",
+        "notesUrl": reverse("n26-gang-tactic-notes", args=[gang.pk, "TACTIC"])
+        if yours
+        else "",
         "batchUrl": reverse("n26-batch-gang-tactics", args=[gang.pk]),
         "printView": print_view,
         "initialLayout": request.GET.get("layout", ""),
@@ -110,6 +115,7 @@ def gang_tactics(request, pk):
             "gang": gang,
             "tactics_island": island,
             "print_view": print_view,
+            "editor_script": get_js_url() if yours and not print_view else "",
             "summary": summarise_roster(members),
             "trade_points_href": trade_points_href(gang, request.user),
             "credits_href": credits_href(gang, request.user),
@@ -282,4 +288,41 @@ def bonus_gang_tactics(request, pk):
             **_tactics_state(gang),
             "message": f"Drew {len(gained)} bonus card{plural}: {names}.",
         }
+    )
+
+
+@require_POST
+def gang_tactic_notes(request, pk, tactic_pk):
+    """Save a held card's notes and return the version the owner can edit next."""
+    from django.core.exceptions import ValidationError
+
+    from n26.core.forms import TacticNotesForm
+    from n26.core.operations import Refusal, operation
+    from n26.core.tactics import TacticNotesConflict
+    from n26.core.templatetags.richtext import clean_tactics_notes, rich_text_nodes
+
+    if not request.user.is_authenticated:
+        return JsonResponse({"error": "Sign in again to save your notes."}, status=401)
+    gang = _own_gang_or_404(request, pk)
+    form = TacticNotesForm(request.POST)
+    if "notes" not in request.POST:
+        return JsonResponse({"error": "Notes are missing."}, status=400)
+    if not form.is_valid():
+        return JsonResponse({"error": next(iter(form.errors.values()))[0]}, status=400)
+    try:
+        with operation(gang, actor=request.user) as op:
+            notes, revision = op.edit_tactic_notes(
+                tactic_pk, form.cleaned_data["revision"], form.cleaned_data["notes"]
+            )
+        status = 200
+    except TacticNotesConflict as conflict:
+        notes, revision = clean_tactics_notes(conflict.notes), conflict.revision
+        status = 409
+    except Refusal, ValidationError:
+        return JsonResponse(
+            {"error": "This card is no longer available to edit."}, status=404
+        )
+    return JsonResponse(
+        {"notes": notes, "content": rich_text_nodes(notes), "revision": revision},
+        status=status,
     )

@@ -128,6 +128,7 @@
     overflow-wrap: anywhere;
 }
 .n26-tactic-rules {
+    color: var(--tactic-ink);
     font-size: 14px;
 }
 .n26-tactic-rule + .n26-tactic-rule {
@@ -563,4 +564,15 @@
     line-height: 1;
     text-transform: uppercase;
     white-space: nowrap;
+}
+
+.n26-tactic-notes-lines {
+    height: 100%;
+    background: repeating-linear-gradient(
+        to bottom,
+        transparent 0 calc(6mm * var(--tactic-unit)),
+        #a3a3a3 calc(6mm * var(--tactic-unit))
+            calc(6mm * var(--tactic-unit) + 1px)
+    );
+    print-color-adjust: exact;
 }

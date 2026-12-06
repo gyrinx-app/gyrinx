@@ -16,6 +16,9 @@ const props: GangTacticsProps = {
             table_name: "Escher",
             dice_label: "D6",
             roll: 3,
+            notes: "",
+            notes_content: [],
+            notes_revision: 0,
             timing: "",
             effect: "",
             reference: "Book · Page 42",
@@ -39,6 +42,8 @@ const props: GangTacticsProps = {
     csrfToken: "token",
     rollUrl: "/tactics/",
     batchUrl: "/tactics/batch/",
+    notesUrl: "/tactics/TACTIC/notes/",
+    notesActor: "owner",
     bonusChoices: [
         {
             value: "universal",
@@ -314,7 +319,7 @@ test("generate bonus card draws from any set and shows the new cards", async () 
     vi.stubGlobal("fetch", fetch);
     render(<GangTactics {...props} />);
     fireEvent.click(
-        screen.getByRole("button", { name: "Generate Bonus Card" }),
+        screen.getByRole("button", { name: "Generate bonus card" }),
     );
     const dialog = screen.getByRole("dialog");
     fireEvent.change(within(dialog).getByLabelText("Draw from"), {
@@ -329,7 +334,7 @@ test("generate bonus card draws from any set and shows the new cards", async () 
     expect(url).toBe("/tactics/bonus/");
     expect(request.body.get("table")).toBe("goliath");
     expect(request.body.get("count")).toBe("2");
-    expect(screen.getByText("Bonus card")).toBeTruthy();
+    expect(screen.getByText("Bonus")).toBeTruthy();
 });
 
 test("rolling updates the collection and preserves the zoom control", async () => {
@@ -351,6 +356,12 @@ test("rolling updates the collection and preserves the zoom control", async () =
     const zoom = screen.getByRole("slider", { name: "Card size" });
     fireEvent.click(screen.getByRole("button", { name: "Zoom in" }));
     fireEvent.click(screen.getByRole("button", { name: "Roll" }));
+    const edit = screen.getByRole<HTMLButtonElement>("button", {
+        name: "Add notes for Chem Queen",
+    });
+    expect(edit.disabled).toBe(true);
+    fireEvent.click(edit);
+    expect(screen.queryByRole("dialog")).toBeNull();
     expect(
         await screen.findByRole("heading", { name: newCard.name }),
     ).toBeTruthy();
@@ -364,4 +375,105 @@ test("rolling updates the collection and preserves the zoom control", async () =
     });
     expect(screen.getByRole("slider", { name: "Card size" })).toBe(zoom);
     expect(zoom.getAttribute("aria-valuetext")).toBe("4 cards across");
+});
+
+function editNote() {
+    render(<GangTactics {...props} />);
+    fireEvent.click(
+        screen.getByRole("button", { name: "Add notes for Chem Queen" }),
+    );
+    const field = screen.getByRole<HTMLTextAreaElement>("textbox", {
+        name: "Card notes",
+    });
+    fireEvent.change(field, { target: { value: "My draft" } });
+    fireEvent.click(screen.getByRole("button", { name: "Save notes" }));
+    return field;
+}
+
+test("saves a note in place and restores focus to its card", async () => {
+    const fetch = vi.fn().mockResolvedValue(
+        Response.json({
+            notes: "My draft",
+            revision: 1,
+            content: ["My draft"],
+        }),
+    );
+    vi.stubGlobal("fetch", fetch);
+    editNote();
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    expect(screen.getByText("My draft")).toBeTruthy();
+    expect(document.activeElement).toBe(
+        screen.getByRole("button", { name: "Edit notes for Chem Queen" }),
+    );
+    const [url, request] = fetch.mock.calls[0];
+    expect(url).toBe("/tactics/one/notes/");
+    expect(request.body.get("revision")).toBe("0");
+    expect(request.body.get("notes")).toBe("My draft");
+});
+
+test.each([
+    new Response("Login page"),
+    Response.json({}),
+    new Response(null, { status: 401 }),
+])("an unconfirmed save keeps the draft", async (response) => {
+    vi.stubGlobal("fetch", vi.fn().mockResolvedValue(response));
+    const field = editNote();
+    await screen.findByRole("alert");
+    expect(field.value).toBe("My draft");
+    expect(screen.getByRole("dialog")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
+});
+
+test("a stale note needs explicit replacement and sends the reviewed revision", async () => {
+    const fetch = vi
+        .fn()
+        .mockResolvedValueOnce(
+            Response.json(
+                { notes: "Other note", revision: 1, content: ["Other note"] },
+                { status: 409 },
+            ),
+        )
+        .mockResolvedValueOnce(
+            Response.json({
+                notes: "My draft",
+                revision: 2,
+                content: ["My draft"],
+            }),
+        );
+    vi.stubGlobal("fetch", fetch);
+    const field = editNote();
+    await within(screen.getByRole("dialog")).findByText("Other note");
+    expect(field.value).toBe("My draft");
+    fireEvent.click(
+        screen.getByRole("button", { name: "Replace saved notes" }),
+    );
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    expect(fetch.mock.calls[1][1].body.get("revision")).toBe("1");
+});
+
+test("the owner can try a suggestion and restore an unsaved note", () => {
+    const card = {
+        ...props.cards[0],
+        timing: "Round <two>",
+        effect: "Keep the marker.",
+    };
+    render(<GangTactics {...props} cards={[card]} />);
+    fireEvent.click(
+        screen.getByRole("button", { name: "Add notes for Chem Queen" }),
+    );
+    fireEvent.change(screen.getByRole("textbox", { name: "Card notes" }), {
+        target: { value: "My own reminder" },
+    });
+    fireEvent.click(
+        screen.getByRole("button", { name: "Use suggested summary" }),
+    );
+    expect(
+        screen.getByRole<HTMLTextAreaElement>("textbox", { name: "Card notes" })
+            .value,
+    ).toContain("Round &lt;two&gt;");
+    fireEvent.click(screen.getByRole("button", { name: "Restore my notes" }));
+    expect(
+        screen.getByRole<HTMLTextAreaElement>("textbox", { name: "Card notes" })
+            .value,
+    ).toBe("My own reminder");
 });

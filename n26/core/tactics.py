@@ -17,11 +17,8 @@ The tables are library roll tables (``n26.library.gang_tactics``): a
 gang may roll on each one a modifier gives it, through a hidden slot of
 the ``Gang Tactic`` slot type.
 
-What a tactic's timing and effect say is rules text, which the edition
-does not store. Where ``N26_GANG_TACTICS_TEXT`` names a local CSV
-(columns ``table``, ``name``, ``timing``, ``effect``) and the
-``gang-tactics-text`` switch is on, the cards show its words; otherwise
-they show where the tactic is printed.
+Optional suggested summaries come from a site-local CSV with columns table,
+name, timing and effect. Each gang can keep its own notes on a tactic.
 """
 
 import csv
@@ -68,6 +65,9 @@ class TacticCard:
     table_name: str
     dice_label: str
     roll: int
+    notes: str
+    notes_revision: int
+    notes_content: list
     timing: str
     effect: str
     #: Where the tactic is printed in the books.
@@ -329,21 +329,28 @@ def collection_controls(gang, tactics, members, chosen=""):
 
 
 def cards(tactics, show_text=None):
-    """The held tactics as cards, in the order they were rolled.
-
-    ``show_text`` says whether the cards carry each tactic's timing and
-    effect; left out, the ``gang-tactics-text`` switch decides. Without
-    them a card says where to read the tactic instead: its summary.
-    """
+    """Project held tactics, their saved notes and any enabled local suggestions."""
+    from n26.core.models import GangTacticNotes
+    from n26.core.templatetags.richtext import clean_tactics_notes, rich_text_nodes
     from n26.library.models.slots import Dice
 
     if show_text is None:
-        from n26.flags import GANG_TACTICS_TEXT, switched_on
+        from n26.flags import GANG_TACTICS_TEXT, TACTICS_NOTES, switched_on
 
-        show_text = switched_on(GANG_TACTICS_TEXT)
+        show_text = switched_on(TACTICS_NOTES) or switched_on(GANG_TACTICS_TEXT)
     words = _tactics_text() if show_text else {}
+    tactics = list(tactics)
+    saved = {
+        (note.gang_id, note.pickable_id): note
+        for note in GangTacticNotes.objects.filter(
+            gang_id__in={t.gang_id for t in tactics},
+            pickable_id__in={t.pickable_id for t in tactics},
+        )
+    }
     shown = []
     for tactic in tactics:
+        note = saved.get((tactic.gang_id, tactic.pickable_id))
+        notes = clean_tactics_notes(note.notes) if note else ""
         timing, effect = words.get(
             (_folded(tactic.picklist.name), _folded(tactic.pickable.name)), ("", "")
         )
@@ -354,6 +361,9 @@ def cards(tactics, show_text=None):
                 table_name=tactic.picklist.name,
                 dice_label=Dice.label_for(tactic.picklist.dice),
                 roll=tactic.roll,
+                notes=notes,
+                notes_content=rich_text_nodes(notes),
+                notes_revision=cast(int, note.revision) if note else 0,
                 timing=timing,
                 effect=effect,
                 bonus=tactic.bonus,
@@ -577,7 +587,9 @@ def _tactics_text():
     """The local timing and effect words, by table and tactic name, each
     folded (``_folded``). Empty where no file is named or it cannot be
     read."""
-    path = os.environ.get("N26_GANG_TACTICS_TEXT", "")
+    path = os.environ.get("N26_TACTICS_NOTES") or os.environ.get(
+        "N26_GANG_TACTICS_TEXT", ""
+    )
     if not path:
         return {}
     try:
@@ -600,3 +612,9 @@ _STRAIGHT = str.maketrans({"“": '"', "”": '"', "‘": "'", "’": "'"})
 def _folded(name):
     """A name as a lookup matches it: quotes straightened, case ignored."""
     return name.translate(_STRAIGHT).casefold().strip()
+
+
+class TacticNotesConflict(Exception):
+    def __init__(self, notes, revision):
+        self.notes = notes
+        self.revision = revision

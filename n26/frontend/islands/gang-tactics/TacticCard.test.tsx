@@ -9,6 +9,9 @@ const card: Card = {
     table_name: "Escher",
     dice_label: "D6",
     roll: 3,
+    notes: "",
+    notes_content: [],
+    notes_revision: 0,
     timing: "Play this tactic.",
     effect: "",
     reference: "Page 42 - Underhive Journal: Escher",
@@ -46,7 +49,8 @@ test("click, Space and Enter select the same card without bolding keywords", () 
     fireEvent.keyDown(article, { key: "Enter" });
     fireEvent.keyDown(article, { key: "ArrowDown" });
     expect(toggle).toHaveBeenCalledTimes(3);
-    expect(screen.getByText("Play this tactic.").tagName).toBe("P");
+    expect(screen.getByText("No notes yet.")).toBeTruthy();
+    expect(screen.queryByText("Play this tactic.")).toBeNull();
     expect(
         screen.getByText("Underhive Journal: Escher · Page 42"),
     ).toBeTruthy();
@@ -72,7 +76,7 @@ test.each([false, true])(
                 onToggle={() => {}}
             />,
         );
-        expect(screen.getByText("Bonus card").closest("header")).toBe(
+        expect(screen.getByText("Bonus").closest("header")).toBe(
             screen.getByRole("heading", { name: card.name }).closest("header"),
         );
     },

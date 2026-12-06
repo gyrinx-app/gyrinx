@@ -56,6 +56,17 @@
     "django_test": "n26/core/test_views_gang_tactics.py::TestThePage::test_the_owner_rolls_a_number",
     "react_test": "n26/frontend/islands/gang-tactics/GangTactics.test.tsx::rolling updates the collection and preserves the zoom control"
   },
+  "Gang tactics / save notes": {
+    "page": "n26-gang-tactics",
+    "mount": "n26/core/templates/n26/gang_tactics.html#gang-tactics",
+    "endpoint": "n26-gang-tactic-notes#write",
+    "success": "in-place",
+    "client_sites": [
+      "n26/frontend/islands/gang-tactics/TacticNotes.tsx#TacticNotes.save postForm"
+    ],
+    "django_test": "n26/core/test_views_gang_tactics.py::TestSavingTacticsNotes::test_the_owner_saves_notes_onto_the_card",
+    "react_test": "n26/frontend/islands/gang-tactics/GangTactics.test.tsx::saves a note in place and restores focus to its card"
+  },
   "Manage credits / change": {
     "page": "n26-gang-credits",
     "mount": "n26/core/templates/n26/gang_credits.html#manage-credits",

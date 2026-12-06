@@ -1346,6 +1346,41 @@ class Operation:
         self.event(None, LedgerEvent.Kind.TACTIC_DISCARDED, note=note)
         return held
 
+    def edit_tactic_notes(self, held_pk, revision, notes):
+        """Check the held card and its note revision under the gang lock."""
+        from n26.core.models import GangTactic, GangTacticNotes
+        from n26.core.tactics import TacticNotesConflict
+
+        held = (
+            GangTactic.objects.select_related("pickable")
+            .filter(
+                pk=held_pk,
+                gang=self.gang,
+                archived=False,
+                gang__owner=self.actor,
+                gang__archived=False,
+            )
+            .first()
+        )
+        if held is None:
+            raise Refusal("This card is no longer available to edit.")
+        stored = GangTacticNotes.objects.filter(
+            gang=self.gang, pickable=held.pickable
+        ).first()
+        current = stored.notes if stored else ""
+        version = stored.revision if stored else 0
+        if current == notes:
+            return current, version
+        if revision != version:
+            raise TacticNotesConflict(current, version)
+        if stored is None:
+            stored = GangTacticNotes(gang=self.gang, pickable=held.pickable)
+        stored.notes = notes
+        stored.revision = version + 1
+        stored.save()
+        self.event(None, LedgerEvent.Kind.TACTIC_NOTES_EDITED, note=held.pickable.name)
+        return stored.notes, stored.revision
+
     def reroll_tactic(self, held, table, rng=None):
         """Swap one Gang Tactic for a new roll (``n26.core.tactics``)."""
         from n26.core.tactics import reroll_tactic

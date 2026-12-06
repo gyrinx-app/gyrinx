@@ -1,3 +1,4 @@
+import { TacticNotes } from "./TacticNotes";
 import { TacticCard, type Card as TacticCardData } from "./TacticCard";
 import { useCarouselGestures } from "./useCarouselGestures";
 import { postForm } from "../../http/command";
@@ -49,6 +50,8 @@ export type GangTacticsProps = {
     csrfToken: string;
     rollUrl: string;
     batchUrl: string;
+    notesUrl: string;
+    notesActor: string;
     /** Every set in the library: a bonus card may come from any of them. */
     bonusChoices: GangTacticsProps["tableChoices"];
     bonusUrl: string;
@@ -62,6 +65,7 @@ export function GangTactics(props: GangTacticsProps) {
     const { yours, printView } = props;
     const [revision, setRevision] = useState(props.revision);
     const [cards, setCards] = useState(props.cards);
+    const [editing, setEditing] = useState<TacticCardData | null>(null);
     const [toGenerate, setToGenerate] = useState(props.toGenerate);
     const [tableChoices, setTableChoices] = useState(props.tableChoices);
     const [bonusChoices, setBonusChoices] = useState(props.bonusChoices);
@@ -341,28 +345,48 @@ export function GangTactics(props: GangTacticsProps) {
     const selectAll = () => setSelected(new Set(cards.map((card) => card.pk)));
     const selectNone = () => setSelected(new Set());
     const orderedCards = printView ? cards : [...cards].reverse();
-    const cardItems = orderedCards.map((card) => (
-        <li key={card.pk} className="n26-tactic-item n26-print-tactic-item">
-            {!printView && (
-                <div className="n26-tactic-actions">
-                    <label className="n26-tactic-select">
-                        <Checkbox
-                            aria-label={`Select ${card.name}`}
-                            checked={selected.has(card.pk)}
-                            onChange={() => toggleCard(card.pk)}
-                        />
-                        <span className="sr-only">Select {card.name}</span>
-                    </label>
-                </div>
-            )}
-            <TacticCard
-                card={card}
-                selected={selected.has(card.pk)}
-                printView={printView}
-                onToggle={() => toggleCard(card.pk)}
-            />
-        </li>
-    ));
+    const cardItems = orderedCards.map((card) => {
+        const notesAction = yours
+            ? card.notes
+                ? "Edit notes"
+                : "Add notes"
+            : "Suggested summary";
+        const notesLabel = `${notesAction} for ${card.name}`;
+        return (
+            <li key={card.pk} className="n26-tactic-item n26-print-tactic-item">
+                {!printView && (
+                    <div className="n26-tactic-actions">
+                        <label className="n26-tactic-select">
+                            <Checkbox
+                                aria-label={`Select ${card.name}`}
+                                checked={selected.has(card.pk)}
+                                onChange={() => toggleCard(card.pk)}
+                            />
+                            <span className="sr-only">Select {card.name}</span>
+                        </label>
+                        {(yours || card.timing || card.effect) && (
+                            <Button
+                                size="xs"
+                                id={`notes-${card.pk}`}
+                                disabled={pending}
+                                onClick={() => setEditing(card)}
+                                aria-label={notesLabel}
+                                title={notesLabel}
+                            >
+                                {yours ? <Icon name="pencil" /> : notesAction}
+                            </Button>
+                        )}
+                    </div>
+                )}
+                <TacticCard
+                    card={card}
+                    selected={selected.has(card.pk)}
+                    printView={printView}
+                    onToggle={() => toggleCard(card.pk)}
+                />
+            </li>
+        );
+    });
     const gallery = (
         <>
             {!printView && layout === "carousel" && cards.length > 0 && (
@@ -658,6 +682,42 @@ export function GangTactics(props: GangTacticsProps) {
                     </div>
                 </>
             )}
+            {editing && (
+                <TacticNotes
+                    card={editing}
+                    actor={props.notesActor}
+                    csrfToken={props.csrfToken}
+                    url={
+                        yours
+                            ? props.notesUrl.replace("TACTIC", editing.pk)
+                            : ""
+                    }
+                    close={() => setEditing(null)}
+                    saved={(note, confirmed) => {
+                        setCards((current) =>
+                            current.map((one) =>
+                                one.pk === editing.pk
+                                    ? {
+                                          ...one,
+                                          notes: note.notes,
+                                          notes_revision: note.revision,
+                                          notes_content: note.content,
+                                      }
+                                    : one,
+                            ),
+                        );
+                        if (confirmed)
+                            window.dispatchEvent(
+                                new CustomEvent("toast", {
+                                    detail: {
+                                        message: `Saved notes on ${editing.name}.`,
+                                        variant: "success",
+                                    },
+                                }),
+                            );
+                    }}
+                />
+            )}
             <section
                 className="n26-tactics-collection"
                 aria-label="Gang tactics"
@@ -687,7 +747,7 @@ export function GangTactics(props: GangTacticsProps) {
                                             )
                                         }
                                     >
-                                        <Icon name="plus" /> Generate Bonus Card
+                                        <Icon name="plus" /> Generate bonus card
                                     </Button>
                                 )}
                             </div>

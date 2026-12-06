@@ -966,6 +966,8 @@ def _tell(e, row, alive):
                 at,
                 Span(f"{went_as} to the trading post"),
             ), "credits"
+        case Kind.TACTIC_NOTES_EDITED:
+            return (Span(f"edited the notes on the Gang Tactic {e.note}"),), "gang"
         case Kind.TACTIC_GAINED:
             return (Span(f"gained the Gang Tactic {e.note}"),), "gang"
         case Kind.TACTIC_DISCARDED:
