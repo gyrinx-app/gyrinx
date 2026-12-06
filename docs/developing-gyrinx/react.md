@@ -25,9 +25,61 @@ campaign settings, Edit Gang and Fighter Edit share the editor components. The d
 
 The migration unit is a complete workflow with explicit display data and a
 write path. Keep small islands for interactions with an independent owner.
-Use the existing form submission when it takes the player to another page.
-Add a typed response where the player stays in the workflow and needs fresh
-facts, validation errors or confirmation without losing unsaved changes.
+New and migrated player writes use a React caller and a Django command that
+returns JSON. When the task continues on the same page, apply the returned
+facts in the mounted root. When the next task has its own page, navigate to
+the destination returned by the command. Keep existing native POST adapters
+on the shared write path while they have callers.
+
+## Register a workflow write
+
+The [endpoint contracts](../../n26/frontend/tooling/endpoint-contracts.json) link
+each enrolled player action to its Django page, command, React submission site,
+success behaviour and tests. Start with the example that matches the interaction.
+
+| Action | What to copy |
+| --- | --- |
+| Collect post-cycle income | POST to the page URL, return the stored receipt, and update the existing root. Another player can have collected first. A retry displays the original collector and amount. See the [view](../../n26/core/views/post_cycle.py) and [React caller](../../n26/frontend/islands/post-cycle/entry.tsx). |
+| Buy equipment for the stash | Return a confirmation or an updated page from a separate command URL. Preserve the catalogue filters and edited selections. See the [purchase parity test](../../n26/tests/sandbox/test_equip_purchase.py). |
+| Manage credits | Share the write with the native POST and navigate to the validated destination after success. See the [request walkthrough](react-workflow-anatomy.md). |
+
+1. Run `.codex/run.sh python -m scripts.check_n26_endpoints --report` to find
+   the route and client site IDs. Add or reuse the shared operation, its JSON
+   adapter and React consumer. Initial facts can still arrive in page props.
+2. Copy one action in the contracts file. Give it the actual page and command
+   routes, the template mount, the submission sites, and either `in-place` or `navigate` as its
+   success behaviour. Include an existing native page write in `native_routes`
+   when both adapters implement the registered action.
+3. In the named Django test, use the `endpoint_result` fixture on a real success
+   response. It checks the resolved write route, submitted action and JSON
+   response. Assert the stored changes, access rules and replay behaviour
+   appropriate to the command. In the named React test, submit through the
+   control and check the result. For an in-place write, keep a reference to
+   a neighbouring control and assert its identity and state after success.
+4. Run the two tests and
+   `.codex/run.sh python -m scripts.check_n26_endpoints --prune`. Pruning
+   removes resolved entries. CI compares the remaining allowances with the PR
+   target and checks the registered actions. Reducing one entry cannot pay for
+   a new one elsewhere.
+
+The report includes the player routes mounted in `n26.urls`, excluding
+authoring, staff preview and the design gallery. A GET-only decorator identifies
+a read route. Unrestricted views without a recognised write are labelled
+`unclassified`. The checker follows direct returns to player view helpers and
+recognises literal `command` and `action` dispatch. A handler with dynamic
+dispatch can appear as one write site. Review its individual actions when
+migrating it.
+
+The frontend scan covers islands mounted by player templates with
+`react_island` or `react_host`, plus shared frontend modules. It finds JSX POST forms (including `NativeFormPage`), the shared
+command transport, fetch writes and reloads. The checker treats fetch options
+with an unknown method as a possible write. For a read that shares options,
+put `method: "GET"` after the spread so its method is explicit. A new recovery reload
+can be recorded in the action's `recovery_sites` with its site ID and a
+separate React test. URL-driven navigation to another task remains available.
+The baseline includes existing JSON callers awaiting registration, native
+forms and unrestricted callbacks. Its count measures unregistered code sites.
+The paired tests establish what a command actually does.
 
 ## Page navigation and scrolling
 

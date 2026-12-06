@@ -21,6 +21,13 @@ from n26.core.operations import Refusal, operation
 from n26.library.models import Action
 
 
+def _income_receipt(receipt):
+    return {
+        "collector": str(receipt.actor or ""),
+        "income": {"amount": receipt.amount, "sources": receipt.sources},
+    }
+
+
 def _recorded_outcome(record):
     target = record.review.get("target")
     if record.completed_event_id and isinstance(target, list):
@@ -62,8 +69,14 @@ def sequence(request, pk, gang_pk, cycle_pk):
                 campaign.refresh_from_db()
                 check_access()
                 if request.POST.get("command") == "income":
-                    post_cycle.collect(op, cycle, request.POST.get("quote"))
-                    return JsonResponse({"href": request.path})
+                    receipt = post_cycle.collect(op, cycle, request.POST.get("quote"))
+                    return JsonResponse(
+                        {
+                            "href": request.path,
+                            "receipt": _income_receipt(receipt),
+                            "message": f"Collected {receipt.amount}¢ in cycle income.",
+                        }
+                    )
                 if request.POST.get("command") != "start":
                     raise Http404
                 fighter = get_object_or_404(
@@ -99,9 +112,10 @@ def sequence(request, pk, gang_pk, cycle_pk):
     )
     card = build_gang_card(gang)
     index = build_modifier_index(carriers(card, *card.members.values()))
+    collected = _income_receipt(receipt) if receipt else None
     quote = (
-        {"amount": receipt.amount, "sources": receipt.sources}
-        if receipt
+        collected["income"]
+        if collected
         else post_cycle.income(gang, card=card, index=index)
     )
     records = list(
@@ -184,7 +198,7 @@ def sequence(request, pk, gang_pk, cycle_pk):
             for r in records
         ],
         "paid": bool(receipt),
-        "collector": str(receipt.actor or "") if receipt else "",
+        "collector": collected["collector"] if collected else "",
         "unlimited": gang.credits_unlimited,
         "quote": post_cycle.quote_token(cycle, gang, quote),
         "income": quote,

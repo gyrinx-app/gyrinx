@@ -414,7 +414,11 @@ def quote_token(cycle, gang, quote):
 
 
 def collect(op, cycle, token):
-    previous = CycleIncomeReceipt.objects.filter(cycle=cycle, gang=op.gang).first()
+    previous = (
+        CycleIncomeReceipt.objects.select_related("actor")
+        .filter(cycle=cycle, gang=op.gang)
+        .first()
+    )
     if previous:
         return previous
     quote = income(op.gang)

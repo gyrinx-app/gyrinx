@@ -51,6 +51,13 @@ jobs:
           npm run test:n26-design
           npm run lint:n26-design
 
+      - name: Check N26 workflow endpoints
+        env:
+          N26_ENDPOINT_BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.merge_group.base_sha }}
+        run: |
+          node --test scripts/n26_endpoint_sites.test.mjs
+          .venv/bin/python -m scripts.check_n26_endpoints
+
       - name: Check React islands
         run: |
           source .venv/bin/activate
