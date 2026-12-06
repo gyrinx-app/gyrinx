@@ -1031,11 +1031,17 @@ export function ActionWorkflow(props: ActionWorkflowProps) {
                                                         )}
                                                     </TickList>
                                                     <LiveRegion>
-                                                        Selection cost{" "}
-                                                        {selectedEffects.length *
-                                                            f.effectSelection
-                                                                .unitPrice}
-                                                        ¢
+                                                        <Tally
+                                                            facts={[
+                                                                {
+                                                                    label: "Selection cost",
+                                                                    value: `${selectedEffects.length * f.effectSelection.unitPrice}¢`,
+                                                                    sub: "",
+                                                                    ruled: true,
+                                                                    strong: true,
+                                                                },
+                                                            ]}
+                                                        />
                                                     </LiveRegion>
                                                 </>
                                             ) : (

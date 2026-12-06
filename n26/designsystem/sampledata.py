@@ -2634,6 +2634,11 @@ def gang_sheet_context():
         # Exercise a simple visit tally and an overspend confirmation with two
         # emphasised totals.
         "tally_facts": visit_facts,
+        "unit_payment_facts": (
+            Fact("Available", "400¢"),
+            Fact("This action", "100¢", sub="2 × 50¢"),
+            Fact("Remaining", "300¢", ruled=True, strong=True),
+        ),
         "tally_overspend": (
             Fact("Available", "4"),
             Fact("Spent", "3"),

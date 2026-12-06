@@ -714,7 +714,9 @@ test("submits the selected effect instances and updates the cost", async () => {
     );
     for (const name of ["First result", "Second result"])
         await userEvent.click(screen.getByRole("checkbox", { name }));
-    expect(screen.getByText("Selection cost 100¢")).toBeTruthy();
+    expect(
+        screen.getByText("Selection cost").closest("dl")?.textContent,
+    ).toContain("100¢");
     const form = container.querySelector("form")!;
     expect(new FormData(form).get("selection")).toBe("first,second");
     await userEvent.click(

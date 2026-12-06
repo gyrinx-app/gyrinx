@@ -2897,7 +2897,13 @@ def test_chop_shop_selects_instances_and_pays_once(chop_shop, player, owner, cli
     assert select.status_code == 200, select.content
     review = client.get(select.json()["nextUrl"]).context["action_props"]
     assert review["facts"]["stage"] == "review"
-    assert "100" in str(review["facts"]["payments"])
+    charge = review["facts"]["payments"][0][1]
+    assert (charge["label"], charge["value"], charge["sub"]) == (
+        "This action",
+        "100¢",
+        "2 × 50¢",
+    )
+    assert not review["facts"]["reviewChoice"]["meta"]
     assert gang.recompute_credits() == before
     client.force_login(owner)
     review = client.get(select.json()["nextUrl"]).context["action_props"]
@@ -2906,6 +2912,7 @@ def test_chop_shop_selects_instances_and_pays_once(chop_shop, player, owner, cli
         assert confirm.status_code == 200, confirm.content
     receipt = client.get(confirm.json()["nextUrl"]).context["action_props"]
     assert receipt["facts"]["reviewChoice"]["title"] == "Effects removed"
+    assert receipt["facts"]["payments"][0][1] == charge
     assert gang.recompute_credits() == before - 100
     vehicle.refresh_from_db()
     assert vehicle.status == "active"

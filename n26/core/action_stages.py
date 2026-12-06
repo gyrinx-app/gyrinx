@@ -17,6 +17,7 @@ from n26 import flags
 from n26.core.access import actions_for
 from n26.core.action_flow import (
     ReceiptLine,
+    UnitCharge,
     earned_threshold,
     payment_figures,
     payment_tallies,
@@ -344,6 +345,12 @@ def _submitted_review(record, token):
 
 
 def _review_payments(record):
+    target = record.review.get("target")
+    unit_charges = {}
+    if isinstance(target, dict) and target.get("effects") and "unit_price" in target:
+        unit_charges[Balance(Resource.CREDITS, str(record.gang_id))] = UnitCharge(
+            len(target["effects"]), target["unit_price"]
+        )
     return payment_tallies(
         Quote(
             tuple(
@@ -360,7 +367,8 @@ def _review_payments(record):
                 )
                 for part in record.review.get("price", [])
             )
-        )
+        ),
+        unit_charges=unit_charges,
     )
 
 
@@ -653,7 +661,7 @@ def _review_choice(record, *, include_roll=True):
             "description": "The model returns to Active."
             if target["clear_critical"]
             else "",
-            "meta": f"{len(target['effects'])} × {target['unit_price']}¢",
+            "meta": "",
         }
     selected = target.get("selection")
     if selected:
