@@ -16,6 +16,7 @@ from django.urls import reverse
 from n26 import flags
 from n26.core.access import actions_for
 from n26.core.action_flow import (
+    ReceiptLine,
     earned_threshold,
     payment_figures,
     payment_tallies,
@@ -33,8 +34,11 @@ from n26.core.action_forms import (
 from n26.core.action_payments import Balance, Quote, QuotedLine, Resource
 from n26.core.action_records import (
     active_action_record,
+    credit_only_receipt,
+    credit_undo_snapshot,
     preview_changes_review,
     quote_for,
+    started_in_ended_cycle_flow,
     train_undo_snapshot,
 )
 from n26.core.counter_tracking import is_active as counter_tracking_is_active
@@ -636,6 +640,26 @@ def _applied_facts(record):
         not record.review.get("correction")
         and record.review.get("terms") == record.terms
     )
+    credit_action = credit_only_receipt(record)
+    target = (
+        record.review.get("target", [])
+        if applied_review and isinstance(configured, ApplyChanges)
+        else []
+    )
+    credit_rewards = [change for change in target if change["kind"] == "credits"]
+    if len(credit_rewards) > 1:
+        receipt = (
+            *(
+                ReceiptLine(line["name"], f"{line['amount']:+}¢", "credits")
+                for line in credit_rewards
+            ),
+            *(
+                ReceiptLine("Total to stash", line.value, "credit_total")
+                if line.kind == "credits"
+                else line
+                for line in receipt
+            ),
+        )
     choice = _review_choice(record, include_roll=False) if applied_review else None
 
     advancement = (
@@ -681,13 +705,11 @@ def _applied_facts(record):
         if record.payment_id and applied_review
         else (),
         "change_preview": [
-            change
-            for change in record.review.get("target", [])
-            if change["kind"] != "counter"
-        ]
-        if applied_review and isinstance(configured, ApplyChanges)
-        else [],
+            change for change in target if change["kind"] not in {"counter", "credits"}
+        ],
+        "post_cycle_warning": record.review.get("cycle_warning", ""),
         "show_outcome": not is_standard_action(record.action, TRAIN)
+        and not credit_action
         and (not isinstance(configured, ResolveAdvancement) or choice is None),
         "outcome_description": _description(record.outcome),
     }
@@ -718,6 +740,8 @@ def action_start(command, fighter, action_id):
     existing = active_action_record(fighter, action)
     if existing:
         return navigate(flow_url(fighter, existing, "resume"))
+    if action.requires_ended_cycle:
+        raise Http404("Start this action from its ended cycle.")
     allowances = list(
         ActionAllowance.objects.filter(fighter=fighter, action=action)
         .unused()
@@ -973,6 +997,22 @@ def _by_hand_page(command, fighter, action, form, *, record=None, allowance=None
 
 def action_flow(command, fighter, record_id, step):
     record = _record_or_404(fighter, record_id)
+    historical = step in {"cancel", "undo", "reopen", "done"} or (
+        step == "resume" and record.state != ActionRecord.State.STARTED
+    )
+    pinned = started_in_ended_cycle_flow(record)
+    if pinned or (record.action.requires_ended_cycle and not historical):
+        from n26.core.post_cycle import can_use_ended_cycle
+
+        if not can_use_ended_cycle(command.actor, record.gang, record.cycle):
+            if pinned:
+                raise Http404("No such post-cycle action")
+            reason = (
+                f"{record.action} now starts from an ended cycle’s post-cycle sequence."
+            )
+            if command.submitted:
+                raise Refusal(reason)
+            return _held_page(command, fighter, record.action, reason, record=record)
     if record.state == ActionRecord.State.CANCELLED:
         command.notice("info", "This flow was cancelled.")
         return navigate(record_home(fighter, record, command.actor))
@@ -1105,6 +1145,7 @@ def action_flow(command, fighter, record_id, step):
             return navigate(flow_url(fighter, record, "resume"))
         can_correct = not isinstance(record.outcome.operation, ApplyChanges)
         train = is_standard_action(record.action, TRAIN)
+        credit_action = credit_only_receipt(record)
         return _page(
             command,
             fighter,
@@ -1115,12 +1156,19 @@ def action_flow(command, fighter, record_id, step):
             correct_href=flow_url(fighter, record, "correct") if can_correct else "",
             undo_href=flow_url(fighter, record, "undo")
             if train
+            or credit_action
             or (
                 record.allowance_id
                 and isinstance(record.outcome.operation, ResolveAdvancement)
             )
             else "",
-            undo_label="Undo training" if train else "Undo advancement",
+            undo_label=(
+                "Undo training"
+                if train
+                else f"Undo {record.review.get('action_name', str(record.action))}"
+                if credit_action
+                else "Undo advancement"
+            ),
         )
     correction = record.state == ActionRecord.State.COMPLETED
     if step == "outcome" and not correction:
@@ -1286,7 +1334,7 @@ def _choose_augmentation(
 
 
 def _review(command, fighter, record, *, correction, start_form=None, start=None):
-    from n26.core.post_cycle import action_warning
+    from n26.core.post_cycle import PostCycleActionReview, action_review
 
     applies_changes = isinstance(record.outcome.operation, ApplyChanges)
     if not command.submitted and not correction and applies_changes:
@@ -1318,11 +1366,12 @@ def _review(command, fighter, record, *, correction, start_form=None, start=None
             change_href = flow_url(
                 fighter, record, "correct" if correction else "choose"
             )
-    warning = (
-        action_warning(record)
+    cycle_review = (
+        action_review(record)
         if not correction and flags.post_cycle_enabled(command.actor)
-        else ""
+        else PostCycleActionReview()
     )
+    warning = cycle_review.warning
     form = with_start_fields(
         ConfirmActionForm(
             command.data or None,
@@ -1362,7 +1411,14 @@ def _review(command, fighter, record, *, correction, start_form=None, start=None
                     op.complete_action(
                         record,
                         revision=revision,
-                        review=reviewed["review"],
+                        review={**reviewed["review"], "cycle_warning": warning}
+                        if warning
+                        and applies_changes
+                        and any(
+                            line["kind"] == "credits"
+                            for line in reviewed["review"]["target"]
+                        )
+                        else reviewed["review"],
                         outcome=record.outcome,
                     )
             return navigate(flow_url(fighter, record, "done"))
@@ -1370,6 +1426,22 @@ def _review(command, fighter, record, *, correction, start_form=None, start=None
             if command.submitted:
                 raise
             form.add_error(None, str(refusal))
+    changes = record.review.get("target", []) if applies_changes else []
+    credit_rewards = [change for change in changes if change["kind"] == "credits"]
+    review_lines = [
+        ReceiptLine(line["name"], f"{line['amount']:+}¢", "credits")
+        for line in credit_rewards
+    ]
+    if len(credit_rewards) > 1:
+        total = sum(line["amount"] for line in credit_rewards)
+        review_lines.append(
+            ReceiptLine("Total to stash", f"{total:+}¢", "credit_total")
+        )
+    usage = (
+        f"{cycle_review.count} of {cycle_review.limit} fighters have taken this action this cycle."
+        if cycle_review.limit is not None
+        else ""
+    )
     return _page(
         command,
         fighter,
@@ -1386,12 +1458,17 @@ def _review(command, fighter, record, *, correction, start_form=None, start=None
         outcome_description=_description(record.outcome),
         review_choice=_review_choice(record),
         show_outcome=not train
+        and not (
+            credit_rewards
+            and len(credit_rewards) == len(changes)
+            and len(outcomes) == 1
+        )
         and not record._state.adding
         and not isinstance(record.outcome.operation, ResolveAdvancement),
         post_cycle_warning=warning,
-        change_preview=record.review.get("target", [])
-        if isinstance(record.outcome.operation, ApplyChanges)
-        else [],
+        post_cycle_usage=" ".join((usage, *cycle_review.limit_details)),
+        receipt=review_lines,
+        change_preview=changes,
         retained_payment=bool(record.payment_id),
         retained_roll=bool(
             getattr(
@@ -1402,6 +1479,8 @@ def _review(command, fighter, record, *, correction, start_form=None, start=None
         submit_label=(
             "Save correction"
             if correction
+            else "Record as an exception"
+            if warning and credit_rewards
             else "Continue anyway"
             if warning
             else "Confirm"
@@ -1415,7 +1494,14 @@ def _undo(command, fighter, record):
     from n26.core.allowances import allowance_hold_reason
 
     train = is_standard_action(record.action, TRAIN)
-    subject = "training" if train else "advancement"
+    credit_action = credit_only_receipt(record)
+    subject = (
+        "training"
+        if train
+        else record.review.get("action_name", str(record.action))
+        if credit_action
+        else "advancement"
+    )
     label = f"Undo {subject}"
     form = ConfirmActionForm(command.data if command.submitted else None)
     if command.submitted and form.is_valid():
@@ -1431,12 +1517,21 @@ def _undo(command, fighter, record):
             "success",
             "Training undone. 2 XP removed."
             if train
+            else f"{subject} undone."
+            if credit_action
             else "Advancement undone. Its earned use is waiting again.",
         )
-        return navigate(record_home(fighter, record, command.actor))
+        home = record_home(fighter, record, command.actor)
+        if credit_action and home != reverse("n26-edit-fighter", args=[fighter.pk]):
+            home += "?actions=recorded"
+        return navigate(home)
     try:
         expected = (
-            train_undo_snapshot(record) if train else advancement_undo_snapshot(record)
+            train_undo_snapshot(record)
+            if train
+            else credit_undo_snapshot(record)
+            if credit_action
+            else advancement_undo_snapshot(record)
         )
     except Refusal as refusal:
         return _refusal_page(command, fighter, record.action, refusal, record=record)
@@ -1452,6 +1547,14 @@ def _undo(command, fighter, record):
                     "before": expected["before"],
                     "after": expected["after"],
                 }
+            ],
+        }
+    elif credit_action:
+        facts = {
+            "undo_label": label,
+            "undo_detail": "Recorded actions will show this result as undone.",
+            "receipt": [
+                ReceiptLine("Credits from stash", f"−{expected['credits']}¢", "credits")
             ],
         }
     else:

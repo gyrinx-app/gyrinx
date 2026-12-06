@@ -145,6 +145,16 @@ class Action(Content, Assignable, UsableBy):
 
     subject = models.CharField(max_length=20, choices=Subject, default=Subject.FIGHTER)
     timing = models.CharField(max_length=20, choices=Timing)
+    requires_ended_cycle = models.BooleanField(
+        default=False,
+        help_text="Start this action from an ended cycle’s post-cycle sequence.",
+    )
+    cycle_fighter_limit = models.PositiveIntegerField(
+        null=True,
+        blank=True,
+        verbose_name="Fighters per gang per cycle",
+        help_text="Warn when another fighter would exceed this limit. Leave blank for no limit.",
+    )
     # Django stores the related row's id beside the field. Nothing is assigned here.
     recruitment_allowance_rule_id: object | None
     rank_allowance_rule_id: object | None
@@ -181,6 +191,21 @@ class Action(Content, Assignable, UsableBy):
                 Lower("qualifier"),
                 name="action_unique_per_pack",
             ),
+            models.CheckConstraint(
+                condition=models.Q(requires_ended_cycle=False)
+                | models.Q(
+                    timing="post_cycle",
+                    recruitment_allowance_rule__isnull=True,
+                    battle_allowance_rule__isnull=True,
+                    rank_allowance_rule__isnull=True,
+                ),
+                name="ended_cycle_action_free_of_allowances",
+            ),
+            models.CheckConstraint(
+                condition=models.Q(cycle_fighter_limit__isnull=True)
+                | models.Q(requires_ended_cycle=True),
+                name="cycle_limit_requires_ended_cycle",
+            ),
             exclusive_has_no_trade_points("action"),
             models.CheckConstraint(
                 condition=(
@@ -212,6 +237,17 @@ class Action(Content, Assignable, UsableBy):
             or self.battle_allowance_rule
         )
 
+    @classmethod
+    def validate_cycle_rules(
+        cls, requires_ended_cycle, timing, allowance_rule, cycle_fighter_limit
+    ):
+        if requires_ended_cycle and (timing != cls.Timing.POST_CYCLE or allowance_rule):
+            raise ValidationError(
+                "An ended-cycle action needs after-cycle timing and cannot use earned allowances."
+            )
+        if cycle_fighter_limit is not None and not requires_ended_cycle:
+            raise ValidationError("A fighter limit needs an ended-cycle action.")
+
     def clean(self):
         super().clean()
         if (
@@ -226,6 +262,12 @@ class Action(Content, Assignable, UsableBy):
             > 1
         ):
             raise ValidationError("An action can have only one allowance rule.")
+        self.validate_cycle_rules(
+            self.requires_ended_cycle,
+            self.timing,
+            self.allowance_rule,
+            self.cycle_fighter_limit,
+        )
         if self.allowance_rule and self.pk and self.use_price.exists():
             raise ValidationError(
                 "An action with an allowance rule cannot also have a use price."
@@ -479,6 +521,16 @@ class ApplyChanges(Content):
     family = Family.FOUNDATION
 
 
+class GiveGangCredits(Content):
+    """Add credits to the gang’s stash."""
+
+    family = Family.FOUNDATION
+    amount = models.PositiveIntegerField(help_text="Credits the gang receives.")
+
+    def __str__(self):
+        return f"Give the gang {self.amount}¢"
+
+
 class CounterChange(Content):
     """Set, add to or subtract from one fighter counter."""
 
@@ -512,6 +564,13 @@ class ApplyChange(Content):
     apply_changes = models.ForeignKey(
         ApplyChanges, on_delete=models.CASCADE, related_name="changes"
     )
+    give_gang_credits = models.OneToOneField(
+        GiveGangCredits,
+        on_delete=models.PROTECT,
+        null=True,
+        blank=True,
+        related_name="applied_as",
+    )
     counter_change = models.OneToOneField(
         CounterChange,
         on_delete=models.PROTECT,
@@ -532,11 +591,13 @@ class ApplyChange(Content):
         ordering = ["apply_changes", "position", "created"]
         constraints = [
             models.CheckConstraint(
-                condition=exactly_one_of(("counter_change", "remove_picks")),
+                condition=exactly_one_of(
+                    ("counter_change", "remove_picks", "give_gang_credits")
+                ),
                 name="apply_change_exactly_one_change",
             )
         ]
 
     @property
     def change(self):
-        return self.counter_change or self.remove_picks
+        return self.counter_change or self.remove_picks or self.give_gang_credits

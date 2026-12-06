@@ -2205,6 +2205,10 @@ def perform(plan, *, staged=False):
             for planned in plan.planned:
                 if planned.kind == kind:
                     performer.perform_one(planned)
+        if plan.pack.is_default:
+            from n26.library.standard_content import grant_imported_territory_actions
+
+            grant_imported_territory_actions(result.created.values())
         if staged:
             _stage_created(result)
     return result
@@ -2768,6 +2772,7 @@ def _imported(pack=None):
         VEHICLE_SUBTYPES,
         fighter_advancement_modifiers,
         lasting_effect_status_modifiers,
+        territory_foundation_modifiers,
         train_action_grant_modifiers,
         visit_contribution_counter,
     )
@@ -2801,6 +2806,7 @@ def _imported(pack=None):
     # or effect rows makes the seed incomplete even though its table survives.
     spared |= fighter_advancement_modifiers()
     spared |= train_action_grant_modifiers()
+    spared |= territory_foundation_modifiers()
     # Conditions on retained modifiers must keep the subtype identities they name.
     kept_subtypes = HasSubtypes.objects.filter(
         scope__modifier__in=Modifier.objects.filter(spared),

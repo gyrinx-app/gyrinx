@@ -362,7 +362,7 @@ def action_panels(fighter, *, card, computed, counter_tracking_active=True):
         by_action[record.action_id].append(record)
     panels = []
     for action in actions:
-        sequence_only = is_standard_action(action, TRAIN)
+        sequence_only = is_standard_action(action, TRAIN) or action.requires_ended_cycle
         if sequence_only and not by_action[action.pk]:
             continue
         granted = available[action.pk]
@@ -382,7 +382,7 @@ def action_panels(fighter, *, card, computed, counter_tracking_active=True):
         if quote is not None:
             panel.prices = payment_figures(quote)
         if sequence_only:
-            panel.problem = "Start Train from an ended cycle’s post-cycle sequence."
+            panel.problem = f"Start {action} from an ended cycle’s post-cycle sequence."
         elif action.pk not in effective_ids and not granted:
             panel.problem = "This model cannot start another flow."
         elif not counter_tracking_active and not panel.problem:
@@ -542,6 +542,10 @@ def receipt_lines(record):
     ]
     if changes.credits_paid:
         lines.append(ReceiptLine("Credits paid", f"{changes.credits_paid}¢", "payment"))
+    if changes.credits_received:
+        lines.append(
+            ReceiptLine("Credits to stash", f"{changes.credits_received:+}¢", "credits")
+        )
     if changes.rating_delta:
         lines.append(ReceiptLine("Rating", f"{changes.rating_delta:+}¢", "rating"))
     return tuple(lines)

@@ -9,6 +9,7 @@ import {
     Input,
     NativeSelect,
     InlineGroup,
+    Icon,
 } from "../../ui";
 
 type Option = { value: string; label: string };
@@ -21,7 +22,7 @@ type Price = {
     amount: string;
 };
 type Change = {
-    kind: "counter" | "picks";
+    kind: "counter" | "picks" | "credits";
     counter: string;
     mode: "set" | "add" | "subtract";
     amount: string;
@@ -38,6 +39,8 @@ type Outcome = {
 type Draft = {
     name: string;
     timing: "recruitment" | "post_cycle";
+    requiresEndedCycle: boolean;
+    cycleFighterLimit: string;
     acquisitionPrice: string;
     useMode: "paid" | "recruitment" | "rank" | "battle" | "free";
     minimumXp: string;
@@ -87,10 +90,101 @@ function Select({
     );
 }
 
+function OutcomeChange({
+    change,
+    outcomeNumber,
+    number,
+    counters,
+    slotTypes,
+    onChange,
+    onRemove,
+}: {
+    change: Change;
+    outcomeNumber: number;
+    number: number;
+    counters: Option[];
+    slotTypes: Option[];
+    onChange: (fields: Partial<Change>) => void;
+    onRemove: () => void;
+}) {
+    const label = `Outcome ${outcomeNumber} change ${number}`;
+    return (
+        <li className="rounded-box border border-box-border p-3">
+            <div className="flex items-start gap-2">
+                <div className="grid min-w-0 flex-1 gap-2 sm:grid-cols-2">
+                    <Select
+                        labelText={`${label} type`}
+                        value={change.kind}
+                        options={[
+                            { value: "counter", label: "Change counter" },
+                            { value: "picks", label: "Remove picks" },
+                            { value: "credits", label: "Give gang credits" },
+                        ]}
+                        onChange={(value) =>
+                            onChange({ kind: value as Change["kind"] })
+                        }
+                    />
+                    {change.kind === "counter" && (
+                        <>
+                            <Select
+                                labelText={`${label} counter`}
+                                value={change.counter}
+                                options={counters}
+                                onChange={(counter) => onChange({ counter })}
+                            />
+                            <Select
+                                labelText={`${label} mode`}
+                                value={change.mode}
+                                options={[
+                                    { value: "set", label: "Set to" },
+                                    { value: "add", label: "Add" },
+                                    { value: "subtract", label: "Subtract" },
+                                ]}
+                                onChange={(value) =>
+                                    onChange({ mode: value as Change["mode"] })
+                                }
+                            />
+                        </>
+                    )}
+                    {change.kind === "picks" ? (
+                        <Select
+                            labelText={`${label} slot type`}
+                            value={change.slotType}
+                            options={slotTypes}
+                            onChange={(slotType) => onChange({ slotType })}
+                        />
+                    ) : (
+                        <Input
+                            aria-label={`${label} amount`}
+                            type="number"
+                            min={change.kind === "credits" ? 1 : 0}
+                            value={change.amount}
+                            onChange={(event) =>
+                                onChange({ amount: event.target.value })
+                            }
+                        />
+                    )}
+                </div>
+                <Button
+                    variant="ghost"
+                    className="shrink-0"
+                    aria-label={`Remove change ${number}`}
+                    title={`Remove change ${number}`}
+                    onClick={onRemove}
+                >
+                    <Icon name="trash-2" />
+                </Button>
+            </div>
+        </li>
+    );
+}
+
 function defaultDraft(props: ActionBuilderProps): Draft {
     return {
         name: "",
         timing: "post_cycle",
+        requiresEndedCycle: false,
+        cycleFighterLimit: "",
         acquisitionPrice: "0",
         useMode: "paid",
         minimumXp: "5",
@@ -128,7 +222,10 @@ function readChange(value: unknown): Change | null {
     const change = record(value);
     if (!change) return null;
     return {
-        kind: change.kind === "picks" ? "picks" : "counter",
+        kind:
+            change.kind === "credits" || change.kind === "picks"
+                ? change.kind
+                : "counter",
         counter: string(change.counter),
         mode:
             change.mode === "add" || change.mode === "subtract"
@@ -170,6 +267,8 @@ function readDraft(props: ActionBuilderProps): Draft {
             name: string(draft.name),
             timing:
                 draft.timing === "recruitment" ? "recruitment" : "post_cycle",
+            requiresEndedCycle: draft.requiresEndedCycle === true,
+            cycleFighterLimit: string(draft.cycleFighterLimit),
             acquisitionPrice: string(draft.acquisitionPrice, "0"),
             useMode:
                 draft.useMode === "recruitment" ||
@@ -225,18 +324,27 @@ function outcomeDetail(outcome: Outcome, props: ActionBuilderProps): string {
         return `Advance a carried item in ${props.slotTypes.find((item) => item.value === outcome.slotType)?.label || "the selected tier ladder"}`;
     if (outcome.operation === "advancement")
         return `Resolve the ${props.slots.find((item) => item.value === outcome.slot)?.label || "selected"} slot`;
-    return outcome.changes
-        .map((change) =>
-            change.kind === "picks"
-                ? `Remove picks from ${props.slotTypes.find((item) => item.value === change.slotType)?.label || "slot"}`
-                : `${change.mode === "set" ? "Set" : change.mode === "add" ? "Add to" : "Subtract from"} ${props.counters.find((item) => item.value === change.counter)?.label || "counter"} ${change.mode === "set" ? "to" : "by"} ${change.amount || "?"}`,
-        )
-        .join("; ");
+    const changes = outcome.changes.map((change) =>
+        change.kind === "credits"
+            ? `Give the gang ${change.amount || "?"}¢`
+            : change.kind === "picks"
+              ? `Remove picks from ${props.slotTypes.find((item) => item.value === change.slotType)?.label || "slot"}`
+              : `${change.mode === "set" ? "Set" : change.mode === "add" ? "Add to" : "Subtract from"} ${props.counters.find((item) => item.value === change.counter)?.label || "counter"} ${change.mode === "set" ? "to" : "by"} ${change.amount || "?"}`,
+    );
+    return changes.join("; ");
 }
 
 function issues(draft: Draft): string[] {
     const found: string[] = [];
     if (!draft.name.trim()) found.push("Name the action.");
+    if (draft.requiresEndedCycle && !["paid", "free"].includes(draft.useMode))
+        found.push("Ended-cycle actions can be free or have a use price.");
+    if (
+        draft.cycleFighterLimit &&
+        (!Number.isInteger(Number(draft.cycleFighterLimit)) ||
+            Number(draft.cycleFighterLimit) < 0)
+    )
+        found.push("Enter a whole number of fighters.");
     if (draft.useMode === "recruitment" && draft.timing !== "recruitment")
         found.push("Recruitment uses need recruitment timing.");
     if (
@@ -265,6 +373,14 @@ function issues(draft: Draft): string[] {
                 )
                     found.push(
                         `Set the counter and amount for change ${at + 1} in outcome ${index + 1}.`,
+                    );
+                if (
+                    change.kind === "credits" &&
+                    (!Number.isInteger(Number(change.amount)) ||
+                        Number(change.amount) < 1)
+                )
+                    found.push(
+                        `Enter at least one credit for change ${at + 1} in outcome ${index + 1}.`,
                     );
                 if (change.kind === "picks" && !change.slotType)
                     found.push(
@@ -403,21 +519,58 @@ export function ActionBuilder(props: ActionBuilderProps) {
                                             ],
                                             [
                                                 "post_cycle",
-                                                "After a cycle",
-                                                "On the fighter's edit page.",
+                                                "Fighter edit page",
+                                                "After-cycle actions available from the fighter’s page.",
+                                            ],
+                                            [
+                                                "ended_cycle",
+                                                "Post-cycle sequence",
+                                                "After the campaign ends a cycle.",
                                             ],
                                         ] as const
                                     ).map(([value, title, description]) => (
                                         <label
                                             key={value}
-                                            className={`flex cursor-pointer gap-3 rounded-box border p-4 ${draft.timing === value ? "border-accent" : "border-box-border"}`}
+                                            className={`flex cursor-pointer gap-3 rounded-box border p-4 ${(draft.requiresEndedCycle ? "ended_cycle" : draft.timing) === value ? "border-accent" : "border-box-border"}`}
                                         >
                                             <input
                                                 type="radio"
                                                 name="timing-ui"
-                                                checked={draft.timing === value}
+                                                checked={
+                                                    (draft.requiresEndedCycle
+                                                        ? "ended_cycle"
+                                                        : draft.timing) ===
+                                                    value
+                                                }
                                                 onChange={() =>
-                                                    update({ timing: value })
+                                                    update({
+                                                        timing:
+                                                            value ===
+                                                            "ended_cycle"
+                                                                ? "post_cycle"
+                                                                : value,
+                                                        requiresEndedCycle:
+                                                            value ===
+                                                            "ended_cycle",
+                                                        cycleFighterLimit:
+                                                            value ===
+                                                            "ended_cycle"
+                                                                ? draft.cycleFighterLimit
+                                                                : "",
+                                                        ...(value ===
+                                                            "ended_cycle" &&
+                                                        ![
+                                                            "free",
+                                                            "paid",
+                                                        ].includes(
+                                                            draft.useMode,
+                                                        )
+                                                            ? {
+                                                                  useMode:
+                                                                      "free" as const,
+                                                              }
+                                                            : {}),
+                                                    })
                                                 }
                                             />
                                             <span>
@@ -435,6 +588,30 @@ export function ActionBuilder(props: ActionBuilderProps) {
                                     ))}
                                 </div>
                             </fieldset>
+                            {draft.requiresEndedCycle && (
+                                <Field
+                                    label="Fighters per gang per cycle"
+                                    htmlFor="cycle-fighter-limit"
+                                >
+                                    <Input
+                                        id="cycle-fighter-limit"
+                                        type="number"
+                                        min="0"
+                                        placeholder="No limit"
+                                        value={draft.cycleFighterLimit}
+                                        onChange={(event) =>
+                                            update({
+                                                cycleFighterLimit:
+                                                    event.target.value,
+                                            })
+                                        }
+                                    />
+                                    <Text variant="supporting">
+                                        Warn when another fighter would exceed
+                                        this limit.
+                                    </Text>
+                                </Field>
+                            )}
                             <details>
                                 <Text
                                     as="summary"
@@ -507,43 +684,53 @@ export function ActionBuilder(props: ActionBuilderProps) {
                                             "No payment or allowance.",
                                         ],
                                     ] as const
-                                ).map(([value, title, description]) => (
-                                    <label
-                                        key={value}
-                                        className={`flex cursor-pointer gap-3 rounded-box border p-4 ${draft.useMode === value ? "border-accent" : "border-box-border"}`}
-                                    >
-                                        <input
-                                            type="radio"
-                                            name="use-mode-ui"
-                                            checked={draft.useMode === value}
-                                            onChange={() =>
-                                                update({
-                                                    useMode: value,
-                                                    timing:
-                                                        value === "recruitment"
-                                                            ? "recruitment"
-                                                            : value ===
-                                                                    "rank" ||
-                                                                value ===
-                                                                    "battle"
-                                                              ? "post_cycle"
-                                                              : draft.timing,
-                                                })
-                                            }
-                                        />
-                                        <span>
-                                            <strong className="block">
-                                                {title}
-                                            </strong>
-                                            <Text
-                                                as="span"
-                                                variant="supporting"
-                                            >
-                                                {description}
-                                            </Text>
-                                        </span>
-                                    </label>
-                                ))}
+                                )
+                                    .filter(
+                                        ([value]) =>
+                                            !draft.requiresEndedCycle ||
+                                            value === "paid" ||
+                                            value === "free",
+                                    )
+                                    .map(([value, title, description]) => (
+                                        <label
+                                            key={value}
+                                            className={`flex cursor-pointer gap-3 rounded-box border p-4 ${draft.useMode === value ? "border-accent" : "border-box-border"}`}
+                                        >
+                                            <input
+                                                type="radio"
+                                                name="use-mode-ui"
+                                                checked={
+                                                    draft.useMode === value
+                                                }
+                                                onChange={() =>
+                                                    update({
+                                                        useMode: value,
+                                                        timing:
+                                                            value ===
+                                                            "recruitment"
+                                                                ? "recruitment"
+                                                                : value ===
+                                                                        "rank" ||
+                                                                    value ===
+                                                                        "battle"
+                                                                  ? "post_cycle"
+                                                                  : draft.timing,
+                                                    })
+                                                }
+                                            />
+                                            <span>
+                                                <strong className="block">
+                                                    {title}
+                                                </strong>
+                                                <Text
+                                                    as="span"
+                                                    variant="supporting"
+                                                >
+                                                    {description}
+                                                </Text>
+                                            </span>
+                                        </label>
+                                    ))}
                             </div>
                             {draft.useMode === "paid" && (
                                 <section className="space-y-4 border-t border-box-border pt-5">
@@ -980,31 +1167,31 @@ export function ActionBuilder(props: ActionBuilderProps) {
                                                         level={4}
                                                         variant="emphasis"
                                                     >
-                                                        Changes, in order
+                                                        Changes
                                                     </SectionHeading>
-                                                    {outcome.changes.map(
-                                                        (change, at) => (
-                                                            <div
-                                                                key={at}
-                                                                className="grid gap-2 rounded-box border border-box-border p-3 sm:grid-cols-2"
-                                                            >
-                                                                <Select
-                                                                    labelText={`Outcome ${index + 1} change ${at + 1} type`}
-                                                                    value={
-                                                                        change.kind
+                                                    <ol className="list-decimal space-y-2 pl-5">
+                                                        {outcome.changes.map(
+                                                            (change, at) => (
+                                                                <OutcomeChange
+                                                                    key={at}
+                                                                    change={
+                                                                        change
                                                                     }
-                                                                    options={[
-                                                                        {
-                                                                            value: "counter",
-                                                                            label: "Change counter",
-                                                                        },
-                                                                        {
-                                                                            value: "picks",
-                                                                            label: "Remove picks",
-                                                                        },
-                                                                    ]}
+                                                                    outcomeNumber={
+                                                                        index +
+                                                                        1
+                                                                    }
+                                                                    number={
+                                                                        at + 1
+                                                                    }
+                                                                    counters={
+                                                                        props.counters
+                                                                    }
+                                                                    slotTypes={
+                                                                        props.slotTypes
+                                                                    }
                                                                     onChange={(
-                                                                        value,
+                                                                        fields,
                                                                     ) =>
                                                                         editOutcome(
                                                                             index,
@@ -1019,165 +1206,14 @@ export function ActionBuilder(props: ActionBuilderProps) {
                                                                                             at
                                                                                                 ? {
                                                                                                       ...row,
-                                                                                                      kind: value as Change["kind"],
+                                                                                                      ...fields,
                                                                                                   }
                                                                                                 : row,
                                                                                     ),
                                                                             },
                                                                         )
                                                                     }
-                                                                />
-                                                                {change.kind ===
-                                                                "counter" ? (
-                                                                    <>
-                                                                        <Select
-                                                                            labelText={`Outcome ${index + 1} change ${at + 1} counter`}
-                                                                            value={
-                                                                                change.counter
-                                                                            }
-                                                                            options={
-                                                                                props.counters
-                                                                            }
-                                                                            onChange={(
-                                                                                value,
-                                                                            ) =>
-                                                                                editOutcome(
-                                                                                    index,
-                                                                                    {
-                                                                                        changes:
-                                                                                            outcome.changes.map(
-                                                                                                (
-                                                                                                    row,
-                                                                                                    i,
-                                                                                                ) =>
-                                                                                                    i ===
-                                                                                                    at
-                                                                                                        ? {
-                                                                                                              ...row,
-                                                                                                              counter:
-                                                                                                                  value,
-                                                                                                          }
-                                                                                                        : row,
-                                                                                            ),
-                                                                                    },
-                                                                                )
-                                                                            }
-                                                                        />
-                                                                        <Select
-                                                                            labelText={`Outcome ${index + 1} change ${at + 1} mode`}
-                                                                            value={
-                                                                                change.mode
-                                                                            }
-                                                                            options={[
-                                                                                {
-                                                                                    value: "set",
-                                                                                    label: "Set to",
-                                                                                },
-                                                                                {
-                                                                                    value: "add",
-                                                                                    label: "Add",
-                                                                                },
-                                                                                {
-                                                                                    value: "subtract",
-                                                                                    label: "Subtract",
-                                                                                },
-                                                                            ]}
-                                                                            onChange={(
-                                                                                value,
-                                                                            ) =>
-                                                                                editOutcome(
-                                                                                    index,
-                                                                                    {
-                                                                                        changes:
-                                                                                            outcome.changes.map(
-                                                                                                (
-                                                                                                    row,
-                                                                                                    i,
-                                                                                                ) =>
-                                                                                                    i ===
-                                                                                                    at
-                                                                                                        ? {
-                                                                                                              ...row,
-                                                                                                              mode: value as Change["mode"],
-                                                                                                          }
-                                                                                                        : row,
-                                                                                            ),
-                                                                                    },
-                                                                                )
-                                                                            }
-                                                                        />
-                                                                        <Input
-                                                                            aria-label={`Outcome ${index + 1} change ${at + 1} amount`}
-                                                                            type="number"
-                                                                            min="0"
-                                                                            value={
-                                                                                change.amount
-                                                                            }
-                                                                            onChange={(
-                                                                                event,
-                                                                            ) =>
-                                                                                editOutcome(
-                                                                                    index,
-                                                                                    {
-                                                                                        changes:
-                                                                                            outcome.changes.map(
-                                                                                                (
-                                                                                                    row,
-                                                                                                    i,
-                                                                                                ) =>
-                                                                                                    i ===
-                                                                                                    at
-                                                                                                        ? {
-                                                                                                              ...row,
-                                                                                                              amount: event
-                                                                                                                  .target
-                                                                                                                  .value,
-                                                                                                          }
-                                                                                                        : row,
-                                                                                            ),
-                                                                                    },
-                                                                                )
-                                                                            }
-                                                                        />
-                                                                    </>
-                                                                ) : (
-                                                                    <Select
-                                                                        labelText={`Outcome ${index + 1} change ${at + 1} slot type`}
-                                                                        value={
-                                                                            change.slotType
-                                                                        }
-                                                                        options={
-                                                                            props.slotTypes
-                                                                        }
-                                                                        onChange={(
-                                                                            value,
-                                                                        ) =>
-                                                                            editOutcome(
-                                                                                index,
-                                                                                {
-                                                                                    changes:
-                                                                                        outcome.changes.map(
-                                                                                            (
-                                                                                                row,
-                                                                                                i,
-                                                                                            ) =>
-                                                                                                i ===
-                                                                                                at
-                                                                                                    ? {
-                                                                                                          ...row,
-                                                                                                          slotType:
-                                                                                                              value,
-                                                                                                      }
-                                                                                                    : row,
-                                                                                        ),
-                                                                                },
-                                                                            )
-                                                                        }
-                                                                    />
-                                                                )}
-                                                                <Button
-                                                                    variant="ghost"
-                                                                    onClick={() =>
+                                                                    onRemove={() =>
                                                                         editOutcome(
                                                                             index,
                                                                             {
@@ -1193,13 +1229,10 @@ export function ActionBuilder(props: ActionBuilderProps) {
                                                                             },
                                                                         )
                                                                     }
-                                                                >
-                                                                    Remove
-                                                                    change
-                                                                </Button>
-                                                            </div>
-                                                        ),
-                                                    )}
+                                                                />
+                                                            ),
+                                                        )}
+                                                    </ol>
                                                     <Button
                                                         variant="ghost"
                                                         onClick={() =>
@@ -1290,7 +1323,12 @@ export function ActionBuilder(props: ActionBuilderProps) {
                                     <Text variant="small">
                                         {draft.timing === "recruitment"
                                             ? "At recruitment"
-                                            : "After a cycle"}
+                                            : draft.requiresEndedCycle
+                                              ? "Post-cycle sequence"
+                                              : "After a cycle"}
+                                        {draft.requiresEndedCycle &&
+                                            draft.cycleFighterLimit !== "" &&
+                                            ` · ${draft.cycleFighterLimit} fighters per gang per cycle`}
                                         {Number(draft.acquisitionPrice) > 0
                                             ? ` · ${draft.acquisitionPrice}¢ to acquire`
                                             : ""}
@@ -1419,7 +1457,9 @@ export function ActionBuilder(props: ActionBuilderProps) {
             <aside className="self-start rounded-box border border-box-border p-5 xl:sticky xl:top-6">
                 <Text variant="eyebrow">Player view · approximate</Text>
                 <SectionHeading level={2} variant="strong" className="mt-1">
-                    Action on fighter edit
+                    {draft.requiresEndedCycle
+                        ? "Action in the post-cycle sequence"
+                        : "Action on fighter edit"}
                 </SectionHeading>
                 <div className="mt-4 rounded-box border border-box-border p-4">
                     <div className="flex justify-between gap-3">
@@ -1427,7 +1467,9 @@ export function ActionBuilder(props: ActionBuilderProps) {
                         <Text as="span" variant="caption">
                             {draft.timing === "recruitment"
                                 ? "At recruitment"
-                                : "After a cycle"}
+                                : draft.requiresEndedCycle
+                                  ? "Post-cycle sequence"
+                                  : "After a cycle"}
                         </Text>
                     </div>
                     {price && (

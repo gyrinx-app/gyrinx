@@ -7,6 +7,9 @@ creates ordinary grants; runtime progression reads the resulting content.
 from dataclasses import dataclass, field
 
 TRAIN = "Train"
+WORK_TERRITORY = "Work Territory"
+TERRORISE_TERRITORY = "Terrorise Territory"
+GRUBS_UP = "Grub’s Up"
 
 
 def is_standard_action(action, name):
@@ -15,6 +18,29 @@ def is_standard_action(action, name):
         and not action.qualifier
         and action.pack.is_default
     )
+
+
+@dataclass(frozen=True)
+class TerritoryAction:
+    credits: int
+    subtypes: tuple[str, ...] = ()
+    profile_names: tuple[tuple[str, ...], ...] = ()
+    model_limit: int | None = None
+
+
+TERRITORY_ACTIONS = {
+    WORK_TERRITORY: TerritoryAction(
+        15,
+        subtypes=("Leader", "Champion", "Ganger", "Prospect"),
+        profile_names=(
+            ("Luther Pattern Excavation Automata ('Ambot')", "Ambot"),
+            ("Agitator",),
+        ),
+        model_limit=5,
+    ),
+    TERRORISE_TERRITORY: TerritoryAction(10, subtypes=("Spyrer",), model_limit=5),
+    GRUBS_UP: TerritoryAction(20, profile_names=(("Slopper",),)),
+}
 
 
 @dataclass(frozen=True)

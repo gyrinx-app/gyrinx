@@ -44,6 +44,7 @@ class PickMovement:
 @dataclass(frozen=True)
 class ActionChanges:
     credits_paid: int
+    credits_received: int
     rating_delta: int
     counters: tuple[CounterMovement, ...]
     picks: tuple[PickMovement, ...]
@@ -109,6 +110,11 @@ def action_changes(record):
     return ActionChanges(
         credits_paid=sum(
             event.credits_delta for event in events if event.payment_id is not None
+        ),
+        credits_received=-sum(
+            event.credits_delta
+            for event in events
+            if event.kind == LedgerEvent.Kind.INCOME
         ),
         rating_delta=sum(
             event.rating_delta
@@ -274,9 +280,12 @@ def _operation_snapshot(configured):
     if isinstance(configured, ApplyChanges):
         values = []
         for member in configured.changes.select_related(
-            "counter_change", "remove_picks"
+            "counter_change", "remove_picks", "give_gang_credits"
         ):
-            if member.counter_change_id:
+            if member.give_gang_credits_id:
+                change = member.give_gang_credits
+                value = {"kind": "credits", "amount": change.amount}
+            elif member.counter_change_id:
                 change = member.counter_change
                 value = {
                     "kind": "counter",
@@ -315,14 +324,29 @@ def _target_snapshot(record, configured, terms, *, quote=None):
 
     if isinstance(configured, ApplyChanges):
         values = []
+        applied_bonus = False
         simulated = {}
         # A normal review supplies its final quote and previews the state after
         # payment. Correction previews omit it because corrections never repay.
         projected = post_payment_counters(quote) if quote is not None else {}
         for member in configured.changes.select_related(
-            "counter_change__counter", "remove_picks__slot_type"
+            "counter_change__counter", "remove_picks__slot_type", "give_gang_credits"
         ):
-            if member.counter_change_id:
+            if member.give_gang_credits_id:
+                from n26.core.post_cycle import action_credit_bonuses
+
+                bonuses = [] if applied_bonus else action_credit_bonuses(record)
+                applied_bonus = True
+                lines = [
+                    {
+                        "kind": "credits",
+                        "name": str(record.action) if bonuses else "Credits to stash",
+                        "amount": member.give_gang_credits.amount,
+                    },
+                    *bonuses,
+                ]
+                values.extend({**line, "change": str(member.pk)} for line in lines)
+            elif member.counter_change_id:
                 assignment = _counter_assignment(
                     record.gang,
                     record.fighter,
@@ -476,16 +500,12 @@ def start_action(op, fighter, action, request_key, allowance=None, *, by_hand=Fa
             "Fighter actions are unavailable until counter tracking is active."
         )
 
-    if is_standard_action(action, TRAIN):
-        from n26 import flags
-        from n26.core.post_cycle import can_open, ending_for
+    if is_standard_action(action, TRAIN) or action.requires_ended_cycle:
+        from n26.core.post_cycle import can_use_ended_cycle
 
-        if not op.cycle_context or not flags.post_cycle_enabled(op.actor):
-            raise Refusal("Start Train from an ended cycle’s post-cycle sequence.")
-        cycle = op.cycle_context.resolve()
-        ended = ending_for(cycle.campaign, cycle.pk)
-        if ended is None or not can_open(op.actor, cycle.campaign, op.gang, ended):
-            raise Refusal("Start Train from an ended cycle’s post-cycle sequence.")
+        cycle = op.cycle_context.resolve() if op.cycle_context else None
+        if not can_use_ended_cycle(op.actor, op.gang, cycle):
+            raise Refusal(f"Start {action} from an ended cycle’s post-cycle sequence.")
 
     rule = action.allowance_rule
     source_kind = _allowance_source_kind(action)
@@ -567,6 +587,7 @@ def start_action(op, fighter, action, request_key, allowance=None, *, by_hand=Fa
         source={
             "action": str(action.pk),
             "name": str(action),
+            "requires_ended_cycle": action.requires_ended_cycle,
             "assignment": str(source_assignment.pk) if source_assignment else None,
         },
     )
@@ -588,7 +609,15 @@ def start_action(op, fighter, action, request_key, allowance=None, *, by_hand=Fa
     return record
 
 
-def _locked(op, record):
+def started_in_ended_cycle_flow(record):
+    """Use cycle attribution for records that predate the entry-rule snapshot."""
+    return record.source.get(
+        "requires_ended_cycle",
+        bool(record.cycle_id and record.action.requires_ended_cycle),
+    )
+
+
+def _locked(op, record, *, historical=False):
     locked = (
         ActionRecord.objects.select_for_update(of=("self",))
         .select_related("fighter", "fighter__membership", "action", "allowance")
@@ -597,6 +626,15 @@ def _locked(op, record):
     )
     if locked is None:
         raise Refusal("That action use does not belong to this gang.")
+    if started_in_ended_cycle_flow(locked) or (
+        not historical and locked.action.requires_ended_cycle
+    ):
+        from n26.core.post_cycle import can_use_ended_cycle
+
+        if not can_use_ended_cycle(op.actor, op.gang, locked.cycle):
+            raise Refusal(
+                "Open this action from its ended cycle’s post-cycle sequence."
+            )
     return locked
 
 
@@ -740,10 +778,10 @@ def save_action_choices(op, record, *, outcome, terms):
     return record
 
 
-def _plan_apply_changes(op, record, operation, quote):
+def _plan_apply_changes(op, record, operation, quote, rewards):
     changes = list(
         operation.changes.select_related(
-            "counter_change__counter", "remove_picks__slot_type"
+            "counter_change__counter", "remove_picks__slot_type", "give_gang_credits"
         )
     )
     planned = []
@@ -751,7 +789,13 @@ def _plan_apply_changes(op, record, operation, quote):
     starting = {}
     projected = post_payment_counters(quote)
     for change in changes:
-        if change.counter_change_id:
+        if change.give_gang_credits_id:
+            planned.extend(
+                ("credits", line["amount"], line["name"])
+                for line in rewards
+                if line["change"] == str(change.pk) and line["amount"]
+            )
+        elif change.counter_change_id:
             configured = change.counter_change
             assignment = _counter_assignment(
                 op.gang,
@@ -778,8 +822,10 @@ def _plan_apply_changes(op, record, operation, quote):
     changed_counter = any(
         after != starting[assignment_id] for assignment_id, after in simulated.items()
     )
-    if not changed_counter and not any(
-        kind == "picks" and target for kind, target, _ in planned
+    if (
+        not any(kind == "credits" for kind, _, _ in planned)
+        and not changed_counter
+        and not any(kind == "picks" and target for kind, target, _ in planned)
     ):
         removed_types = [
             change.remove_picks.slot_type
@@ -796,7 +842,9 @@ def _plan_apply_changes(op, record, operation, quote):
 
 def _apply_changes(op, record, planned):
     for kind, target, configured in planned:
-        if kind == "counter":
+        if kind == "credits":
+            op.receive_credits(target, configured, action_record=record)
+        elif kind == "counter":
             assignment = Assignment.objects.select_related(
                 "counter_value", "counter"
             ).get(pk=target, gang_root=op.gang, archived=False)
@@ -821,12 +869,23 @@ def _counter_change_delta(configured, before):
     return max(minimum, before - configured.amount) - before
 
 
-def _prepare_outcome(op, record, configured, quote):
+def _prepare_outcome(op, record, configured, quote, target):
     """Validate one typed outcome and return its transactional writer."""
     from n26.library.models import ApplyChanges, AugmentCarriedItem, ResolveAdvancement
 
     if isinstance(configured, ApplyChanges):
-        planned = _plan_apply_changes(op, record, configured, quote)
+        rewards = [change for change in target if change["kind"] == "credits"]
+        planned = _plan_apply_changes(op, record, configured, quote, rewards)
+        reward = sum(line["amount"] for line in rewards)
+        if reward and (balance := op.gang.recompute_credits()) is not None:
+            payment = sum(
+                line.amount
+                for line in quote.lines
+                if line.balance.resource == Resource.CREDITS
+            )
+            if balance - payment + reward > 2_147_483_647:
+                raise Refusal("The stash cannot hold that many credits.")
+
         return lambda: _apply_changes(op, record, planned)
     if isinstance(configured, AugmentCarriedItem):
         try:
@@ -960,13 +1019,17 @@ def complete_action(op, record, *, revision, review, outcome):
         record, configured, record.terms, review.get("target"), quote=quote
     ):
         raise Refusal("The fighter changed. Review this action again.")
-    apply_outcome = _prepare_outcome(op, record, configured, quote)
+    apply_outcome = _prepare_outcome(op, record, configured, quote, review["target"])
     rating_before = record.fighter.recompute_rating()
     _pay(op, record, quote)
     apply_outcome()
     rating_after = record.fighter.recompute_rating()
     record.outcome = outcome
     record.review = review
+    if isinstance(configured, ApplyChanges) and any(
+        line["kind"] == "credits" for line in review["target"]
+    ):
+        record.review = {**review, "action_name": record.action.name}
     record.state = ActionRecord.State.COMPLETED
     record.completed_event = op.event(
         record.fighter,
@@ -1001,7 +1064,7 @@ def has_recorded_action_roll(record):
 
 
 def cancel_action(op, record):
-    record = _locked(op, record)
+    record = _locked(op, record, historical=True)
     _refuse_unless_owned(op, record.fighter)
     if record.state == ActionRecord.State.CANCELLED:
         return record
@@ -1131,7 +1194,7 @@ def reopen_action(op, record):
     allowance, as if it had never been touched. Earlier ranks resolve first,
     so a use cannot reopen behind a later one that is already taken.
     """
-    record = _locked(op, record)
+    record = _locked(op, record, historical=True)
     _refuse_unless_owned(op, record.fighter)
     if record.state != ActionRecord.State.APPLIED_BY_HAND:
         raise Refusal("That action use was not applied by hand.")
@@ -1264,15 +1327,75 @@ def _undo_train(op, record, expected):
     return record
 
 
+def credit_only_receipt(record):
+    target = record.review.get("target")
+    return (
+        isinstance(target, list)
+        and bool(target)
+        and not record.payment_id
+        and all(line["kind"] == "credits" for line in target)
+    )
+
+
+def credit_undo_snapshot(record):
+    if record.state != ActionRecord.State.COMPLETED:
+        raise Refusal("This action has no completed payout to undo.")
+    changes = action_changes(record)
+    amount = changes.credits_received
+    if (
+        amount <= 0
+        or changes.credits_paid
+        or changes.picks
+        or changes.counters
+        or changes.rating_delta
+    ):
+        raise Refusal("This action’s credits cannot be undone on their own.")
+    balance = record.gang.recompute_credits()
+    if balance is not None and balance < amount:
+        raise Refusal(f"The stash needs {amount}¢ to undo this action.")
+    return {
+        "record": str(record.pk),
+        "completed": str(record.completed_event_id),
+        "revision": record.revision,
+        "credits": amount,
+    }
+
+
+def _undo_credit_action(op, record, expected):
+    if (
+        record.state == ActionRecord.State.UNDONE
+        and str(record.completed_event_id) == expected.get("completed")
+        and record.revision == expected.get("revision", -2) + 1
+    ):
+        return record
+    if expected != credit_undo_snapshot(record):
+        raise Refusal("The payout changed. Review it again before undoing the action.")
+    op.receive_credits(
+        -expected["credits"], f"Undo {record.action}", action_record=record
+    )
+    record.state = ActionRecord.State.UNDONE
+    record.revision += 1
+    record.save(update_fields=["state", "revision", "modified"])
+    op.event(
+        record.fighter,
+        LedgerEvent.Kind.ACTION_USE_UNDONE,
+        action_record=record,
+        note=str(record.action),
+    )
+    return record
+
+
 def undo_action(op, record, *, expected):
     """Reverse a completed result after a checked confirmation."""
     from n26.core.advancements import advancement_undo_snapshot, undo_advancement_result
     from n26.library.models import ResolveAdvancement
 
-    record = _locked(op, record)
+    record = _locked(op, record, historical=True)
     _refuse_unless_owned(op, record.fighter)
     if is_standard_action(record.action, TRAIN):
         return _undo_train(op, record, expected)
+    if credit_only_receipt(record):
+        return _undo_credit_action(op, record, expected)
     if (
         record.state == ActionRecord.State.STARTED
         and str(record.completed_event_id) == expected.get("completed")

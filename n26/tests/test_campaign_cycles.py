@@ -2325,3 +2325,420 @@ def test_train_warns_on_repeats_and_undo_leaves_an_audited_result(
     archived_records = client.get(url).context["props"]["records"]
     assert {row["id"] for row in archived_records} == {row["id"] for row in records}
     assert all(not row["href"] for row in archived_records)
+
+
+@pytest.mark.parametrize("orlock", [False, True])
+def test_work_territory_shares_the_gang_limit_and_records_the_credits(
+    post_cycle_flag,
+    configured,
+    campaign,
+    owner,
+    player,
+    gang_type,
+    client,
+    make_profile,
+    counter_tracking,
+    orlock,
+):
+    from django.test import Client
+    from django.urls import reverse
+
+    from n26.core.models import ActionRecord
+    from n26.core.operations import operation
+    from n26.library import authoring
+    from n26.library.fighter_action_content import WORK_TERRITORY
+    from n26.library.models import Action
+    from n26.library.standard_content import STANDARD_CONTENT
+    from n26.tests.sandbox.actions import hire
+
+    if orlock:
+        from n26.library.gang_supertypes import seed_gang_supertypes
+
+        gang_type = authoring.create_gang_type("Orlock")
+        seed_gang_supertypes()
+        gang_type.refresh_from_db()
+    gang = found_gang("Ash Lanterns", gang_type, owner=player, budget=1_000)
+    join_campaign(gang, campaign)
+    ganger = authoring.create_subtype("Ganger")
+    worker = make_profile("Worker")
+    authoring.add_built_in(worker, ganger)
+    ambot = make_profile("Luther Pattern Excavation Automata ('Ambot')")
+    tireless = authoring.create_skill("Tireless Worker")
+    for role in ("Leader", "Prospect", "Champion"):
+        authoring.create_subtype(role)
+    make_profile("agitator")
+    qualified = make_profile("Slopper", qualifier="House rule")
+    foundation = STANDARD_CONTENT["territory-credit-actions"]
+    foundation.create()
+    assert foundation.status() == "incomplete"
+    assert not qualified.modifiers.filter(
+        adds_assignable__action__name="Grub’s Up"
+    ).exists()
+    make_profile("Slopper")
+    foundation.create()
+    foundation.create()
+    assert foundation.status() == "complete"
+    action = Action.objects.in_default_pack().get(name=WORK_TERRITORY)
+    models = [hire(gang, worker, f"Worker {index}") for index in range(1, 6)]
+    sixth = hire(gang, ambot, "Ambot")
+    with operation(gang, actor=player) as op:
+        op.assign(tireless, miniature=models[0])
+    starting_balance = gang.recompute_credits()
+    ended = start_campaign(campaign, owner)
+    advance(campaign, owner, ended)
+    cycle_id = ended.current_cycle_id
+    sequence = reverse("n26-post-cycle", args=[campaign.pk, gang.pk, cycle_id])
+
+    def review(model, browser=client):
+        started = browser.post(
+            sequence,
+            {
+                "command": "start",
+                "fighter": model.pk,
+                "action": action.pk,
+                "key": str(uuid4()),
+            },
+        )
+        assert started.status_code == 200, started.content
+        return browser.get(started.json()["href"], follow=True).context["action_props"]
+
+    def confirm(props, browser=client):
+        return browser.post(props["commandHref"], props["values"])
+
+    client.force_login(player)
+    rows = client.get(sequence).context["props"]["fighters"]
+    assert all(
+        [option["name"] for option in row["actions"]] == [WORK_TERRITORY]
+        for row in rows
+    )
+    first = review(models[0])
+    assert first["facts"]["stage"] == "review"
+    fighter_edit = client.get(reverse("n26-edit-fighter", args=[models[0].pk]))
+    assert "Start Work Territory from an ended cycle" in fighter_edit.content.decode()
+    assert [(line["label"], line["value"]) for line in first["facts"]["receipt"]] == [
+        ("Work Territory", "+15¢"),
+        ("Tireless Worker", "+10¢"),
+        ("Total to stash", "+25¢"),
+    ]
+    assert first["facts"]["post_cycle_usage"].startswith(
+        f"0 of {6 if orlock else 5} fighters have taken this action this cycle."
+    )
+    if orlock:
+        assert "adds 1 to the limit." in first["facts"]["post_cycle_usage"]
+    assert gang.recompute_credits() == starting_balance
+    saved = confirm(first)
+    assert saved.status_code == 200
+    assert confirm(first).json()["replayed"]
+    assert gang.recompute_credits() == starting_balance + 25
+
+    for model in models[1:4]:
+        assert confirm(review(model)).status_code == 200
+    fifth = review(models[4])
+    arbitrator = Client()
+    arbitrator.force_login(owner)
+    competing = review(sixth, arbitrator)
+    assert competing["facts"]["submit_label"] == "Confirm"
+    assert confirm(fifth).status_code == 200
+    if not orlock:
+        conflict = confirm(competing, arbitrator)
+        assert conflict.status_code == 409
+        assert gang.recompute_credits() == starting_balance + 85
+        competing = arbitrator.get(conflict.json()["reviewUrl"]).context["action_props"]
+        assert competing["facts"]["submit_label"] == "Record as an exception"
+        assert "limit of 5 fighters" in competing["facts"]["post_cycle_warning"]
+
+    paid = confirm(competing, arbitrator)
+    assert paid.status_code == 200
+    assert gang.recompute_credits() == starting_balance + 100
+    paid_record = ActionRecord.objects.get(fighter=sixth, action=action)
+    (credit,) = paid_record.ledger_events.filter(kind=LedgerEvent.Kind.INCOME)
+    assert (credit.credits_delta, str(credit.cycle_id), credit.actor_id) == (
+        -15,
+        cycle_id,
+        owner.pk,
+    )
+    receipt = arbitrator.get(paid.json()["nextUrl"]).context["action_props"]
+    assert receipt["facts"]["receipt"] == [
+        {"label": "Credits to stash", "value": "+15¢", "kind": "credits"}
+    ]
+    if not orlock:
+        assert "limit of 5 fighters" in receipt["facts"]["post_cycle_warning"]
+    undo = arbitrator.get(receipt["facts"]["undo_href"]).context["action_props"]
+    assert confirm(undo, arbitrator).status_code == 200
+    assert confirm(undo, arbitrator).json()["replayed"]
+    assert gang.recompute_credits() == starting_balance + 85
+    records = client.get(sequence).context["props"]["records"]
+    assert any(
+        row["state"] == "Undone" and row["outcome"] == "+15¢ to stash"
+        for row in records
+    )
+    repeat = review(models[1])
+    assert repeat["facts"]["submit_label"] == "Record as an exception"
+    assert "pays the action’s credits again" in repeat["facts"]["post_cycle_warning"]
+    assert "limit of" not in repeat["facts"]["post_cycle_warning"]
+    assert confirm(repeat).status_code == 200
+    assert gang.recompute_credits() == starting_balance + 100
+    gang.refresh_from_db()
+    assert_reconciled(gang)
+
+
+@pytest.mark.parametrize(
+    ("profile_name", "subtype_name", "action_name", "amount", "status"),
+    [
+        ("Hunter", "Spyrer", "Terrorise Territory", 10, "recovery"),
+        ("Slopper", None, "Grub’s Up", 20, "critical"),
+        ("Slopper", None, "Grub’s Up", 20, "captured"),
+        ("Slopper", None, "Grub’s Up", 20, "ransomed"),
+        ("Slopper", None, "Grub’s Up", 20, "dead"),
+    ],
+)
+def test_territory_credit_actions_warn_about_status_and_allow_cancel(
+    post_cycle_flag,
+    configured,
+    campaign,
+    owner,
+    player,
+    gang_type,
+    client,
+    make_profile,
+    counter_tracking,
+    profile_name,
+    subtype_name,
+    action_name,
+    amount,
+    status,
+):
+    from django.urls import reverse
+
+    from n26.core.models import ActionRecord
+    from n26.core.operations import operation
+    from n26.core.status import Status
+    from n26.library import authoring
+    from n26.library.standard_content import STANDARD_CONTENT
+    from n26.tests.sandbox.actions import hire
+
+    gang = found_gang("Ash Lanterns", gang_type, owner=player, budget=1_000)
+    join_campaign(gang, campaign)
+    profile = make_profile(profile_name)
+    if subtype_name:
+        authoring.add_built_in(profile, authoring.create_subtype(subtype_name))
+        authoring.add_built_in(profile, authoring.create_subtype("Ganger"))
+    STANDARD_CONTENT["territory-credit-actions"].create()
+    fighter = hire(gang, profile, profile_name)
+    with operation(gang, actor=player) as op:
+        op.set_status(fighter, Status(status))
+    starting_balance = gang.recompute_credits()
+
+    ended = start_campaign(campaign, owner)
+    advance(campaign, owner, ended)
+    sequence = reverse(
+        "n26-post-cycle", args=[campaign.pk, gang.pk, ended.current_cycle_id]
+    )
+    client.force_login(player)
+
+    def start():
+        (row,) = client.get(sequence).context["props"]["fighters"]
+        (option,) = row["actions"]
+        assert option["name"] == action_name
+        started = client.post(
+            sequence,
+            {
+                "command": "start",
+                "fighter": row["id"],
+                "action": option["id"],
+                "key": option["key"],
+            },
+        )
+        assert started.status_code == 200
+        return client.get(started.json()["href"], follow=True).context["action_props"]
+
+    review = start()
+    assert review["facts"]["submit_label"] == "Record as an exception"
+    assert Status(status).label.lower() in review["facts"]["post_cycle_warning"]
+    assert review["facts"]["receipt"][0]["value"] == f"+{amount}¢"
+    cancel = client.get(review["facts"]["cancel_href"]).context["action_props"]
+    assert client.post(cancel["commandHref"], cancel["values"]).status_code == 200
+    assert (
+        ActionRecord.objects.get(fighter=fighter).state == ActionRecord.State.CANCELLED
+    )
+    assert gang.recompute_credits() == starting_balance
+
+    with operation(gang, actor=player) as op:
+        op.set_status(fighter, Status.ACTIVE)
+    review = start()
+    assert review["facts"]["submit_label"] == "Confirm"
+    assert client.post(review["commandHref"], review["values"]).status_code == 200
+    assert gang.recompute_credits() == starting_balance + amount
+    gang.refresh_from_db()
+    assert_reconciled(gang)
+
+
+def test_pack_action_survives_renames_and_undo_uses_the_recorded_payment(
+    post_cycle_flag,
+    configured,
+    campaign,
+    owner,
+    player,
+    gang_type,
+    client,
+    make_profile,
+    counter_tracking,
+):
+    from django.urls import reverse
+
+    from n26.core.operations import operation
+    from n26.library import authoring
+    from n26.tests.sandbox.actions import add_asset, assign_asset, hire
+
+    pack = authoring.create_pack("Rail Yard")
+    reward = authoring.give_gang_credits(12, pack=pack)
+    outcome = authoring.create_outcome(
+        "Return from shift", authoring.apply_changes(reward, pack=pack), pack=pack
+    )
+    action = authoring.create_action(
+        "Salvage Run",
+        "post_cycle",
+        outcomes=[outcome],
+        requires_ended_cycle=True,
+        cycle_fighter_limit=1,
+        pack=pack,
+    )
+    skill = authoring.create_skill("Salvager", pack=pack)
+    authoring.modifier(
+        "Skilled salvage",
+        authoring.targets_model(),
+        authoring.ef_action_credit_bonus(action, 3),
+        attach_to=skill,
+        pack=pack,
+    )
+    holding_type = authoring.add_asset_type(
+        campaign.campaign_type, "Salvage yard", ownership="pooled"
+    )
+    yard = authoring.create_asset("Scrapyard", holding_type)
+    authoring.modifier(
+        "Extra hands",
+        authoring.targets_gang_alone(),
+        authoring.ef_action_limit_bonus(action, 1),
+        attach_to=yard,
+        pack=pack,
+    )
+    profile = make_profile("Dock worker")
+    gang = found_gang("Rail Yard Crew", gang_type, owner=player, budget=1000)
+    join_campaign(gang, campaign)
+    for name in ("North yard", "South yard"):
+        assign_asset(add_asset(campaign, yard, name), gang)
+    fighter = hire(gang, profile, "Mara")
+    with operation(gang, actor=player) as op:
+        op.assign(action, miniature=fighter)
+        op.assign(skill, miniature=fighter)
+    ended = start_campaign(campaign, owner)
+    advance(campaign, owner, ended)
+    url = reverse("n26-post-cycle", args=[campaign.pk, gang.pk, ended.current_cycle_id])
+    client.force_login(player)
+
+    def review():
+        response = client.post(
+            url,
+            {
+                "command": "start",
+                "fighter": fighter.pk,
+                "action": action.pk,
+                "key": str(uuid4()),
+            },
+        )
+        assert response.status_code == 200, response.content
+        return client.get(response.json()["href"], follow=True).context["action_props"]
+
+    def confirm(page):
+        response = client.post(page["commandHref"], page["values"])
+        assert response.status_code == 200, response.content
+        return response.json()["nextUrl"]
+
+    balance = gang.recompute_credits()
+    first = review()
+    assert first["facts"]["post_cycle_usage"].startswith("0 of 3")
+    for name in ("North yard", "South yard"):
+        assert name in first["facts"]["post_cycle_usage"]
+    original = confirm(first)
+    assert gang.recompute_credits() == balance + 15
+    authoring.revise(action, name="Dock Shift")
+    authoring.revise(reward, amount=18)
+    second = review()
+    assert second["facts"]["receipt"][-1]["value"] == "+21¢"
+    assert "already taken" in second["facts"]["post_cycle_warning"]
+    assert second["facts"]["post_cycle_usage"].startswith("1 of 3")
+    receipt = client.get(original).context["action_props"]
+    assert receipt["title"] == "Salvage Run"
+    assert receipt["facts"]["receipt"][-1]["value"] == "+15¢"
+    undo = client.get(receipt["facts"]["undo_href"]).context["action_props"]
+    assert undo["facts"]["undo_label"] == "Undo Salvage Run"
+    confirm(undo)
+    assert gang.recompute_credits() == balance
+    records = client.get(url).context["props"]["records"]
+    assert any(
+        row["action"] == "Salvage Run" and row["state"] == "Undone" for row in records
+    )
+    authoring.revise(action, requires_ended_cycle=False, cycle_fighter_limit=None)
+    post_cycle_flag.delete()
+    assert client.get(original).status_code == 404
+    assert client.post(second["commandHref"], second["values"]).status_code in {
+        403,
+        404,
+    }
+    assert gang.recompute_credits() == balance
+
+
+def test_changing_action_entry_keeps_cycle_free_receipts_and_cancellation(
+    client, owner, gang_type, make_profile, counter_tracking
+):
+    from n26.core.action_stages import flow_url
+    from n26.core.models import ActionRecord
+    from n26.core.operations import operation
+    from n26.library import authoring
+    from n26.tests.sandbox.actions import hire
+
+    gang = found_gang("Yard workers", gang_type, owner=owner, budget=500)
+    fighter = hire(gang, make_profile("Worker"), "Mara")
+    outcome = authoring.create_outcome(
+        "Finish shift", authoring.apply_changes(authoring.give_gang_credits(15))
+    )
+    action = authoring.create_action("Yard shift", "post_cycle", outcomes=[outcome])
+    with operation(gang, actor=owner) as op:
+        op.assign(action, miniature=fighter)
+    client.force_login(owner)
+    opening_balance = gang.recompute_credits()
+
+    def start():
+        with operation(gang, actor=owner) as op:
+            record = op.start_action(fighter, action, uuid4())
+            return op.save_action_choices(record, outcome=outcome, terms={})
+
+    def page(record, step):
+        return client.get(flow_url(fighter, record, step), follow=True).context[
+            "action_props"
+        ]
+
+    def submit(props):
+        return client.post(props["commandHref"], props["values"])
+
+    completed = start()
+    assert submit(page(completed, "review")).status_code == 200
+    assert gang.recompute_credits() == opening_balance + 15
+    draft = start()
+    stale = page(draft, "review")
+    # Records predating the entry-rule snapshot have only their cycle attribution.
+    ActionRecord.objects.filter(pk__in=[completed.pk, draft.pk]).update(source={})
+    authoring.revise(action, requires_ended_cycle=True)
+    refusal = submit(stale)
+    assert refusal.status_code == 422
+    assert "ended cycle" in refusal.json()["errors"]["__all__"][0]
+    held = page(draft, "resume")
+    assert held["facts"]["stage"] == "on-hold"
+    assert held["facts"]["cancel_href"]
+    assert submit(page(draft, "cancel")).status_code == 200
+    receipt = page(completed, "resume")
+    assert receipt["facts"]["receipt"][0]["value"] == "+15¢"
+    assert submit(page(completed, "undo")).status_code == 200
+    assert gang.recompute_credits() == opening_balance
+    with pytest.raises(Refusal, match="ended cycle"):
+        start()

@@ -979,14 +979,18 @@ class Operation:
                 )
         return paid
 
-    def receive_credits(self, amount, note):
+    def receive_credits(self, amount, note, *, action_record=None):
         """Record signed income, including an exact correction of an earlier receipt."""
         if not amount:
             return None
         if not note.strip():
             raise Refusal("Enter a reason for the credits.")
         return self.event(
-            None, LedgerEvent.Kind.INCOME, credits_delta=-amount, note=note[:255]
+            None,
+            LedgerEvent.Kind.INCOME,
+            credits_delta=-amount,
+            note=note[:255],
+            action_record=action_record,
         )
 
     def adjust_credits(self, amount, note="", *, request_key=None):

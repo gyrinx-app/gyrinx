@@ -1,7 +1,7 @@
 """Player post-cycle work uses the cycle that actually ended."""
 
 from collections import defaultdict
-from dataclasses import asdict
+from dataclasses import asdict, dataclass
 from uuid import uuid4
 
 from django.core import signing
@@ -25,6 +25,7 @@ from n26.core.models import (
 )
 from n26.core.models.cycle import CycleIncomeReceipt
 from n26.core.operations import Refusal
+from n26.core.status import OUT_OF_ACTION, Status
 from n26.library.fighter_action_content import is_standard_action
 from n26.library.income import is_income_counter
 from n26.library.models import Action
@@ -73,6 +74,13 @@ def can_open(actor, campaign, gang, entry):
     )
 
 
+def can_use_ended_cycle(actor, gang, cycle):
+    if cycle is None or not flags.post_cycle_enabled(actor):
+        return False
+    ended = ending_for(cycle.campaign, cycle.pk)
+    return ended is not None and can_open(actor, cycle.campaign, gang, ended)
+
+
 def drafts_for(gang):
     return ActionRecord.objects.filter(
         gang=gang,
@@ -94,28 +102,96 @@ def completed_actions(gang, cycle_id):
 
 
 def action_warning(record):
+    return action_review(record).warning
+
+
+@dataclass(frozen=True)
+class PostCycleActionReview:
+    warning: str = ""
+    count: int | None = None
+    limit: int | None = None
+    limit_details: tuple[str, ...] = ()
+
+
+def action_credit_bonuses(record):
+    from n26.core.card import build_card
+
+    card = build_card(record.fighter)
+    computed = compute(card, build_modifier_index(carriers(card)))
+    return [
+        {"kind": "credits", "name": entry.source, "amount": entry.thing.amount}
+        for entry in computed.action_adjustments
+        if entry.thing.action_id == record.action_id and entry.thing.amount
+    ]
+
+
+def action_review(record):
     if (
         not record.cycle_id
         or record.allowance_id
         or record.action.timing != Action.Timing.POST_CYCLE
     ):
-        return ""
+        return PostCycleActionReview()
+    completed = completed_actions(record.gang, record.cycle_id).exclude(pk=record.pk)
     prior = set(
-        completed_actions(record.gang, record.cycle_id)
-        .filter(fighter_id=record.fighter_id)
-        .exclude(pk=record.pk)
-        .values_list("action_id", flat=True)
+        completed.filter(fighter_id=record.fighter_id).values_list(
+            "action_id", flat=True
+        )
     )
-    if not prior:
-        return ""
-    if record.action_id in prior and is_standard_action(
-        record.action, "Suit Evolution"
+    warnings = []
+    if prior and not (
+        record.action_id in prior
+        and is_standard_action(record.action, "Suit Evolution")
     ):
-        return ""
-    return (
-        f"{record.fighter.name} has already taken a post-cycle action in {record.cycle.name}. "
-        "Continuing records another action for this cycle."
-    )
+        warnings.append(
+            f"{record.fighter.name} has already taken a post-cycle action in {record.cycle.name}. "
+            "Continuing records another action for this cycle."
+        )
+    if not record.action.requires_ended_cycle:
+        return PostCycleActionReview(" ".join(warnings))
+    status = record.fighter.status
+    if status in OUT_OF_ACTION:
+        warnings.append(f"{record.fighter.name} is {Status(status).label.lower()}.")
+    if (
+        record.action_id in prior
+        and record.outcome_id
+        and record.outcome.apply_changes_id
+        and record.outcome.apply_changes.changes.filter(
+            give_gang_credits__isnull=False
+        ).exists()
+    ):
+        warnings.append("Continuing also pays the action’s credits again.")
+    limit = record.action.cycle_fighter_limit
+    count = None
+    limit_details = ()
+    if limit is not None:
+        card = build_gang_card(record.gang, with_statlines=False)
+        computed = compute_gang(card, build_modifier_index(carriers(card)))
+        applied_once = set()
+        details = []
+        for entry in computed.action_adjustments:
+            bonus = entry.thing
+            if bonus.action_id != record.action_id or not bonus.amount:
+                continue
+            if bonus.once_per_gang:
+                if bonus.pk in applied_once:
+                    continue
+                applied_once.add(bonus.pk)
+            limit += bonus.amount
+            details.append(f"{entry.source} adds {bonus.amount} to the limit.")
+        limit_details = tuple(details)
+        count = (
+            completed.filter(action=record.action)
+            .order_by()
+            .values("fighter")
+            .distinct()
+            .count()
+        )
+        if count >= limit and record.action_id not in prior:
+            warnings.append(
+                f"This gang has reached its limit of {limit} fighters for {record.action} this cycle."
+            )
+    return PostCycleActionReview(" ".join(warnings), count, limit, limit_details)
 
 
 def fighter_rows(gang, card, index, cycle, drafts):

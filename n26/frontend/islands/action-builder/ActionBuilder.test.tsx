@@ -13,6 +13,38 @@ const props: ActionBuilderProps = {
 };
 
 describe("action builder", () => {
+    it("keeps the price of a paid action when moving it into the sequence", async () => {
+        const user = userEvent.setup();
+        const { container } = render(
+            <ActionBuilder
+                {...props}
+                draft={JSON.stringify({
+                    name: "Dock Shift",
+                    useMode: "paid",
+                    prices: [
+                        { resource: "credits", payer: "gang", amount: "5" },
+                    ],
+                })}
+            />,
+        );
+        await user.click(
+            screen.getByRole("radio", { name: /Post-cycle sequence/ }),
+        );
+        await user.type(
+            screen.getByLabelText("Fighters per gang per cycle"),
+            "2",
+        );
+        await user.click(screen.getByRole("button", { name: "4. Review" }));
+        const draft = JSON.parse(
+            container.querySelector<HTMLInputElement>('input[name="draft"]')!
+                .value,
+        );
+        expect(draft.requiresEndedCycle).toBe(true);
+        expect(draft.cycleFighterLimit).toBe("2");
+        expect(draft.useMode).toBe("paid");
+        expect(draft.prices[0].amount).toBe("5");
+    });
+
     it("saves a battle XP threshold and requires a positive whole number", async () => {
         const user = userEvent.setup();
         const { container } = render(<ActionBuilder {...props} />);

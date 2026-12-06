@@ -81,6 +81,23 @@ def test_action_authoring_keeps_acquisition_and_use_prices_separate():
     ]
 
 
+def test_action_edit_explains_conflicting_cycle_rules(default_pack):
+    action = authoring.create_action("Salvage Run", "post_cycle")
+    action.cycle_fighter_limit = 2
+    with pytest.raises(
+        ValidationError, match="fighter limit needs an ended-cycle action"
+    ):
+        action.clean()
+    action.requires_ended_cycle = True
+    action.timing = "recruitment"
+    with pytest.raises(ValidationError, match="after-cycle timing"):
+        action.clean()
+    action.timing = "post_cycle"
+    action.recruitment_allowance_rule = authoring.recruitment_allowance_rule()
+    with pytest.raises(ValidationError, match="cannot use earned allowances"):
+        action.clean()
+
+
 def test_action_authoring_rejects_an_allowance_and_price_without_partial_rows():
     rule = authoring.recruitment_allowance_rule()
     before = (Action.objects.count(), ActionPriceComponent.objects.count())
