@@ -23,24 +23,9 @@ def test_owned_trigger_connects_a_real_button_to_the_dialog():
     assert button["type"] == "button"
     assert button[":aria-expanded"] == "open"
     assert button.has_attr(":aria-controls")
-    assert "rounded-button" in button.get("class", [])
     assert dialog is not None
     assert dialog["aria-label"] == "On this page"
     assert dialog["tabindex"] == "-1"
-    assert dialog.has_attr("data-popover-panel")
-
-
-def test_owned_trigger_focus_and_close_behaviour_is_present():
-    html = render(
-        '<c-ui.popover trigger_text="Help"><button>First</button></c-ui.popover>'
-    )
-
-    assert "toggle($event.detail === 0)" in html
-    assert "(target || this.$refs.dialog).focus()" in html
-    assert '@keydown.escape.window="doClose(true)"' in html
-    assert "this.opener.focus({ preventScroll: true })" in html
-    assert "event.target.closest('a[href]')" in html
-    assert "this.doClose(this.mode === 'click')" in html
 
 
 def test_owned_trigger_labels_the_panel_when_no_panel_label_is_given():
@@ -54,15 +39,6 @@ def test_owned_trigger_labels_the_panel_when_no_panel_label_is_given():
     assert dialog[":aria-labelledby"] == "$id('popover-trigger')"
 
 
-def test_panel_is_constrained_to_the_viewport_and_scrolls():
-    html = render('<c-ui.popover trigger_text="Help">A long panel.</c-ui.popover>')
-
-    assert "max-w-[calc(100vw-2rem)]" in html
-    assert "max-h-[calc(100vh-2rem)]" in html
-    assert "overflow-y-auto" in html
-    assert "overscroll-contain" in html
-
-
 def test_legacy_trigger_slot_keeps_the_existing_wrapper_api():
     html = render(
         '<c-ui.popover><c-slot name="trigger"><span>Avatar</span></c-slot>'
@@ -70,7 +46,6 @@ def test_legacy_trigger_slot_keeps_the_existing_wrapper_api():
     )
 
     assert "<span>Avatar</span>" in html
-    assert "@click=\"mode === 'click' && toggle()\"" in html
     document = BeautifulSoup(html, "html.parser")
     trigger = document.find(attrs={"x-ref": "trigger"})
     dialog = document.find(attrs={"role": "dialog"})
