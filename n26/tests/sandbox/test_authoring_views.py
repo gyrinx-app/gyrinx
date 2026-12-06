@@ -174,6 +174,28 @@ class TestFieldlessActionConfigurations:
         assert outcome.augment_carried_item.slot_type == tier
 
 
+def test_credit_changes_on_an_authoring_detail_have_fixed_query_growth(
+    author, client, default_pack
+):
+    from django.db import connection
+    from django.test.utils import CaptureQueriesContext
+
+    from n26.library import authoring
+
+    changes = authoring.apply_changes(authoring.give_gang_credits(10))
+    url = f"/n26/authoring/apply-changes/{changes.pk}/"
+    assert client.get(url).status_code == 200
+    with CaptureQueriesContext(connection) as one:
+        client.get(url)
+    for amount in range(11, 16):
+        authoring.add_apply_change(changes, authoring.give_gang_credits(amount))
+    with CaptureQueriesContext(connection) as six:
+        response = client.get(url)
+    assert response.status_code == 200
+    assert "Give the gang 15¢" in response.content.decode()
+    assert len(six) == len(one)
+
+
 class TestRankThresholdWords:
     """Rank-table details name the configured counter without adding a query per
     threshold.
