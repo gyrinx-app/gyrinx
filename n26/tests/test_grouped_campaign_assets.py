@@ -227,16 +227,19 @@ def test_asset_creation_keeps_the_view_when_switching_sources_and_saving(
     _, campaign, shop, _ = grouped
     target = reverse("n26-campaign-add-asset", args=[campaign.pk])
     query = {"type": str(shop.asset_type_id), "sort": "-wealth", "group": ""}
-    page = client.get(target, query)
-    assert "sort=-wealth&group=" in page.context["custom_href"]
-    custom = client.get(page.context["custom_href"])
-    assert "sort=-wealth&group=" in custom.context["catalogue_href"]
+    catalogue = client.get(target, query).context["asset_form"]
+    custom_href = catalogue["source"]["customHref"]
+    assert "sort=-wealth&group=" in custom_href
+    custom = client.get(custom_href).context["addition"]
+    assert "sort=-wealth&group=" in custom["source"]["catalogueHref"]
+    assert custom["action"] == custom_href
     back = reverse("n26-campaign", args=[campaign.pk]) + "?sort=-wealth&group=#assets"
-    assert custom.context["back"] == back
-    invalid = client.post(page.context["custom_href"], {})
-    assert invalid.status_code == 200 and invalid.context["back"] == back
+    assert custom["cancelUrl"] == back
+    invalid = client.post(custom_href, {})
+    assert invalid.status_code == 200
+    assert invalid.context["addition"]["cancelUrl"] == back
     saved = client.post(
-        page.context["custom_href"],
+        custom_href,
         {
             "asset_type": str(shop.asset_type_id),
             "name": "Custom shop",
