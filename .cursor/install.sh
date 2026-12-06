@@ -98,6 +98,9 @@ manage migrate
 # 6. Frontend assets + static files.
 # ---------------------------------------------------------------------------
 log "Installing Node dependencies and building assets"
+if [[ "$(npm --version 2>/dev/null)" != 11.* ]]; then
+    nodeenv -p --node=24
+fi
 npm install
 npm run build
 manage collectstatic --noinput
