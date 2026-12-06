@@ -1269,7 +1269,9 @@ def _build_registry():
             authoring.remove_selected_effects,
             {
                 "slot_type": One(
-                    model=SlotType, source=(RemoveSelectedEffects, "slot_type")
+                    model=SlotType,
+                    source=(RemoveSelectedEffects, "slot_type"),
+                    filters={"is_lasting_effect": True},
                 ),
                 "unit_price": Int(source=(RemoveSelectedEffects, "unit_price")),
                 "guidance": Text(source=(RemoveSelectedEffects, "guidance")),

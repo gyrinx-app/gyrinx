@@ -1189,8 +1189,6 @@ def remove_selected_effects(
 ):
     from n26.library.models import RemoveSelectedEffects
 
-    if not slot_type.is_lasting_effect:
-        raise ValidationError("Choose a lasting effect type.")
     configured = RemoveSelectedEffects(
         slot_type=slot_type,
         unit_price=unit_price,

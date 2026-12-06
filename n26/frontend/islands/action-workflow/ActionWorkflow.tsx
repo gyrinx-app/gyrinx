@@ -416,8 +416,17 @@ function readable(
                     ? `Record ${values.rolled} on ${roll.dice}`
                     : `Roll ${roll.dice} in Gyrinx`),
         );
-    if (f.reviewChoice)
-        parts.push(f.reviewChoice.title, f.reviewChoice.description);
+    if (f.reviewChoice) {
+        parts.push(
+            f.reviewChoice.title,
+            ...(f.reviewChoice.details || []),
+            f.reviewChoice.description,
+        );
+        for (const payment of f.payments || [])
+            for (const fact of payment)
+                if (fact.sub)
+                    parts.push(`${fact.label}: ${fact.value} (${fact.sub})`);
+    }
     if (f.selection_summary) parts.push(f.selection_summary);
     if (!parts.length && f.submit_label) parts.push(f.submit_label);
     return parts.filter(Boolean).join("\n");
@@ -490,7 +499,10 @@ export function ActionWorkflow(props: ActionWorkflowProps) {
         },
     });
     const { values, errors, frozen } = workflow;
-    const selectedEffects = (values.selection || "").split(",").filter(Boolean);
+    const checkedKeys = new Set((values.selection || "").split(","));
+    const selectedEffects = (f.effectSelection?.choices || [])
+        .filter((row) => checkedKeys.has(row.key))
+        .map((row) => row.key);
     submittedDraft.current = values.draft_key || props.draftKey;
     function change(name: string, value: string) {
         const next = { ...values, [name]: value };
@@ -862,7 +874,14 @@ export function ActionWorkflow(props: ActionWorkflowProps) {
                             type="hidden"
                             key={name}
                             name={name}
-                            value={values[name] || ""}
+                            value={
+                                name === "selection" &&
+                                f.effectSelection &&
+                                !workflow.uncertain &&
+                                !workflow.conflicted
+                                    ? selectedEffects.join(",")
+                                    : values[name] || ""
+                            }
                         />
                     ))}
                 {f.decline_promotion && (
@@ -1034,7 +1053,7 @@ export function ActionWorkflow(props: ActionWorkflowProps) {
                                                         <Tally
                                                             facts={[
                                                                 {
-                                                                    label: "Selection cost",
+                                                                    label: "Selection price",
                                                                     value: `${selectedEffects.length * f.effectSelection.unitPrice}¢`,
                                                                     sub: "",
                                                                     ruled: true,

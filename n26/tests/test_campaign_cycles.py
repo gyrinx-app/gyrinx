@@ -2945,7 +2945,36 @@ def test_chop_shop_skips_single_selection_and_refuses_unaffordable_repair(
     assert not ActionRecord.objects.filter(action=action, state="completed").exists()
 
 
-def test_chop_shop_rejects_duplicate_stale_or_foreign_effects(chop_shop, player):
+def test_repair_keeps_the_meaning_of_held_critical_modifiers(chop_shop, player):
+    from n26.core.effect_removal import target
+    from n26.core.models import ActionRecord
+    from n26.core.operations import operation
+    from n26.library.models import Pickable, SlotType
+
+    gang, vehicle, action, _, (first, second, _) = chop_shop
+    configured = action.outcomes.get().outcome.operation
+    preview = ActionRecord(gang=gang, fighter=vehicle)
+    terms = {"effects": [str(first.pk), str(second.pk)]}
+    modifier = first.pickable.modifiers.get(op_sets_status__status="critical")
+    modifier.archived = True
+    modifier.staged = True
+    modifier.save(update_fields=["archived", "staged"])
+    assert target(preview, configured, terms)["clear_critical"]
+    other = Pickable.objects.create(
+        name="Structural damage",
+        slot_type=SlotType.objects.create(
+            name="Chassis damage", is_lasting_effect=True
+        ),
+    )
+    other.modifiers.add(modifier)
+    with operation(gang, actor=player) as op:
+        op.assign(other, miniature=vehicle)
+    assert not target(preview, configured, terms)["clear_critical"]
+
+
+def test_chop_shop_rejects_duplicate_stale_or_foreign_effects(
+    chop_shop, player, client
+):
     from n26.core.models import ActionRecord
     from n26.core.operations import operation
 
@@ -2967,6 +2996,17 @@ def test_chop_shop_rejects_duplicate_stale_or_foreign_effects(chop_shop, player)
         op.complete_action(
             record, revision=record.revision, review=record.review, outcome=outcome
         )
+    from django.urls import reverse
+
+    choose = client.get(
+        reverse("n26-action-flow", args=[vehicle.pk, record.pk, "review"]), follow=True
+    ).context["action_props"]
+    assert choose["facts"]["stage"] == "choose"
+    assert choose["values"]["selection"] == ""
+    saved = client.post(
+        choose["commandHref"], {**choose["values"], "selection": str(duplicate.pk)}
+    )
+    assert saved.status_code == 200, saved.content
     with operation(gang, actor=player) as op:
         op.cancel_action(record)
     assert gang.recompute_credits() == before

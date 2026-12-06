@@ -1419,10 +1419,12 @@ def _choose_effects(
     from n26.core.effect_removal import assignments, options
 
     choices = options(list(assignments(record, configured)))
+    previous = set(record.terms.get("effects", ()))
+    selection = ",".join(row["key"] for row in choices if row["key"] in previous)
     form = with_start_fields(
         EffectSelectionForm(
             command.data or None,
-            initial={"selection": ",".join(record.terms.get("effects", ()))},
+            initial={"selection": selection},
         ),
         start_form,
     )

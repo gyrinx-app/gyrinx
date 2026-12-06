@@ -236,7 +236,9 @@ def _outcome_quote(record, outcome, terms):
     effects = terms.get("effects")
     amount = configured.unit_price * len(effects) if isinstance(effects, list) else 0
     if amount > 2_147_483_647:
-        raise Refusal("The selected effects cost too many credits.")
+        raise Refusal(
+            "The selected effects require more credits than the stash can hold."
+        )
     if not amount:
         return quote
     return Quote.coalesce(

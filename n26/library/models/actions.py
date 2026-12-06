@@ -425,6 +425,11 @@ class RemoveSelectedEffects(Content):
     guidance = models.CharField(max_length=300, blank=True)
     clear_critical = models.BooleanField(default=False)
 
+    def clean(self):
+        super().clean()
+        if self.slot_type_id and not self.slot_type.is_lasting_effect:
+            raise ValidationError({"slot_type": "Choose a lasting effect type."})
+
 
 class AugmentCarriedItem(Content):
     """Replace the current tier on one carried item with its next tier."""

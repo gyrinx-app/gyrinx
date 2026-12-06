@@ -66,6 +66,14 @@ class TestCreatingAnAction:
             effect.clear_critical,
         ) == (damage, 15, "Resolve after income.", False)
         tier = SlotType.objects.create(name="Equipment tier")
+        from n26.library.forms import generate_form
+        from n26.library.specs import specs
+
+        form = generate_form(specs()["remove_selected_effects"])()
+        assert not form.fields["slot_type"].queryset.filter(pk=tier.pk).exists()
+        effect.slot_type = tier
+        with pytest.raises(ValidationError, match="lasting effect"):
+            effect.clean()
         with pytest.raises(ValidationError, match="lasting effect"):
             create_from_draft(
                 draft(name="Invalid", outcomes=[{**result, "slotType": str(tier.pk)}])

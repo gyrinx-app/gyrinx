@@ -719,7 +719,7 @@ stash unchanged. Undoing a credit payment reverses the amount on its receipt.
 
 On **Foundations**, set up **Lasting effect tables** and **Visit Chop Shop**.
 From the ended cycle, a player or arbitrator starts Visit Chop Shop for the
-vehicle. Each selected Lasting Damage costs 50¢. Two copies of the same
+vehicle. The gang pays 50¢ for each selected Lasting Damage. Two copies of the same
 damage appear separately. Confirming pays the total from the gang stash and
 removes the selected results.
 

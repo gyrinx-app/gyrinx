@@ -25,8 +25,6 @@ def assignments(record, configured):
             causes_critical=Exists(
                 Modifier.objects.filter(
                     library_pickable_set=OuterRef("pickable_id"),
-                    archived=False,
-                    staged=False,
                     op_sets_status__status=Status.CRITICAL,
                 )
             )
@@ -78,8 +76,6 @@ def target(record, configured, terms):
             removes=False,
             pickable__record_only=False,
             pickable__modifiers__op_sets_status__status=Status.CRITICAL,
-            pickable__modifiers__archived=False,
-            pickable__modifiers__staged=False,
         )
         .exclude(pickable__slot_type_id=configured.slot_type_id)
         .exists(),
