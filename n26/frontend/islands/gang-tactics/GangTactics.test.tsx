@@ -1,0 +1,333 @@
+import {
+    fireEvent,
+    render,
+    screen,
+    waitFor,
+    within,
+} from "@testing-library/react";
+import { beforeEach, afterEach, expect, test, vi } from "vitest";
+import { GangTactics, type GangTacticsProps } from "./GangTactics";
+
+const props: GangTacticsProps = {
+    cards: [
+        {
+            pk: "one",
+            name: "Chem Queen",
+            table_name: "Escher",
+            dice_label: "D6",
+            roll: 3,
+            timing: "",
+            effect: "",
+            reference: "Book · Page 42",
+            tableKey: "escher",
+        },
+    ],
+    yours: true,
+    revision: "initial",
+    toGenerate: 0,
+    tableChoices: [
+        {
+            value: "escher",
+            label: "Escher (D6)",
+            description: "6 tactics.",
+            checked: true,
+            full: false,
+        },
+    ],
+    count: "1",
+    errors: {},
+    csrfToken: "token",
+    rollUrl: "/tactics/",
+    batchUrl: "/tactics/batch/",
+    bonusChoices: [
+        {
+            value: "universal",
+            label: "Universal (D66)",
+            description: "18 tactics.",
+            checked: true,
+            full: false,
+        },
+        {
+            value: "goliath",
+            label: "Goliath (D6)",
+            description: "6 tactics.",
+            checked: false,
+            full: false,
+        },
+    ],
+    bonusUrl: "/tactics/bonus/",
+    printView: false,
+    initialLayout: "grid",
+};
+beforeEach(() => {
+    vi.stubGlobal(
+        "ResizeObserver",
+        class {
+            observe() {}
+            disconnect() {}
+        },
+    );
+    vi.stubGlobal("matchMedia", () => ({
+        matches: false,
+        addEventListener() {},
+        removeEventListener() {},
+    }));
+    Object.defineProperty(HTMLDialogElement.prototype, "showModal", {
+        configurable: true,
+        value() {
+            this.setAttribute("open", "");
+        },
+    });
+    Object.defineProperty(HTMLDialogElement.prototype, "close", {
+        configurable: true,
+        value() {
+            this.removeAttribute("open");
+        },
+    });
+});
+afterEach(() => vi.unstubAllGlobals());
+function open(kind: "delete" | "reroll") {
+    render(<GangTactics {...props} />);
+    fireEvent.click(
+        screen.getByRole("checkbox", { name: "Select Chem Queen" }),
+    );
+    fireEvent.click(
+        screen.getByRole("button", { name: "Gang tactics actions" }),
+    );
+    fireEvent.click(
+        screen.getByRole("menuitem", {
+            name: kind === "delete" ? "Delete" : "Re-roll",
+        }),
+    );
+    return screen.getByRole("dialog");
+}
+test("cancel closes the React dialog without a request", () => {
+    const fetch = vi.fn();
+    vi.stubGlobal("fetch", fetch);
+    const dialog = open("delete");
+    fireEvent.click(within(dialog).getByRole("button", { name: "Cancel" }));
+    expect(screen.queryByRole("dialog")).toBeNull();
+    expect(fetch).not.toHaveBeenCalled();
+});
+test("delete submits CSRF and selection and updates the collection in place", async () => {
+    const fetch = vi.fn().mockResolvedValue(
+        new Response(
+            JSON.stringify({
+                cards: [],
+                toGenerate: 1,
+                tableChoices: props.tableChoices,
+                message: "Deleted 1 gang tactic.",
+            }),
+            { headers: { "Content-Type": "application/json" } },
+        ),
+    );
+    vi.stubGlobal("fetch", fetch);
+    const dialog = open("delete");
+    fireEvent.click(within(dialog).getByRole("button", { name: /^Delete$/ }));
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    expect(
+        screen.getByText("No gang tactics yet.", { exact: false }),
+    ).toBeTruthy();
+    const [, request] = fetch.mock.calls[0];
+    expect(request.headers["X-CSRFToken"]).toBe("token");
+    expect(request.body.getAll("selected")).toEqual(["one"]);
+    expect(request.body.get("confirmed")).toBe("yes");
+});
+test("reroll retains the dialog and current cards after a server refusal", async () => {
+    vi.stubGlobal(
+        "fetch",
+        vi.fn().mockResolvedValue(
+            new Response(
+                JSON.stringify({
+                    error: "Choose an available gang tactics set.",
+                }),
+                {
+                    status: 400,
+                    headers: { "Content-Type": "application/json" },
+                },
+            ),
+        ),
+    );
+    const dialog = open("reroll");
+    fireEvent.click(within(dialog).getByRole("button", { name: /^Re-roll$/ }));
+    await waitFor(() =>
+        expect(within(dialog).getByRole("alert").textContent).toBe(
+            "Choose an available gang tactics set.",
+        ),
+    );
+    expect(screen.getByRole("checkbox", { name: "Chem Queen" })).toBeTruthy();
+});
+
+test("the reference-only disclaimer follows the cards, and only when there are cards", () => {
+    const disclaimer =
+        "All text is provided for reference only. Please consult the official Necromunda Skirmish books/journals for official wording.";
+    const view = render(<GangTactics {...props} />);
+    expect(screen.getByText(disclaimer)).toBeTruthy();
+    view.unmount();
+    render(<GangTactics {...props} cards={[]} />);
+    expect(screen.queryByText(disclaimer)).toBeNull();
+});
+
+test("re-rolling several cards asks for one set and sends it", async () => {
+    const fetch = vi.fn().mockResolvedValue(
+        new Response(
+            JSON.stringify({
+                cards: [],
+                toGenerate: 0,
+                tableChoices: [],
+                message: "Re-rolled 2 gang tactics.",
+            }),
+            { headers: { "Content-Type": "application/json" } },
+        ),
+    );
+    vi.stubGlobal("fetch", fetch);
+    const two: GangTacticsProps = {
+        ...props,
+        cards: [
+            props.cards[0],
+            {
+                ...props.cards[0],
+                pk: "two",
+                name: "Crossfire",
+                table_name: "Universal",
+                tableKey: "universal",
+            },
+        ],
+        tableChoices: [
+            ...props.tableChoices,
+            {
+                value: "universal",
+                label: "Universal (D66)",
+                description: "18 tactics.",
+                checked: false,
+                full: false,
+            },
+        ],
+    };
+    render(<GangTactics {...two} />);
+    fireEvent.click(screen.getByRole("button", { name: /^All$/ }));
+    fireEvent.click(
+        screen.getByRole("button", { name: "Gang tactics actions" }),
+    );
+    fireEvent.click(screen.getByRole("menuitem", { name: /Re-roll/ }));
+    const dialog = screen.getByRole("dialog");
+    const set = within(dialog).getByLabelText(
+        "Re-roll all selected cards from",
+    );
+    expect((set as HTMLSelectElement).value).toBe("escher");
+    fireEvent.change(set, { target: { value: "universal" } });
+    fireEvent.click(within(dialog).getByRole("button", { name: /^Re-roll$/ }));
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    const [, request] = fetch.mock.calls[0];
+    expect(request.body.getAll("selected").sort()).toEqual(["one", "two"]);
+    expect(request.body.get("table")).toBe("universal");
+});
+
+test("one remaining draw submits one tactic without offering a quantity choice", () => {
+    const view = render(<GangTactics {...props} toGenerate={1} />);
+    expect(
+        screen.queryByRole("spinbutton", { name: "Number to roll" }),
+    ).toBeNull();
+    const roll = screen.getByRole("button", {
+        name: "Roll 1 tactic",
+    }) as HTMLButtonElement;
+    expect(new FormData(roll.form!).get("count")).toBe("1");
+    view.rerender(<GangTactics {...props} toGenerate={3} key="several" />);
+    const count = screen.getByRole("spinbutton", {
+        name: "Number to roll",
+    }) as HTMLInputElement;
+    expect(count.min).toBe("1");
+    expect(count.max).toBe("3");
+    fireEvent.change(count, { target: { value: "2" } });
+    expect(new FormData(count.form!).get("count")).toBe("2");
+});
+
+test("zoom buttons step the slider and stop at either end", () => {
+    render(<GangTactics {...props} />);
+    const slider = screen.getByRole("slider", { name: "Card size" });
+    const zoomIn = screen.getByRole("button", {
+        name: "Zoom in",
+    }) as HTMLButtonElement;
+    const zoomOut = screen.getByRole("button", {
+        name: "Zoom out",
+    }) as HTMLButtonElement;
+    fireEvent.click(zoomIn);
+    expect(slider.getAttribute("aria-valuetext")).toBe("4 cards across");
+    fireEvent.click(zoomIn);
+    expect(zoomIn.disabled).toBe(true);
+    fireEvent.click(zoomOut);
+    expect(slider.getAttribute("aria-valuetext")).toBe("4 cards across");
+    fireEvent.change(slider, { target: { value: "3" } });
+    expect(zoomOut.disabled).toBe(true);
+    expect(zoomIn.disabled).toBe(false);
+    fireEvent.click(zoomIn);
+    expect(slider.getAttribute("aria-valuetext")).toBe("6 cards across");
+});
+
+test("selection enables card actions and changes which cards print", () => {
+    const openWindow = vi.fn();
+    vi.stubGlobal("open", openWindow);
+    render(<GangTactics {...props} />);
+    const menu = screen.getByRole("button", {
+        name: "Gang tactics actions",
+    }) as HTMLButtonElement;
+    expect(menu.disabled).toBe(true);
+    fireEvent.click(menu);
+    expect(screen.queryByRole("menu")).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Print" }));
+    expect(
+        new URL(openWindow.mock.lastCall![0]).searchParams.getAll("selected"),
+    ).toEqual([]);
+    fireEvent.click(screen.getByRole("button", { name: "All" }));
+    expect(menu.disabled).toBe(false);
+    fireEvent.click(screen.getByRole("button", { name: "Print" }));
+    expect(
+        new URL(openWindow.mock.lastCall![0]).searchParams.getAll("selected"),
+    ).toEqual(["one"]);
+    fireEvent.click(screen.getByRole("button", { name: "None" }));
+    expect(menu.disabled).toBe(true);
+    expect(screen.getByRole("button", { name: "Print" })).toBeTruthy();
+});
+
+test("generate bonus card draws from any set and shows the new cards", async () => {
+    const fetch = vi.fn().mockResolvedValue(
+        new Response(
+            JSON.stringify({
+                cards: [
+                    {
+                        ...props.cards[0],
+                        pk: "bonus",
+                        name: "Ironhide",
+                        table_name: "Goliath",
+                        tableKey: "goliath",
+                        bonus: true,
+                    },
+                ],
+                toGenerate: 0,
+                tableChoices: props.tableChoices,
+                bonusChoices: props.bonusChoices,
+                message: "Drew 1 bonus card: Ironhide.",
+            }),
+            { headers: { "Content-Type": "application/json" } },
+        ),
+    );
+    vi.stubGlobal("fetch", fetch);
+    render(<GangTactics {...props} />);
+    fireEvent.click(
+        screen.getByRole("button", { name: "Generate Bonus Card" }),
+    );
+    const dialog = screen.getByRole("dialog");
+    fireEvent.change(within(dialog).getByLabelText("Draw from"), {
+        target: { value: "goliath" },
+    });
+    fireEvent.change(within(dialog).getByLabelText("Number to draw"), {
+        target: { value: "2" },
+    });
+    fireEvent.click(within(dialog).getByRole("button", { name: /^Draw$/ }));
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    const [url, request] = fetch.mock.calls[0];
+    expect(url).toBe("/tactics/bonus/");
+    expect(request.body.get("table")).toBe("goliath");
+    expect(request.body.get("count")).toBe("2");
+    expect(screen.getByText("Bonus card")).toBeTruthy();
+});

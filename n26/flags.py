@@ -7,6 +7,7 @@ from gyrinx.site.flags import enabled, register_flags, requires_flag, switched_o
 __all__ = [
     "BUILT_IN_PROPAGATION",
     "CYCLE_TRACKING",
+    "GANG_TACTICS_TEXT",
     "POST_CYCLE_SEQUENCE",
     "post_cycle_enabled",
     "STAGED_CONTENT",
@@ -28,8 +29,14 @@ CYCLE_TRACKING = "campaign-cycles"
 
 POST_CYCLE_SEQUENCE = "post-cycle-sequence"
 
+GANG_TACTICS_TEXT = "gang-tactics-text"
+
 register_flags(
-    BUILT_IN_PROPAGATION, STAGED_CONTENT, CYCLE_TRACKING, POST_CYCLE_SEQUENCE
+    BUILT_IN_PROPAGATION,
+    STAGED_CONTENT,
+    CYCLE_TRACKING,
+    POST_CYCLE_SEQUENCE,
+    GANG_TACTICS_TEXT,
 )
 
 

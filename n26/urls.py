@@ -415,6 +415,27 @@ urlpatterns = [
     ),
     path("gangs/<str:pk>/lore/", views.gang_lore, name="n26-gang-lore"),
     path("gangs/<str:pk>/notes/", views.gang_notes, name="n26-gang-notes"),
+    path("gangs/<str:pk>/tactics/", views.gang_tactics, name="n26-gang-tactics"),
+    path(
+        "gangs/<str:pk>/tactics/bonus/",
+        views.bonus_gang_tactics,
+        name="n26-bonus-gang-tactics",
+    ),
+    path(
+        "gangs/<str:pk>/tactics/batch/",
+        views.batch_gang_tactics,
+        name="n26-batch-gang-tactics",
+    ),
+    path(
+        "gangs/<str:pk>/tactics/<str:tactic_pk>/delete/",
+        views.delete_gang_tactic,
+        name="n26-delete-gang-tactic",
+    ),
+    path(
+        "gangs/<str:pk>/tactics/<str:tactic_pk>/reroll/",
+        views.reroll_gang_tactic,
+        name="n26-reroll-gang-tactic",
+    ),
     # Trade points belong to a trading-post visit rather than the gang edit form.
     path(
         "gangs/<str:pk>/trade-points/",

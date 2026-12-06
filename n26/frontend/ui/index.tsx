@@ -1630,6 +1630,7 @@ export {
 export { RangeMenu } from "./RangeMenu";
 export {
     MenuButton,
+    MenuAction,
     MenuGroup,
     MenuLink,
     MenuSeparator,
@@ -1960,3 +1961,5 @@ export {
     type ListingFilter,
     type RecordTableControlsProps,
 } from "./RecordTableControls";
+
+export { SelectionLinks } from "./FilterMenu";

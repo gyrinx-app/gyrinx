@@ -2771,7 +2771,9 @@ def _imported(pack=None):
         TRADING_POST_COLLECTION,
         VEHICLE_SUBTYPES,
         fighter_advancement_modifiers,
+        gang_tactics_modifiers,
         lasting_effect_status_modifiers,
+        tactics_contribution_counter,
         territory_foundation_modifiers,
         train_action_grant_modifiers,
         visit_contribution_counter,
@@ -2798,6 +2800,11 @@ def _imported(pack=None):
     visit_counter = visit_contribution_counter()
     if visit_counter is not None:
         spared = Q(contributes_to_counter__counter=visit_counter)
+    # The Gang Tactics contributions are spared for the same reason.
+    tactics_counter = tactics_contribution_counter()
+    if tactics_counter is not None:
+        spared |= Q(contributes_to_counter__counter=tactics_counter)
+    spared |= gang_tactics_modifiers()
     # The lasting-effect tables' own status effects are standard content
     # too, and they hold nothing an import made.
     spared |= lasting_effect_status_modifiers()
