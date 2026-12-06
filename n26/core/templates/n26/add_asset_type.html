@@ -1,9 +1,5 @@
 {% extends "n26/layouts/base.html" %}
-{% load navigation %}
-{% comment %}
-Add an asset type to the campaign's own campaign type without changing the shared
-definition. Native ownership radios preserve selection after validation errors.
-{% endcomment %}
+{% load navigation react %}
 {% block head_title %}Add an asset type to {{ campaign.name }}{% endblock head_title %}
 {% block nav_switcher %}
     {% campaign_switcher campaign as campaign_switcher_ %}
@@ -13,74 +9,5 @@ definition. Native ownership radios preserve selection after validation errors.
     {% include "n26/_nav.html" with here="campaigns" %}
 {% endblock %}
 {% block content %}
-    <c-n26.form-page action="{% url 'n26-campaign-add-asset-type' campaign.pk %}"
-                     title="Add an asset type"
-                     lead="An asset type this campaign deals in, such as Territories. Add the assets themselves afterwards."
-                     :form="form"
-                     submit_label="Add asset type"
-                     cancel_url="{{ back }}">
-        <c-slot name="breadcrumb">
-            <c-ui.breadcrumbs>
-                <c-ui.breadcrumbs.item>
-                    <c-n26.user-link :user="campaign.owner" tone="current" />
-                </c-ui.breadcrumbs.item>
-                <c-ui.breadcrumbs.item href="{% url 'n26-campaigns' %}">Campaigns</c-ui.breadcrumbs.item>
-                <c-ui.breadcrumbs.item href="{% url 'n26-campaign' campaign.pk %}">{{ campaign.name }}</c-ui.breadcrumbs.item>
-                <c-ui.breadcrumbs.item :current="True">
-                    Add an asset type
-                </c-ui.breadcrumbs.item>
-            </c-ui.breadcrumbs>
-        </c-slot>
-        {% csrf_token %}
-        <c-n26.form-section title="The asset type" :boxed="True">
-            <c-ui.field label="Label *"
-                        description='What one of these is called, e.g. "Territory".'
-                        error="x"
-                        :form="form"
-                        name="label_singular"
-                        for="asset-type-label">
-                <c-ui.input id="asset-type-label"
-                            name="label_singular"
-                            autocomplete="off"
-                            value="{{ form.label_singular.value|default:'' }}" />
-            </c-ui.field>
-            <c-ui.field label="Plural label"
-                        description='What several of them are called, e.g. "Territories". Leave blank and an s is added.'
-                        error="x"
-                        :form="form"
-                        name="label_plural"
-                        for="asset-type-plural">
-                <c-ui.input id="asset-type-plural"
-                            name="label_plural"
-                            autocomplete="off"
-                            value="{{ form.label_plural.value|default:'' }}" />
-            </c-ui.field>
-            <c-ui.field label="{{ form.display_group.label }}"
-                        description="{{ form.display_group.help_text }}"
-                        error="x"
-                        :form="form"
-                        name="display_group"
-                        for="asset-type-display-group">
-                <c-ui.input id="asset-type-display-group"
-                            name="display_group"
-                            autocomplete="off"
-                            value="{{ form.display_group.value|default:'' }}" />
-            </c-ui.field>
-        </c-n26.form-section>
-        <c-n26.form-section title="Ownership" :boxed="True">
-            <c-n26.radio-cards label="Ownership *"
-                               :form="form"
-                               name="ownership"
-                               min="min(14rem, 100%)">
-                {% for ownership in ownerships %}
-                    <c-n26.radio-cards.card name="ownership"
-                                            value="{{ ownership.value }}"
-                                            label="{{ ownership.label }}"
-                                            description="{{ ownership.description }}"
-                                            :wrap="True"
-                                            :checked="ownership.checked" />
-                {% endfor %}
-            </c-n26.radio-cards>
-        </c-n26.form-section>
-    </c-n26.form-page>
+    {% react_island "campaign-asset-form" addition %}
 {% endblock content %}

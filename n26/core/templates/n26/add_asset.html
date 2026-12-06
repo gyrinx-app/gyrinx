@@ -1,9 +1,5 @@
 {% extends "n26/layouts/base.html" %}
 {% load navigation react %}
-{% comment %}
-Add holding assets from the campaign's available definitions. A type-specific entry URL
-narrows the list; React enhances native checkbox selection and optional names.
-{% endcomment %}
 {% block head_title %}Add {{ adding }} to {{ campaign.name }}{% endblock head_title %}
 {% block nav_switcher %}
     {% campaign_switcher campaign as campaign_switcher_ %}
@@ -13,76 +9,5 @@ narrows the list; React enhances native checkbox selection and optional names.
     {% include "n26/_nav.html" with here="campaigns" %}
 {% endblock %}
 {% block content %}
-    {% comment %}
-    Keep the asset type in the submission URL so validation errors retain the narrowed
-    list.
-    {% endcomment %}
-    <c-n26.form-page action="{{ request.get_full_path }}"
-                     title="Add {{ adding }}"
-                     lead="Each stays unclaimed until you assign it to a gang."
-                     :form="form"
-                     submit_label="{% if assets %}Add {{ adding }}{% endif %}"
-                     cancel_url="{{ back }}">
-        <c-slot name="breadcrumb">
-            <c-ui.breadcrumbs>
-                <c-ui.breadcrumbs.item>
-                    <c-n26.user-link :user="campaign.owner" tone="current" />
-                </c-ui.breadcrumbs.item>
-                <c-ui.breadcrumbs.item href="{% url 'n26-campaigns' %}">Campaigns</c-ui.breadcrumbs.item>
-                <c-ui.breadcrumbs.item href="{% url 'n26-campaign' campaign.pk %}">{{ campaign.name }}</c-ui.breadcrumbs.item>
-                <c-ui.breadcrumbs.item :current="True">
-                    Add {{ adding }}
-                </c-ui.breadcrumbs.item>
-            </c-ui.breadcrumbs>
-        </c-slot>
-        {% csrf_token %}
-        {% include "n26/includes/asset_source.html" %}
-        <c-ui.error :form="form" name="request_key" />
-        <c-ui.error :form="form" name="name" />
-        <input type="hidden"
-               name="request_key"
-               value="{{ form.request_key.value|default:'' }}">
-        {% if assets %}
-            <c-n26.form-section title="Select {{ adding }}" :boxed="True">
-                <p id="campaign-assets-help"
-                   class="text-sm text-muted">Select one or more. Each will be added unclaimed.</p>
-                <div id="campaign-assets-errors">
-                    <c-ui.error :form="form" name="asset" />
-                </div>
-                {% react_host "campaign-asset-selection" selection %}
-                    <fieldset aria-describedby="campaign-assets-help campaign-assets-errors"
-                              {% if form.asset.errors %}aria-invalid="true"{% endif %}>
-                        <legend class="sr-only">Select {{ adding }}</legend>
-                        <div class="grid grid-cols-1 gap-3 sm:grid-cols-2">
-                            {% for option in fallback_options %}
-                                <c-n26.pick-list.box :option="option" name="asset" />
-                            {% endfor %}
-                        </div>
-                    </fieldset>
-                {% endreact_host %}
-            </c-n26.form-section>
-            <c-ui.field label="Income override"
-                        :form="form"
-                        name="income"
-                        for="asset-income-override"
-                        description="{{ form.income.help_text }}">
-                <c-ui.input id="asset-income-override"
-                            name="income"
-                            type="number"
-                            min="0"
-                            inputmode="numeric"
-                            right_addon="¢"
-                            value="{{ form.income.value|default_if_none:'' }}" />
-            </c-ui.field>
-        {% else %}
-            <c-ui.alert variant="info" title="Nothing to add">
-                <p>This campaign has no {{ adding }} to add.</p>
-                <p class="mt-2">
-                    <c-n26.link href="{{ empty_next_href }}">
-                        {{ empty_next_label }}
-                    </c-n26.link>
-                </p>
-            </c-ui.alert>
-        {% endif %}
-    </c-n26.form-page>
+    {% react_island "campaign-asset-form" asset_form %}
 {% endblock content %}

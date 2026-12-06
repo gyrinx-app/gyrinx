@@ -136,7 +136,7 @@ class TestBatchSelection:
         )
         assert response.status_code == 200
         assert not batch[0].campaign_assets.exists()
-        props = response.context["selection"]
+        props = response.context["asset_form"]["selection"]
         by_id = {item["value"]: item for item in props["options"]}
         assert by_id[str(first.pk)]["name"] == "x" * 201
         assert by_id[str(first.pk)]["nameErrors"]
@@ -159,8 +159,9 @@ class TestBatchSelection:
         html = response.content.decode()
         assert "Add territories" in html
         assert "The territories this campaign deals in" not in html
-        assert 'type="checkbox"' in html
-        assert 'name="request_key"' in html
+        page = response.context["asset_form"]
+        assert len(page["selection"]["options"]) == 2
+        assert page["requestKey"]
 
     def test_an_unrelated_account_cannot_add_a_batch(self, client, batch):
         client.force_login(User.objects.create_user("other-player"))
