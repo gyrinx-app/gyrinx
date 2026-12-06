@@ -500,7 +500,10 @@ def start_action(op, fighter, action, request_key, allowance=None, *, by_hand=Fa
             "Fighter actions are unavailable until counter tracking is active."
         )
 
-    if is_standard_action(action, TRAIN) or action.requires_ended_cycle:
+    requires_ended_cycle = action.requires_ended_cycle or is_standard_action(
+        action, TRAIN
+    )
+    if requires_ended_cycle:
         from n26.core.post_cycle import can_use_ended_cycle
 
         cycle = op.cycle_context.resolve() if op.cycle_context else None
@@ -587,7 +590,7 @@ def start_action(op, fighter, action, request_key, allowance=None, *, by_hand=Fa
         source={
             "action": str(action.pk),
             "name": str(action),
-            "requires_ended_cycle": action.requires_ended_cycle,
+            "requires_ended_cycle": requires_ended_cycle,
             "assignment": str(source_assignment.pk) if source_assignment else None,
         },
     )
@@ -609,11 +612,40 @@ def start_action(op, fighter, action, request_key, allowance=None, *, by_hand=Fa
     return record
 
 
-def started_in_ended_cycle_flow(record):
-    """Use cycle attribution for records that predate the entry-rule snapshot."""
-    return record.source.get(
+class PostCycleUnavailable(Refusal):
+    """The actor cannot access the post-cycle action record."""
+
+
+def check_record_cycle(actor, gang, record, *, historical):
+    # Records predating the snapshot have only their cycle attribution.
+    pinned = record.source.get(
         "requires_ended_cycle",
         bool(record.cycle_id and record.action.requires_ended_cycle),
+    ) or is_standard_action(record.action, TRAIN)
+    if not pinned and (historical or not record.action.requires_ended_cycle):
+        return
+
+    from n26 import flags
+    from n26.core.post_cycle import can_use_ended_cycle
+
+    if can_use_ended_cycle(actor, gang, record.cycle):
+        return
+    if not pinned:
+        raise Refusal(
+            f"{record.action} now starts from an ended cycle’s post-cycle sequence."
+        )
+    if (
+        record.cycle_id is None
+        and actor is not None
+        and actor.pk == gang.owner_id
+        and not gang.archived
+        and flags.post_cycle_enabled(actor)
+    ):
+        if historical:
+            return
+        raise Refusal("The campaign for this action was deleted.")
+    raise PostCycleUnavailable(
+        "Open this action from its ended cycle’s post-cycle sequence."
     )
 
 
@@ -626,15 +658,7 @@ def _locked(op, record, *, historical=False):
     )
     if locked is None:
         raise Refusal("That action use does not belong to this gang.")
-    if started_in_ended_cycle_flow(locked) or (
-        not historical and locked.action.requires_ended_cycle
-    ):
-        from n26.core.post_cycle import can_use_ended_cycle
-
-        if not can_use_ended_cycle(op.actor, op.gang, locked.cycle):
-            raise Refusal(
-                "Open this action from its ended cycle’s post-cycle sequence."
-            )
+    check_record_cycle(op.actor, op.gang, locked, historical=historical)
     return locked
 
 
@@ -1257,6 +1281,10 @@ def train_undo_snapshot(record):
         raise Refusal("Only completed training can be undone.")
     changes = action_changes(record)
     movement = changes.counters[0] if len(changes.counters) == 1 else None
+    if changes.credits_received:
+        raise Refusal(
+            "This training also paid credits. Undo cannot remove the XP on its own."
+        )
     if (
         movement is None
         or movement.delta != 2

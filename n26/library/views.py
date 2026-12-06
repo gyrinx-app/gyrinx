@@ -526,7 +526,7 @@ DETAIL_KINDS = {
         "statline": False,
         "describe": _describe_apply_change,
         "parts_hint": lambda parts: parts.select_related(
-            "counter_change", "remove_picks"
+            "counter_change", "remove_picks", "give_gang_credits"
         ),
         "parts_label": "changes",
         "part_name": "change",

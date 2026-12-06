@@ -2742,3 +2742,150 @@ def test_changing_action_entry_keeps_cycle_free_receipts_and_cancellation(
     assert gang.recompute_credits() == opening_balance
     with pytest.raises(Refusal, match="ended cycle"):
         start()
+
+
+@pytest.fixture
+def ended_sequence(
+    configured,
+    campaign,
+    owner,
+    player,
+    gang_type,
+    make_profile,
+    client,
+    post_cycle_flag,
+    counter_tracking,
+):
+    from django.urls import reverse
+
+    from n26.tests.sandbox.actions import hire
+
+    gang = found_gang("Yard crew", gang_type, owner=player, budget=500)
+    join_campaign(gang, campaign)
+    fighter = hire(gang, make_profile("Worker"), "Rook")
+    ended = start_campaign(campaign, owner)
+    advance(campaign, owner, ended)
+    sequence = reverse(
+        "n26-post-cycle", args=[campaign.pk, gang.pk, ended.current_cycle_id]
+    )
+    client.force_login(player)
+
+    def start(action):
+        response = client.post(
+            sequence,
+            {
+                "command": "start",
+                "fighter": fighter.pk,
+                "action": action.pk,
+                "key": str(uuid4()),
+            },
+        )
+        assert response.status_code == 200, response.content
+        return client.get(response.json()["href"], follow=True).context["action_props"]
+
+    return gang, fighter, start
+
+
+def test_train_cannot_undo_only_the_xp_from_a_mixed_reward(
+    ended_sequence, player, client, campaign
+):
+    from n26.core.deletion import destroy_campaign
+    from n26.core.models import ActionRecord
+    from n26.core.operations import operation
+    from n26.library import authoring
+    from n26.library.models import Action, Counter
+    from n26.library.standard_content import STANDARD_CONTENT
+
+    gang, fighter, start = ended_sequence
+    STANDARD_CONTENT["train-action"].create()
+    train = Action.objects.in_default_pack().get(name="Train")
+    authoring.add_apply_change(
+        train.outcomes.get().outcome.operation, authoring.give_gang_credits(15)
+    )
+    with operation(gang, actor=player) as op:
+        xp = op.assign(
+            Counter.objects.in_default_pack().get(name="XP"), miniature=fighter
+        )
+        op.tally(xp, 3)
+    balance = gang.recompute_credits()
+    review = start(train)
+    saved = client.post(review["commandHref"], review["values"])
+    assert saved.status_code == 200, saved.content
+    receipt = client.get(saved.json()["nextUrl"]).context["action_props"]
+    undo = client.get(receipt["facts"]["undo_href"]).context["action_props"]
+    assert undo["facts"]["stage"] == "unavailable"
+    record = ActionRecord.objects.get(fighter=fighter, action=train)
+    with (
+        pytest.raises(Refusal, match="also paid credits"),
+        operation(gang, actor=player) as op,
+    ):
+        op.undo_action(record, expected={})
+    record.refresh_from_db()
+    xp.refresh_from_db()
+    assert record.state == ActionRecord.State.COMPLETED
+    assert xp.counter_value.value == 5
+    assert gang.recompute_credits() == balance + 15
+
+    stale = start(train)
+    draft = ActionRecord.objects.get(fighter=fighter, state=ActionRecord.State.STARTED)
+    assert draft.source["requires_ended_cycle"]
+    # Older Train records saved the editable field even though Train always required a cycle.
+    draft.source["requires_ended_cycle"] = False
+    draft.save(update_fields=["source"])
+    destroy_campaign(campaign)
+    assert client.post(stale["commandHref"], stale["values"]).status_code == 422
+    assert gang.recompute_credits() == balance + 15
+
+
+def test_deleted_campaign_preserves_owner_access_to_receipts_and_cancel(
+    ended_sequence, campaign, owner, player, client, post_cycle_flag
+):
+    from n26.core.action_stages import flow_url
+    from n26.core.deletion import destroy_campaign
+    from n26.core.models import ActionRecord
+    from n26.core.operations import operation
+    from n26.library import authoring
+
+    gang, fighter, start = ended_sequence
+    action = authoring.create_action(
+        "Yard shift",
+        "post_cycle",
+        outcomes=[
+            authoring.create_outcome(
+                "Finish shift", authoring.apply_changes(authoring.give_gang_credits(15))
+            )
+        ],
+        requires_ended_cycle=True,
+    )
+    with operation(gang, actor=player) as op:
+        op.assign(action, miniature=fighter)
+    balance = gang.recompute_credits()
+    review = start(action)
+    saved = client.post(review["commandHref"], review["values"])
+    assert saved.status_code == 200
+    receipt_url = saved.json()["nextUrl"]
+    stale = start(action)
+    draft = ActionRecord.objects.get(fighter=fighter, state=ActionRecord.State.STARTED)
+    destroy_campaign(campaign)
+    draft.refresh_from_db()
+    assert draft.cycle_id is None
+    client.force_login(owner)
+    assert client.get(receipt_url).status_code == 404
+    assert client.get(flow_url(fighter, draft, "cancel")).status_code == 404
+    client.force_login(player)
+    response = client.post(stale["commandHref"], stale["values"])
+    assert response.status_code == 422
+    assert gang.recompute_credits() == balance + 15
+    held = client.get(flow_url(fighter, draft, "resume")).context["action_props"]
+    assert held["facts"]["stage"] == "on-hold"
+    cancel = client.get(held["facts"]["cancel_href"]).context["action_props"]
+    assert client.post(cancel["commandHref"], cancel["values"]).status_code == 200
+    draft.refresh_from_db()
+    assert draft.state == ActionRecord.State.CANCELLED
+    receipt = client.get(receipt_url, follow=True).context["action_props"]
+    assert receipt["facts"]["receipt"][0]["value"] == "+15¢"
+    undo = client.get(receipt["facts"]["undo_href"]).context["action_props"]
+    assert client.post(undo["commandHref"], undo["values"]).status_code == 200
+    assert gang.recompute_credits() == balance
+    post_cycle_flag.delete()
+    assert client.get(receipt_url).status_code == 404

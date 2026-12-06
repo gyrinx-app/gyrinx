@@ -33,12 +33,13 @@ from n26.core.action_forms import (
 )
 from n26.core.action_payments import Balance, Quote, QuotedLine, Resource
 from n26.core.action_records import (
+    PostCycleUnavailable,
     active_action_record,
+    check_record_cycle,
     credit_only_receipt,
     credit_undo_snapshot,
     preview_changes_review,
     quote_for,
-    started_in_ended_cycle_flow,
     train_undo_snapshot,
 )
 from n26.core.counter_tracking import is_active as counter_tracking_is_active
@@ -1000,19 +1001,16 @@ def action_flow(command, fighter, record_id, step):
     historical = step in {"cancel", "undo", "reopen", "done"} or (
         step == "resume" and record.state != ActionRecord.State.STARTED
     )
-    pinned = started_in_ended_cycle_flow(record)
-    if pinned or (record.action.requires_ended_cycle and not historical):
-        from n26.core.post_cycle import can_use_ended_cycle
-
-        if not can_use_ended_cycle(command.actor, record.gang, record.cycle):
-            if pinned:
-                raise Http404("No such post-cycle action")
-            reason = (
-                f"{record.action} now starts from an ended cycle’s post-cycle sequence."
-            )
-            if command.submitted:
-                raise Refusal(reason)
-            return _held_page(command, fighter, record.action, reason, record=record)
+    try:
+        check_record_cycle(command.actor, fighter.gang, record, historical=historical)
+    except PostCycleUnavailable as unavailable:
+        raise Http404("No such post-cycle action") from unavailable
+    except Refusal as refusal:
+        if command.submitted:
+            raise
+        return _held_page(
+            command, fighter, record.action, refusal.public_message, record=record
+        )
     if record.state == ActionRecord.State.CANCELLED:
         command.notice("info", "This flow was cancelled.")
         return navigate(record_home(fighter, record, command.actor))
