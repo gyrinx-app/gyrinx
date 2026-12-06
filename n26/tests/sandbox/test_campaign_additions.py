@@ -1004,9 +1004,10 @@ class TestTheArbitratorsControlsOnThePage:
         client.force_login(campaign.owner)
         address = reverse("n26-campaign-new-asset", args=[campaign.pk])
 
-        body = client.get(f"{address}?type={territory.pk}").content.decode()
-        assert f'value="{territory.pk}"' in body
-        assert "checked" in body
+        page = client.get(f"{address}?type={territory.pk}").context["addition"]
+        assert [
+            option["value"] for option in page["radios"]["options"] if option["checked"]
+        ] == [str(territory.pk)]
 
         response = client.post(
             address,
@@ -1063,14 +1064,14 @@ class TestTheArbitratorsControlsOnThePage:
         campaign = found_campaign("New table", basic, owner=arbitrator)
         client.force_login(arbitrator)
         response = client.get(reverse("n26-campaign-add-asset", args=[campaign.pk]))
-        soup = BeautifulSoup(response.content, "html.parser")
-        assert "Nothing to add" in soup.get_text()
-        assert soup.select('button[type="submit"]') == []
-        assert (
-            reverse("n26-campaign-add-asset-type", args=[campaign.pk])
-            in response.content.decode()
-        )
-        assert soup.select('input[name="name"]') == []
+        props = response.context["asset_form"]
+        assert props["empty"] == "This campaign has no assets to add."
+        assert props["submitLabel"] == ""
+        assert props["selection"]["options"] == []
+        assert props["emptyNext"] == {
+            "label": "Add an asset type",
+            "href": reverse("n26-campaign-add-asset-type", args=[campaign.pk]),
+        }
 
     def test_a_refusal_lands_on_the_form(self, client, campaign):
         add_campaign_counter(campaign, "Meat")

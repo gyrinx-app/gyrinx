@@ -1802,6 +1802,7 @@ def add_asset(request, pk):
 
     from django.urls import reverse
 
+    from n26.core.asset_form_pages import asset_catalogue_page
     from n26.core.campaigns import campaign_operation
     from n26.core.forms import AddAssetForm
     from n26.library.income import income_of, with_income
@@ -1860,7 +1861,6 @@ def add_asset(request, pk):
             "value": str(asset.pk),
             "label": str(asset),
             "description": description,
-            "checked": str(asset.pk) in submitted,
             "name": form[f"name_{asset.pk}"].value() or ""
             if f"name_{asset.pk}" in form.fields
             else "",
@@ -1891,42 +1891,41 @@ def add_asset(request, pk):
         "n26-campaign-add-asset-type", args=[found.pk]
     )
     _badge_a_redrawn_page(request, found)
+    catalogue_href = _table_action_href(
+        request, request.path + (f"?type={asset_type.pk}" if asset_type else "")
+    )
+    custom_label = asset_type.label_singular.lower() if asset_type else "asset"
     return render(
         request,
         "n26/add_asset.html",
         {
             "form": form,
             "campaign": found,
-            "asset_type": asset_type,
             "adding": noun,
-            "catalogue_href": _table_action_href(
-                request, request.path + (f"?type={asset_type.pk}" if asset_type else "")
+            "asset_form": asset_catalogue_page(
+                request,
+                found,
+                form,
+                back=back,
+                noun=noun,
+                selection={
+                    "label": f"Select {noun}",
+                    "invalid": bool(form["asset"].errors),
+                    "options": assets,
+                    "selected": list(submitted),
+                },
+                source={
+                    "catalogueHref": catalogue_href,
+                    "customHref": custom_href,
+                    "customLabel": f"Create custom {custom_label}",
+                },
+                empty_next={
+                    "href": empty_next_href,
+                    "label": "Create asset"
+                    if has_holding_type
+                    else "Add an asset type",
+                },
             ),
-            "custom_href": custom_href,
-            "custom_label": asset_type.label_singular.lower()
-            if asset_type
-            else "asset",
-            "back": back,
-            "assets": assets,
-            "fallback_options": [
-                {
-                    "key": asset["value"],
-                    "name": asset["label"],
-                    "detail": asset["description"],
-                    "is_current": asset["checked"],
-                }
-                for asset in assets
-            ],
-            "selection": {
-                "label": f"Select {noun}",
-                "invalid": bool(form["asset"].errors),
-                "options": assets,
-                "selected": list(submitted),
-            },
-            "empty_next_href": empty_next_href,
-            "empty_next_label": "Create asset"
-            if has_holding_type
-            else "Add an asset type",
         },
     )
 
@@ -2283,6 +2282,7 @@ def _addition_page(
 @login_required
 def add_asset_type(request, pk):
     """Declare a new asset type for this campaign alone."""
+    from n26.core.asset_form_pages import add_asset_type_page
     from n26.core.forms import AddAssetTypeForm
 
     found = _own_campaign_or_404(request, pk, with_owner_badge=request.method == "GET")
@@ -2297,14 +2297,21 @@ def add_asset_type(request, pk):
         )
         return f"Added the asset type {asset_type.label_singular}."
 
+    back = _assets_anchor(found)
     return _addition_page(
         request,
         found,
         form,
         "n26/add_asset_type.html",
         act,
-        _assets_anchor(found),
-        ownerships=_ownership_cards(str(form["ownership"].value() or "")),
+        back,
+        island=lambda: add_asset_type_page(
+            request,
+            found,
+            form,
+            back=back,
+            ownerships=_ownership_cards(str(form["ownership"].value() or "")),
+        ),
     )
 
 
@@ -2338,6 +2345,7 @@ def new_asset(request, pk):
 
     The unified custom picker accepts ?type= to restrict the offered type.
     """
+    from n26.core.asset_form_pages import new_asset_page
     from n26.core.campaign_table import table_view_href
     from n26.core.forms import NewAssetForm
 
@@ -2372,34 +2380,43 @@ def new_asset(request, pk):
         return f"Created {asset}."
 
     picked = str(form["asset_type"].value() or request.GET.get("type", ""))
+    back = table_view_href(request, _campaign_page(found)) + "#assets"
+    types = [
+        {
+            "value": str(asset_type.pk),
+            "label": asset_type.label_singular,
+            "description": (
+                "Owned by one gang at a time and can be transferred."
+                if asset_type.is_holding
+                else f"Each gang has its own {asset_type.label_singular.lower()}."
+            ),
+            "checked": str(asset_type.pk) == picked,
+        }
+        for asset_type in asset_types
+    ]
+    custom_label = asset_type.label_singular.lower() if asset_type else "asset"
+    source = (
+        {
+            "catalogueHref": _table_action_href(
+                request,
+                reverse("n26-campaign-add-asset", args=[found.pk])
+                + (f"?type={asset_type.pk}" if asset_type else ""),
+            ),
+            "customHref": request.get_full_path(),
+            "customLabel": f"Create custom {custom_label}",
+        }
+        if unified
+        else None
+    )
     return _addition_page(
         request,
         found,
         form,
         "n26/new_asset.html",
         act,
-        table_view_href(request, _campaign_page(found)) + "#assets",
-        asset_types=[
-            {
-                "value": str(asset_type.pk),
-                "label": asset_type.label_singular,
-                "description": (
-                    "Owned by one gang at a time and can be transferred."
-                    if asset_type.is_holding
-                    else f"Each gang has its own {asset_type.label_singular.lower()}."
-                ),
-                "checked": str(asset_type.pk) == picked,
-            }
-            for asset_type in asset_types
-        ],
-        adding=asset_type.plural.lower() if asset_type else "assets",
-        unified=unified,
-        custom_label=asset_type.label_singular.lower() if asset_type else "asset",
-        custom_href=request.get_full_path(),
-        catalogue_href=_table_action_href(
-            request,
-            reverse("n26-campaign-add-asset", args=[found.pk])
-            + (f"?type={asset_type.pk}" if asset_type else ""),
+        back,
+        island=lambda: new_asset_page(
+            request, found, form, back=back, types=types, source=source
         ),
     )
 

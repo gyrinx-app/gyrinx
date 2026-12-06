@@ -98,8 +98,10 @@ class TestOwnershipCopy:
         assert not form.is_valid()
         assert form.errors["ownership"] == ["Select Inherent or Transferable."]
 
-    def test_ownership_cards_wrap_the_full_descriptions(self, client, campaign):
-        document = page(client, "n26-campaign-add-asset-type", campaign)
+    def test_ownership_cards_get_the_full_descriptions(self, client, campaign):
+        response = client.get(
+            reverse("n26-campaign-add-asset-type", args=[campaign.pk])
+        )
         expected = {
             "pooled": (
                 "Transferable",
@@ -110,35 +112,33 @@ class TestOwnershipCopy:
                 "Each gang that receives an asset owns its own.",
             ),
         }
-        radios = document.select('input[type="radio"][name="ownership"]')
-        assert len(radios) == 2
-        for radio in radios:
-            card = radio.find_parent("label")
-            title, description = expected[radio["value"]]
-            assert title in card.get_text(" ", strip=True)
-            assert description in card.get_text(" ", strip=True)
-            assert not card.select(".truncate")
+        props = island_props(response, "campaign-asset-form")
+        assert props["radios"]["name"] == "ownership"
+        assert {
+            option["value"]: (option["label"], option["description"])
+            for option in props["radios"]["options"]
+        } == expected
 
-    def test_asset_type_cards_wrap_and_use_the_same_labels(self, client, campaign):
+    def test_asset_type_cards_get_the_same_labels(self, client, campaign):
         for ownership in AssetType.Ownership:
             add_asset_type(
                 campaign.campaign_type,
                 f"A long asset type name with {ownership.label.lower()} ownership",
                 ownership,
             )
-        document = page(client, "n26-campaign-new-asset", campaign)
-        radios = document.select('input[type="radio"][name="asset_type"]')
+        response = client.get(reverse("n26-campaign-new-asset", args=[campaign.pk]))
+        props = island_props(response, "campaign-asset-form")
+        assert props["radios"]["name"] == "asset_type"
+        radios = props["radios"]["options"]
         assert len(radios) == 2
         for radio in radios:
-            card = radio.find_parent("label")
             asset_type = AssetType.objects.get(pk=radio["value"])
             description = (
                 "Owned by one gang at a time and can be transferred."
                 if asset_type.is_holding
                 else f"Each gang has its own {asset_type.label_singular.lower()}."
             )
-            assert description in card.get_text(" ", strip=True)
-            assert not card.select(".truncate")
+            assert radio["description"] == description
 
     @pytest.mark.parametrize("has_inherent_assets", [False, True])
     def test_assets_empty_state_explains_setup(

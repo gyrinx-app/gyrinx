@@ -327,10 +327,10 @@ class TestTheCampaignPage:
     def test_the_add_asset_page_says_the_income(self, client, campaign, territory):
         create_asset("Old Ruins", territory, income=30)
         client.force_login(campaign.owner)
-        body = client.get(
-            reverse("n26-campaign-add-asset", args=[campaign.pk])
-        ).content.decode()
-        assert "Income 30¢" in body
+        response = client.get(reverse("n26-campaign-add-asset", args=[campaign.pk]))
+        (option,) = response.context["asset_form"]["selection"]["options"]
+        assert option["label"] == "Old Ruins"
+        assert "Income 30¢" in option["description"]
 
     def test_income_cannot_be_added_again_as_the_arbitrators_counter(self, campaign):
         from n26.core.operations import Refusal

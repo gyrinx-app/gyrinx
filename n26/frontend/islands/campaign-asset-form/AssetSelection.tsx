@@ -65,7 +65,11 @@ export function AssetSelection({
                 <StatusText>{selected.length} selected</StatusText>
             </InlineGroup>
             <fieldset
-                aria-describedby="campaign-assets-help campaign-assets-errors"
+                aria-describedby={
+                    invalid
+                        ? "campaign-assets-help campaign-assets-errors"
+                        : "campaign-assets-help"
+                }
                 aria-invalid={invalid || undefined}
             >
                 <legend className="sr-only">{label}</legend>

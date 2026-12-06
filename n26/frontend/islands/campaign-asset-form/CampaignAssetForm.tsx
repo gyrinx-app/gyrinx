@@ -1,0 +1,259 @@
+import { useState, type ComponentProps } from "react";
+import {
+    Alert,
+    Breadcrumbs,
+    ButtonLink,
+    Field,
+    FieldErrors,
+    FormSection,
+    InlineGroup,
+    Input,
+    Link,
+    RadioCard,
+    RadioCards,
+    Stack,
+    Text,
+    UserLink,
+} from "../../ui";
+import { NativeFormPage } from "../../ui/NativeFormPage";
+import { AssetSelection, type AssetSelectionProps } from "./AssetSelection";
+
+type InputField = {
+    name: string;
+    id: string;
+    label: string;
+    help: string;
+    value: string;
+    errors: string[];
+    number: boolean;
+};
+
+type Source = {
+    catalogueHref: string;
+    customHref: string;
+    customLabel: string;
+};
+
+type Options = {
+    name: string;
+    label: string;
+    errors: string[];
+    hidden: boolean;
+    options: {
+        value: string;
+        label: string;
+        description: string;
+        checked: boolean;
+    }[];
+};
+
+export type CampaignAssetFormProps = {
+    action: string;
+    cancelUrl: string;
+    title: string;
+    lead: string;
+    csrfToken: string;
+    submitLabel: string;
+    errors: string[];
+    breadcrumbs: {
+        label: string;
+        href?: string;
+        person?: ComponentProps<typeof UserLink> | null;
+    }[];
+} & (
+    | {
+          kind: "catalogue";
+          source: Source;
+          selection: AssetSelectionProps;
+          selectionErrors: string[];
+          requestKey: string;
+          income: InputField;
+          empty: string;
+          emptyNext: { href: string; label: string };
+      }
+    | {
+          kind: "custom";
+          source: Source | null;
+          radios: Options;
+          inputs: InputField[];
+      }
+    | { kind: "type"; radios: Options; inputs: InputField[] }
+);
+
+function AssetSource({ source, custom }: { source: Source; custom: boolean }) {
+    return (
+        <nav aria-label="Asset source">
+            <InlineGroup>
+                <ButtonLink
+                    href={source.catalogueHref}
+                    variant={custom ? "default" : "primary"}
+                    aria-current={custom ? undefined : "page"}
+                >
+                    From catalogue
+                </ButtonLink>
+                {source.customHref && (
+                    <ButtonLink
+                        href={source.customHref}
+                        variant={custom ? "primary" : "default"}
+                        aria-current={custom ? "page" : undefined}
+                    >
+                        {source.customLabel}
+                    </ButtonLink>
+                )}
+            </InlineGroup>
+        </nav>
+    );
+}
+
+function AssetInput({
+    name,
+    id,
+    label,
+    help,
+    value,
+    errors,
+    number,
+}: InputField) {
+    return (
+        <Field
+            label={label}
+            htmlFor={id}
+            description={help}
+            descriptionPlacement="before"
+            errors={errors}
+        >
+            <Input
+                name={name}
+                defaultValue={value}
+                autoComplete={number ? undefined : "off"}
+                type={number ? "number" : "text"}
+                inputMode={number ? "numeric" : undefined}
+                min={number ? 0 : undefined}
+                rightAddon={number ? "¢" : undefined}
+            />
+        </Field>
+    );
+}
+
+function AssetChoices({ name, label, errors, hidden, options }: Options) {
+    const [picked, choose] = useState(
+        options.find((option) => option.checked)?.value,
+    );
+    if (hidden)
+        return (
+            <>
+                <input type="hidden" name={name} value={options[0].value} />
+                {errors.length > 0 && <FieldErrors errors={errors} />}
+            </>
+        );
+    return (
+        <RadioCards legend={label} min="min(14rem, 100%)" errors={errors}>
+            {options.map((option) => (
+                <RadioCard
+                    key={option.value}
+                    name={name}
+                    value={option.value}
+                    label={option.label}
+                    description={option.description}
+                    checked={picked === option.value}
+                    onChange={() => choose(option.value)}
+                />
+            ))}
+        </RadioCards>
+    );
+}
+
+function Catalogue(
+    props: Extract<CampaignAssetFormProps, { kind: "catalogue" }>,
+) {
+    return (
+        <>
+            <AssetSource source={props.source} custom={false} />
+            <input type="hidden" name="request_key" value={props.requestKey} />
+            {props.selection.options.length > 0 ? (
+                <>
+                    <FormSection title={props.selection.label} boxed>
+                        <Text id="campaign-assets-help" variant="supporting">
+                            Select one or more. Each will be added unclaimed.
+                        </Text>
+                        <FieldErrors
+                            id="campaign-assets-errors"
+                            errors={props.selectionErrors}
+                        />
+                        <AssetSelection {...props.selection} />
+                    </FormSection>
+                    <AssetInput {...props.income} />
+                </>
+            ) : (
+                <Alert title="Nothing to add" dismissible={false}>
+                    <Stack spacing="compact">
+                        <Text variant="inherit">{props.empty}</Text>
+                        <Link href={props.emptyNext.href}>
+                            {props.emptyNext.label}
+                        </Link>
+                    </Stack>
+                </Alert>
+            )}
+        </>
+    );
+}
+
+export function CampaignAssetForm(props: CampaignAssetFormProps) {
+    return (
+        <NativeFormPage
+            action={props.action}
+            cancelUrl={props.cancelUrl}
+            title={props.title}
+            lead={props.lead}
+            csrfToken={props.csrfToken}
+            submitLabel={props.submitLabel}
+            breadcrumb={
+                <Breadcrumbs
+                    items={props.breadcrumbs
+                        .filter((crumb) => crumb.person || crumb.label)
+                        .map((crumb) =>
+                            crumb.person
+                                ? { label: <UserLink {...crumb.person} /> }
+                                : { label: crumb.label, href: crumb.href },
+                        )}
+                />
+            }
+        >
+            {props.errors.length > 0 && <FieldErrors errors={props.errors} />}
+            {props.kind === "catalogue" ? (
+                <Catalogue {...props} />
+            ) : (
+                <>
+                    {props.kind === "custom" && props.source && (
+                        <AssetSource source={props.source} custom />
+                    )}
+                    {props.kind === "custom" &&
+                        (props.radios.hidden ? (
+                            <AssetChoices {...props.radios} />
+                        ) : (
+                            <FormSection boxed>
+                                <AssetChoices {...props.radios} />
+                            </FormSection>
+                        ))}
+                    <FormSection
+                        title={
+                            props.kind === "custom"
+                                ? "Details"
+                                : "The asset type"
+                        }
+                        boxed
+                    >
+                        {props.inputs.map((field) => (
+                            <AssetInput key={field.name} {...field} />
+                        ))}
+                    </FormSection>
+                    {props.kind === "type" && (
+                        <FormSection title="Ownership" boxed>
+                            <AssetChoices {...props.radios} />
+                        </FormSection>
+                    )}
+                </>
+            )}
+        </NativeFormPage>
+    );
+}

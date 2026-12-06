@@ -366,10 +366,12 @@ class TestAssetDisplayGroups:
         errors = response.context["form"].errors["display_group"]
         assert errors
         if creating:
-            text = BeautifulSoup(response.content, "html.parser").get_text(
-                " ", strip=True
+            display_group = next(
+                field
+                for field in response.context["addition"]["inputs"]
+                if field["name"] == "display_group"
             )
-            assert all(error in text for error in errors)
+            assert display_group["errors"] == errors
         else:
             assert props(response)["errors"]["display_group"] == errors
         assert not campaign.additions.asset_types.filter(
