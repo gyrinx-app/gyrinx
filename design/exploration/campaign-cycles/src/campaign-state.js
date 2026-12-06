@@ -187,11 +187,15 @@ export function useCampaignNavigation(close) {
         addEventListener("popstate", pop);
         return () => removeEventListener("popstate", pop);
     }, []);
-    function navigate(tab, viewer = route.viewer) {
+    function navigate(tab, viewer = route.viewer, params = {}) {
         if (!closeRef.current()) return;
         const url = new URL(location.href);
         url.searchParams.set("view", views.has(tab) ? tab : "dashboard");
         url.searchParams.set("viewer", viewer);
+        for (const [key, value] of Object.entries(params)) {
+            if (value === null) url.searchParams.delete(key);
+            else url.searchParams.set(key, value);
+        }
         history.pushState({}, "", url);
         activeUrl.current = location.href;
         setRoute(readRoute());

@@ -170,6 +170,46 @@
 }
 .tr-list > button > span:first-of-type {
     flex: 1;
+    min-width: 0;
+    overflow-wrap: anywhere;
+}
+.tr-table-gang .tr-identity-name {
+    overflow-wrap: anywhere;
+}
+.tr-table-gang .tr-gang {
+    gap: 8px;
+}
+.tr-table-gang .tr-gang-icon {
+    width: 32px;
+    height: 32px;
+}
+.tr-table-gang .tr-gang-icon img {
+    width: 24px;
+    height: 24px;
+}
+.tr-listing-terms {
+    --tr-colour: var(--cp-border);
+}
+.tr-listing-terms > header h2 {
+    font-weight: 600;
+}
+.tr-terms {
+    display: grid;
+    gap: 12px;
+    padding: 20px;
+}
+.tr-terms li {
+    display: flex;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: 4px 12px;
+}
+.tr-request-item {
+    display: grid;
+    gap: 8px;
+}
+.tr-request-item > .history-field {
+    max-width: 180px;
 }
 .history-menu-panel button:disabled {
     opacity: 0.4;
@@ -190,6 +230,9 @@
     font-size: 12px;
 }
 @media (max-width: 639px) {
+    .tr-table-gang {
+        width: 39%;
+    }
     .tr-offers,
     .tr-participants {
         grid-template-columns: 1fr;

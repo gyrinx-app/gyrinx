@@ -16,8 +16,14 @@ import { Button, Icon } from "./controls.jsx";
 import { Select, Input } from "./surface-controls.jsx";
 import { TextArea, Tag, CheckField } from "./campaign-ui.jsx";
 import { CampaignCard as Card } from "./campaign-view.jsx";
+import { Cotton } from "./campaign-cotton.jsx";
 import * as T from "./trade-model.js";
-export function GangIdentity({ gang, offer = false, compact = false }) {
+export function GangIdentity({
+    gang,
+    offer = false,
+    compact = false,
+    showOwner = true,
+}) {
     return (
         <div
             className="tr-gang"
@@ -41,29 +47,48 @@ export function GangIdentity({ gang, offer = false, compact = false }) {
                         {offer ? "’s offer" : ""}
                     </h2>
                 )}
-                <p>{gang.owner}</p>
+                {showOwner && <p>{gang.owner}</p>}
             </div>
         </div>
     );
 }
-function OfferEditor({ state, gang, offer, setOffer, trade }) {
+function OfferEditor({
+    state,
+    gang,
+    offer,
+    setOffer,
+    trade,
+    fixedTerms,
+    creditsLocked,
+}) {
     const holdings = T.availableHoldings(state, gang.id, trade);
     return (
         <div className="tr-editor">
             <Input
-                label="Credits"
-                type="number"
+                label={fixedTerms ? "Credits offered" : "Credits"}
+                type={creditsLocked ? "text" : "number"}
                 min="0"
                 max={T.availableCredits(state, gang.id, trade)}
                 required
-                value={offer.credits}
+                disabled={creditsLocked}
+                value={
+                    creditsLocked
+                        ? "Clear credits requested to offer credits."
+                        : offer.credits
+                }
                 onChange={(v) =>
                     setOffer({ ...offer, credits: v === "" ? "" : Number(v) })
                 }
+                onBlur={() => {
+                    if (fixedTerms && offer.credits === "")
+                        setOffer({ ...offer, credits: 0 });
+                }}
             />
-            <p className="cp-help">
-                {T.availableCredits(state, gang.id, trade)}¢ available
-            </p>
+            {!creditsLocked && (
+                <p className="cp-help">
+                    {T.availableCredits(state, gang.id, trade)}¢ available
+                </p>
+            )}
             <p className="cp-help">
                 Only equipment in the gang’s stash can be offered.
             </p>
@@ -100,13 +125,15 @@ function OfferEditor({ state, gang, offer, setOffer, trade }) {
                     )}
                 </fieldset>
             ))}
-            <TextArea
-                label="Offer note (optional)"
-                value={offer.note || ""}
-                onChange={(note) => setOffer({ ...offer, note })}
-                maxLength={4000}
-                help="Part of this offer. Both gangs accept these terms, including any IOU or other agreement."
-            />
+            {!fixedTerms && (
+                <TextArea
+                    label="Offer note (optional)"
+                    value={offer.note || ""}
+                    onChange={(note) => setOffer({ ...offer, note })}
+                    maxLength={4000}
+                    help="Part of this offer. Both gangs accept these terms, including any IOU or other agreement."
+                />
+            )}
         </div>
     );
 }
@@ -176,7 +203,8 @@ export function TradeSettings({ state, arbitrator, commit }) {
                 />
                 <p className="cp-help">
                     Disabled by default. When disabled, existing trades remain
-                    available as records. Participants can decline open trades.
+                    available as records. Participants can decline direct trades
+                    or cancel listings they posted.
                 </p>
                 <Button variant="success" type="submit">
                     Save
@@ -185,53 +213,540 @@ export function TradeSettings({ state, arbitrator, commit }) {
         </Card>
     );
 }
-export function TradeList({ state, actor, open, create }) {
-    const trades = (state.trades || []).filter((t) =>
-        [t.from, t.to].some(
-            (id) => state.gangs.find((g) => g.id === id)?.owner === actor,
-        ),
+export function TradeList({
+    state,
+    actor,
+    open,
+    listingHref,
+    create,
+    createOpen,
+}) {
+    const canPost =
+        state.tradingEnabled && state.gangs.some((g) => g.owner === actor);
+    const listings = state.gangs.some((g) => g.owner === actor)
+        ? state.trades.filter((t) => t.requested && t.status === "open")
+        : [];
+    const trades = state.trades.filter(
+        (t) =>
+            !(t.requested && t.status === "open") &&
+            [t.from, t.to].some(
+                (id) => state.gangs.find((g) => g.id === id)?.owner === actor,
+            ),
     );
     return (
-        <Card
-            title="Trades"
-            action={
-                <Button
-                    icon={Plus}
-                    variant="primary"
-                    disabled={
-                        !state.tradingEnabled ||
-                        !state.gangs.some((g) => g.owner === actor)
-                    }
-                    onClick={create}
-                >
-                    Start a trade
-                </Button>
-            }
-        >
-            <div className="tr-list">
-                {!trades.length && (
-                    <p className="cp-help">
-                        No trades yet. Start a trade with another gang in this
-                        campaign.
-                    </p>
+        <div className="tr-workspace">
+            <Card
+                title="Your trades"
+                action={
+                    <Button
+                        icon={Plus}
+                        variant="primary"
+                        disabled={!canPost}
+                        onClick={create}
+                    >
+                        Start a trade
+                    </Button>
+                }
+            >
+                <div className="tr-list">
+                    {!trades.length && (
+                        <p className="cp-help">
+                            No trades yet. Start a trade with another gang in
+                            this campaign.
+                        </p>
+                    )}
+                    {trades.map((t) => (
+                        <button key={t.id} onClick={() => open(t.id)}>
+                            <Icon icon={Handshake} />
+                            <span>
+                                {state.gangs.find((g) => g.id === t.from)?.name}{" "}
+                                {t.to ? (
+                                    <>
+                                        <span className="text-muted">with</span>{" "}
+                                        {
+                                            state.gangs.find(
+                                                (g) => g.id === t.to,
+                                            )?.name
+                                        }
+                                    </>
+                                ) : (
+                                    <span className="text-muted">
+                                        open trade
+                                    </span>
+                                )}
+                            </span>
+                            <Tag>{T.statusLabel(t.status)}</Tag>
+                        </button>
+                    ))}
+                </div>
+            </Card>
+            <Card
+                title="Open trades"
+                action={
+                    <Button
+                        icon={Plus}
+                        variant="primary"
+                        disabled={!canPost}
+                        onClick={createOpen}
+                    >
+                        Post an open trade
+                    </Button>
+                }
+            >
+                {listings.length ? (
+                    <Cotton
+                        name="table"
+                        slots={{
+                            content: (
+                                <>
+                                    <thead>
+                                        <tr>
+                                            <th scope="col">Gang</th>
+                                            <th scope="col">Owner</th>
+                                            <th scope="col">Offers</th>
+                                            <th scope="col">Wants</th>
+                                        </tr>
+                                    </thead>
+                                    <tbody>
+                                        {listings.map((trade) => {
+                                            const maker = state.gangs.find(
+                                                (g) => g.id === trade.from,
+                                            );
+                                            return (
+                                                <tr
+                                                    key={trade.id}
+                                                    className="relative"
+                                                >
+                                                    <td className="tr-table-gang">
+                                                        <a
+                                                            className="n26-row-link focus-ring block"
+                                                            href={listingHref(
+                                                                trade.id,
+                                                            )}
+                                                            aria-label={`View open trade from ${maker.name}`}
+                                                        >
+                                                            <GangIdentity
+                                                                gang={maker}
+                                                                compact
+                                                                showOwner={
+                                                                    false
+                                                                }
+                                                            />
+                                                        </a>
+                                                    </td>
+                                                    <td>{maker.owner}</td>
+                                                    <td>
+                                                        {termsLabel(
+                                                            T.offerSnapshot(
+                                                                state,
+                                                                trade.from,
+                                                                trade.offers[
+                                                                    trade.from
+                                                                ],
+                                                            ),
+                                                        )}
+                                                    </td>
+                                                    <td>
+                                                        {termsLabel(
+                                                            trade.requested,
+                                                        )}
+                                                    </td>
+                                                </tr>
+                                            );
+                                        })}
+                                    </tbody>
+                                </>
+                            ),
+                        }}
+                    />
+                ) : (
+                    <p className="cp-help">No open trades posted yet.</p>
                 )}
-                {trades.map((t) => (
-                    <button key={t.id} onClick={() => open(t.id)}>
-                        <Icon icon={Handshake} />
-                        <span>
-                            {state.gangs.find((g) => g.id === t.from)?.name}{" "}
-                            <span className="text-muted">with</span>{" "}
-                            {state.gangs.find((g) => g.id === t.to)?.name}
-                        </span>
-                        <Tag>{T.statusLabel(t.status)}</Tag>
-                    </button>
-                ))}
-            </div>
-        </Card>
+            </Card>
+        </div>
     );
 }
-export function TradeScreen({ state, actor, tradeId, commit, open }) {
-    const trade = state.trades?.find((t) => t.id === tradeId);
+
+function termsLabel({ credits, holdings }) {
+    return [
+        ...(credits ? [`${credits}¢`] : []),
+        ...holdings.map((item) =>
+            item.quantity > 1 ? `${item.name} × ${item.quantity}` : item.name,
+        ),
+    ].join(", ");
+}
+
+function Terms({ terms }) {
+    return (
+        <ul className="tr-terms">
+            {terms.credits > 0 && <li>{terms.credits}¢</li>}
+            {terms.holdings.map((item) => (
+                <li key={item.id || JSON.stringify([item.kind, item.name])}>
+                    {item.name}
+                    {item.quantity > 1 && ` × ${item.quantity}`}
+                    <span className="cp-help">{item.kind}</span>
+                </li>
+            ))}
+        </ul>
+    );
+}
+
+function RequestEditor({ state, requested, setRequested, creditsLocked }) {
+    return (
+        <div className="tr-editor">
+            <Input
+                label="Credits requested"
+                type={creditsLocked ? "text" : "number"}
+                min="0"
+                disabled={creditsLocked}
+                value={
+                    creditsLocked
+                        ? "Clear credits offered to request credits."
+                        : requested.credits
+                }
+                onChange={(credits) =>
+                    setRequested({
+                        ...requested,
+                        credits: credits === "" ? "" : Number(credits),
+                    })
+                }
+                onBlur={() => {
+                    if (requested.credits === "")
+                        setRequested({ ...requested, credits: 0 });
+                }}
+            />
+            <fieldset>
+                <legend>Gear requested</legend>
+                {T.requestableGear(state).map((item) => {
+                    const matches = (h) =>
+                        h.name === item.name && h.kind === item.kind;
+                    const selected = requested.holdings.find(matches);
+                    const setQuantity = (quantity) => {
+                        let holdings = requested.holdings;
+                        if (quantity === null)
+                            holdings = holdings.filter((h) => !matches(h));
+                        else if (selected)
+                            holdings = holdings.map((h) =>
+                                matches(h) ? { ...h, quantity } : h,
+                            );
+                        else holdings = [...holdings, { ...item, quantity }];
+                        setRequested({ ...requested, holdings });
+                    };
+                    return (
+                        <div
+                            className="tr-request-item"
+                            key={JSON.stringify([item.kind, item.name])}
+                        >
+                            <CheckField
+                                label={item.name}
+                                checked={!!selected}
+                                onChange={(checked) =>
+                                    setQuantity(checked ? 1 : null)
+                                }
+                            />
+                            {selected && (
+                                <Input
+                                    label={`Quantity of ${item.name}`}
+                                    type="number"
+                                    min="1"
+                                    value={selected.quantity}
+                                    onChange={(quantity) =>
+                                        setQuantity(
+                                            quantity === ""
+                                                ? ""
+                                                : Number(quantity),
+                                        )
+                                    }
+                                />
+                            )}
+                        </div>
+                    );
+                })}
+            </fieldset>
+        </div>
+    );
+}
+
+function OpenTradeScreen({ state, actor, trade, commit, open }) {
+    const gangs = state.gangs.filter((g) => g.owner === actor);
+    const maker = state.gangs.find((g) => g.id === trade?.from);
+    const own = maker?.owner === actor;
+    const [gangId, setGang] = useState(gangs[0]?.id || "");
+    const [offer, setOffer] = useState(T.emptyOffer);
+    const [requested, setRequested] = useState(() => ({
+        credits: 0,
+        holdings: [],
+    }));
+    const [editingRevision, setEditingRevision] = useState(null);
+    const editing = trade?.status === "open" && editingRevision !== null;
+    const editingTerms = !trade || editing;
+    const selected = gangs.find((g) => g.id === gangId);
+    const offeringGang = editing ? maker : selected;
+    const cancelled = trade?.status === "cancelled";
+    const accepting = trade && !own && !cancelled;
+    const revision = trade?.revision ?? 0;
+    const issue =
+        trade && !cancelled
+            ? T.openTradeIssue(trade.offers[trade.from], trade.requested)
+            : "";
+    const payment =
+        accepting &&
+        !issue &&
+        selected &&
+        T.matchingOffer(state, gangId, trade.requested);
+    if (!gangs.length)
+        return (
+            <p role="alert">
+                You need a gang in this campaign to view open trades.
+            </p>
+        );
+    const act = (action, data, message) =>
+        commit((s) => T.actOnTrade(s, trade.id, actor, action, data), message);
+    function beginEdit() {
+        setOffer(structuredClone(trade.offers[trade.from]));
+        setRequested({
+            credits: trade.requested.credits,
+            holdings: trade.requested.holdings.filter(
+                (item) => item.kind === "Equipment",
+            ),
+        });
+        setEditingRevision(revision);
+    }
+    const gangSelect = (
+        <Select
+            label="Your gang"
+            value={gangId}
+            onChange={(id) => {
+                setGang(id);
+                if (!trade) setOffer(T.emptyOffer());
+            }}
+            options={gangs.map((g) => [g.id, g.name])}
+        />
+    );
+    return (
+        <div className="tr-workspace">
+            <div className="tr-heading">
+                <div className="cp-inline">
+                    <Icon icon={Handshake} size={24} />
+                    <h1>
+                        {editing
+                            ? "Edit open trade"
+                            : trade
+                              ? "Open trade"
+                              : "Post an open trade"}
+                    </h1>
+                    {trade && <Tag>{T.statusLabel(trade.status)}</Tag>}
+                </div>
+                <p>
+                    {cancelled
+                        ? "The reserved credits and holdings are available again."
+                        : accepting
+                          ? "Accept the posted terms to complete the exchange immediately."
+                          : trade
+                            ? "Your current offer stays reserved until someone accepts, you save changes, or you cancel the listing."
+                            : "Your offer is reserved when you post. The exchange completes when another player provides everything you ask for."}
+                </p>
+            </div>
+            {!state.tradingEnabled && !cancelled && (
+                <p role="status" className="cp-help">
+                    Trading is disabled for this campaign.
+                </p>
+            )}
+            {issue && (
+                <p className="cp-help">
+                    {issue} The posting gang can edit or cancel this trade.
+                </p>
+            )}
+            {(!trade || accepting) && (
+                <Card title={trade ? "Accepting gang" : "Posting gang"}>
+                    <div className="tr-editor">
+                        {gangSelect}
+                        {trade && !payment && !issue && (
+                            <p className="cp-help">
+                                This gang does not have all the requested
+                                credits and holdings available.
+                            </p>
+                        )}
+                    </div>
+                </Card>
+            )}
+            <div className="tr-offers">
+                <section className="tr-offer tr-listing-terms">
+                    <header>
+                        <h2>
+                            {editingTerms
+                                ? "You give"
+                                : accepting
+                                  ? "You receive"
+                                  : "Offered"}
+                        </h2>
+                        {maker && <GangIdentity gang={maker} compact />}
+                    </header>
+                    {editingTerms ? (
+                        offeringGang && (
+                            <OfferEditor
+                                state={state}
+                                gang={offeringGang}
+                                offer={offer}
+                                setOffer={setOffer}
+                                trade={trade?.id}
+                                fixedTerms
+                                creditsLocked={
+                                    requested.credits > 0 &&
+                                    !(offer.credits > 0)
+                                }
+                            />
+                        )
+                    ) : (
+                        <Terms
+                            terms={T.offerSnapshot(
+                                state,
+                                maker.id,
+                                trade.offers[maker.id],
+                            )}
+                        />
+                    )}
+                </section>
+                <section className="tr-offer tr-listing-terms">
+                    <header>
+                        <h2>
+                            {accepting
+                                ? "You give"
+                                : !editingTerms
+                                  ? "Requested"
+                                  : "You receive"}
+                        </h2>
+                    </header>
+                    {editingTerms ? (
+                        <RequestEditor
+                            state={state}
+                            requested={requested}
+                            setRequested={setRequested}
+                            creditsLocked={
+                                offer.credits > 0 && !(requested.credits > 0)
+                            }
+                        />
+                    ) : (
+                        <Terms terms={trade.requested} />
+                    )}
+                </section>
+            </div>
+            {!cancelled && (
+                <div className="cp-inline">
+                    {trade ? (
+                        own && editing ? (
+                            <>
+                                <Button
+                                    variant="default"
+                                    onClick={() => setEditingRevision(null)}
+                                >
+                                    Discard changes
+                                </Button>
+                                <Button
+                                    variant="success"
+                                    disabled={!state.tradingEnabled}
+                                    onClick={async () => {
+                                        if (
+                                            await act(
+                                                "edit-open",
+                                                {
+                                                    offer,
+                                                    requested,
+                                                    revision: editingRevision,
+                                                },
+                                                "Open trade updated.",
+                                            )
+                                        ) {
+                                            setEditingRevision(null);
+                                        }
+                                    }}
+                                >
+                                    Save offer
+                                </Button>
+                            </>
+                        ) : own ? (
+                            <>
+                                <Button
+                                    variant="primary"
+                                    disabled={!state.tradingEnabled}
+                                    onClick={beginEdit}
+                                >
+                                    Edit offer
+                                </Button>
+                                <Button
+                                    variant="default"
+                                    onClick={() =>
+                                        act(
+                                            "cancel-open",
+                                            null,
+                                            "Open trade cancelled. Your offer is available again.",
+                                        )
+                                    }
+                                >
+                                    Cancel listing
+                                </Button>
+                            </>
+                        ) : (
+                            <Button
+                                variant="success"
+                                icon={Check}
+                                disabled={!payment || !state.tradingEnabled}
+                                onClick={() =>
+                                    act(
+                                        "accept-open",
+                                        { gangId, offer: payment, revision },
+                                        "Trade completed.",
+                                    )
+                                }
+                            >
+                                Accept trade
+                            </Button>
+                        )
+                    ) : (
+                        <Button
+                            variant="success"
+                            disabled={!selected || !state.tradingEnabled}
+                            onClick={async () => {
+                                let id;
+                                if (
+                                    await commit((s) => {
+                                        id = T.publishOpenTrade(
+                                            s,
+                                            actor,
+                                            gangId,
+                                            offer,
+                                            requested,
+                                        );
+                                    }, "Open trade posted. Your offer is reserved.")
+                                )
+                                    open(id);
+                            }}
+                        >
+                            Post trade
+                        </Button>
+                    )}
+                </div>
+            )}
+            {trade && <TradeHistory trade={trade} />}
+        </div>
+    );
+}
+
+export function TradeScreen({ tradeId, ...props }) {
+    const trade = props.state.trades.find((t) => t.id === tradeId);
+    if (tradeId === "new-open" || (trade?.requested && !trade.to))
+        return <OpenTradeScreen {...props} trade={trade} />;
+    if (tradeId && !trade)
+        return (
+            <p role="alert">
+                This trade could not be found. Open a trade from the campaign
+                log.
+            </p>
+        );
+    return <DirectTradeScreen {...props} trade={trade} />;
+}
+
+function DirectTradeScreen({ state, actor, trade, commit, open }) {
     const [from, setFrom] = useState(
         state.gangs.find((g) => g.owner === actor)?.id || "",
     );
@@ -250,19 +765,18 @@ export function TradeScreen({ state, actor, tradeId, commit, open }) {
     const gang = (id) => state.gangs.find((g) => g.id === id);
     const act = (action, data, message) =>
         commit((s) => T.actOnTrade(s, trade.id, actor, action, data), message);
-    if (tradeId && !trade)
-        return (
-            <p role="alert">
-                This trade could not be found. Open a trade from the campaign
-                log.
-            </p>
-        );
     return (
         <div className="tr-workspace">
             <div className="tr-heading">
                 <div className="cp-inline">
                     <Icon icon={Handshake} size={24} />
-                    <h1>{trade ? "Gang trade" : "New trade"}</h1>
+                    <h1>
+                        {trade?.requested
+                            ? "Open trade"
+                            : trade
+                              ? "Gang trade"
+                              : "New trade"}
+                    </h1>
                     <Tag>{trade ? T.statusLabel(trade.status) : "Draft"}</Tag>
                 </div>
                 {trade ? (
@@ -755,40 +1269,41 @@ export function TradeScreen({ state, actor, tradeId, commit, open }) {
                     </Button>
                 </div>
             )}
-            {trade && (
-                <Card title="Trade history">
-                    <ol className="tr-events">
-                        {[...trade.events].reverse().map((e, i) => (
-                            <li key={i}>
-                                <span className="cp-help">
-                                    {e.actor} ·{" "}
-                                    {new Date(e.at).toLocaleString("en-GB")}
-                                </span>
-                                <p>{e.text}</p>
-                                {e.details && (
-                                    <div className="tr-event-offer">
-                                        <strong>
-                                            {e.details.gangName} offered
-                                        </strong>
-                                        <ul>
-                                            <li>{e.details.credits}¢</li>
-                                            {e.details.holdings.map((h) => (
-                                                <li key={h.id}>{h.name} × 1</li>
-                                            ))}
-                                        </ul>
-                                        {e.details.note && (
-                                            <p className="tr-note-text">
-                                                Offer note: {e.details.note}
-                                            </p>
-                                        )}
-                                    </div>
-                                )}
-                            </li>
-                        ))}
-                    </ol>
-                </Card>
-            )}
+            {trade && <TradeHistory trade={trade} />}
         </div>
+    );
+}
+
+function TradeHistory({ trade }) {
+    return (
+        <Card title="Trade history">
+            <ol className="tr-events">
+                {[...trade.events].reverse().map((e, i) => (
+                    <li key={i}>
+                        <span className="cp-help">
+                            {e.actor} · {new Date(e.at).toLocaleString("en-GB")}
+                        </span>
+                        <p>{e.text}</p>
+                        {e.details && (
+                            <div className="tr-event-offer">
+                                <strong>{e.details.gangName} offered</strong>
+                                <ul>
+                                    <li>{e.details.credits}¢</li>
+                                    {e.details.holdings.map((h) => (
+                                        <li key={h.id}>{h.name} × 1</li>
+                                    ))}
+                                </ul>
+                                {e.details.note && (
+                                    <p className="tr-note-text">
+                                        Offer note: {e.details.note}
+                                    </p>
+                                )}
+                            </div>
+                        )}
+                    </li>
+                ))}
+            </ol>
+        </Card>
     );
 }
 

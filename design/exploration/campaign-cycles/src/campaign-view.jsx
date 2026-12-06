@@ -148,16 +148,17 @@ export function CampaignNavigation({
         />
     );
 }
-export function CampaignSubpageHeader({ state, tab, navigate }) {
-    const title =
-        {
-            schedule: "Phases & cycles",
-            battles: "Battles",
-            activity: "Campaign log",
-            trade: "Trades",
-            trades: "Trades",
-            edit: "Edit campaign",
-        }[tab] || state.name;
+export function CampaignSubpageHeader({ state, tab, navigate, tradesHref }) {
+    const title = tradesHref
+        ? "Open trades"
+        : {
+              schedule: "Phases & cycles",
+              battles: "Battles",
+              activity: "Campaign log",
+              trade: "Trades",
+              trades: "Trades",
+              edit: "Edit campaign",
+          }[tab] || state.name;
     return (
         <>
             <Cotton
@@ -166,19 +167,30 @@ export function CampaignSubpageHeader({ state, tab, navigate }) {
                 slots={{
                     breadcrumb: (
                         <Cotton
-                            name="editBreadcrumbs"
+                            name={
+                                tradesHref
+                                    ? "openTradeBreadcrumbs"
+                                    : "editBreadcrumbs"
+                            }
                             bindings={{
                                 CAMPAIGN_NAME: state.name,
                                 PAGE_NAME: title,
+                                TRADES_URL: tradesHref,
                             }}
                         />
                     ),
                     actions: (
                         <Button
                             variant="default"
-                            onClick={() => navigate("dashboard")}
+                            onClick={() =>
+                                tradesHref
+                                    ? navigate("trades", undefined, {
+                                          trade: null,
+                                      })
+                                    : navigate("dashboard")
+                            }
                         >
-                            Back to campaign
+                            {tradesHref ? "Back to trades" : "Back to campaign"}
                         </Button>
                     ),
                 }}
@@ -438,6 +450,16 @@ export function CampaignDashboard({
             ? "Unlimited"
             : `Fixed · ${state.cycles.length} scheduled ${state.cycles.length === 1 ? "cycle" : "cycles"}`;
     const status = M.campaignStatus(state);
+    const ownedGangs = new Set(
+        state.gangs.filter((g) => g.owner === actor).map((g) => g.id),
+    );
+    const canViewTrades =
+        ownedGangs.size > 0 &&
+        (state.tradingEnabled ||
+            state.trades.some(
+                (trade) =>
+                    ownedGangs.has(trade.from) || ownedGangs.has(trade.to),
+            ));
     const metadata = (
         <Cotton name="metadata" bindings={{ CAMPAIGN_DURATION: duration }} />
     );
@@ -471,16 +493,13 @@ export function CampaignDashboard({
             <Menu label="More actions">
                 <button
                     className="tr-menu-option"
-                    disabled={
-                        !state.tradingEnabled ||
-                        !state.gangs.some((g) => g.owner === actor)
-                    }
+                    disabled={!canViewTrades}
                     title={
-                        !state.tradingEnabled
-                            ? "Trading is disabled by the arbitrator"
-                            : !state.gangs.some((g) => g.owner === actor)
-                              ? "You need a gang in this campaign"
-                              : "Trades"
+                        canViewTrades
+                            ? "Trades"
+                            : ownedGangs.size
+                              ? "Trading is disabled by the arbitrator"
+                              : "You need a gang in this campaign"
                     }
                     onClick={() => navigate("trades")}
                 >

@@ -60,6 +60,17 @@ function App() {
     };
     const { tab, viewer, navigate } = useCampaignNavigation(close),
         arbitrator = viewer === "arbitrator";
+    const openTradePage =
+        tab === "trade" &&
+        (tradeId === "new-open" ||
+            state.trades.some(
+                (trade) => trade.id === tradeId && trade.requested,
+            ));
+    const tradesParams = new URLSearchParams({
+        view: "trades",
+        viewer,
+        account: actor,
+    });
     const [dark, setDark] = useCampaignTheme();
     const phase = M.getPhase(state, state.currentPhase);
     async function commit(operation, success) {
@@ -78,12 +89,7 @@ function App() {
         }
     }
     function openTrade(id) {
-        const url = new URL(location.href);
-        if (id) url.searchParams.set("trade", id);
-        else url.searchParams.delete("trade");
-        url.searchParams.set("account", actor);
-        history.replaceState({}, "", url);
-        navigate("trade");
+        navigate("trade", viewer, { trade: id, account: actor });
     }
     const visibleBattles = state.battles.filter(
         (b) => battleCycle === "all" || b.cycle === battleCycle,
@@ -113,6 +119,11 @@ function App() {
                                 state={state}
                                 tab={tab}
                                 navigate={navigate}
+                                tradesHref={
+                                    openTradePage
+                                        ? `?${tradesParams}`
+                                        : undefined
+                                }
                             />
                         )}
                         <div
@@ -231,7 +242,11 @@ function App() {
                                 state={state}
                                 actor={actor}
                                 open={openTrade}
+                                listingHref={(id) =>
+                                    `?${new URLSearchParams({ view: "trade", viewer, account: actor, trade: id })}`
+                                }
                                 create={() => openTrade(null)}
+                                createOpen={() => openTrade("new-open")}
                             />
                         )}
                         {tab === "edit" && (

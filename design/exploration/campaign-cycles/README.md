@@ -96,6 +96,19 @@ offer and clear acceptance for review. Earlier completed notes are retained
 as notes outside the accepted offer. Historical offer details that were not
 recorded are not reconstructed.
 
+### Open trades
+
+The **Open trades** table sits below **Your trades**. Post what your gang will
+give and the exact gear and credits you want in return. The demo matches gear
+by name and quantity. Credits can appear on only one side, including when
+the exchange also involves gear. Posting reserves your offer against other
+trades and returns.
+You can edit the terms and replace the reservation, or cancel to release it.
+Older listings that request assets or include credits on both sides remain available to
+edit or cancel. Any other campaign player can accept with a single gang that
+can provide the full request. Acceptance checks the latest terms and completes
+the exchange immediately. The completed trade supports mutual undo.
+
 The browser checks timing while open and catches up missed boundaries on
 reopening, in batches of 100. It cannot execute while all tabs are closed.
 Web Locks serialize manual and automatic writes across tabs where supported;

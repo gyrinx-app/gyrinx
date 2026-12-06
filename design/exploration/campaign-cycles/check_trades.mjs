@@ -5,6 +5,241 @@ import { chromium } from "playwright";
 import { defaults } from "./src/campaign-data.js";
 import * as T from "./src/trade-model.js";
 const sample = () => T.initialiseTrades(defaults());
+const market = sample();
+market.tradingEnabled = true;
+const listedOffer = { credits: 20, holdings: ["nightshade-gear-0"] };
+const wanted = {
+    credits: 0,
+    holdings: [
+        { kind: "Equipment", name: "Mesh armour", quantity: 2 },
+        { kind: "Equipment", name: "Frag grenades", quantity: 1 },
+    ],
+};
+assert.throws(
+    () => T.publishOpenTrade(market, "mira", "nightshade", listedOffer, wanted),
+    /gang you own/,
+);
+assert.throws(
+    () =>
+        T.publishOpenTrade(
+            market,
+            "louis",
+            "nightshade",
+            T.emptyOffer(),
+            wanted,
+        ),
+    /Offer some/,
+);
+assert.throws(
+    () =>
+        T.publishOpenTrade(
+            market,
+            "louis",
+            "nightshade",
+            listedOffer,
+            T.emptyOffer(),
+        ),
+    /Request credits/,
+);
+assert.throws(
+    () =>
+        T.publishOpenTrade(
+            market,
+            "louis",
+            "nightshade",
+            { credits: 10, holdings: [] },
+            { credits: 5, holdings: [] },
+        ),
+    /only one side/,
+);
+assert.throws(
+    () =>
+        T.publishOpenTrade(market, "louis", "nightshade", listedOffer, {
+            ...wanted,
+            credits: 5,
+        }),
+    /only one side/,
+);
+assert.throws(
+    () =>
+        T.publishOpenTrade(market, "louis", "nightshade", listedOffer, {
+            credits: 0,
+            holdings: [
+                {
+                    kind: "Assets / resources",
+                    name: "Promethium cache",
+                    quantity: 1,
+                },
+            ],
+        }),
+    /piece of gear/,
+);
+assert.throws(
+    () =>
+        T.publishOpenTrade(
+            market,
+            "louis",
+            "nightshade",
+            { ...listedOffer, credits: 186 },
+            wanted,
+        ),
+    /available balance/,
+);
+const listing = T.publishOpenTrade(
+    market,
+    "louis",
+    "nightshade",
+    listedOffer,
+    wanted,
+);
+assert.equal(T.availableCredits(market, "nightshade"), 165);
+assert.ok(
+    !T.availableHoldings(market, "nightshade").some(
+        (h) => h.id === "nightshade-gear-0",
+    ),
+);
+assert.throws(
+    () => T.openTrade(market, "louis", "nightshade", "iron", listedOffer),
+    /no longer available/,
+);
+assert.equal(T.matchingOffer(market, "iron", wanted), null);
+market.tradeHoldings.push({
+    ...market.tradeHoldings.find((h) => h.id === "iron-gear-1"),
+    id: "iron-second-armour",
+});
+const payment = T.matchingOffer(market, "iron", wanted);
+const accept = (
+    offer = payment,
+    actor = "mira",
+    gangId = "iron",
+    revision = market.trades[0].revision,
+) =>
+    T.actOnTrade(market, listing, actor, "accept-open", {
+        gangId,
+        offer,
+        revision,
+    });
+const posted = structuredClone(market);
+const legacy = structuredClone(posted);
+legacy.trades[0].requested.credits = 5;
+assert.throws(
+    () =>
+        T.actOnTrade(legacy, listing, "mira", "accept-open", {
+            gangId: "iron",
+            offer: { ...payment, credits: 5 },
+            revision: 0,
+        }),
+    /only one side/,
+);
+assert.equal(T.availableCredits(legacy, "nightshade"), 165);
+T.actOnTrade(legacy, listing, "louis", "edit-open", {
+    offer: listedOffer,
+    requested: wanted,
+    revision: 0,
+});
+assert.equal(legacy.trades[0].requested.credits, 0);
+assert.throws(() => accept({ ...payment, credits: 6 }), /match/);
+assert.throws(
+    () => accept({ ...payment, holdings: payment.holdings.slice(1) }),
+    /match/,
+);
+assert.throws(() => accept(payment, "louis", "nightshade"), /another player/);
+assert.throws(() => accept(payment, "tom"), /gang you own/);
+assert.deepEqual(market, posted);
+const secondArmour = market.tradeHoldings.find(
+    (h) => h.id === "iron-second-armour",
+);
+secondArmour.assignedTo = "fighter";
+assert.throws(() => accept(), /no longer available/);
+assert.equal(market.trades[0].status, "open");
+assert.equal(T.availableCredits(market, "nightshade"), 165);
+secondArmour.assignedTo = null;
+const edit = (offer, actor = "louis", revision = 0) =>
+    T.actOnTrade(market, listing, actor, "edit-open", {
+        offer,
+        requested: wanted,
+        revision,
+    });
+const revisedOffer = { credits: 30, holdings: ["nightshade-gear-1"] };
+assert.throws(
+    () =>
+        T.actOnTrade(market, listing, "louis", "edit-open", {
+            offer: revisedOffer,
+            requested: { ...wanted, credits: 5 },
+            revision: 0,
+        }),
+    /only one side/,
+);
+assert.throws(() => edit(revisedOffer, "mira"), /can edit it/);
+assert.throws(
+    () => edit({ ...revisedOffer, credits: 200 }),
+    /available balance/,
+);
+assert.equal(T.availableCredits(market, "nightshade"), 165);
+edit(revisedOffer);
+assert.equal(T.availableCredits(market, "nightshade"), 155);
+assert.ok(
+    T.availableHoldings(market, "nightshade").some(
+        (h) => h.id === "nightshade-gear-0",
+    ),
+);
+assert.ok(
+    !T.availableHoldings(market, "nightshade").some(
+        (h) => h.id === "nightshade-gear-1",
+    ),
+);
+assert.throws(() => edit(listedOffer), /terms changed/);
+assert.throws(() => accept(payment, "mira", "iron", 0), /terms changed/);
+accept();
+assert.equal(market.trades[0].status, "completed");
+assert.deepEqual(
+    market.gangs.slice(0, 2).map((g) => g.credits),
+    [posted.gangs[0].credits - 30, posted.gangs[1].credits + 30],
+);
+assert.equal(
+    market.tradeHoldings.find((h) => h.id === "nightshade-gear-1").owner,
+    "iron",
+);
+assert.ok(
+    payment.holdings.every(
+        (id) =>
+            market.tradeHoldings.find((h) => h.id === id).owner ===
+            "nightshade",
+    ),
+);
+assert.equal(market.tradeNotifications[0].owner, "louis");
+assert.throws(() => accept(), /ended/);
+T.actOnTrade(market, listing, "mira", "undo-request");
+T.actOnTrade(market, listing, "louis", "undo-accept", market.trades[0].undo.id);
+assert.equal(market.trades[0].status, "undone");
+const cancelled = T.publishOpenTrade(
+    market,
+    "louis",
+    "nightshade",
+    { ...listedOffer, credits: 0 },
+    { credits: 5, holdings: [] },
+);
+market.tradingEnabled = false;
+assert.throws(
+    () =>
+        T.actOnTrade(market, cancelled, "mira", "accept-open", {
+            gangId: "iron",
+            offer: { credits: 5, holdings: [] },
+        }),
+    /disabled/,
+);
+assert.throws(
+    () => T.actOnTrade(market, cancelled, "mira", "cancel-open"),
+    /gang that posted/,
+);
+T.actOnTrade(market, cancelled, "louis", "cancel-open");
+assert.equal(T.availableCredits(market, "nightshade"), 185);
+assert.ok(
+    T.availableHoldings(market, "nightshade").some(
+        (h) => h.id === "nightshade-gear-0",
+    ),
+);
+
 const s = sample();
 assert.equal(s.tradingEnabled, false);
 assert.throws(() =>
@@ -458,7 +693,189 @@ assert.equal(
     0,
 );
 assert.deepEqual(errors, []);
+
+await page.setViewportSize({ width: 390, height: 844 });
+await page.goto(`${origin}/campaign/?view=trades&account=louis`);
+assert.deepEqual(
+    (
+        await ui.locator(".tr-workspace").getByRole("heading").allTextContents()
+    ).map((title) => title.trim()),
+    ["Your trades", "Open trades"],
+);
+await button("Post an open trade").click();
+await ui
+    .getByRole("navigation", { name: /breadcrumb/i })
+    .getByRole("link", { name: "Trades", exact: true })
+    .waitFor();
+await ui.getByLabel("Credits offered", { exact: true }).fill("20");
+await ui
+    .getByRole("heading", { name: "You give", exact: true })
+    .locator("..")
+    .locator("..")
+    .getByLabel("Lasgun", { exact: true })
+    .check();
+assert.equal(
+    await ui
+        .locator(".tr-listing-terms")
+        .last()
+        .getByLabel("Toll Crossing", { exact: true })
+        .count(),
+    0,
+);
+assert.equal(
+    await ui.getByLabel("Credits requested", { exact: true }).isDisabled(),
+    true,
+);
+await ui
+    .getByRole("heading", { name: "You receive", exact: true })
+    .locator("..")
+    .locator("..")
+    .getByLabel("Mesh armour", { exact: true })
+    .check();
+const quantity = ui.getByLabel("Quantity of Mesh armour");
+await quantity.fill("2");
+await quantity.fill("1");
+await screenshot("qa/open-trade-draft-mobile.png");
+await button("Post trade").click();
+await button("Cancel listing").waitFor();
+const listingUrl = page.url();
+assert.equal(await button("Accept trade").count(), 0);
+await button("Edit offer").click();
+assert.equal(
+    await ui.getByLabel("Credits offered", { exact: true }).inputValue(),
+    "20",
+);
+await ui.getByLabel("Credits offered", { exact: true }).fill("25");
+assert.equal(
+    await ui.getByLabel("Credits requested", { exact: true }).isDisabled(),
+    true,
+);
+await button("Save offer").click();
+await ui.getByText("Open trade updated.", { exact: true }).waitFor();
+await ui
+    .getByRole("navigation", { name: /breadcrumb/i })
+    .getByRole("link", { name: "Trades", exact: true })
+    .click();
+await ui.getByRole("columnheader", { name: "Gang" }).waitFor();
+assert.deepEqual(await ui.getByRole("columnheader").allTextContents(), [
+    "Gang",
+    "Owner",
+    "Offers",
+    "Wants",
+]);
+assert.match(
+    await ui.getByRole("row").last().innerText(),
+    /25¢, Lasgun\s+Mesh armour/,
+);
+const listingRow = ui.getByRole("row").last();
+assert.equal(
+    (await listingRow.getByRole("cell").nth(1).innerText()).trim(),
+    "louis",
+);
+assert.equal(
+    await listingRow.locator("img").evaluate(async (icon) => {
+        await icon.decode();
+        return icon.src.endsWith("/escher.svg") && icon.naturalWidth > 0;
+    }),
+    true,
+);
+await listingRow
+    .getByRole("link", { name: "View open trade from Nightshade Coven" })
+    .press("Enter");
+await button("Edit offer").waitFor();
+await button("Back to trades").click();
+await ui.getByRole("columnheader", { name: "Owner" }).waitFor();
+await screenshot("qa/open-trades-table-mobile.png");
+await page.goto(`${origin}/campaign/?view=trades&account=mira`);
+await listingRow.getByRole("cell", { name: "Mesh armour" }).waitFor();
+const wantsCell = await listingRow
+    .getByRole("cell", { name: "Mesh armour" })
+    .boundingBox();
+await page.mouse.click(
+    wantsCell.x + wantsCell.width / 2,
+    wantsCell.y + wantsCell.height / 2,
+);
+await button("Accept trade").waitFor();
+assert.equal(await button("Accept trade").isEnabled(), true);
+assert.equal(
+    await ui
+        .locator(".tr-workspace")
+        .evaluate(
+            (workspace) => workspace.scrollWidth <= workspace.clientWidth,
+        ),
+    true,
+);
+await screenshot("qa/open-trade-review-mobile.png");
+const otherBuyer = await context.newPage();
+const otherAccept = otherBuyer
+    .locator("#campaign-root")
+    .getByRole("button", { name: "Accept trade", exact: true });
+await otherBuyer.goto(listingUrl.replace("account=louis", "account=tom"));
+await otherAccept.waitFor();
+assert.equal(await otherAccept.isEnabled(), true);
+await otherBuyer.screenshot({
+    path: "qa/open-trade-review-desktop.png",
+    fullPage: true,
+});
+// Hold the normal write lock so both tabs submit while the listing is still open.
+await page.evaluate(
+    () =>
+        new Promise((locked) => {
+            navigator.locks.request(
+                "gyrinx-campaign-periods-v1",
+                () =>
+                    new Promise((release) => {
+                        window.releaseTradeTestLock = release;
+                        locked();
+                    }),
+            );
+        }),
+);
+await button("Accept trade").click();
+await otherAccept.click();
+await page.evaluate(() => window.releaseTradeTestLock());
+await ui.getByText("Trade completed", { exact: true }).first().waitFor();
+await otherBuyer
+    .getByRole("alert")
+    .filter({ hasText: "This trade has ended." })
+    .waitFor();
+await otherBuyer.close();
+await ui.getByRole("heading", { name: "What changed hands" }).waitFor();
+await page.goto(listingUrl);
+await button("Request undo").waitFor();
+await page.goto(`${origin}/campaign/?view=trade&trade=new-open&account=louis`);
+const creditsOffered = ui.getByLabel("Credits offered", { exact: true });
+const creditsRequested = ui.getByLabel("Credits requested", { exact: true });
+await creditsOffered.fill("10");
+assert.equal(await creditsRequested.isDisabled(), true);
+assert.equal(
+    await creditsRequested.inputValue(),
+    "Clear credits offered to request credits.",
+);
+await creditsOffered.fill("");
+await creditsRequested.fill("5000");
+assert.equal(await creditsOffered.isDisabled(), true);
+assert.equal(
+    await creditsOffered.inputValue(),
+    "Clear credits requested to offer credits.",
+);
+await ui
+    .locator(".tr-listing-terms")
+    .first()
+    .getByLabel("Frag grenades", { exact: true })
+    .check();
+await button("Post trade").click();
+await button("Cancel listing").waitFor();
+const unfilledUrl = page.url();
+await ui.getByLabel("Demo account").selectOption("mira");
+await button("Accept trade").waitFor();
+assert.equal(await button("Accept trade").isDisabled(), true);
+await ui.getByText(/does not have all the requested/).waitFor();
+await page.goto(unfilledUrl);
+await button("Cancel listing").click();
+await ui.getByText("Cancelled", { exact: true }).waitFor();
+assert.deepEqual(errors, []);
 await browser.close();
 console.log(
-    "Trade browser: disabled setting, opening, notification, editing, counter, acceptance, records, responsive and dark layouts passed.",
+    "Trade browser: direct trade, open trade posting and acceptance, cancellation, records, responsive and dark layouts passed.",
 );

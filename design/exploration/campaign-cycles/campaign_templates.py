@@ -358,14 +358,16 @@ def export_campaign_templates(here, upstream):
     </c-ui.breadcrumbs>""",
         owner=owner,
     )
-    edit_breadcrumbs = render(
-        """<c-ui.breadcrumbs>
+    subpage_breadcrumbs = """<c-ui.breadcrumbs>
       <c-ui.breadcrumbs.item><c-n26.user-link :user="owner" tone="current" /></c-ui.breadcrumbs.item>
       <c-ui.breadcrumbs.item href="/campaign/">Campaigns</c-ui.breadcrumbs.item>
       <c-ui.breadcrumbs.item href="/campaign/">__CAMPAIGN_NAME__</c-ui.breadcrumbs.item>
+      {% if trades_parent %}<c-ui.breadcrumbs.item href="__TRADES_URL__">Trades</c-ui.breadcrumbs.item>{% endif %}
       <c-ui.breadcrumbs.item :current="True">__PAGE_NAME__</c-ui.breadcrumbs.item>
-    </c-ui.breadcrumbs>""",
-        owner=owner,
+    </c-ui.breadcrumbs>"""
+    edit_breadcrumbs = render(subpage_breadcrumbs, owner=owner)
+    open_trade_breadcrumbs = render(
+        subpage_breadcrumbs, owner=owner, trades_parent=True
     )
     badge = render('<c-ui.badge color="ink" size="sm">__BADGE_TEXT__</c-ui.badge>')
     active_badge = render(
@@ -451,6 +453,7 @@ def export_campaign_templates(here, upstream):
         "layoutStyle": width_style,
         "breadcrumbs": breadcrumbs,
         "editBreadcrumbs": edit_breadcrumbs,
+        "openTradeBreadcrumbs": open_trade_breadcrumbs,
         "table": table,
         "campaign": campaign,
         "section": section,
