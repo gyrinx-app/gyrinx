@@ -9,6 +9,7 @@ import {
     Card,
     InlineGroup,
     Link,
+    LiveRegion,
     NativeSelect,
     SectionHeading,
     Table,
@@ -55,6 +56,34 @@ type Props = {
     csrf: string;
     income: { amount: number; sources: { name: string; value: number }[] };
 };
+
+type IncomeReceipt = Pick<Props, "collector" | "income">;
+
+function isIncomeReceipt(value: unknown): value is IncomeReceipt {
+    if (
+        !value ||
+        typeof value !== "object" ||
+        !("collector" in value) ||
+        typeof value.collector !== "string" ||
+        !("income" in value)
+    )
+        return false;
+    const income = value.income;
+    return (
+        !!income &&
+        typeof income === "object" &&
+        "amount" in income &&
+        Number.isSafeInteger(income.amount) &&
+        "sources" in income &&
+        Array.isArray(income.sources) &&
+        income.sources.every(
+            (source) =>
+                source &&
+                typeof source.name === "string" &&
+                Number.isSafeInteger(source.value),
+        )
+    );
+}
 
 function showingRecordedActions() {
     return new URLSearchParams(location.search).get("actions") === "recorded";
@@ -142,6 +171,10 @@ function FighterActionPicker({
 }
 
 function Sequence(p: Props) {
+    const [receipt, setReceipt] = useState<IncomeReceipt | null>(
+        p.paid ? { collector: p.collector, income: p.income } : null,
+    );
+    const income = receipt?.income ?? p.income;
     const [showRecorded, setShowRecorded] = useState(showingRecordedActions);
     const [error, setError] = useState("");
     const [pending, setPending] = useState<string | null>(null);
@@ -174,7 +207,7 @@ function Sequence(p: Props) {
                 new URLSearchParams(fields),
                 p.csrf,
             );
-            if (status !== 200 || typeof data.href !== "string") {
+            if (status !== 200) {
                 throw new Error(
                     typeof data.error === "string"
                         ? data.error
@@ -182,9 +215,16 @@ function Sequence(p: Props) {
                 );
             }
             if (fields.command === "income") {
-                location.reload();
-            } else {
+                if (!isIncomeReceipt(data.receipt))
+                    throw new Error(
+                        "Try collecting again to check whether the gang received its income.",
+                    );
+                setReceipt(data.receipt);
+                setPending(null);
+            } else if (typeof data.href === "string") {
                 location.assign(data.href);
+            } else {
+                throw new Error("Reload to check the sequence.");
             }
         } catch (e) {
             setError(
@@ -509,7 +549,7 @@ function Sequence(p: Props) {
                             </tr>
                         </thead>
                         <tbody>
-                            {p.income.sources.map((source, index) => (
+                            {income.sources.map((source, index) => (
                                 <tr key={index}>
                                     <td className="wrap-anywhere">
                                         {source.name}
@@ -519,7 +559,7 @@ function Sequence(p: Props) {
                                     </td>
                                 </tr>
                             ))}
-                            {p.income.sources.length === 0 && (
+                            {income.sources.length === 0 && (
                                 <tr>
                                     <td colSpan={2}>No income sources.</td>
                                 </tr>
@@ -531,16 +571,19 @@ function Sequence(p: Props) {
                                     <strong>Total</strong>
                                 </th>
                                 <td className="text-right tabular-nums">
-                                    <strong>{p.income.amount}¢</strong>
+                                    <strong>{income.amount}¢</strong>
                                 </td>
                             </tr>
                         </tfoot>
                     </Table>
-                    <div className="flex justify-end border-t border-box-border px-4 py-3">
-                        {p.paid ? (
+                    <LiveRegion
+                        aria-atomic="true"
+                        className="flex justify-end border-t border-box-border px-4 py-3"
+                    >
+                        {receipt ? (
                             <Text variant="supporting">
-                                {p.collector
-                                    ? `Collected by ${p.collector}.`
+                                {receipt.collector
+                                    ? `Collected by ${receipt.collector}.`
                                     : "Income collected."}
                             </Text>
                         ) : p.unlimited ? (
@@ -563,7 +606,7 @@ function Sequence(p: Props) {
                                 Collect income
                             </Button>
                         )}
-                    </div>
+                    </LiveRegion>
                 </Card>
             </div>
         </WorkflowLayout>

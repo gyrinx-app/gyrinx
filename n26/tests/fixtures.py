@@ -1,5 +1,6 @@
 import json
 from functools import wraps
+from pathlib import Path
 
 import pytest
 from bs4 import BeautifulSoup
@@ -19,6 +20,48 @@ from n26.library.models import (
 )
 from n26.library.standard_content import MODEL_CHARACTERISTICS, MODEL_STATLINE
 from n26.write_pause import write_guard
+
+
+@pytest.fixture
+def endpoint_result(request):
+    """Require each command registered for this test to return successful JSON."""
+    contracts = json.loads(
+        (
+            Path(request.config.rootpath)
+            / "n26/frontend/tooling/endpoint-contracts.json"
+        ).read_text()
+    )
+    node_id = request.node.nodeid.split("[", 1)[0]
+    expected = {
+        contract["endpoint"]
+        for contract in contracts.values()
+        if contract["django_test"] == node_id
+    }
+    assert expected, f"No endpoint registered for {node_id}"
+    observed = set()
+
+    def result(response):
+        http = response.wsgi_request
+        assert http.method in {"POST", "PUT", "PATCH", "DELETE"}
+        assert 200 <= response.status_code < 300
+        payload = response.json()
+        route = http.resolver_match.url_name
+        candidates = {f"{route}#write"}
+        fields = (
+            json.loads(http.body)
+            if http.content_type == "application/json"
+            else http.POST
+        )
+        for field in ("action", "command"):
+            if field in fields:
+                candidates.add(f"{route}#action={fields[field]}")
+        matched = candidates & expected
+        assert matched, f"Received {candidates}, expected {expected}"
+        observed.update(matched)
+        return payload
+
+    yield result
+    assert observed == expected, f"Missing command responses: {expected - observed}"
 
 
 def library_setup(builder):

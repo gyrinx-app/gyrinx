@@ -1987,6 +1987,7 @@ def test_a_current_cycle_without_a_phase_block_still_names_itself(
 
 
 def test_post_cycle_handoff(
+    endpoint_result,
     post_cycle_flag,
     configured,
     campaign,
@@ -2108,10 +2109,17 @@ def test_post_cycle_handoff(
     assert client.post(url, {**start, "key": str(uuid4())}).status_code == 200
 
     data = {"command": "income", "quote": props["quote"]}
-    assert client.post(url, data).status_code == 200
+    collected = endpoint_result(client.post(url, data))
+    assert collected == {
+        "href": url,
+        "receipt": {"income": props["income"], "collector": str(owner)},
+    }
     client.force_login(player)
-    assert client.post(url, data).status_code == 200
-    assert client.get(url).context["props"]["paid"]
+    assert client.post(url, data).json() == collected
+    refreshed = client.get(url).context["props"]
+    assert refreshed["paid"]
+    assert refreshed["income"] == collected["receipt"]["income"]
+    assert refreshed["collector"] == collected["receipt"]["collector"]
     assert CycleIncomeReceipt.objects.filter(gang=gang).count() == 1
     client.force_login(User.objects.create_user("outside-sequence"))
     assert client.get(url).status_code == 404

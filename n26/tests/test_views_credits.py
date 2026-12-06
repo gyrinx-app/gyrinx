@@ -544,13 +544,13 @@ def test_a_rejected_adjustment_does_not_use_the_request_key(client, table):
     "back",
     ["/n26/gangs/?sort=-wealth&group=#gangs", "https://example.com/", "//example.com/"],
 )
-def test_json_save_validates_its_return_url(client, table, back):
+def test_json_save_validates_its_return_url(client, table, back, endpoint_result):
     client.force_login(table.owner)
     target = reverse("n26-gang-credits-command", args=[table.gang.pk])
     response = submit(
         client, target, {"direction": "add", "amount": "10", "back": back}
     )
-    assert response.json()["nextUrl"] == (
+    assert endpoint_result(response)["nextUrl"] == (
         back if back.startswith("/n26/") else reverse("n26-gang", args=[table.gang.pk])
     )
 

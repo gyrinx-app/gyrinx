@@ -3,6 +3,46 @@ import userEvent from "@testing-library/user-event";
 import { expect, test, vi } from "vitest";
 import { mount } from "./entry";
 
+const props = {
+    gang: "Ash Lanterns",
+    gangHref: "/gang/",
+    campaign: "Ashfall Dominion",
+    campaignHref: "/campaign/",
+    cycle: "Cycle 3",
+    arbitrator: false,
+    phase: "Takeover",
+    history: [],
+    fighters: [
+        {
+            id: "mara",
+            name: "Mara",
+            completedCount: 0,
+            actions: [
+                {
+                    id: "evolve",
+                    name: "Suit evolution",
+                    key: "suit-key",
+                },
+                { id: "train", name: "Train", key: "mara-train-key" },
+            ],
+        },
+        {
+            id: "flint",
+            name: "Flint",
+            completedCount: 1,
+            actions: [{ id: "train", name: "Train", key: "flint-train-key" }],
+        },
+    ],
+    records: [],
+    otherDrafts: [],
+    paid: false,
+    collector: "",
+    unlimited: false,
+    quote: "reviewed-quote",
+    csrf: "token",
+    income: { amount: 0, sources: [] },
+};
+
 test("selecting an action waits for Start and submits that fighter's choice", async () => {
     const user = userEvent.setup();
     const post = vi
@@ -17,47 +57,7 @@ test("selecting an action waits for Start and submits that fighter's choice", as
     document.body.append(host);
     let unmount: (() => void) | undefined;
     act(() => {
-        unmount = mount(host, {
-            gang: "Ash Lanterns",
-            gangHref: "/gang/",
-            campaign: "Ashfall Dominion",
-            campaignHref: "/campaign/",
-            cycle: "Cycle 3",
-            arbitrator: false,
-            phase: "Takeover",
-            history: [],
-            fighters: [
-                {
-                    id: "mara",
-                    name: "Mara",
-                    completedCount: 0,
-                    actions: [
-                        {
-                            id: "evolve",
-                            name: "Suit evolution",
-                            key: "suit-key",
-                        },
-                        { id: "train", name: "Train", key: "mara-train-key" },
-                    ],
-                },
-                {
-                    id: "flint",
-                    name: "Flint",
-                    completedCount: 1,
-                    actions: [
-                        { id: "train", name: "Train", key: "flint-train-key" },
-                    ],
-                },
-            ],
-            records: [],
-            otherDrafts: [],
-            paid: true,
-            collector: "",
-            unlimited: false,
-            quote: "",
-            csrf: "token",
-            income: { amount: 0, sources: [] },
-        });
+        unmount = mount(host, props);
     });
 
     try {
@@ -92,6 +92,65 @@ test("selecting an action waits for Start and submits that fighter's choice", as
         ).toBeTruthy();
         expect(choice.value).toBe("train");
         expect(start.disabled).toBe(false);
+    } finally {
+        act(() => unmount?.());
+        host.remove();
+        post.mockRestore();
+    }
+});
+
+test("collecting income shows the saved receipt and preserves the fighter selection", async () => {
+    const user = userEvent.setup();
+    const post = vi
+        .spyOn(globalThis, "fetch")
+        .mockResolvedValueOnce(
+            Response.json({ receipt: { income: { amount: 5 } } }),
+        )
+        .mockResolvedValueOnce(
+            Response.json({
+                receipt: {
+                    collector: "Arbitrator",
+                    income: {
+                        amount: 12,
+                        sources: [{ name: "Mine", value: 12 }],
+                    },
+                },
+            }),
+        );
+    const host = document.createElement("div");
+    document.body.append(host);
+    let unmount: (() => void) | undefined;
+    act(() => {
+        unmount = mount(host, props);
+    });
+    try {
+        const choice = screen.getByRole<HTMLSelectElement>("combobox", {
+            name: "Action for Mara",
+        });
+        await user.selectOptions(choice, "train");
+        const collect = screen.getByRole("button", { name: "Collect income" });
+        await user.click(collect);
+        expect(await screen.findByRole("alert")).toBeTruthy();
+        await user.click(collect);
+        expect(
+            await screen.findByText("Collected by Arbitrator."),
+        ).toBeTruthy();
+        expect(
+            screen.queryByRole("button", { name: "Collect income" }),
+        ).toBeNull();
+        expect(screen.getByText("Mine")).toBeTruthy();
+        expect(screen.getAllByText("12¢")).toHaveLength(2);
+        expect(screen.getByRole("combobox", { name: "Action for Mara" })).toBe(
+            choice,
+        );
+        expect(choice.value).toBe("train");
+        expect(choice.disabled).toBe(false);
+        expect(
+            post.mock.calls.map(([, options]) => options?.body?.toString()),
+        ).toEqual([
+            "command=income&quote=reviewed-quote",
+            "command=income&quote=reviewed-quote",
+        ]);
     } finally {
         act(() => unmount?.());
         host.remove();

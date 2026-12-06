@@ -46,6 +46,12 @@ styles.
   the scope. Do not remove
   behaviour or widen into N23 or print work to complete a migration.
 
+For new or migrated player writes, register the Django command and React caller
+with the [workflow endpoint ratchet](../../../docs/developing-gyrinx/react.md#register-a-workflow-write).
+Return the changed facts for continued work in the mounted page. Keep an
+intentional next-task destination in the command response. Run the registered
+Django and React tests and prune resolved allowances.
+
 ## Implementation shape
 
 - Prepare JSON-safe display props in the Django view: strings for ULIDs, lists,
