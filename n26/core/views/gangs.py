@@ -102,6 +102,18 @@ def _campaign_budget_notice(request, gang):
     return None
 
 
+def _campaign_tactics_notice(gang):
+    """The sentence saying this gang holds too many Gang Tactics for the
+    campaign it is joining, or empty. Asked as the campaign gang list asks
+    it (``n26.core.tactics.too_many_for``)."""
+    from n26.core.tactics import too_many_for, too_many_tactics_sentence
+
+    membership = _active_campaign_membership(gang)
+    if membership is None or not too_many_for(membership.campaign, gang):
+        return ""
+    return too_many_tactics_sentence(gang)
+
+
 @login_required
 def dashboard(request):
     """Show the signed-in user's gangs, campaigns, invitations and N26 release notes.
@@ -438,6 +450,11 @@ def gang_sheet(request, pk):
             ),
             "dialog": dialog,
             "budget_notice": budget_notice,
+            "tactics_notice": (
+                _campaign_tactics_notice(gang)
+                if signed_in_owner and sheet.campaign is not None
+                else ""
+            ),
         },
     )
 
@@ -446,7 +463,7 @@ def more_actions(gang, *, yours, signed_in):
     """Build whole-gang navigation for the viewer's access level.
 
     Owners receive management and read links, with Delete last. Signed-in readers
-    receive Notes, Lore and Clone; anonymous readers receive no menu.
+    receive Notes, Lore, Gang Tactics and Clone; anonymous readers receive no menu.
     """
 
     def link(label, route, tone=SECONDARY):
@@ -458,6 +475,7 @@ def more_actions(gang, *, yours, signed_in):
             link("Other actions", "n26-gang-other-actions"),
             link("Notes", "n26-gang-notes"),
             link("Lore", "n26-gang-lore"),
+            link("Gang Tactics", "n26-gang-tactics"),
             link("Clone gang", "n26-clone-gang"),
             link("Delete gang", "n26-delete-gang", DANGER),
         ]
@@ -465,6 +483,7 @@ def more_actions(gang, *, yours, signed_in):
         return [
             link("Notes", "n26-gang-notes"),
             link("Lore", "n26-gang-lore"),
+            link("Gang Tactics", "n26-gang-tactics"),
             link("Clone gang", "n26-clone-gang"),
         ]
     return []

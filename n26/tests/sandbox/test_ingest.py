@@ -2286,7 +2286,9 @@ class TestClearing:
         assert Trait.objects.count() == 0
         # The standard visit, status, advancement and Train modifiers survive.
         # Founding-budget modifiers reference imported fighters and are removed.
+        from n26.library.gang_tactics import SEED_TABLES
         from n26.library.standard_content import (
+            TACTICS_CONTRIBUTION_MODIFIERS,
             VISIT_CONTRIBUTION_MODIFIERS,
             fighter_advancement_modifiers,
             lasting_effect_status_modifiers,
@@ -2302,7 +2304,11 @@ class TestClearing:
                 | territory_foundation_modifiers()
                 | train_action_grant_modifiers()
             ).values_list("name", flat=True)
-        ) == sorted(VISIT_CONTRIBUTION_MODIFIERS)
+        ) == sorted(
+            VISIT_CONTRIBUTION_MODIFIERS
+            + TACTICS_CONTRIBUTION_MODIFIERS
+            + [table.modifier_name for table in SEED_TABLES]
+        )
         assert standing.filter(lasting_effect_status_modifiers()).exists()
 
     def test_a_reworded_seed_modifier_still_stands_after_a_clear(

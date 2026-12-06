@@ -37,6 +37,37 @@ function ChevronDown() {
     );
 }
 
+/** Link-style commands for changing an in-page selection. */
+export function SelectionLinks({
+    onAll,
+    onNone,
+}: {
+    onAll: () => void;
+    onNone: () => void;
+}) {
+    return (
+        <div className={cotton.filterMenu.quickActions}>
+            <button
+                type="button"
+                className={cotton.filterMenu.quickAction}
+                onClick={onAll}
+            >
+                All
+            </button>
+            <span aria-hidden="true" className={cotton.filterMenu.separator}>
+                /
+            </span>
+            <button
+                type="button"
+                className={cotton.filterMenu.quickAction}
+                onClick={onNone}
+            >
+                None
+            </button>
+        </div>
+    );
+}
+
 export function FilterMenu({
     label,
     options,
@@ -163,29 +194,12 @@ export function FilterMenu({
                     style={panelStyle}
                 >
                     <div className={cotton.filterMenu.body}>
-                        <div className={cotton.filterMenu.quickActions}>
-                            <button
-                                type="button"
-                                className={cotton.filterMenu.quickAction}
-                                onClick={() =>
-                                    setValues(
-                                        options.map((option) => option.value),
-                                    )
-                                }
-                            >
-                                All
-                            </button>
-                            <span className={cotton.filterMenu.separator}>
-                                /
-                            </span>
-                            <button
-                                type="button"
-                                className={cotton.filterMenu.quickAction}
-                                onClick={() => setValues([])}
-                            >
-                                None
-                            </button>
-                        </div>
+                        <SelectionLinks
+                            onAll={() =>
+                                setValues(options.map((option) => option.value))
+                            }
+                            onNone={() => setValues([])}
+                        />
                         <div className={cotton.filterMenu.options}>
                             {options.map((option) => (
                                 <div
