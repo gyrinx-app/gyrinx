@@ -72,7 +72,9 @@ migrating it.
 
 The frontend scan covers islands mounted by player templates with
 `react_island` or `react_host`, plus shared frontend modules. It finds JSX POST forms (including `NativeFormPage`), the shared
-command transport, explicit fetch writes and reloads. A new recovery reload
+command transport, fetch writes and reloads. The checker treats fetch options
+with an unknown method as a possible write. For a read that shares options,
+put `method: "GET"` after the spread so its method is explicit. A new recovery reload
 can be recorded in the action's `recovery_sites` with its site ID and a
 separate React test. URL-driven navigation to another task remains available.
 The baseline includes existing JSON callers awaiting registration, native

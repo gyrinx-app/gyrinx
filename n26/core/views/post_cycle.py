@@ -71,7 +71,11 @@ def sequence(request, pk, gang_pk, cycle_pk):
                 if request.POST.get("command") == "income":
                     receipt = post_cycle.collect(op, cycle, request.POST.get("quote"))
                     return JsonResponse(
-                        {"href": request.path, "receipt": _income_receipt(receipt)}
+                        {
+                            "href": request.path,
+                            "receipt": _income_receipt(receipt),
+                            "message": f"Collected {receipt.amount}¢ in cycle income.",
+                        }
                     )
                 if request.POST.get("command") != "start":
                     raise Http404

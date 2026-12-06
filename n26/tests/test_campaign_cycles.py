@@ -2113,6 +2113,7 @@ def test_post_cycle_handoff(
     assert collected == {
         "href": url,
         "receipt": {"income": props["income"], "collector": str(owner)},
+        "message": "Collected 5¢ in cycle income.",
     }
     client.force_login(player)
     assert client.post(url, data).json() == collected

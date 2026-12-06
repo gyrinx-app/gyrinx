@@ -39,6 +39,21 @@ function isLocation(receiver) {
     );
 }
 
+function fetchMayWrite(options) {
+    if (!options) return false;
+    if (options.type !== "ObjectExpression") return true;
+    // Later properties override earlier ones, including methods from a spread.
+    for (const property of options.properties.toReversed()) {
+        if (property.type === "SpreadElement") return true;
+        if (property.computed && property.key.type !== "Literal") return true;
+        if ((property.key.name ?? property.key.value) === "method")
+            return !["GET", "HEAD"].includes(
+                String(staticValue(property.value)).toUpperCase(),
+            );
+    }
+    return false;
+}
+
 export function clientSites(file, source) {
     const program = parse(file, source);
     const sites = [];
@@ -94,18 +109,8 @@ export function clientSites(file, source) {
                 )
                     add("implicit reload");
             }
-            if (name === "fetch") {
-                const method = node.arguments[1]?.properties?.find(
-                    (p) => (p.key?.name ?? p.key?.value) === "method",
-                )?.value;
-                if (
-                    method &&
-                    !["GET", "HEAD"].includes(
-                        String(staticValue(method)).toUpperCase(),
-                    )
-                )
-                    add("fetch write");
-            }
+            if (name === "fetch" && fetchMayWrite(node.arguments[1]))
+                add("fetch write");
             if (isLocation(node.callee.object)) {
                 const destination = node.arguments[0];
                 if (

@@ -9,7 +9,6 @@ import {
     Card,
     InlineGroup,
     Link,
-    LiveRegion,
     NativeSelect,
     SectionHeading,
     Table,
@@ -215,12 +214,24 @@ function Sequence(p: Props) {
                 );
             }
             if (fields.command === "income") {
-                if (!isIncomeReceipt(data.receipt))
+                if (
+                    !isIncomeReceipt(data.receipt) ||
+                    typeof data.message !== "string"
+                )
                     throw new Error(
                         "Try collecting again to check whether the gang received its income.",
                     );
                 setReceipt(data.receipt);
                 setPending(null);
+                window.dispatchEvent(
+                    new CustomEvent("toast", {
+                        detail: {
+                            message: data.message,
+                            variant: "success",
+                            duration: 4000,
+                        },
+                    }),
+                );
             } else if (typeof data.href === "string") {
                 location.assign(data.href);
             } else {
@@ -576,10 +587,7 @@ function Sequence(p: Props) {
                             </tr>
                         </tfoot>
                     </Table>
-                    <LiveRegion
-                        aria-atomic="true"
-                        className="flex justify-end border-t border-box-border px-4 py-3"
-                    >
+                    <div className="flex justify-end border-t border-box-border px-4 py-3">
                         {receipt ? (
                             <Text variant="supporting">
                                 {receipt.collector
@@ -606,7 +614,7 @@ function Sequence(p: Props) {
                                 Collect income
                             </Button>
                         )}
-                    </LiveRegion>
+                    </div>
                 </Card>
             </div>
         </WorkflowLayout>

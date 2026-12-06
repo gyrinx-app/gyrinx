@@ -101,6 +101,8 @@ test("selecting an action waits for Start and submits that fighter's choice", as
 
 test("collecting income shows the saved receipt and preserves the fighter selection", async () => {
     const user = userEvent.setup();
+    const toast = vi.fn();
+    window.addEventListener("toast", toast);
     const post = vi
         .spyOn(globalThis, "fetch")
         .mockResolvedValueOnce(
@@ -108,6 +110,7 @@ test("collecting income shows the saved receipt and preserves the fighter select
         )
         .mockResolvedValueOnce(
             Response.json({
+                message: "Collected 12¢ in cycle income.",
                 receipt: {
                     collector: "Arbitrator",
                     income: {
@@ -131,6 +134,7 @@ test("collecting income shows the saved receipt and preserves the fighter select
         const collect = screen.getByRole("button", { name: "Collect income" });
         await user.click(collect);
         expect(await screen.findByRole("alert")).toBeTruthy();
+        expect(toast).not.toHaveBeenCalled();
         await user.click(collect);
         expect(
             await screen.findByText("Collected by Arbitrator."),
@@ -139,6 +143,11 @@ test("collecting income shows the saved receipt and preserves the fighter select
             screen.queryByRole("button", { name: "Collect income" }),
         ).toBeNull();
         expect(screen.getByText("Mine")).toBeTruthy();
+        expect(toast).toHaveBeenCalledTimes(1);
+        expect(toast.mock.calls[0][0].detail).toMatchObject({
+            message: "Collected 12¢ in cycle income.",
+            variant: "success",
+        });
         expect(screen.getAllByText("12¢")).toHaveLength(2);
         expect(screen.getByRole("combobox", { name: "Action for Mara" })).toBe(
             choice,
@@ -152,6 +161,7 @@ test("collecting income shows the saved receipt and preserves the fighter select
             "command=income&quote=reviewed-quote",
         ]);
     } finally {
+        window.removeEventListener("toast", toast);
         act(() => unmount?.());
         host.remove();
         post.mockRestore();

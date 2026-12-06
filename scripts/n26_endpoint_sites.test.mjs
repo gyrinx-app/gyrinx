@@ -48,6 +48,24 @@ test("distinguishes mutations, reads, reloads and workflow handoffs", () => {
     );
 });
 
+test("registers fetch options whose method cannot be proven read-only", () => {
+    assert.deepEqual(
+        clientSites(
+            "requests.ts",
+            `
+            const options = {method: "POST"};
+            function save() { fetch(url, options); }
+            function overridden() { fetch(url, {method: "GET", ...options}); }
+            function dynamic() { fetch(url, {[field]: value}); }
+            function read() { fetch(url, {...options, method: "GET"}); }
+        `,
+        ),
+        ["save", "overridden", "dynamic"].map(
+            (name) => `requests.ts#${name} fetch write`,
+        ),
+    );
+});
+
 test("counts both player mount tags and ignores commented examples", () => {
     assert.deepEqual(
         playerMounts(
