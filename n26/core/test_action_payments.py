@@ -130,3 +130,24 @@ def test_repeated_price_components_preserve_the_counter_minimum():
                 QuotedLine(counter_balance(), amount=3, available=5, minimum=0),
             ]
         )
+
+
+def test_quantity_breakdown_explains_only_its_own_balance():
+    from n26.core.action_flow import UnitCharge, payment_tallies
+
+    credits = Balance(Resource.CREDITS, "gang-1")
+    counter = counter_balance()
+    quote = Quote(
+        (
+            QuotedLine(credits, amount=115, available=None, name="Credits"),
+            QuotedLine(counter, amount=6, available=10, name="XP"),
+        )
+    )
+    credit, xp = payment_tallies(quote, unit_charges={credits: UnitCharge(2, 50)})
+    assert credit.facts[1].sub == "15¢ + 2 × 50¢"
+    assert credit.facts[2].value == "Unlimited"
+    assert xp.facts[1].sub == ""
+    assert (
+        payment_tallies(quote, unit_charges={counter: UnitCharge(3, 2)})[1].facts[1].sub
+        == "3 × 2 XP"
+    )

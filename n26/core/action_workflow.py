@@ -20,6 +20,7 @@ from n26.core.action_stages import (
     action_flow,
     action_start,
 )
+from n26.core.effect_removal import EffectSelectionChanged
 from n26.core.models import ActionRecord, Gang, Miniature, ModelChoiceReceipt
 from n26.core.operations import Refusal, operation
 from n26.core.trading import ConflictingVisit
@@ -545,36 +546,52 @@ def change(actor, pk, target, data):
                         resume_record=record,
                     )
                 return result
-            with operation(gang, actor=actor) as op:
-                command = StageInput(data, target.query, actor, submitted=True, op=op)
-                response = stage(command, fighter, target)
-                if isinstance(response, StagePage):
-                    raise RejectedStage(response)
-                assert isinstance(response, StageNavigation)
-                record = (
-                    ActionRecord.objects.filter(pk=target.key, fighter=fighter).first()
-                    if target.kind == "flow"
-                    else ActionRecord.objects.filter(
-                        fighter=fighter,
-                        action_id=target.key,
-                        request_key=data.get("request_key"),
-                    ).first()
-                )
-                if record is None and target.kind == "start":
-                    from n26.core.action_records import active_action_record
-                    from n26.library.models import Action
-
-                    record = active_action_record(
-                        fighter, Action.objects.get(pk=target.key)
+            try:
+                with operation(gang, actor=actor) as op:
+                    command = StageInput(
+                        data, target.query, actor, submitted=True, op=op
                     )
-                facts = _saved_facts(record, skill_attempt=response.skill_attempt)
-                stored = {
-                    "format": FORMAT,
-                    "next_url": response.href,
-                    "facts": facts,
-                    "notices": command.notices,
-                }
-                op.record_model_choice_receipt(request_key, payload, stored)
+                    response = stage(command, fighter, target)
+                    if isinstance(response, StagePage):
+                        raise RejectedStage(response)
+                    assert isinstance(response, StageNavigation)
+                    record = (
+                        ActionRecord.objects.filter(
+                            pk=target.key, fighter=fighter
+                        ).first()
+                        if target.kind == "flow"
+                        else ActionRecord.objects.filter(
+                            fighter=fighter,
+                            action_id=target.key,
+                            request_key=data.get("request_key"),
+                        ).first()
+                    )
+                    if record is None and target.kind == "start":
+                        from n26.core.action_records import active_action_record
+                        from n26.library.models import Action
+
+                        record = active_action_record(
+                            fighter, Action.objects.get(pk=target.key)
+                        )
+                    facts = _saved_facts(record, skill_attempt=response.skill_attempt)
+                    stored = {
+                        "format": FORMAT,
+                        "next_url": response.href,
+                        "facts": facts,
+                        "notices": command.notices,
+                    }
+                    op.record_model_choice_receipt(request_key, payload, stored)
+            except EffectSelectionChanged as refusal:
+                with operation(gang, actor=actor) as op:
+                    _terminal(
+                        op,
+                        request_key,
+                        payload,
+                        result,
+                        message=refusal.public_message,
+                        resume_record=record if target.kind == "flow" else None,
+                    )
+                return result
             # Settlement can still refuse. Publish success only after it exits.
             result.saved = True
             result.next_url = response.href

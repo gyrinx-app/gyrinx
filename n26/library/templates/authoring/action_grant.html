@@ -3,7 +3,7 @@
 {% block head_title %}Grant {{ action.name }}{% endblock head_title %}
 {% block content %}
     <c-n26.page-header title="Grant {{ action.name }}"
-                       lead="Choose which fighter entries receive this action. You can select several entries at once.">
+                       lead="Choose which model entries receive this action. You can select several entries at once.">
         <c-slot name="breadcrumb">
             <c-ui.breadcrumbs>
                 <c-ui.breadcrumbs.item href="{% url 'authoring-index' %}">Content library</c-ui.breadcrumbs.item>
@@ -23,7 +23,7 @@
     {% elif action.staged %}
         <div class="mt-6 rounded-box border border-box-border p-5 max-w-2xl">
             <h2 class="font-semibold">This action is staged</h2>
-            <p class="mt-2 text-sm text-muted">Put it live before granting it to fighter entries. A built-in grant takes effect for newly hired fighters immediately.</p>
+            <p class="mt-2 text-sm text-muted">Put it live before granting it to model entries. A built-in grant takes effect for newly hired models immediately.</p>
             <c-ui.button href="{% url 'authoring-detail' 'action' action.pk %}"
                          variant="primary"
                          class="mt-4">Review action and put live</c-ui.button>
@@ -34,7 +34,7 @@
             {% if rows %}
                 {% react_island "action-grant" grant_rows %}
             {% else %}
-                <p class="rounded-box border border-box-border p-4 text-muted">No fighter entries yet.</p>
+                <p class="rounded-box border border-box-border p-4 text-muted">No model entries yet.</p>
             {% endif %}
             <div class="mt-5 flex flex-wrap gap-3">
                 <c-ui.button type="submit" variant="success">
@@ -48,7 +48,7 @@
     {% if not is_archived %}
         <div class="mt-8 max-w-2xl rounded-box border border-box-border p-5">
             <h2 class="font-semibold">Limit who can use it</h2>
-            <p class="mt-2 text-sm text-muted">A fighter needs a grant to get this action. This optional limit narrows which granted fighters can use it.</p>
+            <p class="mt-2 text-sm text-muted">A model needs a grant to get this action. This optional limit narrows which granted models can use it.</p>
             {% if current_limit == "custom" %}
                 <p class="mt-3 text-sm">Several limits are configured. Edit them on the action page.</p>
                 <c-ui.button href="{% url 'authoring-detail' 'action' action.pk %}"
@@ -68,7 +68,7 @@
                         <select id="use-limit"
                                 name="use_limit"
                                 class="mt-2 w-full rounded border border-box-border bg-transparent p-2">
-                            <option value="any" {% if current_limit == "any" %}selected{% endif %}>Any fighter</option>
+                            <option value="any" {% if current_limit == "any" %}selected{% endif %}>Any model</option>
                             {% for option in limit_options %}
                                 <option value="{{ option.value }}"
                                         {% if option.value == current_limit %}selected{% endif %}>{{ option.label }}</option>
@@ -79,7 +79,7 @@
                         Save use limit
                     </c-ui.button>
                 </form>
-                <p class="mt-2 text-xs text-muted">Leave this as “Any fighter” when the grants alone determine access.</p>
+                <p class="mt-2 text-xs text-muted">Leave this as “Any model” when the grants alone determine access.</p>
             {% endif %}
         </div>
         <div class="mt-8 max-w-2xl border-t border-box-border pt-6">

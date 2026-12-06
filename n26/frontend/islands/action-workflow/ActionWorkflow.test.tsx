@@ -689,6 +689,49 @@ test("review of an earlier stage conflict preserves the current passive draft", 
     expect(sessionStorage.getItem(currentKey)).toBe(currentDraft);
 });
 
+test("drops unavailable draft effects and submits the displayed selection price", async () => {
+    sessionStorage.setItem(
+        props.draftKey,
+        JSON.stringify({
+            revision: props.values.revision,
+            values: { selection: "stale" },
+        }),
+    );
+    const { container } = render(
+        <ActionWorkflow
+            {...props}
+            fields={["selection"]}
+            hiddenFields={["selection"]}
+            values={{ ...props.values, selection: "" }}
+            facts={{
+                ...props.facts,
+                stage: "choose",
+                roll: null,
+                effectSelection: {
+                    unitPrice: 50,
+                    guidance: "After income.",
+                    type: "Lasting Damage",
+                    choices: [
+                        { key: "first", label: "First result" },
+                        { key: "second", label: "Second result" },
+                    ],
+                },
+            }}
+        />,
+    );
+    for (const name of ["First result", "Second result"])
+        await userEvent.click(screen.getByRole("checkbox", { name }));
+    expect(
+        screen.getByText("Selection price").closest("dl")?.textContent,
+    ).toContain("100¢");
+    const form = container.querySelector("form")!;
+    expect(new FormData(form).get("selection")).toBe("first,second");
+    await userEvent.click(
+        screen.getByRole("checkbox", { name: "First result" }),
+    );
+    expect(new FormData(form).get("selection")).toBe("second");
+});
+
 test("tier details remain inside the radio label and empty errors do not change spacing", async () => {
     render(
         <ActionWorkflow
@@ -906,6 +949,45 @@ const reviewProps: ActionWorkflowProps = {
     draftKey: "draft:record:review",
     recoveryHref: "/flow/review/?recover=1&gang_id=gang",
 };
+test("retains the selected effects and price after a lost confirmation", async () => {
+    vi.stubGlobal("fetch", vi.fn().mockRejectedValue(new Error("lost")));
+    const view = render(
+        <ActionWorkflow
+            {...reviewProps}
+            facts={{
+                ...reviewProps.facts,
+                reviewChoice: {
+                    title: "Effects to remove",
+                    label: "",
+                    description: "",
+                    meta: "",
+                    details: ["Critical Damage (1 of 2)", "Buckled Frame"],
+                },
+                payments: [
+                    [
+                        {
+                            label: "This action",
+                            value: "100¢",
+                            sub: "2 × 50¢",
+                            strong: false,
+                            ruled: false,
+                        },
+                    ],
+                ],
+            }}
+        />,
+    );
+    await userEvent.click(screen.getByRole("button", { name: "Confirm" }));
+    const summary = new URLSearchParams(
+        sessionStorage.getItem(reviewProps.recoveryKey)!,
+    ).get("submitted_summary");
+    expect(summary).toContain("Critical Damage (1 of 2)");
+    expect(summary).toContain("Buckled Frame");
+    expect(summary).toContain("100¢ (2 × 50¢)");
+    view.unmount();
+    render(<ActionWorkflow {...reviewProps} />);
+    expect(screen.getByText(/Buckled Frame/)).toBeTruthy();
+});
 const refreshedReview: ActionWorkflowProps = {
     ...reviewProps,
     values: {

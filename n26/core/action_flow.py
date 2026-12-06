@@ -111,8 +111,27 @@ def payment_figures(quote):
     )
 
 
-def payment_tallies(quote):
+@dataclass(frozen=True)
+class UnitCharge:
+    quantity: int
+    unit_price: int
+
+    def breakdown(self, line):
+        """Explain a quantity charge, including any fixed price paid from the same balance."""
+        if not self.unit_price or not self.quantity:
+            return ""
+        suffix = "¢" if line.balance.resource == Resource.CREDITS else f" {line.name}"
+        fixed = line.amount - self.quantity * self.unit_price
+        if fixed < 0:
+            return ""
+        units = f"{self.quantity} × {self.unit_price}{suffix}"
+        return f"{fixed}{suffix} + {units}" if fixed else units
+
+
+def payment_tallies(quote, *, unit_charges=None):
     """Stack the reviewed balance, payment and remainder like a receipt."""
+
+    charges = unit_charges or {}
 
     def with_unit(value, label):
         return f"{value} {label}" if label else value
@@ -121,7 +140,13 @@ def payment_tallies(quote):
         PaymentTally(
             (
                 Fact("Available", with_unit(figures.available, figures.label)),
-                Fact("This action", with_unit(figures.price, figures.label)),
+                Fact(
+                    "This action",
+                    with_unit(figures.price, figures.label),
+                    sub=charge.breakdown(line)
+                    if (charge := charges.get(line.balance))
+                    else "",
+                ),
                 Fact(
                     "Remaining",
                     with_unit(figures.remaining, figures.label),
@@ -130,7 +155,7 @@ def payment_tallies(quote):
                 ),
             )
         )
-        for figures in payment_figures(quote)
+        for line, figures in zip(quote.lines, payment_figures(quote), strict=True)
     )
 
 

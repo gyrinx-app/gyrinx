@@ -166,7 +166,13 @@ def action_review(record):
     if not record.action.requires_ended_cycle:
         return PostCycleActionReview(" ".join(warnings))
     status = record.fighter.status
-    if status in OUT_OF_ACTION:
+    repairing_critical = (
+        status == Status.CRITICAL
+        and record.outcome_id
+        and record.outcome.remove_selected_effects_id
+        and record.outcome.remove_selected_effects.clear_critical
+    )
+    if status in OUT_OF_ACTION and not repairing_critical:
         warnings.append(f"{record.fighter.name} is {Status(status).label.lower()}.")
     if (
         record.action_id in prior

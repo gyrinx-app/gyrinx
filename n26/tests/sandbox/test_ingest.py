@@ -2299,6 +2299,7 @@ class TestClearing:
         from n26.library.standard_content import (
             TACTICS_CONTRIBUTION_MODIFIERS,
             VISIT_CONTRIBUTION_MODIFIERS,
+            chop_shop_grants,
             fighter_advancement_modifiers,
             lasting_effect_status_modifiers,
             territory_foundation_modifiers,
@@ -2306,7 +2307,9 @@ class TestClearing:
             visit_foundation_modifiers,
         )
 
-        standing = Modifier.objects.all()
+        repair = chop_shop_grants().get()
+        assert repair.library_gangtype_set.filter(name="Escher").exists()
+        standing = Modifier.objects.exclude(pk=repair.pk)
         assert sorted(
             standing.exclude(
                 lasting_effect_status_modifiers()

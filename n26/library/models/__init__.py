@@ -16,6 +16,7 @@ from n26.library.models.actions import (
     RankThreshold,
     RecruitmentAllowanceRule,
     RemovePicks,
+    RemoveSelectedEffects,
     ResolveAdvancement,
 )
 from n26.library.models.assignable import (
@@ -134,6 +135,7 @@ __all__ = [
     "ApplyChange",
     "ApplyChanges",
     "AugmentCarriedItem",
+    "RemoveSelectedEffects",
     "ContributeTradePoints",
     "GiveGangCredits",
     "CounterChange",

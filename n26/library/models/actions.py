@@ -280,6 +280,13 @@ class Outcome(Content):
     family = Family.FOUNDATION
 
     name = models.CharField(max_length=200)
+    remove_selected_effects = models.OneToOneField(
+        "library.RemoveSelectedEffects",
+        on_delete=models.PROTECT,
+        null=True,
+        blank=True,
+        related_name="outcome",
+    )
     augment_carried_item = models.OneToOneField(
         "library.AugmentCarriedItem",
         on_delete=models.PROTECT,
@@ -310,7 +317,12 @@ class Outcome(Content):
             ),
             models.CheckConstraint(
                 condition=exactly_one_of(
-                    ("augment_carried_item", "resolve_advancement", "apply_changes")
+                    (
+                        "augment_carried_item",
+                        "resolve_advancement",
+                        "apply_changes",
+                        "remove_selected_effects",
+                    )
                 ),
                 name="outcome_exactly_one_operation",
             ),
@@ -322,7 +334,10 @@ class Outcome(Content):
     @property
     def operation(self):
         return (
-            self.augment_carried_item or self.resolve_advancement or self.apply_changes
+            self.augment_carried_item
+            or self.resolve_advancement
+            or self.apply_changes
+            or self.remove_selected_effects
         )
 
 
@@ -399,6 +414,21 @@ class ActionPriceComponent(Content):
                 name="action_price_resource_is_complete",
             ),
         ]
+
+
+class RemoveSelectedEffects(Content):
+    """Charge per selected lasting-effect assignment and remove those instances."""
+
+    family = Family.FOUNDATION
+    slot_type = models.ForeignKey("library.SlotType", on_delete=models.PROTECT)
+    unit_price = models.PositiveIntegerField()
+    guidance = models.CharField(max_length=300, blank=True)
+    clear_critical = models.BooleanField(default=False)
+
+    def clean(self):
+        super().clean()
+        if self.slot_type_id and not self.slot_type.is_lasting_effect:
+            raise ValidationError({"slot_type": "Choose a lasting effect type."})
 
 
 class AugmentCarriedItem(Content):

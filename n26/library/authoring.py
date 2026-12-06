@@ -1152,6 +1152,7 @@ def add_action_price_component(
 def create_outcome(
     name,
     operation=None,
+    remove_selected_effects=None,
     augment_carried_item=None,
     resolve_advancement=None,
     apply_changes=None,
@@ -1161,11 +1162,13 @@ def create_outcome(
     from n26.library.models import Outcome
 
     fields = {
+        "RemoveSelectedEffects": "remove_selected_effects",
         "AugmentCarriedItem": "augment_carried_item",
         "ResolveAdvancement": "resolve_advancement",
         "ApplyChanges": "apply_changes",
     }
     configured = {
+        "remove_selected_effects": remove_selected_effects,
         "augment_carried_item": augment_carried_item,
         "resolve_advancement": resolve_advancement,
         "apply_changes": apply_changes,
@@ -1178,6 +1181,24 @@ def create_outcome(
     if sum(value is not None for value in configured.values()) != 1:
         raise ValidationError("An outcome needs exactly one operation.")
     return Outcome.objects.create(name=name, **configured, **kwargs)
+
+
+@guarded_write
+def remove_selected_effects(
+    slot_type, unit_price, guidance="", clear_critical=False, **kwargs
+):
+    from n26.library.models import RemoveSelectedEffects
+
+    configured = RemoveSelectedEffects(
+        slot_type=slot_type,
+        unit_price=unit_price,
+        guidance=guidance,
+        clear_critical=clear_critical,
+        **kwargs,
+    )
+    configured.full_clean()
+    configured.save()
+    return configured
 
 
 @guarded_write

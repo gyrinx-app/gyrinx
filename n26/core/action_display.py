@@ -103,6 +103,7 @@ def page_data(request, page, target, *, errors=None, conflict=False):
             ],
             "receipt": [asdict(fact) for fact in context.get("receipt", [])],
             "outcomes": context.get("outcomes", []),
+            "effectSelection": context.get("effect_selection"),
             "items": [
                 {
                     "key": row["key"],

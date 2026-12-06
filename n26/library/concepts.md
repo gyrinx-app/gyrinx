@@ -356,9 +356,11 @@ Where the slot type does not allow repeats, the picker marks the pickables alrea
 
 ## Actions and outcomes
 
-An **action** is an assignable capability a fighter may use at recruitment or after a cycle. Its inherited price is the price of acquiring the capability. Its **use price** is a separate ordered list: every component is paid together. A component spends either gang credits or an identified counter on the gang or fighter. An empty list means that using the action is free.
+An **action** is an assignable capability a model may use at recruitment or after a cycle. Its inherited price is the price of acquiring the capability. Its **use price** is a separate ordered list: every component is paid together. A component spends either gang credits or an identified counter on the gang or fighter. An empty list means there is no fixed use price.
 
-An action lists one or more **outcomes** in order. Each outcome has one typed operation: augment one carried item's tier ladder, resolve an advancement slot, or apply an ordered set of counter changes, pick removals and gang credit payments. Several actions may list the same outcome.
+An action lists one or more **outcomes** in order. Each outcome has one typed operation: augment one carried item's tier ladder, resolve an advancement slot, remove selected lasting effects, or apply an ordered set of counter changes, pick removals and gang credit payments. Several actions may list the same outcome.
+
+**Remove selected lasting effects** lets the player choose individual results on the model card. The outcome sets the lasting effect type and the credits per result, payable on confirmation. It can also give timing guidance and return a Critical model to Active when the last effect causing that status is removed.
 
 An action can require an ended campaign cycle. Its optional fighter limit counts different fighters in the gang who have completed that action during the cycle. Players and arbitrators can exceed the limit after reviewing a warning.
 

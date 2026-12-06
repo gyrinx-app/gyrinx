@@ -81,6 +81,7 @@ export type ActionFactsData = {
         title: string;
         description: string;
         meta: string;
+        details?: string[];
         source?: string;
         roll?: number | null;
     } | null;
@@ -180,6 +181,15 @@ function ActionSummary({ facts: f }: { facts: ActionFactsData }) {
                                 <h3 className={recipe.title}>
                                     {selected.title}
                                 </h3>
+                                {selected.details && (
+                                    <ul className={recipe.description}>
+                                        {selected.details.map(
+                                            (detail, index) => (
+                                                <li key={index}>{detail}</li>
+                                            ),
+                                        )}
+                                    </ul>
+                                )}
                                 {selected.description && (
                                     <p className={recipe.description}>
                                         {selected.description}

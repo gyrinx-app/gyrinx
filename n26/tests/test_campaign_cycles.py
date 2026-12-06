@@ -2795,6 +2795,248 @@ def ended_sequence(
     return gang, fighter, start
 
 
+@pytest.fixture
+def chop_shop(ended_sequence, vehicle_type, make_profile, player):
+    from n26.core.operations import operation
+    from n26.library.models import Action, Pickable, Slot
+    from n26.library.standard_content import STANDARD_CONTENT
+    from n26.tests.sandbox.actions import hire
+
+    gang, fighter, start = ended_sequence
+    setup = STANDARD_CONTENT["visit-chop-shop"]
+    STANDARD_CONTENT["lasting-effect-tables"].create()
+    setup.create()
+    setup.create()
+    assert setup.status() == "complete"
+    vehicle = hire(
+        gang, make_profile("Crawler", profile_type=vehicle_type), "Ash crawler"
+    )
+    damage = Pickable.objects.get(
+        slot_type__name="Lasting Damage", name="Critical Damage"
+    )
+    other = (
+        Pickable.objects.filter(slot_type=damage.slot_type)
+        .exclude(name="Critical Damage")
+        .first()
+    )
+    with operation(gang, actor=player) as op:
+        anchor = op.assign(Slot.objects.get(name="Lasting Damage"), miniature=vehicle)
+        critical = op.choose(anchor, damage)
+        duplicate = op.choose(anchor, damage)
+        remaining = op.choose(anchor, other)
+        op.set_status(vehicle, "critical")
+    action = Action.objects.get(name="Visit Chop Shop")
+    return gang, vehicle, action, start, (critical, duplicate, remaining)
+
+
+def test_chop_shop_lists_current_damage_on_this_vehicle_in_one_query(
+    chop_shop, ended_sequence, player, django_assert_num_queries
+):
+    from n26.core.effect_removal import assignments, options
+    from n26.core.models import ActionRecord
+    from n26.core.operations import operation
+    from n26.library.models import Pickable
+
+    gang, vehicle, action, _, rows = chop_shop
+    _, other_model, _ = ended_sequence
+    damage = rows[0].pickable.slot_type
+    historical = Pickable.objects.create(
+        name="Resolved damage", slot_type=damage, record_only=True
+    )
+    with operation(gang, actor=player) as op:
+        op.choose(rows[0].chosen_for, historical)
+        op.assign(rows[0].pickable, miniature=vehicle)
+        other_anchor = op.assign(rows[0].chosen_for.slot, miniature=other_model)
+        op.choose(other_anchor, rows[0].pickable)
+    preview = ActionRecord(gang=gang, fighter=vehicle, action=action)
+    configured = action.outcomes.get().outcome.operation
+    with django_assert_num_queries(1):
+        choices = options(list(assignments(preview, configured)))
+    assert [row["key"] for row in choices] == [str(row.pk) for row in rows]
+
+
+def test_authored_repair_with_one_effect_starts_at_review_from_model(
+    chop_shop, player, client
+):
+    from django.urls import reverse
+
+    from n26.core.models import ActionRecord
+    from n26.core.operations import operation
+
+    gang, vehicle, action, _, (critical, duplicate, other) = chop_shop
+    action.requires_ended_cycle = False
+    action.save(update_fields=["requires_ended_cycle"])
+    with operation(gang, actor=player) as op:
+        op.remove(duplicate)
+        op.remove(other)
+    before = gang.recompute_credits()
+    response = client.get(
+        reverse("n26-action-start", args=[vehicle.pk, action.pk]), follow=True
+    )
+    review = response.context["action_props"]
+    assert review["facts"]["stage"] == "review"
+    assert not ActionRecord.objects.filter(action=action).exists()
+    confirmation = client.post(review["commandHref"], review["values"])
+    assert confirmation.status_code == 200, confirmation.content
+    assert gang.recompute_credits() == before - 50
+
+
+def test_chop_shop_selects_instances_and_pays_once(chop_shop, player, owner, client):
+    from n26.core.models import ActionRecord
+
+    gang, vehicle, action, start, (critical, duplicate, remaining) = chop_shop
+    before = gang.recompute_credits()
+    choose = start(action, vehicle)
+    choices = choose["facts"]["effectSelection"]["choices"]
+    assert len(choices) == 3
+    assert {row["label"] for row in choices if "Critical" in row["label"]} == {
+        "Critical Damage (1 of 2)",
+        "Critical Damage (2 of 2)",
+    }
+    select = client.post(
+        choose["commandHref"],
+        {**choose["values"], "selection": f"{critical.pk},{duplicate.pk}"},
+    )
+    assert select.status_code == 200, select.content
+    review = client.get(select.json()["nextUrl"]).context["action_props"]
+    assert review["facts"]["stage"] == "review"
+    charge = review["facts"]["payments"][0][1]
+    assert (charge["label"], charge["value"], charge["sub"]) == (
+        "This action",
+        "100¢",
+        "2 × 50¢",
+    )
+    assert not review["facts"]["reviewChoice"]["meta"]
+    assert gang.recompute_credits() == before
+    client.force_login(owner)
+    review = client.get(select.json()["nextUrl"]).context["action_props"]
+    for _ in range(2):
+        confirm = client.post(review["commandHref"], review["values"])
+        assert confirm.status_code == 200, confirm.content
+    receipt = client.get(confirm.json()["nextUrl"]).context["action_props"]
+    assert receipt["facts"]["reviewChoice"]["title"] == "Effects removed"
+    assert receipt["facts"]["payments"][0][1] == charge
+    assert gang.recompute_credits() == before - 100
+    vehicle.refresh_from_db()
+    assert vehicle.status == "active"
+    for row in (critical, duplicate, remaining):
+        row.refresh_from_db()
+    assert critical.archived and duplicate.archived and not remaining.archived
+    assert ActionRecord.objects.filter(action=action, state="completed").count() == 1
+
+
+def test_chop_shop_skips_single_selection_and_refuses_unaffordable_repair(
+    chop_shop, player, client
+):
+    from n26.core.models import ActionRecord
+    from n26.core.operations import operation
+
+    gang, vehicle, action, start, (critical, duplicate, other) = chop_shop
+    with operation(gang, actor=player) as op:
+        op.remove(duplicate)
+        op.remove(other)
+        op.adjust_credits(20 - gang.recompute_credits(), "Stash spent")
+    review = start(action, vehicle)
+    assert review["facts"]["stage"] == "review"
+    assert review["facts"]["reviewChoice"]["details"] == ["Critical Damage"]
+    response = client.post(review["commandHref"], review["values"])
+    assert response.status_code != 200
+    assert gang.recompute_credits() == 20
+    critical.refresh_from_db()
+    vehicle.refresh_from_db()
+    assert not critical.archived and vehicle.status == "critical"
+    assert not ActionRecord.objects.filter(action=action, state="completed").exists()
+
+
+def test_repair_quote_limits_the_combined_credit_price(chop_shop):
+    from n26.core.action_records import _outcome_quote
+    from n26.core.models import ActionRecord
+
+    gang, vehicle, action, _, (first, second, _) = chop_shop
+    outcome = action.outcomes.get().outcome
+    record = ActionRecord(gang=gang, fighter=vehicle, action=action)
+    action.use_price.create(resource="credits", payer="gang", amount=2_147_483_647 - 50)
+    quote = _outcome_quote(record, outcome, {"effects": [str(first.pk)]})
+    assert quote.lines[0].amount == 2_147_483_647
+    with pytest.raises(Refusal, match="more credits than the stash can hold"):
+        _outcome_quote(record, outcome, {"effects": [str(first.pk), str(second.pk)]})
+
+
+def test_repair_keeps_the_meaning_of_held_critical_modifiers(chop_shop, player):
+    from n26.core.effect_removal import target
+    from n26.core.models import ActionRecord
+    from n26.core.operations import operation
+    from n26.library.models import Pickable, Slot
+
+    gang, vehicle, action, _, (first, second, _) = chop_shop
+    configured = action.outcomes.get().outcome.operation
+    preview = ActionRecord(gang=gang, fighter=vehicle)
+    terms = {"effects": [str(first.pk), str(second.pk)]}
+    modifier = first.pickable.modifiers.get(op_sets_status__status="critical")
+    modifier.archived = True
+    modifier.staged = True
+    modifier.save(update_fields=["archived", "staged"])
+    assert target(preview, configured, terms)["clear_critical"]
+    slot = Slot.objects.get(name="Lasting Injury")
+    other = Pickable.objects.create(name="Structural damage", slot_type=slot.slot_type)
+    other.modifiers.add(modifier)
+    with operation(gang, actor=player) as op:
+        op.assign(other, miniature=vehicle)
+    assert target(preview, configured, terms)["clear_critical"]
+    with operation(gang, actor=player) as op:
+        op.choose(op.assign(slot, miniature=vehicle), other)
+    assert not target(preview, configured, terms)["clear_critical"]
+
+
+def test_chop_shop_rejects_duplicate_stale_or_foreign_effects(
+    chop_shop, player, client
+):
+    from django.urls import reverse
+
+    from n26.core.models import ActionRecord
+    from n26.core.operations import operation
+
+    gang, vehicle, action, start, (critical, duplicate, remaining) = chop_shop
+    start(action, vehicle)
+    record = ActionRecord.objects.get(action=action)
+    outcome = record.outcome
+    before = gang.recompute_credits()
+    for ids in ([], [str(critical.pk)] * 2, [str(vehicle.pk)]):
+        with pytest.raises(Refusal), operation(gang, actor=player) as op:
+            op.review_action(record, outcome=outcome, terms={"effects": ids})
+    with operation(gang, actor=player) as op:
+        record = op.review_action(
+            record, outcome=outcome, terms={"effects": [str(critical.pk)]}
+        )
+        assert not record.review["target"]["clear_critical"]
+    review_url = reverse("n26-action-flow", args=[vehicle.pk, record.pk, "review"])
+    submitted = client.get(review_url).context["action_props"]
+    with operation(gang, actor=player) as op:
+        op.remove(critical)
+    with pytest.raises(Refusal), operation(gang, actor=player) as op:
+        op.complete_action(
+            record, revision=record.revision, review=record.review, outcome=outcome
+        )
+    for _ in range(2):
+        response = client.post(submitted["commandHref"], submitted["values"])
+        assert response.status_code == 409
+        conflict = response.json()
+        assert conflict["code"] == "unavailable"
+        assert conflict["terminal"]
+    assert gang.recompute_credits() == before
+    choose = client.get(conflict["reviewUrl"], follow=True).context["action_props"]
+    assert choose["facts"]["stage"] == "choose"
+    assert choose["values"]["selection"] == ""
+    saved = client.post(
+        choose["commandHref"], {**choose["values"], "selection": str(duplicate.pk)}
+    )
+    assert saved.status_code == 200, saved.content
+    with operation(gang, actor=player) as op:
+        op.cancel_action(record)
+    assert gang.recompute_credits() == before
+    assert not start(action, vehicle)["facts"]["post_cycle_warning"]
+
+
 def test_train_cannot_undo_only_the_xp_from_a_mixed_reward(
     ended_sequence, player, client, campaign
 ):

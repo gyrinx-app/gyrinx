@@ -45,6 +45,41 @@ def draft(**changes):
 class TestCreatingAnAction:
     """The form's combined fields make one atomic authored action."""
 
+    def test_author_selects_lasting_effect_and_unit_price(self, default_pack):
+        damage = SlotType.objects.create(name="Wear", is_lasting_effect=True)
+        result = {
+            "name": "Service components",
+            "operation": "remove_effects",
+            "slotType": str(damage.pk),
+            "unitPrice": "15",
+            "clearCritical": False,
+            "guidance": "Resolve after income.",
+        }
+        action = create_from_draft(
+            draft(useMode="free", requiresEndedCycle=True, outcomes=[result])
+        )
+        effect = action.outcomes.get().outcome.remove_selected_effects
+        assert (
+            effect.slot_type,
+            effect.unit_price,
+            effect.guidance,
+            effect.clear_critical,
+        ) == (damage, 15, "Resolve after income.", False)
+        tier = SlotType.objects.create(name="Equipment tier")
+        from n26.library.forms import generate_form
+        from n26.library.specs import specs
+
+        form = generate_form(specs()["remove_selected_effects"])()
+        assert not form.fields["slot_type"].queryset.filter(pk=tier.pk).exists()
+        effect.slot_type = tier
+        with pytest.raises(ValidationError, match="lasting effect"):
+            effect.clean()
+        with pytest.raises(ValidationError, match="lasting effect"):
+            create_from_draft(
+                draft(name="Invalid", outcomes=[{**result, "slotType": str(tier.pk)}])
+            )
+        assert not Action.objects.filter(name="Invalid").exists()
+
     def test_a_paid_action_creates_its_outcome_without_granting_it(self, default_pack):
         tier = SlotType.objects.create(name="Augmentation")
         action = create_from_draft(
@@ -417,16 +452,15 @@ class TestUseLimits:
         ):
             set_use_limit(action, "any")
 
-    def test_vehicle_profile_type_cannot_limit_a_fighter_action(
+    def test_vehicle_profile_type_can_limit_a_model_action(
         self, default_pack, person_type
     ):
         action = Action.objects.create(name="Trial", timing="post_cycle")
         vehicle = ProfileType.objects.create(
             name="Vehicle", statline_type=person_type.statline_type
         )
-        with pytest.raises(ValidationError, match="Fighter profile type"):
-            set_use_limit(action, f"type:{vehicle.pk}")
-        assert not action.usable_by_profile_types.exists()
+        set_use_limit(action, f"type:{vehicle.pk}")
+        assert list(action.usable_by_profile_types.all()) == [vehicle]
 
     def test_limit_changes_lock_the_action(self, default_pack):
         action = Action.objects.create(name="Trial", timing="post_cycle")
@@ -534,7 +568,7 @@ class TestAuthoringPages:
 
         assert page.status_code == 200
         assert page.context["rows"] == []
-        assert b"No fighter entries yet" in page.content
+        assert b"No model entries yet" in page.content
 
     def test_optional_use_limit_does_not_grant_the_action(
         self, admin_client, default_pack, make_profile
