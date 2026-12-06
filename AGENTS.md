@@ -30,8 +30,10 @@ Load the relevant skill before working in its area. Use `gyrinx-conventions`
 for Django and domain changes, `microcopy` for user-facing text,
 `design-system` for UI, `feature-review` for changed user flows,
 `design-refinement` for the final rendered design pass,
-`n26-react` for N26 interactions, `sql-performance` for
-database-backed pages, `worktree-db` for database lifecycle work,
+`n26-workflow-migration` when adding or changing an N26 player interaction,
+and `n26-endpoint-migration` when the action saves player data. Use
+`n26-react` for implementation, `sql-performance` for database-backed
+pages, `worktree-db` for database lifecycle work,
 `dev-server` for local browser testing, `ci-job-logs` when a GitHub Actions job
 fails while the run is still going, and `canvas-viewer` for `.canvas.tsx`
 artifacts when the IDE Canvas surface is unavailable. Use

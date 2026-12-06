@@ -207,7 +207,7 @@ def test_new_commands_require_a_valid_stable_key(gang, owner, kit, raw):
 
 
 def test_native_and_json_purchase_adapters_use_the_same_price_and_destination(
-    client, gang, owner, kit
+    client, gang, owner, kit, endpoint_result
 ):
     import json
 
@@ -227,7 +227,7 @@ def test_native_and_json_purchase_adapters_use_the_same_price_and_destination(
     )
     response = client.post(reverse("n26-equip-stash-command", args=[gang.pk]), data)
     assert response.status_code == 200
-    result = response.json()
+    result = endpoint_result(response)
     assert result["outcome"] == "completed"
     assert "Sword" in json.dumps(result["page"]["sections"])
     assert "about" not in json.dumps(result["page"]["sections"])
