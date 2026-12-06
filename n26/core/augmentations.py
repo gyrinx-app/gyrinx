@@ -8,7 +8,14 @@ from dataclasses import asdict, dataclass, is_dataclass
 from django.db.models import Q
 from django.utils import timezone
 
-from n26.core.card import Node, build_card, build_modifier_index, carriers, node_for
+from n26.core.card import (
+    Node,
+    build_card,
+    build_modifier_index,
+    carriers,
+    node_for,
+    project_counters,
+)
 from n26.core.choice_ratings import rating_for_pick
 from n26.core.effects import compute
 from n26.core.models import Assignment, SlotSelection
@@ -52,38 +59,6 @@ def _refuse(message):
     raise Refusal(message)
 
 
-def _project_counters(card, projected):
-    """Apply reviewed post-payment counter values to an in-memory card."""
-    if not projected:
-        return card
-
-    def project(nodes):
-        for node in nodes:
-            assignment = node.assignment
-            value = (
-                projected.get(str(assignment.pk)) if assignment is not None else None
-            )
-            counter = (
-                getattr(assignment, "counter_value", None)
-                if assignment is not None
-                else None
-            )
-            if value is not None and counter is not None:
-                assignment = copy(assignment)
-                assignment._state = copy(assignment._state)
-                assignment._state.fields_cache = dict(assignment._state.fields_cache)
-                counter = copy(counter)
-                counter.value = value
-                assignment._state.fields_cache["counter_value"] = counter
-                node.assignment = assignment
-
-    project(card.all_nodes())
-    if card.gang_card is not None:
-        project(card.gang_card.all_nodes())
-        card.gang_card.acquired = None
-    return card
-
-
 def _copy_node(node):
     cloned = copy(node)
     cloned.children = [_copy_node(child) for child in node.children]
@@ -112,7 +87,7 @@ def _ladders(record, configured, *, card=None, projected=None):
     """Resolve exact carried items and their single configured ladder."""
     card = card or build_card(record.fighter, with_statlines=True)
     if projected:
-        card = _project_counters(_copy_card(card), projected)
+        card = project_counters(_copy_card(card), projected)
     effective = _copy_card(card)
     compute(effective, build_modifier_index(carriers(effective)))
     nodes = list(effective.all_nodes())

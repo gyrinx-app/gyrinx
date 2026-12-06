@@ -1585,10 +1585,11 @@ class TestTheFoundationsBackfill:
         assert all(
             item.status() == "complete"
             for key, item in STANDARD_CONTENT.items()
-            if key != "territory-credit-actions"
+            if key not in {"territory-credit-actions", "post-cycle-trading-post"}
         )
         # The import supplies the Ambot, Agitator and Slopper profiles.
         assert STANDARD_CONTENT["territory-credit-actions"].check() == (1, 3)
+        assert STANDARD_CONTENT["post-cycle-trading-post"].check() == (4, 5)
         assert GangType.objects.count() == 17
 
         call_command("n26_backfill_foundations")

@@ -96,6 +96,20 @@ def _outcome(spec):
                         _choice(SlotType, change.get("slotType"), "slot type")
                     )
                 )
+            elif change.get("kind") == "trade_points":
+                changes.append(
+                    authoring.contribute_trade_points(
+                        amount=_integer(change.get("amount"), "Trade Points", minimum=1)
+                    )
+                )
+            elif change.get("kind") == "trade_points_from_counter":
+                changes.append(
+                    authoring.contribute_trade_points(
+                        counter=_choice(
+                            Counter, change.get("counter"), "contribution counter"
+                        )
+                    )
+                )
             elif change.get("kind") == "credits":
                 changes.append(
                     authoring.give_gang_credits(
@@ -200,18 +214,44 @@ def create_from_draft(raw):
     elif mode != "free":
         raise ValidationError("Choose how uses work.")
     outcomes = [_outcome(spec) for spec in specs]
+    if not ended_cycle and any(
+        row.apply_changes_id
+        and row.apply_changes.changes.filter(
+            contribute_trade_points__isnull=False
+        ).exists()
+        for row in outcomes
+    ):
+        raise ValidationError(
+            "Start this action from an ended cycle to contribute Trade Points."
+        )
     if len({row.pk for row in outcomes}) != len(outcomes):
         raise ValidationError("Each outcome can appear only once.")
     action = authoring.create_action(
         name,
         timing,
-        outcomes=outcomes,
+        outcomes=(),
         requires_ended_cycle=ended_cycle,
         cycle_fighter_limit=limit,
         use_price=price,
         allowance_rule=allowance,
         price=_integer(draft.get("acquisitionPrice", 0), "acquisition price"),
     )
+    for position, (spec, outcome) in enumerate(zip(specs, outcomes, strict=True)):
+        required = spec.get("eligibilityCounter")
+        extra = spec.get("additionalUse", False)
+        if not isinstance(extra, bool):
+            raise ValidationError(
+                "Choose whether the outcome uses the ordinary action."
+            )
+        authoring.add_action_outcome(
+            action,
+            outcome,
+            position=position,
+            eligibility_counter=_choice(Counter, required, "eligibility counter")
+            if required
+            else None,
+            additional_use=extra,
+        )
     return action
 
 

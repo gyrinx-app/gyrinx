@@ -52,6 +52,7 @@ def page_data(request, page, target, *, errors=None, conflict=False):
         "resume_href",
         "back_label",
         "done_href",
+        "visit_href",
         "cancel_href",
         "undo_href",
         "undo_label",

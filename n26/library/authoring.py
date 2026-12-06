@@ -1096,14 +1096,28 @@ def create_action(
 
 
 @guarded_write
-def add_action_outcome(action, outcome, position=None, **kwargs):
+def add_action_outcome(
+    action,
+    outcome,
+    position=None,
+    eligibility_counter=None,
+    additional_use=False,
+    **kwargs,
+):
     """Add one possible result to an action, at the end unless placed."""
     from n26.library.models import ActionOutcome
 
+    if (eligibility_counter or additional_use) and not action.requires_ended_cycle:
+        raise ValidationError("Choose an ended-cycle action for these outcome rules.")
     if position is None:
         position = action.outcomes.count()
     return ActionOutcome.objects.create(
-        action=action, outcome=outcome, position=position, **kwargs
+        action=action,
+        outcome=outcome,
+        position=position,
+        eligibility_counter=eligibility_counter,
+        additional_use=additional_use,
+        **kwargs,
     )
 
 
@@ -1248,6 +1262,7 @@ def add_apply_change(apply_changes, change, position=None, **kwargs):
     """Add one typed change in execution order."""
     from n26.library.models import (
         ApplyChange,
+        ContributeTradePoints,
         CounterChange,
         GiveGangCredits,
         RemovePicks,
@@ -1258,11 +1273,22 @@ def add_apply_change(apply_changes, change, position=None, **kwargs):
     field = {
         CounterChange: "counter_change",
         RemovePicks: "remove_picks",
+        ContributeTradePoints: "contribute_trade_points",
         GiveGangCredits: "give_gang_credits",
     }[type(change)]
     return ApplyChange.objects.create(
         apply_changes=apply_changes, position=position, **{field: change}, **kwargs
     )
+
+
+@guarded_write
+def contribute_trade_points(amount=None, counter=None, **kwargs):
+    from n26.library.models import ContributeTradePoints
+
+    effect = ContributeTradePoints(amount=amount, counter=counter, **kwargs)
+    effect.full_clean()
+    effect.save()
+    return effect
 
 
 @guarded_write

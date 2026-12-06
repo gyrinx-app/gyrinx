@@ -2206,9 +2206,13 @@ def perform(plan, *, staged=False):
                 if planned.kind == kind:
                     performer.perform_one(planned)
         if plan.pack.is_default:
-            from n26.library.standard_content import grant_imported_territory_actions
+            from n26.library.standard_content import (
+                grant_imported_territory_actions,
+                grant_imported_visit_actions,
+            )
 
             grant_imported_territory_actions(result.created.values())
+            grant_imported_visit_actions(result.created.values())
         if staged:
             _stage_created(result)
     return result
@@ -2775,6 +2779,7 @@ def _imported(pack=None):
         territory_foundation_modifiers,
         train_action_grant_modifiers,
         visit_contribution_counter,
+        visit_foundation_modifiers,
     )
 
     scope = {} if pack is None else {"pack": pack}
@@ -2797,7 +2802,15 @@ def _imported(pack=None):
     spared = Q(pk__in=())
     visit_counter = visit_contribution_counter()
     if visit_counter is not None:
-        spared = Q(contributes_to_counter__counter=visit_counter)
+        # The trader's top-ups belong to its imported profile. Rebuild them on import.
+        trader_rules = (
+            Profile.objects.in_default_pack()
+            .filter(name__iexact="Underhive Trader", qualifier="")
+            .values("modifiers")
+        )
+        spared = Q(contributes_to_counter__counter=visit_counter) & ~Q(
+            pk__in=trader_rules.filter(modifiers__isnull=False)
+        )
     # The lasting-effect tables' own status effects are standard content
     # too, and they hold nothing an import made.
     spared |= lasting_effect_status_modifiers()
@@ -2807,6 +2820,7 @@ def _imported(pack=None):
     spared |= fighter_advancement_modifiers()
     spared |= train_action_grant_modifiers()
     spared |= territory_foundation_modifiers()
+    spared |= visit_foundation_modifiers()
     # Conditions on retained modifiers must keep the subtype identities they name.
     kept_subtypes = HasSubtypes.objects.filter(
         scope__modifier__in=Modifier.objects.filter(spared),

@@ -41,7 +41,9 @@ def _outcome_detail(row):
         return f"Resolve the {row.resolve_advancement.slot} slot"
     details = []
     for member in row.apply_changes.changes.all():
-        if member.give_gang_credits_id:
+        if member.contribute_trade_points_id:
+            details.append(str(member.contribute_trade_points))
+        elif member.give_gang_credits_id:
             details.append(str(member.give_gang_credits))
         elif member.counter_change_id:
             change = member.counter_change
@@ -114,6 +116,7 @@ def new_action(request):
                     )
                     .prefetch_related(
                         "apply_changes__changes__give_gang_credits",
+                        "apply_changes__changes__contribute_trade_points__counter",
                         "apply_changes__changes__counter_change__counter",
                         "apply_changes__changes__remove_picks__slot_type",
                     )

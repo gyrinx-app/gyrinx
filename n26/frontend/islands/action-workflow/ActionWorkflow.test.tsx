@@ -95,6 +95,33 @@ afterEach(() => {
     window.history.replaceState(null, "", "/");
 });
 
+test("the completed receipt takes the player to their open gang visit", () => {
+    const onNavigate = vi.fn();
+    render(
+        <ActionWorkflow
+            {...props}
+            facts={{
+                ...props.facts,
+                stage: "done",
+                done_href: "/sequence/",
+                visit_href: "/gang/visit/",
+                submit_label: undefined,
+            }}
+            onNavigate={onNavigate}
+        />,
+    );
+    const receipt = screen
+        .getByRole("heading", { name: "Completed" })
+        .closest("section");
+    const visit = screen.getByRole("link", { name: "View gang visit" });
+    expect(receipt?.contains(visit)).toBe(true);
+    expect(receipt?.contains(screen.getByRole("link", { name: "Done" }))).toBe(
+        false,
+    );
+    fireEvent.click(visit);
+    expect(onNavigate).toHaveBeenCalledWith("/gang/visit/");
+});
+
 test("a post-cycle rule warning leaves the action available to confirm", () => {
     render(
         <ActionWorkflow

@@ -228,7 +228,9 @@ export function ActionFacts({
     modelName,
     frozen,
     onNavigate,
+    completedAction,
 }: {
+    completedAction?: ReactNode;
     facts: ActionFactsData;
     modelName: string;
     frozen: boolean;
@@ -319,6 +321,7 @@ export function ActionFacts({
                         )}
                     </Alert>
                 )}
+                {f.stage === "done" && completedAction}
             </FormSection>
         );
     }

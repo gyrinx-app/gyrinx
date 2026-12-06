@@ -133,13 +133,29 @@ def action_review(record):
     ):
         return PostCycleActionReview()
     completed = completed_actions(record.gang, record.cycle_id).exclude(pk=record.pk)
-    prior = set(
+    uses = list(
         completed.filter(fighter_id=record.fighter_id).values_list(
-            "action_id", flat=True
+            "action_id", "outcome_id", "review__additional_use"
         )
     )
+    prior = {action for action, _, _ in uses}
+    ordinary = {action for action, _, additional in uses if not additional}
+    additional_use = (
+        record.outcome_id
+        and record.action.outcomes.filter(
+            outcome_id=record.outcome_id, additional_use=True
+        ).exists()
+    )
     warnings = []
-    if prior and not (
+    if additional_use:
+        if any(
+            action == record.action_id and outcome == record.outcome_id and extra
+            for action, outcome, extra in uses
+        ):
+            warnings.append(
+                f"{record.fighter.name} has already used {record.outcome} in {record.cycle.name}. Continuing records another use."
+            )
+    elif ordinary and not (
         record.action_id in prior
         and is_standard_action(record.action, "Suit Evolution")
     ):
@@ -191,6 +207,11 @@ def action_review(record):
             warnings.append(
                 f"This gang has reached its limit of {limit} fighters for {record.action} this cycle."
             )
+    if additional_use:
+        limit_details = (
+            *limit_details,
+            "This uses the model’s additional action for this outcome.",
+        )
     return PostCycleActionReview(" ".join(warnings), count, limit, limit_details)
 
 
