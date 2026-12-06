@@ -3312,13 +3312,16 @@ def _create_chop_shop():
     from django.db import transaction
 
     from n26.library import authoring
+    from n26.library.models import ProfileType, SlotType
 
     with transaction.atomic():
         action, damage, vehicle = _repair_parts()
-        if not damage or not vehicle:
-            raise ValidationError(
-                "Set up the model characteristics and lasting effect tables first."
-            )
+        if not vehicle:
+            _create_model_characteristics()
+            vehicle = _by_name(ProfileType, "Vehicle")
+        if not damage or not damage.is_lasting_effect:
+            _create_lasting_effect_tables()
+            damage = _by_name(SlotType, "Lasting Damage")
         if not action:
             outcome = authoring.create_outcome(
                 "Repair lasting damage",
