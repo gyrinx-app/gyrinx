@@ -3418,6 +3418,7 @@ def answer_invitation(request, pk):
 @login_required
 def campaign_grouping(request, pk):
     """Only the arbitrator sets shared grouping and colours."""
+    from n26.core.campaign_grouping_page import campaign_grouping_page
     from n26.core.campaign_table import label_options
     from n26.core.campaigns import campaign_operation
     from n26.core.forms import CampaignGroupingForm
@@ -3425,6 +3426,7 @@ def campaign_grouping(request, pk):
     from n26.core.render import _arbitrators_additions
 
     found = _own_campaign_or_404(request, pk, with_owner_badge=False)
+    back = reverse("n26-campaign", args=[found.pk]) + "#gangs"
     _, slots = _arbitrators_additions(found)
     form = CampaignGroupingForm(
         request.POST or None,
@@ -3440,14 +3442,13 @@ def campaign_grouping(request, pk):
             form.add_error(None, str(error))
         else:
             messages.success(request, "Gang grouping saved.")
-            return redirect(reverse("n26-campaign", args=[found.pk]) + "#gangs")
+            return redirect(back)
     return render(
         request,
         "n26/campaign_grouping.html",
         {
             "campaign": found,
             "form": form,
-            "groups": form.groups,
-            "back": reverse("n26-campaign", args=[found.pk]) + "#gangs",
+            "grouping_page": campaign_grouping_page(request, found, form, back),
         },
     )
