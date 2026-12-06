@@ -3,6 +3,7 @@
 import json
 import re
 from functools import cache
+from html import unescape
 from pathlib import Path
 from urllib.parse import urljoin
 from uuid import uuid4
@@ -14,10 +15,17 @@ from django.core.exceptions import ImproperlyConfigured
 from django.template.base import token_kwargs
 from django.templatetags.static import static
 from django.utils.html import format_html, format_html_join, json_script
-from django.utils.safestring import mark_safe
+from django.utils.safestring import SafeData, mark_safe
 
 register = template.Library()
 BUILD = Path(__file__).resolve().parents[1] / "static" / "n26" / "react"
+
+
+def cotton_text(value):
+    """Decode Cotton's escaped attributes before React escapes the props again."""
+    if value is None:
+        return ""
+    return unescape(str(value)) if isinstance(value, SafeData) else str(value)
 
 
 @cache

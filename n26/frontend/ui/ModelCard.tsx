@@ -1,6 +1,8 @@
 import cotton from "../generated/cotton.json";
 import { useId, useRef, useState } from "react";
 import { useAnchoredPlacement, useDismiss } from "./anchoredPanel";
+import { useBusyControl } from "./Busy";
+import { useSheetDialog } from "./useSheetDialog";
 import {
     ButtonLink,
     HelpPopover,
@@ -108,9 +110,15 @@ export function ModelStatusLink({
     colour: StoredFacts["statusColour"];
     sheetDialog?: boolean;
 }) {
-    const request = { "data-n26-sheet-dialog": sheetDialog || undefined };
+    const { pending, openSheetDialog } = useSheetDialog(sheetDialog);
+    const busyProps = useBusyControl(pending);
     return label ? (
-        <a href={href} className={cotton.modelCard.status[colour]} {...request}>
+        <a
+            href={href}
+            className={cotton.modelCard.status[colour]}
+            onClick={openSheetDialog}
+            {...busyProps}
+        >
             {label}
         </a>
     ) : (
@@ -119,7 +127,8 @@ export function ModelStatusLink({
             size="xs"
             variant="ghost"
             className={`${cotton.modelCard.compactLink} !text-muted !font-normal`}
-            {...request}
+            onClick={openSheetDialog}
+            busy={pending}
         >
             Active
         </ButtonLink>

@@ -4,12 +4,10 @@ The server selects destinations, ordering and separators. React renders
 those props and handles keyboard interaction.
 """
 
-from html import unescape
-
 from django import template
-from django.utils.safestring import SafeData
 
 from n26.core.listing import DANGER, LINK, Action
+from n26.core.templatetags.react import cotton_text
 
 register = template.Library()
 
@@ -18,28 +16,19 @@ VARIANTS = ("default", "ghost")
 ALIGNS = ("start", "end")
 
 
-def _text(value):
-    # A Cotton string attribute arrives already escaped: "O'Brien" is
-    # O&#x27;Brien by the time a component sees it. React escapes again when
-    # it draws, so decode it here, once. Plain Python strings are left alone.
-    if value is None:
-        return ""
-    return unescape(str(value)) if isinstance(value, SafeData) else str(value)
-
-
 def _entry(item):
     if isinstance(item, Action):
         if item.kind != LINK:
             raise ValueError(f"An action menu draws links only, not {item.kind!r}")
         return {
-            "label": _text(item.label),
-            "href": _text(item.target),
+            "label": cotton_text(item.label),
+            "href": cotton_text(item.target),
             "tone": "danger" if item.tone == DANGER else "default",
             "separatorBefore": item.separator_before,
         }
     return {
-        "label": _text(item["label"]),
-        "href": _text(item.get("href", "")),
+        "label": cotton_text(item["label"]),
+        "href": cotton_text(item.get("href", "")),
         "tone": "danger" if item.get("tone") == "danger" else "default",
         "separatorBefore": bool(item.get("separator_before")),
     }
@@ -75,7 +64,7 @@ def action_menu_props(
     button already supplies aria-label.
     """
     props = {
-        "label": _text(label),
+        "label": cotton_text(label),
         "trigger": _choice(trigger, TRIGGERS, "trigger"),
         "variant": _choice(variant, VARIANTS, "variant"),
         "align": _choice(align, ALIGNS, "align"),

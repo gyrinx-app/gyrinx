@@ -1798,6 +1798,7 @@ class TestBuyingWithoutRebuildingThePage:
 
         from n26.core.reconcile import assert_reconciled
         from n26.library.models import Wargear
+        from n26.tests.test_react_helpers import island_props
 
         knife = Wargear.objects.get(name="Knife")
         client.force_login(tester)
@@ -1821,6 +1822,10 @@ class TestBuyingWithoutRebuildingThePage:
         assert "Knife" in card
         assert "More for Knife" in card
         assert "sell=" in card
+        status = island_props(response, "model-card-control")
+        assert status["href"] == reverse("n26-gang", args=[fighter.gang.pk]) + (
+            f"?status={fighter.pk}&back=edit"
+        )
         said = json.loads(response["HX-Trigger"])["n26-toasts"]
         assert [item["variant"] for item in said] == ["success"]
         assert "Bought Knife" in said[0]["message"]
@@ -1910,7 +1915,7 @@ class TestTheWiringEveryActLeansOn:
         """Delegated handling covers controls created after htmx's initial wiring."""
         js = _support_js()
 
-        assert 'event.target.closest("a[hx-get], a[data-n26-sheet-dialog]")' in js
+        assert 'event.target.closest("a[hx-get]")' in js
         # A control htmx did wire handles its own click first and calls
         # preventDefault, so nothing is requested twice.
         assert "event.defaultPrevented" in js

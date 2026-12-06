@@ -3,6 +3,7 @@
 import json
 import re
 from pathlib import Path
+from types import SimpleNamespace
 
 import pytest
 from bs4 import BeautifulSoup
@@ -17,6 +18,7 @@ from n26.core.templatetags.action_menu import (
     link_actions,
     owned_action_links,
 )
+from n26.core.templatetags.model_card_panels import model_status_props
 
 
 def render(source: str, **context) -> str:
@@ -36,6 +38,14 @@ def props_of(html):
 
 def link(label, target, tone=SECONDARY):
     return Action(label=label, kind=LINK, target=target, tone=tone)
+
+
+def test_model_status_keeps_the_edit_return_query_from_cotton():
+    card = SimpleNamespace(status_label="Active", status_colour="ink")
+    href = "/n26/gangs/gang/?status=model&back=edit"
+    assert model_status_props(card, escape(href), True)["href"] == href
+    literal = "/n26/gangs/gang/?name=literal&amp;value"
+    assert model_status_props(card, literal, True)["href"] == literal
 
 
 def test_owned_menu_orders_links_and_uses_the_sheet_dialog():

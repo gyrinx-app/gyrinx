@@ -69,10 +69,31 @@ it("places a model-card action menu outside the weapon table's scrolling box", a
     trigger.focus();
     await user.keyboard("{ArrowDown}");
     expect(screen.getByRole("menu").classList.contains("fixed")).toBe(true);
-    expect(item("View gang").getAttribute("data-n26-sheet-dialog")).toBe(
-        "true",
-    );
     expect(item("View gang").getAttribute("href")).toBe("/gang");
+});
+
+it("keeps the trigger busy until the sheet completes the dialog request", () => {
+    const { trigger } = setup({ sheetDialog: true });
+    let complete: (() => void) | undefined;
+    function accept(event: Event) {
+        event.preventDefault();
+        complete = (event as CustomEvent<{ complete(): void }>).detail.complete;
+    }
+    document.body.addEventListener("n26:sheet-dialog", accept);
+    try {
+        fireEvent.keyDown(trigger, { key: "ArrowDown" });
+        fireEvent.click(item("View gang"));
+        expect(trigger.getAttribute("aria-busy")).toBe("true");
+        fireEvent.keyDown(trigger, { key: "ArrowDown" });
+        expect(screen.queryByRole("menu")).toBeNull();
+        expect(complete).toBeTypeOf("function");
+        act(() => complete?.());
+        expect(trigger.hasAttribute("aria-busy")).toBe(false);
+        fireEvent.keyDown(trigger, { key: "ArrowDown" });
+        expect(screen.getByRole("menu")).toBeTruthy();
+    } finally {
+        document.body.removeEventListener("n26:sheet-dialog", accept);
+    }
 });
 
 describe("ActionMenu keyboard", () => {

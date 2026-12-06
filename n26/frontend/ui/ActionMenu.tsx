@@ -10,6 +10,7 @@ import cotton from "../generated/cotton.json";
 import { useAnchoredPlacement, useDismiss } from "./anchoredPanel";
 import { Glyph } from "./glyph";
 import { useBusyControl } from "./Busy";
+import { useSheetDialog } from "./useSheetDialog";
 
 export type ActionMenuItem = {
     label: string;
@@ -69,7 +70,8 @@ export function ActionMenu({
     const inline =
         trigger === "inline-ellipsis" || trigger === "inline-chevron";
     const showDots = trigger === "ellipsis" || trigger === "inline-ellipsis";
-    const busyProps = useBusyControl();
+    const { pending, openSheetDialog } = useSheetDialog(sheetDialog);
+    const busyProps = useBusyControl(pending);
     const triggerId = useId();
     const panelId = useId();
     const root = useRef<HTMLDivElement>(null);
@@ -277,7 +279,6 @@ export function ActionMenu({
                                 role="menuitem"
                                 tabIndex={-1}
                                 href={item.href}
-                                data-n26-sheet-dialog={sheetDialog || undefined}
                                 data-busy-id={busyProps["data-busy-id"]}
                                 className={
                                     item.tone === "danger"
@@ -289,7 +290,8 @@ export function ActionMenu({
                                         preventScroll: true,
                                     })
                                 }
-                                onClick={() => {
+                                onClick={(event) => {
+                                    openSheetDialog(event);
                                     button.current?.focus();
                                     setOpen(false);
                                 }}
