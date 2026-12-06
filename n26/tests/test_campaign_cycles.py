@@ -2948,6 +2948,20 @@ def test_chop_shop_skips_single_selection_and_refuses_unaffordable_repair(
     assert not ActionRecord.objects.filter(action=action, state="completed").exists()
 
 
+def test_repair_quote_limits_the_combined_credit_price(chop_shop):
+    from n26.core.action_records import _outcome_quote
+    from n26.core.models import ActionRecord
+
+    gang, vehicle, action, _, (first, second, _) = chop_shop
+    outcome = action.outcomes.get().outcome
+    record = ActionRecord(gang=gang, fighter=vehicle, action=action)
+    action.use_price.create(resource="credits", payer="gang", amount=2_147_483_647 - 50)
+    quote = _outcome_quote(record, outcome, {"effects": [str(first.pk)]})
+    assert quote.lines[0].amount == 2_147_483_647
+    with pytest.raises(Refusal, match="more credits than the stash can hold"):
+        _outcome_quote(record, outcome, {"effects": [str(first.pk), str(second.pk)]})
+
+
 def test_repair_keeps_the_meaning_of_held_critical_modifiers(chop_shop, player):
     from n26.core.effect_removal import target
     from n26.core.models import ActionRecord

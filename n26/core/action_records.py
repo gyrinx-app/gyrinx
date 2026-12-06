@@ -235,7 +235,10 @@ def _outcome_quote(record, outcome, terms):
         return quote
     effects = terms.get("effects")
     amount = configured.unit_price * len(effects) if isinstance(effects, list) else 0
-    if amount > 2_147_483_647:
+    fixed_credits = sum(
+        line.amount for line in quote.lines if line.balance.resource == Resource.CREDITS
+    )
+    if fixed_credits + amount > 2_147_483_647:
         raise Refusal(
             "The selected effects require more credits than the stash can hold."
         )
