@@ -1,0 +1,11 @@
+{% load react %}
+{% if entry.pin_control %}
+    {% react_island "profile-pin" entry.pin_control %}
+{% elif entry.pinned %}
+    <span class="inline-flex items-center gap-1 text-xs text-muted"
+          title="Pinned to this profile"
+          data-profile-pin>
+        <c-n26.icon name="pin" class="size-3.5" />
+        Pinned
+    </span>
+{% endif %}

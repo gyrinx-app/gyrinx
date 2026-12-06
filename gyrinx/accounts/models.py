@@ -274,6 +274,7 @@ class UserProfile(Base):
         "account page.",
     )
 
+    bio = models.CharField(max_length=150, blank=True, default="")
     location = models.CharField(
         max_length=20, blank=True, default="", validators=[validate_profile_location]
     )
@@ -410,3 +411,23 @@ class UserProfile(Base):
         # Select by rank rather than list position so it doesn't depend on
         # registry ordering.
         return max(automatic, key=lambda b: b.rank)
+
+
+class ProfilePin(models.Model):
+    """An account's chosen gang or campaign, identified by its edition reader."""
+
+    profile = models.ForeignKey(
+        UserProfile, on_delete=models.CASCADE, related_name="pins"
+    )
+    edition = models.CharField(max_length=3, choices=[("n23", "N23"), ("n26", "N26")])
+    record_key = models.CharField(max_length=64)
+
+    def __str__(self):
+        return f"{self.edition}:{self.record_key} on profile {self.profile_id}"
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(
+                fields=["profile", "edition", "record_key"], name="unique_profile_pin"
+            ),
+        ]

@@ -5,13 +5,14 @@ canonical address and shared page, and receives only prepared display data.
 """
 
 from collections.abc import Callable
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import datetime
 from urllib.parse import urlencode
 
 from django.contrib.auth import get_user_model
 from django.core.paginator import Paginator
 from django.http import Http404
+from django.middleware.csrf import get_token
 from django.shortcuts import redirect, render
 from django.urls import reverse
 from django.utils.text import slugify
@@ -46,6 +47,9 @@ class ProfileEntry:
     icon: str = ""
     modified: datetime | None = None
     sheet: ProfileGangSheet | None = None
+    pin_key: str = ""
+    pinned: bool = False
+    pin_control: dict | None = None
 
     @property
     def wealth(self):
@@ -172,6 +176,39 @@ def user_profile(
     except UserProfile.DoesNotExist:
         profile = UserProfile(user=person)
     colour = profile.colour if profile.colour in GANG_COLOURS else ""
+    from gyrinx.accounts.models import ProfilePin
+
+    pinned = set(
+        ProfilePin.objects.filter(profile__user=person, edition=tab).values_list(
+            "record_key", flat=True
+        )
+    )
+    own = request.user.is_authenticated and request.user.pk == person.pk
+    sections = tuple(
+        replace(
+            section,
+            entries=tuple(
+                replace(
+                    entry,
+                    pinned=entry.pin_key in pinned,
+                    pin_control={
+                        "actionUrl": reverse("profile-pin", args=[person.username])
+                        + "?"
+                        + request.GET.urlencode(),
+                        "csrfToken": get_token(request),
+                        "edition": tab,
+                        "recordKey": entry.pin_key,
+                        "pinned": entry.pin_key in pinned,
+                        "name": entry.name,
+                    }
+                    if own and entry.pin_key
+                    else None,
+                )
+                for entry in section.entries
+            ),
+        )
+        for section in sections
+    )
     category = request.GET.get("category", "")
     if tab == "n23" and category in ("public-gangs", "unlisted"):
         category = "lists"
@@ -193,6 +230,7 @@ def user_profile(
         )
     elif sort == "wealth":
         entries.sort(key=lambda e: e.wealth, reverse=True)
+    entries.sort(key=lambda entry: not entry.pinned)
     page = Paginator(entries, 7).get_page(request.GET.get("page"))
 
     def listing_href(**changes):
@@ -209,6 +247,8 @@ def user_profile(
         "platform/user_profile.html",
         {
             "person": person,
+            "profile_bio": profile.bio,
+            "profile_share_url": profile_href(person, tab),
             "profile_location": profile.location,
             "profile_picture": profile.picture.url if profile.picture else "",
             "profile_colour": colour,

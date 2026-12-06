@@ -488,3 +488,37 @@ def test_profile_actions_match_the_viewers_actual_role(
     )
     assert bool(impersonate) == (role == "administrator")
     assert not page.select('[data-react-name="profile-settings"]')
+
+
+def test_both_n26_record_types_can_be_pinned_without_revealing_archives(
+    client, people, gang_type, campaign_type
+):
+    from gyrinx.accounts.models import ProfilePin
+
+    _, player, _ = people
+    gang = found_gang("Pin this gang", gang_type, owner=player)
+    campaign = found_campaign("Pin this campaign", campaign_type, owner=player)
+    client.force_login(player)
+    for kind, record in (
+        ("gang", gang),
+        ("campaign", campaign),
+    ):
+        response = client.post(
+            reverse("profile-pin", args=[player.username]),
+            {
+                "edition": "n26",
+                "record_key": f"{kind}:{record.pk}",
+                "pinned": "true",
+            },
+            follow=True,
+        )
+        assert response.status_code == 200
+        assert response.context["page"].object_list[0].pinned
+    assert ProfilePin.objects.filter(profile__user=player, edition="n26").count() == 2
+    with operation(gang, actor=player) as op:
+        op.archive_gang()
+    response = client.get(
+        reverse("user-profile", args=[player.username]),
+        {"tab": "n26", "category": "gangs"},
+    )
+    assert not response.context["page"].object_list

@@ -75,6 +75,7 @@
                 </c-n26.page-header>
             </div>
             <div class="flex w-full shrink-0 flex-wrap items-center gap-2 sm:w-auto">
+                <c-n26.share url="{{ profile_share_url }}" size="sm" :compact="False" />
                 {% if profile_settings %}
                     {% react_island "profile-settings" profile_settings %}
                 {% endif %}
@@ -91,6 +92,12 @@
                 {% endif %}
             </div>
         </div>
+        {% if profile_bio or profile_settings %}
+            <div class="space-y-1" data-profile-bio>
+                {% if profile_bio %}<p class="whitespace-pre-wrap break-words text-sm">{{ profile_bio }}</p>{% endif %}
+                {% if profile_settings %}<div id="profile-bio-edit"></div>{% endif %}
+            </div>
+        {% endif %}
         {% if social_links %}
             <ul class="flex flex-wrap gap-x-2 gap-y-2 text-sm"
                 aria-label="Social links">
@@ -136,7 +143,11 @@
                                                                  layout="menu"
                                                                  :actions="False"
                                                                  campaign_name="{{ entry.state }}"
-                                                                 campaign_href="{{ entry.detail_href }}" />
+                                                                 campaign_href="{{ entry.detail_href }}">
+                                        <c-slot name="trailing">
+                                            {% include "platform/includes/profile_pin.html" %}
+                                        </c-slot>
+                                    </c-n26.record-table.gang-row>
                                 {% else %}
                                     <div class="flex items-center justify-between gap-4 py-3">
                                         <div class="min-w-0 flex-1 text-ink-900 dark:text-ink-100">
@@ -150,6 +161,7 @@
                                             {% if entry.state %}<p class="mt-1 text-sm text-muted">{% if entry.detail_href %}Campaign: <c-n26.link href="{{ entry.detail_href }}">{{ entry.state }}</c-n26.link>{% else %}{{ entry.state }}{% endif %}</p>{% endif %}
                                         </div>
                                         <div class="flex shrink-0 flex-wrap items-center justify-end gap-3 text-sm text-muted">
+                                            {% include "platform/includes/profile_pin.html" %}
                                             {% if entry.stars is not None %}<span class="inline-flex items-center gap-1" title="Stars"><c-n26.icon name="star" class="size-4" />{{ entry.stars }}<span class="sr-only">star{{ entry.stars|pluralize }}</span></span>{% endif %}
                                         </div>
                                     </div>

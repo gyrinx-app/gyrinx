@@ -10,6 +10,7 @@ import {
     Input,
     Icon,
     TickListOption,
+    Textarea,
 } from "../../ui";
 
 type Cropper = {
@@ -46,6 +47,7 @@ export type ProfileSettingsProps = {
     discord: string;
     discordUserId: string;
     location: string;
+    bio: string;
     extraLinks: string[];
     removeExtraLinks: boolean;
     pictureUrl: string;
@@ -61,6 +63,10 @@ export function ProfileSettings(props: ProfileSettingsProps) {
     const id = useId();
     const [open, setOpen] = useState(props.open);
     const [pictureOpened, setPictureOpened] = useState(false);
+    const [bioOpened, setBioOpened] = useState(false);
+    const [bio, setBio] = useState(props.bio);
+    const bioInput = useRef<HTMLTextAreaElement>(null);
+    const bioSlot = document.getElementById("profile-bio-edit");
     const pictureSlot = document.getElementById("profile-picture-slot");
     const [links, setLinks] = useState(props.links);
     const [instagram, setInstagram] = useState(props.instagram);
@@ -90,6 +96,10 @@ export function ProfileSettings(props: ProfileSettingsProps) {
     const submitted = useRef(false);
     const staged = useRef<File | null>(null);
     const stagedUrl = useRef("");
+
+    useEffect(() => {
+        if (open && bioOpened) bioInput.current?.focus();
+    }, [open, bioOpened]);
 
     useEffect(() => {
         if (open && pictureOpened) input.current?.focus();
@@ -219,6 +229,7 @@ export function ProfileSettings(props: ProfileSettingsProps) {
         setDiscord(props.discord);
         setDiscordUserId(props.discordUserId);
         setLocation(props.location);
+        setBio(props.bio);
         setRemoveExtraLinks(props.removeExtraLinks);
         setColour(props.colour);
         setRemovePicture(false);
@@ -239,11 +250,28 @@ export function ProfileSettings(props: ProfileSettingsProps) {
                         title="Edit profile picture"
                         className="absolute inset-0 rounded-full cursor-pointer focus-ring"
                         onClick={() => {
+                            setBioOpened(false);
                             setPictureOpened(true);
                             setOpen(true);
                         }}
                     />,
                     pictureSlot,
+                )}
+            {bioSlot &&
+                createPortal(
+                    <Button
+                        id={`${id}-bio-edit`}
+                        variant="ghost"
+                        size="xs"
+                        onClick={() => {
+                            setPictureOpened(false);
+                            setBioOpened(true);
+                            setOpen(true);
+                        }}
+                    >
+                        Edit bio
+                    </Button>,
+                    bioSlot,
                 )}
             <Button
                 id={`${id}-menu`}
@@ -253,6 +281,7 @@ export function ProfileSettings(props: ProfileSettingsProps) {
                 size="sm"
                 onClick={() => {
                     setPictureOpened(false);
+                    setBioOpened(false);
                     setOpen(true);
                 }}
             >
@@ -264,7 +293,11 @@ export function ProfileSettings(props: ProfileSettingsProps) {
                         cropFile ? "Crop profile picture" : "Profile settings"
                     }
                     returnFocusId={
-                        pictureOpened ? `${id}-avatar` : `${id}-menu`
+                        pictureOpened
+                            ? `${id}-avatar`
+                            : bioOpened
+                              ? `${id}-bio-edit`
+                              : `${id}-menu`
                     }
                     pending={pending || encoding}
                     onDismiss={dismiss}
@@ -306,6 +339,28 @@ export function ProfileSettings(props: ProfileSettingsProps) {
                                 )}
                             </Alert>
                         )}
+                        <Field
+                            label="Bio"
+                            htmlFor={`${id}-bio`}
+                            errors={props.errors.bio || []}
+                            description="Up to 150 characters. Your bio is public."
+                        >
+                            <Textarea
+                                id={`${id}-bio`}
+                                name="bio"
+                                ref={bioInput}
+                                value={bio}
+                                maxLength={150}
+                                rows={3}
+                                onChange={(event) => setBio(event.target.value)}
+                            />
+                            <p
+                                className="mt-1 text-right text-xs text-muted"
+                                aria-live="polite"
+                            >
+                                {bio.length}/150
+                            </p>
+                        </Field>
                         <Field
                             label="Profile picture"
                             htmlFor={`${id}-picture`}

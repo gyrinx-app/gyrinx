@@ -74,6 +74,7 @@ def sections(person, request):
             icons[gang.content_house_id] = str(house_icon(gang.content_house))
         entry = ProfileEntry(
             name=gang.name,
+            pin_key=f"gang:{gang.pk}",
             is_gang=True,
             colour=gang.theme_color,
             icon=icons[gang.content_house_id],
@@ -109,6 +110,7 @@ def sections(person, request):
         ProfileEntry(
             campaign.name,
             reverse("core:campaign", args=[campaign.pk]),
+            pin_key=f"campaign:{campaign.pk}",
             stars=campaign.star_count,
             state=campaign.get_status_display(),
         )

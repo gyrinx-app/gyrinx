@@ -63,6 +63,7 @@ def sections(person, request):
         ProfileEntry(
             gang.name,
             reverse("n26-gang", args=[gang.pk]),
+            pin_key=f"gang:{gang.pk}",
             detail=gang.gang_type.name,
             is_gang=True,
             colour=gang.colour,
@@ -102,6 +103,7 @@ def sections(person, request):
             ProfileEntry(
                 campaign.name,
                 reverse("n26-campaign", args=[campaign.pk]),
+                pin_key=f"campaign:{campaign.pk}",
                 detail=campaign.campaign_type.name,
                 state=campaign.get_status_display(),
             )

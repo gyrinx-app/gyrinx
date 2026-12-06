@@ -2241,6 +2241,7 @@ def recipes():
                 "users",
                 "ellipsis-vertical",
                 "cog",
+                "pin",
                 "info",
                 "check",
                 "check-check",

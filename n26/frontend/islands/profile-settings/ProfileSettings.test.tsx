@@ -14,6 +14,7 @@ const props: ProfileSettingsProps = {
     discord: "",
     discordUserId: "",
     location: "",
+    bio: "",
     extraLinks: [],
     removeExtraLinks: false,
     pictureUrl: "",
@@ -72,7 +73,7 @@ describe("profile settings", () => {
         await open();
         expect(screen.queryByRole("menu")).toBeNull();
         const dialog = screen.getByRole("dialog");
-        expect(within(dialog).getAllByRole("textbox")).toHaveLength(7);
+        expect(within(dialog).getAllByRole("textbox")).toHaveLength(8);
         expect(dialog.querySelector("form")?.getAttribute("enctype")).toBe(
             "multipart/form-data",
         );
@@ -284,4 +285,32 @@ it("rejects markup in a crop URL before it reaches the image or Cropper", () => 
         screen.getByAltText("Picture to crop").getAttribute("src"),
     ).toBeNull();
     expect(create).not.toHaveBeenCalled();
+});
+
+it("opens bio editing from the profile, caps input and restores the draft on Cancel", async () => {
+    const slot = document.createElement("div");
+    slot.id = "profile-bio-edit";
+    document.body.append(slot);
+    try {
+        render(<ProfileSettings {...props} bio="Original bio" />);
+        const user = userEvent.setup();
+        const trigger = screen.getByRole("button", { name: "Edit bio" });
+        await user.click(trigger);
+        const bio = screen.getByRole("textbox", {
+            name: "Bio",
+        }) as HTMLTextAreaElement;
+        expect(document.activeElement).toBe(bio);
+        await user.clear(bio);
+        await user.type(bio, "a".repeat(151));
+        expect(bio.value.length).toBe(150);
+        expect(new FormData(bio.form!).get("bio")).toBe("a".repeat(150));
+        await user.click(screen.getByRole("button", { name: "Cancel" }));
+        expect(document.activeElement).toBe(trigger);
+        await open();
+        expect(
+            (screen.getByLabelText("Bio") as HTMLTextAreaElement).value,
+        ).toBe("Original bio");
+    } finally {
+        slot.remove();
+    }
 });

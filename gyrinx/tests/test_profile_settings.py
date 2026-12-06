@@ -451,3 +451,49 @@ def test_location_accepts_exactly_twenty_characters():
     form = ProfileSettingsForm({"snapshot": "unused", "location": "W" * 20})
     assert form.is_valid(), form.errors
     assert form.cleaned_data["location"] == "W" * 20
+
+
+@pytest.mark.parametrize("length,valid", [(150, True), (151, False)])
+def test_bio_has_a_150_character_limit(length, valid):
+    form = ProfileSettingsForm({"snapshot": "unused", "bio": "a" * length})
+    assert form.is_valid() is valid
+
+
+@pytest.mark.django_db
+def test_bio_saves_with_settings_is_escaped_and_can_be_cleared(client, user):
+    data = edit_data(client, user)
+    data["bio"] = '<script>alert("bio")</script>'
+    response = client.post(
+        reverse("profile-settings", args=[user.username]), data, follow=True
+    )
+    assert response.status_code == 200
+    assert UserProfile.objects.get(user=user).bio == data["bio"]
+    page = BeautifulSoup(response.content, "html.parser")
+    assert page.select_one("[data-profile-bio] p").text == data["bio"]
+    assert not page.select("[data-profile-bio] script")
+    assert island(response)["bio"] == data["bio"]
+    client.logout()
+    public = BeautifulSoup(
+        client.get(reverse("user-profile", args=[user.username])).content, "html.parser"
+    )
+    assert public.select_one("[data-profile-bio] p").text == data["bio"]
+    assert not public.select_one("#profile-bio-edit")
+    data = edit_data(client, user)
+    data["bio"] = ""
+    assert (
+        client.post(reverse("profile-settings", args=[user.username]), data).status_code
+        == 302
+    )
+    assert UserProfile.objects.get(user=user).bio == ""
+
+
+@pytest.mark.django_db
+def test_bio_validation_preserves_the_draft_and_saved_value(client, user):
+    UserProfile.objects.get_or_create(user=user)
+    data = edit_data(client, user)
+    data["bio"] = "a" * 151
+    response = client.post(reverse("profile-settings", args=[user.username]), data)
+    assert response.status_code == 400
+    assert island(response)["bio"] == data["bio"]
+    assert island(response)["errors"]["bio"]
+    assert UserProfile.objects.get(user=user).bio == ""

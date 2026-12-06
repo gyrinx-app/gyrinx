@@ -31,11 +31,13 @@ def state(profile):
         profile.instagram_handle,
         profile.discord_handle,
         profile.discord_user_id,
+        profile.bio,
     ]
 
 
 class ProfileSettingsForm(forms.Form):
     snapshot = forms.CharField()
+    bio = forms.CharField(required=False, max_length=150, strip=False)
     location = forms.CharField(
         required=False, max_length=20, validators=[validate_profile_location]
     )
@@ -132,6 +134,7 @@ def settings_props(request, person, profile, form=None, *, conflict=False):
         if form is not None
         else {
             "colour": profile.colour,
+            "bio": profile.bio,
             "location": profile.location,
             "instagram": profile.instagram_handle,
             "discord": profile.discord_handle,
@@ -148,6 +151,7 @@ def settings_props(request, person, profile, form=None, *, conflict=False):
         if form is not None
         else signing.dumps([person.pk, state(profile)], salt=SALT),
         "colour": values.get("colour", ""),
+        "bio": values.get("bio", ""),
         "location": values.get("location", ""),
         "instagram": values.get("instagram", ""),
         "discord": values.get("discord", ""),
@@ -200,7 +204,8 @@ def profile_settings(request, username):
             if not form.cleaned_data["remove_extra_links"]:
                 desired_links += profile.social_links[3:]
             unchanged = (
-                profile.location == form.cleaned_data["location"]
+                profile.bio == form.cleaned_data["bio"]
+                and profile.location == form.cleaned_data["location"]
                 and profile.instagram_handle == form.cleaned_data["instagram"]
                 and profile.discord_handle == form.cleaned_data["discord"]
                 and profile.discord_user_id == form.cleaned_data["discord_user_id"]
@@ -222,6 +227,7 @@ def profile_settings(request, username):
                 conflict = True
                 status = 409
             else:
+                profile.bio = form.cleaned_data["bio"]
                 profile.social_links = desired_links
                 profile.location = form.cleaned_data["location"]
                 profile.instagram_handle = form.cleaned_data["instagram"]
@@ -238,6 +244,7 @@ def profile_settings(request, username):
                             "picture",
                             "social_links",
                             "colour",
+                            "bio",
                             "location",
                             "instagram_handle",
                             "discord_handle",
