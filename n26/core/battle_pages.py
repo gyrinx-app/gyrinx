@@ -4,6 +4,7 @@ Each island posts the form the view already validates. These functions only
 describe the rows and fields that view has already chosen.
 """
 
+from django.middleware.csrf import get_token
 from django.urls import reverse
 from django.utils.formats import date_format
 
@@ -52,6 +53,39 @@ def _choice(form, name, field_id, *, value=None):
             }
             for choice, label in form.fields[name].choices
         ],
+    }
+
+
+def battle_outcome_page(request, campaign, battle, form):
+    """Project the bound outcome form, including its original battle revision."""
+    route = [campaign.pk, battle.pk]
+    back = reverse("n26-battle", args=route)
+    winners = form["winners"]
+    checked = {str(value) for value in winners.value() or []}
+    breadcrumbs = _trail(campaign, "Record outcome")
+    breadcrumbs.insert(-1, _crumb(battle.title, back))
+    return {
+        "action": reverse("n26-campaign-battle-outcome", args=route),
+        "cancelUrl": back,
+        "battleTitle": battle.title,
+        "breadcrumbs": breadcrumbs,
+        "csrfToken": get_token(request),
+        "revision": _text(form["revision"]),
+        "result": _choice(form, "result", "battle-result"),
+        "winners": {
+            "name": winners.name,
+            "label": winners.label,
+            "errors": _errors(winners),
+            "options": [
+                {
+                    "value": str(value),
+                    "label": str(label),
+                    "checked": str(value) in checked,
+                }
+                for value, label in winners.field.choices
+            ],
+        },
+        "errors": [*form.non_field_errors(), *_errors(form["revision"])],
     }
 
 

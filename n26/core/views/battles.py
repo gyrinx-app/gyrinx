@@ -13,7 +13,11 @@ from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
 from django.views.decorators.http import require_POST
 
-from n26.core.battle_pages import archived_battles_page, battles_page
+from n26.core.battle_pages import (
+    archived_battles_page,
+    battle_outcome_page,
+    battles_page,
+)
 from n26.core.battle_permissions import may_record_gang
 from n26.core.campaign_permissions import may_change_battle_scenario, may_record_outcome
 from n26.core.campaigns import battle_stake, campaign_operation
@@ -440,5 +444,9 @@ def record_battle_outcome(request, pk, battle_pk):
     return render(
         request,
         "n26/battle_outcome.html",
-        {"campaign": campaign, "battle": found, "form": form},
+        {
+            "campaign": campaign,
+            "battle": found,
+            "outcome": battle_outcome_page(request, campaign, found, form),
+        },
     )
