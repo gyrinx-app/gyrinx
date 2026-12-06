@@ -2770,12 +2770,12 @@ def ended_sequence(
     )
     client.force_login(player)
 
-    def start(action):
+    def start(action, model=None):
         response = client.post(
             sequence,
             {
                 "command": "start",
-                "fighter": fighter.pk,
+                "fighter": (model or fighter).pk,
                 "action": action.pk,
                 "key": str(uuid4()),
             },
@@ -2889,3 +2889,226 @@ def test_deleted_campaign_preserves_owner_access_to_receipts_and_cancel(
     assert gang.recompute_credits() == balance
     post_cycle_flag.delete()
     assert client.get(receipt_url).status_code == 404
+
+
+def test_authored_visits_pool_points_and_retain_each_receipt(
+    ended_sequence, player, client
+):
+    import json
+
+    from n26.core.browse import TRADING_POST, browse
+    from n26.core.models import ActionRecord
+    from n26.core.operations import operation
+    from n26.core.trading import receipt_for
+    from n26.library import authoring
+    from n26.library.action_builder import create_from_draft
+    from n26.tests.sandbox.actions import buy, refund
+
+    gang, fighter, start = ended_sequence
+    counter = authoring.create_counter("Visit allowance")
+    with operation(gang, actor=player) as op:
+        value = op.assign(counter, miniature=fighter)
+        op.tally(value, 2)
+    gear = authoring.create_wargear("Trade kit", price=5, trade_point_price=1)
+    post = authoring.create_trading_post(contains=[type(gear)])
+    line = next(
+        row for row in browse(post, TRADING_POST).all_lines() if row.name == gear.name
+    )
+    undo_urls = []
+    for name, change, amount in (
+        (
+            "Rank visit",
+            {"kind": "trade_points_from_counter", "counter": str(counter.pk)},
+            2,
+        ),
+        ("Extra visit", {"kind": "trade_points", "amount": "1"}, 1),
+    ):
+        action = create_from_draft(
+            json.dumps(
+                {
+                    "name": name,
+                    "timing": "post_cycle",
+                    "requiresEndedCycle": True,
+                    "useMode": "free",
+                    "outcomes": [
+                        {
+                            "name": f"{name} contribution",
+                            "operation": "changes",
+                            "changes": [change],
+                        }
+                    ],
+                }
+            )
+        )
+        with operation(gang, actor=player) as op:
+            op.assign(action, miniature=fighter)
+        review = start(action)
+        assert review["facts"]["receipt"][0]["value"] == f"+{amount} TP"
+        confirm = client.post(review["commandHref"], review["values"])
+        assert confirm.status_code == 200, confirm.content
+        assert client.post(review["commandHref"], review["values"]).status_code == 200
+        receipt = client.get(confirm.json()["nextUrl"]).context["action_props"]
+        assert any(
+            line["value"] == f"+{amount} TP" for line in receipt["facts"]["receipt"]
+        )
+        undo_urls.append(receipt["facts"]["undo_href"])
+        if amount == 2:
+            purchase = buy(fighter, line)
+        record = ActionRecord.objects.get(action=action, fighter=fighter)
+        event = record.ledger_events.get(kind=LedgerEvent.Kind.VISITED_TRADING_POST)
+        gang.refresh_from_db()
+        assert (event.trading_post_visit_id, event.cycle_id, event.actor_id) == (
+            gang.open_visit.pk,
+            record.cycle_id,
+            player.pk,
+        )
+    receipt = receipt_for(gang)
+    assert (receipt.available, receipt.spent, receipt.remaining) == (3, 1, 2)
+    assert len(receipt.contributors) == 2
+    # Removing the later contribution is safe. The first contribution backs the purchase.
+    undo = client.get(undo_urls[1]).context["action_props"]
+    assert client.post(undo["commandHref"], undo["values"]).status_code == 200
+    blocked = client.get(undo_urls[0]).context["action_props"]
+    assert blocked["facts"]["stage"] == "unavailable"
+    refund(purchase)
+    undo = client.get(undo_urls[0]).context["action_props"]
+    assert client.post(undo["commandHref"], undo["values"]).status_code == 200
+    gang.refresh_from_db()
+    assert receipt_for(gang).available == 0
+    assert not receipt_for(gang).contributors
+
+
+@pytest.mark.parametrize("extra_first", [True, False])
+def test_connected_and_ordinary_visit_each_have_one_use(
+    ended_sequence, player, client, make_profile, extra_first
+):
+    from n26.core.operations import operation
+    from n26.core.trading import receipt_for
+    from n26.library import authoring
+    from n26.library.models import Action, Subtype
+    from n26.library.standard_content import STANDARD_CONTENT
+
+    gang, fighter, start = ended_sequence
+    skill = authoring.create_skill("Connected")
+    make_profile("Underhive Trader")
+    seed = STANDARD_CONTENT["post-cycle-trading-post"]
+    seed.create()
+    seed.create()
+    assert seed.check() == (5, 5)
+    action = Action.objects.get(name="Visit Trading Post")
+    with operation(gang, actor=player) as op:
+        op.assign(skill, miniature=fighter)
+        op.assign(Subtype.objects.get(name="Leader"), miniature=fighter)
+
+    def review(additional):
+        choose = start(action)
+        key = str(action.outcomes.get(additional_use=additional).outcome_id)
+        selected = client.post(
+            choose["commandHref"], {**choose["values"], "outcome": key}
+        )
+        assert selected.status_code == 200, selected.content
+        return client.get(selected.json()["nextUrl"], follow=True).context[
+            "action_props"
+        ]
+
+    for additional in [extra_first, not extra_first]:
+        page = review(additional)
+        assert not page["facts"]["post_cycle_warning"]
+        assert page["facts"]["receipt"][0]["value"] == (
+            "+1 TP" if additional else "+2 TP"
+        )
+        response = client.post(page["commandHref"], page["values"])
+        assert response.status_code == 200, response.content
+    gang.refresh_from_db()
+    assert receipt_for(gang).remaining == 3
+    third = review(True)
+    assert "already used Connected visit" in third["facts"]["post_cycle_warning"]
+
+
+@pytest.mark.django_db(transaction=True)
+def test_concurrent_visitors_share_one_cycle_allowance(
+    ended_sequence, player, client, make_profile
+):
+    from queue import Queue
+
+    from django.test import Client
+
+    from n26.core.operations import operation
+    from n26.core.trading import receipt_for
+    from n26.library import authoring
+    from n26.tests.sandbox.actions import hire
+
+    gang, fighter, start = ended_sequence
+    other = hire(gang, make_profile("Scout"), "Finch")
+    outcome = authoring.create_outcome(
+        "Contribute",
+        authoring.apply_changes(authoring.contribute_trade_points(amount=2)),
+    )
+    action = authoring.create_action(
+        "Market trip", "post_cycle", outcomes=[outcome], requires_ended_cycle=True
+    )
+    with operation(gang, actor=player) as op:
+        for member in (fighter, other):
+            op.assign(action, miniature=member)
+    waiting = Queue()
+    for member in (fighter, other):
+        waiting.put(start(action, member))
+
+    def confirm():
+        own_client = Client()
+        own_client.cookies = client.cookies.copy()
+        review = waiting.get_nowait()
+        response = own_client.post(review["commandHref"], review["values"])
+        assert response.status_code == 200, response.content
+
+    concurrent(confirm)
+    gang.refresh_from_db()
+    receipt = receipt_for(gang)
+    assert receipt.remaining == 4
+    assert {visitor.name for visitor in receipt.contributors} == {
+        fighter.name,
+        other.name,
+    }
+    # Closing a reviewed pool must not recreate it on late confirmation.
+    stale = start(action)
+    with operation(gang, actor=player) as op:
+        op.leave_trading_post()
+    assert client.post(stale["commandHref"], stale["values"]).status_code == 422
+    gang.refresh_from_db()
+    assert gang.open_visit is None
+    with operation(gang, actor=player) as op:
+        op.visit_trading_post(brought=7)
+    assert client.post(stale["commandHref"], stale["values"]).status_code == 422
+    gang.refresh_from_db()
+    assert receipt_for(gang).remaining == 7
+
+
+@pytest.mark.parametrize("connected_first", [True, False])
+def test_connected_does_not_use_an_ordinary_train_action(
+    ended_sequence, player, client, connected_first
+):
+    from n26.core.operations import operation
+    from n26.library import authoring
+    from n26.library.models import Action, Counter
+    from n26.library.standard_content import STANDARD_CONTENT
+
+    gang, fighter, start = ended_sequence
+    skill = authoring.create_skill("Connected")
+    STANDARD_CONTENT["train-action"].create()
+    STANDARD_CONTENT["post-cycle-trading-post"].create()
+    with operation(gang, actor=player) as op:
+        op.assign(skill, miniature=fighter)
+        xp = op.assign(
+            Counter.objects.in_default_pack().get(name="XP"), miniature=fighter
+        )
+        op.tally(xp, 3)
+    actions = [
+        Action.objects.get(name=name) for name in ("Visit Trading Post", "Train")
+    ]
+    if not connected_first:
+        actions.reverse()
+    for action in actions:
+        review = start(action)
+        assert review["facts"]["stage"] == "review"
+        assert not review["facts"]["post_cycle_warning"]
+        assert client.post(review["commandHref"], review["values"]).status_code == 200

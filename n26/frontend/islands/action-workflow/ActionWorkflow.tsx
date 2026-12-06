@@ -48,6 +48,7 @@ type Facts = ActionFactsData & {
     resume_href?: string;
     back_label?: string;
     done_href?: string;
+    visit_href?: string;
     cancel_href?: string;
     undo_href?: string;
     tracking_unavailable?: boolean;
@@ -755,6 +756,7 @@ export function ActionWorkflow(props: ActionWorkflowProps) {
                         !f.correction &&
                         link(f.cancel_href, "Cancel")}
                     {link(f.undo_href, f.undo_label || "Undo advancement")}
+                    {link(f.visit_href, "View gang visit")}
                     {link(f.done_href, "Done", "primary")}
                     {f.submit_label && !f.recovery_only && (
                         <Button

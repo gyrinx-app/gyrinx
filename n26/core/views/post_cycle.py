@@ -25,8 +25,16 @@ def _recorded_outcome(record):
     target = record.review.get("target")
     if record.completed_event_id and isinstance(target, list):
         credits = sum(line["amount"] for line in target if line["kind"] == "credits")
+        results = []
         if credits:
-            return f"{credits:+}¢ to stash"
+            results.append(f"{credits:+}¢ to stash")
+        points = sum(
+            line["amount"] for line in target if line["kind"] == "trade_points"
+        )
+        if points:
+            results.append(f"+{points} TP to visit")
+        if results:
+            return ", ".join(results)
     return str(record.outcome or "")
 
 
@@ -80,7 +88,7 @@ def sequence(request, pk, gang_pk, cycle_pk):
                 key = UUID(request.POST["key"])
                 record = op.start_action(fighter, action, key)
                 if record.state == ActionRecord.State.STARTED and not record.outcome_id:
-                    outcome = single_outcome(action)
+                    outcome = single_outcome(action, fighter)
                     if outcome:
                         record = op.save_action_choices(
                             record, outcome=outcome, terms={}

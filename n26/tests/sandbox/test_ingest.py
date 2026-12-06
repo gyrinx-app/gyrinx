@@ -2218,13 +2218,18 @@ class TestClearing:
                 for model in (Weapon, Wargear, Profile, Trait, Skill, Subtype)
             }
 
-        sheets["profiles"] = read_csv(PROFILES_CSV.replace("Sumpkroc", "Slopper"))
+        sheets["profiles"] = read_csv(
+            PROFILES_CSV.replace("Sumpkroc", "Slopper").replace(
+                "Way-Brethren", "Underhive Trader"
+            )
+        )
         perform(plan_ingest(pack=None, **sheets))
         assert (
             Profile.objects.get(name="Slopper")
             .modifiers.filter(adds_assignable__action__name="Grub’s Up")
             .exists()
         )
+        assert STANDARD_CONTENT["post-cycle-trading-post"].check() == (5, 5)
         first = census()
         assert Weapon.objects.exists()
 
@@ -2234,6 +2239,9 @@ class TestClearing:
             if key == "territory-credit-actions":
                 # The cleared profiles are prerequisites of Work Territory and Grub’s Up.
                 assert seed.check() == (1, 3)
+            elif key == "post-cycle-trading-post":
+                # The rank and Connected grants survive. Underhive Trader is imported.
+                assert seed.check() == (4, 5)
             else:
                 assert seed.status() == "complete", key
 
@@ -2254,6 +2262,7 @@ class TestClearing:
         perform(plan_ingest(pack=None, **sheets))
 
         assert census() == first
+        assert STANDARD_CONTENT["post-cycle-trading-post"].check() == (5, 5)
         assert (
             Profile.objects.get(name="Slopper")
             .modifiers.filter(adds_assignable__action__name="Grub’s Up")
@@ -2292,6 +2301,7 @@ class TestClearing:
             lasting_effect_status_modifiers,
             territory_foundation_modifiers,
             train_action_grant_modifiers,
+            visit_foundation_modifiers,
         )
 
         standing = Modifier.objects.all()
@@ -2300,6 +2310,7 @@ class TestClearing:
                 lasting_effect_status_modifiers()
                 | fighter_advancement_modifiers()
                 | territory_foundation_modifiers()
+                | visit_foundation_modifiers()
                 | train_action_grant_modifiers()
             ).values_list("name", flat=True)
         ) == sorted(VISIT_CONTRIBUTION_MODIFIERS)

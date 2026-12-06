@@ -715,6 +715,23 @@ to increase its limit. Both adjustments use the selected action after a rename.
 Players and arbitrators can continue after a warning. Cancelling leaves the
 stash unchanged. Undoing a credit payment reverses the amount on its receipt.
 
+## Visit the Trading Post after a cycle
+
+On **Foundations**, create **Visit Trading Post**. Leaders, Champions and
+Underhive Traders can contribute their ordinary visit. Connected grants an
+additional visit worth 1 TP. Players choose between these ways only when
+their model has both. Contributions join the gang’s open visit for that
+cycle, so the gang can spend points between visits.
+
+To define another way to visit, choose **Post-cycle sequence** in the
+**Action builder**. Add an **Apply changes** outcome. Choose **Add Trade
+Points to visit** for a fixed amount or **Add Trade Points from counter**
+for a model’s effective value. Under **Offer this outcome**, select the
+counter that qualifies the model. A modifier on a skill or fighter entry can
+supply that counter. Under **Cycle allowance**, choose whether the outcome
+uses the ordinary action or grants one additional use. Grant the action
+to the eligible models.
+
 ## Suit Evolution and Suit Maintenance actions
 
 The shared actions already contain their outcomes and prices. Suit Evolution

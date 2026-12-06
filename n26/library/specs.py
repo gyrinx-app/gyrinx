@@ -363,6 +363,7 @@ def _build_registry():
         CollectionEntry,
         CollectionSection,
         ContributesToCounter,
+        ContributeTradePoints,
         Counter,
         CounterAtLeast,
         CounterChange,
@@ -1233,6 +1234,10 @@ def _build_registry():
             {
                 "outcome": One(model=Outcome, source=(ActionOutcome, "outcome")),
                 "position": Int(source=(ActionOutcome, "position")),
+                "eligibility_counter": One(
+                    model=Counter, source=(ActionOutcome, "eligibility_counter")
+                ),
+                "additional_use": Bool(source=(ActionOutcome, "additional_use")),
             },
             model=ActionOutcome,
         ),
@@ -1322,12 +1327,24 @@ def _build_registry():
                     over={
                         "counter_change": "library.CounterChange",
                         "remove_picks": "library.RemovePicks",
+                        "contribute_trade_points": "library.ContributeTradePoints",
                         "give_gang_credits": "library.GiveGangCredits",
                     }
                 ),
                 "position": Int(source=(ApplyChange, "position")),
             },
             model=ApplyChange,
+        ),
+        Spec(
+            authoring.contribute_trade_points,
+            {
+                "amount": Int(source=(ContributeTradePoints, "amount")),
+                "counter": One(
+                    model=Counter, source=(ContributeTradePoints, "counter")
+                ),
+            },
+            model=ContributeTradePoints,
+            identity="amount",
         ),
         Spec(
             authoring.give_gang_credits,

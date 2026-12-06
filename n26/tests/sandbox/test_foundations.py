@@ -44,6 +44,11 @@ class TestTheSeedsThemselves:
             for name in ("Ambot", "Agitator", "Slopper"):
                 make_profile(name)
             STANDARD_CONTENT["core-subtypes"].create()
+        elif key == "post-cycle-trading-post":
+            from n26.library import authoring
+
+            request.getfixturevalue("make_profile")("Underhive Trader")
+            authoring.create_skill("Connected")
         seed = STANDARD_CONTENT[key]
         seed.create()
         present, total = seed.check()

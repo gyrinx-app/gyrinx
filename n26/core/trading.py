@@ -65,6 +65,53 @@ def _readings(gang, counter, computed=None):
     return readings
 
 
+def model_counter_readings(fighter):
+    """Read a single visitor's effective counters, including gang-granted effects."""
+    from n26.core.card import build_card, build_modifier_index, carriers
+    from n26.core.effects import compute, compute_gang, counter_readings
+
+    card = build_card(fighter)
+    index = build_modifier_index(carriers(card))
+    if card.gang_card:
+        compute_gang(card.gang_card, index)
+    computed = compute(card, index)
+    result = {}
+    for reading in counter_readings(card, computed):
+        result.setdefault(
+            reading.thing.pk,
+            (reading.value, _raised_by(computed, reading.thing) or str(reading.thing)),
+        )
+    return result
+
+
+def visit_choice_descriptions(record, outcomes):
+    """Show the allowance and contribution before a model chooses how to visit."""
+    field = "outcome__apply_changes__changes__contribute_trade_points"
+    ways = record.action.outcomes.filter(
+        outcome__in=outcomes, **{f"{field}__isnull": False}
+    ).values_list(
+        "outcome_id", "additional_use", f"{field}__counter_id", f"{field}__amount"
+    )
+    readings = None
+    totals = {}
+    for outcome_id, additional, counter_id, amount in ways:
+        if counter_id:
+            if readings is None:
+                readings = model_counter_readings(record.fighter)
+            amount = readings.get(counter_id, (0, ""))[0]
+        key = (outcome_id, additional)
+        totals[key] = totals.get(key, 0) + amount
+    descriptions = {}
+    for (outcome_id, additional), amount in totals.items():
+        allowance = (
+            "Uses this model’s additional visit."
+            if additional
+            else "Uses this model’s ordinary action."
+        )
+        descriptions[outcome_id] = f"Adds {amount} TP. {allowance}"
+    return descriptions
+
+
 def _raised_by(computed, counter):
     """Return the one named contribution source, or empty for multiple or stored sources."""
     named = {
@@ -104,6 +151,42 @@ def visitors(gang, going=None, members=None, *, computed=None):
         )
     offered.sort(key=lambda one: (-one.trade_points, one.miniature.name))
     return offered
+
+
+def cycle_visit(gang, cycle_id):
+    """Find the open visit whose allowance these contributions may change."""
+    from n26.core.operations import Refusal
+
+    visit = gang.open_visit
+    if visit and (
+        not visit.opened.action_record_id or visit.opened.cycle_id != cycle_id
+    ):
+        raise Refusal(
+            "Finish the current Trading Post visit before adding points for this cycle."
+        )
+    return visit
+
+
+def contribution_for(record, change):
+    """Snapshot this model's contribution for display and confirmation."""
+    from n26.core.operations import Refusal
+
+    if not record.cycle_id:
+        raise Refusal("Start this action from an ended campaign cycle.")
+    visit = cycle_visit(record.gang, record.cycle_id)
+    if change.counter_id:
+        amount, source = model_counter_readings(record.fighter).get(
+            change.counter_id, (0, "")
+        )
+    else:
+        amount, source = change.amount, str(record.outcome)
+    if amount <= 0:
+        raise Refusal("This model has no Trade Points to contribute.")
+    return {
+        "amount": amount,
+        "source": source,
+        "visit": str(visit.pk) if visit else None,
+    }
 
 
 def minted(going):
@@ -213,8 +296,10 @@ def _still_here(miniature):
 def receipt_for(gang):
     """Read the current visit's balance and attendance, or None when closed.
 
-    Attendance uses the opening event's batch and adds one query beyond balances.
+    Attendance recorded before visit links uses the opening event's batch.
     """
+    from django.db.models import Q
+
     from n26.core.models import LedgerEvent
 
     visit = gang.open_visit
@@ -222,21 +307,24 @@ def receipt_for(gang):
         return None
     available = visit.trade_points or 0
     opened = visit.opened
-    went = []
+    attendance = Q(trading_post_visit=visit)
     if opened is not None and opened.batch is not None:
-        went = [
-            Contributor(
-                name=event.miniature.name if event.miniature else "",
-                rank=event.note,
-                miniature=event.miniature,
-                on_roster=_still_here(event.miniature),
-            )
-            for event in LedgerEvent.objects.filter(
-                gang=gang,
-                kind=LedgerEvent.Kind.VISITED_TRADING_POST,
-                batch=opened.batch,
-            ).select_related("miniature__membership")
-        ]
+        attendance |= Q(trading_post_visit__isnull=True, batch=opened.batch)
+    went = [
+        Contributor(
+            name=event.miniature.name if event.miniature else "",
+            rank=event.note,
+            miniature=event.miniature,
+            on_roster=_still_here(event.miniature),
+        )
+        for event in LedgerEvent.objects.filter(
+            attendance,
+            gang=gang,
+            kind=LedgerEvent.Kind.VISITED_TRADING_POST,
+        )
+        .exclude(action_record__state="undone")
+        .select_related("miniature__membership")
+    ]
     spent = gang.trade_points_spent
     return Receipt(
         available=available,

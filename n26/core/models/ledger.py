@@ -301,6 +301,14 @@ class LedgerEvent(Base):
         blank=True,
         related_name="gang_events",
     )
+    # Fighters can join one visit in separate operations and ledger batches.
+    trading_post_visit = models.ForeignKey(
+        "n26.Activity",
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="attendance_events",
+    )
     cycle = models.ForeignKey(
         "n26.CampaignCycle",
         on_delete=models.RESTRICT,

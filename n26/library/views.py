@@ -65,6 +65,7 @@ LEAF_KINDS = {
     "augment-carried-item": "augment_carried_item",
     "resolve-advancement": "resolve_advancement",
     "apply-changes": "apply_changes",
+    "contribute-trade-points": "contribute_trade_points",
     "give-gang-credits": "give_gang_credits",
     "counter-change": "counter_change",
     "remove-picks": "remove_picks",
@@ -526,7 +527,10 @@ DETAIL_KINDS = {
         "statline": False,
         "describe": _describe_apply_change,
         "parts_hint": lambda parts: parts.select_related(
-            "counter_change", "remove_picks", "give_gang_credits"
+            "counter_change",
+            "remove_picks",
+            "give_gang_credits",
+            "contribute_trade_points__counter",
         ),
         "parts_label": "changes",
         "part_name": "change",
