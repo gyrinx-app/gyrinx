@@ -53,6 +53,8 @@ def page_data(request, page, target, *, errors=None, conflict=False):
         "back_label",
         "done_href",
         "visit_href",
+        "blocked_visit_href",
+        "visit_note",
         "cancel_href",
         "undo_href",
         "undo_label",

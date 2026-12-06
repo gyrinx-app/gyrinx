@@ -3125,7 +3125,69 @@ def test_paid_visit_uses_the_counter_at_each_change_and_links_the_mixed_receipt(
     assert gang.open_visit.trade_points == 6
     with operation(gang, actor=player) as op:
         op.leave_trading_post()
-    assert not client.get(done_url).context["action_props"]["facts"]["visit_href"]
+    closed = client.get(done_url).context["action_props"]["facts"]
+    assert not closed["visit_href"]
+    assert closed["visit_note"] == "This Trading Post visit has ended."
+
+
+def test_owner_can_finish_manual_visit_and_resume_the_same_cycle_action(
+    ended_sequence, owner, player, client
+):
+    from django.urls import reverse
+
+    from n26.core.operations import operation
+    from n26.library import authoring as a
+
+    gang, fighter, start = ended_sequence
+    action = a.create_action(
+        "Contact the merchant",
+        "post_cycle",
+        requires_ended_cycle=True,
+        outcomes=[
+            a.create_outcome(
+                "Trade", a.apply_changes(a.contribute_trade_points(amount=2))
+            )
+        ],
+    )
+    with operation(gang, actor=player) as op:
+        op.assign(action, miniature=fighter)
+    sheet = reverse("n26-gang", args=[gang.pk])
+    assert f"?action={action.pk}" in client.get(sheet).content.decode()
+    review = start(action)
+    with operation(gang, actor=player) as op:
+        op.visit_trading_post([], brought=4)
+    conflict = client.post(review["commandHref"], review["values"])
+    assert conflict.status_code == 409
+    blocked_url = conflict.json()["reviewUrl"]
+    blocked = client.get(blocked_url, follow=True).context["action_props"]
+    assert blocked["facts"]["stage"] == "visit-blocked"
+    manage = blocked["facts"]["blocked_visit_href"]
+    client.force_login(owner)
+    assert not client.get(blocked_url, follow=True).context["action_props"]["facts"][
+        "blocked_visit_href"
+    ]
+    assert client.get(manage).status_code == 404
+    client.force_login(player)
+    finish = client.get(manage).context["visit_card"].action
+    resumed = client.post(finish, {"act": "finish"}, follow=True).context[
+        "action_props"
+    ]
+    assert resumed["facts"]["stage"] == "review"
+    saved = client.post(resumed["commandHref"], resumed["values"])
+    assert saved.status_code == 200, saved.content
+    done = saved.json()["nextUrl"]
+    # Replaying the old finish form leaves the replacement cycle visit open.
+    client.post(finish, {"act": "finish"})
+    assert client.get(done).context["action_props"]["facts"]["undo_href"]
+    client.force_login(owner)
+    receipt = client.get(done).context["action_props"]["facts"]
+    assert "gang owner" in receipt["visit_note"]
+    assert not receipt["visit_href"]
+    with operation(gang, actor=player) as op:
+        op.leave_trading_post()
+    closed = client.get(done).context["action_props"]["facts"]
+    assert not closed["undo_href"]
+    assert "ended" in closed["visit_note"]
 
 
 def test_visit_uses_only_active_model_counters_and_model_targeted_bonuses(
@@ -3313,7 +3375,7 @@ def test_concurrent_visitors_share_one_cycle_allowance(
     assert gang.open_visit is None
     with operation(gang, actor=player) as op:
         op.visit_trading_post(brought=7)
-    assert client.post(stale["commandHref"], stale["values"]).status_code == 422
+    assert client.post(stale["commandHref"], stale["values"]).status_code == 409
     gang.refresh_from_db()
     assert receipt_for(gang).remaining == 7
 

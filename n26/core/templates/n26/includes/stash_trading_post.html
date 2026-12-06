@@ -15,7 +15,11 @@ view because Cotton attributes cannot evaluate expressions.
                 Manage visit
             </c-ui.button>
         {% else %}
-            <span class="text-xs text-muted">Not tracking TP</span>
+            {% if post_cycle_links.0.visit_action and not founding_blocks_visit %}
+                <span class="text-xs text-muted">Record a Trading Post visit for {{ post_cycle_links.0.cycle }}.</span>
+            {% else %}
+                <span class="text-xs text-muted">Not tracking TP</span>
+            {% endif %}
             {% comment %}
             Let a wrapper receive pointer events around the disabled button. Supply the
             same explanation as an accessible description because the hover tooltip has
@@ -39,6 +43,17 @@ view because Cotton attributes cannot evaluate expressions.
                     </c-ui.tooltip>
                     <span id="n26-visit-shut-stash" class="sr-only">{{ reason }}</span>
                 {% endwith %}
+            {% elif post_cycle_links.0.visit_action %}
+                <div class="flex flex-wrap items-center gap-2">
+                    <c-ui.button size="xs"
+                                 variant="primary"
+                                 href="{{ post_cycle_links.0.href }}?action={{ post_cycle_links.0.visit_action }}">
+                        Choose a fighter
+                    </c-ui.button>
+                    <c-ui.button size="xs" variant="ghost" href="{{ trade_points_href }}?manual=1">
+                        Set up a manual visit
+                    </c-ui.button>
+                </div>
             {% else %}
                 <c-ui.button size="xs" variant="primary" href="{{ trade_points_href }}">
                     Set up Trading Post visit →

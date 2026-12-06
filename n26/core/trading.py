@@ -12,6 +12,18 @@ allowance. Purchase destinations remain independent of attendance.
 
 from dataclasses import dataclass
 
+from n26.core.operations import Refusal
+
+
+class ConflictingVisit(Refusal):
+    """The open gang visit belongs to another sequence or was started manually."""
+
+    def __init__(self, visit):
+        super().__init__(
+            "Finish the current Trading Post visit before adding points for this cycle."
+        )
+        self.visit_id = visit.pk
+
 
 @dataclass(frozen=True)
 class Visitor:
@@ -92,7 +104,6 @@ def model_counter_readings(fighter, *, projected=None):
 def visit_choice_descriptions(record, outcomes, quote):
     """Use the reviewed projection for choices that also alter a counter."""
     from n26.core.action_records import _target_snapshot, post_payment_counters
-    from n26.core.operations import Refusal
 
     changes = "outcome__apply_changes__changes"
     ways = record.action.outcomes.filter(outcome__in=outcomes).values_list(
@@ -189,22 +200,17 @@ def visitors(gang, going=None, members=None, *, computed=None):
 
 def cycle_visit(gang, cycle_id):
     """Find the open visit whose allowance these contributions may change."""
-    from n26.core.operations import Refusal
-
     visit = gang.open_visit
     if visit and (
         not visit.opened.action_record_id or visit.opened.cycle_id != cycle_id
     ):
-        raise Refusal(
-            "Finish the current Trading Post visit before adding points for this cycle."
-        )
+        raise ConflictingVisit(visit)
     return visit
 
 
 def contribution_for(record, change, projected):
     """Snapshot this model's contribution for display and confirmation."""
     from n26.core.models import Activity
-    from n26.core.operations import Refusal
 
     if not record.cycle_id:
         raise Refusal("Start this action from an ended campaign cycle.")

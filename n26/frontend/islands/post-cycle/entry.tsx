@@ -86,9 +86,13 @@ function FighterActionPicker({
     pending: string | null;
     submit: (key: string, fields: Record<string, string>) => void;
 }) {
-    const [selectedId, setSelectedId] = useState(
-        fighter.actions.length === 1 ? fighter.actions[0].id : "",
-    );
+    const [selectedId, setSelectedId] = useState(() => {
+        const requested = new URLSearchParams(location.search).get("action");
+        return (
+            fighter.actions.find((action) => action.id === requested)?.id ??
+            (fighter.actions.length === 1 ? fighter.actions[0].id : "")
+        );
+    });
     const selectedAction = fighter.actions.find(
         (action) => action.id === selectedId,
     );

@@ -71,6 +71,7 @@ type TallyFact = ComponentProps<typeof Tally>["facts"][number];
 
 export type ActionFactsData = {
     stage: string;
+    visit_note?: string;
     outcome: string;
     selection_summary?: string;
     show_outcome?: boolean;
@@ -320,6 +321,9 @@ export function ActionFacts({
                             <p>Weapons moved to the stash stay there.</p>
                         )}
                     </Alert>
+                )}
+                {f.stage === "done" && f.visit_note && (
+                    <ActionText>{f.visit_note}</ActionText>
                 )}
                 {f.stage === "done" && completedAction}
             </FormSection>

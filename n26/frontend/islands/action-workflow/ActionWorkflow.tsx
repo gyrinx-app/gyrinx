@@ -49,6 +49,7 @@ type Facts = ActionFactsData & {
     back_label?: string;
     done_href?: string;
     visit_href?: string;
+    blocked_visit_href?: string;
     cancel_href?: string;
     undo_href?: string;
     tracking_unavailable?: boolean;
@@ -871,6 +872,33 @@ export function ActionWorkflow(props: ActionWorkflowProps) {
                 {recovery}
                 {!acknowledged && !recovering && (
                     <>
+                        {f.stage === "visit-blocked" && (
+                            <FormSection
+                                title="Another Trading Post visit is open"
+                                boxed
+                            >
+                                {f.blocked_visit_href ? (
+                                    <>
+                                        <p>
+                                            Finish the open visit before adding
+                                            points for this cycle. Finishing
+                                            discards its unspent Trade Points.
+                                        </p>
+                                        {link(
+                                            f.blocked_visit_href,
+                                            "Manage existing visit",
+                                            "primary",
+                                        )}
+                                    </>
+                                ) : (
+                                    <p>
+                                        Ask the gang owner to finish the open
+                                        visit from Actions on the gang page.
+                                        Then resume this fighter’s action.
+                                    </p>
+                                )}
+                            </FormSection>
+                        )}
                         {f.prices.length > 0 && (
                             <FormSection title="Price" boxed>
                                 {f.prices.map((price, index) => (

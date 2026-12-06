@@ -215,7 +215,7 @@ def action_review(record):
     return PostCycleActionReview(" ".join(warnings), count, limit, limit_details)
 
 
-def fighter_rows(gang, card, index, cycle, drafts):
+def fighter_rows(gang, card, index, cycle, drafts, *, tracking=None):
     blocked = {(draft.fighter_id, draft.action_id) for draft in drafts}
     completed = dict(
         completed_actions(gang, cycle.pk)
@@ -227,7 +227,8 @@ def fighter_rows(gang, card, index, cycle, drafts):
     fighters = list(
         Miniature.objects.filter(membership__gang=gang, membership__archived=False)
     )
-    tracking = counter_tracking_active()
+    if tracking is None:
+        tracking = counter_tracking_active()
     earned = defaultdict(dict)
     if tracking:
         for fighter_id, action_id, name in (
@@ -354,14 +355,30 @@ def links(actor, *, campaign=None, gang=None, card=None):
         else None
     )
     available_count = None
+    visit_action = None
     if card is not None:
         index = build_modifier_index(carriers(card, *card.members.values()))
+        drafts = list(drafts_for(gang))
+        tracking = counter_tracking_active()
+        fighters = fighter_rows(gang, card, index, cycle, drafts, tracking=tracking)
+        if actor.pk == gang.owner_id and tracking:
+            offered = {action["id"] for row in fighters for action in row["actions"]}
+            offered.update(str(d.action_id) for d in drafts if d.cycle_id == cycle.pk)
+            visit_action = (
+                Action.objects.filter(
+                    pk__in=offered,
+                    outcomes__outcome__apply_changes__changes__contribute_trade_points__isnull=False,
+                )
+                .order_by("name", "pk")
+                .values_list("pk", flat=True)
+                .first()
+            )
         available_count = sum(
             any(
                 action["earned"] or not row["completedCount"]
                 for action in row["actions"]
             )
-            for row in fighter_rows(gang, card, index, cycle, drafts_for(gang))
+            for row in fighters
         )
     rows = []
     phase = entry.receipt["current_phase"]["name"]
@@ -376,6 +393,7 @@ def links(actor, *, campaign=None, gang=None, card=None):
             dict(
                 name=member.gang.name,
                 available_count=available_count,
+                visit_action=visit_action,
                 cycle=entry.receipt[
                     "current_cycle" if entry.kind == "finished" else "previous_cycle"
                 ],

@@ -49,6 +49,7 @@ from n26.core.counter_tracking import is_active as counter_tracking_is_active
 from n26.core.flow import FlowStep
 from n26.core.models import ActionAllowance, ActionRecord, LedgerEvent
 from n26.core.operations import Refusal
+from n26.core.trading import ConflictingVisit
 from n26.library.fighter_action_content import TRAIN, is_standard_action
 from n26.library.models import (
     Action,
@@ -504,9 +505,57 @@ def _page(
     )
 
 
+def _completed_visit(record, actor, visit_only):
+    visit_href = ""
+    visit_note = ""
+    can_undo_visit = False
+    target = record.review.get("target")
+    if isinstance(target, list) and any(
+        line["kind"] == "trade_points" for line in target
+    ):
+        open_visit = record.ledger_events.filter(
+            kind=LedgerEvent.Kind.VISITED_TRADING_POST,
+            trading_post_visit__isnull=False,
+            trading_post_visit__closed__isnull=True,
+        ).exists()
+        if not open_visit:
+            visit_note = "This Trading Post visit has ended."
+        elif record.gang.owner_id == actor.pk:
+            visit_href = reverse("n26-gang-trade-points", args=[record.gang_id])
+        else:
+            visit_note = "The gang owner can spend these Trade Points or finish the visit from Actions on the gang page."
+        if visit_only and open_visit:
+            try:
+                visit_undo_snapshot(record)
+                can_undo_visit = True
+            except Refusal as refusal:
+                visit_note = " ".join(filter(None, (visit_note, str(refusal))))
+    return visit_href, visit_note, can_undo_visit
+
+
 def _refusal_page(command, fighter, action, refusal, *, record=None, correction=False):
     if command.submitted:
         raise refusal
+    if isinstance(refusal, ConflictingVisit):
+        manage_href = ""
+        if fighter.gang.owner_id == command.actor.pk:
+            manage_href = reverse("n26-gang-trade-points", args=[fighter.gang.pk])
+            if record:
+                manage_href += "?" + urlencode(
+                    {
+                        "return_url": flow_url(fighter, record, "resume"),
+                        "visit": str(refusal.visit_id),
+                    }
+                )
+        return _page(
+            command,
+            fighter,
+            action,
+            record=record,
+            stage="visit-blocked",
+            form=EmptyActionForm(),
+            blocked_visit_href=manage_href,
+        )
     form = EmptyActionForm({})
     form.add_error(None, str(refusal))
     return _page(
@@ -1172,15 +1221,8 @@ def action_flow(command, fighter, record_id, step):
         train = is_standard_action(record.action, TRAIN)
         credit_action = credit_only_receipt(record)
         visit = visit_only_receipt(record)
-        visit_href = (
-            reverse("n26-gang-trade-points", args=[record.gang_id])
-            if record.gang.owner_id == command.actor.pk
-            and record.ledger_events.filter(
-                kind=LedgerEvent.Kind.VISITED_TRADING_POST,
-                trading_post_visit__isnull=False,
-                trading_post_visit__closed__isnull=True,
-            ).exists()
-            else ""
+        visit_href, visit_note, can_undo_visit = _completed_visit(
+            record, command.actor, visit
         )
         return _page(
             command,
@@ -1190,11 +1232,12 @@ def action_flow(command, fighter, record_id, step):
             stage="done",
             **_applied_facts(record),
             visit_href=visit_href,
+            visit_note=visit_note,
             correct_href=flow_url(fighter, record, "correct") if can_correct else "",
             undo_href=flow_url(fighter, record, "undo")
             if train
             or credit_action
-            or visit
+            or can_undo_visit
             or (
                 record.allowance_id
                 and isinstance(record.outcome.operation, ResolveAdvancement)
