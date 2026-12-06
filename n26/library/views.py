@@ -1399,6 +1399,7 @@ STAGED_LISTING_HINTS = {"interstitial": _interstitial_staged_loading}
 
 #: Kinds whose describer — or whose own name — reads beyond the row.
 LEAF_LISTING_HINTS = {
+    "contribute-trade-points": lambda rows: rows.select_related("counter"),
     "profile": _profile_listing,
     # A category says itself as "section: name".
     "category": lambda rows: rows.select_related("section"),

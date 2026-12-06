@@ -11,6 +11,7 @@ as the roster and its equipment grow.
 
 from __future__ import annotations
 
+from copy import copy
 from dataclasses import dataclass, field
 
 from n26.core.effects import ModifierIndex, is_orphan_pick
@@ -720,6 +721,38 @@ def assemble(
             current = row.ledger_entry.rating_contribution
             card.base_rating_override = (current, current - delta)
             break
+    return card
+
+
+def project_counters(card, projected):
+    """Apply projected counter balances to an in-memory card."""
+    if not projected:
+        return card
+
+    def project(nodes):
+        for node in nodes:
+            assignment = node.assignment
+            value = (
+                projected.get(str(assignment.pk)) if assignment is not None else None
+            )
+            counter = (
+                getattr(assignment, "counter_value", None)
+                if assignment is not None
+                else None
+            )
+            if value is not None and counter is not None:
+                assignment = copy(assignment)
+                assignment._state = copy(assignment._state)
+                assignment._state.fields_cache = dict(assignment._state.fields_cache)
+                counter = copy(counter)
+                counter.value = value
+                assignment._state.fields_cache["counter_value"] = counter
+                node.assignment = assignment
+
+    project(card.all_nodes())
+    if card.gang_card is not None:
+        project(card.gang_card.all_nodes())
+        card.gang_card.acquired = None
     return card
 
 

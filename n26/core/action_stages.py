@@ -1172,15 +1172,14 @@ def action_flow(command, fighter, record_id, step):
         train = is_standard_action(record.action, TRAIN)
         credit_action = credit_only_receipt(record)
         visit = visit_only_receipt(record)
-        open_visit = (
-            record.gang.open_visit
-            if visit and record.gang.owner_id == command.actor.pk
-            else None
-        )
         visit_href = (
             reverse("n26-gang-trade-points", args=[record.gang_id])
-            if open_visit
-            and record.ledger_events.filter(trading_post_visit=open_visit).exists()
+            if record.gang.owner_id == command.actor.pk
+            and record.ledger_events.filter(
+                kind=LedgerEvent.Kind.VISITED_TRADING_POST,
+                trading_post_visit__isnull=False,
+                trading_post_visit__closed__isnull=True,
+            ).exists()
             else ""
         )
         return _page(
@@ -1207,7 +1206,7 @@ def action_flow(command, fighter, record_id, step):
                 else f"Undo {record.review.get('action_name', str(record.action))}"
                 if credit_action
                 else "Undo contribution"
-                if visit_only_receipt(record)
+                if visit
                 else "Undo advancement"
             ),
         )
@@ -1287,13 +1286,13 @@ def _choose_outcome(command, fighter, record, outcomes):
                 raise
             form.add_error(None, str(refusal))
     try:
-        prices = payment_figures(quote_for(fighter, record.action))
+        quote = quote_for(fighter, record.action)
     except Refusal as refusal:
         return _refusal_page(command, fighter, record.action, refusal, record=record)
     from n26.core.trading import visit_choice_descriptions
 
     descriptions = (
-        visit_choice_descriptions(record, outcomes)
+        visit_choice_descriptions(record, outcomes, quote)
         if record.action.requires_ended_cycle
         else {}
     )
@@ -1303,7 +1302,7 @@ def _choose_outcome(command, fighter, record, outcomes):
         record.action,
         record=record,
         form=form,
-        prices=prices,
+        prices=payment_figures(quote),
         available_outcomes=outcomes,
         outcomes=[
             {

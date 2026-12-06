@@ -1216,16 +1216,15 @@ class Operation:
         if amount <= 0:
             raise Refusal("The contribution must add at least one Trade Point.")
         visit = cycle_visit(self.gang, record.cycle_id)
+        allowance = (visit.trade_points if visit else 0) + amount
+        if allowance > 2_147_483_647:
+            raise Refusal("This contribution exceeds the Trading Post allowance limit.")
         if visit is None:
             visit = self.open_activity(
-                Activity.Kind.TRADING_POST_VISIT, amount, action_record=record
+                Activity.Kind.TRADING_POST_VISIT, allowance, action_record=record
             )
         else:
-            if visit.trade_points + amount > 2_147_483_647:
-                raise Refusal(
-                    "This contribution exceeds the Trading Post allowance limit."
-                )
-            visit.trade_points += amount
+            visit.trade_points = allowance
             visit.save(update_fields=["trade_points", "modified"])
             self.gang.forget_open_activities()
         return self.event(

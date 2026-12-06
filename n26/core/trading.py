@@ -65,12 +65,17 @@ def _readings(gang, counter, computed=None):
     return readings
 
 
-def model_counter_readings(fighter):
+def model_counter_readings(fighter, *, projected=None):
     """Read a single visitor's effective counters, including gang-granted effects."""
-    from n26.core.card import build_card, build_modifier_index, carriers
+    from n26.core.card import (
+        build_card,
+        build_modifier_index,
+        carriers,
+        project_counters,
+    )
     from n26.core.effects import compute, compute_gang, counter_readings
 
-    card = build_card(fighter)
+    card = project_counters(build_card(fighter), projected)
     index = build_modifier_index(carriers(card))
     if card.gang_card:
         compute_gang(card.gang_card, index)
@@ -84,23 +89,41 @@ def model_counter_readings(fighter):
     return result
 
 
-def visit_choice_descriptions(record, outcomes):
-    """Show the allowance and contribution before a model chooses how to visit."""
-    field = "outcome__apply_changes__changes__contribute_trade_points"
-    ways = record.action.outcomes.filter(
-        outcome__in=outcomes, **{f"{field}__isnull": False}
-    ).values_list(
-        "outcome_id", "additional_use", f"{field}__counter_id", f"{field}__amount"
+def visit_choice_descriptions(record, outcomes, quote):
+    """Use the reviewed projection for choices that also alter a counter."""
+    from n26.core.action_records import _target_snapshot, post_payment_counters
+    from n26.core.operations import Refusal
+
+    changes = "outcome__apply_changes__changes"
+    ways = record.action.outcomes.filter(outcome__in=outcomes).values_list(
+        "outcome_id",
+        "additional_use",
+        f"{changes}__counter_change_id",
+        f"{changes}__contribute_trade_points__counter_id",
+        f"{changes}__contribute_trade_points__amount",
     )
     readings = None
     totals = {}
-    for outcome_id, additional, counter_id, amount in ways:
+    counter_changes = set()
+    variable = set()
+    for outcome_id, additional, counter_change, counter_id, amount in ways:
+        if counter_change:
+            counter_changes.add(outcome_id)
         if counter_id:
+            variable.add(outcome_id)
             if readings is None:
-                readings = model_counter_readings(record.fighter)
+                readings = model_counter_readings(
+                    record.fighter, projected=post_payment_counters(quote)
+                )
             amount = readings.get(counter_id, (0, ""))[0]
-        key = (outcome_id, additional)
-        totals[key] = totals.get(key, 0) + amount
+        if amount is not None:
+            key = (outcome_id, additional)
+            totals[key] = totals.get(key, 0) + amount
+    operations = {
+        outcome.pk: outcome.operation
+        for outcome in outcomes
+        if outcome.pk in counter_changes & variable
+    }
     descriptions = {}
     for (outcome_id, additional), amount in totals.items():
         allowance = (
@@ -108,6 +131,17 @@ def visit_choice_descriptions(record, outcomes):
             if additional
             else "Uses this model’s ordinary action."
         )
+        if outcome_id in operations:
+            try:
+                target = _target_snapshot(
+                    record, operations[outcome_id], record.terms, quote=quote
+                )
+            except Refusal:
+                descriptions[outcome_id] = allowance
+                continue
+            amount = sum(
+                line["amount"] for line in target if line["kind"] == "trade_points"
+            )
         descriptions[outcome_id] = f"Adds {amount} TP. {allowance}"
     return descriptions
 
@@ -167,22 +201,32 @@ def cycle_visit(gang, cycle_id):
     return visit
 
 
-def contribution_for(record, change):
+def contribution_for(record, change, projected):
     """Snapshot this model's contribution for display and confirmation."""
+    from n26.core.models import Activity
     from n26.core.operations import Refusal
 
     if not record.cycle_id:
         raise Refusal("Start this action from an ended campaign cycle.")
     visit = cycle_visit(record.gang, record.cycle_id)
     if change.counter_id:
-        amount, source = model_counter_readings(record.fighter).get(
-            change.counter_id, (0, "")
-        )
+        amount, source = model_counter_readings(
+            record.fighter, projected=projected
+        ).get(change.counter_id, (0, ""))
     else:
         amount, source = change.amount, str(record.outcome)
     if amount <= 0:
         raise Refusal("This model has no Trade Points to contribute.")
+    last_closed = (
+        record.gang.activities.filter(
+            kind=Activity.Kind.TRADING_POST_VISIT, closed__isnull=False
+        )
+        .order_by("-created", "-pk")
+        .values_list("pk", flat=True)
+        .first()
+    )
     return {
+        **({"last_closed_visit": str(last_closed)} if last_closed else {}),
         "amount": amount,
         "source": source,
         "visit": str(visit.pk) if visit else None,

@@ -368,7 +368,6 @@ def _target_snapshot(record, configured, terms, *, quote=None):
     if isinstance(configured, ApplyChanges):
         values = []
         applied_bonus = False
-        simulated = {}
         # A normal review supplies its final quote and previews the state after
         # payment. Correction previews omit it because corrections never repay.
         projected = post_payment_counters(quote) if quote is not None else {}
@@ -381,7 +380,9 @@ def _target_snapshot(record, configured, terms, *, quote=None):
             if member.contribute_trade_points_id:
                 from n26.core.trading import contribution_for
 
-                contribution = contribution_for(record, member.contribute_trade_points)
+                contribution = contribution_for(
+                    record, member.contribute_trade_points, projected
+                )
                 values.append(
                     {"kind": "trade_points", "change": str(member.pk), **contribution}
                 )
@@ -407,12 +408,11 @@ def _target_snapshot(record, configured, terms, *, quote=None):
                     "fighter",
                     record.action,
                 )
-                before = simulated.setdefault(
-                    assignment.pk,
-                    projected.get(str(assignment.pk), assignment.counter_value.value),
+                before = projected.get(
+                    str(assignment.pk), assignment.counter_value.value
                 )
                 after = before + _counter_change_delta(member.counter_change, before)
-                simulated[assignment.pk] = after
+                projected[str(assignment.pk)] = after
                 values.append(
                     {
                         "kind": "counter",

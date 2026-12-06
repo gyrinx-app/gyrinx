@@ -2978,6 +2978,115 @@ def test_authored_visits_pool_points_and_retain_each_receipt(
     assert not receipt_for(gang).contributors
 
 
+def test_paid_visit_uses_the_counter_at_each_change_and_links_the_mixed_receipt(
+    ended_sequence, player, client
+):
+    from n26.core.operations import operation
+    from n26.library import authoring as a
+    from n26.tests.sandbox.actions import modifier, targets_model
+
+    gang, fighter, start = ended_sequence
+    counter = a.create_counter("Contact rating")
+    contact = a.create_subtype("Market contact")
+    modifier(
+        "Extra point",
+        targets_model(),
+        a.ef_contributes_to_counter(counter, 1),
+        carried_by=contact,
+    )
+    contribute = a.contribute_trade_points(counter=counter)
+    outcome = a.create_outcome(
+        "Visit",
+        a.apply_changes(
+            contribute,
+            a.counter_change(counter, "set", 1),
+            a.contribute_trade_points(counter=counter),
+        ),
+    )
+    action = a.create_action(
+        "Market errands",
+        "post_cycle",
+        outcomes=[
+            outcome,
+            a.create_outcome(
+                "Short visit",
+                a.apply_changes(a.contribute_trade_points(counter=counter)),
+            ),
+        ],
+        requires_ended_cycle=True,
+        use_price=[
+            {"resource": "counter", "payer": "fighter", "counter": counter, "amount": 2}
+        ],
+    )
+    with operation(gang, actor=player) as op:
+        op.assign(contact, miniature=fighter)
+        op.assign(action, miniature=fighter)
+        held = op.assign(counter, miniature=fighter)
+        op.tally(held, 5)
+    choice = start(action)
+    assert {
+        item["name"]: item["description"] for item in choice["facts"]["outcomes"]
+    } == {
+        "Visit": "Adds 6 TP. Uses this model’s ordinary action.",
+        "Short visit": "Adds 4 TP. Uses this model’s ordinary action.",
+    }
+    selected = client.post(
+        choice["commandHref"], {**choice["values"], "outcome": str(outcome.pk)}
+    )
+    assert selected.status_code == 200, selected.content
+    review = client.get(selected.json()["nextUrl"], follow=True).context["action_props"]
+    assert [
+        line["value"]
+        for line in review["facts"]["receipt"]
+        if line["value"].endswith(" TP")
+    ] == ["+4 TP", "+2 TP"]
+    response = client.post(review["commandHref"], review["values"])
+    assert response.status_code == 200, response.content
+    done_url = response.json()["nextUrl"]
+    facts = client.get(done_url).context["action_props"]["facts"]
+    assert facts["visit_href"]
+    assert not facts["undo_href"]
+    gang.refresh_from_db()
+    assert gang.open_visit.trade_points == 6
+    with operation(gang, actor=player) as op:
+        op.leave_trading_post()
+    assert not client.get(done_url).context["action_props"]["facts"]["visit_href"]
+
+
+def test_first_visit_refuses_an_overflowing_contribution(
+    ended_sequence, player, client
+):
+    from n26.core.operations import operation
+    from n26.library import authoring as a
+    from n26.tests.sandbox.actions import modifier, targets_model
+
+    gang, fighter, start = ended_sequence
+    counter = a.create_counter("Allowance")
+    contact = a.create_subtype("Market broker")
+    modifier(
+        "Bonus",
+        targets_model(),
+        a.ef_contributes_to_counter(counter, 1),
+        carried_by=contact,
+    )
+    outcome = a.create_outcome(
+        "Visit", a.apply_changes(a.contribute_trade_points(counter=counter))
+    )
+    action = a.create_action(
+        "Market errands", "post_cycle", outcomes=[outcome], requires_ended_cycle=True
+    )
+    with operation(gang, actor=player) as op:
+        op.assign(contact, miniature=fighter)
+        op.assign(action, miniature=fighter)
+        op.tally(op.assign(counter, miniature=fighter), 2_147_483_647)
+    review = start(action)
+    response = client.post(review["commandHref"], review["values"])
+    assert response.status_code == 422
+    assert b"allowance limit" in response.content
+    gang.refresh_from_db()
+    assert gang.open_visit is None
+
+
 @pytest.mark.parametrize("extra_first", [True, False])
 def test_connected_and_ordinary_visit_each_have_one_use(
     ended_sequence, player, client, make_profile, extra_first
@@ -3050,6 +3159,10 @@ def test_concurrent_visitors_share_one_cycle_allowance(
     with operation(gang, actor=player) as op:
         for member in (fighter, other):
             op.assign(action, miniature=member)
+    late = hire(gang, make_profile("Courier"), "Wren")
+    with operation(gang, actor=player) as op:
+        op.assign(action, miniature=late)
+    before_opening = start(action, late)
     waiting = Queue()
     for member in (fighter, other):
         waiting.put(start(action, member))
@@ -3073,6 +3186,10 @@ def test_concurrent_visitors_share_one_cycle_allowance(
     stale = start(action)
     with operation(gang, actor=player) as op:
         op.leave_trading_post()
+    assert (
+        client.post(before_opening["commandHref"], before_opening["values"]).status_code
+        == 422
+    )
     assert client.post(stale["commandHref"], stale["values"]).status_code == 422
     gang.refresh_from_db()
     assert gang.open_visit is None
