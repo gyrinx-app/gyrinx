@@ -82,17 +82,18 @@ class TestTheGangSheetHeader:
         host, props, listed = the_menu(html)
 
         assert entries(props) == [
-            ("History", gang_url("n26-gang-history", gang), "default", False),
             (
                 "Other actions",
                 gang_url("n26-gang-other-actions", gang),
                 "default",
                 False,
             ),
+            ("Gang tactics", gang_url("n26-gang-tactics", gang), "default", True),
             ("Notes", gang_url("n26-gang-notes", gang), "default", False),
             ("Lore", gang_url("n26-gang-lore", gang), "default", False),
-            ("Clone gang", gang_url("n26-clone-gang", gang), "default", False),
-            ("Delete gang", gang_url("n26-delete-gang", gang), "danger", False),
+            ("History", gang_url("n26-gang-history", gang), "default", True),
+            ("Clone", gang_url("n26-clone-gang", gang), "default", True),
+            ("Delete", gang_url("n26-delete-gang", gang), "danger", False),
         ]
         assert (props["trigger"], props["variant"], props["align"]) == (
             "ellipsis",
@@ -107,16 +108,17 @@ class TestTheGangSheetHeader:
         assert "n26-button-group" in wrapper.parent["class"]
         assert wrapper.parent.find("a", string=lambda s: s and "Print" in s)
 
-    def test_a_signed_in_reader_gets_notes_lore_and_clone(self, client, gang):
+    def test_a_signed_in_reader_gets_notes_lore_tactics_and_clone(self, client, gang):
         client.force_login(User.objects.create_user("someone-else"))
         html = client.get(gang_url("n26-gang", gang)).content.decode()
 
         _, props, listed = the_menu(html)
 
         assert entries(props) == [
+            ("Gang tactics", gang_url("n26-gang-tactics", gang), "default", False),
             ("Notes", gang_url("n26-gang-notes", gang), "default", False),
             ("Lore", gang_url("n26-gang-lore", gang), "default", False),
-            ("Clone gang", gang_url("n26-clone-gang", gang), "default", False),
+            ("Clone", gang_url("n26-clone-gang", gang), "default", True),
         ]
         assert listed == [(item["label"], item["href"]) for item in props["items"]]
         assert gang_url("n26-gang-history", gang) not in html
@@ -190,14 +192,15 @@ def test_the_menu_comes_back_when_a_label_choice_redraws_the_sheet(
     assert soup.find(id="n26-gang-sheet")
     _, props, listed = the_menu(html)
     assert [item["label"] for item in props["items"]] == [
-        "History",
         "Other actions",
+        "Gang tactics",
         "Notes",
         "Lore",
-        "Clone gang",
-        "Delete gang",
+        "History",
+        "Clone",
+        "Delete",
     ]
-    assert len(listed) == 6
+    assert len(listed) == 7
 
 
 class TestTheCampaignHeader:

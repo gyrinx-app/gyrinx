@@ -192,7 +192,7 @@ class TestAReadersOwnActions:
         body = read(client, at)
 
         assert "Print" in body
-        assert "Clone gang" in body
+        assert "Clone" in body
         for control in ("Hire Fighters", "Buy Equipment", "History", "Delete gang"):
             assert control not in body
 

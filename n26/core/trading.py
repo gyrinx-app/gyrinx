@@ -31,18 +31,19 @@ class Visitor:
         return str(self.miniature.pk)
 
 
-def computed_members(gang):
+def computed_members(gang, *, card=None):
     """Compute the roster once for the visit and personal TP readers."""
     from n26.core.card import build_gang_card, build_modifier_index, carriers
     from n26.core.effects import compute, compute_gang
 
-    card = build_gang_card(gang, with_statlines=False)
+    if card is None:
+        card = build_gang_card(gang, with_statlines=False)
     index = build_modifier_index(carriers(card, *card.members.values()))
     compute_gang(card, index)
     return {pk: compute(member, index) for pk, member in card.members.items()}
 
 
-def _readings(gang, counter, computed=None):
+def model_contributions(gang, counter, computed=None):
     """Read effective model contributions from cards computed gang-first.
 
     Share the gang computation and keep query count fixed as the roster grows.
@@ -88,7 +89,7 @@ def visitors(gang, going=None, members=None, *, computed=None):
     counter = visit_contribution_counter()
     if counter is None:
         return []
-    readings = _readings(gang, counter, computed)
+    readings = model_contributions(gang, counter, computed)
     offered = []
     for member in roster(gang) if members is None else members:
         trade_points, raised_by = readings.get(member.pk, (0, ""))
