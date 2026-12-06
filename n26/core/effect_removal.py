@@ -10,6 +10,10 @@ from n26.core.status import Status
 from n26.library.models import Modifier
 
 
+class EffectSelectionChanged(Refusal):
+    """One or more reviewed effects can no longer be removed."""
+
+
 def _held_picks(record):
     # Model picks have an assignment anchor. Holding choices belong to the gang.
     return Assignment.objects.filter(
@@ -68,7 +72,9 @@ def target(record, configured, terms):
     rows = list(assignments(record, configured))
     chosen = [row for row in rows if str(row.pk) in keys]
     if len(chosen) != len(selected):
-        raise Refusal("The selected effects changed. Choose the effects again.")
+        raise EffectSelectionChanged(
+            "The selected effects changed. Choose the effects again."
+        )
     return {
         "effects": [choice for choice in options(rows) if choice["key"] in keys],
         "unit_price": configured.unit_price,

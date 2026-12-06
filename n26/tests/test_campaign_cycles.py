@@ -2977,6 +2977,8 @@ def test_repair_keeps_the_meaning_of_held_critical_modifiers(chop_shop, player):
 def test_chop_shop_rejects_duplicate_stale_or_foreign_effects(
     chop_shop, player, client
 ):
+    from django.urls import reverse
+
     from n26.core.models import ActionRecord
     from n26.core.operations import operation
 
@@ -2993,16 +2995,22 @@ def test_chop_shop_rejects_duplicate_stale_or_foreign_effects(
             record, outcome=outcome, terms={"effects": [str(critical.pk)]}
         )
         assert not record.review["target"]["clear_critical"]
+    review_url = reverse("n26-action-flow", args=[vehicle.pk, record.pk, "review"])
+    submitted = client.get(review_url).context["action_props"]
+    with operation(gang, actor=player) as op:
         op.remove(critical)
     with pytest.raises(Refusal), operation(gang, actor=player) as op:
         op.complete_action(
             record, revision=record.revision, review=record.review, outcome=outcome
         )
-    from django.urls import reverse
-
-    choose = client.get(
-        reverse("n26-action-flow", args=[vehicle.pk, record.pk, "review"]), follow=True
-    ).context["action_props"]
+    for _ in range(2):
+        response = client.post(submitted["commandHref"], submitted["values"])
+        assert response.status_code == 409
+        conflict = response.json()
+        assert conflict["code"] == "unavailable"
+        assert conflict["terminal"]
+    assert gang.recompute_credits() == before
+    choose = client.get(conflict["reviewUrl"], follow=True).context["action_props"]
     assert choose["facts"]["stage"] == "choose"
     assert choose["values"]["selection"] == ""
     saved = client.post(
