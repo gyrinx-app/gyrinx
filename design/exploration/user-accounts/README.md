@@ -16,8 +16,8 @@ This directory documents the application change; it is not a standalone prototyp
   numeric user ID: with it, the handle links to the account; without it, the handle
   is shown as text. Empty contacts are omitted, with dots between displayed ones.
   Older fourth/fifth general links survive edits until explicitly removed.
-- An optional public bio supports up to 150 characters. The cog and Edit bio open
-  the same editor; Edit bio focuses that field. A shared Gyrinx Share control
+- An optional public bio supports up to 150 characters. The cog opens
+  the profile editor, including the bio field. A shared Gyrinx Share control
   copies or shares the canonical profile link for the selected edition.
 - Owners can pin gangs and campaigns, including N23 building lists. Pins appear
   on profile entries and sort ahead of unpinned records before pagination. Each

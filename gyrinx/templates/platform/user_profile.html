@@ -92,10 +92,9 @@
                 {% endif %}
             </div>
         </div>
-        {% if profile_bio or profile_settings %}
+        {% if profile_bio %}
             <div class="space-y-1" data-profile-bio>
-                {% if profile_bio %}<p class="whitespace-pre-wrap break-words text-sm">{{ profile_bio }}</p>{% endif %}
-                {% if profile_settings %}<div id="profile-bio-edit"></div>{% endif %}
+                <p class="whitespace-pre-wrap break-words text-sm">{{ profile_bio }}</p>
             </div>
         {% endif %}
         {% if social_links %}

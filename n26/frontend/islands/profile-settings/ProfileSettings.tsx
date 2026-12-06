@@ -63,10 +63,7 @@ export function ProfileSettings(props: ProfileSettingsProps) {
     const id = useId();
     const [open, setOpen] = useState(props.open);
     const [pictureOpened, setPictureOpened] = useState(false);
-    const [bioOpened, setBioOpened] = useState(false);
     const [bio, setBio] = useState(props.bio);
-    const bioInput = useRef<HTMLTextAreaElement>(null);
-    const bioSlot = document.getElementById("profile-bio-edit");
     const pictureSlot = document.getElementById("profile-picture-slot");
     const [links, setLinks] = useState(props.links);
     const [instagram, setInstagram] = useState(props.instagram);
@@ -96,10 +93,6 @@ export function ProfileSettings(props: ProfileSettingsProps) {
     const submitted = useRef(false);
     const staged = useRef<File | null>(null);
     const stagedUrl = useRef("");
-
-    useEffect(() => {
-        if (open && bioOpened) bioInput.current?.focus();
-    }, [open, bioOpened]);
 
     useEffect(() => {
         if (open && pictureOpened) input.current?.focus();
@@ -250,28 +243,11 @@ export function ProfileSettings(props: ProfileSettingsProps) {
                         title="Edit profile picture"
                         className="absolute inset-0 rounded-full cursor-pointer focus-ring"
                         onClick={() => {
-                            setBioOpened(false);
                             setPictureOpened(true);
                             setOpen(true);
                         }}
                     />,
                     pictureSlot,
-                )}
-            {bioSlot &&
-                createPortal(
-                    <Button
-                        id={`${id}-bio-edit`}
-                        variant="ghost"
-                        size="xs"
-                        onClick={() => {
-                            setPictureOpened(false);
-                            setBioOpened(true);
-                            setOpen(true);
-                        }}
-                    >
-                        Edit bio
-                    </Button>,
-                    bioSlot,
                 )}
             <Button
                 id={`${id}-menu`}
@@ -281,7 +257,6 @@ export function ProfileSettings(props: ProfileSettingsProps) {
                 size="sm"
                 onClick={() => {
                     setPictureOpened(false);
-                    setBioOpened(false);
                     setOpen(true);
                 }}
             >
@@ -293,11 +268,7 @@ export function ProfileSettings(props: ProfileSettingsProps) {
                         cropFile ? "Crop profile picture" : "Profile settings"
                     }
                     returnFocusId={
-                        pictureOpened
-                            ? `${id}-avatar`
-                            : bioOpened
-                              ? `${id}-bio-edit`
-                              : `${id}-menu`
+                        pictureOpened ? `${id}-avatar` : `${id}-menu`
                     }
                     pending={pending || encoding}
                     onDismiss={dismiss}
@@ -348,7 +319,6 @@ export function ProfileSettings(props: ProfileSettingsProps) {
                             <Textarea
                                 id={`${id}-bio`}
                                 name="bio"
-                                ref={bioInput}
                                 value={bio}
                                 maxLength={150}
                                 rows={3}

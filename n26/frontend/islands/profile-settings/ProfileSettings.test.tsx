@@ -287,30 +287,23 @@ it("rejects markup in a crop URL before it reaches the image or Cropper", () => 
     expect(create).not.toHaveBeenCalled();
 });
 
-it("opens bio editing from the profile, caps input and restores the draft on Cancel", async () => {
-    const slot = document.createElement("div");
-    slot.id = "profile-bio-edit";
-    document.body.append(slot);
-    try {
-        render(<ProfileSettings {...props} bio="Original bio" />);
-        const user = userEvent.setup();
-        const trigger = screen.getByRole("button", { name: "Edit bio" });
-        await user.click(trigger);
-        const bio = screen.getByRole("textbox", {
-            name: "Bio",
-        }) as HTMLTextAreaElement;
-        expect(document.activeElement).toBe(bio);
-        await user.clear(bio);
-        await user.type(bio, "a".repeat(151));
-        expect(bio.value.length).toBe(150);
-        expect(new FormData(bio.form!).get("bio")).toBe("a".repeat(150));
-        await user.click(screen.getByRole("button", { name: "Cancel" }));
-        expect(document.activeElement).toBe(trigger);
-        await open();
-        expect(
-            (screen.getByLabelText("Bio") as HTMLTextAreaElement).value,
-        ).toBe("Original bio");
-    } finally {
-        slot.remove();
-    }
+it("edits the bio through the cog, caps input and restores the draft on Cancel", async () => {
+    render(<ProfileSettings {...props} bio="Original bio" />);
+    const user = await open();
+    expect(screen.queryByRole("button", { name: "Edit bio" })).toBeNull();
+    const bio = screen.getByRole("textbox", {
+        name: "Bio",
+    }) as HTMLTextAreaElement;
+    await user.clear(bio);
+    await user.type(bio, "a".repeat(151));
+    expect(bio.value.length).toBe(150);
+    expect(new FormData(bio.form!).get("bio")).toBe("a".repeat(150));
+    await user.click(screen.getByRole("button", { name: "Cancel" }));
+    expect(document.activeElement).toBe(
+        screen.getByRole("button", { name: "Profile settings" }),
+    );
+    await open();
+    expect((screen.getByLabelText("Bio") as HTMLTextAreaElement).value).toBe(
+        "Original bio",
+    );
 });
