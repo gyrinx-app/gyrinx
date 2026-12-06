@@ -43,7 +43,7 @@ export function FoundingMark({ className = "size-4" }: { className?: string }) {
 }
 export type ModelCardData = ModelPreviewProps & { stored: StoredFacts };
 
-function ModelPicture({ href }: { href: string }) {
+export function ModelPicture({ href }: { href: string }) {
     const id = useId();
     const root = useRef<HTMLSpanElement>(null);
     const trigger = useRef<HTMLButtonElement>(null);
@@ -97,6 +97,35 @@ function ModelPicture({ href }: { href: string }) {
     );
 }
 
+export function ModelStatusLink({
+    href,
+    label,
+    colour,
+    sheetDialog = false,
+}: {
+    href: string;
+    label: string;
+    colour: StoredFacts["statusColour"];
+    sheetDialog?: boolean;
+}) {
+    const request = { "data-n26-sheet-dialog": sheetDialog || undefined };
+    return label ? (
+        <a href={href} className={cotton.modelCard.status[colour]} {...request}>
+            {label}
+        </a>
+    ) : (
+        <ButtonLink
+            href={href}
+            size="xs"
+            variant="ghost"
+            className={`${cotton.modelCard.compactLink} !text-muted !font-normal`}
+            {...request}
+        >
+            Active
+        </ButtonLink>
+    );
+}
+
 export function ModelCard({
     card,
     ...controls
@@ -142,28 +171,13 @@ export function ModelCard({
                     ),
                     figures: (
                         <>
-                            {stored.statusHref &&
-                                (stored.statusLabel ? (
-                                    <a
-                                        href={stored.statusHref}
-                                        className={
-                                            cotton.modelCard.status[
-                                                stored.statusColour
-                                            ]
-                                        }
-                                    >
-                                        {stored.statusLabel}
-                                    </a>
-                                ) : (
-                                    <ButtonLink
-                                        href={stored.statusHref}
-                                        size="xs"
-                                        variant="ghost"
-                                        className={`${cotton.modelCard.compactLink} !text-muted !font-normal`}
-                                    >
-                                        Active
-                                    </ButtonLink>
-                                ))}
+                            {stored.statusHref && (
+                                <ModelStatusLink
+                                    href={stored.statusHref}
+                                    label={stored.statusLabel}
+                                    colour={stored.statusColour}
+                                />
+                            )}
                             {stored.foundingBudget && (
                                 <>
                                     <Tooltip

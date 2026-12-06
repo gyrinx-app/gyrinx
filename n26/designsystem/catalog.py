@@ -1335,17 +1335,15 @@ GROUPS: list[Group] = [
                 summary=(
                     "Sell, and the other actions available on one item a model holds."
                 ),
-                needs=(ALPINE,),
+                needs=("React",),
                 notes=(
-                    "Sell is shown directly and the rest sit behind a chevron, "
+                    "Sell is shown directly and the rest sit behind dots and a chevron, "
                     "drawn from the :sell, :more and :add structures the view "
                     "builds, so an action added there appears here without a "
                     'template change. :add is drawn only when layout="menu". '
                     "Use size sm on a listing line and xs on a model card. "
-                    "Set :htmx only "
-                    "on a screen that hosts the matching native update panels; "
-                    "the included snippets "
-                    "read it from context."
+                    "Set :htmx on a sheet that hosts the matching confirmation "
+                    "and update panels."
                 ),
             ),
             Component(

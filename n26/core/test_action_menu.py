@@ -12,7 +12,11 @@ from django.utils.html import escape
 from django_cotton.compiler_regex import CottonCompiler
 
 from n26.core.listing import DANGER, LINK, PRIMARY, SECONDARY, SUBMIT, Action
-from n26.core.templatetags.action_menu import action_menu_props, link_actions
+from n26.core.templatetags.action_menu import (
+    action_menu_props,
+    link_actions,
+    owned_action_links,
+)
 
 
 def render(source: str, **context) -> str:
@@ -32,6 +36,49 @@ def props_of(html):
 
 def link(label, target, tone=SECONDARY):
     return Action(label=label, kind=LINK, target=target, tone=tone)
+
+
+def test_owned_menu_orders_links_and_uses_the_sheet_dialog():
+    props = props_of(
+        render(
+            '<c-n26.owned-actions :more="more" :add="add" :sell="sell" '
+            ':htmx="True" layout="menu" label="Meltagun" />',
+            more=[link("Remove", "/remove", DANGER), link("Move", "/move")],
+            add=link("Add an accessory", "/add"),
+            sell=link("Sell", "/sell"),
+        )
+    )
+    assert props["sheetDialog"] is True
+    assert props["trigger"] == "inline-ellipsis"
+    assert [
+        (item["label"], item["tone"], item["separatorBefore"])
+        for item in props["items"]
+    ] == [
+        ("Add an accessory", "default", False),
+        ("Sell", "default", True),
+        ("Move", "default", False),
+        ("Remove", "danger", True),
+    ]
+
+
+def test_owned_menu_remains_a_link_list_inside_a_static_card_fallback():
+    html = render(
+        "{% load react %}{% static_fallback %}"
+        '<c-n26.owned-actions :more="more" layout="menu" label="Meltagun" />'
+        "{% endstatic_fallback %}",
+        more=[link("Move", "/move")],
+    )
+    document, islands = hosts(html)
+    assert islands == []
+    assert document.select("script, link[rel=modulepreload]") == []
+    assert (
+        document.select_one('noscript a[href="/move"]').get_text(strip=True) == "Move"
+    )
+
+
+def test_owned_menu_puts_a_separator_after_add_without_requiring_sell():
+    items = owned_action_links([link("Move", "/move")], add=link("Add", "/add"))
+    assert items[1]["separator_before"] is True
 
 
 class TestTheProps:

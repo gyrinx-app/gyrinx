@@ -67,13 +67,14 @@ def action_menu_props(
     variant="default",
     align="start",
     min_width="12rem",
+    sheet_dialog=False,
 ):
     """Build island props from ordered Action links or link_actions entries.
 
     Omit items without URLs. Use ``label`` for trigger text because the fallback
     button already supplies aria-label.
     """
-    return {
+    props = {
         "label": _text(label),
         "trigger": _choice(trigger, TRIGGERS, "trigger"),
         "variant": _choice(variant, VARIANTS, "variant"),
@@ -81,6 +82,41 @@ def action_menu_props(
         "minWidth": str(min_width),
         "items": [entry for entry in map(_entry, items or ()) if entry["href"]],
     }
+    if sheet_dialog:
+        props["sheetDialog"] = True
+    return props
+
+
+@register.simple_tag
+def owned_action_links(more, sell=None, add=None):
+    """Order the equipment menu with additions first and dangerous links last."""
+    items = []
+    if add:
+        items.append({"label": add.label, "href": add.target})
+    if sell:
+        items.append(
+            {"label": sell.label, "href": sell.target, "separator_before": bool(add)}
+        )
+    ordinary = [action for action in more or () if action.tone != DANGER]
+    dangerous = [action for action in more or () if action.tone == DANGER]
+    for action in ordinary:
+        items.append(
+            {
+                "label": action.label,
+                "href": action.target,
+                "separator_before": bool(add) and len(items) == 1,
+            }
+        )
+    for action in dangerous:
+        items.append(
+            {
+                "label": action.label,
+                "href": action.target,
+                "tone": "danger",
+                "separator_before": bool(items) or len(dangerous) > 1,
+            }
+        )
+    return items
 
 
 @register.simple_tag

@@ -157,11 +157,13 @@ def static_fallback(content):
     """Keep native links, inputs and values without client bindings."""
     # Cotton lists a call-site button type before its default. Browsers keep the first.
     html = BeautifulSoup(content, "html.parser", on_duplicate_attribute="ignore")
-    for disclosure in html.select("template, [x-cloak][x-show]"):
-        disclosure.decompose()
+    for dynamic in reversed(
+        html.select("template, [x-cloak][x-show], script, link[rel=modulepreload]")
+    ):
+        dynamic.decompose()
     for element in html.find_all(True):
         for name in tuple(element.attrs):
-            if name.startswith(("x-", "hx-", ":", "@")):
+            if name.startswith(("x-", "hx-", "data-react-", ":", "@")):
                 del element.attrs[name]
     # The block already passed through Django's template escaping.
     return mark_safe(html.decode_contents())  # nosec B703 B308

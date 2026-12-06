@@ -16,8 +16,8 @@ Keep one outer element. react_host puts preload links and scripts beside the hos
 
 {% load action_menu react %}
 <c-vars :items="None" label="" trigger="ellipsis" variant="default" align="start"
-        min_width="12rem" :scriptless="False" class="" />
-{% action_menu_props items label trigger=trigger variant=variant align=align min_width=min_width as props_ %}
+        min_width="12rem" :scriptless="False" :sheet_dialog="False" class="" />
+{% action_menu_props items label trigger=trigger variant=variant align=align min_width=min_width sheet_dialog=sheet_dialog as props_ %}
 {% if props_.items %}
     <div {{ attrs }} class="relative inline-block {{ class }}"{% if scriptless %} data-action-menu-scriptless{% endif %}>
         {% react_host "action-menu" props_ %}

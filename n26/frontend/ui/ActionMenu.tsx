@@ -30,6 +30,8 @@ export type ActionMenuProps = {
     align?: "start" | "end";
     /** A CSS length. */
     minWidth?: string;
+    /** The surrounding sheet can open the link in its confirmation host. */
+    sheetDialog?: boolean;
 };
 
 type Edge = "first" | "last";
@@ -62,6 +64,7 @@ export function ActionMenu({
     variant = "default",
     align = "start",
     minWidth = "12rem",
+    sheetDialog = false,
 }: ActionMenuProps) {
     const inline =
         trigger === "inline-ellipsis" || trigger === "inline-chevron";
@@ -274,6 +277,7 @@ export function ActionMenu({
                                 role="menuitem"
                                 tabIndex={-1}
                                 href={item.href}
+                                data-n26-sheet-dialog={sheetDialog || undefined}
                                 data-busy-id={busyProps["data-busy-id"]}
                                 className={
                                     item.tone === "danger"
