@@ -2978,6 +2978,81 @@ def test_authored_visits_pool_points_and_retain_each_receipt(
     assert not receipt_for(gang).contributors
 
 
+def test_correcting_an_additional_action_keeps_its_original_cycle_allowance(
+    ended_sequence, player, make_statline
+):
+    from n26.core.models import ActionRecord
+    from n26.core.operations import operation
+    from n26.core.post_cycle import action_review
+    from n26.library import authoring as a
+    from n26.library.models import Slot, Stat
+    from n26.tests.sandbox.actions import buy, changes_stat, targets_model
+
+    gang, fighter, start = ended_sequence
+    field = fighter.membership.profile.statline_type.stats.get(stat__short_name="M")
+    make_statline(fighter.membership.profile, **{field.field_name: "5"})
+    kind = a.create_slot_type("Rig upgrades")
+    movement = Stat.objects.get(short_name="M")
+    tier = a.create_pickable(
+        "Servo", kind, effects=[(targets_model(), changes_stat(movement, "improve", 1))]
+    )
+    picks = a.create_picklist("Upgrades", kind)
+    a.add_picklist_member(picks, tier, level=1)
+    slot = a.create_slot(
+        "Upgrade",
+        kind,
+        picks,
+        min_picks=0,
+        max_picks=1,
+        mode=Slot.Mode.TIER_LADDER,
+        assigned_to=Slot.WillBeAssignedTo.BEARER,
+    )
+    rig = a.create_wargear("Field rig", price=0)
+    a.add_built_in(rig, slot)
+    first, second = [buy(fighter, thing=rig, paid=0) for _ in range(2)]
+    extra = a.create_outcome("Tune rig", a.augment_carried_item(kind))
+    ordinary = a.create_outcome("Ordinary upgrade", a.augment_carried_item(kind))
+    action = a.create_action(
+        "Workshop", "post_cycle", outcomes=[ordinary], requires_ended_cycle=True
+    )
+    a.add_action_outcome(action, extra, additional_use=True)
+    with operation(gang, actor=player) as op:
+        op.assign(action, miniature=fighter)
+    start(action)
+    draft = ActionRecord.objects.get(fighter=fighter, action=action)
+    terms = {"item_assignment": str(first.pk), "intended_pick": str(tier.pk)}
+    with operation(gang, actor=player) as op:
+        reviewed = op.review_action(draft, outcome=extra, terms=terms)
+        completed = op.complete_action(
+            reviewed, revision=reviewed.revision, review=reviewed.review, outcome=extra
+        )
+
+    start(action)
+    next_use = ActionRecord.objects.get(
+        fighter=fighter, action=action, state=ActionRecord.State.STARTED
+    )
+
+    def check_allowances():
+        next_use.outcome = extra
+        assert "already used Tune rig" in action_review(next_use).warning
+        next_use.outcome = ordinary
+        assert not action_review(next_use).warning
+
+    check_allowances()
+    terms = {**terms, "item_assignment": str(second.pk)}
+    with operation(gang, actor=player) as op:
+        correction = op.review_action_correction(completed, terms=terms)
+    check_allowances()
+    with operation(gang, actor=player) as op:
+        op.correct_action(
+            correction,
+            revision=correction.revision,
+            review=correction.review,
+            terms=terms,
+        )
+    check_allowances()
+
+
 def test_paid_visit_uses_the_counter_at_each_change_and_links_the_mixed_receipt(
     ended_sequence, player, client
 ):

@@ -1629,6 +1629,7 @@ def review_action_correction(op, record, *, terms):
     record.revision += 1
     record.review = {
         "correction": True,
+        "additional_use": record.review.get("additional_use", False),
         "content": _content_snapshot(record.action),
         "target": _target_snapshot(record, configured, proposed),
         "terms": proposed,
@@ -1680,6 +1681,10 @@ def correct_action(op, record, *, revision, review, terms):
         note=str(record.outcome),
     )
     record.terms = {**proposed, **_recorded_action_terms(record)}
-    record.review = {"correction_completed": True, "revision": record.revision}
+    record.review = {
+        "correction_completed": True,
+        "revision": record.revision,
+        "additional_use": record.review.get("additional_use", False),
+    }
     record.save(update_fields=["terms", "review", "modified"])
     return record, result
