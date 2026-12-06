@@ -11,6 +11,51 @@
     "django_test": "n26/tests/sandbox/test_equip_purchase.py::test_native_and_json_purchase_adapters_use_the_same_price_and_destination",
     "react_test": "n26/frontend/islands/equip/Equip.test.tsx::posts full displayed payment and stable options, then keeps filters after authoritative refresh"
   },
+  "Gang tactics / delete": {
+    "page": "n26-gang-tactics",
+    "mount": "n26/core/templates/n26/gang_tactics.html#gang-tactics",
+    "endpoint": "n26-batch-gang-tactics#action=delete",
+    "success": "in-place",
+    "client_sites": [
+      "n26/frontend/islands/gang-tactics/GangTactics.tsx#GangTactics.updateCollection postForm"
+    ],
+    "django_test": "n26/tests/sandbox/test_gang_tactics_controls.py::TestCollectionActions::test_delete_returns_the_remaining_cards_and_freed_allowance",
+    "react_test": "n26/frontend/islands/gang-tactics/GangTactics.test.tsx::delete submits CSRF and selection and updates the collection in place"
+  },
+  "Gang tactics / draw bonus": {
+    "page": "n26-gang-tactics",
+    "mount": "n26/core/templates/n26/gang_tactics.html#gang-tactics",
+    "endpoint": "n26-bonus-gang-tactics#write",
+    "success": "in-place",
+    "client_sites": [
+      "n26/frontend/islands/gang-tactics/GangTactics.tsx#GangTactics.updateCollection postForm"
+    ],
+    "django_test": "n26/core/test_views_gang_tactics.py::TestBonusCards::test_repeated_bonus_draw_creates_one_card",
+    "react_test": "n26/frontend/islands/gang-tactics/GangTactics.test.tsx::generate bonus card draws from any set and shows the new cards"
+  },
+  "Gang tactics / re-roll": {
+    "page": "n26-gang-tactics",
+    "mount": "n26/core/templates/n26/gang_tactics.html#gang-tactics",
+    "endpoint": "n26-batch-gang-tactics#action=reroll",
+    "success": "in-place",
+    "client_sites": [
+      "n26/frontend/islands/gang-tactics/GangTactics.tsx#GangTactics.updateCollection postForm"
+    ],
+    "django_test": "n26/tests/sandbox/test_gang_tactics_controls.py::TestCollectionActions::test_reroll_returns_a_new_card_without_spending_another_share",
+    "react_test": "n26/frontend/islands/gang-tactics/GangTactics.test.tsx::re-rolling several cards asks for one set and sends it"
+  },
+  "Gang tactics / roll": {
+    "page": "n26-gang-tactics",
+    "mount": "n26/core/templates/n26/gang_tactics.html#gang-tactics",
+    "endpoint": "n26-gang-tactics#write",
+    "success": "in-place",
+    "client_sites": [
+      "n26/frontend/islands/gang-tactics/GangTactics.tsx#GangTactics form form submitRoll",
+      "n26/frontend/islands/gang-tactics/GangTactics.tsx#GangTactics.updateCollection postForm"
+    ],
+    "django_test": "n26/core/test_views_gang_tactics.py::TestThePage::test_the_owner_rolls_a_number",
+    "react_test": "n26/frontend/islands/gang-tactics/GangTactics.test.tsx::rolling updates the collection and preserves the zoom control"
+  },
   "Manage credits / change": {
     "page": "n26-gang-credits",
     "mount": "n26/core/templates/n26/gang_credits.html#manage-credits",

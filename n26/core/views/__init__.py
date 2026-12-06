@@ -145,6 +145,11 @@ from n26.core.views.scenarios import (
 )
 from n26.core.views.skills import skills
 from n26.core.views.switchers import switcher_page
+from n26.core.views.tactics import (
+    batch_gang_tactics,
+    bonus_gang_tactics,
+    gang_tactics,
+)
 from n26.core.views.trade_points import fighter_hire_time_action
 
 __all__ = [
@@ -256,6 +261,9 @@ __all__ = [
     "gang_history",
     "gang_lore",
     "gang_notes",
+    "gang_tactics",
+    "bonus_gang_tactics",
+    "batch_gang_tactics",
     "gang_sheet",
     "mark_fighter",
     "pay_ransom",

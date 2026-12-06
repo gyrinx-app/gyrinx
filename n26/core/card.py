@@ -866,26 +866,48 @@ def build_gang_card(
             set_by_hand(miniature__membership__gang=gang) if with_statlines else {}
         ),
     )
+    card.members = _assemble_members(card, grouped, assignment_set)
+    return card
+
+
+def _assemble_members(card, grouped, assignment_set=None):
     # All member cards share one computation of gang grants.
     statuses = {
         row.miniature_root_id: (row.member_status, row.member_status_revision)
-        for row in rows
+        for group in grouped.values()
+        for row in group
         if row.member_status is not None
     }
-    card.members = {
+    return {
         miniature_id: assemble(
             None,
             rows,
             status=statuses.get(miniature_id, (None, 0))[0],
             status_revision=statuses.get(miniature_id, (None, 0))[1],
             assignment_set=assignment_set,
-            broadcast=shared,
+            broadcast=card.shared_rows,
             gang_card=card,
             stat_overrides=card.stat_overrides.get(miniature_id, {}),
         )
         for miniature_id, rows in grouped.items()
     }
-    return card
+
+
+def members_of_gang_cards(cards):
+    """Load active roster members for previously assembled gang cards in one batch."""
+    from collections import defaultdict
+
+    rows = _flat_rows(
+        gang_root__in=cards,
+        miniature_root__membership__archived=False,
+        stash_root__isnull=True,
+        with_status=True,
+    )
+    hydrate_rows(rows, with_statlines=False)
+    grouped = defaultdict(lambda: defaultdict(list))
+    for row in rows:
+        grouped[row.gang_root_id][row.miniature_root_id].append(row)
+    return {pk: _assemble_members(card, grouped[pk]) for pk, card in cards.items()}
 
 
 def build_gang_cards(gangs, holdings):

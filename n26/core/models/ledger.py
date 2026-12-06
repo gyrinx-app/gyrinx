@@ -207,6 +207,13 @@ class LedgerEvent(Base):
         # on the activity's opening event. The note identifies the contributing
         # subtype, or the figure when several subtypes contributed.
         VISITED_TRADING_POST = "visited_post", "Visited the trading post"
+        # Journal-only: a Gang Tactic rolled and added to the roster. The
+        # note holds the tactic's name and the roll that found it.
+        TACTIC_GAINED = "tactic_gained", "Gang Tactic gained"
+        # Journal-only: a held Gang Tactic discarded, or swapped for a new
+        # roll. The note names the tactic, and for a re-roll what replaced it.
+        TACTIC_DISCARDED = "tactic_discarded", "Gang Tactic discarded"
+        TACTIC_REROLLED = "tactic_rerolled", "Gang Tactic re-rolled"
 
         # Record activity boundaries without deltas. Store the activity kind in
         # the note so history can name it without another join.
