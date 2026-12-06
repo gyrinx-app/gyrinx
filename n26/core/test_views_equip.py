@@ -1910,7 +1910,7 @@ class TestTheWiringEveryActLeansOn:
         """Delegated handling covers controls created after htmx's initial wiring."""
         js = _support_js()
 
-        assert 'event.target.closest("a[hx-get]")' in js
+        assert 'event.target.closest("a[hx-get], a[data-n26-sheet-dialog]")' in js
         # A control htmx did wire handles its own click first and calls
         # preventDefault, so nothing is requested twice.
         assert "event.defaultPrevented" in js

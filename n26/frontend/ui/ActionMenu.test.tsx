@@ -61,6 +61,20 @@ function stopNavigation() {
     return () => document.removeEventListener("click", listener);
 }
 
+it("places a model-card action menu outside the weapon table's scrolling box", async () => {
+    const { user, trigger } = setup({
+        trigger: "inline-ellipsis",
+        sheetDialog: true,
+    });
+    trigger.focus();
+    await user.keyboard("{ArrowDown}");
+    expect(screen.getByRole("menu").classList.contains("fixed")).toBe(true);
+    expect(item("View gang").getAttribute("data-n26-sheet-dialog")).toBe(
+        "true",
+    );
+    expect(item("View gang").getAttribute("href")).toBe("/gang");
+});
+
 describe("ActionMenu keyboard", () => {
     it.each(["{Enter}", " ", "{ArrowDown}"])(
         "%s on the trigger opens the menu at the first link",
