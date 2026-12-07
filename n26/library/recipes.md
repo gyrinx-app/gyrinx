@@ -719,8 +719,8 @@ stash unchanged. Undoing a credit payment reverses the amount on its receipt.
 
 Set up **Fit Bionics** in **Foundations**. Leaders and Champions can treat
 another fighter in their gang. An imported Rogue Doc can also treat fighters
-and gives a 50¢ discount on the total. Each selected injury normally costs
-50¢. A Critical Injury stays on the card.
+and gives a 50¢ discount on the total. The usual price is 50¢ per
+selected injury. A Critical Injury stays on the card.
 
 For a similar outcome in **Action builder**, choose **Remove selected lasting
 effects**. Set **Model to treat** to the other model type, choose the effect

@@ -170,7 +170,7 @@ def action_review(record):
     for row in history:
         if patient_id and str(row["fighter_id"]) == patient_id:
             warnings.append(
-                f"{target['patient_name']} already took {row['action__name']} in {record.cycle.name}. A treated fighter normally cannot take an action in the same cycle."
+                f"{row['fighter__name']} already took {row['action__name']} in {record.cycle.name}. A treated fighter normally cannot take an action in the same cycle."
             )
             break
     for row in history:

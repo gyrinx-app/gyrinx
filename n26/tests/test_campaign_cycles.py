@@ -4010,15 +4010,19 @@ def test_fit_bionics_warns_in_both_orders_and_undo_restores_only_treatment(
         return client.get(url, follow=True).context["action_props"]
 
     training = page(submit(start(train, patient)))
-    review = page(
-        submit(start(action, doc), selection=",".join(str(row.pk) for row in hands))
+    review_url = submit(
+        start(action, doc), selection=",".join(str(row.pk) for row in hands)
     )
+    review = page(review_url)
     assert "Mara already took Train" in review["facts"]["post_cycle_warning"]
     assert review["facts"]["submit_label"] == "Continue anyway"
+    with operation(gang, actor=player) as op:
+        op.rename(patient, "Mae")
+    review = page(review_url)
     treatment = page(submit(review))
     submit(page(training["facts"]["undo_href"]))
     blocked = start(train, patient)
-    assert "Iona treated Mara" in blocked["facts"]["post_cycle_warning"]
+    assert "Iona treated Mae" in blocked["facts"]["post_cycle_warning"]
     submit(page(blocked["facts"]["cancel_href"]))
     undo = page(treatment["facts"]["undo_href"])
     assert "50¢" in undo["facts"]["undo_detail"]
@@ -4028,6 +4032,44 @@ def test_fit_bionics_warns_in_both_orders_and_undo_restores_only_treatment(
         row.refresh_from_db()
         assert not row.archived
     assert not start(train, patient)["facts"]["post_cycle_warning"]
+
+
+def test_fit_bionics_restores_dependants_and_refuses_reused_injury_roll(
+    bionics, player, client
+):
+    from n26.core.effect_removal import undo, undo_snapshot
+    from n26.core.models import ActionRecord
+    from n26.core.operations import Refusal, operation
+    from n26.library.models import Counter
+
+    gang, leader, _, patient, hands, _, action, start = bionics
+    anchor = hands[0].chosen_for
+    with operation(gang, actor=player) as op:
+        roll = op.roll(anchor.slot, miniature=patient, rolled=51)
+        injury = op.choose(anchor, hands[0].pickable, roll=roll)
+        child = op.assign(
+            Counter.objects.create(name="Treatment consequence"),
+            miniature=patient,
+            caused_by=injury,
+        )
+    choose = start(action, leader)
+    response = client.post(
+        choose["commandHref"], {**choose["values"], "selection": str(injury.pk)}
+    )
+    review = client.get(response.json()["nextUrl"], follow=True).context["action_props"]
+    response = client.post(review["commandHref"], review["values"])
+    assert response.status_code == 200
+    record = ActionRecord.objects.get(action=action, fighter=leader)
+    expected = undo_snapshot(record)
+    assert expected["effects"] == [str(injury.pk), str(child.pk)]
+    with operation(gang, actor=player) as op:
+        reused = op.choose(anchor, hands[0].pickable, roll=roll)
+        with pytest.raises(Refusal, match="changed"):
+            undo_snapshot(record)
+        op.remove(reused)
+        undo(op, record, expected)
+    child.refresh_from_db()
+    assert not child.archived
 
 
 def test_fit_bionics_loads_all_patient_choices_in_one_query(

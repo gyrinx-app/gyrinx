@@ -1,8 +1,9 @@
 """Quote, remove and restore selected lasting effects for a model in the gang."""
 
 from collections import Counter, defaultdict
+from graphlib import CycleError, TopologicalSorter
 
-from django.db.models import Exists, OuterRef
+from django.db.models import Exists, OuterRef, Q
 
 from n26.core.models import Assignment
 from n26.core.operations import Refusal
@@ -206,22 +207,52 @@ def undo_snapshot(record):
         raise Refusal("This action has no completed treatment to undo.")
     target = record.review["target"]
     removed = record.ledger_events.filter(kind=LedgerEvent.Kind.REMOVED)
-    keys = [effect["key"] for effect in target["effects"]]
-    if set(str(key) for key in removed.values_list("assignment_id", flat=True)) != set(
-        keys
-    ) or Assignment.objects.filter(
-        pk__in=keys,
-        archived=True,
-        gang_root_id=record.gang_id,
-        chosen_for__archived=False,
-        miniature_root_id=target["patient"],
-        miniature_root__membership__archived=False,
-        miniature_root__membership__gang_id=record.gang_id,
-        modified__lte=record.completed_event.created,
-    ).count() != len(keys):
+    selected = {effect["key"] for effect in target["effects"]}
+    keys = set(removed.values_list("assignment_id", flat=True))
+    rows = list(
+        Assignment.objects.filter(
+            pk__in=keys,
+            archived=True,
+            gang_root_id=record.gang_id,
+            miniature_root_id=target["patient"],
+            miniature_root__membership__archived=False,
+            miniature_root__membership__gang_id=record.gang_id,
+            modified__lte=record.completed_event.created,
+        ).order_by("pk")
+    )
+    roots = {
+        str(pk)
+        for pk in removed.exclude(before_pick=None).values_list(
+            "before_pick_id", flat=True
+        )
+    }
+    dependencies = {
+        row.pk: {
+            key for key in (row.parent_id, row.caused_by_id, row.chosen_for_id) if key
+        }
+        for row in rows
+    }
+    external = {key for parents in dependencies.values() for key in parents} - keys
+    rolls = {row.roll_id for row in rows if row.roll_id}
+    if (
+        roots != selected
+        or len(rows) != len(keys)
+        or Assignment.objects.filter(
+            Q(pk__in=external, archived=True) | Q(roll_id__in=rolls, archived=False)
+        ).exists()
+    ):
         raise Refusal(
             "The treated injuries or their assignments changed. Review the fighter’s card."
         )
+    try:
+        order = TopologicalSorter(
+            {key: sorted(parents & keys) for key, parents in dependencies.items()}
+        ).static_order()
+        restore = [str(key) for key in order]
+    except CycleError as exc:
+        raise Refusal(
+            "The treated injuries depend on each other and cannot be restored."
+        ) from exc
     amount = sum(line["amount"] for line in record.review.get("price", []))
     balance = record.gang.recompute_credits()
     if balance is not None and balance + amount > 2_147_483_647:
@@ -230,7 +261,7 @@ def undo_snapshot(record):
         "record": str(record.pk),
         "revision": record.revision,
         "completed": str(record.completed_event_id),
-        "effects": keys,
+        "effects": restore,
         "amount": amount,
     }
 
@@ -246,8 +277,15 @@ def undo(op, record, expected):
         return record
     if expected != undo_snapshot(record):
         raise Refusal("The treatment changed. Review it again before undoing it.")
-    for row in Assignment.objects.filter(pk__in=expected["effects"]).order_by("pk"):
-        op.restore(row, action_record=record, after_pick=row)
+    rows = {
+        str(row.pk): row
+        for row in Assignment.objects.filter(pk__in=expected["effects"])
+    }
+    for key in expected["effects"]:
+        row = rows[key]
+        op.restore(
+            row, action_record=record, after_pick=row if row.pickable_id else None
+        )
     if expected["amount"]:
         op.receive_credits(
             expected["amount"], f"Undo {record.action}", action_record=record
