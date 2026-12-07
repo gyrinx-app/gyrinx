@@ -235,7 +235,8 @@ def undo_snapshot(record):
     external = {key for parents in dependencies.values() for key in parents} - keys
     rolls = {row.roll_id for row in rows if row.roll_id}
     if (
-        roots != selected
+        not roots.issubset(selected)
+        or not selected.issubset(str(key) for key in keys)
         or len(rows) != len(keys)
         or Assignment.objects.filter(
             Q(pk__in=external, archived=True) | Q(roll_id__in=rolls, archived=False)

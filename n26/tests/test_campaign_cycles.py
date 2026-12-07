@@ -4072,6 +4072,32 @@ def test_fit_bionics_restores_dependants_and_refuses_reused_injury_roll(
     assert not child.archived
 
 
+def test_fit_bionics_selected_descendant_can_be_restored(bionics, player, client):
+    from n26.core.effect_removal import undo_snapshot
+    from n26.core.models import ActionRecord
+    from n26.core.operations import operation
+
+    gang, leader, _, patient, hands, _, action, start = bionics
+    parent = hands[0]
+    with operation(gang, actor=player) as op:
+        child = op.assign(
+            parent.pickable,
+            miniature=patient,
+            chosen_for=parent.chosen_for,
+            chosen_for_slot=parent.chosen_for_slot,
+            caused_by=parent,
+        )
+    choose = start(action, leader)
+    response = client.post(
+        choose["commandHref"],
+        {**choose["values"], "selection": f"{parent.pk},{child.pk}"},
+    )
+    review = client.get(response.json()["nextUrl"], follow=True).context["action_props"]
+    assert client.post(review["commandHref"], review["values"]).status_code == 200
+    record = ActionRecord.objects.get(action=action)
+    assert undo_snapshot(record)["effects"] == [str(parent.pk), str(child.pk)]
+
+
 def test_fit_bionics_loads_all_patient_choices_in_one_query(
     bionics, player, django_assert_num_queries
 ):
