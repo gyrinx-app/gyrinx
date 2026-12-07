@@ -2967,6 +2967,19 @@ def test_develop_tactics_rechecks_a_draft_when_only_one_table_remains(
     assert str(GangTactic.objects.get(action_record=record).picklist_id) == second.key
 
 
+def test_develop_tactics_setup_preserves_conflicting_outcome(db):
+    from n26.library import authoring
+    from n26.library.standard_content import DEVELOP_TACTICS_OUTCOME, STANDARD_CONTENT
+
+    existing = authoring.create_outcome(
+        DEVELOP_TACTICS_OUTCOME, authoring.apply_changes(authoring.give_gang_credits(5))
+    )
+    with pytest.raises(ValidationError, match="different operation"):
+        STANDARD_CONTENT["develop-tactics"].create()
+    existing.refresh_from_db()
+    assert existing.apply_changes_id
+
+
 def test_develop_tactics_respects_rank_and_cancellation(
     develop_tactics, player, make_profile, client
 ):

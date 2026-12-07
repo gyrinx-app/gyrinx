@@ -3236,41 +3236,36 @@ DEVELOP_TACTICS_MODIFIERS = [
 
 
 def develop_tactics_action():
-    """The standard Develop Tactics action, or None where the library has
-    none. Pinned to the default pack, as the counters are."""
-    from django.conf import settings
-
     from n26.library.models import Action
 
-    return Action.objects.filter(
-        name__iexact=DEVELOP_TACTICS_ACTION,
-        pack__slug=settings.DEFAULT_CONTENT_PACK_SLUG,
-    ).first()
+    return _by_name(Action, DEVELOP_TACTICS_ACTION)
 
 
-def _develop_tactics_outcome():
-    from django.conf import settings
+def develop_tactics_grant_modifiers():
+    from django.db.models import Q
 
-    from n26.library.models import Outcome
+    from n26.library.models import Subtype
 
-    return Outcome.objects.filter(
-        name__iexact=DEVELOP_TACTICS_OUTCOME,
-        pack__slug=settings.DEFAULT_CONTENT_PACK_SLUG,
-        generate_gang_tactic__isnull=False,
-    ).first()
-
-
-def _gives_action(subtype, action):
-    """The modifiers this rank carries that give this action."""
-    return subtype.modifiers.filter(adds_assignable__action=action)
+    preserved = Q(pk__in=())
+    action = develop_tactics_action()
+    if action is not None:
+        for rank in DEVELOP_TACTICS_RANKS:
+            subtype = _by_name(Subtype, rank)
+            if subtype:
+                preserved |= Q(pk__in=_action_grants(subtype, action).values("pk"))
+    return preserved
 
 
 @transaction.atomic
 def _create_develop_tactics():
     from n26.library import authoring
-    from n26.library.models import Subtype
+    from n26.library.models import Outcome, Subtype
 
-    outcome = _develop_tactics_outcome()
+    outcome = _by_name(Outcome, DEVELOP_TACTICS_OUTCOME)
+    if outcome is not None and not outcome.generate_gang_tactic_id:
+        raise ValidationError(
+            "Generate a Gang Tactic already names an outcome with a different operation."
+        )
     if outcome is None:
         outcome = authoring.create_outcome(
             DEVELOP_TACTICS_OUTCOME,
@@ -3297,7 +3292,7 @@ def _create_develop_tactics():
         subtype = _by_name(Subtype, rank)
         if subtype is None:
             subtype = Subtype.objects.create(name=rank)
-        if not _gives_action(subtype, action).exists():
+        if not _action_grants(subtype, action).exists():
             subtype.modifiers.add(
                 authoring.modifier(
                     name, authoring.targets_model(), authoring.ef_adds(action)
@@ -3306,11 +3301,12 @@ def _create_develop_tactics():
 
 
 def _check_develop_tactics():
-    """Asked exactly as the create asks it."""
-    from n26.library.models import Subtype
+    from n26.library.models import Outcome, Subtype
 
     total = 2 + len(DEVELOP_TACTICS_RANKS)
-    outcome = _develop_tactics_outcome()
+    outcome = _by_name(
+        Outcome, DEVELOP_TACTICS_OUTCOME, generate_gang_tactic__isnull=False
+    )
     present = int(outcome is not None)
     action = develop_tactics_action()
     if action is None:
@@ -3320,7 +3316,7 @@ def _check_develop_tactics():
     )
     for rank in DEVELOP_TACTICS_RANKS:
         subtype = _by_name(Subtype, rank)
-        if subtype and _gives_action(subtype, action).exists():
+        if subtype and _action_grants(subtype, action).exists():
             present += 1
     return present, total
 

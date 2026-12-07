@@ -407,6 +407,8 @@ function readable(
     const category = roll?.choices?.options.find(
         (row) => row.value === values.skill_set_id,
     );
+    const table = f.tacticTables?.find((row) => row.value === values.selection);
+    if (table) parts.push(table.label);
     if (outcome) parts.push(outcome.name);
     if (item) parts.push(`${item.name}: ${item.tier}`);
     if (advancement) parts.push(advancement.name);

@@ -426,8 +426,7 @@ class ActionPriceComponent(Content):
 
 
 class GenerateGangTactic(Content):
-    """Roll one Gang Tactic for the fighter's gang, on a table the player
-    picks, and add it to the gang (``n26.core.tactics``)."""
+    """Add one Gang Tactic from the table the player chooses."""
 
     family = Family.FOUNDATION
 
