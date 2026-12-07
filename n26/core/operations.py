@@ -46,7 +46,6 @@ from n26.core.models import (
     Reason,
     Stash,
 )
-from n26.core.trading import Visitor
 from n26.library.models import (
     Action,
     Assignable,
@@ -61,9 +60,10 @@ from n26.library.models import (
     WeaponProfile,
 )
 
-# cycle_context imports Refusal from this module, so a runtime import cycles.
+# Both modules import Refusal from this module.
 if TYPE_CHECKING:
     from n26.core.cycle_context import CycleContext
+    from n26.core.trading import Visitor
 from n26.core.status import Status
 from n26.errors import UserFacingError
 
@@ -615,10 +615,12 @@ class Operation:
         The campaign operation has already set the holder under its lock.
         Assigning it to the same holder again does not record another arrival.
         """
+        if self.gang is None:
+            raise ValueError("The holding must have arrived at this operation's gang.")
         holder = holding.holder
         if holder is None:
             raise AttributeError("'NoneType' object has no attribute 'gang_id'")
-        if self.gang is None or holder.gang_id != self.gang.pk:
+        if holder.gang_id != self.gang.pk:
             raise ValueError("The holding must have arrived at this operation's gang.")
         self.event(
             holding,
@@ -972,7 +974,12 @@ class Operation:
         return miniature
 
     def set_status(
-        self, miniature: Miniature, status: str, note: str = "", *, action_record: ActionRecord | None = None
+        self,
+        miniature: Miniature,
+        status: str,
+        note: str = "",
+        *,
+        action_record: ActionRecord | None = None,
     ) -> Miniature:
         """Change a model's status and journal the old and new statuses.
 
@@ -1039,7 +1046,9 @@ class Operation:
                 )
         return paid
 
-    def receive_credits(self, amount: int, note: str, *, action_record: ActionRecord | None = None) -> LedgerEvent | None:
+    def receive_credits(
+        self, amount: int, note: str, *, action_record: ActionRecord | None = None
+    ) -> LedgerEvent | None:
         """Record signed income, including an exact correction of an earlier receipt."""
         if not amount:
             return None
@@ -1232,8 +1241,6 @@ class Operation:
         miniature = Miniature.objects.select_related("membership").get(pk=miniature.pk)
         membership = miniature.membership
         if membership is None:
-            # An unhosted model has no gang. The attribute error is the
-            # existing failure; hire-time spending is only offered for a member.
             raise AttributeError("'NoneType' object has no attribute 'gang_id'")
         if membership.gang_id != self.gang.pk:
             raise Refusal("That model does not belong to this gang.")
@@ -2095,6 +2102,7 @@ class Operation:
         from n26.core.cloning import CLONED_RATING_NOTE_PREFIX
 
         entry = getattr(source, "ledger_entry", None)
+        contribution = 0 if entry is None or neutral else entry.rating_contribution
         values = (
             {
                 "list_price": 0 if neutral else entry.list_price,
@@ -2103,7 +2111,7 @@ class Operation:
                 # A clone buys a standing snapshot for the same credits. Trade
                 # Points belonged to the source's visit, not this acquisition.
                 "trade_points": 0,
-                "rating_contribution": 0 if neutral else entry.rating_contribution,
+                "rating_contribution": contribution,
                 "reason": entry.reason,
                 "bought_from_id": entry.bought_from_id,
                 "note": entry.note,
@@ -2122,9 +2130,6 @@ class Operation:
         )
         if neutral:
             rating_override = 0
-        # The values dict mixes numbers, strings and None, so a lookup is
-        # that union. The contribution used for the baseline is an integer.
-        contribution = 0 if entry is None or neutral else entry.rating_contribution
         baseline = contribution - rating_override
         if not -(2**31) <= baseline < 2**31:
             raise Refusal(
