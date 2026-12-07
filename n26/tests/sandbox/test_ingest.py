@@ -2277,10 +2277,33 @@ class TestClearing:
         modifiers to cascade.
         """
         from n26.library import authoring
+        from n26.library.gang_tactics import SEED_TABLES
         from n26.library.ingest import clear_imported
+        from n26.library.models import GangType
         from n26.library.models.modifier import Modifier
+        from n26.library.standard_content import (
+            DEVELOP_TACTICS_MODIFIERS,
+            TACTICS_CONTRIBUTION_MODIFIERS,
+            VISIT_CONTRIBUTION_MODIFIERS,
+            chop_shop_grants,
+            develop_tactics_action,
+            fighter_advancement_modifiers,
+            lasting_effect_status_modifiers,
+            territory_foundation_modifiers,
+            train_action_grant_modifiers,
+            visit_foundation_modifiers,
+        )
 
         perform(plan_ingest(pack=None, **sheets))
+
+        custom_grant = authoring.modifier(
+            "Gang Queen may develop tactics",
+            authoring.targets_model(
+                authoring.is_profile(Profile.objects.get(name="Gang Queen"))
+            ),
+            authoring.ef_adds(develop_tactics_action()),
+            attach_to=GangType.objects.get(name="Escher"),
+        )
         melee = Trait.objects.get(name="Melee")
         authoring.modifier(
             "Anything melee hits harder",
@@ -2293,20 +2316,7 @@ class TestClearing:
         clear_imported()
 
         assert Trait.objects.count() == 0
-        # The standard visit, status, advancement and Train modifiers survive.
-        # Founding-budget modifiers reference imported fighters and are removed.
-        from n26.library.gang_tactics import SEED_TABLES
-        from n26.library.standard_content import (
-            TACTICS_CONTRIBUTION_MODIFIERS,
-            VISIT_CONTRIBUTION_MODIFIERS,
-            chop_shop_grants,
-            fighter_advancement_modifiers,
-            lasting_effect_status_modifiers,
-            territory_foundation_modifiers,
-            train_action_grant_modifiers,
-            visit_foundation_modifiers,
-        )
-
+        assert not Modifier.objects.filter(pk=custom_grant.pk).exists()
         repair = chop_shop_grants().get()
         assert repair.library_gangtype_set.filter(name="Escher").exists()
         standing = Modifier.objects.exclude(pk=repair.pk)
@@ -2321,6 +2331,7 @@ class TestClearing:
         ) == sorted(
             VISIT_CONTRIBUTION_MODIFIERS
             + TACTICS_CONTRIBUTION_MODIFIERS
+            + DEVELOP_TACTICS_MODIFIERS
             + [table.modifier_name for table in SEED_TABLES]
         )
         assert standing.filter(lasting_effect_status_modifiers()).exists()

@@ -2796,6 +2796,244 @@ def ended_sequence(
 
 
 @pytest.fixture
+def develop_tactics(ended_sequence, player):
+    from n26.core.operations import operation
+    from n26.library.models import Subtype
+    from n26.library.standard_content import STANDARD_CONTENT, develop_tactics_action
+
+    gang, fighter, start = ended_sequence
+    STANDARD_CONTENT["tactics-contribution"].create()
+    STANDARD_CONTENT["gang-tactics-tables"].create()
+    STANDARD_CONTENT["develop-tactics"].create()
+    with operation(gang, actor=player) as op:
+        op.assign(Subtype.objects.get(name="Leader"), miniature=fighter)
+    return gang, fighter, develop_tactics_action(), start
+
+
+@pytest.mark.django_db(transaction=True)
+def test_develop_tactics_handoff_replay_and_card_management(
+    develop_tactics, player, owner, client
+):
+    from django.test import Client
+
+    from n26.core.models import GangTactic
+    from n26.core.operations import operation
+    from n26.core.tactics import allowance
+
+    gang, fighter, action, start = develop_tactics
+    choose = start(action, fighter)
+    tables = choose["facts"]["tacticTables"]
+    assert len(tables) == 2
+    table = next(row for row in tables if "Escher" in row["label"])
+    with operation(gang, actor=player) as op:
+        op.roll_tactics(table["value"], 2)
+    assert allowance(gang).to_generate == 0
+    selected = client.post(
+        choose["commandHref"], {**choose["values"], "selection": table["value"]}
+    )
+    assert selected.status_code == 200, selected.content
+    review = client.get(selected.json()["nextUrl"], follow=True).context["action_props"]
+    assert "Escher" in review["facts"]["reviewChoice"]["title"]
+    assert GangTactic.objects.count() == 2
+    client.force_login(owner)
+    review = client.get(selected.json()["nextUrl"], follow=True).context["action_props"]
+
+    def confirm():
+        browser = Client()
+        browser.cookies = client.cookies.copy()
+        response = browser.post(review["commandHref"], review["values"])
+        assert response.status_code == 200, response.content
+        return response.json()["replayed"]
+
+    assert sorted(concurrent(confirm)) == [False, True]
+    response = client.post(review["commandHref"], review["values"])
+    assert response.json()["replayed"]
+    href = response.json()["nextUrl"]
+    receipt = client.get(href, follow=True).context["action_props"]["facts"]
+    earned = GangTactic.objects.get(action_record__isnull=False)
+    assert earned.source == fighter
+    assert receipt["reviewChoice"]["title"] == earned.pickable.name
+    assert str(earned.roll) in receipt["reviewChoice"]["description"]
+    collection = client.get(receipt["tactics_href"]).context["tactics_island"]
+    assert not collection["yours"]
+    assert collection["initialCard"] == str(earned.pk)
+    assert next(card for card in collection["cards"] if card["developed"])["pk"] == str(
+        earned.pk
+    )
+    client.force_login(player)
+    assert client.get(receipt["tactics_href"]).context["tactics_island"]["yours"]
+    assert allowance(gang).over_by == allowance(gang).to_generate == 0
+    with operation(gang, actor=player) as op:
+        replacement = op.reroll_tactic(earned, table["value"])
+        assert replacement.action_record_id == earned.action_record_id
+        op.discard_tactic(replacement, note="Discard")
+    assert allowance(gang).to_generate == 0
+    assert (
+        client.get(href, follow=True).context["action_props"]["facts"]["reviewChoice"]
+        == receipt["reviewChoice"]
+    )
+
+
+def test_developed_card_stays_with_gang_when_fighter_leaves(
+    develop_tactics, player, client
+):
+    from n26.core.operations import operation
+    from n26.core.tactics import allowance, held
+
+    gang, fighter, action, start = develop_tactics
+    choose = start(action, fighter)
+    table = choose["facts"]["tacticTables"][0]
+    selection = client.post(
+        choose["commandHref"], {**choose["values"], "selection": table["value"]}
+    )
+    review = client.get(selection.json()["nextUrl"], follow=True).context[
+        "action_props"
+    ]
+    confirmation = client.post(review["commandHref"], review["values"])
+    receipt = client.get(confirmation.json()["nextUrl"], follow=True).context[
+        "action_props"
+    ]
+    (earned,) = held(gang)
+    with operation(gang, actor=player) as op:
+        op.remove(fighter.membership)
+
+    assert [card.pk for card in held(gang)] == [earned.pk]
+    assert allowance(gang).over_by == allowance(gang).to_generate == 0
+    collection = client.get(receipt["facts"]["tactics_href"]).context["tactics_island"]
+    assert collection["initialCard"] == str(earned.pk)
+
+
+def test_develop_tactics_skips_only_usable_table_and_recovers_after_exhaustion(
+    develop_tactics, player, client
+):
+    from random import Random
+
+    from n26.core.models import ActionRecord, GangTactic
+    from n26.core.operations import operation
+    from n26.core.tactics import tables
+
+    gang, fighter, action, start = develop_tactics
+    first, second = tables(gang)
+    with operation(gang, actor=player) as op:
+        op.roll_bonus_tactics(first.key, len(first.members), rng=Random(4))
+    review = start(action, fighter)
+    assert review["facts"]["stage"] == "review"
+    assert not review["facts"]["change_href"]
+    assert review["facts"]["reviewChoice"]["title"] == second.name
+    with operation(gang, actor=player) as op:
+        op.roll_bonus_tactics(second.key, len(second.members), rng=Random(4))
+    for _ in range(2):
+        refusal = client.post(review["commandHref"], review["values"])
+        assert refusal.status_code == 409
+        assert refusal.json()["terminal"]
+    choices = client.get(refusal.json()["reviewUrl"], follow=True).context[
+        "action_props"
+    ]
+    assert all(row["full"] for row in choices["facts"]["tacticTables"])
+    assert not choices["facts"]["submit_label"]
+    assert not GangTactic.objects.filter(action_record__isnull=False).exists()
+    assert ActionRecord.objects.get(action=action).state == ActionRecord.State.STARTED
+
+
+def test_develop_tactics_retries_an_exhausted_table_choice(
+    develop_tactics, player, client
+):
+    from n26.core.models import GangTactic
+    from n26.core.operations import operation
+    from n26.core.tactics import tables
+
+    gang, fighter, action, start = develop_tactics
+    choose = start(action, fighter)
+    first, second = tables(gang)
+    payload = {**choose["values"], "selection": first.key}
+    with operation(gang, actor=player) as op:
+        op.roll_bonus_tactics(first.key, len(first.members))
+
+    for _ in range(2):
+        refusal = client.post(choose["commandHref"], payload)
+        assert refusal.status_code == 409
+        assert refusal.json()["terminal"]
+    assert not GangTactic.objects.filter(action_record__isnull=False).exists()
+    review = client.get(refusal.json()["reviewUrl"], follow=True).context[
+        "action_props"
+    ]
+    assert review["facts"]["reviewChoice"]["title"] == second.name
+    assert client.post(review["commandHref"], review["values"]).status_code == 200
+    assert (
+        GangTactic.objects.get(action_record__isnull=False).picklist_id
+        == second.picklist.pk
+    )
+
+
+def test_develop_tactics_rechecks_a_draft_when_only_one_table_remains(
+    develop_tactics, player, client
+):
+    from random import Random
+
+    from django.urls import reverse
+
+    from n26.core.models import ActionRecord, GangTactic
+    from n26.core.operations import operation
+    from n26.core.tactics import tables
+
+    gang, fighter, action, start = develop_tactics
+    choose = start(action, fighter)
+    first, second = tables(gang)
+    selected = client.post(
+        choose["commandHref"], {**choose["values"], "selection": first.key}
+    )
+    assert selected.status_code == 200
+    with operation(gang, actor=player) as op:
+        op.roll_bonus_tactics(first.key, len(first.members), rng=Random(4))
+    record = ActionRecord.objects.get(action=action)
+    review = client.get(
+        reverse("n26-action-flow", args=[fighter.pk, record.pk, "resume"]), follow=True
+    ).context["action_props"]
+    assert review["facts"]["stage"] == "review"
+    assert review["facts"]["reviewChoice"]["title"] == second.name
+    assert not review["facts"]["change_href"]
+    confirm = client.post(review["commandHref"], review["values"])
+    assert confirm.status_code == 200, confirm.content
+    assert str(GangTactic.objects.get(action_record=record).picklist_id) == second.key
+
+
+def test_develop_tactics_setup_preserves_conflicting_outcome(db):
+    from n26.library import authoring
+    from n26.library.standard_content import DEVELOP_TACTICS_OUTCOME, STANDARD_CONTENT
+
+    existing = authoring.create_outcome(
+        DEVELOP_TACTICS_OUTCOME, authoring.apply_changes(authoring.give_gang_credits(5))
+    )
+    with pytest.raises(ValidationError, match="different operation"):
+        STANDARD_CONTENT["develop-tactics"].create()
+    existing.refresh_from_db()
+    assert existing.apply_changes_id
+
+
+def test_develop_tactics_respects_rank_and_cancellation(
+    develop_tactics, player, make_profile, client
+):
+    from n26.core.access import actions_for
+    from n26.core.models import GangTactic
+    from n26.core.operations import operation
+    from n26.library.models import Subtype
+    from n26.tests.sandbox.actions import hire
+
+    gang, leader, action, start = develop_tactics
+    other = hire(gang, make_profile("Scout"), "Finch")
+    assert action not in [option.action for option in actions_for(other)]
+    with operation(gang, actor=player) as op:
+        op.assign(Subtype.objects.get(name="Champion"), miniature=other)
+        op.assign(Subtype.objects.get(name="Champion"), miniature=leader)
+    assert [option.action for option in actions_for(leader)].count(action) == 1
+    choose = start(action, other)
+    cancel = client.get(choose["facts"]["cancel_href"]).context["action_props"]
+    assert client.post(cancel["commandHref"], cancel["values"]).status_code == 200
+    assert not start(action, other)["facts"]["post_cycle_warning"]
+    assert not GangTactic.objects.filter(gang=gang).exists()
+
+
+@pytest.fixture
 def chop_shop(ended_sequence, vehicle_type, make_profile, player):
     from n26.core.operations import operation
     from n26.library.models import Action, Pickable, Slot

@@ -12,6 +12,7 @@ from collections.abc import Callable
 from dataclasses import dataclass
 
 from django.core.exceptions import ValidationError
+from django.db import transaction
 
 from n26.library.models.profile import TYPE_NAMES
 from n26.write_pause import guarded_write
@@ -2185,6 +2186,7 @@ def _create_fighter_actions():
         return row
 
     def replace_operation(outcome, field, operation):
+        outcome.generate_gang_tactic = None
         outcome.remove_selected_effects = None
         outcome.augment_carried_item = None
         outcome.resolve_advancement = None
@@ -2193,6 +2195,7 @@ def _create_fighter_actions():
         outcome.save(
             update_fields=[
                 "augment_carried_item",
+                "generate_gang_tactic",
                 "remove_selected_effects",
                 "resolve_advancement",
                 "apply_changes",
@@ -3224,6 +3227,100 @@ def grant_imported_territory_actions(created):
             _work_territory_adjustments(action, create=True, incoming=new)
 
 
+DEVELOP_TACTICS_ACTION = "Develop Tactics"
+DEVELOP_TACTICS_OUTCOME = "Generate a Gang Tactic"
+DEVELOP_TACTICS_RANKS = ["Leader", "Champion"]
+DEVELOP_TACTICS_MODIFIERS = [
+    f"{rank} may perform Develop Tactics" for rank in DEVELOP_TACTICS_RANKS
+]
+
+
+def develop_tactics_action():
+    from n26.library.models import Action
+
+    return _by_name(Action, DEVELOP_TACTICS_ACTION)
+
+
+def develop_tactics_grant_modifiers():
+    from django.db.models import Q
+
+    from n26.library.models import Subtype
+
+    preserved = Q(pk__in=())
+    action = develop_tactics_action()
+    if action is not None:
+        for rank in DEVELOP_TACTICS_RANKS:
+            subtype = _by_name(Subtype, rank)
+            if subtype:
+                preserved |= Q(pk__in=_action_grants(subtype, action).values("pk"))
+    return preserved
+
+
+@transaction.atomic
+def _create_develop_tactics():
+    from n26.library import authoring
+    from n26.library.models import Outcome, Subtype
+
+    outcome = _by_name(Outcome, DEVELOP_TACTICS_OUTCOME)
+    if outcome is not None and not outcome.generate_gang_tactic_id:
+        raise ValidationError(
+            "Generate a Gang Tactic already names an outcome with a different operation."
+        )
+    if outcome is None:
+        outcome = authoring.create_outcome(
+            DEVELOP_TACTICS_OUTCOME,
+            generate_gang_tactic=authoring.generate_gang_tactic(),
+        )
+    action = develop_tactics_action()
+    if action is None:
+        action = authoring.create_action(
+            DEVELOP_TACTICS_ACTION,
+            "post_cycle",
+            outcomes=[outcome],
+            requires_ended_cycle=True,
+        )
+    if (
+        not action.requires_ended_cycle
+        or not action.outcomes.filter(outcome=outcome).exists()
+    ):
+        raise ValidationError(
+            "Develop Tactics needs an ended cycle and the Generate a Gang Tactic outcome."
+        )
+    for rank, name in zip(
+        DEVELOP_TACTICS_RANKS, DEVELOP_TACTICS_MODIFIERS, strict=True
+    ):
+        subtype = _by_name(Subtype, rank)
+        if subtype is None:
+            subtype = Subtype.objects.create(name=rank)
+        if not _action_grants(subtype, action).exists():
+            subtype.modifiers.add(
+                authoring.modifier(
+                    name, authoring.targets_model(), authoring.ef_adds(action)
+                )
+            )
+
+
+def _check_develop_tactics():
+    from n26.library.models import Outcome, Subtype
+
+    total = 2 + len(DEVELOP_TACTICS_RANKS)
+    outcome = _by_name(
+        Outcome, DEVELOP_TACTICS_OUTCOME, generate_gang_tactic__isnull=False
+    )
+    present = int(outcome is not None)
+    action = develop_tactics_action()
+    if action is None:
+        return present, total
+    present += int(
+        action.requires_ended_cycle and action.outcomes.filter(outcome=outcome).exists()
+    )
+    for rank in DEVELOP_TACTICS_RANKS:
+        subtype = _by_name(Subtype, rank)
+        if subtype and _action_grants(subtype, action).exists():
+            present += 1
+    return present, total
+
+
 CHOP_SHOP = "Visit Chop Shop"
 
 
@@ -3403,6 +3500,13 @@ STANDARD_CONTENT = {
             ),
             check=_check_lasting_effect_tables,
             create=_create_lasting_effect_tables,
+        ),
+        StandardContent(
+            key="develop-tactics",
+            name="Develop Tactics",
+            help="Give Leaders and Champions a post-cycle action to generate one Gang Tactic.",
+            check=_check_develop_tactics,
+            create=_create_develop_tactics,
         ),
         StandardContent(
             key="visit-chop-shop",

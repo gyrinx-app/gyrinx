@@ -85,6 +85,7 @@ def gang_tactics(request, pk):
     if print_view and selected:
         shown = [card for card in shown if card.pk in selected]
     island = {
+        "initialCard": request.GET.get("card", ""),
         "cards": _card_props(shown, tactics),
         "yours": yours,
         "revision": revision,

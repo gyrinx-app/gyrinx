@@ -51,12 +51,14 @@ from n26.core.counter_tracking import is_active as counter_tracking_is_active
 from n26.core.flow import FlowStep
 from n26.core.models import ActionAllowance, ActionRecord, LedgerEvent
 from n26.core.operations import Refusal
+from n26.core.tactics import TacticTableUnavailable
 from n26.core.trading import ConflictingVisit
 from n26.library.fighter_action_content import TRAIN, is_standard_action
 from n26.library.models import (
     Action,
     ApplyChanges,
     AugmentCarriedItem,
+    GenerateGangTactic,
     RemoveSelectedEffects,
     ResolveAdvancement,
 )
@@ -186,6 +188,7 @@ def _outcomes(action):
             "outcome__resolve_advancement__slot",
             "outcome__apply_changes",
             "outcome__remove_selected_effects",
+            "outcome__generate_gang_tactic",
         )
     ]
 
@@ -203,6 +206,8 @@ def _has_outcome_choice(outcomes, record):
 
 def _description(outcome):
     configured = outcome.operation
+    if isinstance(configured, GenerateGangTactic):
+        return "Generate one Gang Tactic from a table available to the gang."
     if isinstance(configured, RemoveSelectedEffects):
         return configured.guidance
     if isinstance(configured, AugmentCarriedItem):
@@ -274,6 +279,8 @@ def _steps(
                 else []
             )
         )
+        if isinstance(configured, GenerateGangTactic):
+            middle = [("choose", "Choose table")]
         if isinstance(configured, RemoveSelectedEffects):
             middle = [("choose", "Select effects")]
         stages = [("correct", "Choose tier")] if correction else [*choice, *middle]
@@ -610,6 +617,8 @@ def _selection_summary(record, stage):
                 if target.get("skill")
                 else target["result"]
             )
+    if stage == "done" and (earned := record.review.get("generated_tactic")):
+        return earned["name"]
     if stage in {"done", "undo"}:
         selection = getattr(record, "slot_selection", None)
         if selection and selection.item_assignment and selection.intended_pick:
@@ -651,6 +660,20 @@ def _review_choice(record, *, include_roll=True):
     target = record.review.get("target", {})
     if not isinstance(target, dict):
         return None
+    if "table_name" in target and isinstance(
+        record.outcome.operation, GenerateGangTactic
+    ):
+        gained = record.review.get("generated_tactic")
+        return {
+            "label": "Gang Tactic" if gained else "Gang Tactics table",
+            "title": gained["name"] if gained else target["table_name"],
+            "description": (
+                f"{target['table_name']} · {target['dice_label']} roll {gained['roll']}"
+                if gained
+                else f"Roll {target['dice_label']} and add one new tactic to the gang."
+            ),
+            "meta": "",
+        }
     if target.get("effects"):
         return {
             "label": "",
@@ -804,7 +827,9 @@ def _applied_facts(record):
             if change["kind"] not in {"counter", "credits", "trade_points"}
         ],
         "post_cycle_warning": record.review.get("cycle_warning", ""),
-        "show_outcome": not isinstance(configured, RemoveSelectedEffects)
+        "show_outcome": not isinstance(
+            configured, (RemoveSelectedEffects, GenerateGangTactic)
+        )
         and not is_standard_action(record.action, TRAIN)
         and not credit_action
         and (not isinstance(configured, ResolveAdvancement) or choice is None),
@@ -1026,6 +1051,10 @@ def _single_outcome_step(command, fighter, record, *, start, start_form=None):
             correction=False,
             start_form=start_form,
             start=start,
+        )
+    if isinstance(configured, GenerateGangTactic):
+        return _choose_tactic_table(
+            command, fighter, record, start=start, start_form=start_form
         )
     if isinstance(configured, RemoveSelectedEffects):
         from n26.core.effect_removal import single_effect
@@ -1279,6 +1308,13 @@ def action_flow(command, fighter, record_id, step):
             record=record,
             stage="done",
             **_applied_facts(record),
+            tactics_href=reverse(
+                "n26-gang-tactics",
+                args=[record.gang_id],
+                query={"card": earned["card"]},
+            )
+            if (earned := record.review.get("generated_tactic"))
+            else "",
             visit_href=visit_href,
             visit_note=visit_note,
             correct_href=flow_url(fighter, record, "correct") if can_correct else "",
@@ -1314,6 +1350,10 @@ def action_flow(command, fighter, record_id, step):
     if correction and step not in {"correct", "skill"}:
         return navigate(flow_url(fighter, record, "done"))
     configured = record.outcome.operation if record.outcome_id else None
+    if isinstance(configured, GenerateGangTactic):
+        if correction:
+            return navigate(flow_url(fighter, record, "done"))
+        return _choose_tactic_table(command, fighter, record)
     if isinstance(configured, RemoveSelectedEffects):
         if correction:
             return navigate(flow_url(fighter, record, "done"))
@@ -1409,6 +1449,61 @@ def _choose_outcome(command, fighter, record, outcomes):
             for item in outcomes
         ],
         submit_label="Continue",
+        submit_variant="primary",
+    )
+
+
+def _choose_tactic_table(command, fighter, record, *, start_form=None, start=None):
+    from n26.core.tactics import develop_tables, preview_develop
+
+    tables = develop_tables(record)
+    choices = [(row.value, row.label) for row in tables if not row.full]
+    if not start and not command.submitted and len(choices) == 1:
+        return navigate(flow_url(fighter, record, "review"))
+    if start and (
+        (not command.submitted and len(choices) == 1) or command.data.get("review")
+    ):
+        if not command.submitted:
+            record.terms = {**record.terms, "table": choices[0][0]}
+        return _review(
+            command,
+            fighter,
+            record,
+            correction=False,
+            start_form=start_form,
+            start=start,
+        )
+    selection = command.data.get("selection") if command.submitted else None
+    if selection and not any(key == selection for key, _ in choices):
+        # A stale choice needs a replayable refusal if its response is lost.
+        preview_develop(record, {"table": selection})
+    form = with_start_fields(
+        ActionSelectionForm(
+            command.data or None,
+            choices=choices,
+            initial={
+                "selection": next((row.value for row in tables if row.checked), "")
+            },
+        ),
+        start_form,
+    )
+    if command.submitted and form.is_valid():
+        terms = {"table": form.cleaned_data["selection"]}
+        if start:
+            record = start(form.cleaned_data, terms=terms)
+        record = command.op.review_action(record, outcome=record.outcome, terms=terms)
+        return navigate(flow_url(fighter, record, "review"))
+    return _page(
+        command,
+        fighter,
+        record.action,
+        record=None if start else record,
+        preview=record if start else None,
+        allowance=record.allowance,
+        stage="choose",
+        form=form,
+        tactic_tables=tables,
+        submit_label="Review" if choices else "",
         submit_variant="primary",
     )
 
@@ -1520,19 +1615,32 @@ def _review(command, fighter, record, *, correction, start_form=None, start=None
     from n26.core.post_cycle import PostCycleActionReview, action_review
 
     applies_changes = isinstance(record.outcome.operation, ApplyChanges)
+    generates_tactic = isinstance(record.outcome.operation, GenerateGangTactic)
+    other_tables = False
     removes_effects = isinstance(record.outcome.operation, RemoveSelectedEffects)
     if (
         not command.submitted
         and not correction
-        and (applies_changes or removes_effects)
+        and (applies_changes or removes_effects or generates_tactic)
     ):
         try:
             # The signed form carries this preview into confirmation. Reading
             # a draft must not rewrite it or invalidate another open tab.
             record = copy(record)
-            record.review = preview_changes_review(record)
+            target = None
+            if generates_tactic:
+                from n26.core.tactics import preview_develop
+
+                target, other_tables = preview_develop(
+                    record, record.terms, select_only=True
+                )
+                record.terms = {**record.terms, "table": target["table"]}
+            record.review = preview_changes_review(record, target=target)
         except Refusal as refusal:
-            if removes_effects:
+            if (
+                removes_effects
+                or (generates_tactic and isinstance(refusal, TacticTableUnavailable))
+            ) and not record._state.adding:
                 return navigate(flow_url(fighter, record, "choose"))
             return _refusal_page(
                 command,
@@ -1552,7 +1660,9 @@ def _review(command, fighter, record, *, correction, start_form=None, start=None
         if applies_changes:
             if start is None and _has_outcome_choice(outcomes, record):
                 change_href = flow_url(fighter, record, "outcome")
-        elif not (removes_effects and start is not None):
+        elif (not generates_tactic or other_tables) and not (
+            removes_effects and start is not None
+        ):
             change_href = flow_url(
                 fighter, record, "correct" if correction else "choose"
             )
@@ -1596,7 +1706,12 @@ def _review(command, fighter, record, *, correction, start_form=None, start=None
                             raise Refusal(
                                 "Review this action again before confirming it."
                             )
-                        if removes_effects:
+                        if generates_tactic:
+                            record = start(
+                                form.cleaned_data,
+                                terms={"table": reviewed["review"]["terms"]["table"]},
+                            )
+                        elif removes_effects:
                             record = start(
                                 form.cleaned_data,
                                 terms={
@@ -1606,6 +1721,17 @@ def _review(command, fighter, record, *, correction, start_form=None, start=None
                         else:
                             record = start(form.cleaned_data)
                         revision = record.revision
+                    elif (
+                        generates_tactic and reviewed["review"]["terms"] != record.terms
+                    ):
+                        if revision != record.revision:
+                            raise ReviewChanged("This action changed. Review it again.")
+                        record = op.save_action_choices(
+                            record,
+                            outcome=record.outcome,
+                            terms=reviewed["review"]["terms"],
+                        )
+                        revision = record.revision
                     op.complete_action(
                         record,
                         revision=revision,
@@ -1613,6 +1739,7 @@ def _review(command, fighter, record, *, correction, start_form=None, start=None
                         if warning
                         and (
                             removes_effects
+                            or generates_tactic
                             or (
                                 applies_changes
                                 and any(
@@ -1662,6 +1789,7 @@ def _review(command, fighter, record, *, correction, start_form=None, start=None
         outcome_description=_description(record.outcome),
         review_choice=_review_choice(record),
         show_outcome=not train
+        and not generates_tactic
         and not (
             credit_rewards
             and len(credit_rewards) == len(changes)

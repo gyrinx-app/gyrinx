@@ -39,7 +39,12 @@ type Outcome = {
     additionalUse: boolean;
     existing: string;
     name: string;
-    operation: "augment" | "advancement" | "changes" | "remove_effects";
+    operation:
+        | "augment"
+        | "advancement"
+        | "changes"
+        | "remove_effects"
+        | "generate_tactic";
     unitPrice?: string;
     guidance?: string;
     clearCritical?: boolean;
@@ -279,6 +284,7 @@ function readOutcome(value: unknown): Outcome | null {
         eligibilityCounter: string(outcome.eligibilityCounter),
         additionalUse: outcome.additionalUse === true,
         operation:
+            outcome.operation === "generate_tactic" ||
             outcome.operation === "remove_effects" ||
             outcome.operation === "advancement" ||
             outcome.operation === "changes"
@@ -360,6 +366,8 @@ function outcomeDetail(outcome: Outcome, props: ActionBuilderProps): string {
             props.outcomes.find((item) => item.value === outcome.existing)
                 ?.detail || "Existing outcome"
         );
+    if (outcome.operation === "generate_tactic")
+        return "Generate one Gang Tactic from the gang’s tables";
     if (outcome.operation === "remove_effects")
         return `Remove selected ${props.effectTypes?.find((item) => item.value === outcome.slotType)?.label || "effects"} for ${outcome.unitPrice || "0"}¢ each`;
     if (outcome.operation === "augment")
@@ -1269,6 +1277,10 @@ export function ActionBuilder(props: ActionBuilderProps) {
                                                     labelText={`Outcome ${index + 1} operation`}
                                                     value={outcome.operation}
                                                     options={[
+                                                        {
+                                                            value: "generate_tactic",
+                                                            label: "Generate a Gang Tactic",
+                                                        },
                                                         {
                                                             value: "remove_effects",
                                                             label: "Remove selected lasting effects",

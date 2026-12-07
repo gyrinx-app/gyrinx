@@ -372,6 +372,7 @@ def _build_registry():
         ExcludesCampaignAssets,
         GangHasPickable,
         GangType,
+        GenerateGangTactic,
         GiveGangCredits,
         HasPickable,
         HasStatus,
@@ -1266,6 +1267,9 @@ def _build_registry():
             model=RankThreshold,
         ),
         Spec(
+            authoring.generate_gang_tactic, {}, model=GenerateGangTactic, identity=None
+        ),
+        Spec(
             authoring.remove_selected_effects,
             {
                 "slot_type": One(
@@ -1408,6 +1412,11 @@ def _build_registry():
             authoring.create_outcome,
             {
                 "name": Text(source=(Outcome, "name")),
+                "generate_gang_tactic": One(
+                    model=GenerateGangTactic,
+                    source=(Outcome, "generate_gang_tactic"),
+                    optional=True,
+                ),
                 "remove_selected_effects": One(
                     model=RemoveSelectedEffects,
                     source=(Outcome, "remove_selected_effects"),

@@ -1307,6 +1307,7 @@ class Operation:
         note,
         kind=None,
         bonus=False,
+        action_record=None,
     ):
         """Add one rolled Gang Tactic to the gang, and say so.
 
@@ -1322,10 +1323,12 @@ class Operation:
             roll=roll,
             source=source,
             bonus=bonus,
+            action_record=action_record,
         )
         self.event(
-            None,
+            source if action_record and kind is None else None,
             kind or LedgerEvent.Kind.TACTIC_GAINED,
+            action_record=action_record if kind is None else None,
             roll=roll,
             dice=dice,
             note=note,

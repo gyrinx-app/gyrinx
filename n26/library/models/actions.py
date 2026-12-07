@@ -280,6 +280,13 @@ class Outcome(Content):
     family = Family.FOUNDATION
 
     name = models.CharField(max_length=200)
+    generate_gang_tactic = models.OneToOneField(
+        "library.GenerateGangTactic",
+        on_delete=models.PROTECT,
+        null=True,
+        blank=True,
+        related_name="outcome",
+    )
     remove_selected_effects = models.OneToOneField(
         "library.RemoveSelectedEffects",
         on_delete=models.PROTECT,
@@ -321,6 +328,7 @@ class Outcome(Content):
                         "augment_carried_item",
                         "resolve_advancement",
                         "apply_changes",
+                        "generate_gang_tactic",
                         "remove_selected_effects",
                     )
                 ),
@@ -337,6 +345,7 @@ class Outcome(Content):
             self.augment_carried_item
             or self.resolve_advancement
             or self.apply_changes
+            or self.generate_gang_tactic
             or self.remove_selected_effects
         )
 
@@ -414,6 +423,12 @@ class ActionPriceComponent(Content):
                 name="action_price_resource_is_complete",
             ),
         ]
+
+
+class GenerateGangTactic(Content):
+    """Add one Gang Tactic from the table the player chooses."""
+
+    family = Family.FOUNDATION
 
 
 class RemoveSelectedEffects(Content):

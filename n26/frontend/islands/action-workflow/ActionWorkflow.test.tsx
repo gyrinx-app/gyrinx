@@ -95,6 +95,27 @@ afterEach(() => {
     window.history.replaceState(null, "", "/");
 });
 
+test("the completed tactic links to the awarded card", () => {
+    render(
+        <ActionWorkflow
+            {...props}
+            facts={{
+                ...props.facts,
+                stage: "done",
+                tactics_href: "/gang/tactics/?card=held",
+                done_href: "/cycle/",
+                submit_label: undefined,
+            }}
+        />,
+    );
+    const receipt = screen
+        .getByRole("heading", { name: "Completed" })
+        .closest("section");
+    const link = screen.getByRole("link", { name: "View gang tactics" });
+    expect(receipt?.contains(link)).toBe(true);
+    expect(link.getAttribute("href")).toBe("/gang/tactics/?card=held");
+});
+
 test("the completed receipt takes the player to their open gang visit", () => {
     const onNavigate = vi.fn();
     render(
@@ -546,6 +567,60 @@ test("malformed success facts retain the original command for retry", async () =
     await userEvent.click(screen.getByRole("button", { name: "Continue" }));
     expect(screen.getByRole("button", { name: "Retry save" })).toBeTruthy();
     expect(sessionStorage.getItem(props.recoveryKey)).toBeTruthy();
+});
+
+test("a lost table choice keeps its name and retry payload through reload", async () => {
+    const fetch = vi
+        .fn()
+        .mockRejectedValueOnce(new Error("lost"))
+        .mockResolvedValueOnce(
+            json({ saved: true, facts: saved, nextUrl: "/review/" }),
+        );
+    vi.stubGlobal("fetch", fetch);
+    const first = render(
+        <ActionWorkflow
+            {...props}
+            fields={["selection"]}
+            hiddenFields={["selection"]}
+            values={{ ...props.values, target_step: "choose", selection: "" }}
+            facts={{
+                ...props.facts,
+                stage: "choose",
+                roll: null,
+                tacticTables: [
+                    {
+                        value: "orlock-table",
+                        label: "Orlock (D6)",
+                        description: "6 tactics.",
+                        full: false,
+                    },
+                ],
+            }}
+            onNavigate={vi.fn()}
+        />,
+    );
+    await userEvent.click(screen.getByRole("radio", { name: /Orlock/ }));
+    await userEvent.click(screen.getByRole("button", { name: "Continue" }));
+    expect(screen.getByText("Orlock (D6)")).toBeTruthy();
+    expect(screen.queryByRole("radio")).toBeNull();
+    first.unmount();
+    render(
+        <ActionWorkflow
+            {...props}
+            facts={{
+                ...props.facts,
+                stage: "unavailable",
+                recovery_only: true,
+                roll: null,
+            }}
+            onNavigate={vi.fn()}
+        />,
+    );
+    expect(screen.getByText("Orlock (D6)")).toBeTruthy();
+    await userEvent.click(screen.getByRole("button", { name: "Retry save" }));
+    const original = fetch.mock.calls[0][1].body as URLSearchParams;
+    expect(original.get("selection")).toBe("orlock-table");
+    expect(fetch.mock.calls[1][1].body.toString()).toBe(original.toString());
 });
 
 test("ordinary refresh uses the owned recovery URL after a lost response", async () => {

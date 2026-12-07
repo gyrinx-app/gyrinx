@@ -20,7 +20,7 @@ from n26.core.models import (
 from n26.core.models.action_record import RESERVING_STATES
 from n26.core.operations import LibraryError, Refusal
 from n26.library.fighter_action_content import TRAIN, is_standard_action
-from n26.library.models import RemoveSelectedEffects
+from n26.library.models import GenerateGangTactic, RemoveSelectedEffects
 
 
 @dataclass(frozen=True)
@@ -267,6 +267,7 @@ def eligible_outcomes(action, fighter):
             "outcome__resolve_advancement__slot",
             "outcome__apply_changes",
             "outcome__remove_selected_effects",
+            "outcome__generate_gang_tactic",
         )
     )
     if not any(member.eligibility_counter_id for member in members):
@@ -293,6 +294,7 @@ def _content_snapshot(action):
         "outcome__resolve_advancement",
         "outcome__apply_changes",
         "outcome__remove_selected_effects",
+        "outcome__generate_gang_tactic",
     ):
         configured = member.outcome.operation
         if configured is None:
@@ -338,6 +340,8 @@ def _content_snapshot(action):
 def _operation_snapshot(configured):
     from n26.library.models import ApplyChanges, AugmentCarriedItem, ResolveAdvancement
 
+    if isinstance(configured, GenerateGangTactic):
+        return {}
     if isinstance(configured, RemoveSelectedEffects):
         return {
             "slot_type": str(configured.slot_type_id),
@@ -404,6 +408,11 @@ def _target_snapshot(record, configured, terms, *, quote=None):
     """Exact player state a typed outcome will read when it writes."""
     from n26.library.models import ApplyChanges, AugmentCarriedItem, ResolveAdvancement
 
+    if isinstance(configured, GenerateGangTactic):
+        from n26.core.tactics import preview_develop
+
+        target, _ = preview_develop(record, terms)
+        return target
     if isinstance(configured, RemoveSelectedEffects):
         from n26.core.effect_removal import target
 
@@ -858,13 +867,15 @@ def review_action(op, record, *, outcome, terms=None):
     return record
 
 
-def preview_changes_review(record):
+def preview_changes_review(record, *, target=None):
     """Read current balances and targets without changing a saved draft."""
     quote = _outcome_quote(record, record.outcome, record.terms)
     return {
         "price": quote.snapshot(),
         "content": _content_snapshot(record.action),
-        "target": _target_snapshot(
+        "target": target
+        if target is not None
+        else _target_snapshot(
             record, record.outcome.operation, record.terms, quote=quote
         ),
         "terms": deepcopy(record.terms),
@@ -893,6 +904,14 @@ def save_action_choices(op, record, *, outcome, terms):
     record.revision += 1
     record.review = {}
     record.save(update_fields=["outcome", "terms", "revision", "review", "modified"])
+    if isinstance(outcome.operation, GenerateGangTactic) and not terms:
+        from n26.core.tactics import develop_tables
+
+        available = [row.value for row in develop_tables(record) if not row.full]
+        if len(available) == 1:
+            return review_action(
+                op, record, outcome=outcome, terms={"table": available[0]}
+            )
     if isinstance(outcome.operation, RemoveSelectedEffects) and not terms:
         from n26.core.effect_removal import single_effect
 
@@ -1004,6 +1023,10 @@ def _prepare_outcome(op, record, configured, quote, target):
     """Validate one typed outcome and return its transactional writer."""
     from n26.library.models import ApplyChanges, AugmentCarriedItem, ResolveAdvancement
 
+    if isinstance(configured, GenerateGangTactic):
+        from n26.core.tactics import apply_develop
+
+        return lambda: apply_develop(op, record, record.terms)
     if isinstance(configured, RemoveSelectedEffects):
         from n26.core.effect_removal import apply
 
@@ -1141,7 +1164,9 @@ def complete_action(op, record, *, revision, review, outcome):
     # Counter and removal previews are refreshed on read. Confirmation checks
     # the signed preview against current state and stores it with the receipt.
     if (
-        not isinstance(outcome.operation, (ApplyChanges, RemoveSelectedEffects))
+        not isinstance(
+            outcome.operation, (ApplyChanges, RemoveSelectedEffects, GenerateGangTactic)
+        )
         and review != record.review
     ):
         raise Refusal("Review this action again before confirming it.")
@@ -1154,6 +1179,7 @@ def complete_action(op, record, *, revision, review, outcome):
             "outcome__resolve_advancement",
             "outcome__apply_changes",
             "outcome__remove_selected_effects",
+            "outcome__generate_gang_tactic",
         )
         .filter(outcome_id=outcome.pk)
         .first()
@@ -1178,7 +1204,9 @@ def complete_action(op, record, *, revision, review, outcome):
     apply_outcome = _prepare_outcome(op, record, configured, quote, review["target"])
     rating_before = record.fighter.recompute_rating()
     _pay(op, record, quote)
-    apply_outcome()
+    applied = apply_outcome()
+    if isinstance(configured, GenerateGangTactic):
+        review = {**review, "generated_tactic": applied}
     rating_after = record.fighter.recompute_rating()
     record.outcome = outcome
     record.review = (

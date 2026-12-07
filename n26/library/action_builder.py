@@ -69,6 +69,8 @@ def _outcome(spec):
         operation = authoring.augment_carried_item(
             _choice(SlotType, spec.get("slotType"), "tier slot type")
         )
+    elif kind == "generate_tactic":
+        operation = authoring.generate_gang_tactic()
     elif kind == "remove_effects":
         guidance = spec.get("guidance", "")
         clear_critical = spec.get("clearCritical", False)

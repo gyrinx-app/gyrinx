@@ -35,6 +35,8 @@ def _options(model, **filters):
 
 
 def _outcome_detail(row):
+    if row.generate_gang_tactic_id:
+        return "Generate one Gang Tactic from the gang’s tables"
     if row.remove_selected_effects_id:
         effect = row.remove_selected_effects
         return (
