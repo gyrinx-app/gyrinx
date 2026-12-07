@@ -133,13 +133,33 @@ def action_review(record):
     ):
         return PostCycleActionReview()
     completed = completed_actions(record.gang, record.cycle_id).exclude(pk=record.pk)
-    uses = list(
-        completed.filter(fighter_id=record.fighter_id).values_list(
-            "action_id", "outcome_id", "review__additional_use"
+    target = record.review.get("target") if record.review else None
+    patient_id = (
+        target["patient"]
+        if isinstance(target, dict) and target.get("warn_patient_action")
+        else None
+    )
+    relevant = Q(fighter_id=record.fighter_id) | Q(
+        review__target__patient=str(record.fighter_id),
+        review__target__warn_patient_action=True,
+    )
+    if patient_id:
+        relevant |= Q(fighter_id=patient_id)
+    history = list(
+        completed.filter(relevant).values(
+            "fighter_id",
+            "fighter__name",
+            "action_id",
+            "action__name",
+            "outcome_id",
+            "review__additional_use",
+            "review__target__patient",
+            "review__target__warn_patient_action",
         )
     )
-    prior = {action for action, _, _ in uses}
-    ordinary = {action for action, _, additional in uses if not additional}
+    uses = [row for row in history if row["fighter_id"] == record.fighter_id]
+    prior = {row["action_id"] for row in uses}
+    ordinary = {row["action_id"] for row in uses if not row["review__additional_use"]}
     additional_use = (
         record.outcome_id
         and record.action.outcomes.filter(
@@ -147,10 +167,27 @@ def action_review(record):
         ).exists()
     )
     warnings = []
+    for row in history:
+        if patient_id and str(row["fighter_id"]) == patient_id:
+            warnings.append(
+                f"{target['patient_name']} already took {row['action__name']} in {record.cycle.name}. A treated fighter normally cannot take an action in the same cycle."
+            )
+            break
+    for row in history:
+        if (
+            row["review__target__patient"] == str(record.fighter_id)
+            and row["review__target__warn_patient_action"]
+        ):
+            warnings.append(
+                f"{row['fighter__name']} treated {record.fighter.name} with {row['action__name']} in {record.cycle.name}. A treated fighter normally cannot take an action in the same cycle."
+            )
+            break
     if additional_use:
         if any(
-            action == record.action_id and outcome == record.outcome_id and extra
-            for action, outcome, extra in uses
+            row["action_id"] == record.action_id
+            and row["outcome_id"] == record.outcome_id
+            and row["review__additional_use"]
+            for row in uses
         ):
             warnings.append(
                 f"{record.fighter.name} has already used {record.outcome} in {record.cycle.name}. Continuing records another use."
@@ -170,6 +207,7 @@ def action_review(record):
         status == Status.CRITICAL
         and record.outcome_id
         and record.outcome.remove_selected_effects_id
+        and not record.outcome.remove_selected_effects.other_model_type_id
         and record.outcome.remove_selected_effects.clear_critical
     )
     if status in OUT_OF_ACTION and not repairing_critical:

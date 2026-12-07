@@ -2219,9 +2219,9 @@ class TestClearing:
             }
 
         sheets["profiles"] = read_csv(
-            PROFILES_CSV.replace("Sumpkroc", "Slopper").replace(
-                "Way-Brethren", "Underhive Trader"
-            )
+            PROFILES_CSV.replace("Gang Queen", "Rogue Doc")
+            .replace("Sumpkroc", "Slopper")
+            .replace("Way-Brethren", "Underhive Trader")
         )
         perform(plan_ingest(pack=None, **sheets))
         assert (
@@ -2229,6 +2229,7 @@ class TestClearing:
             .modifiers.filter(adds_assignable__action__name="Grub’s Up")
             .exists()
         )
+        assert STANDARD_CONTENT["fit-bionics"].check() == (4, 4)
         assert STANDARD_CONTENT["post-cycle-trading-post"].check() == (5, 5)
         first = census()
         assert Weapon.objects.exists()
@@ -2239,6 +2240,9 @@ class TestClearing:
             if key == "territory-credit-actions":
                 # The cleared profiles are prerequisites of Work Territory and Grub’s Up.
                 assert seed.check() == (1, 3)
+            elif key == "fit-bionics":
+                # The action and rank grants survive while the Rogue Doc profile is removed.
+                assert seed.check() == (3, 4)
             elif key == "post-cycle-trading-post":
                 # The rank and Connected grants survive. Underhive Trader is imported.
                 assert seed.check() == (4, 5)
@@ -2262,6 +2266,7 @@ class TestClearing:
         perform(plan_ingest(pack=None, **sheets))
 
         assert census() == first
+        assert STANDARD_CONTENT["fit-bionics"].check() == (4, 4)
         assert STANDARD_CONTENT["post-cycle-trading-post"].check() == (5, 5)
         assert (
             Profile.objects.get(name="Slopper")
@@ -2285,6 +2290,7 @@ class TestClearing:
             DEVELOP_TACTICS_MODIFIERS,
             TACTICS_CONTRIBUTION_MODIFIERS,
             VISIT_CONTRIBUTION_MODIFIERS,
+            bionics_rank_grants,
             chop_shop_grants,
             develop_tactics_action,
             fighter_advancement_modifiers,
@@ -2323,6 +2329,7 @@ class TestClearing:
         assert sorted(
             standing.exclude(
                 lasting_effect_status_modifiers()
+                | bionics_rank_grants()
                 | fighter_advancement_modifiers()
                 | territory_foundation_modifiers()
                 | visit_foundation_modifiers()

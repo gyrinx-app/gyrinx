@@ -45,9 +45,17 @@ def draft(**changes):
 class TestCreatingAnAction:
     """The form's combined fields make one atomic authored action."""
 
-    def test_author_selects_lasting_effect_and_unit_price(self, default_pack):
+    def test_author_selects_lasting_effect_and_unit_price(
+        self, default_pack, person_type
+    ):
         damage = SlotType.objects.create(name="Wear", is_lasting_effect=True)
+        other = person_type
+        discount = Counter.objects.create(name="Discount")
         result = {
+            "otherModelType": str(other.pk),
+            "discountCounter": str(discount.pk),
+            "excludeCritical": True,
+            "warnPatientAction": True,
             "name": "Service components",
             "operation": "remove_effects",
             "slotType": str(damage.pk),
@@ -59,6 +67,12 @@ class TestCreatingAnAction:
             draft(useMode="free", requiresEndedCycle=True, outcomes=[result])
         )
         effect = action.outcomes.get().outcome.remove_selected_effects
+        assert (
+            effect.other_model_type,
+            effect.discount_counter,
+            effect.exclude_critical,
+            effect.warn_patient_action,
+        ) == (other, discount, True, True)
         assert (
             effect.slot_type,
             effect.unit_price,

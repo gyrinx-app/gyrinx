@@ -48,6 +48,10 @@ type Outcome = {
     unitPrice?: string;
     guidance?: string;
     clearCritical?: boolean;
+    otherModelType?: string;
+    discountCounter?: string;
+    excludeCritical?: boolean;
+    warnPatientAction?: boolean;
     slotType: string;
     slot: string;
     changes: Change[];
@@ -70,6 +74,7 @@ export type ActionBuilderProps = {
     counters: Option[];
     rankTables: RankOption[];
     effectTypes?: Option[];
+    modelTypes?: Option[];
     slotTypes: Option[];
     slots: Option[];
     outcomes: OutcomeOption[];
@@ -293,6 +298,10 @@ function readOutcome(value: unknown): Outcome | null {
         unitPrice: string(outcome.unitPrice),
         guidance: string(outcome.guidance),
         clearCritical: outcome.clearCritical === true,
+        otherModelType: string(outcome.otherModelType),
+        discountCounter: string(outcome.discountCounter),
+        excludeCritical: outcome.excludeCritical === true,
+        warnPatientAction: outcome.warnPatientAction === true,
         slotType: string(outcome.slotType),
         slot: string(outcome.slot),
         changes: Array.isArray(outcome.changes)
@@ -1384,6 +1393,109 @@ export function ActionBuilder(props: ActionBuilderProps) {
                                                             }
                                                         />
                                                     </Field>
+                                                    <Field
+                                                        label="Model to treat"
+                                                        htmlFor={`target-${index}`}
+                                                    >
+                                                        <Select
+                                                            id={`target-${index}`}
+                                                            value={
+                                                                outcome.otherModelType ||
+                                                                ""
+                                                            }
+                                                            labelText="Model to treat"
+                                                            placeholder="Acting model"
+                                                            options={(
+                                                                props.modelTypes ||
+                                                                []
+                                                            ).map((type) => ({
+                                                                value: type.value,
+                                                                label:
+                                                                    "Another " +
+                                                                    type.label,
+                                                            }))}
+                                                            onChange={(
+                                                                otherModelType,
+                                                            ) =>
+                                                                editOutcome(
+                                                                    index,
+                                                                    {
+                                                                        otherModelType,
+                                                                        warnPatientAction: false,
+                                                                    },
+                                                                )
+                                                            }
+                                                        />
+                                                    </Field>
+                                                    <Field
+                                                        label="Selection discount"
+                                                        htmlFor={`discount-${index}`}
+                                                    >
+                                                        <Select
+                                                            id={`discount-${index}`}
+                                                            value={
+                                                                outcome.discountCounter ||
+                                                                ""
+                                                            }
+                                                            labelText="Selection discount"
+                                                            placeholder="No discount"
+                                                            options={
+                                                                props.counters
+                                                            }
+                                                            onChange={(
+                                                                discountCounter,
+                                                            ) =>
+                                                                editOutcome(
+                                                                    index,
+                                                                    {
+                                                                        discountCounter,
+                                                                    },
+                                                                )
+                                                            }
+                                                        />
+                                                    </Field>
+                                                    <label className="flex gap-2">
+                                                        <Checkbox
+                                                            checked={
+                                                                !!outcome.excludeCritical
+                                                            }
+                                                            onChange={(e) =>
+                                                                editOutcome(
+                                                                    index,
+                                                                    {
+                                                                        excludeCritical:
+                                                                            e
+                                                                                .target
+                                                                                .checked,
+                                                                    },
+                                                                )
+                                                            }
+                                                        />
+                                                        Exclude critical effects
+                                                    </label>
+                                                    {outcome.otherModelType && (
+                                                        <label className="flex gap-2">
+                                                            <Checkbox
+                                                                checked={
+                                                                    !!outcome.warnPatientAction
+                                                                }
+                                                                onChange={(e) =>
+                                                                    editOutcome(
+                                                                        index,
+                                                                        {
+                                                                            warnPatientAction:
+                                                                                e
+                                                                                    .target
+                                                                                    .checked,
+                                                                        },
+                                                                    )
+                                                                }
+                                                            />
+                                                            Warn if the treated
+                                                            model acts in this
+                                                            cycle
+                                                        </label>
+                                                    )}
                                                     <label className="flex gap-2">
                                                         <Checkbox
                                                             checked={

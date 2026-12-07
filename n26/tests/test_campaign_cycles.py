@@ -3898,3 +3898,156 @@ def test_connected_does_not_use_an_ordinary_train_action(
         assert review["facts"]["stage"] == "review"
         assert not review["facts"]["post_cycle_warning"]
         assert client.post(review["commandHref"], review["values"]).status_code == 200
+
+
+@pytest.fixture
+def bionics(ended_sequence, make_profile, player):
+    from n26.core.operations import operation
+    from n26.library.models import Action, Pickable, Slot, Subtype
+    from n26.library.standard_content import STANDARD_CONTENT
+    from n26.tests.sandbox.actions import hire
+
+    gang, leader, start = ended_sequence
+    doc = hire(gang, make_profile("Rogue Doc"), "Iona")
+    mara = hire(gang, make_profile("Ganger"), "Mara")
+    setup = STANDARD_CONTENT["fit-bionics"]
+    setup.create()
+    setup.create()
+    assert setup.status() == "complete"
+    slot = Slot.objects.get(name="Lasting Injury")
+    hand = Pickable.objects.get(slot_type=slot.slot_type, name="Hand Injury")
+    critical = Pickable.objects.get(slot_type=slot.slot_type, name="Critical Injury")
+    with operation(gang, actor=player) as op:
+        op.assign(Subtype.objects.get(name="Leader"), miniature=leader)
+        anchor = op.assign(slot, miniature=mara)
+        hands = [op.choose(anchor, hand), op.choose(anchor, hand)]
+        critical_pick = op.choose(anchor, critical)
+    return (
+        gang,
+        leader,
+        doc,
+        mara,
+        hands,
+        critical_pick,
+        Action.objects.get(name="Fit Bionics"),
+        start,
+    )
+
+
+@pytest.mark.parametrize(
+    "acting,number,expected", [("doc", 1, 0), ("doc", 2, 50), ("leader", 2, 100)]
+)
+def test_fit_bionics_charges_once_and_records_patient(
+    bionics, acting, number, expected, client, owner
+):
+    gang, leader, doc, mara, hands, critical, action, start = bionics
+    before = gang.recompute_credits()
+    choose = start(action, doc if acting == "doc" else leader)
+    choices = choose["facts"]["effectSelection"]["choices"]
+    assert {r["patientName"] for r in choices} == {"Mara"}
+    assert [r["key"] for r in choices if r["disabled"]] == [str(critical.pk)]
+    selected = client.post(
+        choose["commandHref"],
+        {**choose["values"], "selection": ",".join(str(r.pk) for r in hands[:number])},
+    )
+    assert selected.status_code == 200, selected.content
+    client.force_login(owner)
+    review = client.get(selected.json()["nextUrl"]).context["action_props"]
+    assert "Mara" in review["facts"]["reviewChoice"]["title"]
+    assert any(
+        line["value"] == f"{expected}¢" and line["label"] == "This action"
+        for line in review["facts"]["payments"][0]
+    )
+    saved = client.post(review["commandHref"], review["values"])
+    assert saved.status_code == 200, saved.content
+    assert client.post(review["commandHref"], review["values"]).json()["replayed"]
+    assert gang.recompute_credits() == before - expected
+    for row in [*hands, critical]:
+        row.refresh_from_db()
+        assert row.archived == (row in hands[:number])
+
+
+def test_fit_bionics_refuses_critical_and_mixed_patients(bionics, player):
+    from n26.core.effect_removal import EffectSelectionChanged, target
+    from n26.core.models import ActionRecord
+    from n26.core.operations import operation
+
+    gang, leader, doc, mara, hands, critical, action, _ = bionics
+    with operation(gang, actor=player) as op:
+        anchor = op.assign(hands[0].chosen_for.slot, miniature=leader)
+        other = op.choose(anchor, hands[0].pickable)
+    record = ActionRecord(gang=gang, fighter=doc, action=action)
+    configured = action.outcomes.get().outcome.operation
+    for rows in [[critical], [hands[0], other]]:
+        with pytest.raises(EffectSelectionChanged):
+            target(record, configured, {"effects": [str(row.pk) for row in rows]})
+
+
+def test_fit_bionics_warns_in_both_orders_and_undo_restores_only_treatment(
+    bionics, player, client
+):
+    from n26.core.operations import operation
+    from n26.library.models import Action, Counter
+    from n26.library.standard_content import STANDARD_CONTENT
+
+    gang, _, doc, patient, hands, critical, action, start = bionics
+    before = gang.recompute_credits()
+    STANDARD_CONTENT["train-action"].create()
+    train = Action.objects.get(name="Train")
+    with operation(gang, actor=player) as op:
+        xp = Counter.objects.get(name="XP")
+        balance = patient.assignments.filter(
+            counter=xp, archived=False
+        ).first() or op.assign(xp, miniature=patient)
+        op.tally(balance, 3)
+
+    def submit(page, **values):
+        response = client.post(page["commandHref"], {**page["values"], **values})
+        assert response.status_code == 200, response.content
+        return response.json()["nextUrl"]
+
+    def page(url):
+        return client.get(url, follow=True).context["action_props"]
+
+    training = page(submit(start(train, patient)))
+    review = page(
+        submit(start(action, doc), selection=",".join(str(row.pk) for row in hands))
+    )
+    assert "Mara already took Train" in review["facts"]["post_cycle_warning"]
+    assert review["facts"]["submit_label"] == "Continue anyway"
+    treatment = page(submit(review))
+    submit(page(training["facts"]["undo_href"]))
+    blocked = start(train, patient)
+    assert "Iona treated Mara" in blocked["facts"]["post_cycle_warning"]
+    submit(page(blocked["facts"]["cancel_href"]))
+    undo = page(treatment["facts"]["undo_href"])
+    assert "50¢" in undo["facts"]["undo_detail"]
+    submit(undo)
+    assert gang.recompute_credits() == before
+    for row in [*hands, critical]:
+        row.refresh_from_db()
+        assert not row.archived
+    assert not start(train, patient)["facts"]["post_cycle_warning"]
+
+
+def test_fit_bionics_loads_all_patient_choices_in_one_query(
+    bionics, player, django_assert_num_queries
+):
+    from n26.core.effect_removal import assignments, selection_choices
+    from n26.core.models import ActionRecord
+    from n26.core.operations import operation
+
+    gang, leader, doc, _, hands, _, action, _ = bionics
+    record = ActionRecord(gang=gang, fighter=doc, action=action)
+    configured = action.outcomes.get().outcome.operation
+
+    def choices():
+        with django_assert_num_queries(1):
+            return selection_choices(list(assignments(record, configured)), configured)
+
+    assert len(choices()) == 3
+    with operation(gang, actor=player) as op:
+        anchor = op.assign(hands[0].chosen_for.slot, miniature=leader)
+        for _ in range(4):
+            op.choose(anchor, hands[0].pickable)
+    assert len(choices()) == 7

@@ -36,6 +36,7 @@ type Props = {
         name: string;
         action: string;
         state: string;
+        stateDetail?: string;
         actor: string;
         outcome: string;
         href: string;
@@ -46,6 +47,7 @@ type Props = {
         name: string;
         action: string;
         state: string;
+        stateDetail?: string;
         href: string;
     }[];
     paid: boolean;
@@ -391,7 +393,8 @@ function Sequence(p: Props) {
                                                                 "Completed"
                                                               ? record.outcome ||
                                                                 record.state
-                                                              : record.state}
+                                                              : record.stateDetail ||
+                                                                record.state}
                                                     </div>
                                                     {record.actor && (
                                                         <Text

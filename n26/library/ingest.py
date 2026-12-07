@@ -2207,10 +2207,12 @@ def perform(plan, *, staged=False):
                     performer.perform_one(planned)
         if plan.pack.is_default:
             from n26.library.standard_content import (
+                grant_imported_bionics,
                 grant_imported_territory_actions,
                 grant_imported_visit_actions,
             )
 
+            grant_imported_bionics(result.created.values())
             grant_imported_territory_actions(result.created.values())
             grant_imported_visit_actions(result.created.values())
         if staged:
@@ -2774,6 +2776,7 @@ def _imported(pack=None):
         SKILLS_SECTION,
         TRADING_POST_COLLECTION,
         VEHICLE_SUBTYPES,
+        bionics_rank_grants,
         chop_shop_grants,
         develop_tactics_grant_modifiers,
         fighter_advancement_modifiers,
@@ -2823,6 +2826,7 @@ def _imported(pack=None):
     # The lasting-effect tables' own status effects are standard content
     # too, and they hold nothing an import made.
     spared |= lasting_effect_status_modifiers()
+    spared |= bionics_rank_grants()
     spared |= develop_tactics_grant_modifiers()
     spared |= Q(pk__in=chop_shop_grants())
     # Advancement results carry the modifiers that make their stat and skill

@@ -76,11 +76,25 @@ def _outcome(spec):
         clear_critical = spec.get("clearCritical", False)
         if not isinstance(guidance, str) or not isinstance(clear_critical, bool):
             raise ValidationError("Choose valid effect removal settings.")
+        exclude = spec.get("excludeCritical", False)
+        warn = spec.get("warnPatientAction", False)
+        if not isinstance(exclude, bool) or not isinstance(warn, bool):
+            raise ValidationError("Choose valid treatment settings.")
         operation = authoring.remove_selected_effects(
             _choice(SlotType, spec.get("slotType"), "lasting effect type"),
             _integer(spec.get("unitPrice"), "credits per effect"),
             guidance.strip(),
             clear_critical,
+            other_model_type=_choice(ProfileType, spec["otherModelType"], "model type")
+            if spec.get("otherModelType")
+            else None,
+            discount_counter=_choice(
+                Counter, spec["discountCounter"], "discount counter"
+            )
+            if spec.get("discountCounter")
+            else None,
+            exclude_critical=exclude,
+            warn_patient_action=warn,
         )
     elif kind == "advancement":
         operation = authoring.resolve_advancement(

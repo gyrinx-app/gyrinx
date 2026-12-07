@@ -48,6 +48,12 @@ from n26.core.action_records import (
     visit_undo_snapshot,
 )
 from n26.core.counter_tracking import is_active as counter_tracking_is_active
+from n26.core.effect_removal import (
+    treatment_receipt,
+)
+from n26.core.effect_removal import (
+    undo_snapshot as treatment_undo_snapshot,
+)
 from n26.core.flow import FlowStep
 from n26.core.models import ActionAllowance, ActionRecord, LedgerEvent
 from n26.core.operations import Refusal
@@ -356,9 +362,35 @@ def _review_payments(record):
     unit_charges = {}
     if isinstance(target, dict) and target.get("effects") and "unit_price" in target:
         unit_charges[Balance(Resource.CREDITS, str(record.gang_id))] = UnitCharge(
-            len(target["effects"]), target["unit_price"]
+            len(target["effects"]),
+            target["unit_price"],
+            target.get("discount", 0),
+            target.get("discount_source", ""),
         )
-    return payment_tallies(
+    if (
+        isinstance(target, dict)
+        and target.get("discount")
+        and not any(
+            part["resource"] == "credits" for part in record.review.get("price", [])
+        )
+    ):
+        from n26.core.action_flow import Fact, PaymentTally
+
+        free_payment = (
+            PaymentTally(
+                (
+                    Fact(
+                        "Selection price",
+                        f"{len(target['effects'])} × {target['unit_price']}¢",
+                    ),
+                    Fact(target["discount_source"], f"−{target['discount']}¢"),
+                    Fact("This action", "0¢", ruled=True, strong=True),
+                )
+            ),
+        )
+    else:
+        free_payment = ()
+    return free_payment + payment_tallies(
         Quote(
             tuple(
                 QuotedLine(
@@ -675,11 +707,14 @@ def _review_choice(record, *, include_roll=True):
             "meta": "",
         }
     if target.get("effects"):
+        reviewing = record.state == ActionRecord.State.STARTED
+        title = "Effects to remove" if reviewing else "Effects removed"
+        if target.get("patient_name"):
+            verb = "will treat" if reviewing else "treated"
+            title = f"{target.get('acting_name', record.fighter.name)} {verb} {target['patient_name']}"
         return {
             "label": "",
-            "title": "Effects to remove"
-            if record.state == ActionRecord.State.STARTED
-            else "Effects removed",
+            "title": title,
             "details": [row["label"] for row in target["effects"]],
             "description": "The model returns to Active."
             if target["clear_critical"]
@@ -1321,6 +1356,7 @@ def action_flow(command, fighter, record_id, step):
             undo_href=flow_url(fighter, record, "undo")
             if train
             or credit_action
+            or treatment_receipt(record)
             or can_undo_visit
             or (
                 record.allowance_id
@@ -1331,7 +1367,7 @@ def action_flow(command, fighter, record_id, step):
                 "Undo training"
                 if train
                 else f"Undo {record.review.get('action_name', str(record.action))}"
-                if credit_action
+                if credit_action or treatment_receipt(record)
                 else "Undo contribution"
                 if visit
                 else "Undo advancement"
@@ -1511,9 +1547,10 @@ def _choose_tactic_table(command, fighter, record, *, start_form=None, start=Non
 def _choose_effects(
     command, fighter, record, configured, *, start_form=None, start=None
 ):
-    from n26.core.effect_removal import assignments, options
+    from n26.core.effect_removal import assignments, discount, selection_choices
 
-    choices = options(list(assignments(record, configured)))
+    choices = selection_choices(list(assignments(record, configured)), configured)
+    reduction, source = discount(record, configured)
     previous = set(record.terms.get("effects", ()))
     selection = ",".join(row["key"] for row in choices if row["key"] in previous)
     form = with_start_fields(
@@ -1540,6 +1577,9 @@ def _choose_effects(
         form=form,
         effect_selection={
             "choices": choices,
+            "anotherModel": bool(configured.other_model_type_id),
+            "discount": reduction,
+            "discountSource": source,
             "guidance": configured.guidance,
             "unitPrice": configured.unit_price,
             "type": str(configured.slot_type),
@@ -1830,11 +1870,12 @@ def _undo(command, fighter, record):
     train = is_standard_action(record.action, TRAIN)
     credit_action = credit_only_receipt(record)
     visit = visit_only_receipt(record)
+    treatment = treatment_receipt(record)
     subject = (
         "training"
         if train
         else record.review.get("action_name", str(record.action))
-        if credit_action
+        if credit_action or treatment
         else "contribution"
         if visit
         else "advancement"
@@ -1855,11 +1896,11 @@ def _undo(command, fighter, record):
             "Training undone. 2 XP removed."
             if train
             else f"{subject} undone."
-            if credit_action or visit
+            if credit_action or visit or treatment
             else "Advancement undone. Its earned use is waiting again.",
         )
         home = record_home(fighter, record, command.actor)
-        if (credit_action or visit) and home != reverse(
+        if (credit_action or visit or treatment) and home != reverse(
             "n26-edit-fighter", args=[fighter.pk]
         ):
             home += "?actions=recorded"
@@ -1872,6 +1913,8 @@ def _undo(command, fighter, record):
             if credit_action
             else visit_undo_snapshot(record)
             if visit
+            else treatment_undo_snapshot(record)
+            if treatment
             else advancement_undo_snapshot(record)
         )
     except Refusal as refusal:
@@ -1898,6 +1941,16 @@ def _undo(command, fighter, record):
                 ReceiptLine(
                     "Trading Post visit", f"−{expected['amount']} TP", "trade_points"
                 )
+            ],
+        }
+    elif treatment:
+        target = record.review["target"]
+        facts = {
+            "undo_label": label,
+            "undo_detail": f"Restore the selected injuries to {target['patient_name']} and refund {expected['amount']}¢ to the stash.",
+            "receipt": [
+                ReceiptLine("Restore injury", line["label"], "")
+                for line in target["effects"]
             ],
         }
     elif credit_action:

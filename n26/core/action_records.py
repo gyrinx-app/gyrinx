@@ -235,6 +235,11 @@ def _outcome_quote(record, outcome, terms):
         return quote
     effects = terms.get("effects")
     amount = configured.unit_price * len(effects) if isinstance(effects, list) else 0
+    if amount and configured.discount_counter_id:
+        from n26.core.effect_removal import discount
+
+        reduction, _ = discount(record, configured)
+        amount = max(0, amount - reduction)
     fixed_credits = sum(
         line.amount for line in quote.lines if line.balance.resource == Resource.CREDITS
     )
@@ -348,6 +353,18 @@ def _operation_snapshot(configured):
             "unit_price": configured.unit_price,
             "guidance": configured.guidance,
             "clear_critical": configured.clear_critical,
+            **(
+                {"other_model_type": str(configured.other_model_type_id)}
+                if configured.other_model_type_id
+                else {}
+            ),
+            **(
+                {"discount_counter": str(configured.discount_counter_id)}
+                if configured.discount_counter_id
+                else {}
+            ),
+            **({"exclude_critical": True} if configured.exclude_critical else {}),
+            **({"warn_patient_action": True} if configured.warn_patient_action else {}),
         }
     if isinstance(configured, AugmentCarriedItem):
         return {"slot_type": str(configured.slot_type_id)}
@@ -1663,6 +1680,10 @@ def undo_action(op, record, *, expected):
     _refuse_unless_owned(op, record.fighter)
     if is_standard_action(record.action, TRAIN):
         return _undo_train(op, record, expected)
+    from n26.core.effect_removal import treatment_receipt, undo
+
+    if treatment_receipt(record):
+        return undo(op, record, expected)
     if visit_only_receipt(record):
         return _undo_visit(op, record, expected)
     if credit_only_receipt(record):

@@ -37,7 +37,10 @@ def _recorded_outcome(record):
             for line in record.review["price"]
             if line["resource"] == "credits"
         )
-        return f"{count} effect{'s' if count != 1 else ''} removed, {price}¢ paid"
+        patient = f"{target['patient_name']}: " if target.get("patient_name") else ""
+        return (
+            f"{patient}{count} effect{'s' if count != 1 else ''} removed, {price}¢ paid"
+        )
     if record.completed_event_id and isinstance(target, list):
         credits = sum(line["amount"] for line in target if line["kind"] == "credits")
         results = []
@@ -196,6 +199,11 @@ def sequence(request, pk, gang_pk, cycle_pk):
                 "name": str(r.fighter),
                 "action": r.review.get("action_name", str(r.action)),
                 "state": r.get_state_display(),
+                "stateDetail": f"{r.review['target']['patient_name']}: treatment undone"
+                if r.state == ActionRecord.State.UNDONE
+                and isinstance(r.review.get("target"), dict)
+                and r.review["target"].get("patient_name")
+                else "",
                 "outcome": _recorded_outcome(r),
                 "actor": str((r.completed_event or r.started_event).actor or "")
                 if (r.completed_event or r.started_event)

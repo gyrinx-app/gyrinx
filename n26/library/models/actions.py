@@ -437,6 +437,26 @@ class RemoveSelectedEffects(Content):
     family = Family.FOUNDATION
     slot_type = models.ForeignKey("library.SlotType", on_delete=models.PROTECT)
     unit_price = models.PositiveIntegerField()
+    other_model_type = models.ForeignKey(
+        "library.ProfileType",
+        null=True,
+        blank=True,
+        on_delete=models.PROTECT,
+        help_text="Choose another gang member of this type. Leave blank to use the acting model.",
+    )
+    exclude_critical = models.BooleanField(
+        default=False, help_text="Keep effects that cause Critical status."
+    )
+    warn_patient_action = models.BooleanField(
+        default=False, help_text="Warn when the selected model acts in the same cycle."
+    )
+    discount_counter = models.ForeignKey(
+        "library.Counter",
+        null=True,
+        blank=True,
+        on_delete=models.PROTECT,
+        help_text="Deduct this acting model counter from the total selection price in credits.",
+    )
     guidance = models.CharField(max_length=300, blank=True)
     clear_critical = models.BooleanField(default=False)
 
@@ -444,6 +464,10 @@ class RemoveSelectedEffects(Content):
         super().clean()
         if self.slot_type_id and not self.slot_type.is_lasting_effect:
             raise ValidationError({"slot_type": "Choose a lasting effect type."})
+        if self.warn_patient_action and not self.other_model_type_id:
+            raise ValidationError(
+                {"warn_patient_action": "Choose another model type for this warning."}
+            )
 
 
 class AugmentCarriedItem(Content):

@@ -1,6 +1,6 @@
-"""Resolve a priced selection against the acting model's current lasting effects."""
+"""Quote, remove and restore selected lasting effects for a model in the gang."""
 
-from collections import Counter
+from collections import Counter, defaultdict
 
 from django.db.models import Exists, OuterRef
 
@@ -18,7 +18,7 @@ def _held_picks(record):
     # Model picks have an assignment anchor. Holding choices belong to the gang.
     return Assignment.objects.filter(
         gang_root_id=record.gang_id,
-        miniature_root_id=record.fighter_id,
+        miniature_root__isnull=False,
         archived=False,
         removes=False,
         pickable__record_only=False,
@@ -27,10 +27,18 @@ def _held_picks(record):
 
 
 def assignments(record, configured):
+    held = _held_picks(record)
+    if configured.other_model_type_id:
+        held = held.filter(
+            miniature_root__membership__profile__profile_type_id=configured.other_model_type_id,
+            miniature_root__membership__gang_id=record.gang_id,
+            miniature_root__membership__archived=False,
+        ).exclude(miniature_root_id=record.fighter_id)
+    else:
+        held = held.filter(miniature_root_id=record.fighter_id)
     return (
-        _held_picks(record)
-        .filter(pickable__slot_type_id=configured.slot_type_id)
-        .select_related("pickable")
+        held.filter(pickable__slot_type_id=configured.slot_type_id)
+        .select_related("pickable", "miniature_root")
         .annotate(
             causes_critical=Exists(
                 Modifier.objects.filter(
@@ -44,7 +52,10 @@ def assignments(record, configured):
 
 
 def single_effect(record, configured):
-    keys = list(assignments(record, configured).values_list("pk", flat=True)[:2])
+    eligible = assignments(record, configured)
+    if configured.exclude_critical:
+        eligible = eligible.filter(causes_critical=False)
+    keys = list(eligible.values_list("pk", flat=True)[:2])
     return str(keys[0]) if len(keys) == 1 else None
 
 
@@ -60,6 +71,47 @@ def options(rows):
     return choices
 
 
+def selection_choices(rows, configured):
+    if not configured.other_model_type_id:
+        return options(
+            [
+                r
+                for r in rows
+                if not configured.exclude_critical or not r.causes_critical
+            ]
+        )
+    grouped = defaultdict(list)
+    for row in rows:
+        grouped[row.miniature_root_id].append(row)
+    choices = []
+    for group in grouped.values():
+        if configured.exclude_critical and all(row.causes_critical for row in group):
+            continue
+        for row, choice in zip(group, options(group), strict=True):
+            choices.append(
+                {
+                    **choice,
+                    "patient": str(row.miniature_root_id),
+                    "patientName": row.miniature_root.name,
+                    "disabled": bool(
+                        configured.exclude_critical and row.causes_critical
+                    ),
+                }
+            )
+    return choices
+
+
+def discount(record, configured):
+    if not configured.discount_counter_id:
+        return 0, ""
+    from n26.core.trading import model_counter_readings
+
+    amount, source = model_counter_readings(record.fighter).get(
+        configured.discount_counter_id, (0, "")
+    )
+    return max(0, amount), source
+
+
 def target(record, configured, terms):
     selected = terms.get("effects")
     if (
@@ -71,19 +123,45 @@ def target(record, configured, terms):
     keys = set(selected)
     rows = list(assignments(record, configured))
     chosen = [row for row in rows if str(row.pk) in keys]
-    if len(chosen) != len(selected):
+    if (
+        len(chosen) != len(selected)
+        or len({r.miniature_root_id for r in chosen}) != 1
+        or (configured.exclude_critical and any(r.causes_critical for r in chosen))
+    ):
         raise EffectSelectionChanged(
             "The selected effects changed. Choose the effects again."
         )
+    patient = chosen[0].miniature_root
+    rows = [row for row in rows if row.miniature_root_id == patient.pk]
+    reduction, source = discount(record, configured)
     return {
+        **(
+            {
+                "patient": str(patient.pk),
+                "patient_name": patient.name,
+                "acting_name": record.fighter.name,
+                "warn_patient_action": configured.warn_patient_action,
+            }
+            if configured.other_model_type_id
+            else {}
+        ),
+        **(
+            {
+                "discount": min(reduction, configured.unit_price * len(chosen)),
+                "discount_source": source,
+            }
+            if reduction
+            else {}
+        ),
         "effects": [choice for choice in options(rows) if choice["key"] in keys],
         "unit_price": configured.unit_price,
         "clear_critical": configured.clear_critical
-        and record.fighter.status == Status.CRITICAL
+        and patient.status == Status.CRITICAL
         and any(row.causes_critical for row in chosen)
         and not any(row.causes_critical for row in rows if str(row.pk) not in keys)
         and not _held_picks(record)
         .filter(
+            miniature_root_id=patient.pk,
             pickable__modifiers__op_sets_status__status=Status.CRITICAL,
         )
         .exclude(pickable__slot_type_id=configured.slot_type_id)
@@ -93,9 +171,94 @@ def target(record, configured, terms):
 
 def apply(op, record, configured, reviewed):
     keys = [row["key"] for row in reviewed["effects"]]
-    for row in assignments(record, configured).filter(pk__in=keys):
+    rows = list(assignments(record, configured).filter(pk__in=keys))
+    if len(rows) != len(keys):
+        raise EffectSelectionChanged(
+            "The selected effects changed. Choose the effects again."
+        )
+    for row in rows:
         op.remove(row, action_record=record, before_pick=row)
     if reviewed["clear_critical"]:
         op.set_status(
-            record.fighter, Status.ACTIVE, note=str(record.action), action_record=record
+            rows[0].miniature_root,
+            Status.ACTIVE,
+            note=str(record.action),
+            action_record=record,
         )
+
+
+def treatment_receipt(record):
+    target = record.review.get("target")
+    return (
+        isinstance(target, dict)
+        and bool(target.get("patient") and target.get("effects"))
+        and not target.get("clear_critical")
+        and all(
+            line["resource"] == "credits" for line in record.review.get("price", [])
+        )
+    )
+
+
+def undo_snapshot(record):
+    from n26.core.models import ActionRecord, LedgerEvent
+
+    if record.state != ActionRecord.State.COMPLETED or not treatment_receipt(record):
+        raise Refusal("This action has no completed treatment to undo.")
+    target = record.review["target"]
+    removed = record.ledger_events.filter(kind=LedgerEvent.Kind.REMOVED)
+    keys = [effect["key"] for effect in target["effects"]]
+    if set(str(key) for key in removed.values_list("assignment_id", flat=True)) != set(
+        keys
+    ) or Assignment.objects.filter(
+        pk__in=keys,
+        archived=True,
+        gang_root_id=record.gang_id,
+        chosen_for__archived=False,
+        miniature_root_id=target["patient"],
+        miniature_root__membership__archived=False,
+        miniature_root__membership__gang_id=record.gang_id,
+        modified__lte=record.completed_event.created,
+    ).count() != len(keys):
+        raise Refusal(
+            "The treated injuries or their assignments changed. Review the fighter’s card."
+        )
+    amount = sum(line["amount"] for line in record.review.get("price", []))
+    balance = record.gang.recompute_credits()
+    if balance is not None and balance + amount > 2_147_483_647:
+        raise Refusal("The stash cannot hold the refund.")
+    return {
+        "record": str(record.pk),
+        "revision": record.revision,
+        "completed": str(record.completed_event_id),
+        "effects": keys,
+        "amount": amount,
+    }
+
+
+def undo(op, record, expected):
+    from n26.core.models import ActionRecord, LedgerEvent
+
+    if (
+        record.state == ActionRecord.State.UNDONE
+        and str(record.completed_event_id) == expected.get("completed")
+        and record.revision == expected.get("revision", -2) + 1
+    ):
+        return record
+    if expected != undo_snapshot(record):
+        raise Refusal("The treatment changed. Review it again before undoing it.")
+    for row in Assignment.objects.filter(pk__in=expected["effects"]).order_by("pk"):
+        op.restore(row, action_record=record, after_pick=row)
+    if expected["amount"]:
+        op.receive_credits(
+            expected["amount"], f"Undo {record.action}", action_record=record
+        )
+    record.state = ActionRecord.State.UNDONE
+    record.revision += 1
+    record.save(update_fields=["state", "revision", "modified"])
+    op.event(
+        record.fighter,
+        LedgerEvent.Kind.ACTION_USE_UNDONE,
+        action_record=record,
+        note=str(record.action),
+    )
+    return record

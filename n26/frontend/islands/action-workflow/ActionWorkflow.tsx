@@ -27,6 +27,7 @@ import {
     FormSection,
     Input,
     LiveRegion,
+    NativeSelect,
     PaymentFigures,
     RadioCard,
     RadioCards,
@@ -85,7 +86,16 @@ type Facts = ActionFactsData & {
     }[];
     outcomes: { key: string; name: string; description: string }[];
     effectSelection?: {
-        choices: { key: string; label: string }[];
+        choices: {
+            key: string;
+            label: string;
+            patient?: string;
+            patientName?: string;
+            disabled?: boolean;
+        }[];
+        anotherModel?: boolean;
+        discount?: number;
+        discountSource?: string;
         guidance: string;
         unitPrice: number;
         type: string;
@@ -394,7 +404,11 @@ function readable(
                 .filter((row) =>
                     (values.selection || "").split(",").includes(row.key),
                 )
-                .map((row) => row.label),
+                .map((row) =>
+                    row.patientName
+                        ? `${row.patientName}: ${row.label}`
+                        : row.label,
+                ),
         );
     const item = f.items.find((row) => row.key === values.selection);
     const advancement = f.advancements.find(
@@ -506,7 +520,21 @@ export function ActionWorkflow(props: ActionWorkflowProps) {
     });
     const { values, errors, frozen } = workflow;
     const checkedKeys = new Set((values.selection || "").split(","));
-    const selectedEffects = (f.effectSelection?.choices || [])
+    const effects = f.effectSelection;
+    const patients = new Map(
+        effects?.choices
+            .filter((row) => row.patient)
+            .map((row) => [row.patient!, row.patientName!]),
+    );
+    const [chosenPatient, setChosenPatient] = useState("");
+    const patient =
+        effects?.choices.find((row) => checkedKeys.has(row.key))?.patient ||
+        chosenPatient ||
+        (patients.size === 1 ? patients.keys().next().value : "");
+    const availableEffects = (effects?.choices || []).filter(
+        (row) => !effects?.anotherModel || row.patient === patient,
+    );
+    const selectedEffects = availableEffects
         .filter((row) => checkedKeys.has(row.key))
         .map((row) => row.key);
     submittedDraft.current = values.draft_key || props.draftKey;
@@ -801,7 +829,12 @@ export function ActionWorkflow(props: ActionWorkflowProps) {
                         <Button
                             type="submit"
                             variant={f.submit_variant || "primary"}
-                            disabled={frozen}
+                            disabled={
+                                frozen ||
+                                (f.stage === "choose" &&
+                                    !!effects &&
+                                    !selectedEffects.length)
+                            }
                         >
                             {f.submit_label}
                         </Button>
@@ -997,8 +1030,87 @@ export function ActionWorkflow(props: ActionWorkflowProps) {
                                                     {f.effectSelection.guidance}
                                                 </p>
                                             )}
-                                            {f.effectSelection.choices
-                                                .length ? (
+                                            {f.effectSelection.anotherModel &&
+                                                patients.size > 0 && (
+                                                    <Field
+                                                        label="Fighter to treat"
+                                                        htmlFor="effect-patient"
+                                                    >
+                                                        {patients.size === 1 ? (
+                                                            <strong>
+                                                                {patients.get(
+                                                                    patient ||
+                                                                        "",
+                                                                )}
+                                                            </strong>
+                                                        ) : (
+                                                            <NativeSelect
+                                                                id="effect-patient"
+                                                                disabled={
+                                                                    frozen
+                                                                }
+                                                                value={
+                                                                    patient ||
+                                                                    ""
+                                                                }
+                                                                onChange={(
+                                                                    event,
+                                                                ) => {
+                                                                    const next =
+                                                                        event
+                                                                            .target
+                                                                            .value;
+                                                                    setChosenPatient(
+                                                                        next,
+                                                                    );
+                                                                    const eligible =
+                                                                        effects?.choices.filter(
+                                                                            (
+                                                                                row,
+                                                                            ) =>
+                                                                                row.patient ===
+                                                                                    next &&
+                                                                                !row.disabled,
+                                                                        ) || [];
+                                                                    change(
+                                                                        "selection",
+                                                                        eligible.length ===
+                                                                            1
+                                                                            ? eligible[0]
+                                                                                  .key
+                                                                            : "",
+                                                                    );
+                                                                }}
+                                                            >
+                                                                <option value="">
+                                                                    Choose a
+                                                                    fighter
+                                                                </option>
+                                                                {Array.from(
+                                                                    patients,
+                                                                    ([
+                                                                        id,
+                                                                        name,
+                                                                    ]) => (
+                                                                        <option
+                                                                            key={
+                                                                                id
+                                                                            }
+                                                                            value={
+                                                                                id
+                                                                            }
+                                                                        >
+                                                                            {
+                                                                                name
+                                                                            }
+                                                                        </option>
+                                                                    ),
+                                                                )}
+                                                            </NativeSelect>
+                                                        )}
+                                                    </Field>
+                                                )}
+                                            {availableEffects.length ? (
                                                 <>
                                                     <p>
                                                         Select the effects to
@@ -1010,7 +1122,7 @@ export function ActionWorkflow(props: ActionWorkflowProps) {
                                                         ¢ each.
                                                     </p>
                                                     <TickList>
-                                                        {f.effectSelection.choices.map(
+                                                        {availableEffects.map(
                                                             (row) => (
                                                                 <TickListOption
                                                                     key={
@@ -1021,13 +1133,17 @@ export function ActionWorkflow(props: ActionWorkflowProps) {
                                                                         row.key
                                                                     }
                                                                     label={
-                                                                        row.label
+                                                                        row.disabled
+                                                                            ? row.label +
+                                                                              " (cannot be removed)"
+                                                                            : row.label
                                                                     }
                                                                     checked={selectedEffects.includes(
                                                                         row.key,
                                                                     )}
                                                                     disabled={
-                                                                        frozen
+                                                                        frozen ||
+                                                                        row.disabled
                                                                     }
                                                                     onChange={(
                                                                         checked,
@@ -1060,8 +1176,14 @@ export function ActionWorkflow(props: ActionWorkflowProps) {
                                                             facts={[
                                                                 {
                                                                     label: "Selection price",
-                                                                    value: `${selectedEffects.length * f.effectSelection.unitPrice}¢`,
-                                                                    sub: "",
+                                                                    value: `${Math.max(0, selectedEffects.length * f.effectSelection.unitPrice - (f.effectSelection.discount || 0))}¢`,
+                                                                    sub:
+                                                                        f
+                                                                            .effectSelection
+                                                                            .discount &&
+                                                                        selectedEffects.length
+                                                                            ? `${selectedEffects.length} × ${f.effectSelection.unitPrice}¢ − ${Math.min(f.effectSelection.discount, selectedEffects.length * f.effectSelection.unitPrice)}¢ (${f.effectSelection.discountSource})`
+                                                                            : "",
                                                                     ruled: true,
                                                                     strong: true,
                                                                 },
@@ -1069,10 +1191,12 @@ export function ActionWorkflow(props: ActionWorkflowProps) {
                                                         />
                                                     </LiveRegion>
                                                 </>
-                                            ) : (
+                                            ) : patients.size ? null : (
                                                 <p>
-                                                    This model has no matching
-                                                    effects to remove.
+                                                    {f.effectSelection
+                                                        .anotherModel
+                                                        ? "No other fighter has an injury this action can remove."
+                                                        : "This model has no matching effects to remove."}
                                                 </p>
                                             )}
                                             {!!errors.selection?.length && (

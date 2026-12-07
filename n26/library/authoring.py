@@ -1195,7 +1195,16 @@ def generate_gang_tactic(**kwargs):
 
 @guarded_write
 def remove_selected_effects(
-    slot_type, unit_price, guidance="", clear_critical=False, **kwargs
+    slot_type,
+    unit_price,
+    guidance="",
+    clear_critical=False,
+    *,
+    other_model_type=None,
+    exclude_critical=False,
+    warn_patient_action=False,
+    discount_counter=None,
+    **kwargs,
 ):
     from n26.library.models import RemoveSelectedEffects
 
@@ -1204,6 +1213,10 @@ def remove_selected_effects(
         unit_price=unit_price,
         guidance=guidance,
         clear_critical=clear_critical,
+        other_model_type=other_model_type,
+        exclude_critical=exclude_critical,
+        warn_patient_action=warn_patient_action,
+        discount_counter=discount_counter,
         **kwargs,
     )
     configured.full_clean()

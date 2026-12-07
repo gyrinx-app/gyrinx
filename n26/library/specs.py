@@ -1278,6 +1278,22 @@ def _build_registry():
                     filters={"is_lasting_effect": True},
                 ),
                 "unit_price": Int(source=(RemoveSelectedEffects, "unit_price")),
+                "other_model_type": One(
+                    model=ProfileType,
+                    optional=True,
+                    source=(RemoveSelectedEffects, "other_model_type"),
+                ),
+                "discount_counter": One(
+                    model=Counter,
+                    optional=True,
+                    source=(RemoveSelectedEffects, "discount_counter"),
+                ),
+                "exclude_critical": Bool(
+                    source=(RemoveSelectedEffects, "exclude_critical")
+                ),
+                "warn_patient_action": Bool(
+                    source=(RemoveSelectedEffects, "warn_patient_action")
+                ),
                 "guidance": Text(source=(RemoveSelectedEffects, "guidance")),
                 "clear_critical": Bool(
                     source=(RemoveSelectedEffects, "clear_critical")
