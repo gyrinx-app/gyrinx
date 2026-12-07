@@ -1582,14 +1582,17 @@ class TestTheFoundationsBackfill:
         from n26.library.standard_content import STANDARD_CONTENT
 
         call_command("n26_backfill_foundations")
-        assert all(
-            item.status() == "complete"
-            for key, item in STANDARD_CONTENT.items()
-            if key not in {"territory-credit-actions", "post-cycle-trading-post"}
-        )
-        # The import supplies the Ambot, Agitator and Slopper profiles.
-        assert STANDARD_CONTENT["territory-credit-actions"].check() == (1, 3)
-        assert STANDARD_CONTENT["post-cycle-trading-post"].check() == (4, 5)
+        # These grants become available when their specialist profiles are imported.
+        before_profile_import = {
+            "territory-credit-actions": (1, 3),
+            "post-cycle-trading-post": (4, 5),
+            "fit-bionics": (3, 4),
+        }
+        for key, item in STANDARD_CONTENT.items():
+            if key in before_profile_import:
+                assert item.check() == before_profile_import[key], key
+            else:
+                assert item.status() == "complete", key
         assert GangType.objects.count() == 17
 
         call_command("n26_backfill_foundations")
