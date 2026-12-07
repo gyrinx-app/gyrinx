@@ -1,9 +1,12 @@
 """Quote, remove and restore selected lasting effects for a model in the gang."""
 
 from collections import Counter, defaultdict
+from collections.abc import Iterable
 from graphlib import CycleError, TopologicalSorter
+from typing import cast
 
 from django.db.models import Exists, OuterRef, Q
+from ulid import ULID
 
 from n26.core.models import Assignment
 from n26.core.operations import Refusal
@@ -43,7 +46,8 @@ def _critical_ancestors(record):
     )
     parents = {}
     pending = []
-    for key, parent, cause, archived, critical in graph:
+    rows = cast(Iterable[tuple[ULID, ULID | None, ULID | None, bool, bool]], graph)
+    for key, parent, cause, archived, critical in rows:
         parents[key] = (parent, cause)
         if critical and not archived:
             pending.append(key)
