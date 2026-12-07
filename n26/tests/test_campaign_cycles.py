@@ -4098,7 +4098,7 @@ def test_fit_bionics_selected_descendant_can_be_restored(bionics, player, client
     assert undo_snapshot(record)["effects"] == [str(parent.pk), str(child.pk)]
 
 
-def test_fit_bionics_loads_all_patient_choices_in_one_query(
+def test_fit_bionics_patient_choices_have_constant_query_count(
     bionics, player, django_assert_num_queries
 ):
     from n26.core.effect_removal import assignments, selection_choices
@@ -4110,7 +4110,7 @@ def test_fit_bionics_loads_all_patient_choices_in_one_query(
     configured = action.outcomes.get().outcome.operation
 
     def choices():
-        with django_assert_num_queries(1):
+        with django_assert_num_queries(2):
             return selection_choices(list(assignments(record, configured)), configured)
 
     assert len(choices()) == 3
@@ -4119,3 +4119,35 @@ def test_fit_bionics_loads_all_patient_choices_in_one_query(
         for _ in range(4):
             op.choose(anchor, hands[0].pickable)
     assert len(choices()) == 7
+
+
+def test_bionics_protects_parents_of_a_critical_pick(bionics, player):
+    from n26.core.effect_removal import (
+        EffectSelectionChanged,
+        assignments,
+        selection_choices,
+        target,
+    )
+    from n26.core.models import ActionRecord
+    from n26.core.operations import operation
+
+    gang, _, doc, patient, hands, critical, action, _ = bionics
+    parent = hands[0]
+    with operation(gang, actor=player) as op:
+        op.assign(
+            critical.pickable,
+            miniature=patient,
+            chosen_for=parent.chosen_for,
+            chosen_for_slot=parent.chosen_for_slot,
+            caused_by=parent,
+        )
+    record = ActionRecord(gang=gang, fighter=doc, action=action)
+    config = action.outcomes.get().outcome.operation
+    choices = {
+        row["key"]: row
+        for row in selection_choices(list(assignments(record, config)), config)
+    }
+    assert choices[str(parent.pk)]["disabled"]
+    assert not choices[str(hands[1].pk)]["disabled"]
+    with pytest.raises(EffectSelectionChanged):
+        target(record, config, {"effects": [str(parent.pk)]})

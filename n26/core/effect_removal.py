@@ -27,6 +27,35 @@ def _held_picks(record):
     )
 
 
+def _critical_ancestors(record):
+    """Removal follows both host and cause edges, including through archived rows."""
+    graph = (
+        Assignment.objects.filter(gang_root_id=record.gang_id)
+        .annotate(
+            critical_pick=Exists(
+                Modifier.objects.filter(
+                    library_pickable_set=OuterRef("pickable_id"),
+                    op_sets_status__status=Status.CRITICAL,
+                )
+            )
+        )
+        .values_list("pk", "parent_id", "caused_by_id", "archived", "critical_pick")
+    )
+    parents = {}
+    pending = []
+    for key, parent, cause, archived, critical in graph:
+        parents[key] = (parent, cause)
+        if critical and not archived:
+            pending.append(key)
+    protected = set()
+    while pending:
+        key = pending.pop()
+        if key not in protected:
+            protected.add(key)
+            pending.extend(parent for parent in parents.get(key, ()) if parent)
+    return protected
+
+
 def assignments(record, configured):
     held = _held_picks(record)
     if configured.other_model_type_id:
@@ -37,6 +66,8 @@ def assignments(record, configured):
         ).exclude(miniature_root_id=record.fighter_id)
     else:
         held = held.filter(miniature_root_id=record.fighter_id)
+    if configured.exclude_critical:
+        held = held.annotate(removes_critical=Q(pk__in=_critical_ancestors(record)))
     return (
         held.filter(pickable__slot_type_id=configured.slot_type_id)
         .select_related("pickable", "miniature_root")
@@ -55,7 +86,7 @@ def assignments(record, configured):
 def single_effect(record, configured):
     eligible = assignments(record, configured)
     if configured.exclude_critical:
-        eligible = eligible.filter(causes_critical=False)
+        eligible = eligible.filter(removes_critical=False)
     keys = list(eligible.values_list("pk", flat=True)[:2])
     return str(keys[0]) if len(keys) == 1 else None
 
@@ -78,7 +109,7 @@ def selection_choices(rows, configured):
             [
                 r
                 for r in rows
-                if not configured.exclude_critical or not r.causes_critical
+                if not configured.exclude_critical or not r.removes_critical
             ]
         )
     grouped = defaultdict(list)
@@ -86,7 +117,7 @@ def selection_choices(rows, configured):
         grouped[row.miniature_root_id].append(row)
     choices = []
     for group in grouped.values():
-        if configured.exclude_critical and all(row.causes_critical for row in group):
+        if configured.exclude_critical and all(row.removes_critical for row in group):
             continue
         for row, choice in zip(group, options(group), strict=True):
             choices.append(
@@ -95,7 +126,7 @@ def selection_choices(rows, configured):
                     "patient": str(row.miniature_root_id),
                     "patientName": row.miniature_root.name,
                     "disabled": bool(
-                        configured.exclude_critical and row.causes_critical
+                        configured.exclude_critical and row.removes_critical
                     ),
                 }
             )
@@ -127,7 +158,7 @@ def target(record, configured, terms):
     if (
         len(chosen) != len(selected)
         or len({r.miniature_root_id for r in chosen}) != 1
-        or (configured.exclude_critical and any(r.causes_critical for r in chosen))
+        or (configured.exclude_critical and any(r.removes_critical for r in chosen))
     ):
         raise EffectSelectionChanged(
             "The selected effects changed. Choose the effects again."
@@ -173,7 +204,9 @@ def target(record, configured, terms):
 def apply(op, record, configured, reviewed):
     keys = [row["key"] for row in reviewed["effects"]]
     rows = list(assignments(record, configured).filter(pk__in=keys))
-    if len(rows) != len(keys):
+    if len(rows) != len(keys) or (
+        configured.exclude_critical and any(row.removes_critical for row in rows)
+    ):
         raise EffectSelectionChanged(
             "The selected effects changed. Choose the effects again."
         )
