@@ -1,4 +1,5 @@
 import {
+    cleanup,
     fireEvent,
     render,
     screen,
@@ -90,7 +91,10 @@ beforeEach(() => {
         },
     });
 });
-afterEach(() => vi.unstubAllGlobals());
+afterEach(() => {
+    cleanup();
+    vi.unstubAllGlobals();
+});
 function open(kind: "delete" | "reroll") {
     render(<GangTactics {...props} />);
     fireEvent.click(

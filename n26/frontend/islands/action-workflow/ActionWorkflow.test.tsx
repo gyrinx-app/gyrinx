@@ -1361,7 +1361,7 @@ test("changing patient clears the old selections and quotes the new treatment", 
             {...props}
             fields={["selection"]}
             hiddenFields={["selection"]}
-            values={{ ...props.values, selection: "" }}
+            values={{ ...props.values, selection: "c" }}
             facts={{
                 ...props.facts,
                 stage: "choose",
@@ -1405,6 +1405,11 @@ test("changing patient clears the old selections and quotes the new treatment", 
         />,
     );
     const patients = screen.getByRole("combobox", { name: "Fighter to treat" });
+    const protectedInjury = screen.getByRole("checkbox", {
+        name: /Critical Injury/,
+    });
+    expect(protectedInjury).toHaveProperty("checked", true);
+    await userEvent.click(protectedInjury);
     await userEvent.selectOptions(patients, "m");
     await userEvent.click(
         screen.getByRole("checkbox", { name: "Hand Injury (1 of 2)" }),

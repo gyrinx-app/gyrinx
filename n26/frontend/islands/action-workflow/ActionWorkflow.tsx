@@ -1143,7 +1143,10 @@ export function ActionWorkflow(props: ActionWorkflowProps) {
                                                                     )}
                                                                     disabled={
                                                                         frozen ||
-                                                                        row.disabled
+                                                                        (row.disabled &&
+                                                                            !checkedKeys.has(
+                                                                                row.key,
+                                                                            ))
                                                                     }
                                                                     onChange={(
                                                                         checked,
