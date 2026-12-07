@@ -715,6 +715,24 @@ to increase its limit. Both adjustments use the selected action after a rename.
 Players and arbitrators can continue after a warning. Cancelling leaves the
 stash unchanged. Undoing a credit payment reverses the amount on its receipt.
 
+## Fit Bionics after a cycle
+
+Set up **Fit Bionics** in **Foundations**. Leaders and Champions can treat
+another fighter in their gang. An imported Rogue Doc can also treat fighters
+and gives a 50¢ discount on the total. The usual price is 50¢ per
+selected injury. A Critical Injury stays on the card.
+
+For a similar outcome in **Action builder**, choose **Remove selected lasting
+effects**. Set **Model to treat** to the other model type, choose the effect
+type, and enter its price per effect. **Selection discount** reads a counter
+from the acting model. Give that counter a contribution on the eligible
+profile or skill. The price stops at zero. Enable the cycle warning when
+treatment limits what the other model may do that cycle.
+
+The receipt names both fighters, lists the injuries and records the payment.
+The player or arbitrator can undo treatment from the completed flow while the
+removed assignments can still be restored.
+
 ## Repair a vehicle after a cycle
 
 On **Foundations**, set up **Lasting effect tables** and **Visit Chop Shop**.

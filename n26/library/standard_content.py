@@ -3321,6 +3321,184 @@ def _check_develop_tactics():
     return present, total
 
 
+FIT_BIONICS = "Fit Bionics"
+TREATMENT_DISCOUNT = "Treatment discount"
+
+
+def _bionics_carriers():
+    from n26.library.models import Profile, Subtype
+
+    ranks = [_by_name(Subtype, name) for name in ("Leader", "Champion")]
+    return ranks, _by_name(Profile, "Rogue Doc", qualifier="")
+
+
+def _configure_bionics_carriers(action, discount, carriers, doc):
+    from n26.library import authoring
+    from n26.library.models import Subtype
+
+    restricted = _by_name(Subtype, "Spyrer") or authoring.create_subtype("Spyrer")
+    _attach_action_grants(
+        action, [carrier for carrier in [*carriers, doc] if carrier], restricted
+    )
+    if (
+        doc
+        and not _raises_counter(doc, discount)
+        .filter(contributes_to_counter__amount=50)
+        .exists()
+    ):
+        authoring.modifier(
+            "Rogue Doc discount",
+            authoring.targets_model(),
+            authoring.ef_contributes_to_counter(discount, 50),
+            attach_to=doc,
+        )
+
+
+def bionics_rank_grants():
+    from django.db.models import Q
+
+    from n26.library.models import Action, Subtype
+
+    result = Q(pk__in=())
+    action = _by_name(Action, FIT_BIONICS, qualifier="")
+    restricted = _by_name(Subtype, "Spyrer")
+    if action and restricted:
+        ranks, _ = _bionics_carriers()
+        for rank in filter(None, ranks):
+            result |= Q(
+                pk__in=_action_grants(rank, action, excluded_subtype=restricted).values(
+                    "pk"
+                )
+            )
+    return result
+
+
+def _bionics_definition(action, discount, injury, fighter):
+    return bool(
+        action
+        and discount
+        and injury
+        and fighter
+        and action.requires_ended_cycle
+        and action.timing == "post_cycle"
+        and not action.archived
+        and not action.staged
+        and not action.use_price.exists()
+        and not action.allowance_rule
+        and action.outcomes.count() == 1
+        and action.outcomes.filter(
+            outcome__remove_selected_effects__slot_type=injury,
+            outcome__remove_selected_effects__other_model_type=fighter,
+            outcome__remove_selected_effects__unit_price=50,
+            outcome__remove_selected_effects__exclude_critical=True,
+            outcome__remove_selected_effects__clear_critical=False,
+            outcome__remove_selected_effects__warn_patient_action=True,
+            outcome__remove_selected_effects__discount_counter=discount,
+        ).exists()
+    )
+
+
+def _bionics_parts():
+    from n26.library.models import Action, Counter, ProfileType, SlotType
+
+    return (
+        _by_name(Action, FIT_BIONICS, qualifier=""),
+        _by_name(Counter, TREATMENT_DISCOUNT),
+        _by_name(SlotType, "Lasting Injury"),
+        _by_name(ProfileType, "Fighter"),
+    )
+
+
+def _check_fit_bionics():
+    action, discount, injury, fighter = _bionics_parts()
+    from n26.library.models import Subtype
+
+    restricted = _by_name(Subtype, "Spyrer")
+    if not restricted or not _bionics_definition(action, discount, injury, fighter):
+        return 0, 4
+    ranks, doc = _bionics_carriers()
+    return (
+        1
+        + sum(
+            bool(
+                rank
+                and _action_grants(rank, action, excluded_subtype=restricted)
+                .unarchived()
+                .live()
+                .exists()
+            )
+            for rank in ranks
+        )
+        + int(
+            bool(
+                doc
+                and _action_grants(doc, action, excluded_subtype=restricted).exists()
+                and _raises_counter(doc, discount)
+                .filter(contributes_to_counter__amount=50)
+                .exists()
+            )
+        )
+    ), 4
+
+
+def grant_imported_bionics(created):
+    from n26.library.models import Profile
+
+    if not any(
+        isinstance(row, Profile) and row.name.casefold() == "rogue doc"
+        for row in created
+    ):
+        return
+    action, discount, injury, fighter = _bionics_parts()
+    if _bionics_definition(action, discount, injury, fighter):
+        ranks, doc = _bionics_carriers()
+        _configure_bionics_carriers(action, discount, ranks, doc)
+
+
+def _create_fit_bionics():
+    from django.db import transaction
+
+    from n26.library import authoring
+    from n26.library.models import ProfileType, SlotType
+
+    with transaction.atomic():
+        action, discount, injury, fighter = _bionics_parts()
+        if not fighter:
+            _create_model_characteristics()
+            fighter = _by_name(ProfileType, "Fighter")
+        if not injury or not injury.is_lasting_effect:
+            _create_lasting_effect_tables()
+            injury = _by_name(SlotType, "Lasting Injury")
+        if not discount:
+            discount = authoring.create_counter(TREATMENT_DISCOUNT, drawn=False)
+        if not action:
+            outcome = authoring.create_outcome(
+                "Treat lasting injuries",
+                authoring.remove_selected_effects(
+                    injury,
+                    50,
+                    "Resolve at the start of Update Roster.",
+                    other_model_type=fighter,
+                    exclude_critical=True,
+                    warn_patient_action=True,
+                    discount_counter=discount,
+                ),
+            )
+            action = authoring.create_action(
+                FIT_BIONICS, "post_cycle", requires_ended_cycle=True, outcomes=[outcome]
+            )
+        if not _bionics_definition(action, discount, injury, fighter):
+            raise ValidationError(
+                "The existing Fit Bionics action conflicts with this setup."
+            )
+        ranks, doc = _bionics_carriers()
+        ranks = [
+            rank or authoring.create_subtype(name)
+            for rank, name in zip(ranks, ("Leader", "Champion"), strict=True)
+        ]
+        _configure_bionics_carriers(action, discount, ranks, doc)
+
+
 CHOP_SHOP = "Visit Chop Shop"
 
 
@@ -3507,6 +3685,13 @@ STANDARD_CONTENT = {
             help="Give Leaders and Champions a post-cycle action to generate one Gang Tactic.",
             check=_check_develop_tactics,
             create=_create_develop_tactics,
+        ),
+        StandardContent(
+            key="fit-bionics",
+            name=FIT_BIONICS,
+            help="Set up treatment for Leaders and Champions. A Rogue Doc entry grants discounted treatment.",
+            check=_check_fit_bionics,
+            create=_create_fit_bionics,
         ),
         StandardContent(
             key="visit-chop-shop",

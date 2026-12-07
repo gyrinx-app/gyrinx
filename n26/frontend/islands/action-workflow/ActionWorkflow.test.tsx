@@ -1354,3 +1354,79 @@ test("roll history retains carried-roll evaluations without counting them as new
     expect(screen.getByRole("img", { name: "A die showing 1" })).toBeTruthy();
     expect(screen.getByText("Bull Charge")).toBeTruthy();
 });
+
+test("changing patient clears the old selections and quotes the new treatment", async () => {
+    const { container } = render(
+        <ActionWorkflow
+            {...props}
+            fields={["selection"]}
+            hiddenFields={["selection"]}
+            values={{ ...props.values, selection: "c" }}
+            facts={{
+                ...props.facts,
+                stage: "choose",
+                roll: null,
+                effectSelection: {
+                    type: "Lasting Injury",
+                    guidance: "",
+                    unitPrice: 50,
+                    anotherModel: true,
+                    discount: 50,
+                    discountSource: "Rogue Doc",
+                    choices: [
+                        {
+                            key: "a",
+                            label: "Hand Injury (1 of 2)",
+                            patient: "m",
+                            patientName: "Mara",
+                        },
+                        {
+                            key: "b",
+                            label: "Hand Injury (2 of 2)",
+                            patient: "m",
+                            patientName: "Mara",
+                        },
+                        {
+                            key: "c",
+                            label: "Critical Injury",
+                            patient: "m",
+                            patientName: "Mara",
+                            disabled: true,
+                        },
+                        {
+                            key: "v",
+                            label: "Eye Injury",
+                            patient: "v",
+                            patientName: "Vex",
+                        },
+                    ],
+                },
+            }}
+        />,
+    );
+    const patients = screen.getByRole("combobox", { name: "Fighter to treat" });
+    const protectedInjury = screen.getByRole("checkbox", {
+        name: /Critical Injury/,
+    });
+    expect(protectedInjury).toHaveProperty("checked", true);
+    await userEvent.click(protectedInjury);
+    await userEvent.selectOptions(patients, "m");
+    await userEvent.click(
+        screen.getByRole("checkbox", { name: "Hand Injury (1 of 2)" }),
+    );
+    await userEvent.click(
+        screen.getByRole("checkbox", { name: "Hand Injury (2 of 2)" }),
+    );
+    expect(
+        screen.getByRole("checkbox", { name: /Critical Injury/ }),
+    ).toHaveProperty("disabled", true);
+    expect(
+        screen.getByText("Selection price").closest("dl")?.textContent,
+    ).toContain("50¢");
+    await userEvent.selectOptions(patients, "v");
+    expect(screen.queryByText("Hand Injury (1 of 2)")).toBeNull();
+    expect(screen.getByText("0¢")).toBeTruthy();
+    expect(
+        new FormData(container.querySelector("form")!).get("selection"),
+    ).toBe("v");
+});

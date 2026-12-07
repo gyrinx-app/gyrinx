@@ -49,6 +49,8 @@ class TestTheSeedsThemselves:
 
             request.getfixturevalue("make_profile")("Underhive Trader")
             authoring.create_skill("Connected")
+        elif key == "fit-bionics":
+            request.getfixturevalue("make_profile")("Rogue Doc")
         seed = STANDARD_CONTENT[key]
         seed.create()
         present, total = seed.check()

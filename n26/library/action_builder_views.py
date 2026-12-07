@@ -104,6 +104,7 @@ def new_action(request):
                     .select_related("counter")
                 ],
                 "slotTypes": _options(SlotType),
+                "modelTypes": _options(ProfileType),
                 "effectTypes": _options(SlotType, is_lasting_effect=True),
                 "slots": _options(Slot),
                 "outcomes": [

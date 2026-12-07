@@ -115,16 +115,20 @@ def payment_figures(quote):
 class UnitCharge:
     quantity: int
     unit_price: int
+    discount: int = 0
+    discount_source: str = ""
 
     def breakdown(self, line):
         """Explain a quantity charge, including any fixed price paid from the same balance."""
         if not self.unit_price or not self.quantity:
             return ""
         suffix = "¢" if line.balance.resource == Resource.CREDITS else f" {line.name}"
-        fixed = line.amount - self.quantity * self.unit_price
+        fixed = line.amount + self.discount - self.quantity * self.unit_price
         if fixed < 0:
             return ""
         units = f"{self.quantity} × {self.unit_price}{suffix}"
+        if self.discount:
+            units += f" − {self.discount}{suffix} ({self.discount_source})"
         return f"{fixed}{suffix} + {units}" if fixed else units
 
 
