@@ -2935,6 +2935,36 @@ def test_develop_tactics_skips_only_usable_table_and_recovers_after_exhaustion(
     assert ActionRecord.objects.get(action=action).state == ActionRecord.State.STARTED
 
 
+def test_develop_tactics_retries_an_exhausted_table_choice(
+    develop_tactics, player, client
+):
+    from n26.core.models import GangTactic
+    from n26.core.operations import operation
+    from n26.core.tactics import tables
+
+    gang, fighter, action, start = develop_tactics
+    choose = start(action, fighter)
+    first, second = tables(gang)
+    payload = {**choose["values"], "selection": first.key}
+    with operation(gang, actor=player) as op:
+        op.roll_bonus_tactics(first.key, len(first.members))
+
+    for _ in range(2):
+        refusal = client.post(choose["commandHref"], payload)
+        assert refusal.status_code == 409
+        assert refusal.json()["terminal"]
+    assert not GangTactic.objects.filter(action_record__isnull=False).exists()
+    review = client.get(refusal.json()["reviewUrl"], follow=True).context[
+        "action_props"
+    ]
+    assert review["facts"]["reviewChoice"]["title"] == second.name
+    assert client.post(review["commandHref"], review["values"]).status_code == 200
+    assert (
+        GangTactic.objects.get(action_record__isnull=False).picklist_id
+        == second.picklist.pk
+    )
+
+
 def test_develop_tactics_rechecks_a_draft_when_only_one_table_remains(
     develop_tactics, player, client
 ):

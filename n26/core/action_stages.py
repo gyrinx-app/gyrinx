@@ -1454,7 +1454,7 @@ def _choose_outcome(command, fighter, record, outcomes):
 
 
 def _choose_tactic_table(command, fighter, record, *, start_form=None, start=None):
-    from n26.core.tactics import develop_tables
+    from n26.core.tactics import develop_tables, preview_develop
 
     tables = develop_tables(record)
     choices = [(row.value, row.label) for row in tables if not row.full]
@@ -1473,6 +1473,10 @@ def _choose_tactic_table(command, fighter, record, *, start_form=None, start=Non
             start_form=start_form,
             start=start,
         )
+    selection = command.data.get("selection") if command.submitted else None
+    if selection and not any(key == selection for key, _ in choices):
+        # A stale choice needs a replayable refusal if its response is lost.
+        preview_develop(record, {"table": selection})
     form = with_start_fields(
         ActionSelectionForm(
             command.data or None,
