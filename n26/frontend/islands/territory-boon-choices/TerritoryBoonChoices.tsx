@@ -48,6 +48,11 @@ export type TerritoryBoonChoicesProps = {
 };
 
 export class BoonRefreshRequired extends Error {}
+export class BoonSaveUncertain extends Error {
+    constructor() {
+        super("The save could not be confirmed. Retry to check your choices.");
+    }
+}
 
 export function TerritoryBoonChoices(
     initial: TerritoryBoonChoicesProps & {
@@ -67,12 +72,13 @@ export function TerritoryBoonChoices(
     const [selected, setSelected] = useState(original);
     const [pending, setPending] = useState(false);
     const [error, setError] = useState("");
-    const [needsRefresh, setNeedsRefresh] = useState(false);
+    const [recovery, setRecovery] = useState<"refresh" | "retry" | null>(null);
+    const needsRefresh = recovery === "refresh";
     const dirty = props.groups.some(
         (group) => selected[group.key] !== original[group.key],
     );
     function apply(editor: TerritoryBoonChoicesProps) {
-        setNeedsRefresh(false);
+        setRecovery(null);
         setProps(editor);
         setSelected(
             Object.fromEntries(
@@ -122,7 +128,13 @@ export function TerritoryBoonChoices(
                 }),
             );
         } catch (failure) {
-            setNeedsRefresh(failure instanceof BoonRefreshRequired);
+            setRecovery(
+                failure instanceof BoonRefreshRequired
+                    ? "refresh"
+                    : failure instanceof BoonSaveUncertain
+                      ? "retry"
+                      : recovery,
+            );
             setError(
                 failure instanceof Error
                     ? failure.message
@@ -196,7 +208,7 @@ export function TerritoryBoonChoices(
                                     </div>
                                     <fieldset
                                         aria-labelledby={`${id}-group-${index}`}
-                                        disabled={pending}
+                                        disabled={pending || recovery !== null}
                                         className="min-w-0"
                                     >
                                         {group.options.map((option) => (
@@ -212,8 +224,7 @@ export function TerritoryBoonChoices(
                                                 }
                                                 disabled={option.disabled}
                                                 onChange={() => {
-                                                    if (!needsRefresh)
-                                                        setError("");
+                                                    setError("");
                                                     setSelected((previous) => ({
                                                         ...previous,
                                                         [group.key]:
@@ -244,14 +255,16 @@ export function TerritoryBoonChoices(
                         {error && (
                             <div role="alert" className="mt-3">
                                 <FieldErrors errors={[error]} />
-                                <Button
-                                    type="button"
-                                    variant="default"
-                                    disabled={pending}
-                                    onClick={refresh}
-                                >
-                                    Load latest choices
-                                </Button>
+                                {needsRefresh && (
+                                    <Button
+                                        type="button"
+                                        variant="default"
+                                        disabled={pending}
+                                        onClick={refresh}
+                                    >
+                                        Load latest choices
+                                    </Button>
+                                )}
                             </div>
                         )}
                         <FormActions className="border-t border-box-border pt-3">
@@ -261,7 +274,11 @@ export function TerritoryBoonChoices(
                                 size="sm"
                                 disabled={!dirty || pending || needsRefresh}
                             >
-                                {pending ? "Saving…" : "Save"}
+                                {pending
+                                    ? "Saving…"
+                                    : recovery === "retry"
+                                      ? "Retry save"
+                                      : "Save"}
                             </Button>
                         </FormActions>
                     </form>

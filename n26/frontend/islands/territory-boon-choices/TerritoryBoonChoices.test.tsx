@@ -340,6 +340,7 @@ it("keeps a stale draft visible until the player loads current choices", async (
         await user.click(save);
         expect(await screen.findByRole("alert")).toBeTruthy();
         expect(draft.checked).toBe(true);
+        expect(draft.matches(":disabled")).toBe(true);
         expect(save.disabled).toBe(true);
         await user.click(
             screen.getByRole("button", { name: "Load latest choices" }),
@@ -347,6 +348,52 @@ it("keeps a stale draft visible until the player loads current choices", async (
         await waitFor(() => expect(draft.checked).toBe(false));
         expect(screen.queryByRole("alert")).toBeNull();
         expect(fetch.mock.calls[1][0]).toBe(props.detailUrl);
+    } finally {
+        act(dispose);
+        host.remove();
+    }
+});
+
+it("retries an uncertain write with the same draft before allowing a refresh", async () => {
+    const user = userEvent.setup();
+    const fetch = vi
+        .fn()
+        .mockRejectedValueOnce(new TypeError("Connection lost"))
+        .mockResolvedValueOnce(
+            Response.json(
+                { error: "The boon choices changed." },
+                { status: 409 },
+            ),
+        );
+    vi.stubGlobal("fetch", fetch);
+    const host = document.createElement("div");
+    document.body.append(host);
+    let dispose = () => {};
+    act(() => {
+        dispose = mount(host, props);
+    });
+    try {
+        const draft = screen.getByRole<HTMLInputElement>("radio", {
+            name: "Supplies",
+        });
+        await user.click(draft);
+        await user.click(screen.getByRole("button", { name: "Save" }));
+        expect(draft.checked).toBe(true);
+        expect(draft.matches(":disabled")).toBe(true);
+        expect(
+            screen.queryByRole("button", { name: "Load latest choices" }),
+        ).toBeNull();
+        await user.click(screen.getByRole("button", { name: "Retry save" }));
+        expect(fetch.mock.calls.map(([url]) => url)).toEqual([
+            props.saveUrl,
+            props.saveUrl,
+        ]);
+        expect(fetch.mock.calls[1][1].body.toString()).toBe(
+            fetch.mock.calls[0][1].body.toString(),
+        );
+        expect(
+            await screen.findByRole("button", { name: "Load latest choices" }),
+        ).toBeTruthy();
     } finally {
         act(dispose);
         host.remove();
