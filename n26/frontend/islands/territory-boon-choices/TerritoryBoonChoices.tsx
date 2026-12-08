@@ -5,6 +5,7 @@ import {
     Text,
     ButtonLink,
     FieldErrors,
+    FormActions,
     RadioOption,
     FormSection,
     IncomeTooltip,
@@ -253,7 +254,7 @@ export function TerritoryBoonChoices(
                                 </Button>
                             </div>
                         )}
-                        <div className="mt-4 flex justify-end">
+                        <FormActions className="border-t border-box-border pt-3">
                             <Button
                                 type="submit"
                                 variant="success"
@@ -262,7 +263,7 @@ export function TerritoryBoonChoices(
                             >
                                 {pending ? "Saving…" : "Save"}
                             </Button>
-                        </div>
+                        </FormActions>
                     </form>
                     <CardControlsContext.Provider
                         value={{ csrfToken: props.csrfToken, frozen: false }}
