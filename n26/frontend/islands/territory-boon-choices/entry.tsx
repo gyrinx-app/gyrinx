@@ -1,6 +1,8 @@
 import { mount as mountRoot } from "../../runtime/mount";
 import {
     TerritoryBoonChoices,
+    BoonRefreshRequired,
+    BoonSaveUncertain,
     type TerritoryBoonChoicesProps,
 } from "./TerritoryBoonChoices";
 
@@ -25,44 +27,57 @@ export async function saveTerritoryBoons(
             signal,
         });
     } catch {
-        throw new Error("Could not save boons. Try again.");
+        throw new BoonSaveUncertain();
     }
+    if (response.status >= 500) throw new BoonSaveUncertain();
     if (
         response.redirected ||
         !response.headers.get("Content-Type")?.includes("application/json")
     )
         throw new Error("Could not save boons. Reload the page and try again.");
-    const result = (await response.json()) as {
-        error?: string;
-        redirectUrl?: string;
-    };
-    if (!response.ok || !result.redirectUrl)
+    const result = await response.json().catch(() => {
+        throw new BoonSaveUncertain();
+    });
+    if (response.status === 409) throw new BoonRefreshRequired(result.error);
+    if (!response.ok)
         throw new Error(result.error || "Could not save boons. Try again.");
-    const target = new URL(result.redirectUrl, window.location.href);
-    if (target.origin !== window.location.origin)
-        throw new Error("Could not save boons. Reload the page and try again.");
-    if (signal?.aborted) return;
-    navigateToSavedTerritory(target);
+    if (!result.editor?.snapshot || !Array.isArray(result.editor.groups))
+        throw new BoonSaveUncertain();
+    signal?.throwIfAborted();
+    return result as { editor: TerritoryBoonChoicesProps; message: string };
 }
 
-export function navigateToSavedTerritory(target: URL) {
+async function loadChoices(
+    props: TerritoryBoonChoicesProps,
+    signal: AbortSignal,
+) {
+    const response = await fetch(props.detailUrl, {
+        headers: { Accept: "application/json" },
+        signal,
+    });
     if (
-        target.pathname === window.location.pathname &&
-        target.search === window.location.search
-    ) {
-        window.history.replaceState(null, "", target.href);
-        window.location.reload();
-    } else {
-        window.location.assign(target.href);
-    }
+        !response.ok ||
+        response.redirected ||
+        !response.headers.get("Content-Type")?.includes("application/json")
+    )
+        throw new Error(
+            "Reopen the territory to check which choices are available.",
+        );
+    const { editor } = await response.json();
+    if (!editor?.snapshot)
+        throw new Error("Reopen the territory to see the current boons.");
+    return editor as TerritoryBoonChoicesProps;
 }
 
 export function mount(element: HTMLElement, props: TerritoryBoonChoicesProps) {
     const controller = new AbortController();
     const dispose = mountRoot(element, TerritoryBoonChoices, {
         ...props,
-        onSave: (values: Record<string, string>) =>
-            saveTerritoryBoons(props, values, controller.signal),
+        onSave: (
+            values: Record<string, string>,
+            current: TerritoryBoonChoicesProps,
+        ) => saveTerritoryBoons(current, values, controller.signal),
+        onRefresh: () => loadChoices(props, controller.signal),
     });
     return () => {
         controller.abort();

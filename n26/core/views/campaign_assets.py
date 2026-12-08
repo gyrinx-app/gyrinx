@@ -11,13 +11,21 @@ from django.core.paginator import Paginator
 from django.http import Http404, JsonResponse
 from django.middleware.csrf import get_token
 from django.shortcuts import redirect, render
+from django.template.defaultfilters import date as format_date
 from django.urls import reverse
+from django.utils.timezone import localtime
 from django.views.decorators.cache import never_cache
 from django.views.decorators.http import require_GET, require_http_methods, require_POST
+from django.views.decorators.vary import vary_on_headers
 
 from n26.core.campaign_table import table_view_href
 from n26.core.history import asset_ownership_history
-from n26.core.income import holding_income_sources, unclaimed_income_source
+from n26.core.income import (
+    boon_option_adjustments,
+    holding_income_sources,
+    unclaimed_income_source,
+)
+from n26.core.model_card_display import choice_control
 from n26.core.models import Battle
 from n26.core.render import (
     CampaignAssetAction,
@@ -145,7 +153,17 @@ def edit_asset_command(request, pk, asset_pk):
 
 @login_required
 @require_GET
+@never_cache
+@vary_on_headers("Accept")
 def asset_detail(request, pk, asset_pk):
+    if request.headers.get("Accept") == "application/json":
+        campaign = _any_campaign_or_404(request, pk)
+        holding = _campaign_asset_or_404(campaign, asset_pk)
+        if not _holding_owner(holding, request.user):
+            raise Http404
+        return JsonResponse(
+            {"editor": _territory_facts(request, campaign, holding)["boon_editor"]}
+        )
     return render(
         request, "n26/campaign_asset.html", _asset_context(request, pk, asset_pk)
     )
@@ -244,6 +262,23 @@ def _asset_context(request, pk, asset_pk, *, back=None):
         )
     history = list(reversed(asset_ownership_history(holding)))
     page = Paginator(history, 50).get_page(request.GET.get("page"))
+    return {
+        "campaign": campaign,
+        "campaign_href": table_view_href(
+            request, reverse("n26-campaign", args=[campaign.pk])
+        )
+        + "#assets",
+        **_territory_facts(request, campaign, holding, back=back),
+        "actions": actions,
+        "battles": battles,
+        "history": page.object_list,
+        "pages": _pages(request, page) if page.paginator.num_pages > 1 else None,
+        "total": page.paginator.count,
+    }
+
+
+def _territory_facts(request, campaign, holding, *, back=None):
+    held = holding.held
     choices = []
     boons = []
     income_modifiers = None
@@ -282,12 +317,14 @@ def _asset_context(request, pk, asset_pk, *, back=None):
             if owning:
                 groups = _boon_groups(computed, choices, request.user)
                 if groups:
+                    boon_option_adjustments(computed, holding, groups)
                     boon_editor = {
                         "groups": [group["props"] for group in groups],
                         "showLabels": len(choices) > 1,
                         "effects": [
                             dict(name=effect.name, text=effect.text)
                             for effect in boon.effects
+                            if not effect.is_income
                         ],
                         "saveUrl": table_view_href(
                             request,
@@ -317,33 +354,49 @@ def _asset_context(request, pk, asset_pk, *, back=None):
     if not held:
         income_source = unclaimed_income_source(holding, income_modifiers)
         income = income_source.value
-    return {
-        "campaign": campaign,
-        "campaign_href": table_view_href(
-            request, reverse("n26-campaign", args=[campaign.pk])
+    details = CampaignAssetDetails(
+        name=str(holding),
+        library_name=holding.asset.name if holding.name else "",
+        kind=holding.asset.asset_type.label_singular,
+        created=holding.created,
+        income=income,
+        income_source=income_source,
+        holder=holding.holder.gang.name if held else "",
+        holder_href=reverse("n26-gang", args=[holding.holder.gang_id]) if held else "",
+    )
+    if boon_editor:
+        boon_editor.update(
+            detailUrl=back or request.get_full_path(),
+            details={
+                "kind": details.kind,
+                "catalogue": details.library_name,
+                "holder": details.holder,
+                "holderHref": details.holder_href,
+                "created": format_date(localtime(details.created), "j M Y, H:i"),
+                "income": details.income_explanation,
+            },
+            otherChoices=[
+                {
+                    "label": row.label,
+                    "choices": [
+                        {
+                            **choice_control(part.value),
+                            "chosen": part.value.chosen,
+                            "dismissed": part.value.dismissed,
+                        }
+                        for part in row.parts
+                    ],
+                }
+                for extra in static_boons
+                for row in extra.detail_rows
+            ],
         )
-        + "#assets",
-        "details": CampaignAssetDetails(
-            name=str(holding),
-            library_name=holding.asset.name if holding.name else "",
-            kind=holding.asset.asset_type.label_singular,
-            created=holding.created,
-            income=income,
-            income_source=income_source,
-            holder=holding.holder.gang.name if held else "",
-            holder_href=reverse("n26-gang", args=[holding.holder.gang_id])
-            if held
-            else "",
-        ),
-        "actions": actions,
-        "choices": choices,
-        "boons": boons,
+    return {
+        "details": details,
         "boon_editor": boon_editor,
         "static_boons": static_boons,
-        "battles": battles,
-        "history": page.object_list,
-        "pages": _pages(request, page) if page.paginator.num_pages > 1 else None,
-        "total": page.paginator.count,
+        "choices": choices,
+        "boons": boons,
     }
 
 
@@ -488,7 +541,7 @@ def save_asset_boons(request, pk, asset_pk):
                     snapshot = None
                 if snapshot != _boon_snapshot(holding, groups):
                     raise Refusal(
-                        "The boon choices changed. Reload this page before saving."
+                        "The boon choices changed. Load the latest choices before saving."
                     )
                 fields = {"choice_" + group["props"]["key"] for group in groups}
                 if any(
@@ -527,9 +580,15 @@ def save_asset_boons(request, pk, asset_pk):
                         )
                     except Http404:
                         raise Refusal(
-                            "The boon choices changed. Reload this page before saving."
+                            "The boon choices changed. Load the latest choices before saving."
                         ) from None
                     written.append((group["offer"], picked))
+            detail_url = table_view_href(
+                request, reverse("n26-campaign-asset", args=[pk, asset_pk])
+            )
+            editor = _territory_facts(request, campaign, holding, back=detail_url)[
+                "boon_editor"
+            ]
     except NotOnTheList:
         return JsonResponse(
             {"error": "That boon is not one of the available options."}, status=400
@@ -538,13 +597,10 @@ def save_asset_boons(request, pk, asset_pk):
         return JsonResponse({"error": error.public_message}, status=409)
     for offer, picked in written:
         _record_pick(request, gang, offer, picked, "")
-    if written:
-        messages.success(request, "Boons saved.")
     return JsonResponse(
         {
-            "redirectUrl": table_view_href(
-                request, reverse("n26-campaign-asset", args=[campaign.pk, holding.pk])
-            )
-            + "#n26-territory-boons"
+            "editor": editor,
+            "message": "Boons saved.",
+            "redirectUrl": detail_url + "#n26-territory-boons",
         }
     )

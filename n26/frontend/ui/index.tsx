@@ -1654,6 +1654,8 @@ export {
     isModelPreview,
     ModelCardBody,
     CardControlsContext,
+    ChoiceDismiss,
+    type CardChoiceControl,
     type ModelPreviewProps,
 } from "./ModelPreview";
 export {

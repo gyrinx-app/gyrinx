@@ -709,13 +709,32 @@ def changed_boons(editor, indices=(0, 1)):
     return payload
 
 
+def test_optional_boon_displays_no_income_for_none(client, inline_boons):
+    from n26.library.models import Slot
+
+    _, _, campaign, holding, *_ = inline_boons
+    Slot.objects.filter(name="Production").update(min_picks=0)
+    editor = editor_payload(client, campaign, holding)
+    options = next(
+        group["options"] for group in editor["groups"] if group["label"] == "Production"
+    )
+    assert (
+        next(option["description"] for option in options if option["label"] == "None")
+        == "Income 0¢"
+    )
+
+
 def test_inline_boons_save_multiple_choices_together_and_keep_other_copies_independent(
-    client, inline_boons
+    client, inline_boons, endpoint_result
 ):
     _, _, campaign, holding, _, _, other = inline_boons
     editor = editor_payload(client, campaign, holding)
+    assert editor["effects"] == []
     assert [group["label"] for group in editor["groups"]] == ["Production", "Support"]
-    assert all(len(group["options"]) == 2 for group in editor["groups"])
+    assert [
+        [option["description"].split(" · ")[-1] for option in group["options"]]
+        for group in editor["groups"]
+    ] == [["Income +1¢", "Income +5¢"], ["Income +2¢", "Income +10¢"]]
     before = LedgerEvent.objects.count()
     assert client.get(editor["saveUrl"]).status_code == 405
     assert LedgerEvent.objects.count() == before
@@ -726,6 +745,8 @@ def test_inline_boons_save_multiple_choices_together_and_keep_other_copies_indep
         result.json()["redirectUrl"]
         == address(campaign, holding) + "#n26-territory-boons"
     )
+    saved = endpoint_result(result)["editor"]
+    assert saved["details"]["income"]["value"] == 45
     after = editor_payload(client, campaign, holding)
     assert [group["selected"] for group in after["groups"]] == [
         payload["choice_" + group["key"]] for group in editor["groups"]
@@ -735,7 +756,14 @@ def test_inline_boons_save_multiple_choices_together_and_keep_other_copies_indep
     assert LedgerEvent.objects.count() > before
     repeated = client.post(editor["saveUrl"], payload)
     assert repeated.status_code == 409
-    assert "Reload" in repeated.json()["error"]
+    assert "Load the latest choices" in repeated.json()["error"]
+
+    again = endpoint_result(client.post(editor["saveUrl"], changed_boons(saved)))
+    assert again["editor"]["details"]["income"]["value"] == 33
+    current = client.get(
+        address(campaign, holding), HTTP_ACCEPT="application/json"
+    ).json()["editor"]
+    assert current["groups"] == again["editor"]["groups"]
 
 
 def test_editing_base_income_keeps_boons_and_other_holdings(client, inline_boons):
@@ -824,9 +852,7 @@ def test_mixed_inline_and_multi_pick_boons_keep_both_choice_labels(
     assert [group["label"] for group in editor["groups"]] == ["Production"]
     assert editor["showLabels"] is True
     assert len(response.context["static_boons"]) == 1
-    soup = BeautifulSoup(response.content, "html.parser")
-    static_label = soup.select_one("#n26-territory-boons dt span")
-    assert static_label.get_text(strip=True) == "Support"
+    assert editor["otherChoices"][0]["label"] == "Support"
 
 
 def test_hidden_saved_boons_can_be_reverted_without_allowing_new_hidden_picks(
@@ -844,7 +870,7 @@ def test_hidden_saved_boons_can_be_reverted_without_allowing_new_hidden_picks(
         for option in editor["groups"][0]["options"]
         if option["value"] == selected
     )
-    assert current["description"] == "Current choice"
+    assert current["description"] == "Current choice · Income +1¢"
     assert current["disabled"] is False
     payload = changed_boons(editor, (1,))
     payload["choice_" + editor["groups"][0]["key"]] = selected

@@ -362,7 +362,12 @@ class TestSelectableHoldingDisplay:
         detail_body = BeautifulSoup(detail, "html.parser")
         assert detail_body.select_one('[data-react-name="territory-boon-choices"]')
         editor = context["boon_editor"]
-        assert editor["effects"] == [{"name": "Income", "text": "+10¢"}]
+        assert editor["effects"] == []
+        assert any(
+            part["label"] == "Boon" and part["amount"] == 10
+            for source in editor["details"]["income"]["sources"]
+            for part in source["parts"]
+        )
         assert len(editor["groups"]) == 1
         group = editor["groups"][0]
         assert group["label"] == "Boon"

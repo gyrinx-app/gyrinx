@@ -176,6 +176,88 @@ def holding_income_sources(computed):
     }
 
 
+def boon_option_adjustments(computed, holding, groups):
+    """Compare each choice with the same holding without a pick in that slot."""
+    from dataclasses import replace
+
+    from n26.core.card import Node, build_modifier_index, carriers
+    from n26.core.effects import compute_gang, counter_contributions_by_holding
+
+    if not groups:
+        return
+    card = computed.card
+    candidates = [
+        option.thing
+        for group in groups
+        for section in group["offer"].groups
+        for option in section.options
+        if option.thing is not None
+    ]
+    index = build_modifier_index([*carriers(card), *candidates])
+    address = (holding.pk, holding.ownership_revision)
+
+    def amount(result):
+        contributions = counter_contributions_by_holding(result).get(address, ())
+        return sum(c.amount for c in _income_contributions(contributions))
+
+    saved = amount(computed)
+
+    def describe_options(group):
+        slot = group["found"].slot
+        picks = {pick.key for pick in slot.picks}
+
+        def copied(nodes):
+            return [
+                replace(node, children=copied(node.children), suppressed=False)
+                for node in nodes
+                if node.key not in picks
+            ]
+
+        def projected(thing=None):
+            roots = copied(card.roots)
+            if thing is not None:
+                roots.append(
+                    Node(
+                        key=("boon-preview", thing.pk),
+                        assignable=thing,
+                        chosen_for_slot_id=slot.slot.pk,
+                        chosen_for_key=slot.anchor.key
+                        if slot.anchor and not slot.holding
+                        else None,
+                        chosen_for_holding_key=holding.pk if slot.holding else None,
+                        chosen_for_holding_revision=holding.ownership_revision
+                        if slot.holding
+                        else None,
+                    )
+                )
+            preview = replace(card, roots=roots, granted=[], acquired=None)
+            return amount(compute_gang(preview, index))
+
+        without = projected()
+        options = {
+            option.key: option.thing
+            for section in group["offer"].groups
+            for option in section.options
+        }
+        props = group["props"]
+        for option in props["options"]:
+            value = option["value"]
+            if value == props["selected"]:
+                total = saved
+            elif options[value] is None:
+                total = without
+            else:
+                total = projected(options[value])
+            adjustment = total - without
+            label = f"Income {adjustment:+d}¢" if adjustment else "Income 0¢"
+            option["description"] = " · ".join(
+                filter(None, (option["description"], label))
+            )
+
+    for group in groups:
+        describe_options(group)
+
+
 def income_sources(computed, contributions, *, counter):
     """Named sources for one exact counter reading, including possessions."""
     from n26.core.effects import (
