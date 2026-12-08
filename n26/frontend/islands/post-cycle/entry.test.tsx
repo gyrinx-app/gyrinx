@@ -16,6 +16,7 @@ const props = {
         {
             id: "mara",
             name: "Mara",
+            profile: "Spyrer Hunter",
             completedCount: 0,
             actions: [
                 {
@@ -29,6 +30,7 @@ const props = {
         {
             id: "flint",
             name: "Flint",
+            profile: "Gang fighter",
             completedCount: 1,
             actions: [{ id: "train", name: "Train", key: "flint-train-key" }],
         },
@@ -64,6 +66,9 @@ test("selecting an action waits for Start and submits that fighter's choice", as
         const choice = screen.getByRole<HTMLSelectElement>("combobox", {
             name: "Action for Mara",
         });
+        expect(
+            screen.getByRole("rowheader", { name: "Mara Spyrer Hunter" }),
+        ).toBeTruthy();
         expect(choice.value).toBe("");
         expect(
             screen.getByRole<HTMLButtonElement>("button", {

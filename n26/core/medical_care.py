@@ -323,11 +323,9 @@ def summary(target, result):
     description = (
         "Treatment was declined. No payment or roll."
         if declined
-        else f"D6 rolled {result['roll']} + {target['units']} = {result['modified']}. Paid {target['price']}¢."
+        else f"Paid {target['price']}¢."
     )
     title = f"{name} died" if dead else f"{name} went into Recovery"
-    if result["injury"]:
-        adjustments.append(f"Injury roll {result['injury_roll']} · {result['injury']}")
     if dead:
         adjustments.append(kit)
     return {

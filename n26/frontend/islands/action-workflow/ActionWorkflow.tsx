@@ -21,7 +21,7 @@ import {
     ButtonLink,
     Field,
     FieldErrors,
-    Checkbox,
+    CheckboxCard,
     FlowProgress,
     type FlowStep,
     FormActions,
@@ -46,6 +46,12 @@ import type { AdvancementRollProps } from "./rollTypes";
 
 type Values = Record<string, string>;
 type Roll = AdvancementRollProps;
+type FighterChoice = {
+    value: string;
+    label: string;
+    profile: string;
+    condition: string;
+};
 type Facts = ActionFactsData & {
     earned_threshold?: string;
     back_href?: string;
@@ -62,7 +68,7 @@ type Facts = ActionFactsData & {
         suppliers: { key: string; label: string }[];
         balance: number | null;
     } | null;
-    modelChoices?: { value: string; label: string }[] | null;
+    modelChoices?: FighterChoice[] | null;
     tacticTables?:
         | { value: string; label: string; description: string; full: boolean }[]
         | null;
@@ -104,6 +110,7 @@ type Facts = ActionFactsData & {
             patientName?: string;
             disabled?: boolean;
         }[];
+        patients?: FighterChoice[];
         anotherModel?: boolean;
         discount?: number;
         discountSource?: string;
@@ -200,14 +207,64 @@ type SavedFacts = {
         is_available: boolean;
     } | null;
 };
+function FighterChoices({
+    choices,
+    value,
+    name,
+    legend,
+    frozen,
+    errors,
+    onChange,
+}: {
+    choices: FighterChoice[];
+    value: string;
+    name: string;
+    legend: string;
+    frozen: boolean;
+    errors?: string[];
+    onChange: (value: string) => void;
+}) {
+    if (choices.length === 1) {
+        const choice = choices[0];
+        return (
+            <>
+                <ActionDetail>{choice.label}</ActionDetail>
+                <ActionText>
+                    {choice.profile} · {choice.condition}
+                </ActionText>
+                <input type="hidden" name={name} value={choice.value} />
+            </>
+        );
+    }
+    return (
+        <RadioCards legend={legend} errors={errors}>
+            {choices.map((choice) => (
+                <RadioCard
+                    key={choice.value}
+                    name={name}
+                    value={choice.value}
+                    label={choice.label}
+                    description={choice.profile}
+                    details={choice.condition}
+                    checked={value === choice.value}
+                    disabled={frozen}
+                    onChange={() => onChange(choice.value)}
+                />
+            ))}
+        </RadioCards>
+    );
+}
+
 function MedicalOptions({
     settings,
+    choices,
     values,
     change,
     errors,
     frozen,
 }: {
     settings: NonNullable<Facts["medicalOptions"]>;
+    choices: FighterChoice[];
     values: Record<string, string>;
     change: (key: string, value: string) => void;
     errors: Record<string, string[]>;
@@ -219,87 +276,134 @@ function MedicalOptions({
     );
     const extras =
         Number.isFinite(units) && units >= 0 ? units * settings.supplyPrice : 0;
-    const total = Math.max(
-        0,
-        settings.basePrice +
-            extras -
-            settings.discount -
-            Math.min(extras, suppliers.size * settings.supplyDiscount),
+    const saving = Math.min(extras, suppliers.size * settings.supplyDiscount);
+    const discount = Math.min(
+        settings.discount,
+        settings.basePrice + extras - saving,
     );
+    const declined = values.plan === "decline";
+    const total = declined
+        ? 0
+        : settings.basePrice + extras - saving - discount;
+    const costLine = (label: string, value: string, sub = "") => ({
+        label,
+        value,
+        sub,
+        strong: false,
+        ruled: false,
+    });
+    const costs = declined
+        ? []
+        : [
+              costLine("Treatment", `${settings.basePrice}¢`),
+              ...(units > 0
+                  ? [
+                        costLine(
+                            "Extra supplies",
+                            `${extras}¢`,
+                            `${units} × ${settings.supplyPrice}¢`,
+                        ),
+                    ]
+                  : []),
+              ...(saving
+                  ? [
+                        costLine(
+                            "Supplier savings",
+                            `−${saving}¢`,
+                            settings.suppliers
+                                .filter((row) => suppliers.has(row.key))
+                                .map((row) => row.label)
+                                .join(", "),
+                        ),
+                    ]
+                  : []),
+              ...(discount
+                  ? [
+                        costLine(
+                            settings.discountSource || "Treatment discount",
+                            `−${discount}¢`,
+                        ),
+                    ]
+                  : []),
+          ];
     return (
-        <FormSection title="Treatment" boxed>
-            <Stack spacing="compact">
-                <Field
-                    label="Treatment decision"
-                    htmlFor="care-plan"
-                    errors={errors.plan}
-                >
-                    <NativeSelect
-                        id="care-plan"
-                        name="plan"
-                        disabled={frozen}
-                        value={values.plan || "treat"}
-                        onChange={(e) => change("plan", e.target.value)}
+        <>
+            <FormSection title="Treatment decisions" boxed>
+                <Stack spacing="compact">
+                    <FighterChoices
+                        choices={choices}
+                        value={values.selection || ""}
+                        name="selection"
+                        legend="Fighter to treat"
+                        errors={errors.selection}
+                        frozen={frozen}
+                        onChange={(value) => change("selection", value)}
+                    />
+                    <Field
+                        label="Treatment decision"
+                        htmlFor="care-plan"
+                        errors={errors.plan}
                     >
-                        <option value="treat">Pay for treatment</option>
-                        <option value="decline">Decline treatment</option>
-                    </NativeSelect>
-                </Field>
-                {values.plan === "decline" ? (
-                    <Alert tone="warning">
-                        The fighter will die without a roll. You will review
-                        this before confirming.
-                    </Alert>
-                ) : (
-                    <>
-                        <Field
-                            label="Extra supplies"
-                            htmlFor="care-units"
-                            errors={errors.units}
-                            description={`Each ${settings.supplyPrice}¢ adds +1 to the treatment roll.`}
+                        <NativeSelect
+                            id="care-plan"
+                            name="plan"
+                            disabled={frozen}
+                            value={values.plan || "treat"}
+                            onChange={(e) => change("plan", e.target.value)}
                         >
-                            <Input
-                                id="care-units"
-                                name="units"
-                                disabled={frozen}
-                                type="number"
-                                min="0"
-                                step="1"
-                                value={values.units || "0"}
-                                onChange={(e) =>
-                                    change("units", e.target.value)
-                                }
-                            />
-                        </Field>
-                        {settings.suppliers.length > 0 && (
-                            <>
-                                <input
-                                    type="hidden"
-                                    name="suppliers"
-                                    value={values.suppliers || ""}
+                            <option value="treat">Pay for treatment</option>
+                            <option value="decline">Decline treatment</option>
+                        </NativeSelect>
+                    </Field>
+                    {values.plan === "decline" ? (
+                        <Alert tone="warning">
+                            The fighter will die without a roll. You will review
+                            this before confirming.
+                        </Alert>
+                    ) : (
+                        <>
+                            <Field
+                                label="Extra supplies"
+                                htmlFor="care-units"
+                                errors={errors.units}
+                                description={`Each ${settings.supplyPrice}¢ adds +1 to the treatment roll.`}
+                            >
+                                <Input
+                                    id="care-units"
+                                    name="units"
+                                    disabled={frozen}
+                                    type="number"
+                                    min="0"
+                                    step="1"
+                                    value={values.units || "0"}
+                                    onChange={(e) =>
+                                        change("units", e.target.value)
+                                    }
                                 />
-                                {settings.suppliers.map((row) => (
-                                    <Field
-                                        key={row.key}
-                                        variant="toggle"
-                                        htmlFor={`supplier-${row.key}`}
-                                        label={`${row.label} · save ${settings.supplyDiscount}¢ on supplies`}
-                                    >
-                                        <Checkbox
-                                            id={`supplier-${row.key}`}
+                            </Field>
+                            {settings.suppliers.length > 0 && (
+                                <>
+                                    <input
+                                        type="hidden"
+                                        name="suppliers"
+                                        value={values.suppliers || ""}
+                                    />
+                                    {settings.suppliers.map((row) => (
+                                        <CheckboxCard
+                                            key={row.key}
+                                            wrap
+                                            label={row.label}
+                                            description={`Save up to ${settings.supplyDiscount}¢ on extra supplies.`}
                                             checked={suppliers.has(row.key)}
                                             disabled={
                                                 frozen ||
                                                 !extras ||
                                                 (!suppliers.has(row.key) &&
-                                                    suppliers.size *
-                                                        settings.supplyDiscount >=
-                                                        extras)
+                                                    saving >= extras)
                                             }
-                                            onChange={(event) => {
+                                            onCheckedChange={(checked) => {
                                                 const next = new Set(suppliers);
-                                                if (event.target.checked)
-                                                    next.add(row.key);
+                                                if (checked) next.add(row.key);
                                                 else next.delete(row.key);
                                                 change(
                                                     "suppliers",
@@ -307,32 +411,37 @@ function MedicalOptions({
                                                 );
                                             }}
                                         />
-                                    </Field>
-                                ))}
-                            </>
-                        )}
-                        <ActionDetail>
-                            Base treatment {settings.basePrice}¢
-                            {settings.discount > 0
-                                ? ` · ${settings.discountSource} discount up to ${settings.discount}¢`
-                                : ""}
-                            . Total {total}¢.
-                        </ActionDetail>
-                        {settings.balance !== null &&
-                            total > settings.balance && (
-                                <Alert tone="warning">
-                                    The stash holds {settings.balance}¢. Reduce
-                                    the supplies, add credits to the stash, or
-                                    decline treatment.
-                                </Alert>
+                                    ))}
+                                </>
                             )}
-                    </>
+                            <FieldErrors errors={errors.suppliers || []} />
+                        </>
+                    )}
+                </Stack>
+            </FormSection>
+            <FormSection title="Treatment cost" boxed>
+                <LiveRegion>
+                    <Tally
+                        facts={[
+                            ...costs,
+                            {
+                                ...costLine("Total due", `${total}¢`),
+                                ruled: costs.length > 0,
+                                strong: true,
+                            },
+                        ]}
+                    />
+                </LiveRegion>
+                {settings.balance !== null && total > settings.balance && (
+                    <Alert tone="warning">
+                        The stash holds {settings.balance}¢. Reduce the
+                        supplies, add credits to the stash, or decline
+                        treatment.
+                    </Alert>
                 )}
-                <Field
-                    label="Equipment if the fighter dies"
-                    htmlFor="care-kit"
-                    errors={errors.kit}
-                >
+            </FormSection>
+            <FormSection title="If the fighter dies" boxed>
+                <Field label="Equipment" htmlFor="care-kit" errors={errors.kit}>
                     <NativeSelect
                         id="care-kit"
                         name="kit"
@@ -347,8 +456,8 @@ function MedicalOptions({
                         <option value="lost">Remove eligible equipment</option>
                     </NativeSelect>
                 </Field>
-            </Stack>
-        </FormSection>
+            </FormSection>
+        </>
     );
 }
 
@@ -684,16 +793,15 @@ export function ActionWorkflow(props: ActionWorkflowProps) {
     const { values, errors, frozen } = workflow;
     const checkedKeys = new Set((values.selection || "").split(","));
     const effects = f.effectSelection;
-    const patients = new Map(
-        effects?.choices
-            .filter((row) => row.patient)
-            .map((row) => [row.patient!, row.patientName!]),
-    );
-    const [chosenPatient, setChosenPatient] = useState("");
+    const patients = effects?.patients || [];
+    const savedPatient = effects?.choices.find((row) =>
+        checkedKeys.has(row.key),
+    )?.patient;
+    const [chosenPatient, setChosenPatient] = useState(savedPatient || "");
     const patient =
-        effects?.choices.find((row) => checkedKeys.has(row.key))?.patient ||
+        savedPatient ||
         chosenPatient ||
-        (patients.size === 1 ? patients.keys().next().value : "");
+        (patients.length === 1 ? patients[0].value : "");
     const availableEffects = (effects?.choices || []).filter(
         (row) => !effects?.anotherModel || row.patient === patient,
     );
@@ -1208,84 +1316,36 @@ export function ActionWorkflow(props: ActionWorkflowProps) {
                                                 </p>
                                             )}
                                             {f.effectSelection.anotherModel &&
-                                                patients.size > 0 && (
-                                                    <Field
-                                                        label="Fighter to treat"
-                                                        htmlFor="effect-patient"
-                                                    >
-                                                        {patients.size === 1 ? (
-                                                            <strong>
-                                                                {patients.get(
-                                                                    patient ||
-                                                                        "",
-                                                                )}
-                                                            </strong>
-                                                        ) : (
-                                                            <NativeSelect
-                                                                id="effect-patient"
-                                                                disabled={
-                                                                    frozen
-                                                                }
-                                                                value={
-                                                                    patient ||
-                                                                    ""
-                                                                }
-                                                                onChange={(
-                                                                    event,
-                                                                ) => {
-                                                                    const next =
-                                                                        event
-                                                                            .target
-                                                                            .value;
-                                                                    setChosenPatient(
-                                                                        next,
-                                                                    );
-                                                                    const eligible =
-                                                                        effects?.choices.filter(
-                                                                            (
-                                                                                row,
-                                                                            ) =>
-                                                                                row.patient ===
-                                                                                    next &&
-                                                                                !row.disabled,
-                                                                        ) || [];
-                                                                    change(
-                                                                        "selection",
-                                                                        eligible.length ===
-                                                                            1
-                                                                            ? eligible[0]
-                                                                                  .key
-                                                                            : "",
-                                                                    );
-                                                                }}
-                                                            >
-                                                                <option value="">
-                                                                    Choose a
-                                                                    fighter
-                                                                </option>
-                                                                {Array.from(
-                                                                    patients,
-                                                                    ([
-                                                                        id,
-                                                                        name,
-                                                                    ]) => (
-                                                                        <option
-                                                                            key={
-                                                                                id
-                                                                            }
-                                                                            value={
-                                                                                id
-                                                                            }
-                                                                        >
-                                                                            {
-                                                                                name
-                                                                            }
-                                                                        </option>
-                                                                    ),
-                                                                )}
-                                                            </NativeSelect>
-                                                        )}
-                                                    </Field>
+                                                patients.length > 0 && (
+                                                    <FighterChoices
+                                                        choices={patients}
+                                                        name="effect-patient"
+                                                        legend="Fighter to treat"
+                                                        frozen={frozen}
+                                                        value={patient}
+                                                        onChange={(next) => {
+                                                            setChosenPatient(
+                                                                next,
+                                                            );
+                                                            const eligible = (
+                                                                effects?.choices ||
+                                                                []
+                                                            ).filter(
+                                                                (row) =>
+                                                                    row.patient ===
+                                                                        next &&
+                                                                    !row.disabled,
+                                                            );
+                                                            change(
+                                                                "selection",
+                                                                eligible.length ===
+                                                                    1
+                                                                    ? eligible[0]
+                                                                          .key
+                                                                    : "",
+                                                            );
+                                                        }}
+                                                    />
                                                 )}
                                             {availableEffects.length ? (
                                                 <>
@@ -1371,7 +1431,7 @@ export function ActionWorkflow(props: ActionWorkflowProps) {
                                                         />
                                                     </LiveRegion>
                                                 </>
-                                            ) : patients.size ? null : (
+                                            ) : patients.length ? null : (
                                                 <p>
                                                     {f.effectSelection
                                                         .anotherModel
@@ -1387,78 +1447,52 @@ export function ActionWorkflow(props: ActionWorkflowProps) {
                                         </Stack>
                                     </FormSection>
                                 )}
-                                {f.stage === "choose" && f.modelChoices && (
-                                    <FormSection title="Choose fighter" boxed>
-                                        {f.medicalOptions &&
-                                        f.modelChoices.length === 1 ? (
-                                            <>
-                                                <ActionDetail>
-                                                    {f.modelChoices[0].label}
-                                                </ActionDetail>
-                                                <input
-                                                    type="hidden"
-                                                    name="selection"
-                                                    value={
-                                                        f.modelChoices[0].value
-                                                    }
-                                                />
-                                            </>
-                                        ) : f.modelChoices.length ? (
-                                            <Field
-                                                label="Fighter"
-                                                htmlFor="check-subject"
-                                            >
-                                                <NativeSelect
-                                                    id="check-subject"
-                                                    disabled={frozen}
-                                                    name="selection"
+                                {f.stage === "choose" &&
+                                    f.modelChoices &&
+                                    (!f.medicalOptions ||
+                                        !f.modelChoices.length) && (
+                                        <FormSection
+                                            title={
+                                                f.modelChoices.length > 1
+                                                    ? undefined
+                                                    : "Choose fighter"
+                                            }
+                                            boxed
+                                        >
+                                            {f.modelChoices.length ? (
+                                                <FighterChoices
+                                                    choices={f.modelChoices}
                                                     value={
                                                         values.selection || ""
                                                     }
-                                                    onChange={(event) =>
+                                                    legend="Choose fighter"
+                                                    name="selection"
+                                                    frozen={frozen}
+                                                    errors={errors.selection}
+                                                    onChange={(next) =>
                                                         change(
                                                             "selection",
-                                                            event.target.value,
+                                                            next,
                                                         )
                                                     }
-                                                >
-                                                    <option value="">
-                                                        Choose a fighter
-                                                    </option>
-                                                    {f.modelChoices.map(
-                                                        (row) => (
-                                                            <option
-                                                                key={row.value}
-                                                                value={
-                                                                    row.value
-                                                                }
-                                                            >
-                                                                {row.label}
-                                                            </option>
-                                                        ),
-                                                    )}
-                                                </NativeSelect>
-                                                <FieldErrors
-                                                    errors={
-                                                        errors.selection || []
-                                                    }
                                                 />
-                                            </Field>
-                                        ) : (
-                                            <p>
-                                                No other fighter in this gang
-                                                meets the requirements for this
-                                                action.
-                                            </p>
-                                        )}
-                                    </FormSection>
-                                )}
+                                            ) : (
+                                                <p>
+                                                    No other fighter in this
+                                                    gang meets the requirements
+                                                    for this action.
+                                                </p>
+                                            )}
+                                        </FormSection>
+                                    )}
                                 {f.stage === "choose" &&
                                     f.medicalOptions &&
-                                    !!f.modelChoices?.length && (
+                                    f.modelChoices &&
+                                    f.modelChoices.length > 0 && (
                                         <MedicalOptions
                                             frozen={frozen}
                                             settings={f.medicalOptions}
+                                            choices={f.modelChoices}
                                             values={values}
                                             change={change}
                                             errors={errors}

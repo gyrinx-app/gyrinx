@@ -271,6 +271,16 @@ def action_review(record):
     return PostCycleActionReview(" ".join(warnings), count, limit, limit_details)
 
 
+def fighter_label(fighter):
+    membership = fighter.membership
+    return {
+        "name": fighter.name,
+        "profile": membership.profile.name
+        if membership and membership.profile_id
+        else "",
+    }
+
+
 def fighter_rows(gang, card, index, cycle, drafts, *, tracking=None):
     blocked = {(draft.fighter_id, draft.action_id) for draft in drafts}
     completed = dict(
@@ -281,7 +291,9 @@ def fighter_rows(gang, card, index, cycle, drafts, *, tracking=None):
         .values_list("fighter_id", "total")
     )
     fighters = list(
-        Miniature.objects.filter(membership__gang=gang, membership__archived=False)
+        Miniature.objects.filter(
+            membership__gang=gang, membership__archived=False
+        ).select_related("membership__profile")
     )
     if tracking is None:
         tracking = counter_tracking_active()
@@ -321,7 +333,7 @@ def fighter_rows(gang, card, index, cycle, drafts, *, tracking=None):
         rows.append(
             {
                 "id": str(fighter.pk),
-                "name": fighter.name,
+                **fighter_label(fighter),
                 "completedCount": completed.get(fighter.pk, 0),
                 "actions": [
                     {

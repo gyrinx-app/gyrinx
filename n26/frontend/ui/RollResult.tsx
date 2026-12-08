@@ -52,7 +52,9 @@ export function RollResult({
                 <span className={recipe.body}>
                     <span className={recipe.heading}>
                         Rolled {total}{" "}
-                        <span className={recipe.diceLabel}>on a {dice}</span>
+                        <span className={recipe.diceLabel}>
+                            {dice === "2D6" ? "on" : "on a"} {dice}
+                        </span>
                     </span>
                     {description && (
                         <span className={recipe.description}>

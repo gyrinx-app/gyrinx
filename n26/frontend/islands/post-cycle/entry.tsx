@@ -16,6 +16,8 @@ import {
     WorkflowLayout,
 } from "../../ui";
 
+type FighterLabel = { name: string; profile: string };
+
 type Props = {
     gang: string;
     gangHref: string;
@@ -25,15 +27,13 @@ type Props = {
     arbitrator: boolean;
     phase: string;
     history: { href: string; name: string }[];
-    fighters: {
+    fighters: (FighterLabel & {
         id: string;
-        name: string;
         completedCount: number;
         actions: { id: string; name: string; key: string }[];
-    }[];
-    records: {
+    })[];
+    records: (FighterLabel & {
         id: string;
-        name: string;
         action: string;
         state: string;
         stateDetail?: string;
@@ -41,15 +41,14 @@ type Props = {
         outcome: string;
         href: string;
         inProgress: boolean;
-    }[];
-    otherDrafts: {
+    })[];
+    otherDrafts: (FighterLabel & {
         id: string;
-        name: string;
         action: string;
         state: string;
         stateDetail?: string;
         href: string;
-    }[];
+    })[];
     paid: boolean;
     collector: string;
     unlimited: boolean;
@@ -88,6 +87,23 @@ function isIncomeReceipt(value: unknown): value is IncomeReceipt {
 
 function showingRecordedActions() {
     return new URLSearchParams(location.search).get("actions") === "recorded";
+}
+
+function FighterName({ name, profile }: FighterLabel) {
+    return (
+        <>
+            <strong className="whitespace-normal wrap-anywhere">{name}</strong>
+            {profile && profile !== name && (
+                <Text
+                    as="div"
+                    variant="supporting"
+                    className="whitespace-normal wrap-anywhere"
+                >
+                    {profile}
+                </Text>
+            )}
+        </>
+    );
 }
 
 function FighterActionControls({
@@ -378,9 +394,10 @@ function Sequence(p: Props) {
                                                 className="align-top"
                                             >
                                                 <th scope="row">
-                                                    <strong className="whitespace-normal wrap-anywhere">
-                                                        {record.name}
-                                                    </strong>
+                                                    <FighterName
+                                                        name={record.name}
+                                                        profile={record.profile}
+                                                    />
                                                 </th>
                                                 <td className="wrap-anywhere">
                                                     {record.action}
@@ -447,9 +464,10 @@ function Sequence(p: Props) {
                                     {inProgress.map((record) => (
                                         <tr key={record.id}>
                                             <th scope="row">
-                                                <strong className="whitespace-normal wrap-anywhere">
-                                                    {record.name}
-                                                </strong>
+                                                <FighterName
+                                                    name={record.name}
+                                                    profile={record.profile}
+                                                />
                                             </th>
                                             <td className="wrap-anywhere">
                                                 <FighterActionControls
@@ -484,9 +502,10 @@ function Sequence(p: Props) {
                                             className="align-top"
                                         >
                                             <th scope="row">
-                                                <strong className="whitespace-normal wrap-anywhere">
-                                                    {fighter.name}
-                                                </strong>
+                                                <FighterName
+                                                    name={fighter.name}
+                                                    profile={fighter.profile}
+                                                />
                                                 {fighter.completedCount > 0 && (
                                                     <Text
                                                         as="div"

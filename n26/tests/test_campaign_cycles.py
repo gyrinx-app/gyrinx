@@ -2081,6 +2081,7 @@ def test_post_cycle_handoff(
     assert props["income"]["amount"] == 5
     assert sum(source["value"] for source in props["income"]["sources"]) == 5
     (row,) = props["fighters"]
+    assert (row["name"], row["profile"]) == ("Vesper", "Hunter")
     (option,) = row["actions"]
     start = {
         "command": "start",
@@ -2094,6 +2095,7 @@ def test_post_cycle_handoff(
     assert client.get(resume, follow=True).status_code == 200
     assert client.post(url, start).json()["href"] == resume
     older = client.get(props["history"][-1]["href"]).context["props"]
+    assert older["otherDrafts"][0]["profile"] == "Hunter"
     assert older["otherDrafts"][0]["href"] == resume
     assert not older["fighters"][0]["actions"]
     assert older["records"] == []
@@ -2103,7 +2105,9 @@ def test_post_cycle_handoff(
         record = op.complete_action(
             record, revision=record.revision, review=record.review, outcome=outcome
         )
-    model_row = client.get(url).context["props"]["fighters"][0]
+    completed = client.get(url).context["props"]
+    assert completed["records"][0]["profile"] == "Hunter"
+    model_row = completed["fighters"][0]
     assert model_row["completedCount"] == 1
     assert [option["id"] for option in model_row["actions"]] == [str(offered.pk)]
     assert client.post(url, {**start, "key": str(uuid4())}).status_code == 200
@@ -4111,7 +4115,9 @@ def test_fit_bionics_patient_choices_have_constant_query_count(
 
     def choices():
         with django_assert_num_queries(2):
-            return selection_choices(list(assignments(record, configured)), configured)
+            return selection_choices(list(assignments(record, configured)), configured)[
+                1
+            ]
 
     assert len(choices()) == 3
     with operation(gang, actor=player) as op:
@@ -4145,7 +4151,7 @@ def test_bionics_protects_parents_of_a_critical_pick(bionics, player):
     config = action.outcomes.get().outcome.operation
     choices = {
         row["key"]: row
-        for row in selection_choices(list(assignments(record, config)), config)
+        for row in selection_choices(list(assignments(record, config)), config)[1]
     }
     assert choices[str(parent.pk)]["disabled"]
     assert not choices[str(hands[1].pk)]["disabled"]
@@ -4202,7 +4208,9 @@ def test_auguries_single_and_multiple_target_flow(
         review = start(action, shivver)
     assert review["facts"]["stage"] == "review"
     assert "Serra" in review["facts"]["reviewChoice"]["title"]
-    monkeypatch.setattr(Dice, "roll", lambda *args, **kwargs: rolled)
+    faces = [2, 4] if rolled == 6 else [5, 6]
+    rolls = iter(faces)
+    monkeypatch.setattr(Dice, "roll", lambda *args: next(rolls))
     response = client.post(review["commandHref"], review["values"])
     assert response.status_code == 200, response.content
     assert client.post(review["commandHref"], review["values"]).json()["replayed"]
@@ -4212,7 +4220,14 @@ def test_auguries_single_and_multiple_target_flow(
     receipt = client.get(response.json()["nextUrl"], follow=True).context[
         "action_props"
     ]
-    assert "Rook" in receipt["facts"]["reviewChoice"]["details"][0]
+    choice = receipt["facts"]["reviewChoice"]
+    assert "Rook" in choice["details"][0]
+    assert choice["rolls"][0]["faces"] == faces
+    assert choice["rolls"][0]["total"] == rolled
+    del record.review["model_result"]["faces"]
+    record.save(update_fields=["review"])
+    legacy = client.get(response.json()["nextUrl"], follow=True).context["action_props"]
+    assert legacy["facts"]["reviewChoice"]["rolls"][0]["faces"] == []
 
 
 @pytest.mark.parametrize(
@@ -4265,6 +4280,9 @@ def test_tend_arthromite_resolves_the_creature_only(
         "action_props"
     ]
     assert "Skiff" in receipt["facts"]["reviewChoice"]["title"]
+    assert [r["faces"] for r in receipt["facts"]["reviewChoice"]["rolls"]] == (
+        [] if critical else [[rolled]]
+    )
     record = ActionRecord.objects.get(action=action)
     assert record.review["model_result"] == {"roll": rolled, "success": success}
     assert record.ledger_events.filter(kind=LedgerEvent.Kind.ROLLED).count() == (
@@ -4331,7 +4349,12 @@ def test_medical_escort_confirmed_treatment(
     choose = start(action, escort)
     assert choose["facts"]["stage"] == "choose"
     assert choose["facts"]["modelChoices"] == [
-        {"value": str(patient.pk), "label": patient.name}
+        {
+            "value": str(patient.pk),
+            "label": patient.name,
+            "profile": "Worker",
+            "condition": "Critical Injury",
+        }
     ]
     response = client.post(
         choose["commandHref"],
@@ -4357,6 +4380,12 @@ def test_medical_escort_confirmed_treatment(
     assert completed.status_code == 200, completed.content
     assert client.post(review["commandHref"], review["values"]).json()["replayed"]
     record = ActionRecord.objects.get(action=action)
+    receipt = client.get(completed.json()["nextUrl"], follow=True).context[
+        "action_props"
+    ]
+    assert [r["faces"] for r in receipt["facts"]["reviewChoice"]["rolls"]] == [
+        [n] for n in dice
+    ]
     assert record.review["model_result"]["injury_roll"] == injury
     assert gang.recompute_credits() == balance - amount
     patient.refresh_from_db()

@@ -704,9 +704,10 @@ def _review_choice(record, *, include_roll=True):
     if "subject" in target and isinstance(
         record.outcome.operation, (ModelCheck, TreatModel)
     ):
-        from n26.core.model_checks import summary
+        from n26.core.model_checks import roll_receipts, summary
 
-        return summary(target, record.review.get("model_result"))
+        result = record.review.get("model_result")
+        return {**summary(target, result), "rolls": roll_receipts(target, result)}
     if "table_name" in target and isinstance(
         record.outcome.operation, GenerateGangTactic
     ):
@@ -1515,7 +1516,8 @@ def _choose_model(command, fighter, record, *, start=None, start_form=None):
     from n26.core import model_checks
 
     config = record.outcome.operation
-    choices = model_checks.choices(record, config)
+    patients = model_checks.candidates(record, config)
+    choices = [(str(patient.pk), patient.name) for patient in patients]
     care = getattr(config, "medical_care", None)
     if (
         start
@@ -1582,7 +1584,7 @@ def _choose_model(command, fighter, record, *, start=None, start_form=None):
         stage="choose",
         form=form,
         medical_options=options(record, care) if care else None,
-        model_choices=[{"value": key, "label": label} for key, label in choices],
+        model_choices=model_checks.fighter_choices(record, patients),
         submit_label="Review" if choices else "",
         submit_variant="primary",
     )
@@ -1648,7 +1650,9 @@ def _choose_effects(
 ):
     from n26.core.effect_removal import assignments, discount, selection_choices
 
-    choices = selection_choices(list(assignments(record, configured)), configured)
+    patients, choices = selection_choices(
+        list(assignments(record, configured)), configured
+    )
     reduction, source = discount(record, configured)
     previous = set(record.terms.get("effects", ()))
     selection = ",".join(row["key"] for row in choices if row["key"] in previous)
@@ -1675,6 +1679,7 @@ def _choose_effects(
         stage="choose",
         form=form,
         effect_selection={
+            "patients": patients,
             "choices": choices,
             "anotherModel": bool(configured.other_model_type_id),
             "discount": reduction,

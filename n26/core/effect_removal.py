@@ -18,7 +18,7 @@ class EffectSelectionChanged(Refusal):
     """One or more reviewed effects can no longer be removed."""
 
 
-def _held_picks(record):
+def held_picks(record):
     # Model picks have an assignment anchor. Holding choices belong to the gang.
     return Assignment.objects.filter(
         gang_root_id=record.gang_id,
@@ -30,18 +30,20 @@ def _held_picks(record):
     )
 
 
+def sets_critical_status():
+    return Exists(
+        Modifier.objects.filter(
+            library_pickable_set=OuterRef("pickable_id"),
+            op_sets_status__status=Status.CRITICAL,
+        )
+    )
+
+
 def _critical_ancestors(record):
     """Removal follows both host and cause edges, including through archived rows."""
     graph = (
         Assignment.objects.filter(gang_root_id=record.gang_id)
-        .annotate(
-            critical_pick=Exists(
-                Modifier.objects.filter(
-                    library_pickable_set=OuterRef("pickable_id"),
-                    op_sets_status__status=Status.CRITICAL,
-                )
-            )
-        )
+        .annotate(critical_pick=sets_critical_status())
         .values_list("pk", "parent_id", "caused_by_id", "archived", "critical_pick")
     )
     parents = {}
@@ -61,7 +63,7 @@ def _critical_ancestors(record):
 
 
 def assignments(record, configured):
-    held = _held_picks(record)
+    held = held_picks(record)
     if configured.other_model_type_id:
         held = held.filter(
             miniature_root__membership__profile__profile_type_id=configured.other_model_type_id,
@@ -74,15 +76,8 @@ def assignments(record, configured):
         held = held.annotate(removes_critical=Q(pk__in=_critical_ancestors(record)))
     return (
         held.filter(pickable__slot_type_id=configured.slot_type_id)
-        .select_related("pickable", "miniature_root")
-        .annotate(
-            causes_critical=Exists(
-                Modifier.objects.filter(
-                    library_pickable_set=OuterRef("pickable_id"),
-                    op_sets_status__status=Status.CRITICAL,
-                )
-            )
-        )
+        .select_related("pickable", "miniature_root__membership__profile")
+        .annotate(causes_critical=sets_critical_status())
         .order_by("created", "pk")
     )
 
@@ -107,9 +102,30 @@ def options(rows):
     return choices
 
 
+def fighter_choice(patient, injuries):
+    from n26.core.post_cycle import fighter_label
+
+    label = fighter_label(patient)
+    conditions = [
+        name if count == 1 else f"{name} ×{count}"
+        for name, count in Counter(name for name, _ in injuries).items()
+    ]
+    critical_marker = patient.status == Status.CRITICAL and any(
+        critical for _, critical in injuries
+    )
+    if patient.status and patient.status != Status.ACTIVE and not critical_marker:
+        conditions.insert(0, Status(patient.status).label)
+    return {
+        "value": str(patient.pk),
+        "label": label["name"],
+        "profile": label["profile"],
+        "condition": " · ".join(conditions) or "No lasting injuries",
+    }
+
+
 def selection_choices(rows, configured):
     if not configured.other_model_type_id:
-        return options(
+        return [], options(
             [
                 r
                 for r in rows
@@ -120,9 +136,16 @@ def selection_choices(rows, configured):
     for row in rows:
         grouped[row.miniature_root_id].append(row)
     choices = []
+    patients = []
     for group in grouped.values():
         if configured.exclude_critical and all(row.removes_critical for row in group):
             continue
+        patients.append(
+            fighter_choice(
+                group[0].miniature_root,
+                [(row.pickable.name, row.causes_critical) for row in group],
+            )
+        )
         for row, choice in zip(group, options(group), strict=True):
             choices.append(
                 {
@@ -134,7 +157,7 @@ def selection_choices(rows, configured):
                     ),
                 }
             )
-    return choices
+    return patients, choices
 
 
 def discount(record, configured):
@@ -195,7 +218,7 @@ def target(record, configured, terms):
         and patient.status == Status.CRITICAL
         and any(row.causes_critical for row in chosen)
         and not any(row.causes_critical for row in rows if str(row.pk) not in keys)
-        and not _held_picks(record)
+        and not held_picks(record)
         .filter(
             miniature_root_id=patient.pk,
             pickable__modifiers__op_sets_status__status=Status.CRITICAL,
