@@ -420,6 +420,11 @@ class LedgerEvent(Base):
     #: on other kinds. Stored as a column so nothing has to parse the note
     #: to find it.
     roll = models.PositiveSmallIntegerField(null=True, blank=True)
+    roll_modifier = models.IntegerField(
+        null=True,
+        blank=True,
+        help_text="Modifier declared before rolling; the roll column keeps the natural result.",
+    )
     #: Preserve the dice used even if the library table later changes.
     #: Keep library choices out of this model to preserve the dependency direction.
     dice = models.CharField(max_length=8, blank=True, default="")

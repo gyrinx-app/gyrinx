@@ -1589,6 +1589,7 @@ class TestTheFoundationsBackfill:
             "fit-bionics": (3, 4),
             "auguries": (1, 2),
             "tend-arthromite": (1, 6),
+            "medical-escort": (3, 6),
         }
         for key, item in STANDARD_CONTENT.items():
             if key in before_profile_import:

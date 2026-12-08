@@ -3321,6 +3321,164 @@ def _check_develop_tactics():
     return present, total
 
 
+MEDICAL_ESCORT = "Medical Escort"
+ESCORT_DISCOUNT = "Medical Escort discount"
+ESCORT_SPECIALISTS = {"Rogue Doc": 50, "Escher Chem Wytch": 20}
+
+
+def _escort_config(action):
+    if not action or not action.requires_ended_cycle:
+        return None
+    member = (
+        action.outcomes.filter(outcome__treat_model__medical_care__isnull=False)
+        .select_related("outcome__treat_model__medical_care")
+        .first()
+    )
+    if not member:
+        return None
+    config = member.outcome.treat_model
+    care = config.medical_care
+    return (
+        care
+        if (
+            config.threshold,
+            care.stabilised_from,
+            care.injury_tens,
+            care.base_price,
+            care.supply_price,
+        )
+        == (4, 2, 5, 30, 50)
+        else None
+    )
+
+
+def _escort_carriers():
+    from n26.library.models import Profile, Subtype
+
+    ranks = [_by_name(Subtype, name) for name in ("Leader", "Champion")]
+    specialists = [
+        (_by_name(Profile, name, qualifier=""), discount)
+        for name, discount in ESCORT_SPECIALISTS.items()
+    ]
+    return ranks, specialists
+
+
+def _attach_escort(action, care):
+    from n26.library import authoring
+    from n26.library.models import Action, Profile, Subtype
+
+    ranks, specialists = _escort_carriers()
+    restricted = _by_name(Subtype, "Spyrer") or authoring.create_subtype("Spyrer")
+    _attach_action_grants(
+        action,
+        [
+            carrier
+            for carrier in [*ranks, *(profile for profile, _ in specialists)]
+            if carrier
+        ],
+        restricted,
+    )
+    for profile, discount in specialists:
+        if (
+            profile
+            and not _raises_counter(profile, care.discount_counter)
+            .filter(contributes_to_counter__amount=discount)
+            .exists()
+        ):
+            authoring.modifier(
+                f"{profile.name} treatment discount",
+                authoring.targets_model(),
+                authoring.ef_contributes_to_counter(care.discount_counter, discount),
+                attach_to=profile,
+            )
+    dealer = _by_name(Profile, "Chem Dealer", qualifier="")
+    if dealer and not care.supplier_profile_id:
+        care.supplier_profile = dealer
+        care.save(update_fields=["supplier_profile", "modified"])
+    for name in (FIT_BIONICS, "Death Rites"):
+        if other := _by_name(Action, name, qualifier=""):
+            care.conflicting_actions.add(other)
+
+
+def _check_medical_escort():
+    from n26.library.models import Action, Subtype
+
+    action = _by_name(Action, MEDICAL_ESCORT, qualifier="")
+    care = _escort_config(action)
+    if not care:
+        return 0, 6
+    ranks, specialists = _escort_carriers()
+    restricted = _by_name(Subtype, "Spyrer")
+    rank_count = sum(
+        bool(
+            rank and _action_grants(rank, action, excluded_subtype=restricted).exists()
+        )
+        for rank in ranks
+    )
+    specialist_count = sum(
+        bool(
+            profile
+            and _action_grants(profile, action, excluded_subtype=restricted).exists()
+            and _raises_counter(profile, care.discount_counter)
+            .filter(contributes_to_counter__amount=discount)
+            .exists()
+        )
+        for profile, discount in specialists
+    )
+    return 1 + rank_count + specialist_count + int(bool(care.supplier_profile_id)), 6
+
+
+def _create_medical_escort():
+    from django.db import transaction
+
+    from n26.library import authoring
+    from n26.library.models import Action, Counter, ProfileType, Slot, Subtype
+
+    with transaction.atomic():
+        action = _by_name(Action, MEDICAL_ESCORT, qualifier="")
+        if not action:
+            _create_model_characteristics()
+            _create_lasting_effect_tables()
+            slot = _by_name(Slot, "Lasting Injury")
+            discount = _by_name(Counter, ESCORT_DISCOUNT) or authoring.create_counter(
+                ESCORT_DISCOUNT, drawn=False
+            )
+            care = authoring.medical_care(
+                30, 50, 2, 5, slot, discount_counter=discount, supply_discount=30
+            )
+            configured = authoring.treat_model(
+                _by_name(ProfileType, "Fighter"), slot.slot_type, 4, medical_care=care
+            )
+            outcome = authoring.create_outcome("Treat a critical injury", configured)
+            action = authoring.create_action(
+                MEDICAL_ESCORT,
+                "post_cycle",
+                requires_ended_cycle=True,
+                outcomes=[outcome],
+            )
+        care = _escort_config(action)
+        if not care:
+            raise ValidationError(
+                "The existing Medical Escort action conflicts with this setup."
+            )
+        for name in ("Leader", "Champion"):
+            if not _by_name(Subtype, name):
+                authoring.create_subtype(name)
+        _attach_escort(action, care)
+
+
+def grant_imported_escort(created):
+    from n26.library.models import Action, Profile
+
+    names = {name.casefold() for name in (*ESCORT_SPECIALISTS, "Chem Dealer")}
+    if any(
+        isinstance(row, Profile) and row.name.casefold() in names for row in created
+    ):
+        action = _by_name(Action, MEDICAL_ESCORT, qualifier="")
+        if care := _escort_config(action):
+            _attach_escort(action, care)
+
+
 TEND_ARTHROMITE = "Tend Arthromite"
 HERDER = "Arthromite Herder"
 ARTHROMITE_PROFILES = (
@@ -3544,13 +3702,13 @@ def _configure_bionics_carriers(action, discount, carriers, doc):
         )
 
 
-def bionics_rank_grants():
+def treatment_rank_grants(action_name):
     from django.db.models import Q
 
     from n26.library.models import Action, Subtype
 
     result = Q(pk__in=())
-    action = _by_name(Action, FIT_BIONICS, qualifier="")
+    action = _by_name(Action, action_name, qualifier="")
     restricted = _by_name(Subtype, "Spyrer")
     if action and restricted:
         ranks, _ = _bionics_carriers()
@@ -3687,6 +3845,10 @@ def _create_fit_bionics():
             for rank, name in zip(ranks, ("Leader", "Champion"), strict=True)
         ]
         _configure_bionics_carriers(action, discount, ranks, doc)
+        from n26.library.models import Action
+
+        if care := _escort_config(_by_name(Action, MEDICAL_ESCORT, qualifier="")):
+            care.conflicting_actions.add(action)
 
 
 CHOP_SHOP = "Visit Chop Shop"
@@ -3875,6 +4037,13 @@ STANDARD_CONTENT = {
             help="Give Leaders and Champions a post-cycle action to generate one Gang Tactic.",
             check=_check_develop_tactics,
             create=_create_develop_tactics,
+        ),
+        StandardContent(
+            key="medical-escort",
+            name=MEDICAL_ESCORT,
+            help="Set up critical treatment, extra supplies and specialist discounts.",
+            check=_check_medical_escort,
+            create=_create_medical_escort,
         ),
         StandardContent(
             key="tend-arthromite",

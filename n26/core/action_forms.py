@@ -60,6 +60,21 @@ class ActionSelectionForm(forms.Form):
         self.fields["selection"].choices = choices
 
 
+class MedicalSelectionForm(ActionSelectionForm):
+    plan = forms.ChoiceField(
+        choices=[("treat", "Pay for treatment"), ("decline", "Decline treatment")]
+    )
+    units = forms.IntegerField(min_value=0, required=False)
+    suppliers = forms.CharField(required=False)
+    kit = forms.ChoiceField(
+        choices=[
+            ("keep", "Keep equipment on the card"),
+            ("stash", "Move eligible equipment to stash"),
+            ("lost", "Remove eligible equipment"),
+        ]
+    )
+
+
 class ConfirmActionForm(forms.Form):
     review = forms.CharField(widget=forms.HiddenInput)
 

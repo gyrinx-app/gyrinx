@@ -1320,3 +1320,22 @@ into Recovery.
 The **Treat another fighter** outcome in the action builder controls the target
 profiles, lasting effect type, number needed on a D6 and whether critical
 targets recover automatically.
+
+## Medical Escort
+
+In **Foundations**, run **Medical Escort** to give Leaders and Champions the
+action. A Rogue Doc receives a 50¢ discount. An Escher Chem Wytch receives a
+20¢ discount. A Chem Dealer outside Recovery can reduce the price of extra
+supplies by 30¢ once per cycle.
+
+Choose a critically injured fighter, decide whether to pay and select any
+extra supplies before reviewing the action. Each extra 50¢ gives +1 to the
+D6. The receipt preserves the natural roll, the modifier, the actual payment
+and any resulting injury. Declining treatment requires a separate confirmation
+and does not roll or charge the gang.
+
+To configure a variant, create **Medical care** in the content editor. Set
+the base and supply prices, the first stabilised result, the injury table and
+its fixed tens die, discount sources and conflicting actions. In the action
+builder, choose **Treat another fighter** and select those **Critical care
+rules**. **Successful D6 roll** sets the first full recovery result.

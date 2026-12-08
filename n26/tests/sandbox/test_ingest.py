@@ -2240,6 +2240,8 @@ class TestClearing:
             if key == "territory-credit-actions":
                 # The cleared profiles are prerequisites of Work Territory and Grub’s Up.
                 assert seed.check() == (1, 3)
+            elif key == "medical-escort":
+                assert seed.check() == (3, 6)
             elif key == "tend-arthromite":
                 assert seed.check() == (1, 6)
             elif key == "auguries":
@@ -2292,15 +2294,17 @@ class TestClearing:
         from n26.library.models.modifier import Modifier
         from n26.library.standard_content import (
             DEVELOP_TACTICS_MODIFIERS,
+            FIT_BIONICS,
+            MEDICAL_ESCORT,
             TACTICS_CONTRIBUTION_MODIFIERS,
             VISIT_CONTRIBUTION_MODIFIERS,
-            bionics_rank_grants,
             chop_shop_grants,
             develop_tactics_action,
             fighter_advancement_modifiers,
             lasting_effect_status_modifiers,
             territory_foundation_modifiers,
             train_action_grant_modifiers,
+            treatment_rank_grants,
             visit_foundation_modifiers,
         )
 
@@ -2333,7 +2337,8 @@ class TestClearing:
         assert sorted(
             standing.exclude(
                 lasting_effect_status_modifiers()
-                | bionics_rank_grants()
+                | treatment_rank_grants(FIT_BIONICS)
+                | treatment_rank_grants(MEDICAL_ESCORT)
                 | fighter_advancement_modifiers()
                 | territory_foundation_modifiers()
                 | visit_foundation_modifiers()

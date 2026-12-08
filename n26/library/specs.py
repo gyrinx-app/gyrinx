@@ -386,6 +386,7 @@ def _build_registry():
         IsOneOf,
         IsProfile,
         IsProfileType,
+        MedicalCare,
         ModelCheck,
         OffersChoice,
         OpAddsMiniature,
@@ -1272,8 +1273,41 @@ def _build_registry():
             authoring.generate_gang_tactic, {}, model=GenerateGangTactic, identity=None
         ),
         Spec(
+            authoring.medical_care,
+            {
+                "base_price": Int(source=(MedicalCare, "base_price")),
+                "supply_price": Int(source=(MedicalCare, "supply_price")),
+                "stabilised_from": Int(source=(MedicalCare, "stabilised_from")),
+                "injury_tens": Int(source=(MedicalCare, "injury_tens")),
+                "injury_slot": One(model=Slot, source=(MedicalCare, "injury_slot")),
+                "discount_counter": One(
+                    model=Counter,
+                    source=(MedicalCare, "discount_counter"),
+                    optional=True,
+                ),
+                "supplier_profile": One(
+                    model=Profile,
+                    source=(MedicalCare, "supplier_profile"),
+                    optional=True,
+                ),
+                "supply_discount": Int(source=(MedicalCare, "supply_discount")),
+                "conflicting_actions": Many(
+                    model=Action,
+                    source=(MedicalCare, "conflicting_actions"),
+                    replaced_by=authoring.set_care_conflicts,
+                ),
+            },
+            model=MedicalCare,
+            identity="base_price",
+        ),
+        Spec(
             authoring.treat_model,
             {
+                "medical_care": One(
+                    model=MedicalCare,
+                    source=(TreatModel, "medical_care"),
+                    optional=True,
+                ),
                 "model_type": One(model=ProfileType, source=(TreatModel, "model_type")),
                 "slot_type": One(
                     model=SlotType,

@@ -1193,6 +1193,44 @@ def create_outcome(
 
 
 @guarded_write
+def medical_care(
+    base_price,
+    supply_price,
+    stabilised_from,
+    injury_tens,
+    injury_slot,
+    discount_counter=None,
+    supplier_profile=None,
+    supply_discount=0,
+    conflicting_actions=(),
+    **kwargs,
+):
+    from n26.library.models import MedicalCare
+
+    care = MedicalCare(
+        base_price=base_price,
+        supply_price=supply_price,
+        stabilised_from=stabilised_from,
+        injury_tens=injury_tens,
+        injury_slot=injury_slot,
+        discount_counter=discount_counter,
+        supplier_profile=supplier_profile,
+        supply_discount=supply_discount,
+        **kwargs,
+    )
+    care.full_clean()
+    care.save()
+    set_care_conflicts(care, conflicting_actions=conflicting_actions)
+    return care
+
+
+@guarded_write
+def set_care_conflicts(care, *, conflicting_actions):
+    """Replace the actions that prompt a same-cycle warning for this patient."""
+    care.conflicting_actions.set(conflicting_actions)
+
+
+@guarded_write
 def treat_model(
     model_type,
     slot_type,
@@ -1200,6 +1238,7 @@ def treat_model(
     profiles=(),
     restrict_profiles=False,
     recover_critical=False,
+    medical_care=None,
     **kwargs,
 ):
     from n26.library.models import TreatModel
@@ -1210,6 +1249,7 @@ def treat_model(
         threshold=threshold,
         restrict_profiles=restrict_profiles,
         recover_critical=recover_critical,
+        medical_care=medical_care,
         **kwargs,
     )
     config.full_clean()

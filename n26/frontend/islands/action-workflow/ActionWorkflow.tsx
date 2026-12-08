@@ -21,6 +21,7 @@ import {
     ButtonLink,
     Field,
     FieldErrors,
+    Checkbox,
     FlowProgress,
     type FlowStep,
     FormActions,
@@ -52,6 +53,15 @@ type Facts = ActionFactsData & {
     back_label?: string;
     done_href?: string;
     tactics_href?: string;
+    medicalOptions?: {
+        basePrice: number;
+        supplyPrice: number;
+        discount: number;
+        discountSource: string;
+        supplyDiscount: number;
+        suppliers: { key: string; label: string }[];
+        balance: number | null;
+    } | null;
     modelChoices?: { value: string; label: string }[] | null;
     tacticTables?:
         | { value: string; label: string; description: string; full: boolean }[]
@@ -190,6 +200,158 @@ type SavedFacts = {
         is_available: boolean;
     } | null;
 };
+function MedicalOptions({
+    settings,
+    values,
+    change,
+    errors,
+    frozen,
+}: {
+    settings: NonNullable<Facts["medicalOptions"]>;
+    values: Record<string, string>;
+    change: (key: string, value: string) => void;
+    errors: Record<string, string[]>;
+    frozen: boolean;
+}) {
+    const units = Number(values.units || 0);
+    const suppliers = new Set(
+        (values.suppliers || "").split(",").filter(Boolean),
+    );
+    const extras =
+        Number.isFinite(units) && units >= 0 ? units * settings.supplyPrice : 0;
+    const total = Math.max(
+        0,
+        settings.basePrice +
+            extras -
+            settings.discount -
+            Math.min(extras, suppliers.size * settings.supplyDiscount),
+    );
+    return (
+        <FormSection title="Treatment" boxed>
+            <Stack spacing="compact">
+                <Field
+                    label="Treatment decision"
+                    htmlFor="care-plan"
+                    errors={errors.plan}
+                >
+                    <NativeSelect
+                        id="care-plan"
+                        name="plan"
+                        disabled={frozen}
+                        value={values.plan || "treat"}
+                        onChange={(e) => change("plan", e.target.value)}
+                    >
+                        <option value="treat">Pay for treatment</option>
+                        <option value="decline">Decline treatment</option>
+                    </NativeSelect>
+                </Field>
+                {values.plan === "decline" ? (
+                    <Alert tone="warning">
+                        The fighter will die without a roll. You will review
+                        this before confirming.
+                    </Alert>
+                ) : (
+                    <>
+                        <Field
+                            label="Extra supplies"
+                            htmlFor="care-units"
+                            errors={errors.units}
+                            description={`Each ${settings.supplyPrice}¢ adds +1 to the treatment roll.`}
+                        >
+                            <Input
+                                id="care-units"
+                                name="units"
+                                disabled={frozen}
+                                type="number"
+                                min="0"
+                                step="1"
+                                value={values.units || "0"}
+                                onChange={(e) =>
+                                    change("units", e.target.value)
+                                }
+                            />
+                        </Field>
+                        {settings.suppliers.length > 0 && (
+                            <>
+                                <input
+                                    type="hidden"
+                                    name="suppliers"
+                                    value={values.suppliers || ""}
+                                />
+                                {settings.suppliers.map((row) => (
+                                    <Field
+                                        key={row.key}
+                                        variant="toggle"
+                                        htmlFor={`supplier-${row.key}`}
+                                        label={`${row.label} · save ${settings.supplyDiscount}¢ on supplies`}
+                                    >
+                                        <Checkbox
+                                            id={`supplier-${row.key}`}
+                                            checked={suppliers.has(row.key)}
+                                            disabled={
+                                                frozen ||
+                                                !extras ||
+                                                (!suppliers.has(row.key) &&
+                                                    suppliers.size *
+                                                        settings.supplyDiscount >=
+                                                        extras)
+                                            }
+                                            onChange={(event) => {
+                                                const next = new Set(suppliers);
+                                                if (event.target.checked)
+                                                    next.add(row.key);
+                                                else next.delete(row.key);
+                                                change(
+                                                    "suppliers",
+                                                    Array.from(next).join(","),
+                                                );
+                                            }}
+                                        />
+                                    </Field>
+                                ))}
+                            </>
+                        )}
+                        <ActionDetail>
+                            Base treatment {settings.basePrice}¢
+                            {settings.discount > 0
+                                ? ` · ${settings.discountSource} discount up to ${settings.discount}¢`
+                                : ""}
+                            . Total {total}¢.
+                        </ActionDetail>
+                        {settings.balance !== null &&
+                            total > settings.balance && (
+                                <Alert tone="warning">
+                                    The stash holds {settings.balance}¢. Reduce
+                                    the supplies, add credits to the stash, or
+                                    decline treatment.
+                                </Alert>
+                            )}
+                    </>
+                )}
+                <Field
+                    label="Equipment if the fighter dies"
+                    htmlFor="care-kit"
+                    errors={errors.kit}
+                >
+                    <NativeSelect
+                        id="care-kit"
+                        name="kit"
+                        disabled={frozen}
+                        value={values.kit || "keep"}
+                        onChange={(e) => change("kit", e.target.value)}
+                    >
+                        <option value="keep">Keep equipment on the card</option>
+                        <option value="stash">
+                            Move eligible equipment to stash
+                        </option>
+                        <option value="lost">Remove eligible equipment</option>
+                    </NativeSelect>
+                </Field>
+            </Stack>
+        </FormSection>
+    );
+}
+
 function savedFacts(value: unknown): value is SavedFacts {
     if (!value || typeof value !== "object" || Array.isArray(value))
         return false;
@@ -541,6 +703,20 @@ export function ActionWorkflow(props: ActionWorkflowProps) {
     submittedDraft.current = values.draft_key || props.draftKey;
     function change(name: string, value: string) {
         const next = { ...values, [name]: value };
+        if (name === "units" && f.medicalOptions?.supplyDiscount) {
+            const maximum = Math.max(
+                0,
+                Math.ceil(
+                    ((Number(value) || 0) * f.medicalOptions.supplyPrice) /
+                        f.medicalOptions.supplyDiscount,
+                ),
+            );
+            next.suppliers = (next.suppliers || "")
+                .split(",")
+                .filter(Boolean)
+                .slice(0, maximum)
+                .join(",");
+        }
         workflow.setValues(next);
         try {
             sessionStorage.setItem(
@@ -1213,7 +1389,21 @@ export function ActionWorkflow(props: ActionWorkflowProps) {
                                 )}
                                 {f.stage === "choose" && f.modelChoices && (
                                     <FormSection title="Choose fighter" boxed>
-                                        {f.modelChoices.length ? (
+                                        {f.medicalOptions &&
+                                        f.modelChoices.length === 1 ? (
+                                            <>
+                                                <ActionDetail>
+                                                    {f.modelChoices[0].label}
+                                                </ActionDetail>
+                                                <input
+                                                    type="hidden"
+                                                    name="selection"
+                                                    value={
+                                                        f.modelChoices[0].value
+                                                    }
+                                                />
+                                            </>
+                                        ) : f.modelChoices.length ? (
                                             <Field
                                                 label="Fighter"
                                                 htmlFor="check-subject"
@@ -1263,6 +1453,17 @@ export function ActionWorkflow(props: ActionWorkflowProps) {
                                         )}
                                     </FormSection>
                                 )}
+                                {f.stage === "choose" &&
+                                    f.medicalOptions &&
+                                    !!f.modelChoices?.length && (
+                                        <MedicalOptions
+                                            frozen={frozen}
+                                            settings={f.medicalOptions}
+                                            values={values}
+                                            change={change}
+                                            errors={errors}
+                                        />
+                                    )}
                                 {f.stage === "choose" && f.tacticTables && (
                                     <FormSection
                                         title={

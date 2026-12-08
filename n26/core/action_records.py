@@ -237,6 +237,10 @@ def quote_for(fighter, action, *, gang=None):
 def _outcome_quote(record, outcome, terms):
     quote = quote_for(record.fighter, record.action, gang=record.gang)
     configured = outcome.operation
+    if isinstance(configured, TreatModel) and configured.medical_care_id:
+        from n26.core.medical_care import quote as medical_quote
+
+        return medical_quote(record, configured.medical_care, terms, quote)
     if not isinstance(configured, RemoveSelectedEffects):
         return quote
     effects = terms.get("effects")
@@ -937,7 +941,9 @@ def save_action_choices(op, record, *, outcome, terms):
     record.save(update_fields=["outcome", "terms", "revision", "review", "modified"])
     if isinstance(outcome.operation, (ModelCheck, TreatModel)) and not terms:
         available = model_checks.choices(record, outcome.operation)
-        if len(available) == 1:
+        if len(available) == 1 and not getattr(
+            outcome.operation, "medical_care_id", None
+        ):
             return review_action(
                 op, record, outcome=outcome, terms={"subject": available[0][0]}
             )

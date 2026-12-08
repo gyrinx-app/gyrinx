@@ -4279,3 +4279,195 @@ def test_tend_arthromite_resolves_the_creature_only(
     assert creature.status == (Status.RECOVERY if success else Status.ACTIVE)
     unrelated.refresh_from_db()
     assert unrelated.status == Status.ACTIVE
+
+
+@pytest.mark.parametrize(
+    "plan,dice,units,actor_name,status,amount,injury",
+    [
+        ("decline", [], 0, "Rogue Doc", "dead", 0, None),
+        ("treat", [1], 0, "Rogue Doc", "dead", 0, None),
+        ("treat", [2, 3], 0, "Escher Chem Wytch", "recovery", 10, 53),
+        ("treat", [3], 1, "Rogue Doc", "recovery", 30, None),
+        ("treat", [4], 0, "Leader", "recovery", 30, None),
+    ],
+)
+def test_medical_escort_confirmed_treatment(
+    ended_sequence,
+    make_profile,
+    player,
+    client,
+    monkeypatch,
+    plan,
+    dice,
+    units,
+    actor_name,
+    status,
+    amount,
+    injury,
+):
+    from n26.core.models import ActionRecord, LedgerEvent
+    from n26.core.operations import operation
+    from n26.core.status import Status
+    from n26.library.models import Action, Dice, Pickable, Slot, Subtype
+    from n26.library.standard_content import STANDARD_CONTENT
+    from n26.tests.sandbox.actions import hire
+
+    gang, patient, start = ended_sequence
+    escort = hire(gang, make_profile(actor_name), "Vale")
+    STANDARD_CONTENT["medical-escort"].create()
+    STANDARD_CONTENT["medical-escort"].create()
+    slot = Slot.objects.get(name="Lasting Injury")
+    with operation(gang, actor=player) as op:
+        if actor_name == "Leader":
+            op.assign(Subtype.objects.get(name="Leader"), miniature=escort)
+        anchor = op.assign(slot, miniature=patient)
+        marker = op.choose(
+            anchor,
+            Pickable.objects.get(slot_type=slot.slot_type, name="Critical Injury"),
+        )
+        op.set_status(patient, Status.CRITICAL)
+    action = Action.objects.get(name="Medical Escort")
+    balance = gang.recompute_credits()
+    choose = start(action, escort)
+    assert choose["facts"]["stage"] == "choose"
+    assert choose["facts"]["modelChoices"] == [
+        {"value": str(patient.pk), "label": patient.name}
+    ]
+    response = client.post(
+        choose["commandHref"],
+        {
+            **choose["values"],
+            "selection": str(patient.pk),
+            "plan": plan,
+            "units": units,
+            "kit": "keep",
+        },
+    )
+    assert response.status_code == 200, response.content
+    review = client.get(response.json()["nextUrl"], follow=True).context["action_props"]
+    assert review["facts"]["stage"] == "review"
+    assert (
+        not ActionRecord.objects.get(action=action)
+        .ledger_events.filter(kind=LedgerEvent.Kind.ROLLED)
+        .exists()
+    )
+    rolls = iter(dice)
+    monkeypatch.setattr(Dice, "roll", lambda *args, **kwargs: next(rolls))
+    completed = client.post(review["commandHref"], review["values"])
+    assert completed.status_code == 200, completed.content
+    assert client.post(review["commandHref"], review["values"]).json()["replayed"]
+    record = ActionRecord.objects.get(action=action)
+    assert record.review["model_result"]["injury_roll"] == injury
+    assert gang.recompute_credits() == balance - amount
+    patient.refresh_from_db()
+    assert patient.status == status
+    marker.refresh_from_db()
+    assert marker.archived == (status == "recovery")
+    assert record.ledger_events.filter(kind=LedgerEvent.Kind.ROLLED).count() == len(
+        dice
+    )
+    if plan == "treat":
+        assert (
+            record.ledger_events.get(
+                kind=LedgerEvent.Kind.ROLLED, dice=Dice.D6
+            ).roll_modifier
+            == units
+        )
+    receipt = client.get(completed.json()["nextUrl"], follow=True).context[
+        "action_props"
+    ]
+    assert patient.name in receipt["facts"]["reviewChoice"]["title"]
+
+
+def test_medical_escort_supplier_and_conflicting_bionics(
+    bionics, player, client, make_profile, monkeypatch
+):
+    from n26.core.models import ActionRecord
+    from n26.core.operations import operation
+    from n26.core.status import Status
+    from n26.library.models import Action, Dice
+    from n26.library.standard_content import STANDARD_CONTENT
+    from n26.tests.sandbox.actions import hire
+
+    gang, leader, doc, patient, hands, _, bionic, start = bionics
+    dealer = hire(gang, make_profile("Chem Dealer"), "Nyx")
+    STANDARD_CONTENT["medical-escort"].create()
+
+    def submit(page, **values):
+        res = client.post(page["commandHref"], {**page["values"], **values})
+        assert res.status_code == 200, res.content
+        return client.get(res.json()["nextUrl"], follow=True).context["action_props"]
+
+    completed = submit(submit(start(bionic, doc), selection=str(hands[0].pk)))
+    assert completed["facts"]["stage"] == "done"
+    with operation(gang, actor=player) as op:
+        op.set_status(patient, Status.CRITICAL)
+    action = Action.objects.get(name="Medical Escort")
+    choose = start(action, leader)
+    assert choose["facts"]["medicalOptions"]["suppliers"] == [
+        {"key": str(dealer.pk), "label": "Nyx"}
+    ]
+    review = submit(
+        choose,
+        selection=str(patient.pk),
+        plan="treat",
+        units="1",
+        kit="stash",
+        suppliers=str(dealer.pk),
+    )
+    assert "already received Fit Bionics" in review["facts"]["post_cycle_warning"]
+    assert review["facts"]["submit_label"] == "Continue anyway"
+    before = gang.recompute_credits()
+    monkeypatch.setattr(Dice, "roll", lambda *args, **kwargs: 4)
+    submit(review)
+    assert gang.recompute_credits() == before - 50
+    from n26.core.medical_care import suppliers
+
+    record = ActionRecord.objects.get(action=action)
+    assert (
+        suppliers(record, action.outcomes.get().outcome.treat_model.medical_care) == []
+    )
+    repeat = start(bionic, doc)
+    if repeat["facts"]["stage"] == "choose":
+        repeat = submit(repeat, selection=str(hands[1].pk))
+    assert "already received Medical Escort" in repeat["facts"]["post_cycle_warning"]
+
+
+def test_medical_escort_never_substitutes_death_on_stale_payment(
+    ended_sequence, make_profile, player, client
+):
+    from n26.core.models import ActionRecord, LedgerEvent
+    from n26.core.operations import operation
+    from n26.core.status import Status
+    from n26.library.models import Action, Subtype
+    from n26.library.standard_content import STANDARD_CONTENT
+    from n26.tests.sandbox.actions import hire
+
+    gang, leader, start = ended_sequence
+    patient = hire(gang, make_profile("Patient"), "Mara")
+    STANDARD_CONTENT["medical-escort"].create()
+    with operation(gang, actor=player) as op:
+        op.assign(Subtype.objects.get(name="Leader"), miniature=leader)
+        op.set_status(patient, Status.CRITICAL)
+    action = Action.objects.get(name="Medical Escort")
+    choose = start(action, leader)
+    response = client.post(
+        choose["commandHref"],
+        {
+            **choose["values"],
+            "selection": str(patient.pk),
+            "plan": "treat",
+            "units": "0",
+            "kit": "keep",
+        },
+    )
+    review = client.get(response.json()["nextUrl"], follow=True).context["action_props"]
+    with operation(gang, actor=player) as op:
+        op.receive_credits(-gang.recompute_credits(), "Other purchases")
+    response = client.post(review["commandHref"], review["values"])
+    assert response.status_code in (409, 422)
+    patient.refresh_from_db()
+    assert patient.status == Status.CRITICAL
+    record = ActionRecord.objects.get(action=action)
+    assert record.state == ActionRecord.State.STARTED
+    assert not record.ledger_events.filter(kind=LedgerEvent.Kind.ROLLED).exists()
