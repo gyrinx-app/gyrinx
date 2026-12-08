@@ -18,6 +18,7 @@ from n26.library.models import (
     RankTable,
     Slot,
     SlotType,
+    Stat,
     Subtype,
 )
 from n26.library.references import carrying_models
@@ -68,6 +69,20 @@ def _outcome(spec):
     if kind == "augment":
         operation = authoring.augment_carried_item(
             _choice(SlotType, spec.get("slotType"), "tier slot type")
+        )
+    elif kind == "model_check":
+        subtypes = spec.get("targetSubtypes", [])
+        exclude = spec.get("excludeRecovery", False)
+        if not isinstance(subtypes, list) or not isinstance(exclude, bool):
+            raise ValidationError("Choose valid target fighter requirements.")
+        operation = authoring.model_check(
+            _choice(ProfileType, spec.get("otherModelType"), "model type"),
+            _choice(Stat, spec.get("checkStat"), "characteristic"),
+            _choice(Counter, spec.get("checkCounter"), "counter"),
+            _integer(spec.get("passAmount"), "change on a pass", minimum=-32768),
+            _integer(spec.get("failAmount"), "change on a failure", minimum=-32768),
+            [_choice(Subtype, key, "subtype") for key in subtypes],
+            exclude,
         )
     elif kind == "generate_tactic":
         operation = authoring.generate_gang_tactic()

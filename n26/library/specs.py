@@ -386,6 +386,7 @@ def _build_registry():
         IsOneOf,
         IsProfile,
         IsProfileType,
+        ModelCheck,
         OffersChoice,
         OpAddsMiniature,
         OpChangesCounter,
@@ -1270,6 +1271,20 @@ def _build_registry():
             authoring.generate_gang_tactic, {}, model=GenerateGangTactic, identity=None
         ),
         Spec(
+            authoring.model_check,
+            {
+                "model_type": One(model=ProfileType, source=(ModelCheck, "model_type")),
+                "stat": One(model=Stat, source=(ModelCheck, "stat")),
+                "counter": One(model=Counter, source=(ModelCheck, "counter")),
+                "pass_amount": Int(source=(ModelCheck, "pass_amount")),
+                "fail_amount": Int(source=(ModelCheck, "fail_amount")),
+                "subtypes": Many(model=Subtype, source=(ModelCheck, "subtypes")),
+                "exclude_recovery": Bool(source=(ModelCheck, "exclude_recovery")),
+            },
+            model=ModelCheck,
+            identity=None,
+        ),
+        Spec(
             authoring.remove_selected_effects,
             {
                 "slot_type": One(
@@ -1428,6 +1443,9 @@ def _build_registry():
             authoring.create_outcome,
             {
                 "name": Text(source=(Outcome, "name")),
+                "model_check": One(
+                    model=ModelCheck, source=(Outcome, "model_check"), optional=True
+                ),
                 "generate_gang_tactic": One(
                     model=GenerateGangTactic,
                     source=(Outcome, "generate_gang_tactic"),

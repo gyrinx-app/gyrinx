@@ -1295,3 +1295,15 @@ players can then select it in the scenario generator and on battles.
 Corrections to live wording also appear on saved scenarios. Use **Retire set**
 to stop offering a set while keeping existing results readable. Use **Restore set**
 to offer it again.
+
+## Auguries
+
+Run **Auguries** in Foundations to let a Shivver read a Leader or Champion’s
+fortunes after a cycle. The Shivver checks Willpower on 2D6. A pass gives the
+chosen fighter 2 XP and a failure takes away 1 XP. A fighter in Recovery cannot
+be selected. The completed action records the roll and the fighter’s XP balance.
+
+To author a similar action, choose **Test a characteristic for another
+fighter** in the action builder. Set the acting model’s characteristic, the
+eligible model type and subtypes, the target’s counter and its change on each
+result. A negative amount subtracts from the counter.

@@ -2047,6 +2047,16 @@ def _none_of_it(stat, raw):
 SET_BY_THE_OWNER = Provenance(source="the owner")
 
 
+def effective_cell_value(column, stored, changes_for, stat_overrides):
+    """Return a characteristic after the owner's override and effective modifiers."""
+    hand_set = stat_overrides.get(column.pk, "")
+    changes = changes_for(column.stat.field_name) if changes_for else []
+    raw, sources, held_at = apply_changes(column.stat, hand_set or stored, changes)
+    if hand_set:
+        sources = [SET_BY_THE_OWNER, *sources]
+    return raw, sources, held_at
+
+
 def build_statline(owner, changes_for=None, stat_overrides=None):
     """Format characteristic cells in the statline type's full display order.
 
@@ -2067,13 +2077,9 @@ def build_statline(owner, changes_for=None, stat_overrides=None):
     cells = []
     for type_stat in _shape_of(owner, statline):
         stat = type_stat.stat
-        changes = changes_for(stat.field_name) if changes_for else []
-        hand_set = stat_overrides.get(type_stat.pk, "")
-        raw, sources, held_at = apply_changes(
-            stat, hand_set or stored.get(type_stat.pk, ""), changes
+        raw, sources, held_at = effective_cell_value(
+            type_stat, stored.get(type_stat.pk, ""), changes_for, stat_overrides
         )
-        if hand_set:
-            sources = [SET_BY_THE_OWNER, *sources]
         cells.append(
             StatCell(
                 short_name=type_stat.short_name,

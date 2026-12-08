@@ -6,6 +6,7 @@ from uuid import uuid4
 
 from django.db.models import Case, Q, When
 
+from n26.core import model_checks
 from n26.core.access import actions_for
 from n26.core.action_payments import Balance, Quote, QuotedLine, Resource
 from n26.core.fields import to_ulid
@@ -20,7 +21,7 @@ from n26.core.models import (
 from n26.core.models.action_record import RESERVING_STATES
 from n26.core.operations import LibraryError, Refusal
 from n26.library.fighter_action_content import TRAIN, is_standard_action
-from n26.library.models import GenerateGangTactic, RemoveSelectedEffects
+from n26.library.models import GenerateGangTactic, ModelCheck, RemoveSelectedEffects
 
 
 @dataclass(frozen=True)
@@ -272,6 +273,7 @@ def eligible_outcomes(action, fighter):
             "outcome__resolve_advancement__slot",
             "outcome__apply_changes",
             "outcome__remove_selected_effects",
+            "outcome__model_check",
             "outcome__generate_gang_tactic",
         )
     )
@@ -299,6 +301,7 @@ def _content_snapshot(action):
         "outcome__resolve_advancement",
         "outcome__apply_changes",
         "outcome__remove_selected_effects",
+        "outcome__model_check",
         "outcome__generate_gang_tactic",
     ):
         configured = member.outcome.operation
@@ -345,6 +348,8 @@ def _content_snapshot(action):
 def _operation_snapshot(configured):
     from n26.library.models import ApplyChanges, AugmentCarriedItem, ResolveAdvancement
 
+    if isinstance(configured, ModelCheck):
+        return model_checks.definition(configured)
     if isinstance(configured, GenerateGangTactic):
         return {}
     if isinstance(configured, RemoveSelectedEffects):
@@ -425,6 +430,8 @@ def _target_snapshot(record, configured, terms, *, quote=None):
     """Exact player state a typed outcome will read when it writes."""
     from n26.library.models import ApplyChanges, AugmentCarriedItem, ResolveAdvancement
 
+    if isinstance(configured, ModelCheck):
+        return model_checks.preview(record, configured, terms)
     if isinstance(configured, GenerateGangTactic):
         from n26.core.tactics import preview_develop
 
@@ -921,6 +928,12 @@ def save_action_choices(op, record, *, outcome, terms):
     record.revision += 1
     record.review = {}
     record.save(update_fields=["outcome", "terms", "revision", "review", "modified"])
+    if isinstance(outcome.operation, ModelCheck) and not terms:
+        available = model_checks.choices(record, outcome.operation)
+        if len(available) == 1:
+            return review_action(
+                op, record, outcome=outcome, terms={"subject": available[0][0]}
+            )
     if isinstance(outcome.operation, GenerateGangTactic) and not terms:
         from n26.core.tactics import develop_tables
 
@@ -1040,6 +1053,8 @@ def _prepare_outcome(op, record, configured, quote, target):
     """Validate one typed outcome and return its transactional writer."""
     from n26.library.models import ApplyChanges, AugmentCarriedItem, ResolveAdvancement
 
+    if isinstance(configured, ModelCheck):
+        return lambda: model_checks.apply(op, record, configured, target)
     if isinstance(configured, GenerateGangTactic):
         from n26.core.tactics import apply_develop
 
@@ -1182,7 +1197,8 @@ def complete_action(op, record, *, revision, review, outcome):
     # the signed preview against current state and stores it with the receipt.
     if (
         not isinstance(
-            outcome.operation, (ApplyChanges, RemoveSelectedEffects, GenerateGangTactic)
+            outcome.operation,
+            (ApplyChanges, RemoveSelectedEffects, GenerateGangTactic, ModelCheck),
         )
         and review != record.review
     ):
@@ -1196,6 +1212,7 @@ def complete_action(op, record, *, revision, review, outcome):
             "outcome__resolve_advancement",
             "outcome__apply_changes",
             "outcome__remove_selected_effects",
+            "outcome__model_check",
             "outcome__generate_gang_tactic",
         )
         .filter(outcome_id=outcome.pk)
@@ -1222,6 +1239,8 @@ def complete_action(op, record, *, revision, review, outcome):
     rating_before = record.fighter.recompute_rating()
     _pay(op, record, quote)
     applied = apply_outcome()
+    if isinstance(configured, ModelCheck):
+        review = {**review, "model_result": applied}
     if isinstance(configured, GenerateGangTactic):
         review = {**review, "generated_tactic": applied}
     rating_after = record.fighter.recompute_rating()

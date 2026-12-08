@@ -1587,6 +1587,7 @@ class TestTheFoundationsBackfill:
             "territory-credit-actions": (1, 3),
             "post-cycle-trading-post": (4, 5),
             "fit-bionics": (3, 4),
+            "auguries": (1, 2),
         }
         for key, item in STANDARD_CONTENT.items():
             if key in before_profile_import:

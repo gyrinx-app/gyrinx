@@ -65,6 +65,7 @@ from n26.library.models import (
     ApplyChanges,
     AugmentCarriedItem,
     GenerateGangTactic,
+    ModelCheck,
     RemoveSelectedEffects,
     ResolveAdvancement,
 )
@@ -194,6 +195,7 @@ def _outcomes(action):
             "outcome__resolve_advancement__slot",
             "outcome__apply_changes",
             "outcome__remove_selected_effects",
+            "outcome__model_check",
             "outcome__generate_gang_tactic",
         )
     ]
@@ -212,6 +214,8 @@ def _has_outcome_choice(outcomes, record):
 
 def _description(outcome):
     configured = outcome.operation
+    if isinstance(configured, ModelCheck):
+        return "Choose another fighter and resolve the check."
     if isinstance(configured, GenerateGangTactic):
         return "Generate one Gang Tactic from a table available to the gang."
     if isinstance(configured, RemoveSelectedEffects):
@@ -285,6 +289,8 @@ def _steps(
                 else []
             )
         )
+        if isinstance(configured, ModelCheck):
+            middle = [("choose", "Choose fighter")]
         if isinstance(configured, GenerateGangTactic):
             middle = [("choose", "Choose table")]
         if isinstance(configured, RemoveSelectedEffects):
@@ -692,6 +698,10 @@ def _review_choice(record, *, include_roll=True):
     target = record.review.get("target", {})
     if not isinstance(target, dict):
         return None
+    if "subject" in target and isinstance(record.outcome.operation, ModelCheck):
+        from n26.core.model_checks import summary
+
+        return summary(target, record.review.get("model_result"))
     if "table_name" in target and isinstance(
         record.outcome.operation, GenerateGangTactic
     ):
@@ -863,7 +873,7 @@ def _applied_facts(record):
         ],
         "post_cycle_warning": record.review.get("cycle_warning", ""),
         "show_outcome": not isinstance(
-            configured, (RemoveSelectedEffects, GenerateGangTactic)
+            configured, (RemoveSelectedEffects, GenerateGangTactic, ModelCheck)
         )
         and not is_standard_action(record.action, TRAIN)
         and not credit_action
@@ -1086,6 +1096,10 @@ def _single_outcome_step(command, fighter, record, *, start, start_form=None):
             correction=False,
             start_form=start_form,
             start=start,
+        )
+    if isinstance(configured, ModelCheck):
+        return _choose_model(
+            command, fighter, record, start=start, start_form=start_form
         )
     if isinstance(configured, GenerateGangTactic):
         return _choose_tactic_table(
@@ -1386,6 +1400,8 @@ def action_flow(command, fighter, record_id, step):
     if correction and step not in {"correct", "skill"}:
         return navigate(flow_url(fighter, record, "done"))
     configured = record.outcome.operation if record.outcome_id else None
+    if isinstance(configured, ModelCheck):
+        return _choose_model(command, fighter, record)
     if isinstance(configured, GenerateGangTactic):
         if correction:
             return navigate(flow_url(fighter, record, "done"))
@@ -1485,6 +1501,53 @@ def _choose_outcome(command, fighter, record, outcomes):
             for item in outcomes
         ],
         submit_label="Continue",
+        submit_variant="primary",
+    )
+
+
+def _choose_model(command, fighter, record, *, start=None, start_form=None):
+    from n26.core import model_checks
+
+    config = record.outcome.operation
+    choices = model_checks.choices(record, config)
+    if start and (
+        (not command.submitted and len(choices) == 1) or command.data.get("review")
+    ):
+        if not command.submitted:
+            record.terms = {**record.terms, "subject": choices[0][0]}
+        return _review(
+            command,
+            fighter,
+            record,
+            correction=False,
+            start=start,
+            start_form=start_form,
+        )
+    form = with_start_fields(
+        ActionSelectionForm(
+            command.data or None,
+            choices=choices,
+            initial={"selection": record.terms.get("subject", "")},
+        ),
+        start_form,
+    )
+    if command.submitted and form.is_valid():
+        terms = {"subject": form.cleaned_data["selection"]}
+        if start:
+            record = start(form.cleaned_data, terms=terms)
+        record = command.op.review_action(record, outcome=record.outcome, terms=terms)
+        return navigate(flow_url(fighter, record, "review"))
+    return _page(
+        command,
+        fighter,
+        record.action,
+        record=None if start else record,
+        preview=record if start else None,
+        allowance=record.allowance,
+        stage="choose",
+        form=form,
+        model_choices=[{"value": key, "label": label} for key, label in choices],
+        submit_label="Review" if choices else "",
         submit_variant="primary",
     )
 
@@ -1657,11 +1720,12 @@ def _review(command, fighter, record, *, correction, start_form=None, start=None
     applies_changes = isinstance(record.outcome.operation, ApplyChanges)
     generates_tactic = isinstance(record.outcome.operation, GenerateGangTactic)
     other_tables = False
+    checks_model = isinstance(record.outcome.operation, ModelCheck)
     removes_effects = isinstance(record.outcome.operation, RemoveSelectedEffects)
     if (
         not command.submitted
         and not correction
-        and (applies_changes or removes_effects or generates_tactic)
+        and (applies_changes or removes_effects or generates_tactic or checks_model)
     ):
         try:
             # The signed form carries this preview into confirmation. Reading
@@ -1679,6 +1743,7 @@ def _review(command, fighter, record, *, correction, start_form=None, start=None
         except Refusal as refusal:
             if (
                 removes_effects
+                or checks_model
                 or (generates_tactic and isinstance(refusal, TacticTableUnavailable))
             ) and not record._state.adding:
                 return navigate(flow_url(fighter, record, "choose"))
@@ -1701,7 +1766,7 @@ def _review(command, fighter, record, *, correction, start_form=None, start=None
             if start is None and _has_outcome_choice(outcomes, record):
                 change_href = flow_url(fighter, record, "outcome")
         elif (not generates_tactic or other_tables) and not (
-            removes_effects and start is not None
+            (removes_effects or checks_model) and start is not None
         ):
             change_href = flow_url(
                 fighter, record, "correct" if correction else "choose"
@@ -1751,6 +1816,13 @@ def _review(command, fighter, record, *, correction, start_form=None, start=None
                                 form.cleaned_data,
                                 terms={"table": reviewed["review"]["terms"]["table"]},
                             )
+                        elif checks_model:
+                            record = start(
+                                form.cleaned_data,
+                                terms={
+                                    "subject": reviewed["review"]["terms"]["subject"]
+                                },
+                            )
                         elif removes_effects:
                             record = start(
                                 form.cleaned_data,
@@ -1779,6 +1851,7 @@ def _review(command, fighter, record, *, correction, start_form=None, start=None
                         if warning
                         and (
                             removes_effects
+                            or checks_model
                             or generates_tactic
                             or (
                                 applies_changes
@@ -1829,6 +1902,7 @@ def _review(command, fighter, record, *, correction, start_form=None, start=None
         outcome_description=_description(record.outcome),
         review_choice=_review_choice(record),
         show_outcome=not train
+        and not checks_model
         and not generates_tactic
         and not (
             credit_rewards

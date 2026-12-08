@@ -30,6 +30,14 @@ def _income_receipt(receipt):
 
 def _recorded_outcome(record):
     target = record.review.get("target")
+    result = record.review.get("model_result")
+    if (
+        record.completed_event_id
+        and isinstance(target, dict)
+        and isinstance(result, dict)
+        and "delta" in result
+    ):
+        return f"{target['subject_name']} · {result['delta']:+d} {target['counter']}"
     if record.completed_event_id and isinstance(target, dict) and target.get("effects"):
         count = len(target["effects"])
         price = sum(

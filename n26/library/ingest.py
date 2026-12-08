@@ -2207,11 +2207,13 @@ def perform(plan, *, staged=False):
                     performer.perform_one(planned)
         if plan.pack.is_default:
             from n26.library.standard_content import (
+                grant_imported_auguries,
                 grant_imported_bionics,
                 grant_imported_territory_actions,
                 grant_imported_visit_actions,
             )
 
+            grant_imported_auguries(result.created.values())
             grant_imported_bionics(result.created.values())
             grant_imported_territory_actions(result.created.values())
             grant_imported_visit_actions(result.created.values())
