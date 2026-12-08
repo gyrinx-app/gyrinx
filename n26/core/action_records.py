@@ -940,7 +940,7 @@ def save_action_choices(op, record, *, outcome, terms):
     record.review = {}
     record.save(update_fields=["outcome", "terms", "revision", "review", "modified"])
     if isinstance(outcome.operation, (ModelCheck, TreatModel)) and not terms:
-        available = model_checks.candidates(record, outcome.operation)
+        available, _ = model_checks.candidates(record, outcome.operation)
         if len(available) == 1 and not getattr(
             outcome.operation, "medical_care_id", None
         ):

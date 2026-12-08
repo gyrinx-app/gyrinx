@@ -367,6 +367,54 @@ class Outcome(Content):
             or self.remove_selected_effects
         )
 
+    @property
+    def chooses_fighter(self):
+        return bool(
+            self.treat_model_id
+            or self.model_check_id
+            or (
+                self.remove_selected_effects_id
+                and self.remove_selected_effects.other_model_type_id
+            )
+        )
+
+
+class FighterChoiceDetail(models.Model):
+    """One line beneath a fighter's profile when choosing an action recipient."""
+
+    outcome = models.ForeignKey(
+        Outcome, on_delete=models.CASCADE, related_name="fighter_details"
+    )
+    position = models.PositiveIntegerField()
+    counter = models.ForeignKey(
+        "library.Counter",
+        null=True,
+        blank=True,
+        on_delete=models.PROTECT,
+        help_text="Leave blank to show condition and lasting injuries.",
+    )
+
+    class Meta:
+        ordering = ["position"]
+        constraints = [
+            models.UniqueConstraint(
+                fields=["outcome", "position"], name="fighter_detail_position_once"
+            ),
+            models.UniqueConstraint(
+                fields=["outcome", "counter"], name="fighter_detail_counter_once"
+            ),
+            models.UniqueConstraint(
+                fields=["outcome"],
+                condition=models.Q(counter__isnull=True),
+                name="fighter_detail_condition_once",
+            ),
+        ]
+
+    def __str__(self):
+        return (
+            str(self.counter) if self.counter_id else "Condition and lasting injuries"
+        )
+
 
 class ActionOutcome(Content):
     """One possible outcome of an action, in display order."""

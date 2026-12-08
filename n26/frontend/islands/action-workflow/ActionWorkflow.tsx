@@ -50,7 +50,7 @@ type FighterChoice = {
     value: string;
     label: string;
     profile: string;
-    condition: string;
+    details: string[];
 };
 type Facts = ActionFactsData & {
     earned_threshold?: string;
@@ -230,7 +230,9 @@ function FighterChoices({
             <>
                 <ActionDetail>{choice.label}</ActionDetail>
                 <ActionText>
-                    {choice.profile} · {choice.condition}
+                    {[choice.profile, ...choice.details]
+                        .filter(Boolean)
+                        .join(" · ")}
                 </ActionText>
                 <input type="hidden" name={name} value={choice.value} />
             </>
@@ -245,7 +247,15 @@ function FighterChoices({
                     value={choice.value}
                     label={choice.label}
                     description={choice.profile}
-                    details={choice.condition}
+                    details={
+                        choice.details.length
+                            ? choice.details.map((line, index) => (
+                                  <span className="block" key={index}>
+                                      {line}
+                                  </span>
+                              ))
+                            : undefined
+                    }
                     checked={value === choice.value}
                     disabled={frozen}
                     onChange={() => onChange(choice.value)}
@@ -285,20 +295,20 @@ function MedicalOptions({
     const total = declined
         ? 0
         : settings.basePrice + extras - saving - discount;
-    const costLine = (label: string, value: string, sub = "") => ({
+    const priceLine = (label: string, value: string, sub = "") => ({
         label,
         value,
         sub,
         strong: false,
         ruled: false,
     });
-    const costs = declined
+    const prices = declined
         ? []
         : [
-              costLine("Treatment", `${settings.basePrice}¢`),
+              priceLine("Treatment", `${settings.basePrice}¢`),
               ...(units > 0
                   ? [
-                        costLine(
+                        priceLine(
                             "Extra supplies",
                             `${extras}¢`,
                             `${units} × ${settings.supplyPrice}¢`,
@@ -307,7 +317,7 @@ function MedicalOptions({
                   : []),
               ...(saving
                   ? [
-                        costLine(
+                        priceLine(
                             "Supplier savings",
                             `−${saving}¢`,
                             settings.suppliers
@@ -319,7 +329,7 @@ function MedicalOptions({
                   : []),
               ...(discount
                   ? [
-                        costLine(
+                        priceLine(
                             settings.discountSource || "Treatment discount",
                             `−${discount}¢`,
                         ),
@@ -419,14 +429,14 @@ function MedicalOptions({
                     )}
                 </Stack>
             </FormSection>
-            <FormSection title="Treatment cost" boxed>
+            <FormSection title="Treatment price" boxed>
                 <LiveRegion>
                     <Tally
                         facts={[
-                            ...costs,
+                            ...prices,
                             {
-                                ...costLine("Total due", `${total}¢`),
-                                ruled: costs.length > 0,
+                                ...priceLine("Total due", `${total}¢`),
+                                ruled: prices.length > 0,
                                 strong: true,
                             },
                         ]}

@@ -1,3 +1,4 @@
+import { FighterChoiceDetailsEditor } from "../../ui/FighterChoiceDetailsEditor";
 import { useEffect, useRef, useState } from "react";
 import {
     Stack,
@@ -47,6 +48,7 @@ type Outcome = {
         | "treat_model"
         | "model_check"
         | "generate_tactic";
+    fighterDetails?: string[];
     medicalCare?: string;
     threshold?: string;
     targetProfiles?: string[];
@@ -314,6 +316,11 @@ function readOutcome(value: unknown): Outcome | null {
             outcome.operation === "changes"
                 ? outcome.operation
                 : "augment",
+        fighterDetails: Array.isArray(outcome.fighterDetails)
+            ? outcome.fighterDetails.filter(
+                  (v): v is string => typeof v === "string",
+              )
+            : undefined,
         unitPrice: string(outcome.unitPrice),
         guidance: string(outcome.guidance),
         clearCritical: outcome.clearCritical === true,
@@ -443,6 +450,16 @@ function outcomeDetail(outcome: Outcome, props: ActionBuilderProps): string {
     return changes.join("; ");
 }
 
+function choosesFighter(outcome: Outcome) {
+    return (
+        !outcome.existing &&
+        (outcome.operation === "model_check" ||
+            outcome.operation === "treat_model" ||
+            (outcome.operation === "remove_effects" &&
+                !!outcome.otherModelType))
+    );
+}
+
 function issues(draft: Draft): string[] {
     const found: string[] = [];
     if (!draft.name.trim()) found.push("Name the action.");
@@ -464,6 +481,10 @@ function issues(draft: Draft): string[] {
     if (!draft.outcomes.length) found.push("Add at least one outcome.");
     draft.outcomes.forEach((outcome, index) => {
         if (outcome.existing) return;
+        if (choosesFighter(outcome) && outcome.fighterDetails?.includes(""))
+            found.push(
+                `Choose a counter for the fighter details in outcome ${index + 1}.`,
+            );
         if (!outcome.name.trim()) found.push(`Name outcome ${index + 1}.`);
         if (
             outcome.operation === "remove_effects" &&
@@ -1365,6 +1386,24 @@ export function ActionBuilder(props: ActionBuilderProps) {
                                                     }
                                                 />
                                             </Field>
+                                            {choosesFighter(outcome) && (
+                                                <FighterChoiceDetailsEditor
+                                                    headingLevel={4}
+                                                    values={
+                                                        outcome.fighterDetails ?? [
+                                                            "condition",
+                                                        ]
+                                                    }
+                                                    counters={props.counters}
+                                                    onChange={(
+                                                        fighterDetails,
+                                                    ) =>
+                                                        editOutcome(index, {
+                                                            fighterDetails,
+                                                        })
+                                                    }
+                                                />
+                                            )}
                                             {outcome.operation ===
                                                 "treat_model" && (
                                                 <>
@@ -2249,6 +2288,32 @@ export function ActionBuilder(props: ActionBuilderProps) {
                                                         props,
                                                     )}
                                                 </Text>
+                                                {choosesFighter(outcome) && (
+                                                    <Text variant="small">
+                                                        Fighter choices show{" "}
+                                                        {[
+                                                            "name and profile",
+                                                            ...(
+                                                                outcome.fighterDetails ?? [
+                                                                    "condition",
+                                                                ]
+                                                            ).map((value) =>
+                                                                value ===
+                                                                "condition"
+                                                                    ? "condition and lasting injuries"
+                                                                    : props.counters.find(
+                                                                          (
+                                                                              counter,
+                                                                          ) =>
+                                                                              counter.value ===
+                                                                              value,
+                                                                      )
+                                                                          ?.label ||
+                                                                      "a counter",
+                                                            ),
+                                                        ].join(" · ")}
+                                                    </Text>
+                                                )}
                                                 {draft.requiresEndedCycle && (
                                                     <Text variant="small">
                                                         {outcome.eligibilityCounter &&
@@ -2288,7 +2353,15 @@ export function ActionBuilder(props: ActionBuilderProps) {
                             <input
                                 type="hidden"
                                 name="draft"
-                                value={JSON.stringify(draft)}
+                                value={JSON.stringify({
+                                    ...draft,
+                                    outcomes: draft.outcomes.map((outcome) => ({
+                                        ...outcome,
+                                        fighterDetails: choosesFighter(outcome)
+                                            ? outcome.fighterDetails
+                                            : undefined,
+                                    })),
+                                })}
                             />
                             <Button
                                 type="submit"

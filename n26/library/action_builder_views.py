@@ -1,5 +1,7 @@
 """The guided staff pages for creating and granting fighter actions."""
 
+import json
+
 from django.contrib import messages
 from django.contrib.admin.views.decorators import staff_member_required
 from django.core.exceptions import ValidationError
@@ -8,6 +10,7 @@ from django.shortcuts import get_object_or_404, redirect, render
 
 from n26.library.action_builder import (
     create_from_draft,
+    fighter_detail_counters,
     grant_to_profiles,
     set_use_limit,
 )
@@ -37,6 +40,38 @@ def _options(model, **filters):
         .unarchived()
         .filter(staged=False, pack__archived=False, pack__owner__isnull=True, **filters)
     ]
+
+
+def outcome_choice_editor(request, outcome):
+    from n26.library.authoring import set_fighter_choice_details
+
+    saved = list(outcome.fighter_details.select_related("counter"))
+    retained = {str(row.counter_id): row.counter for row in saved if row.counter_id}
+    values = [str(row.counter_id) if row.counter_id else "condition" for row in saved]
+    error = ""
+    if request.method == "POST" and request.POST.get("act") == "fighter-details":
+        try:
+            submitted = json.loads(request.POST.get("details", ""))
+            set_fighter_choice_details(
+                outcome, fighter_detail_counters(submitted, retained)
+            )
+        except (ValueError, ValidationError) as refused:
+            error = (
+                refused.messages[0]
+                if isinstance(refused, ValidationError)
+                else "Choose valid fighter details."
+            )
+        else:
+            messages.success(request, "Saved fighter details.")
+            return redirect("authoring-detail", kind="outcome", pk=outcome.pk), None
+    counters = _options(Counter)
+    selectable = {c["value"] for c in counters}
+    counters.extend(
+        {"value": key, "label": str(row)}
+        for key, row in retained.items()
+        if key not in selectable
+    )
+    return None, {"values": values, "counters": counters, "error": error}
 
 
 def _outcome_detail(row):

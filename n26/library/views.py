@@ -2188,6 +2188,18 @@ def detail(request, kind, pk):
             request, thing, act, reverse("authoring-detail", args=[kind, pk])
         )
 
+    fighter_details = None
+    if (
+        kind == "outcome"
+        and thing.chooses_fighter
+        and not (thing.archived or thing.pack.archived)
+    ):
+        from n26.library.action_builder_views import outcome_choice_editor
+
+        response, fighter_details = outcome_choice_editor(request, thing)
+        if response:
+            return response
+
     def adds_elsewhere(one):
         """Where this section's parts are added, or nothing — a route
         name for every row of the kind, a callable deciding row by row."""
@@ -2432,6 +2444,7 @@ def detail(request, kind, pk):
             "verbose_name": model._meta.verbose_name,
             "verbose_name_plural": model._meta.verbose_name_plural,
             "mergeable": kind in MERGEABLE_KINDS,
+            "fighter_details": fighter_details,
             "edit_form": edit_form,
             "statline_cells": statline_edit.cells() if statline_edit else None,
             "part_sections": drawn,
