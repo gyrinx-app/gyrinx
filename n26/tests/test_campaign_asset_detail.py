@@ -709,6 +709,21 @@ def changed_boons(editor, indices=(0, 1)):
     return payload
 
 
+def test_optional_boon_displays_no_income_for_none(client, inline_boons):
+    from n26.library.models import Slot
+
+    _, _, campaign, holding, *_ = inline_boons
+    Slot.objects.filter(name="Production").update(min_picks=0)
+    editor = editor_payload(client, campaign, holding)
+    options = next(
+        group["options"] for group in editor["groups"] if group["label"] == "Production"
+    )
+    assert (
+        next(option["description"] for option in options if option["label"] == "None")
+        == "Income 0¢"
+    )
+
+
 def test_inline_boons_save_multiple_choices_together_and_keep_other_copies_independent(
     client, inline_boons, endpoint_result
 ):

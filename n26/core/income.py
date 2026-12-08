@@ -191,6 +191,7 @@ def boon_option_adjustments(computed, holding, groups):
         for group in groups
         for section in group["offer"].groups
         for option in section.options
+        if option.thing is not None
     ]
     index = build_modifier_index([*carriers(card), *candidates])
     address = (holding.pk, holding.ownership_revision)
@@ -241,7 +242,12 @@ def boon_option_adjustments(computed, holding, groups):
         props = group["props"]
         for option in props["options"]:
             value = option["value"]
-            total = saved if value == props["selected"] else projected(options[value])
+            if value == props["selected"]:
+                total = saved
+            elif options[value] is None:
+                total = without
+            else:
+                total = projected(options[value])
             adjustment = total - without
             label = f"Income {adjustment:+d}¢" if adjustment else "Income 0¢"
             option["description"] = " · ".join(

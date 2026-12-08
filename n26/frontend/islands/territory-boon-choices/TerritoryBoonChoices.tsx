@@ -293,7 +293,10 @@ export function TerritoryBoonChoices(
                                         {choice.dismissed ? (
                                             "Dismissed"
                                         ) : choice.href ? (
-                                            <ButtonLink href={choice.href}>
+                                            <ButtonLink
+                                                href={choice.href}
+                                                className="max-w-full whitespace-normal! text-left"
+                                            >
                                                 {choice.resolved
                                                     ? choice.chosen
                                                     : choice.followsStatus
