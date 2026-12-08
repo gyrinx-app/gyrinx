@@ -230,6 +230,9 @@ def test_asset_creation_keeps_the_view_when_switching_sources_and_saving(
     catalogue = client.get(target, query).context["asset_form"]
     custom_href = catalogue["source"]["customHref"]
     assert "sort=-wealth&group=" in custom_href
+    returning = client.get(f"{custom_href}&selected={shop.pk}&selected=unavailable")
+    restored = client.get(returning.context["addition"]["source"]["catalogueHref"])
+    assert restored.context["asset_form"]["selection"]["selected"] == [str(shop.pk)]
     custom = client.get(custom_href).context["addition"]
     assert "sort=-wealth&group=" in custom["source"]["catalogueHref"]
     assert custom["action"] == custom_href

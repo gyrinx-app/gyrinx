@@ -117,3 +117,45 @@ it("keeps full ownership descriptions and posts the new selection", () => {
     }).form!;
     expect(new FormData(form).get("ownership")).toBe("held-one-each");
 });
+
+it("carries the current checked assets and catalogue settings into custom creation", () => {
+    const href =
+        "/assets/add/?type=territory&sort=-wealth&group=faction&source=custom";
+    render(
+        <CampaignAssetForm
+            {...props}
+            kind="catalogue"
+            source={{ ...source, customHref: href }}
+            selection={{
+                selected: ["a"],
+                options: [
+                    { value: "a", label: "Mine", description: "" },
+                    { value: "b", label: "Bridge", description: "" },
+                ],
+            }}
+            requestKey="request"
+            selectionErrors={[]}
+            income={props.inputs[1]}
+            empty=""
+            emptyNext={{ href: "/", label: "Back" }}
+        />,
+    );
+    function check(values: string[]) {
+        const link = screen.getByRole<HTMLAnchorElement>("link", {
+            name: source.customLabel,
+        });
+        const params = new URL(link.href).searchParams;
+        expect(params.getAll("selected")).toEqual(values);
+        params.delete("selected");
+        expect(params.toString()).toBe(
+            new URL(href, location.href).searchParams.toString(),
+        );
+    }
+    check(["a"]);
+    fireEvent.click(screen.getByRole("checkbox", { name: "Mine" }));
+    check([]);
+    fireEvent.click(screen.getByRole("button", { name: "All" }));
+    check(["a", "b"]);
+    fireEvent.click(screen.getByRole("button", { name: "None" }));
+    check([]);
+});
