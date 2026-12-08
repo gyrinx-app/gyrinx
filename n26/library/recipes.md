@@ -688,6 +688,22 @@ When a later tier replaces an earlier effect, attach only the final version
 of that effect to the later tier. A tier must contain every effect that still
 applies, including benefits recorded as special rules.
 
+## Set up the core post-cycle actions
+
+On **Foundations**, find **Core post-cycle actions** and choose **Create the
+missing rows**. This adds Medical Escort, Fit Bionics, Develop Tactics, Visit
+Chop Shop, Work Territory, Visit Trading Post and Train. Develop Tactics uses
+the gang’s Gang Tactics tables. The count is the number of action definitions
+in the default pack. Existing definitions keep their prices, outcomes and
+publication settings. Use each action’s own Foundations entry to check its
+fighter grants.
+
+The supplementary actions have their own entries. **Territory credit actions**
+adds Terrorise Territory and Grub’s Up alongside Work Territory. **Auguries**
+is for the Shivver, and **Tend Arthromite** is for the Nomad Arthromite Herder.
+**Fighter actions and advancement table** includes Suit Evolution and Suit
+Maintenance. Spyrers use the same Train action.
+
 ## Train after a cycle
 
 On **Foundations**, create **Train**. Models with the shared XP counter can
