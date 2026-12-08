@@ -5,12 +5,16 @@ model from models/__init__.py so its decorator runs and registers it in
 SETTING_GROUPS. New setting kinds require a model and migration.
 """
 
-from typing import Self
+from typing import TYPE_CHECKING, Self
 
 from django.db import models
 
 from gyrinx.typed_manager import ModelObjects
 from n26.core.models.abstract import Base
+
+# Library models import n26.core.models, so a runtime import cycles.
+if TYPE_CHECKING:
+    from n26.library.models.defaults import DefaultAssignmentSet
 
 SETTING_GROUPS = {}
 
@@ -56,6 +60,8 @@ class ChosenProfileOption(Base):
     """
 
     objects: ModelObjects[Self]
+
+    default_set: DefaultAssignmentSet
 
     assignment = models.ForeignKey(
         "n26.Assignment", on_delete=models.CASCADE, related_name="chosen_options"
