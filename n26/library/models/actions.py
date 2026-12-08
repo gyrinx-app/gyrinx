@@ -443,11 +443,49 @@ class ActionPriceComponent(Content):
         ]
 
 
+class MedicalCare(Content):
+    """Terms for paid critical care, including a fixed-tens lasting injury roll."""
+
+    family = Family.FOUNDATION
+    base_price = models.PositiveIntegerField()
+    supply_price = models.PositiveIntegerField()
+    stabilised_from = models.PositiveSmallIntegerField()
+    injury_tens = models.PositiveSmallIntegerField()
+    injury_slot = models.ForeignKey("library.Slot", on_delete=models.PROTECT)
+    discount_counter = models.ForeignKey(
+        "library.Counter", on_delete=models.PROTECT, null=True, blank=True
+    )
+    supplier_profile = models.ForeignKey(
+        "library.Profile", on_delete=models.SET_NULL, null=True, blank=True
+    )
+    supply_discount = models.PositiveIntegerField(default=0)
+    conflicting_actions = models.ManyToManyField("library.Action", blank=True)
+
+    def __str__(self):
+        return f"{self.injury_slot} · {self.base_price}¢ treatment, {self.supply_price}¢ per +1"
+
+    def clean(self):
+        super().clean()
+        if (
+            not self.supply_price
+            or not 1 <= self.injury_tens <= 6
+            or not 1 <= self.stabilised_from <= 6
+        ):
+            raise ValidationError(
+                "Set a positive price for supplies and choose D6 results from 1 to 6."
+            )
+        if self.injury_slot_id and self.injury_slot.picklist.dice != "d66":
+            raise ValidationError({"injury_slot": "Choose a D66 injury table."})
+
+
 class TreatModel(Content):
     """Choose a living gang member and resolve treatment against a D6 threshold."""
 
     family = Family.FOUNDATION
     model_type = models.ForeignKey("library.ProfileType", on_delete=models.PROTECT)
+    medical_care = models.ForeignKey(
+        MedicalCare, on_delete=models.PROTECT, null=True, blank=True
+    )
     profiles = models.ManyToManyField("library.Profile", blank=True)
     restrict_profiles = models.BooleanField(
         default=False,
@@ -462,6 +500,14 @@ class TreatModel(Content):
 
     def clean(self):
         super().clean()
+        if self.medical_care_id and (
+            self.medical_care.stabilised_from >= self.threshold
+            or self.medical_care.injury_slot.slot_type_id != self.slot_type_id
+            or self.recover_critical
+        ):
+            raise ValidationError(
+                "For critical care, use the same injury type, set full recovery above stabilisation and turn off automatic recovery."
+            )
         if not 1 <= self.threshold <= 6:
             raise ValidationError({"threshold": "Choose a number from 1 to 6."})
         if self.slot_type_id and not self.slot_type.is_lasting_effect:

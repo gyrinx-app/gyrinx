@@ -29,6 +29,10 @@ from n26.write_pause import guarded_write
 
 FORMAT = "fighter-action-v1"
 BUSINESS_FIELDS = (
+    "plan",
+    "units",
+    "suppliers",
+    "kit",
     "request_key",
     "revision",
     "outcome",

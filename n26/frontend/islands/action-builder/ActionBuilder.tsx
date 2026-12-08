@@ -47,6 +47,7 @@ type Outcome = {
         | "treat_model"
         | "model_check"
         | "generate_tactic";
+    medicalCare?: string;
     threshold?: string;
     targetProfiles?: string[];
     restrictProfiles?: boolean;
@@ -86,6 +87,7 @@ export type ActionBuilderProps = {
     counters: Option[];
     rankTables: RankOption[];
     effectTypes?: Option[];
+    medicalCare?: Option[];
     profiles?: Option[];
     stats?: Option[];
     subtypes?: Option[];
@@ -315,6 +317,7 @@ function readOutcome(value: unknown): Outcome | null {
         unitPrice: string(outcome.unitPrice),
         guidance: string(outcome.guidance),
         clearCritical: outcome.clearCritical === true,
+        medicalCare: string(outcome.medicalCare),
         threshold: string(outcome.threshold),
         targetProfiles: Array.isArray(outcome.targetProfiles)
             ? outcome.targetProfiles.filter(
@@ -1413,6 +1416,34 @@ export function ActionBuilder(props: ActionBuilderProps) {
                                                                     index,
                                                                     {
                                                                         slotType,
+                                                                    },
+                                                                )
+                                                            }
+                                                        />
+                                                    </Field>
+                                                    <Field
+                                                        label="Critical care rules"
+                                                        htmlFor={`care-rules-${index}`}
+                                                    >
+                                                        <Select
+                                                            id={`care-rules-${index}`}
+                                                            labelText="Critical care rules"
+                                                            value={
+                                                                outcome.medicalCare ||
+                                                                ""
+                                                            }
+                                                            options={
+                                                                props.medicalCare ||
+                                                                []
+                                                            }
+                                                            placeholder="No paid critical care"
+                                                            onChange={(
+                                                                medicalCare,
+                                                            ) =>
+                                                                editOutcome(
+                                                                    index,
+                                                                    {
+                                                                        medicalCare,
                                                                     },
                                                                 )
                                                             }

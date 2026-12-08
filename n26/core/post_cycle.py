@@ -167,6 +167,18 @@ def action_review(record):
         ).exists()
     )
     warnings = []
+    subject = target.get("patient") if isinstance(target, dict) else None
+    if subject:
+        for prior_action, prior_name, conflicts in completed.filter(
+            review__target__patient=subject
+        ).values_list("action_id", "action__name", "review__target__conflicts"):
+            if str(prior_action) in target.get("conflicts", []) or str(
+                record.action_id
+            ) in (conflicts or []):
+                warnings.append(
+                    f"{target['patient_name']} already received {prior_name} in {record.cycle.name}. A fighter normally cannot receive both treatments in the same cycle."
+                )
+                break
     for row in history:
         if patient_id and str(row["fighter_id"]) == patient_id:
             warnings.append(

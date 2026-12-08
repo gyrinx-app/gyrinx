@@ -12,6 +12,7 @@ from n26.library.models import (
     Counter,
     DefaultAssignment,
     DefaultAssignmentSet,
+    MedicalCare,
     Outcome,
     Profile,
     ProfileType,
@@ -87,6 +88,11 @@ def _outcome(spec):
             [_choice(Profile, key, "model profile") for key in profiles],
             restrict,
             automatic,
+            medical_care=_choice(
+                MedicalCare, spec["medicalCare"], "critical care rules"
+            )
+            if spec.get("medicalCare")
+            else None,
         )
     elif kind == "model_check":
         subtypes = spec.get("targetSubtypes", [])

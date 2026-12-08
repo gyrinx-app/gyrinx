@@ -2209,11 +2209,13 @@ def perform(plan, *, staged=False):
             from n26.library.standard_content import (
                 grant_imported_auguries,
                 grant_imported_bionics,
+                grant_imported_escort,
                 grant_imported_tend,
                 grant_imported_territory_actions,
                 grant_imported_visit_actions,
             )
 
+            grant_imported_escort(result.created.values())
             grant_imported_tend(result.created.values())
             grant_imported_auguries(result.created.values())
             grant_imported_bionics(result.created.values())
@@ -2772,15 +2774,16 @@ def _imported(pack=None):
     from n26.library.models.collection import Collection, CollectionEntry
     from n26.library.standard_content import (
         FIGHTER_SUBTYPES,
+        FIT_BIONICS,
         GANG_TYPES,
         INHERENT_SET,
         INHERENT_SKILLS,
+        MEDICAL_ESCORT,
         SKILL_SETS,
         SKILLS_COLLECTION,
         SKILLS_SECTION,
         TRADING_POST_COLLECTION,
         VEHICLE_SUBTYPES,
-        bionics_rank_grants,
         chop_shop_grants,
         develop_tactics_grant_modifiers,
         fighter_advancement_modifiers,
@@ -2789,6 +2792,7 @@ def _imported(pack=None):
         tactics_contribution_counter,
         territory_foundation_modifiers,
         train_action_grant_modifiers,
+        treatment_rank_grants,
         visit_contribution_counter,
         visit_foundation_modifiers,
     )
@@ -2830,7 +2834,7 @@ def _imported(pack=None):
     # The lasting-effect tables' own status effects are standard content
     # too, and they hold nothing an import made.
     spared |= lasting_effect_status_modifiers()
-    spared |= bionics_rank_grants()
+    spared |= treatment_rank_grants(FIT_BIONICS) | treatment_rank_grants(MEDICAL_ESCORT)
     spared |= develop_tactics_grant_modifiers()
     spared |= Q(pk__in=chop_shop_grants())
     # Advancement results carry the modifiers that make their stat and skill

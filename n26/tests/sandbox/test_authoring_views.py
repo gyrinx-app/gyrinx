@@ -80,7 +80,9 @@ class TestTheMenuIsBackedBySpecs:
                 f"model the verb makes."
             )
 
-    @pytest.mark.parametrize("kind", ["rule", "weapon", "apply-changes"])
+    @pytest.mark.parametrize(
+        "kind", ["rule", "weapon", "apply-changes", "medical-care"]
+    )
     def test_create_pages_render_plain_switch_and_fieldless_forms(
         self, kind, author, client, default_pack
     ):
@@ -425,6 +427,44 @@ class TestEditingOne:
 
         assert 'value="Lead Ritual"' in body
         assert 'value="Leader only"' in body
+
+    def test_an_author_can_create_and_reprice_medical_care(
+        self, author, client, default_pack
+    ):
+        from n26.library.models import Action, MedicalCare
+        from n26.library.standard_content import STANDARD_CONTENT
+
+        STANDARD_CONTENT["medical-escort"].create()
+        original = MedicalCare.objects.get()
+        fields = {
+            "base_price": "35",
+            "supply_price": "60",
+            "stabilised_from": "2",
+            "injury_tens": "5",
+            "injury_slot": str(original.injury_slot_id),
+            "supply_discount": "0",
+        }
+        conflict = Action.objects.get(name="Medical Escort")
+        assert (
+            client.post(
+                "/n26/authoring/medical-care/new/",
+                {**fields, "conflicting_actions": [str(conflict.pk)]},
+            ).status_code
+            == 302
+        )
+        variant = MedicalCare.objects.exclude(pk=original.pk).get()
+        assert variant.conflicting_actions.filter(pk=conflict.pk).exists()
+        assert variant.base_price == 35
+        detail = f"/n26/authoring/medical-care/{variant.pk}/"
+        assert client.get(detail).status_code == 200
+        fields["base_price"] = "40"
+        edited = client.post(
+            detail, {"act": "edit", **{f"edit-{k}": v for k, v in fields.items()}}
+        )
+        assert edited.status_code == 302
+        variant.refresh_from_db()
+        assert not variant.conflicting_actions.exists()
+        assert variant.base_price == 40
 
     def test_a_change_is_saved(self, author, client, default_pack):
         from n26.library.authoring import create_rule

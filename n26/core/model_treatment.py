@@ -2,6 +2,7 @@
 
 from django.db.models import Exists, OuterRef
 
+from n26.core import medical_care
 from n26.core.models import Assignment, LedgerEvent, Miniature
 from n26.core.operations import Refusal
 from n26.core.status import Status
@@ -10,6 +11,11 @@ from n26.library.models import Dice, Modifier
 
 def definition(config):
     return {
+        **(
+            {"care": medical_care.definition(config.medical_care)}
+            if config.medical_care_id
+            else {}
+        ),
         "model_type": str(config.model_type_id),
         "slot_type": str(config.slot_type_id),
         "threshold": config.threshold,
@@ -31,6 +37,8 @@ def candidates(record, config):
         .exclude(pk=record.fighter_id)
         .exclude(status=Status.DEAD)
     )
+    if config.medical_care_id:
+        models = models.filter(status=Status.CRITICAL)
     if config.restrict_profiles:
         models = models.filter(membership__profile__in=config.profiles.all())
     return models.order_by("name", "pk")
@@ -79,6 +87,8 @@ def preview(record, config, terms):
     )
     if patient is None:
         raise Refusal("Choose an eligible fighter from this gang.")
+    if config.medical_care_id:
+        return medical_care.preview(record, config, patient, terms)
     automatic = config.recover_critical and patient.status == Status.CRITICAL
     effects = lasting_effects(record, config, patient)
     if automatic:
@@ -99,6 +109,8 @@ def preview(record, config, terms):
 
 
 def apply(op, record, config, target):
+    if config.medical_care_id:
+        return medical_care.apply(op, record, config, target)
     patient = candidates(record, config).get(pk=target["subject"])
     rolled = None
     if not target["automatic"]:
@@ -123,6 +135,8 @@ def apply(op, record, config, target):
 
 
 def summary(target, result):
+    if target.get("care"):
+        return medical_care.summary(target, result)
     patient = target["subject_name"]
     threshold = target["threshold"]
     injuries = [row["name"] for row in target["effects_to_heal"]]

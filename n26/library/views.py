@@ -64,6 +64,7 @@ LEAF_KINDS = {
     "outcome": "create_outcome",
     "generate-gang-tactic": "generate_gang_tactic",
     "remove-selected-effects": "remove_selected_effects",
+    "medical-care": "medical_care",
     "augment-carried-item": "augment_carried_item",
     "resolve-advancement": "resolve_advancement",
     "apply-changes": "apply_changes",
@@ -1401,6 +1402,9 @@ STAGED_LISTING_HINTS = {"interstitial": _interstitial_staged_loading}
 
 #: Kinds whose describer — or whose own name — reads beyond the row.
 LEAF_LISTING_HINTS = {
+    "medical-care": lambda rows: rows.select_related(
+        "injury_slot__slot_type", "injury_slot__picklist"
+    ),
     "contribute-trade-points": lambda rows: rows.select_related("counter"),
     "profile": _profile_listing,
     # A category says itself as "section: name".

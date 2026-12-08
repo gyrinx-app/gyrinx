@@ -107,6 +107,7 @@ def page_data(request, page, target, *, errors=None, conflict=False):
             "tacticTables": [asdict(row) for row in context["tactic_tables"]]
             if "tactic_tables" in context
             else None,
+            "medicalOptions": context.get("medical_options"),
             "modelChoices": context.get("model_choices"),
             "effectSelection": context.get("effect_selection"),
             "items": [

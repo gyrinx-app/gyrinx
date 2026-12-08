@@ -377,6 +377,7 @@ def _review_payments(record):
         )
     if (
         isinstance(target, dict)
+        and target.get("effects")
         and target.get("discount")
         and not any(
             part["resource"] == "credits" for part in record.review.get("price", [])
@@ -1515,8 +1516,13 @@ def _choose_model(command, fighter, record, *, start=None, start_form=None):
 
     config = record.outcome.operation
     choices = model_checks.choices(record, config)
-    if start and (
-        (not command.submitted and len(choices) == 1) or command.data.get("review")
+    care = getattr(config, "medical_care", None)
+    if (
+        start
+        and not care
+        and (
+            (not command.submitted and len(choices) == 1) or command.data.get("review")
+        )
     ):
         if not command.submitted:
             record.terms = {**record.terms, "subject": choices[0][0]}
@@ -1528,16 +1534,40 @@ def _choose_model(command, fighter, record, *, start=None, start_form=None):
             start=start,
             start_form=start_form,
         )
+    from n26.core.action_forms import MedicalSelectionForm
+    from n26.core.medical_care import options
+
+    form_class = MedicalSelectionForm if care else ActionSelectionForm
+    initial = {
+        "selection": record.terms.get(
+            "subject", choices[0][0] if len(choices) == 1 else ""
+        )
+    }
+    if care:
+        initial.update(
+            {
+                "plan": record.terms.get("plan", "treat"),
+                "units": str(record.terms.get("units", 0)),
+                "kit": record.terms.get("kit", "keep"),
+                "suppliers": ",".join(record.terms.get("suppliers", [])),
+            }
+        )
     form = with_start_fields(
-        ActionSelectionForm(
-            command.data or None,
-            choices=choices,
-            initial={"selection": record.terms.get("subject", "")},
-        ),
-        start_form,
+        form_class(command.data or None, choices=choices, initial=initial), start_form
     )
     if command.submitted and form.is_valid():
         terms = {"subject": form.cleaned_data["selection"]}
+        if care:
+            terms.update(
+                {
+                    "plan": form.cleaned_data["plan"],
+                    "units": form.cleaned_data["units"] or 0,
+                    "kit": form.cleaned_data["kit"],
+                    "suppliers": [
+                        key for key in form.cleaned_data["suppliers"].split(",") if key
+                    ],
+                }
+            )
         if start:
             record = start(form.cleaned_data, terms=terms)
         record = command.op.review_action(record, outcome=record.outcome, terms=terms)
@@ -1551,6 +1581,7 @@ def _choose_model(command, fighter, record, *, start=None, start_form=None):
         allowance=record.allowance,
         stage="choose",
         form=form,
+        medical_options=options(record, care) if care else None,
         model_choices=[{"value": key, "label": label} for key, label in choices],
         submit_label="Review" if choices else "",
         submit_variant="primary",
@@ -1932,13 +1963,15 @@ def _review(command, fighter, record, *, correction, start_form=None, start=None
         submit_label=(
             "Save correction"
             if correction
+            else ("Confirm death anyway" if warning else "Confirm death")
+            if record.terms.get("plan") == "decline"
             else "Record as an exception"
             if warning and credit_rewards
             else "Continue anyway"
             if warning
             else "Confirm"
         ),
-        submit_variant="success",
+        submit_variant="danger" if record.terms.get("plan") == "decline" else "success",
     )
 
 

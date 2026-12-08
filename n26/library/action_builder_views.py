@@ -15,6 +15,7 @@ from n26.library.forms import cross_pack_refusal
 from n26.library.models import (
     Action,
     Counter,
+    MedicalCare,
     Outcome,
     Profile,
     ProfileType,
@@ -112,6 +113,7 @@ def new_action(request):
                     .select_related("counter")
                 ],
                 "slotTypes": _options(SlotType),
+                "medicalCare": _options(MedicalCare),
                 "profiles": _options(Profile),
                 "stats": _options(Stat),
                 "subtypes": _options(Subtype),

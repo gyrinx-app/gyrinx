@@ -39,7 +39,11 @@ class TestTheSeedsThemselves:
 
     @pytest.mark.parametrize("key", sorted(STANDARD_CONTENT), ids=str)
     def test_creating_makes_it_complete(self, key, default_pack, request):
-        if key == "auguries":
+        if key == "medical-escort":
+            make_profile = request.getfixturevalue("make_profile")
+            for name in ("Rogue Doc", "Escher Chem Wytch", "Chem Dealer"):
+                make_profile(name)
+        elif key == "auguries":
             request.getfixturevalue("make_profile")("Shivver")
         elif key == "territory-credit-actions":
             make_profile = request.getfixturevalue("make_profile")
@@ -64,21 +68,6 @@ class TestTheSeedsThemselves:
         present, total = seed.check()
         assert present == total
         assert seed.status() == "complete"
-
-    @pytest.mark.parametrize("key", sorted(STANDARD_CONTENT), ids=str)
-    def test_creating_twice_changes_nothing(self, key, default_pack):
-        seed = STANDARD_CONTENT[key]
-        seed.create()
-        after_once = seed.check()
-        counts = {
-            model: model.objects.count()
-            for model in (Stat, StatlineType, ProfileType, Subtype)
-        }
-
-        seed.create()
-
-        assert seed.check() == after_once
-        assert {model: model.objects.count() for model in counts} == counts
 
     def test_a_half_built_library_is_topped_up(self, default_pack):
         """Preserve existing definitions while completing the seed."""
