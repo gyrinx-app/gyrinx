@@ -29,7 +29,12 @@ describe("Campaign asset selection", () => {
             },
         );
         expect(data().get("name_ruins")).toBe("By the sump");
-        fireEvent.click(screen.getByRole("button", { name: "Select all" }));
+        const master = screen.getByRole<HTMLInputElement>("checkbox", {
+            name: "Select all assets",
+        });
+        expect(master.indeterminate).toBe(true);
+        fireEvent.click(master);
+        expect(master.checked).toBe(true);
         expect(data().getAll("asset")).toEqual(["ruins", "market"]);
         expect(data().has("name_ruins")).toBe(false);
         expect(screen.queryByRole("textbox")).toBeNull();
@@ -38,7 +43,7 @@ describe("Campaign asset selection", () => {
         ).toBeTruthy();
         fireEvent.click(screen.getByRole("checkbox", { name: "Market" }));
         expect(data().get("name_ruins")).toBe("By the sump");
-        fireEvent.click(screen.getByRole("button", { name: "Clear" }));
+        fireEvent.click(screen.getByRole("button", { name: "None" }));
         expect(data().getAll("asset")).toEqual([]);
     });
     it("restores submitted names and shows field errors after server validation", () => {

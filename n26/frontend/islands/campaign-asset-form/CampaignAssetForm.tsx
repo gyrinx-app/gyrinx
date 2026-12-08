@@ -148,7 +148,10 @@ function Catalogue(
         customUrl.searchParams.append("selected", value),
     );
     const customAction = props.source.customHref && (
-        <ButtonLink href={customUrl.pathname + customUrl.search}>
+        <ButtonLink
+            variant="primary"
+            href={customUrl.pathname + customUrl.search}
+        >
             {props.source.customLabel}
         </ButtonLink>
     );

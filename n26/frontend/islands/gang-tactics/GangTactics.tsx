@@ -23,13 +23,12 @@ import {
     Icon,
     MenuButton,
     MenuAction,
-    SelectionLinks,
+    BulkSelection,
     Checkbox,
     Card,
     SectionHeading,
     Text,
     InlineError,
-    StatusText,
     NativeSelect,
 } from "../../ui";
 
@@ -769,34 +768,13 @@ export function GangTactics(props: GangTacticsProps) {
                             {cards.length > 0 && (
                                 <div className="n26-tactics-toolbar">
                                     <div className="n26-tactics-selection">
-                                        <div className="flex items-center gap-2">
-                                            <Checkbox
-                                                aria-label="Select all cards"
-                                                checked={
-                                                    selected.size ===
-                                                    cards.length
-                                                }
-                                                ref={(node) => {
-                                                    if (node)
-                                                        node.indeterminate =
-                                                            selected.size > 0 &&
-                                                            selected.size <
-                                                                cards.length;
-                                                }}
-                                                onChange={(event) =>
-                                                    event.target.checked
-                                                        ? selectAll()
-                                                        : selectNone()
-                                                }
-                                            />
-                                            <SelectionLinks
-                                                onAll={selectAll}
-                                                onNone={selectNone}
-                                            />
-                                            <StatusText as="span">
-                                                {selected.size} selected
-                                            </StatusText>
-                                        </div>
+                                        <BulkSelection
+                                            label="Select all cards"
+                                            selected={selected.size}
+                                            total={cards.length}
+                                            onAll={selectAll}
+                                            onNone={selectNone}
+                                        />
                                         <div className="flex items-center gap-2">
                                             <Button
                                                 size="sm"

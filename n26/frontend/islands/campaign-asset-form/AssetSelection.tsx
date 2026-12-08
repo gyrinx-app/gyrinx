@@ -1,11 +1,9 @@
 import { useId, useState } from "react";
 import {
-    InlineGroup,
-    Button,
+    BulkSelection,
     CheckboxCard,
     Field,
     Input,
-    StatusText,
     Text,
     Stack,
 } from "../../ui";
@@ -55,21 +53,13 @@ export function AssetSelection({
     }
     return (
         <Stack spacing="spacious">
-            <InlineGroup>
-                <Button
-                    type="button"
-                    size="sm"
-                    onClick={() =>
-                        setSelected(options.map((item) => item.value))
-                    }
-                >
-                    Select all
-                </Button>
-                <Button type="button" size="sm" onClick={() => setSelected([])}>
-                    Clear
-                </Button>
-                <StatusText>{selected.length} selected</StatusText>
-            </InlineGroup>
+            <BulkSelection
+                label="Select all assets"
+                selected={selected.length}
+                total={options.length}
+                onAll={() => setSelected(options.map((item) => item.value))}
+                onNone={() => setSelected([])}
+            />
             <fieldset
                 aria-describedby={
                     invalid
