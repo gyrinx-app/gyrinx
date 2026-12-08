@@ -164,7 +164,7 @@ def sequence(request, pk, gang_pk, cycle_pk):
         ActionRecord.objects.filter(gang=gang, cycle=cycle)
         .select_related(
             "action",
-            "fighter__membership",
+            "fighter__membership__profile",
             "outcome",
             "completed_event__actor",
             "started_event__actor",
@@ -172,7 +172,9 @@ def sequence(request, pk, gang_pk, cycle_pk):
         .order_by("-modified", "-pk")
     )
     drafts = list(
-        post_cycle.drafts_for(gang).select_related("cycle", "fighter", "action")
+        post_cycle.drafts_for(gang).select_related(
+            "cycle", "fighter__membership__profile", "action"
+        )
     )
     fighters = post_cycle.fighter_rows(gang, card, index, cycle, drafts)
     joined = campaign.memberships.get(gang=gang, left__isnull=True).created
@@ -204,7 +206,7 @@ def sequence(request, pk, gang_pk, cycle_pk):
         "otherDrafts": [
             {
                 "id": str(draft.pk),
-                "name": str(draft.fighter),
+                **post_cycle.fighter_label(draft.fighter),
                 "action": str(draft.action),
                 "href": flow_url(draft.fighter, draft, "resume"),
                 "state": "Started outside this cycle",
@@ -219,7 +221,7 @@ def sequence(request, pk, gang_pk, cycle_pk):
         "records": [
             {
                 "id": str(r.pk),
-                "name": str(r.fighter),
+                **post_cycle.fighter_label(r.fighter),
                 "action": r.review.get("action_name", str(r.action)),
                 "state": r.get_state_display(),
                 "stateDetail": f"{r.review['target']['patient_name']}: treatment undone"

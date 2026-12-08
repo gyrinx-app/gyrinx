@@ -940,12 +940,12 @@ def save_action_choices(op, record, *, outcome, terms):
     record.review = {}
     record.save(update_fields=["outcome", "terms", "revision", "review", "modified"])
     if isinstance(outcome.operation, (ModelCheck, TreatModel)) and not terms:
-        available = model_checks.choices(record, outcome.operation)
+        available = model_checks.candidates(record, outcome.operation)
         if len(available) == 1 and not getattr(
             outcome.operation, "medical_care_id", None
         ):
             return review_action(
-                op, record, outcome=outcome, terms={"subject": available[0][0]}
+                op, record, outcome=outcome, terms={"subject": str(available[0].pk)}
             )
     if isinstance(outcome.operation, GenerateGangTactic) and not terms:
         from n26.core.tactics import develop_tables

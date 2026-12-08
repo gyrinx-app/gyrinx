@@ -84,6 +84,12 @@ export type ActionFactsData = {
         details?: string[];
         source?: string;
         roll?: number | null;
+        rolls?: {
+            total: number;
+            dice: string;
+            faces: number[];
+            description: string;
+        }[];
     } | null;
     changes: {
         kind: string;
@@ -210,6 +216,10 @@ function ActionSummary({ facts: f }: { facts: ActionFactsData }) {
                     </div>
                 )
             )}
+            {f.stage === "done" &&
+                selected?.rolls?.map((roll, index) => (
+                    <RollResult key={index} {...roll} />
+                ))}
             {changes.length > 0 && (
                 <div className={recipe.changes}>
                     <h3 className={recipe.caption}>Changes</h3>

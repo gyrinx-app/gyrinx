@@ -1,7 +1,10 @@
 """Resolve an authored check on another fighter under the action's gang lock."""
 
+from collections import defaultdict
+
 from n26.core import model_treatment
 from n26.core.card import build_gang_card
+from n26.core.effect_removal import fighter_choice, held_picks, sets_critical_status
 from n26.core.models import Assignment, LedgerEvent
 from n26.core.operations import Refusal
 from n26.core.promotions import _subtypes
@@ -56,11 +59,33 @@ def roster(record, config):
     ], folds
 
 
-def choices(record, config):
+def candidates(record, config):
     if isinstance(config, TreatModel):
-        return model_treatment.choices(record, config)
+        return list(
+            model_treatment.candidates(record, config).select_related(
+                "membership__profile"
+            )
+        )
     patients, _ = roster(record, config)
-    return [(str(patient.pk), patient.name) for patient in patients]
+    return patients
+
+
+def fighter_choices(record, patients):
+    injuries = defaultdict(list)
+    picks = (
+        held_picks(record)
+        .filter(
+            miniature_root_id__in=[patient.pk for patient in patients],
+            pickable__slot_type__is_lasting_effect=True,
+        )
+        .annotate(critical_marker=sets_critical_status())
+        .order_by("pickable__name", "pk")
+    )
+    for key, name, critical in picks.values_list(
+        "miniature_root_id", "pickable__name", "critical_marker"
+    ):
+        injuries[key].append((name, critical))
+    return [fighter_choice(patient, injuries[patient.pk]) for patient in patients]
 
 
 def characteristic(fold, stat, actor):
@@ -125,7 +150,8 @@ def preview(record, config, terms):
 def apply(op, record, config, target):
     if isinstance(config, TreatModel):
         return model_treatment.apply(op, record, config, target)
-    rolled = Dice.roll(Dice.TWO_D6)
+    faces = [Dice.roll(Dice.D6), Dice.roll(Dice.D6)]
+    rolled = sum(faces)
     passed = rolled <= target["threshold"]
     delta = config.pass_amount if passed else config.fail_amount
     balance = Assignment.objects.get(pk=target["balance"], gang_root=record.gang)
@@ -140,10 +166,57 @@ def apply(op, record, config, target):
     after = op.tally(balance, delta, note=str(record.action), action_record=record)
     return {
         "roll": rolled,
+        "faces": faces,
         "passed": passed,
         "after": after,
         "delta": after - target["before"],
     }
+
+
+def roll_receipts(target, result):
+    if not result or result["roll"] is None:
+        return []
+    roll = result["roll"]
+    if not target.get("treatment"):
+        return [
+            {
+                "total": roll,
+                "dice": "2D6",
+                "faces": result.get("faces", []),
+                "description": f"{target['threshold']} or less passes the {target['stat']} check.",
+            }
+        ]
+    if not target.get("care"):
+        return [
+            {
+                "total": roll,
+                "dice": "D6",
+                "faces": [roll],
+                "description": f"Treatment succeeds on {target['threshold']}+.",
+            }
+        ]
+    modifier = target["units"]
+    rolls = [
+        {
+            "total": roll,
+            "dice": "D6",
+            "faces": [roll],
+            "description": f"Treatment roll · {roll} + {modifier} for supplies = {result['modified']}"
+            if modifier
+            else "Treatment roll",
+        }
+    ]
+    if result["injury_roll"] is not None:
+        face = result["injury_roll"] % 10
+        rolls.append(
+            {
+                "total": face,
+                "dice": "D6",
+                "faces": [face],
+                "description": f"Lasting injury · Fixed tens die {target['tens']} gives {result['injury_roll']} · {result['injury']}",
+            }
+        )
+    return rolls
 
 
 def summary(target, result):
@@ -154,7 +227,7 @@ def summary(target, result):
         return {
             "label": "",
             "title": f"{target['actor']} {verdict} the {target['stat']} check",
-            "description": f"2D6 rolled {result['roll']}. {target['threshold']} or less was needed.",
+            "description": "",
             "details": [
                 f"{target['subject_name']} · {target['counter']} {target['before']} → {result['after']}"
             ],

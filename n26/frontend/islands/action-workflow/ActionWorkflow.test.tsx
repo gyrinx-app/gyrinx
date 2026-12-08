@@ -258,7 +258,7 @@ test("the advancement roll result shows the recorded total without individual di
         />,
     );
     expect(screen.getByText("Rolled 7")).toBeTruthy();
-    expect(screen.getByText("on a 2D6")).toBeTruthy();
+    expect(screen.getByText("on 2D6")).toBeTruthy();
     expect(screen.getByText("7").getAttribute("aria-hidden")).toBe("true");
     expect(
         screen.getByText("Choose any result at or below your roll."),
@@ -1371,6 +1371,20 @@ test("changing patient clears the old selections and quotes the new treatment", 
                     guidance: "",
                     unitPrice: 50,
                     anotherModel: true,
+                    patients: [
+                        {
+                            value: "m",
+                            label: "Mara",
+                            profile: "Champion",
+                            condition: "Hand Injury ×2 · Critical Injury",
+                        },
+                        {
+                            value: "v",
+                            label: "Vex",
+                            profile: "Ganger",
+                            condition: "Eye Injury",
+                        },
+                    ],
                     discount: 50,
                     discountSource: "Rogue Doc",
                     choices: [
@@ -1404,13 +1418,13 @@ test("changing patient clears the old selections and quotes the new treatment", 
             }}
         />,
     );
-    const patients = screen.getByRole("combobox", { name: "Fighter to treat" });
+
     const protectedInjury = screen.getByRole("checkbox", {
         name: /Critical Injury/,
     });
     expect(protectedInjury).toHaveProperty("checked", true);
     await userEvent.click(protectedInjury);
-    await userEvent.selectOptions(patients, "m");
+
     await userEvent.click(
         screen.getByRole("checkbox", { name: "Hand Injury (1 of 2)" }),
     );
@@ -1423,7 +1437,9 @@ test("changing patient clears the old selections and quotes the new treatment", 
     expect(
         screen.getByText("Selection price").closest("dl")?.textContent,
     ).toContain("50¢");
-    await userEvent.selectOptions(patients, "v");
+    await userEvent.click(
+        screen.getByRole("radio", { name: /Vex.*Ganger.*Eye Injury/ }),
+    );
     expect(screen.queryByText("Hand Injury (1 of 2)")).toBeNull();
     expect(screen.getByText("0¢")).toBeTruthy();
     expect(
@@ -1443,16 +1459,82 @@ test("submits the fighter selected for a model check as a visible form field", (
                 stage: "choose",
                 roll: null,
                 modelChoices: [
-                    { value: "rook", label: "Rook" },
-                    { value: "mara", label: "Mara" },
+                    {
+                        value: "rook",
+                        label: "Rook",
+                        profile: "Leader",
+                        condition: "No lasting injuries",
+                    },
+                    {
+                        value: "mara",
+                        label: "Mara",
+                        profile: "Champion",
+                        condition: "Hand Injury",
+                    },
                 ],
             }}
         />,
     );
-    fireEvent.change(screen.getByRole("combobox", { name: "Fighter" }), {
-        target: { value: "mara" },
-    });
+    fireEvent.click(
+        screen.getByRole("radio", { name: /Mara.*Champion.*Hand Injury/ }),
+    );
     expect(
         new FormData(container.querySelector("form")!).get("selection"),
     ).toBe("mara");
+});
+
+test("medical decisions update the receipt before choosing what happens to equipment", async () => {
+    render(
+        <ActionWorkflow
+            {...props}
+            fields={["selection", "plan", "units", "kit", "suppliers"]}
+            values={{
+                ...props.values,
+                selection: "rook",
+                units: "0",
+                plan: "treat",
+            }}
+            facts={{
+                ...props.facts,
+                stage: "choose",
+                roll: null,
+                modelChoices: [
+                    {
+                        value: "rook",
+                        label: "Rook",
+                        profile: "Leader",
+                        condition: "Critical Injury",
+                    },
+                ],
+                medicalOptions: {
+                    basePrice: 30,
+                    supplyPrice: 50,
+                    discount: 0,
+                    discountSource: "",
+                    supplyDiscount: 30,
+                    suppliers: [{ key: "dealer", label: "Nyx" }],
+                    balance: 60,
+                },
+            }}
+        />,
+    );
+    const due = () =>
+        screen.getByText("Total due").nextElementSibling?.textContent;
+    expect(due()).toBe("30¢");
+    fireEvent.change(
+        screen.getByRole("spinbutton", { name: "Extra supplies" }),
+        { target: { value: "1" } },
+    );
+    expect(due()).toBe("80¢");
+    expect(screen.getByText(/stash holds 60¢/)).toBeTruthy();
+    await userEvent.click(screen.getByRole("checkbox", { name: "Nyx" }));
+    expect(due()).toBe("50¢");
+    expect(screen.getByText("−30¢")).toBeTruthy();
+    expect(screen.queryByText(/stash holds 60¢/)).toBeNull();
+    await userEvent.selectOptions(
+        screen.getByLabelText("Treatment decision"),
+        "decline",
+    );
+    expect(due()).toBe("0¢");
+    expect(screen.getByLabelText("Equipment")).toBeTruthy();
 });

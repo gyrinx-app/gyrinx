@@ -44,13 +44,6 @@ def candidates(record, config):
     return models.order_by("name", "pk")
 
 
-def choices(record, config):
-    return [
-        (str(key), name)
-        for key, name in candidates(record, config).values_list("pk", "name")
-    ]
-
-
 def lasting_effects(record, config, patient):
     return (
         Assignment.objects.filter(
@@ -147,7 +140,7 @@ def summary(target, result):
             else f"{patient}’s treatment had no effect"
         )
         description = (
-            f"D6 rolled {result['roll']}. A {threshold}+ was needed."
+            ""
             if result["roll"] is not None
             else "The fighter was critically injured and recovered without a roll."
         )
