@@ -4213,3 +4213,69 @@ def test_auguries_single_and_multiple_target_flow(
         "action_props"
     ]
     assert "Rook" in receipt["facts"]["reviewChoice"]["details"][0]
+
+
+@pytest.mark.parametrize(
+    "critical,rolled,success", [(True, None, True), (False, 2, False), (False, 3, True)]
+)
+def test_tend_arthromite_resolves_the_creature_only(
+    ended_sequence, make_profile, player, client, monkeypatch, critical, rolled, success
+):
+    from n26.core.models import ActionRecord, LedgerEvent
+    from n26.core.operations import operation
+    from n26.core.status import Status
+    from n26.library.models import Action, Dice, Pickable, Slot
+    from n26.library.standard_content import STANDARD_CONTENT
+    from n26.tests.sandbox.actions import hire
+
+    gang, unrelated, start = ended_sequence
+    herder = hire(gang, make_profile("Arthromite Herder"), "Kora")
+    creature = hire(gang, make_profile("Arthromite Duneskuttler"), "Skiff")
+    recipe = STANDARD_CONTENT["tend-arthromite"]
+    recipe.create()
+    recipe.create()
+    assert recipe.check() == (3, 6)
+    action = Action.objects.get(name="Tend Arthromite")
+    slot = Slot.objects.get(name="Lasting Injury")
+    with operation(gang, actor=player) as op:
+        anchor = op.assign(slot, miniature=creature)
+        injury = op.choose(
+            anchor, Pickable.objects.get(slot_type=slot.slot_type, name="Hand Injury")
+        )
+        if critical:
+            marker = op.choose(
+                anchor,
+                Pickable.objects.get(slot_type=slot.slot_type, name="Critical Injury"),
+            )
+            op.set_status(creature, Status.CRITICAL)
+        else:
+            op.set_status(creature, Status.ACTIVE)
+
+    def roll(*args):
+        assert not critical, "automatic recovery must not roll"
+        return rolled
+
+    monkeypatch.setattr(Dice, "roll", roll)
+    review = start(action, herder)
+    assert review["facts"]["stage"] == "review"
+    response = client.post(review["commandHref"], review["values"])
+    assert response.status_code == 200, response.content
+    assert client.post(review["commandHref"], review["values"]).json()["replayed"]
+    receipt = client.get(response.json()["nextUrl"], follow=True).context[
+        "action_props"
+    ]
+    assert "Skiff" in receipt["facts"]["reviewChoice"]["title"]
+    record = ActionRecord.objects.get(action=action)
+    assert record.review["model_result"] == {"roll": rolled, "success": success}
+    assert record.ledger_events.filter(kind=LedgerEvent.Kind.ROLLED).count() == (
+        0 if critical else 1
+    )
+    injury.refresh_from_db()
+    assert injury.archived == (success and not critical)
+    if critical:
+        marker.refresh_from_db()
+        assert marker.archived
+    creature.refresh_from_db()
+    assert creature.status == (Status.RECOVERY if success else Status.ACTIVE)
+    unrelated.refresh_from_db()
+    assert unrelated.status == Status.ACTIVE

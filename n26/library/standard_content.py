@@ -3321,6 +3321,114 @@ def _check_develop_tactics():
     return present, total
 
 
+TEND_ARTHROMITE = "Tend Arthromite"
+HERDER = "Arthromite Herder"
+ARTHROMITE_PROFILES = (
+    "Arthromite Duneskuttler",
+    "Arthromite Spinewyrm",
+    "Unbound Helamite",
+    "Ashwing Helamite",
+)
+
+
+def _tend_parts():
+    from n26.library.models import Action, Profile
+
+    return (
+        _by_name(Action, TEND_ARTHROMITE, qualifier=""),
+        _by_name(Profile, HERDER, qualifier=""),
+        [
+            row
+            for name in ARTHROMITE_PROFILES
+            if (row := _by_name(Profile, name, qualifier=""))
+        ],
+    )
+
+
+def _tend_config(action):
+    if not action or not action.requires_ended_cycle:
+        return None
+    outcome = (
+        action.outcomes.filter(outcome__treat_model__isnull=False)
+        .select_related(
+            "outcome__treat_model__slot_type", "outcome__treat_model__model_type"
+        )
+        .first()
+    )
+    config = outcome.outcome.treat_model if outcome else None
+    if (
+        config
+        and config.threshold == 3
+        and config.recover_critical
+        and config.restrict_profiles
+        and config.slot_type.name == "Lasting Injury"
+        and config.model_type.name == "Fighter"
+    ):
+        return config
+    return None
+
+
+def _check_tend():
+    action, actor, targets = _tend_parts()
+    config = _tend_config(action)
+    if not config:
+        return 0, 6
+    return 1 + int(
+        bool(actor and _action_grants(actor, action).exists())
+    ) + config.profiles.filter(pk__in=[row.pk for row in targets]).count(), 6
+
+
+def _attach_tend(action, actor, targets):
+    config = _tend_config(action)
+    if config:
+        config.profiles.add(*targets)
+        if actor:
+            _attach_action_grants(action, [actor], None)
+
+
+def grant_imported_tend(created):
+    from n26.library.models import Profile
+
+    names = {name.casefold() for name in (*ARTHROMITE_PROFILES, HERDER)}
+    if any(
+        isinstance(row, Profile) and row.name.casefold() in names for row in created
+    ):
+        _attach_tend(*_tend_parts())
+
+
+def _create_tend():
+    from django.db import transaction
+
+    from n26.library import authoring
+    from n26.library.models import ProfileType, SlotType
+
+    with transaction.atomic():
+        action, actor, targets = _tend_parts()
+        if not action:
+            _create_model_characteristics()
+            _create_lasting_effect_tables()
+            config = authoring.treat_model(
+                _by_name(ProfileType, "Fighter"),
+                _by_name(SlotType, "Lasting Injury"),
+                3,
+                targets,
+                True,
+                True,
+            )
+            outcome = authoring.create_outcome("Tend a creature’s injuries", config)
+            action = authoring.create_action(
+                TEND_ARTHROMITE,
+                "post_cycle",
+                requires_ended_cycle=True,
+                outcomes=[outcome],
+            )
+        if not _tend_config(action):
+            raise ValidationError(
+                "The existing Tend Arthromite action conflicts with this setup."
+            )
+        _attach_tend(action, actor, targets)
+
+
 AUGURIES = "Auguries"
 
 
@@ -3767,6 +3875,13 @@ STANDARD_CONTENT = {
             help="Give Leaders and Champions a post-cycle action to generate one Gang Tactic.",
             check=_check_develop_tactics,
             create=_create_develop_tactics,
+        ),
+        StandardContent(
+            key="tend-arthromite",
+            name=TEND_ARTHROMITE,
+            help="Give an Arthromite Herder the action to treat an eligible creature.",
+            check=_check_tend,
+            create=_create_tend,
         ),
         StandardContent(
             key="auguries",

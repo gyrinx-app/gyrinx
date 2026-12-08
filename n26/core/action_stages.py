@@ -68,6 +68,7 @@ from n26.library.models import (
     ModelCheck,
     RemoveSelectedEffects,
     ResolveAdvancement,
+    TreatModel,
 )
 
 
@@ -196,6 +197,7 @@ def _outcomes(action):
             "outcome__apply_changes",
             "outcome__remove_selected_effects",
             "outcome__model_check",
+            "outcome__treat_model",
             "outcome__generate_gang_tactic",
         )
     ]
@@ -214,7 +216,7 @@ def _has_outcome_choice(outcomes, record):
 
 def _description(outcome):
     configured = outcome.operation
-    if isinstance(configured, ModelCheck):
+    if isinstance(configured, (ModelCheck, TreatModel)):
         return "Choose another fighter and resolve the check."
     if isinstance(configured, GenerateGangTactic):
         return "Generate one Gang Tactic from a table available to the gang."
@@ -289,7 +291,7 @@ def _steps(
                 else []
             )
         )
-        if isinstance(configured, ModelCheck):
+        if isinstance(configured, (ModelCheck, TreatModel)):
             middle = [("choose", "Choose fighter")]
         if isinstance(configured, GenerateGangTactic):
             middle = [("choose", "Choose table")]
@@ -698,7 +700,9 @@ def _review_choice(record, *, include_roll=True):
     target = record.review.get("target", {})
     if not isinstance(target, dict):
         return None
-    if "subject" in target and isinstance(record.outcome.operation, ModelCheck):
+    if "subject" in target and isinstance(
+        record.outcome.operation, (ModelCheck, TreatModel)
+    ):
         from n26.core.model_checks import summary
 
         return summary(target, record.review.get("model_result"))
@@ -873,7 +877,8 @@ def _applied_facts(record):
         ],
         "post_cycle_warning": record.review.get("cycle_warning", ""),
         "show_outcome": not isinstance(
-            configured, (RemoveSelectedEffects, GenerateGangTactic, ModelCheck)
+            configured,
+            (RemoveSelectedEffects, GenerateGangTactic, ModelCheck, TreatModel),
         )
         and not is_standard_action(record.action, TRAIN)
         and not credit_action
@@ -1097,7 +1102,7 @@ def _single_outcome_step(command, fighter, record, *, start, start_form=None):
             start_form=start_form,
             start=start,
         )
-    if isinstance(configured, ModelCheck):
+    if isinstance(configured, (ModelCheck, TreatModel)):
         return _choose_model(
             command, fighter, record, start=start, start_form=start_form
         )
@@ -1400,7 +1405,7 @@ def action_flow(command, fighter, record_id, step):
     if correction and step not in {"correct", "skill"}:
         return navigate(flow_url(fighter, record, "done"))
     configured = record.outcome.operation if record.outcome_id else None
-    if isinstance(configured, ModelCheck):
+    if isinstance(configured, (ModelCheck, TreatModel)):
         return _choose_model(command, fighter, record)
     if isinstance(configured, GenerateGangTactic):
         if correction:
@@ -1720,7 +1725,7 @@ def _review(command, fighter, record, *, correction, start_form=None, start=None
     applies_changes = isinstance(record.outcome.operation, ApplyChanges)
     generates_tactic = isinstance(record.outcome.operation, GenerateGangTactic)
     other_tables = False
-    checks_model = isinstance(record.outcome.operation, ModelCheck)
+    checks_model = isinstance(record.outcome.operation, (ModelCheck, TreatModel))
     removes_effects = isinstance(record.outcome.operation, RemoveSelectedEffects)
     if (
         not command.submitted

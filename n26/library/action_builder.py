@@ -70,6 +70,24 @@ def _outcome(spec):
         operation = authoring.augment_carried_item(
             _choice(SlotType, spec.get("slotType"), "tier slot type")
         )
+    elif kind == "treat_model":
+        profiles = spec.get("targetProfiles", [])
+        restrict = spec.get("restrictProfiles", False)
+        automatic = spec.get("recoverCritical", False)
+        if (
+            not isinstance(profiles, list)
+            or not isinstance(restrict, bool)
+            or not isinstance(automatic, bool)
+        ):
+            raise ValidationError("Choose valid treatment settings.")
+        operation = authoring.treat_model(
+            _choice(ProfileType, spec.get("otherModelType"), "model type"),
+            _choice(SlotType, spec.get("slotType"), "lasting effect type"),
+            _integer(spec.get("threshold"), "success threshold", minimum=1),
+            [_choice(Profile, key, "model profile") for key in profiles],
+            restrict,
+            automatic,
+        )
     elif kind == "model_check":
         subtypes = spec.get("targetSubtypes", [])
         exclude = spec.get("excludeRecovery", False)
