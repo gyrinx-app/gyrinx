@@ -179,8 +179,8 @@ export function TerritoryBoonChoices(
                                     key={group.key}
                                     className={
                                         showLabels
-                                            ? "grid min-w-0 gap-2 py-3 sm:grid-cols-[minmax(0,1fr)_minmax(0,2fr)] sm:gap-4"
-                                            : "min-w-0 py-3"
+                                            ? "grid min-w-0 gap-2 py-3 first:pt-0 sm:grid-cols-[minmax(0,1fr)_minmax(0,2fr)] sm:gap-4"
+                                            : "min-w-0 py-3 first:pt-0"
                                     }
                                 >
                                     <div

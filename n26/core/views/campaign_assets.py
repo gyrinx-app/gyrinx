@@ -20,7 +20,11 @@ from django.views.decorators.vary import vary_on_headers
 
 from n26.core.campaign_table import table_view_href
 from n26.core.history import asset_ownership_history
-from n26.core.income import holding_income_sources, unclaimed_income_source
+from n26.core.income import (
+    boon_option_adjustments,
+    holding_income_sources,
+    unclaimed_income_source,
+)
 from n26.core.model_card_display import choice_control
 from n26.core.models import Battle
 from n26.core.render import (
@@ -313,12 +317,14 @@ def _territory_facts(request, campaign, holding, *, back=None):
             if owning:
                 groups = _boon_groups(computed, choices, request.user)
                 if groups:
+                    boon_option_adjustments(computed, holding, groups)
                     boon_editor = {
                         "groups": [group["props"] for group in groups],
                         "showLabels": len(choices) > 1,
                         "effects": [
                             dict(name=effect.name, text=effect.text)
                             for effect in boon.effects
+                            if not effect.is_income
                         ],
                         "saveUrl": table_view_href(
                             request,

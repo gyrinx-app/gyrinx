@@ -714,8 +714,12 @@ def test_inline_boons_save_multiple_choices_together_and_keep_other_copies_indep
 ):
     _, _, campaign, holding, _, _, other = inline_boons
     editor = editor_payload(client, campaign, holding)
+    assert editor["effects"] == []
     assert [group["label"] for group in editor["groups"]] == ["Production", "Support"]
-    assert all(len(group["options"]) == 2 for group in editor["groups"])
+    assert [
+        [option["description"].split(" · ")[-1] for option in group["options"]]
+        for group in editor["groups"]
+    ] == [["Income +1¢", "Income +5¢"], ["Income +2¢", "Income +10¢"]]
     before = LedgerEvent.objects.count()
     assert client.get(editor["saveUrl"]).status_code == 405
     assert LedgerEvent.objects.count() == before
@@ -851,7 +855,7 @@ def test_hidden_saved_boons_can_be_reverted_without_allowing_new_hidden_picks(
         for option in editor["groups"][0]["options"]
         if option["value"] == selected
     )
-    assert current["description"] == "Current choice"
+    assert current["description"] == "Current choice · Income +1¢"
     assert current["disabled"] is False
     payload = changed_boons(editor, (1,))
     payload["choice_" + editor["groups"][0]["key"]] = selected
