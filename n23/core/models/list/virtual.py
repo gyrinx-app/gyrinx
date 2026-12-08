@@ -44,6 +44,7 @@ class VirtualListFighterEquipmentAssignment:
     _assignment: (
         ListFighterEquipmentAssignment | ContentFighterDefaultAssignment | None
     ) = None
+    available_upgrades: list[ContentEquipmentUpgrade] | None = None
 
     @classmethod
     def from_assignment(cls, assignment: ListFighterEquipmentAssignment):
@@ -509,6 +510,8 @@ class VirtualListFighterEquipmentAssignment:
 
     @cached_property
     def upgrades_cached(self):
+        if self.available_upgrades is not None:
+            return self.available_upgrades
         return self.upgrades()
 
     def _calculate_cumulative_upgrade_cost(self, upgrade):
