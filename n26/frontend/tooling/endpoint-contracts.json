@@ -90,5 +90,16 @@
     ],
     "django_test": "n26/tests/test_campaign_cycles.py::test_post_cycle_handoff",
     "react_test": "n26/frontend/islands/post-cycle/entry.test.tsx::collecting income shows the saved receipt and preserves the fighter selection"
+  },
+  "Territory / save boons": {
+    "page": "n26-campaign-asset",
+    "mount": "n26/core/templates/n26/includes/campaign_asset_detail.html#territory-boon-choices",
+    "endpoint": "n26-campaign-asset-boons#write",
+    "success": "in-place",
+    "client_sites": [
+      "n26/frontend/islands/territory-boon-choices/entry.tsx#saveTerritoryBoons fetch write"
+    ],
+    "django_test": "n26/tests/test_campaign_asset_detail.py::test_inline_boons_save_multiple_choices_together_and_keep_other_copies_independent",
+    "react_test": "n26/frontend/islands/territory-boon-choices/TerritoryBoonChoices.test.tsx::saves twice in place using the returned snapshot and income"
   }
 }

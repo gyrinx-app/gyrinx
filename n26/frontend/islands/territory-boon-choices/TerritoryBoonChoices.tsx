@@ -1,7 +1,33 @@
 import { useId, useState } from "react";
-import { Button, FieldErrors, RadioOption } from "../../ui";
+import {
+    Button,
+    Stack,
+    Text,
+    ButtonLink,
+    FieldErrors,
+    RadioOption,
+    FormSection,
+    IncomeTooltip,
+    type IncomeTooltipProps,
+    CardControlsContext,
+    ChoiceDismiss,
+    type CardChoiceControl,
+} from "../../ui";
 
 export type TerritoryBoonChoicesProps = {
+    detailUrl: string;
+    details: {
+        kind: string;
+        catalogue: string;
+        holder: string;
+        holderHref: string;
+        created: string;
+        income: IncomeTooltipProps;
+    };
+    otherChoices: {
+        label: string;
+        choices: (CardChoiceControl & { chosen: string; dismissed: boolean })[];
+    }[];
     groups: {
         key: string;
         label: string;
@@ -20,11 +46,18 @@ export type TerritoryBoonChoicesProps = {
     snapshot: string;
 };
 
+export class BoonRefreshRequired extends Error {}
+
 export function TerritoryBoonChoices(
-    props: TerritoryBoonChoicesProps & {
-        onSave: (values: Record<string, string>) => Promise<void>;
+    initial: TerritoryBoonChoicesProps & {
+        onSave: (
+            values: Record<string, string>,
+            current: TerritoryBoonChoicesProps,
+        ) => Promise<{ editor: TerritoryBoonChoicesProps; message: string }>;
+        onRefresh: () => Promise<TerritoryBoonChoicesProps>;
     },
 ) {
+    const [props, setProps] = useState<TerritoryBoonChoicesProps>(initial);
     const id = useId();
     const showLabels = props.showLabels ?? props.groups.length > 1;
     const original = Object.fromEntries(
@@ -33,115 +66,233 @@ export function TerritoryBoonChoices(
     const [selected, setSelected] = useState(original);
     const [pending, setPending] = useState(false);
     const [error, setError] = useState("");
+    const [needsRefresh, setNeedsRefresh] = useState(false);
     const dirty = props.groups.some(
         (group) => selected[group.key] !== original[group.key],
     );
+    function apply(editor: TerritoryBoonChoicesProps) {
+        setNeedsRefresh(false);
+        setProps(editor);
+        setSelected(
+            Object.fromEntries(
+                editor.groups.map((group) => [group.key, group.selected]),
+            ),
+        );
+        setError("");
+    }
+    async function refresh() {
+        setPending(true);
+        try {
+            apply(await initial.onRefresh());
+        } catch (failure) {
+            setError(
+                failure instanceof Error
+                    ? failure.message
+                    : "Could not load choices.",
+            );
+        } finally {
+            setPending(false);
+        }
+    }
+    async function save() {
+        if (!dirty || pending || needsRefresh) return;
+        setPending(true);
+        setError("");
+        try {
+            const result = await initial.onSave(
+                Object.fromEntries(
+                    props.groups
+                        .filter(
+                            (group) =>
+                                selected[group.key] !== original[group.key],
+                        )
+                        .map((group) => [group.key, selected[group.key]]),
+                ),
+                props,
+            );
+            apply(result.editor);
+            window.dispatchEvent(
+                new CustomEvent("toast", {
+                    detail: {
+                        message: result.message,
+                        variant: "success",
+                        duration: 4000,
+                    },
+                }),
+            );
+        } catch (failure) {
+            setNeedsRefresh(failure instanceof BoonRefreshRequired);
+            setError(
+                failure instanceof Error
+                    ? failure.message
+                    : "Could not save boons. Try again.",
+            );
+        } finally {
+            setPending(false);
+        }
+    }
+    const details = props.details;
     return (
-        <form
-            onSubmit={async (event) => {
-                event.preventDefault();
-                if (!dirty || pending) return;
-                setPending(true);
-                setError("");
-                try {
-                    await props.onSave(
-                        Object.fromEntries(
-                            props.groups
-                                .filter(
-                                    (group) =>
-                                        selected[group.key] !==
-                                        original[group.key],
-                                )
-                                .map((group) => [
-                                    group.key,
-                                    selected[group.key],
-                                ]),
-                        ),
-                    );
-                } catch (failure) {
-                    setError(
-                        failure instanceof Error
-                            ? failure.message
-                            : "Could not save boons. Try again.",
-                    );
-                    setPending(false);
-                }
-            }}
-        >
-            <div className="divide-y divide-box-border">
-                {props.groups.map((group, index) => (
-                    <div
-                        key={group.key}
-                        className={
-                            showLabels
-                                ? "grid min-w-0 gap-2 py-3 sm:grid-cols-[minmax(0,1fr)_minmax(0,2fr)] sm:gap-4"
-                                : "min-w-0 py-3"
-                        }
-                    >
-                        <div
-                            id={`${id}-group-${index}`}
-                            className={
-                                showLabels
-                                    ? "pt-2 text-sm font-medium"
-                                    : "sr-only"
-                            }
-                        >
-                            {group.label}
-                        </div>
-                        <fieldset
-                            aria-labelledby={`${id}-group-${index}`}
-                            disabled={pending}
-                            className="min-w-0"
-                        >
-                            {group.options.map((option) => (
-                                <RadioOption
-                                    key={option.value}
-                                    name={`choice_${group.key}`}
-                                    value={option.value}
-                                    label={option.label}
-                                    description={option.description}
-                                    checked={
-                                        selected[group.key] === option.value
-                                    }
-                                    disabled={option.disabled}
-                                    onChange={() => {
-                                        setError("");
-                                        setSelected((previous) => ({
-                                            ...previous,
-                                            [group.key]: option.value,
-                                        }));
-                                    }}
-                                />
-                            ))}
-                        </fieldset>
+        <Stack spacing="page">
+            <FormSection boxed title="Details">
+                <dl className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+                    <div>
+                        <dt>Asset type</dt>
+                        <dd>{details.kind}</dd>
                     </div>
-                ))}
+                    {details.catalogue && (
+                        <div>
+                            <dt>Catalogue entry</dt>
+                            <dd>{details.catalogue}</dd>
+                        </div>
+                    )}
+                    <div>
+                        <dt>Held by</dt>
+                        <dd>
+                            <a className="underline" href={details.holderHref}>
+                                {details.holder}
+                            </a>
+                        </dd>
+                    </div>
+                    <div>
+                        <dt>Income</dt>
+                        <dd>
+                            <IncomeTooltip {...details.income} />
+                        </dd>
+                    </div>
+                </dl>
+                <Text variant="supporting">
+                    Added to the campaign {details.created}.
+                </Text>
+            </FormSection>
+            <div id="n26-territory-boons">
+                <FormSection boxed title="Boons">
+                    <form
+                        onSubmit={(event) => {
+                            event.preventDefault();
+                            void save();
+                        }}
+                    >
+                        <div className="divide-y divide-box-border">
+                            {props.groups.map((group, index) => (
+                                <div
+                                    key={group.key}
+                                    className={
+                                        showLabels
+                                            ? "grid min-w-0 gap-2 py-3 sm:grid-cols-[minmax(0,1fr)_minmax(0,2fr)] sm:gap-4"
+                                            : "min-w-0 py-3"
+                                    }
+                                >
+                                    <div
+                                        id={`${id}-group-${index}`}
+                                        className={
+                                            showLabels
+                                                ? "pt-2 text-sm font-medium"
+                                                : "sr-only"
+                                        }
+                                    >
+                                        {group.label}
+                                    </div>
+                                    <fieldset
+                                        aria-labelledby={`${id}-group-${index}`}
+                                        disabled={pending}
+                                        className="min-w-0"
+                                    >
+                                        {group.options.map((option) => (
+                                            <RadioOption
+                                                key={option.value}
+                                                name={`choice_${group.key}`}
+                                                value={option.value}
+                                                label={option.label}
+                                                description={option.description}
+                                                checked={
+                                                    selected[group.key] ===
+                                                    option.value
+                                                }
+                                                disabled={option.disabled}
+                                                onChange={() => {
+                                                    if (!needsRefresh)
+                                                        setError("");
+                                                    setSelected((previous) => ({
+                                                        ...previous,
+                                                        [group.key]:
+                                                            option.value,
+                                                    }));
+                                                }}
+                                            />
+                                        ))}
+                                    </fieldset>
+                                </div>
+                            ))}
+                        </div>
+                        {props.effects.length > 0 && (
+                            <div className="space-y-2 border-t border-box-border pt-3">
+                                {props.effects.map((effect, index) => (
+                                    <p
+                                        key={`${index}-${effect.name}`}
+                                        className="text-sm"
+                                    >
+                                        <span className="text-muted">
+                                            {effect.name}
+                                        </span>{" "}
+                                        {effect.text}
+                                    </p>
+                                ))}
+                            </div>
+                        )}
+                        {error && (
+                            <div role="alert" className="mt-3">
+                                <FieldErrors errors={[error]} />
+                                <Button
+                                    type="button"
+                                    variant="default"
+                                    disabled={pending}
+                                    onClick={refresh}
+                                >
+                                    Load latest choices
+                                </Button>
+                            </div>
+                        )}
+                        <div className="mt-4 flex justify-end">
+                            <Button
+                                type="submit"
+                                variant="success"
+                                size="sm"
+                                disabled={!dirty || pending || needsRefresh}
+                            >
+                                {pending ? "Saving…" : "Save"}
+                            </Button>
+                        </div>
+                    </form>
+                    <CardControlsContext.Provider
+                        value={{ csrfToken: props.csrfToken, frozen: false }}
+                    >
+                        {props.otherChoices.map((row) => (
+                            <div key={row.label}>
+                                <b>{row.label}</b>
+                                {row.choices.map((choice) => (
+                                    <div key={choice.key}>
+                                        {choice.dismissed ? (
+                                            "Dismissed"
+                                        ) : choice.href ? (
+                                            <ButtonLink href={choice.href}>
+                                                {choice.resolved
+                                                    ? choice.chosen
+                                                    : choice.followsStatus
+                                                      ? "Resolve →"
+                                                      : "Choose"}
+                                            </ButtonLink>
+                                        ) : (
+                                            choice.chosen || "—"
+                                        )}
+                                        <ChoiceDismiss choice={choice} />
+                                    </div>
+                                ))}
+                            </div>
+                        ))}
+                    </CardControlsContext.Provider>
+                </FormSection>
             </div>
-            {props.effects.length > 0 && (
-                <div className="space-y-2 border-t border-box-border pt-3">
-                    {props.effects.map((effect, index) => (
-                        <p key={`${index}-${effect.name}`} className="text-sm">
-                            <span className="text-muted">{effect.name}</span>{" "}
-                            {effect.text}
-                        </p>
-                    ))}
-                </div>
-            )}
-            {error && (
-                <div role="alert" className="mt-3">
-                    <FieldErrors errors={[error]} />
-                </div>
-            )}
-            <div className="mt-4 flex justify-end">
-                <Button
-                    type="submit"
-                    variant="success"
-                    size="sm"
-                    disabled={!dirty || pending}
-                >
-                    {pending ? "Saving…" : "Save"}
-                </Button>
-            </div>
-        </form>
+        </Stack>
     );
 }

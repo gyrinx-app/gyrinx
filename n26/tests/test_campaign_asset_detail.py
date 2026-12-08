@@ -710,7 +710,7 @@ def changed_boons(editor, indices=(0, 1)):
 
 
 def test_inline_boons_save_multiple_choices_together_and_keep_other_copies_independent(
-    client, inline_boons
+    client, inline_boons, endpoint_result
 ):
     _, _, campaign, holding, _, _, other = inline_boons
     editor = editor_payload(client, campaign, holding)
@@ -726,6 +726,8 @@ def test_inline_boons_save_multiple_choices_together_and_keep_other_copies_indep
         result.json()["redirectUrl"]
         == address(campaign, holding) + "#n26-territory-boons"
     )
+    saved = endpoint_result(result)["editor"]
+    assert saved["details"]["income"]["value"] == 45
     after = editor_payload(client, campaign, holding)
     assert [group["selected"] for group in after["groups"]] == [
         payload["choice_" + group["key"]] for group in editor["groups"]
@@ -735,7 +737,14 @@ def test_inline_boons_save_multiple_choices_together_and_keep_other_copies_indep
     assert LedgerEvent.objects.count() > before
     repeated = client.post(editor["saveUrl"], payload)
     assert repeated.status_code == 409
-    assert "Reload" in repeated.json()["error"]
+    assert "Load the latest choices" in repeated.json()["error"]
+
+    again = endpoint_result(client.post(editor["saveUrl"], changed_boons(saved)))
+    assert again["editor"]["details"]["income"]["value"] == 33
+    current = client.get(
+        address(campaign, holding), HTTP_ACCEPT="application/json"
+    ).json()["editor"]
+    assert current["groups"] == again["editor"]["groups"]
 
 
 def test_editing_base_income_keeps_boons_and_other_holdings(client, inline_boons):
@@ -824,9 +833,7 @@ def test_mixed_inline_and_multi_pick_boons_keep_both_choice_labels(
     assert [group["label"] for group in editor["groups"]] == ["Production"]
     assert editor["showLabels"] is True
     assert len(response.context["static_boons"]) == 1
-    soup = BeautifulSoup(response.content, "html.parser")
-    static_label = soup.select_one("#n26-territory-boons dt span")
-    assert static_label.get_text(strip=True) == "Support"
+    assert editor["otherChoices"][0]["label"] == "Support"
 
 
 def test_hidden_saved_boons_can_be_reverted_without_allowing_new_hidden_picks(

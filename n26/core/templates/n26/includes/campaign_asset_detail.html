@@ -23,45 +23,42 @@
             </c-slot>
         {% endif %}
     </c-n26.page-header>
-    <c-n26.form-section title="Details">
-        <dl class="grid grid-cols-1 gap-4 sm:grid-cols-2">
-            <div>
-                <dt class="text-sm text-muted">Asset type</dt>
-                <dd class="mt-1 font-semibold">
-                    {{ details.kind }}
-                </dd>
-            </div>
-            {% if details.library_name %}
+    {% if boon_editor %}
+        {% react_island "territory-boon-choices" boon_editor %}
+    {% else %}
+        <c-n26.form-section title="Details" boxed>
+            <dl class="grid grid-cols-1 gap-4 sm:grid-cols-2">
                 <div>
-                    <dt class="text-sm text-muted">Catalogue entry</dt>
+                    <dt class="text-sm text-muted">Asset type</dt>
                     <dd class="mt-1 font-semibold">
-                        {{ details.library_name }}
+                        {{ details.kind }}
                     </dd>
                 </div>
-            {% endif %}
-            <div><dt class="text-sm text-muted">Held by</dt><dd class="mt-1 font-semibold">{% if details.holder %}<c-n26.link href="{{ details.holder_href }}">{{ details.holder }}</c-n26.link>{% else %}Unclaimed{% endif %}</dd></div>
-            <div>
-                <dt class="text-sm text-muted">Income</dt>
-                <dd class="mt-1 font-semibold tabular-nums">
-                    {% react_host "income-tooltip" details.income_explanation %}
-                        <span class="tabular-nums">{{ details.income }}¢</span>
-                    {% endreact_host %}
-                </dd>
-            </div>
-        </dl>
-        <p class="text-sm text-muted">Added to the campaign {{ details.created|date:"j M Y, H:i" }}.</p>
-    </c-n26.form-section>
-    {% if boons %}
-        <c-n26.form-section title="Boons" id="n26-territory-boons">
-            {% if boon_editor %}
-                {% react_island "territory-boon-choices" boon_editor %}
-                {% if static_boons %}
-                    {% include "n26/includes/asset_boons.html" with boons=static_boons prominent_choices=True show_choice_labels=True %}
+                {% if details.library_name %}
+                    <div>
+                        <dt class="text-sm text-muted">Catalogue entry</dt>
+                        <dd class="mt-1 font-semibold">
+                            {{ details.library_name }}
+                        </dd>
+                    </div>
                 {% endif %}
-            {% else %}
-                {% include "n26/includes/asset_boons.html" with prominent_choices=True %}
-            {% endif %}
+                <div><dt class="text-sm text-muted">Held by</dt><dd class="mt-1 font-semibold">{% if details.holder %}<c-n26.link href="{{ details.holder_href }}">{{ details.holder }}</c-n26.link>{% else %}Unclaimed{% endif %}</dd></div>
+                <div>
+                    <dt class="text-sm text-muted">Income</dt>
+                    <dd class="mt-1 font-semibold tabular-nums">
+                        {% react_host "income-tooltip" details.income_explanation %}
+                            <span class="tabular-nums">{{ details.income }}¢</span>
+                        {% endreact_host %}
+                    </dd>
+                </div>
+            </dl>
+            <p class="text-sm text-muted">Added to the campaign {{ details.created|date:"j M Y, H:i" }}.</p>
         </c-n26.form-section>
+        {% if boons %}
+            <c-n26.form-section title="Boons" boxed id="n26-territory-boons">
+                {% include "n26/includes/asset_boons.html" with prominent_choices=True %}
+            </c-n26.form-section>
+        {% endif %}
     {% endif %}
     <c-n26.form-section title="Battles staked in">
         <ul class="divide-y divide-box-border">
