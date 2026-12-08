@@ -6,7 +6,8 @@ import {
     Field,
     FieldErrors,
     FormSection,
-    InlineGroup,
+    SplitRow,
+    SectionHeading,
     Input,
     Link,
     RadioCard,
@@ -80,31 +81,6 @@ export type CampaignAssetFormProps = {
     | { kind: "type"; radios: Options; inputs: InputField[] }
 );
 
-function AssetSource({ source, custom }: { source: Source; custom: boolean }) {
-    return (
-        <nav aria-label="Asset source">
-            <InlineGroup>
-                <ButtonLink
-                    href={source.catalogueHref}
-                    variant={custom ? "default" : "primary"}
-                    aria-current={custom ? undefined : "page"}
-                >
-                    From catalogue
-                </ButtonLink>
-                {source.customHref && (
-                    <ButtonLink
-                        href={source.customHref}
-                        variant={custom ? "primary" : "default"}
-                        aria-current={custom ? "page" : undefined}
-                    >
-                        {source.customLabel}
-                    </ButtonLink>
-                )}
-            </InlineGroup>
-        </nav>
-    );
-}
-
 function AssetInput({
     name,
     id,
@@ -166,13 +142,31 @@ function AssetChoices({ name, label, errors, hidden, options }: Options) {
 function Catalogue(
     props: Extract<CampaignAssetFormProps, { kind: "catalogue" }>,
 ) {
+    const [selected, setSelected] = useState(props.selection.selected);
+    const customUrl = new URL(props.source.customHref, window.location.href);
+    selected.forEach((value) =>
+        customUrl.searchParams.append("selected", value),
+    );
+    const customAction = props.source.customHref && (
+        <ButtonLink
+            variant="primary"
+            href={customUrl.pathname + customUrl.search}
+        >
+            {props.source.customLabel}
+        </ButtonLink>
+    );
     return (
         <>
-            <AssetSource source={props.source} custom={false} />
             <input type="hidden" name="request_key" value={props.requestKey} />
             {props.selection.options.length > 0 ? (
                 <>
-                    <FormSection title={props.selection.label} boxed>
+                    <FormSection boxed>
+                        <SplitRow>
+                            <SectionHeading level={2}>
+                                {props.selection.label}
+                            </SectionHeading>
+                            {customAction}
+                        </SplitRow>
                         <Text id="campaign-assets-help" variant="supporting">
                             Select one or more. Each will be added unclaimed.
                         </Text>
@@ -180,17 +174,24 @@ function Catalogue(
                             id="campaign-assets-errors"
                             errors={props.selectionErrors}
                         />
-                        <AssetSelection {...props.selection} />
+                        <AssetSelection
+                            {...props.selection}
+                            onSelectionChange={setSelected}
+                        />
                     </FormSection>
-                    <AssetInput {...props.income} />
+                    <FormSection boxed>
+                        <AssetInput {...props.income} />
+                    </FormSection>
                 </>
             ) : (
                 <Alert title="Nothing to add" dismissible={false}>
                     <Stack spacing="compact">
                         <Text variant="inherit">{props.empty}</Text>
-                        <Link href={props.emptyNext.href}>
-                            {props.emptyNext.label}
-                        </Link>
+                        {customAction || (
+                            <Link href={props.emptyNext.href}>
+                                {props.emptyNext.label}
+                            </Link>
+                        )}
                     </Stack>
                 </Alert>
             )}
@@ -202,7 +203,11 @@ export function CampaignAssetForm(props: CampaignAssetFormProps) {
     return (
         <NativeFormPage
             action={props.action}
-            cancelUrl={props.cancelUrl}
+            cancelUrl={
+                props.kind === "custom" && props.source
+                    ? props.source.catalogueHref
+                    : props.cancelUrl
+            }
             title={props.title}
             lead={props.lead}
             csrfToken={props.csrfToken}
@@ -224,9 +229,6 @@ export function CampaignAssetForm(props: CampaignAssetFormProps) {
                 <Catalogue {...props} />
             ) : (
                 <>
-                    {props.kind === "custom" && props.source && (
-                        <AssetSource source={props.source} custom />
-                    )}
                     {props.kind === "custom" &&
                         (props.radios.hidden ? (
                             <AssetChoices {...props.radios} />

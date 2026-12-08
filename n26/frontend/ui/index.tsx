@@ -1963,3 +1963,5 @@ export {
 } from "./RecordTableControls";
 
 export { SelectionLinks } from "./FilterMenu";
+
+export { BulkSelection } from "./BulkSelection";

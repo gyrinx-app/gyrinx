@@ -71,15 +71,11 @@ it("preserves the locked type, zero income and source URL in a native POST", () 
         ["income", "0"],
     ]);
     expect(
-        screen
-            .getByRole("link", { name: "From catalogue" })
-            .getAttribute("href"),
+        screen.getByRole("link", { name: "Cancel" }).getAttribute("href"),
     ).toBe(source.catalogueHref);
     expect(
-        screen
-            .getByRole("link", { name: source.customLabel })
-            .getAttribute("aria-current"),
-    ).toBe("page");
+        screen.queryByRole("navigation", { name: "Asset source" }),
+    ).toBeNull();
 });
 
 it("keeps full ownership descriptions and posts the new selection", () => {
@@ -120,4 +116,46 @@ it("keeps full ownership descriptions and posts the new selection", () => {
         name: "Add asset type",
     }).form!;
     expect(new FormData(form).get("ownership")).toBe("held-one-each");
+});
+
+it("carries the current checked assets and catalogue settings into custom creation", () => {
+    const href =
+        "/assets/add/?type=territory&sort=-wealth&group=faction&source=custom";
+    render(
+        <CampaignAssetForm
+            {...props}
+            kind="catalogue"
+            source={{ ...source, customHref: href }}
+            selection={{
+                selected: ["a"],
+                options: [
+                    { value: "a", label: "Mine", description: "" },
+                    { value: "b", label: "Bridge", description: "" },
+                ],
+            }}
+            requestKey="request"
+            selectionErrors={[]}
+            income={props.inputs[1]}
+            empty=""
+            emptyNext={{ href: "/", label: "Back" }}
+        />,
+    );
+    function check(values: string[]) {
+        const link = screen.getByRole<HTMLAnchorElement>("link", {
+            name: source.customLabel,
+        });
+        const params = new URL(link.href).searchParams;
+        expect(params.getAll("selected")).toEqual(values);
+        params.delete("selected");
+        expect(params.toString()).toBe(
+            new URL(href, location.href).searchParams.toString(),
+        );
+    }
+    check(["a"]);
+    fireEvent.click(screen.getByRole("checkbox", { name: "Mine" }));
+    check([]);
+    fireEvent.click(screen.getByRole("button", { name: "All" }));
+    check(["a", "b"]);
+    fireEvent.click(screen.getByRole("button", { name: "None" }));
+    check([]);
 });

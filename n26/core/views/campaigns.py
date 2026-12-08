@@ -1874,6 +1874,10 @@ def add_asset(request, pk):
 
     noun = asset_type.plural.lower() if asset_type else "assets"
     assets = [card(asset) for asset in with_income(offered)]
+    if not form.is_bound:
+        submitted = set(request.GET.getlist("selected")).intersection(
+            item["value"] for item in assets
+        )
     has_holding_type = (
         asset_type is not None
         or bool(assets)
@@ -2411,6 +2415,14 @@ def new_asset(request, pk):
         if unified
         else None
     )
+    if source and (selected := request.GET.getlist("selected")):
+        from urllib.parse import urlencode
+
+        href = source["catalogueHref"]
+        separator = "&" if "?" in href else "?"
+        source["catalogueHref"] = (
+            href + separator + urlencode({"selected": selected}, doseq=True)
+        )
     return _addition_page(
         request,
         found,

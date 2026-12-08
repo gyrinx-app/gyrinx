@@ -1,11 +1,9 @@
 import { useId, useState } from "react";
 import {
-    InlineGroup,
-    Button,
+    BulkSelection,
     CheckboxCard,
     Field,
     Input,
-    StatusText,
     Text,
     Stack,
 } from "../../ui";
@@ -22,6 +20,7 @@ export type AssetSelectionProps = {
     label?: string;
     invalid?: boolean;
     selected: string[];
+    onSelectionChange?: (values: string[]) => void;
 };
 
 export function AssetSelection({
@@ -29,8 +28,9 @@ export function AssetSelection({
     label = "Assets",
     invalid = false,
     selected: initial,
+    onSelectionChange,
 }: AssetSelectionProps) {
-    const [selected, setSelected] = useState(initial);
+    const [selected, updateSelected] = useState(initial);
     const [names, setNames] = useState<Record<string, string>>(
         Object.fromEntries(
             options.map((item) => [item.value, item.name || ""]),
@@ -40,30 +40,26 @@ export function AssetSelection({
     const selectedOptions = options.filter((item) =>
         selected.includes(item.value),
     );
+    function setSelected(values: string[]) {
+        updateSelected(values);
+        onSelectionChange?.(values);
+    }
     function choose(value: string, checked: boolean) {
-        setSelected((values) =>
+        setSelected(
             checked
-                ? [...values, value]
-                : values.filter((item) => item !== value),
+                ? [...selected, value]
+                : selected.filter((item) => item !== value),
         );
     }
     return (
         <Stack spacing="spacious">
-            <InlineGroup>
-                <Button
-                    type="button"
-                    size="sm"
-                    onClick={() =>
-                        setSelected(options.map((item) => item.value))
-                    }
-                >
-                    Select all
-                </Button>
-                <Button type="button" size="sm" onClick={() => setSelected([])}>
-                    Clear
-                </Button>
-                <StatusText>{selected.length} selected</StatusText>
-            </InlineGroup>
+            <BulkSelection
+                label="Select all assets"
+                selected={selected.length}
+                total={options.length}
+                onAll={() => setSelected(options.map((item) => item.value))}
+                onNone={() => setSelected([])}
+            />
             <fieldset
                 aria-describedby={
                     invalid
