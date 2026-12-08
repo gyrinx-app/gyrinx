@@ -22,6 +22,7 @@ export type AssetSelectionProps = {
     label?: string;
     invalid?: boolean;
     selected: string[];
+    onSelectionChange?: (values: string[]) => void;
 };
 
 export function AssetSelection({
@@ -29,8 +30,9 @@ export function AssetSelection({
     label = "Assets",
     invalid = false,
     selected: initial,
+    onSelectionChange,
 }: AssetSelectionProps) {
-    const [selected, setSelected] = useState(initial);
+    const [selected, updateSelected] = useState(initial);
     const [names, setNames] = useState<Record<string, string>>(
         Object.fromEntries(
             options.map((item) => [item.value, item.name || ""]),
@@ -40,11 +42,15 @@ export function AssetSelection({
     const selectedOptions = options.filter((item) =>
         selected.includes(item.value),
     );
+    function setSelected(values: string[]) {
+        updateSelected(values);
+        onSelectionChange?.(values);
+    }
     function choose(value: string, checked: boolean) {
-        setSelected((values) =>
+        setSelected(
             checked
-                ? [...values, value]
-                : values.filter((item) => item !== value),
+                ? [...selected, value]
+                : selected.filter((item) => item !== value),
         );
     }
     return (

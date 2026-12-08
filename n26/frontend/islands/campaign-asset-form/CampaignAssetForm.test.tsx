@@ -71,15 +71,11 @@ it("preserves the locked type, zero income and source URL in a native POST", () 
         ["income", "0"],
     ]);
     expect(
-        screen
-            .getByRole("link", { name: "From catalogue" })
-            .getAttribute("href"),
+        screen.getByRole("link", { name: "Cancel" }).getAttribute("href"),
     ).toBe(source.catalogueHref);
     expect(
-        screen
-            .getByRole("link", { name: source.customLabel })
-            .getAttribute("aria-current"),
-    ).toBe("page");
+        screen.queryByRole("navigation", { name: "Asset source" }),
+    ).toBeNull();
 });
 
 it("keeps full ownership descriptions and posts the new selection", () => {
