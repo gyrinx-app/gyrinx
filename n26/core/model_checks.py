@@ -1,15 +1,18 @@
 """Resolve an authored check on another fighter under the action's gang lock."""
 
+from n26.core import model_treatment
 from n26.core.card import build_gang_card
 from n26.core.models import Assignment, LedgerEvent
 from n26.core.operations import Refusal
 from n26.core.promotions import _subtypes
 from n26.core.status import Status
 from n26.core.trading import computed_members
-from n26.library.models import Dice
+from n26.library.models import Dice, TreatModel
 
 
 def definition(config):
+    if isinstance(config, TreatModel):
+        return model_treatment.definition(config)
     return {
         "type": str(config.model_type_id),
         "subtypes": sorted(
@@ -54,6 +57,8 @@ def roster(record, config):
 
 
 def choices(record, config):
+    if isinstance(config, TreatModel):
+        return model_treatment.choices(record, config)
     patients, _ = roster(record, config)
     return [(str(patient.pk), patient.name) for patient in patients]
 
@@ -88,6 +93,8 @@ def characteristic(fold, stat, actor):
 
 
 def preview(record, config, terms):
+    if isinstance(config, TreatModel):
+        return model_treatment.preview(record, config, terms)
     patients, folds = roster(record, config)
     patient = next(
         (model for model in patients if str(model.pk) == terms.get("subject")), None
@@ -116,6 +123,8 @@ def preview(record, config, terms):
 
 
 def apply(op, record, config, target):
+    if isinstance(config, TreatModel):
+        return model_treatment.apply(op, record, config, target)
     rolled = Dice.roll(Dice.TWO_D6)
     passed = rolled <= target["threshold"]
     delta = config.pass_amount if passed else config.fail_amount
@@ -138,6 +147,8 @@ def apply(op, record, config, target):
 
 
 def summary(target, result):
+    if "treatment" in target:
+        return model_treatment.summary(target, result)
     if result:
         verdict = "passed" if result["passed"] else "failed"
         return {

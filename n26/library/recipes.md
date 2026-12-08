@@ -1307,3 +1307,16 @@ To author a similar action, choose **Test a characteristic for another
 fighter** in the action builder. Set the acting model’s characteristic, the
 eligible model type and subtypes, the target’s counter and its change on each
 result. A negative amount subtracts from the counter.
+
+## Tend Arthromite
+
+Run **Tend Arthromite** in Foundations to grant it to an Arthromite Herder.
+The action offers the gang’s Arthromite Duneskuttlers, Arthromite Spinewyrms,
+Unbound Helamites and Ashwing Helamites. Importing one of these entries later
+adds it to the recipe. A critically injured creature goes straight into
+Recovery. Otherwise a D6 roll of 3+ heals its lasting injuries and puts it
+into Recovery.
+
+The **Treat another fighter** outcome in the action builder controls the target
+profiles, lasting effect type, number needed on a D6 and whether critical
+targets recover automatically.

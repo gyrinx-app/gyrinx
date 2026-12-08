@@ -28,7 +28,10 @@ from n26.library.models import (
 
 def _options(model, **filters):
     return [
-        {"value": str(row.pk), "label": str(row)}
+        {
+            "value": str(row.pk),
+            "label": getattr(row, "authoring_label", None) or str(row),
+        }
         for row in model.objects.outside_campaign_packs()
         .unarchived()
         .filter(staged=False, pack__archived=False, pack__owner__isnull=True, **filters)
@@ -36,6 +39,8 @@ def _options(model, **filters):
 
 
 def _outcome_detail(row):
+    if row.treat_model_id:
+        return f"Treat another fighter’s {row.treat_model.slot_type} on a {row.treat_model.threshold}+"
     if row.model_check_id:
         return f"Test {row.model_check.stat.full_name} and change the selected fighter’s {row.model_check.counter}"
     if row.generate_gang_tactic_id:
@@ -107,6 +112,7 @@ def new_action(request):
                     .select_related("counter")
                 ],
                 "slotTypes": _options(SlotType),
+                "profiles": _options(Profile),
                 "stats": _options(Stat),
                 "subtypes": _options(Subtype),
                 "modelTypes": _options(ProfileType),
@@ -124,6 +130,7 @@ def new_action(request):
                         staged=False, pack__archived=False, pack__owner__isnull=True
                     )
                     .select_related(
+                        "treat_model__slot_type",
                         "model_check__stat",
                         "model_check__counter",
                         "augment_carried_item__slot_type",

@@ -46,6 +46,12 @@ class TestTheSeedsThemselves:
             for name in ("Ambot", "Agitator", "Slopper"):
                 make_profile(name)
             STANDARD_CONTENT["core-subtypes"].create()
+        elif key == "tend-arthromite":
+            from n26.library.standard_content import ARTHROMITE_PROFILES, HERDER
+
+            make_profile = request.getfixturevalue("make_profile")
+            for name in (*ARTHROMITE_PROFILES, HERDER):
+                make_profile(name)
         elif key == "post-cycle-trading-post":
             from n26.library import authoring
 

@@ -20,6 +20,7 @@ from n26.library.models.actions import (
     RemovePicks,
     RemoveSelectedEffects,
     ResolveAdvancement,
+    TreatModel,
 )
 from n26.library.models.assignable import (
     Affiliation,
@@ -138,6 +139,7 @@ __all__ = [
     "ApplyChanges",
     "AugmentCarriedItem",
     "GenerateGangTactic",
+    "TreatModel",
     "ModelCheck",
     "RemoveSelectedEffects",
     "ContributeTradePoints",

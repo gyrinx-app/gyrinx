@@ -2240,6 +2240,8 @@ class TestClearing:
             if key == "territory-credit-actions":
                 # The cleared profiles are prerequisites of Work Territory and Grub’s Up.
                 assert seed.check() == (1, 3)
+            elif key == "tend-arthromite":
+                assert seed.check() == (1, 6)
             elif key == "auguries":
                 assert seed.check() == (1, 2)  # The Shivver grant follows its profile.
             elif key == "fit-bionics":

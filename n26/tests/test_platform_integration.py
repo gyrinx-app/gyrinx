@@ -1588,6 +1588,7 @@ class TestTheFoundationsBackfill:
             "post-cycle-trading-post": (4, 5),
             "fit-bionics": (3, 4),
             "auguries": (1, 2),
+            "tend-arthromite": (1, 6),
         }
         for key, item in STANDARD_CONTENT.items():
             if key in before_profile_import:

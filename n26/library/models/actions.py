@@ -280,6 +280,13 @@ class Outcome(Content):
     family = Family.FOUNDATION
 
     name = models.CharField(max_length=200)
+    treat_model = models.OneToOneField(
+        "library.TreatModel",
+        on_delete=models.PROTECT,
+        null=True,
+        blank=True,
+        related_name="outcome",
+    )
     model_check = models.OneToOneField(
         "library.ModelCheck",
         on_delete=models.PROTECT,
@@ -335,6 +342,7 @@ class Outcome(Content):
                         "augment_carried_item",
                         "resolve_advancement",
                         "apply_changes",
+                        "treat_model",
                         "model_check",
                         "generate_gang_tactic",
                         "remove_selected_effects",
@@ -353,6 +361,7 @@ class Outcome(Content):
             self.augment_carried_item
             or self.resolve_advancement
             or self.apply_changes
+            or self.treat_model
             or self.model_check
             or self.generate_gang_tactic
             or self.remove_selected_effects
@@ -432,6 +441,31 @@ class ActionPriceComponent(Content):
                 name="action_price_resource_is_complete",
             ),
         ]
+
+
+class TreatModel(Content):
+    """Choose a living gang member and resolve treatment against a D6 threshold."""
+
+    family = Family.FOUNDATION
+    model_type = models.ForeignKey("library.ProfileType", on_delete=models.PROTECT)
+    profiles = models.ManyToManyField("library.Profile", blank=True)
+    restrict_profiles = models.BooleanField(
+        default=False,
+        help_text="Only offer listed profiles. An empty list offers no targets.",
+    )
+    slot_type = models.ForeignKey("library.SlotType", on_delete=models.PROTECT)
+    threshold = models.PositiveSmallIntegerField()
+    recover_critical = models.BooleanField(
+        default=False,
+        help_text="A critical target goes into Recovery without rolling or healing other effects.",
+    )
+
+    def clean(self):
+        super().clean()
+        if not 1 <= self.threshold <= 6:
+            raise ValidationError({"threshold": "Choose a number from 1 to 6."})
+        if self.slot_type_id and not self.slot_type.is_lasting_effect:
+            raise ValidationError({"slot_type": "Choose a lasting effect type."})
 
 
 class ModelCheck(Content):

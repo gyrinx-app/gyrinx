@@ -1152,6 +1152,7 @@ def add_action_price_component(
 def create_outcome(
     name,
     operation=None,
+    treat_model=None,
     model_check=None,
     generate_gang_tactic=None,
     remove_selected_effects=None,
@@ -1164,6 +1165,7 @@ def create_outcome(
     from n26.library.models import Outcome
 
     fields = {
+        "TreatModel": "treat_model",
         "ModelCheck": "model_check",
         "GenerateGangTactic": "generate_gang_tactic",
         "RemoveSelectedEffects": "remove_selected_effects",
@@ -1172,6 +1174,7 @@ def create_outcome(
         "ApplyChanges": "apply_changes",
     }
     configured = {
+        "treat_model": treat_model,
         "model_check": model_check,
         "generate_gang_tactic": generate_gang_tactic,
         "remove_selected_effects": remove_selected_effects,
@@ -1187,6 +1190,32 @@ def create_outcome(
     if sum(value is not None for value in configured.values()) != 1:
         raise ValidationError("An outcome needs exactly one operation.")
     return Outcome.objects.create(name=name, **configured, **kwargs)
+
+
+@guarded_write
+def treat_model(
+    model_type,
+    slot_type,
+    threshold,
+    profiles=(),
+    restrict_profiles=False,
+    recover_critical=False,
+    **kwargs,
+):
+    from n26.library.models import TreatModel
+
+    config = TreatModel(
+        model_type=model_type,
+        slot_type=slot_type,
+        threshold=threshold,
+        restrict_profiles=restrict_profiles,
+        recover_critical=recover_critical,
+        **kwargs,
+    )
+    config.full_clean()
+    config.save()
+    config.profiles.set(profiles)
+    return config
 
 
 @guarded_write

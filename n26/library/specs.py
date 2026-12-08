@@ -420,6 +420,7 @@ def _build_registry():
         StatlineTypeStat,
         Subtype,
         Trait,
+        TreatModel,
         Wargear,
         Weapon,
         WeaponAccessory,
@@ -1271,6 +1272,23 @@ def _build_registry():
             authoring.generate_gang_tactic, {}, model=GenerateGangTactic, identity=None
         ),
         Spec(
+            authoring.treat_model,
+            {
+                "model_type": One(model=ProfileType, source=(TreatModel, "model_type")),
+                "slot_type": One(
+                    model=SlotType,
+                    source=(TreatModel, "slot_type"),
+                    filters={"is_lasting_effect": True},
+                ),
+                "threshold": Int(source=(TreatModel, "threshold")),
+                "profiles": Many(model=Profile, source=(TreatModel, "profiles")),
+                "restrict_profiles": Bool(source=(TreatModel, "restrict_profiles")),
+                "recover_critical": Bool(source=(TreatModel, "recover_critical")),
+            },
+            model=TreatModel,
+            identity=None,
+        ),
+        Spec(
             authoring.model_check,
             {
                 "model_type": One(model=ProfileType, source=(ModelCheck, "model_type")),
@@ -1443,6 +1461,9 @@ def _build_registry():
             authoring.create_outcome,
             {
                 "name": Text(source=(Outcome, "name")),
+                "treat_model": One(
+                    model=TreatModel, source=(Outcome, "treat_model"), optional=True
+                ),
                 "model_check": One(
                     model=ModelCheck, source=(Outcome, "model_check"), optional=True
                 ),

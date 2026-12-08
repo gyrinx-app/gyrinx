@@ -38,6 +38,15 @@ def _recorded_outcome(record):
         and "delta" in result
     ):
         return f"{target['subject_name']} · {result['delta']:+d} {target['counter']}"
+    if (
+        record.completed_event_id
+        and isinstance(target, dict)
+        and target.get("treatment")
+        and result
+    ):
+        return f"{target['subject_name']} · " + (
+            "In Recovery" if result["success"] else "Treatment had no effect"
+        )
     if record.completed_event_id and isinstance(target, dict) and target.get("effects"):
         count = len(target["effects"])
         price = sum(
