@@ -3321,6 +3321,88 @@ def _check_develop_tactics():
     return present, total
 
 
+AUGURIES = "Auguries"
+
+
+def _auguries_parts():
+    from n26.library.models import Action, Profile
+
+    return _by_name(Action, AUGURIES, qualifier=""), _by_name(
+        Profile, "Shivver", qualifier=""
+    )
+
+
+def _check_auguries():
+    action, actor = _auguries_parts()
+    if (
+        not action
+        or not action.requires_ended_cycle
+        or action.timing != action.Timing.POST_CYCLE
+    ):
+        return 0, 2
+    outcomes = list(action.outcomes.select_related("outcome__model_check").all()[:2])
+    if len(outcomes) != 1 or not (config := outcomes[0].outcome.model_check):
+        return 0, 2
+    if not (
+        config.stat.field_name == "willpower"
+        and config.counter.name == XP_COUNTER
+        and (config.pass_amount, config.fail_amount) == (2, -1)
+        and config.model_type.name == "Fighter"
+        and config.exclude_recovery
+        and set(config.subtypes.values_list("name", flat=True))
+        == {"Leader", "Champion"}
+    ):
+        return 0, 2
+    return 1 + int(bool(actor and _action_grants(actor, action).exists())), 2
+
+
+def grant_imported_auguries(created):
+    from n26.library.models import Profile
+
+    if any(
+        isinstance(row, Profile) and row.name.casefold() == "shivver" for row in created
+    ):
+        action, actor = _auguries_parts()
+        if action and actor and _check_auguries()[0]:
+            _attach_action_grants(action, [actor], None)
+
+
+def _create_auguries():
+    from django.db import transaction
+
+    from n26.library import authoring
+    from n26.library.models import Counter, ProfileType, Stat, Subtype
+
+    with transaction.atomic():
+        action, actor = _auguries_parts()
+        if not action:
+            _create_model_characteristics()
+            _create_progression_counters()
+            ranks = [
+                _by_name(Subtype, name) or authoring.create_subtype(name)
+                for name in ("Leader", "Champion")
+            ]
+            check = authoring.model_check(
+                _by_name(ProfileType, "Fighter"),
+                Stat.objects.in_default_pack().get(field_name="willpower"),
+                _by_name(Counter, XP_COUNTER),
+                2,
+                -1,
+                ranks,
+                True,
+            )
+            outcome = authoring.create_outcome("Read a fighter’s fortunes", check)
+            action = authoring.create_action(
+                AUGURIES, "post_cycle", requires_ended_cycle=True, outcomes=[outcome]
+            )
+        if not _check_auguries()[0]:
+            raise ValidationError(
+                "The existing Auguries action conflicts with this setup."
+            )
+        if actor:
+            _attach_action_grants(action, [actor], None)
+
+
 FIT_BIONICS = "Fit Bionics"
 TREATMENT_DISCOUNT = "Treatment discount"
 
@@ -3685,6 +3767,13 @@ STANDARD_CONTENT = {
             help="Give Leaders and Champions a post-cycle action to generate one Gang Tactic.",
             check=_check_develop_tactics,
             create=_create_develop_tactics,
+        ),
+        StandardContent(
+            key="auguries",
+            name=AUGURIES,
+            help="Let a Shivver read a Leader or Champion’s fortunes.",
+            check=_check_auguries,
+            create=_create_auguries,
         ),
         StandardContent(
             key="fit-bionics",

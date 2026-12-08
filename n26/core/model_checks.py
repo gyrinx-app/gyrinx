@@ -1,0 +1,161 @@
+"""Resolve an authored check on another fighter under the action's gang lock."""
+
+from n26.core.card import build_gang_card
+from n26.core.models import Assignment, LedgerEvent
+from n26.core.operations import Refusal
+from n26.core.promotions import _subtypes
+from n26.core.status import Status
+from n26.core.trading import computed_members
+from n26.library.models import Dice
+
+
+def definition(config):
+    return {
+        "type": str(config.model_type_id),
+        "subtypes": sorted(
+            str(key) for key in config.subtypes.values_list("pk", flat=True)
+        ),
+        "exclude_recovery": config.exclude_recovery,
+        "stat": str(config.stat_id),
+        "counter": str(config.counter_id),
+        "pass": config.pass_amount,
+        "fail": config.fail_amount,
+    }
+
+
+def roster(record, config):
+    from n26.core.models import Miniature
+
+    card = build_gang_card(record.gang, with_statlines=True)
+    folds = computed_members(record.gang, card=card)
+    allowed = set(config.subtypes.values_list("pk", flat=True))
+    patients = (
+        Miniature.objects.select_related("membership__profile")
+        .filter(
+            membership__gang=record.gang,
+            membership__archived=False,
+            membership__profile__profile_type_id=config.model_type_id,
+        )
+        .exclude(pk=record.fighter_id)
+        .exclude(status=Status.DEAD)
+        .order_by("name", "pk")
+    )
+    if config.exclude_recovery:
+        patients = patients.exclude(status=Status.RECOVERY)
+    return [
+        patient
+        for patient in patients
+        if patient.pk in folds
+        and (
+            not allowed
+            or allowed & _subtypes(folds[patient.pk].card, folds[patient.pk])
+        )
+    ], folds
+
+
+def choices(record, config):
+    patients, _ = roster(record, config)
+    return [(str(patient.pk), patient.name) for patient in patients]
+
+
+def characteristic(fold, stat, actor):
+    from n26.core.render import _shape_of, effective_cell_value
+
+    profile = next(
+        (node.assignable for node in fold.card.all_nodes() if node.is_primary_profile),
+        None,
+    )
+    statline = getattr(profile, "statline", None)
+    values = (
+        {cell.statline_type_stat_id: cell.value for cell in statline.stats.all()}
+        if statline
+        else {}
+    )
+    if profile:
+        for column in _shape_of(profile, statline):
+            if column.stat_id == stat.pk:
+                raw, _, _ = effective_cell_value(
+                    column,
+                    values.get(column.pk, ""),
+                    fold.changes_for,
+                    fold.card.stat_overrides,
+                )
+                number = stat._as_int(str(raw).rstrip('"+').lstrip("+"))
+                if number is not None:
+                    return number
+                break
+    raise Refusal(f"Set {actor.name}’s {stat.full_name} on their card before rolling.")
+
+
+def preview(record, config, terms):
+    patients, folds = roster(record, config)
+    patient = next(
+        (model for model in patients if str(model.pk) == terms.get("subject")), None
+    )
+    if patient is None:
+        raise Refusal("Choose an eligible fighter from this gang.")
+    threshold = characteristic(folds[record.fighter_id], config.stat, record.fighter)
+    from n26.core.action_records import _counter_assignment
+
+    balance = _counter_assignment(
+        record.gang, patient, config.counter, "fighter", record.action
+    )
+    before = balance.counter_value.value
+    return {
+        "subject": str(patient.pk),
+        "subject_name": patient.name,
+        "actor": record.fighter.name,
+        "stat": config.stat.full_name,
+        "threshold": threshold,
+        "balance": str(balance.pk),
+        "before": before,
+        "counter": config.counter.name,
+        "pass": config.pass_amount,
+        "fail": config.fail_amount,
+    }
+
+
+def apply(op, record, config, target):
+    rolled = Dice.roll(Dice.TWO_D6)
+    passed = rolled <= target["threshold"]
+    delta = config.pass_amount if passed else config.fail_amount
+    balance = Assignment.objects.get(pk=target["balance"], gang_root=record.gang)
+    op.event(
+        record.fighter,
+        LedgerEvent.Kind.ROLLED,
+        roll=rolled,
+        dice=Dice.TWO_D6,
+        action_record=record,
+        note=config.stat.full_name,
+    )
+    after = op.tally(balance, delta, note=str(record.action), action_record=record)
+    return {
+        "roll": rolled,
+        "passed": passed,
+        "after": after,
+        "delta": after - target["before"],
+    }
+
+
+def summary(target, result):
+    if result:
+        verdict = "passed" if result["passed"] else "failed"
+        return {
+            "label": "",
+            "title": f"{target['actor']} {verdict} the {target['stat']} check",
+            "description": f"2D6 rolled {result['roll']}. {target['threshold']} or less was needed.",
+            "details": [
+                f"{target['subject_name']} · {target['counter']} {target['before']} → {result['after']}"
+            ],
+            "meta": "",
+        }
+    return {
+        "label": "",
+        "title": f"{target['actor']} will roll for {target['subject_name']}",
+        "description": f"Roll 2D6. A total of {target['threshold']} or less passes the {target['stat']} check.",
+        "details": [
+            f"Pass · {target['subject_name']} {target['pass']:+d} {target['counter']}",
+            f"Fail · {target['subject_name']} {target['fail']:+d} {target['counter']}",
+        ],
+        "meta": "",
+    }

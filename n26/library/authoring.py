@@ -1152,6 +1152,7 @@ def add_action_price_component(
 def create_outcome(
     name,
     operation=None,
+    model_check=None,
     generate_gang_tactic=None,
     remove_selected_effects=None,
     augment_carried_item=None,
@@ -1163,6 +1164,7 @@ def create_outcome(
     from n26.library.models import Outcome
 
     fields = {
+        "ModelCheck": "model_check",
         "GenerateGangTactic": "generate_gang_tactic",
         "RemoveSelectedEffects": "remove_selected_effects",
         "AugmentCarriedItem": "augment_carried_item",
@@ -1170,6 +1172,7 @@ def create_outcome(
         "ApplyChanges": "apply_changes",
     }
     configured = {
+        "model_check": model_check,
         "generate_gang_tactic": generate_gang_tactic,
         "remove_selected_effects": remove_selected_effects,
         "augment_carried_item": augment_carried_item,
@@ -1184,6 +1187,34 @@ def create_outcome(
     if sum(value is not None for value in configured.values()) != 1:
         raise ValidationError("An outcome needs exactly one operation.")
     return Outcome.objects.create(name=name, **configured, **kwargs)
+
+
+@guarded_write
+def model_check(
+    model_type,
+    stat,
+    counter,
+    pass_amount,
+    fail_amount,
+    subtypes=(),
+    exclude_recovery=False,
+    **kwargs,
+):
+    from n26.library.models import ModelCheck
+
+    configured = ModelCheck(
+        model_type=model_type,
+        stat=stat,
+        counter=counter,
+        pass_amount=pass_amount,
+        fail_amount=fail_amount,
+        exclude_recovery=exclude_recovery,
+        **kwargs,
+    )
+    configured.full_clean()
+    configured.save()
+    configured.subtypes.set(subtypes)
+    return configured
 
 
 @guarded_write

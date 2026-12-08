@@ -284,7 +284,10 @@ def undo_snapshot(record):
         )
     try:
         order = TopologicalSorter(
-            {key: sorted(parents & keys) for key, parents in dependencies.items()}
+            {
+                key: sorted(parents & keys, key=str)
+                for key, parents in dependencies.items()
+            }
         ).static_order()
         restore = [str(key) for key in order]
     except CycleError as exc:

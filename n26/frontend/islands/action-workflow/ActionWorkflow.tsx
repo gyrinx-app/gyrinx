@@ -52,6 +52,7 @@ type Facts = ActionFactsData & {
     back_label?: string;
     done_href?: string;
     tactics_href?: string;
+    modelChoices?: { value: string; label: string }[] | null;
     tacticTables?:
         | { value: string; label: string; description: string; full: boolean }[]
         | null;
@@ -1210,6 +1211,58 @@ export function ActionWorkflow(props: ActionWorkflowProps) {
                                         </Stack>
                                     </FormSection>
                                 )}
+                                {f.stage === "choose" && f.modelChoices && (
+                                    <FormSection title="Choose fighter" boxed>
+                                        {f.modelChoices.length ? (
+                                            <Field
+                                                label="Fighter"
+                                                htmlFor="check-subject"
+                                            >
+                                                <NativeSelect
+                                                    id="check-subject"
+                                                    disabled={frozen}
+                                                    name="selection"
+                                                    value={
+                                                        values.selection || ""
+                                                    }
+                                                    onChange={(event) =>
+                                                        change(
+                                                            "selection",
+                                                            event.target.value,
+                                                        )
+                                                    }
+                                                >
+                                                    <option value="">
+                                                        Choose a fighter
+                                                    </option>
+                                                    {f.modelChoices.map(
+                                                        (row) => (
+                                                            <option
+                                                                key={row.value}
+                                                                value={
+                                                                    row.value
+                                                                }
+                                                            >
+                                                                {row.label}
+                                                            </option>
+                                                        ),
+                                                    )}
+                                                </NativeSelect>
+                                                <FieldErrors
+                                                    errors={
+                                                        errors.selection || []
+                                                    }
+                                                />
+                                            </Field>
+                                        ) : (
+                                            <p>
+                                                No other fighter in this gang
+                                                meets the requirements for this
+                                                action.
+                                            </p>
+                                        )}
+                                    </FormSection>
+                                )}
                                 {f.stage === "choose" && f.tacticTables && (
                                     <FormSection
                                         title={
@@ -1270,6 +1323,7 @@ export function ActionWorkflow(props: ActionWorkflowProps) {
                                 )}
                                 {!f.effectSelection &&
                                     !f.tacticTables &&
+                                    !f.modelChoices &&
                                     ["choose", "correct"].includes(f.stage) && (
                                         <FormSection title="Choose tier" boxed>
                                             {!!errors.selection?.length && (

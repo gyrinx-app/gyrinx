@@ -280,6 +280,13 @@ class Outcome(Content):
     family = Family.FOUNDATION
 
     name = models.CharField(max_length=200)
+    model_check = models.OneToOneField(
+        "library.ModelCheck",
+        on_delete=models.PROTECT,
+        null=True,
+        blank=True,
+        related_name="outcome",
+    )
     generate_gang_tactic = models.OneToOneField(
         "library.GenerateGangTactic",
         on_delete=models.PROTECT,
@@ -328,6 +335,7 @@ class Outcome(Content):
                         "augment_carried_item",
                         "resolve_advancement",
                         "apply_changes",
+                        "model_check",
                         "generate_gang_tactic",
                         "remove_selected_effects",
                     )
@@ -345,6 +353,7 @@ class Outcome(Content):
             self.augment_carried_item
             or self.resolve_advancement
             or self.apply_changes
+            or self.model_check
             or self.generate_gang_tactic
             or self.remove_selected_effects
         )
@@ -423,6 +432,19 @@ class ActionPriceComponent(Content):
                 name="action_price_resource_is_complete",
             ),
         ]
+
+
+class ModelCheck(Content):
+    """Test an acting model's characteristic and change another model's counter."""
+
+    family = Family.FOUNDATION
+    model_type = models.ForeignKey("library.ProfileType", on_delete=models.PROTECT)
+    subtypes = models.ManyToManyField("library.Subtype", blank=True)
+    exclude_recovery = models.BooleanField(default=False)
+    stat = models.ForeignKey("library.Stat", on_delete=models.PROTECT)
+    counter = models.ForeignKey("library.Counter", on_delete=models.PROTECT)
+    pass_amount = models.SmallIntegerField()
+    fail_amount = models.SmallIntegerField()
 
 
 class GenerateGangTactic(Content):

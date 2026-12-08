@@ -4151,3 +4151,65 @@ def test_bionics_protects_parents_of_a_critical_pick(bionics, player):
     assert not choices[str(hands[1].pk)]["disabled"]
     with pytest.raises(EffectSelectionChanged):
         target(record, config, {"effects": [str(parent.pk)]})
+
+
+@pytest.mark.parametrize("rolled,expected", [(6, 6), (11, 3)])
+def test_auguries_single_and_multiple_target_flow(
+    ended_sequence, make_profile, player, client, monkeypatch, rolled, expected
+):
+    from n26.core.models import ActionRecord, LedgerEvent
+    from n26.core.operations import operation
+    from n26.library import authoring
+    from n26.library.models import Action, Counter, Dice, StatlineType, Subtype
+    from n26.library.standard_content import MODEL_STATLINE, STANDARD_CONTENT
+    from n26.tests.sandbox.actions import hire
+
+    gang, first, start = ended_sequence
+    profile = make_profile("Shivver")
+    STANDARD_CONTENT["auguries"].create()
+    STANDARD_CONTENT["auguries"].create()
+    assert STANDARD_CONTENT["auguries"].status() == "complete"
+    profile.profile_type.statline_type = StatlineType.objects.get(name=MODEL_STATLINE)
+    profile.profile_type.save()
+    authoring.set_statline(profile, willpower="7")
+    shivver = hire(gang, profile, "Serra")
+    rank = Subtype.objects.get(name="Leader")
+    xp = Counter.objects.get(name="XP")
+    with operation(gang, actor=player) as op:
+        op.assign(rank, miniature=first)
+        held = first.assignments.filter(
+            counter=xp, archived=False
+        ).first() or op.assign(xp, miniature=first)
+        op.tally(held, 4)
+    action = Action.objects.get(name="Auguries")
+    if rolled == 11:
+        extra = hire(gang, make_profile("Other reader"), "Mara")
+        with operation(gang, actor=player) as op:
+            op.assign(rank, miniature=extra)
+        selection = start(action, shivver)
+        assert {row["label"] for row in selection["facts"]["modelChoices"]} == {
+            "Rook",
+            "Mara",
+        }
+        submitted = client.post(
+            selection["commandHref"],
+            {**selection["values"], "selection": str(first.pk)},
+        )
+        review = client.get(submitted.json()["nextUrl"], follow=True).context[
+            "action_props"
+        ]
+    else:
+        review = start(action, shivver)
+    assert review["facts"]["stage"] == "review"
+    assert "Serra" in review["facts"]["reviewChoice"]["title"]
+    monkeypatch.setattr(Dice, "roll", lambda *args, **kwargs: rolled)
+    response = client.post(review["commandHref"], review["values"])
+    assert response.status_code == 200, response.content
+    assert client.post(review["commandHref"], review["values"]).json()["replayed"]
+    record = ActionRecord.objects.get(action=action)
+    assert record.review["model_result"]["after"] == expected
+    assert record.ledger_events.filter(kind=LedgerEvent.Kind.ROLLED).count() == 1
+    receipt = client.get(response.json()["nextUrl"], follow=True).context[
+        "action_props"
+    ]
+    assert "Rook" in receipt["facts"]["reviewChoice"]["details"][0]

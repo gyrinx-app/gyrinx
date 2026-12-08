@@ -1430,3 +1430,29 @@ test("changing patient clears the old selections and quotes the new treatment", 
         new FormData(container.querySelector("form")!).get("selection"),
     ).toBe("v");
 });
+
+test("submits the fighter selected for a model check as a visible form field", () => {
+    const { container } = render(
+        <ActionWorkflow
+            {...props}
+            fields={["selection"]}
+            hiddenFields={[]}
+            values={{ ...props.values, selection: "" }}
+            facts={{
+                ...props.facts,
+                stage: "choose",
+                roll: null,
+                modelChoices: [
+                    { value: "rook", label: "Rook" },
+                    { value: "mara", label: "Mara" },
+                ],
+            }}
+        />,
+    );
+    fireEvent.change(screen.getByRole("combobox", { name: "Fighter" }), {
+        target: { value: "mara" },
+    });
+    expect(
+        new FormData(container.querySelector("form")!).get("selection"),
+    ).toBe("mara");
+});

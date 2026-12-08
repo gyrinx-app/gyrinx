@@ -94,6 +94,41 @@ class TestCreatingAnAction:
             )
         assert not Action.objects.filter(name="Invalid").exists()
 
+    def test_author_can_define_a_check_for_another_fighter(self, default_pack):
+        from n26.library.models import Counter, Stat, Subtype
+        from n26.library.standard_content import STANDARD_CONTENT
+
+        STANDARD_CONTENT["auguries"].create()
+        from n26.library.models import ProfileType
+
+        rank = Subtype.objects.get(name="Champion")
+        outcome = {
+            "name": "Read the signs",
+            "operation": "model_check",
+            "otherModelType": str(ProfileType.objects.get(name="Fighter").pk),
+            "targetSubtypes": [str(rank.pk)],
+            "excludeRecovery": True,
+            "checkStat": str(Stat.objects.get(field_name="willpower").pk),
+            "checkCounter": str(Counter.objects.get(name="XP").pk),
+            "passAmount": "3",
+            "failAmount": "-2",
+        }
+        action = create_from_draft(
+            draft(
+                name="Read the signs",
+                useMode="free",
+                requiresEndedCycle=True,
+                outcomes=[outcome],
+            )
+        )
+        check = action.outcomes.get().outcome.model_check
+        assert (check.pass_amount, check.fail_amount, check.exclude_recovery) == (
+            3,
+            -2,
+            True,
+        )
+        assert list(check.subtypes.all()) == [rank]
+
     def test_authored_action_can_generate_a_tactic(self, default_pack):
         action = create_from_draft(
             draft(

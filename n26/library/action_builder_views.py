@@ -21,6 +21,7 @@ from n26.library.models import (
     RankTable,
     Slot,
     SlotType,
+    Stat,
     Subtype,
 )
 
@@ -35,6 +36,8 @@ def _options(model, **filters):
 
 
 def _outcome_detail(row):
+    if row.model_check_id:
+        return f"Test {row.model_check.stat.full_name} and change the selected fighter’s {row.model_check.counter}"
     if row.generate_gang_tactic_id:
         return "Generate one Gang Tactic from the gang’s tables"
     if row.remove_selected_effects_id:
@@ -104,6 +107,8 @@ def new_action(request):
                     .select_related("counter")
                 ],
                 "slotTypes": _options(SlotType),
+                "stats": _options(Stat),
+                "subtypes": _options(Subtype),
                 "modelTypes": _options(ProfileType),
                 "effectTypes": _options(SlotType, is_lasting_effect=True),
                 "slots": _options(Slot),
@@ -119,6 +124,8 @@ def new_action(request):
                         staged=False, pack__archived=False, pack__owner__isnull=True
                     )
                     .select_related(
+                        "model_check__stat",
+                        "model_check__counter",
                         "augment_carried_item__slot_type",
                         "remove_selected_effects__slot_type",
                         "resolve_advancement__slot",
