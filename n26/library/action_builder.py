@@ -55,6 +55,20 @@ def _integer(value, label, *, minimum=0):
     return number
 
 
+def fighter_detail_counters(values, retained=None):
+    if not isinstance(values, list) or not all(
+        isinstance(item, str) for item in values
+    ):
+        raise ValidationError("Choose a valid fighter detail.")
+    retained = retained or {}
+    return [
+        None
+        if key == "condition"
+        else retained.get(key) or _choice(Counter, key, "fighter counter")
+        for key in values
+    ]
+
+
 def _outcome(spec):
     if not isinstance(spec, dict):
         raise ValidationError("Choose a valid outcome.")
@@ -189,8 +203,15 @@ def _outcome(spec):
         operation = authoring.apply_changes(*changes)
     else:
         raise ValidationError("Choose what each outcome does.")
-    outcome = authoring.create_outcome(name, operation=operation)
-    return outcome
+    return authoring.create_outcome(
+        name,
+        operation=operation,
+        fighter_details=(
+            fighter_detail_counters(spec["fighterDetails"])
+            if "fighterDetails" in spec
+            else None
+        ),
+    )
 
 
 @transaction.atomic

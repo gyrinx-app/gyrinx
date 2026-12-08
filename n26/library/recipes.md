@@ -1339,3 +1339,9 @@ the base and supply prices, the first stabilised result, the injury table and
 its fixed tens die, discount sources and conflicting actions. In the action
 builder, choose **Treat another fighter** and select those **Critical care
 rules**. **Successful D6 roll** sets the first full recovery result.
+
+### Show details when choosing another fighter
+
+In the action builder, open **Outcomes** and choose an operation that selects another fighter. Under **Show when choosing a fighter**, add condition and lasting injuries, a counter, or both. Choose a library counter for each counter row. Use the arrows to set the reading order. Remove every detail to show only the fighter’s name and profile.
+
+For Medical Escort, show condition and lasting injuries. For Auguries, choose the XP counter so the player can compare the recipients. To change these details later, open the outcome in the content library and select **Save fighter details**. All actions using that outcome share its display settings.

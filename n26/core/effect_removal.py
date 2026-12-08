@@ -102,27 +102,6 @@ def options(rows):
     return choices
 
 
-def fighter_choice(patient, injuries):
-    from n26.core.post_cycle import fighter_label
-
-    label = fighter_label(patient)
-    conditions = [
-        name if count == 1 else f"{name} ×{count}"
-        for name, count in Counter(name for name, _ in injuries).items()
-    ]
-    critical_marker = patient.status == Status.CRITICAL and any(
-        critical for _, critical in injuries
-    )
-    if patient.status and patient.status != Status.ACTIVE and not critical_marker:
-        conditions.insert(0, Status(patient.status).label)
-    return {
-        "value": str(patient.pk),
-        "label": label["name"],
-        "profile": label["profile"],
-        "condition": " · ".join(conditions) or "No lasting injuries",
-    }
-
-
 def selection_choices(rows, configured):
     if not configured.other_model_type_id:
         return [], options(
@@ -140,12 +119,7 @@ def selection_choices(rows, configured):
     for group in grouped.values():
         if configured.exclude_critical and all(row.removes_critical for row in group):
             continue
-        patients.append(
-            fighter_choice(
-                group[0].miniature_root,
-                [(row.pickable.name, row.causes_critical) for row in group],
-            )
-        )
+        patients.append(group[0].miniature_root)
         for row, choice in zip(group, options(group), strict=True):
             choices.append(
                 {

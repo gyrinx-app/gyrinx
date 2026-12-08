@@ -4189,6 +4189,8 @@ def test_auguries_single_and_multiple_target_flow(
         op.tally(held, 4)
     action = Action.objects.get(name="Auguries")
     if rolled == 11:
+        xp.annotation = "advancement"
+        xp.save(update_fields=["annotation"])
         extra = hire(gang, make_profile("Other reader"), "Mara")
         with operation(gang, actor=player) as op:
             op.assign(rank, miniature=extra)
@@ -4197,6 +4199,15 @@ def test_auguries_single_and_multiple_target_flow(
             "Rook",
             "Mara",
         }
+        by_name = {
+            row["label"]: row["details"] for row in selection["facts"]["modelChoices"]
+        }
+        assert by_name["Rook"] == ["XP (advancement) 4"]
+        assert by_name["Mara"] == [
+            "XP (advancement) 0"
+            if extra.assignments.filter(counter=xp, archived=False).exists()
+            else "XP (advancement) —"
+        ]
         submitted = client.post(
             selection["commandHref"],
             {**selection["values"], "selection": str(first.pk)},
@@ -4353,7 +4364,7 @@ def test_medical_escort_confirmed_treatment(
             "value": str(patient.pk),
             "label": patient.name,
             "profile": "Worker",
-            "condition": "Critical Injury",
+            "details": ["Critical Injury"],
         }
     ]
     response = client.post(

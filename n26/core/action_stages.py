@@ -1514,9 +1514,11 @@ def _choose_outcome(command, fighter, record, outcomes):
 
 def _choose_model(command, fighter, record, *, start=None, start_form=None):
     from n26.core import model_checks
+    from n26.core.fighter_choices import fighter_choices
 
     config = record.outcome.operation
-    patients = model_checks.candidates(record, config)
+
+    patients, folds = model_checks.candidates(record, config)
     choices = [(str(patient.pk), patient.name) for patient in patients]
     care = getattr(config, "medical_care", None)
     if (
@@ -1584,7 +1586,7 @@ def _choose_model(command, fighter, record, *, start=None, start_form=None):
         stage="choose",
         form=form,
         medical_options=options(record, care) if care else None,
-        model_choices=model_checks.fighter_choices(record, patients),
+        model_choices=fighter_choices(record, patients, folds=folds),
         submit_label="Review" if choices else "",
         submit_variant="primary",
     )
@@ -1649,6 +1651,7 @@ def _choose_effects(
     command, fighter, record, configured, *, start_form=None, start=None
 ):
     from n26.core.effect_removal import assignments, discount, selection_choices
+    from n26.core.fighter_choices import fighter_choices
 
     patients, choices = selection_choices(
         list(assignments(record, configured)), configured
@@ -1679,7 +1682,7 @@ def _choose_effects(
         stage="choose",
         form=form,
         effect_selection={
-            "patients": patients,
+            "patients": fighter_choices(record, patients),
             "choices": choices,
             "anotherModel": bool(configured.other_model_type_id),
             "discount": reduction,

@@ -13,6 +13,48 @@ const props: ActionBuilderProps = {
 };
 
 describe("action builder", () => {
+    it("saves fighter details in display order and permits an empty list", async () => {
+        const user = userEvent.setup();
+        const { container } = render(
+            <ActionBuilder
+                {...props}
+                draft={JSON.stringify({
+                    name: "Read fortunes",
+                    useMode: "free",
+                    outcomes: [
+                        {
+                            name: "Read",
+                            operation: "model_check",
+                            fighterDetails: ["condition"],
+                        },
+                    ],
+                })}
+            />,
+        );
+        const step = (name: string) =>
+            user.click(screen.getByRole("button", { name }));
+        const saved = () =>
+            JSON.parse(
+                container.querySelector<HTMLInputElement>(
+                    'input[name="draft"]',
+                )!.value,
+            ).outcomes[0].fighterDetails;
+        await step("3. Outcomes");
+        await step("Add detail");
+        await user.selectOptions(
+            screen.getByLabelText("Counter", { exact: true }),
+            "xp",
+        );
+        await step("Move detail 2 up");
+        await step("4. Review");
+        expect(saved()).toEqual(["xp", "condition"]);
+        await step("3. Outcomes");
+        await step("Remove detail 1");
+        await step("Remove detail 1");
+        await step("4. Review");
+        expect(saved()).toEqual([]);
+    });
+
     it("keeps the price of a paid action when moving it into the sequence", async () => {
         const user = userEvent.setup();
         const { container } = render(

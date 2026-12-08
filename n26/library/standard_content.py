@@ -3657,7 +3657,9 @@ def _create_auguries():
                 ranks,
                 True,
             )
-            outcome = authoring.create_outcome("Read a fighter’s fortunes", check)
+            outcome = authoring.create_outcome(
+                "Read a fighter’s fortunes", check, fighter_details=[check.counter]
+            )
             action = authoring.create_action(
                 AUGURIES, "post_cycle", requires_ended_cycle=True, outcomes=[outcome]
             )

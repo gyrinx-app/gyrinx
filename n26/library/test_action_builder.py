@@ -94,7 +94,9 @@ class TestCreatingAnAction:
             )
         assert not Action.objects.filter(name="Invalid").exists()
 
-    def test_author_can_define_a_check_for_another_fighter(self, default_pack):
+    def test_author_can_define_a_check_for_another_fighter(
+        self, default_pack, admin_client
+    ):
         from n26.library.models import Counter, Stat, Subtype
         from n26.library.standard_content import STANDARD_CONTENT
 
@@ -110,6 +112,7 @@ class TestCreatingAnAction:
             "excludeRecovery": True,
             "checkStat": str(Stat.objects.get(field_name="willpower").pk),
             "checkCounter": str(Counter.objects.get(name="XP").pk),
+            "fighterDetails": [str(Counter.objects.get(name="XP").pk), "condition"],
             "passAmount": "3",
             "failAmount": "-2",
         }
@@ -128,6 +131,34 @@ class TestCreatingAnAction:
             True,
         )
         assert list(check.subtypes.all()) == [rank]
+        configured = check.outcome
+        path = reverse("authoring-detail", args=["outcome", configured.pk])
+
+        def displayed():
+            return list(
+                configured.fighter_details.values_list("counter__name", flat=True)
+            )
+
+        assert displayed() == ["XP", None]
+        assert (
+            admin_client.get(path).context["fighter_details"]["values"]
+            == outcome["fighterDetails"]
+        )
+
+        def save(values):
+            return admin_client.post(
+                path, {"act": "fighter-details", "details": json.dumps(values)}
+            )
+
+        assert save(list(reversed(outcome["fighterDetails"]))).status_code == 302
+        assert displayed() == [None, "XP"]
+        assert save(["condition", "condition"]).context["fighter_details"]["error"]
+        assert save(["bad-counter"]).context["fighter_details"]["error"]
+        assert displayed() == [None, "XP"]
+        assert save([]).status_code == 302
+        assert displayed() == []
+        check.refresh_from_db()
+        assert (check.pass_amount, check.fail_amount) == (3, -2)
 
     def test_authored_action_can_generate_a_tactic(self, default_pack):
         action = create_from_draft(

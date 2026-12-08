@@ -1159,6 +1159,7 @@ def create_outcome(
     augment_carried_item=None,
     resolve_advancement=None,
     apply_changes=None,
+    fighter_details=None,
     **kwargs,
 ):
     """A reusable named result with one typed operation configuration."""
@@ -1189,7 +1190,33 @@ def create_outcome(
         configured[field] = operation
     if sum(value is not None for value in configured.values()) != 1:
         raise ValidationError("An outcome needs exactly one operation.")
-    return Outcome.objects.create(name=name, **configured, **kwargs)
+    outcome = Outcome.objects.create(name=name, **configured, **kwargs)
+    if fighter_details is not None or outcome.chooses_fighter:
+        set_fighter_choice_details(
+            outcome, [None] if fighter_details is None else fighter_details
+        )
+    return outcome
+
+
+@guarded_write
+def set_fighter_choice_details(outcome, details):
+    """Replace the ordered choice details. A blank counter shows condition and injuries."""
+    from n26.library.models import FighterChoiceDetail, Outcome
+
+    outcome = Outcome.objects.select_for_update().get(pk=outcome.pk)
+    if not outcome.chooses_fighter:
+        raise ValidationError(
+            "This outcome does not ask the player to choose a fighter."
+        )
+    if len(set(details)) != len(details):
+        raise ValidationError("Choose each detail only once.")
+    outcome.fighter_details.all().delete()
+    FighterChoiceDetail.objects.bulk_create(
+        [
+            FighterChoiceDetail(outcome=outcome, counter=counter, position=position)
+            for position, counter in enumerate(details)
+        ]
+    )
 
 
 @guarded_write

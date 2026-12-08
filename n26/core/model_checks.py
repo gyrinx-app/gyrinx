@@ -1,10 +1,7 @@
 """Resolve an authored check on another fighter under the action's gang lock."""
 
-from collections import defaultdict
-
 from n26.core import model_treatment
 from n26.core.card import build_gang_card
-from n26.core.effect_removal import fighter_choice, held_picks, sets_critical_status
 from n26.core.models import Assignment, LedgerEvent
 from n26.core.operations import Refusal
 from n26.core.promotions import _subtypes
@@ -65,27 +62,8 @@ def candidates(record, config):
             model_treatment.candidates(record, config).select_related(
                 "membership__profile"
             )
-        )
-    patients, _ = roster(record, config)
-    return patients
-
-
-def fighter_choices(record, patients):
-    injuries = defaultdict(list)
-    picks = (
-        held_picks(record)
-        .filter(
-            miniature_root_id__in=[patient.pk for patient in patients],
-            pickable__slot_type__is_lasting_effect=True,
-        )
-        .annotate(critical_marker=sets_critical_status())
-        .order_by("pickable__name", "pk")
-    )
-    for key, name, critical in picks.values_list(
-        "miniature_root_id", "pickable__name", "critical_marker"
-    ):
-        injuries[key].append((name, critical))
-    return [fighter_choice(patient, injuries[patient.pk]) for patient in patients]
+        ), None
+    return roster(record, config)
 
 
 def characteristic(fold, stat, actor):
