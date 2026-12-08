@@ -179,7 +179,9 @@ function Catalogue(
                             onSelectionChange={setSelected}
                         />
                     </FormSection>
-                    <AssetInput {...props.income} />
+                    <FormSection boxed>
+                        <AssetInput {...props.income} />
+                    </FormSection>
                 </>
             ) : (
                 <Alert title="Nothing to add" dismissible={false}>
