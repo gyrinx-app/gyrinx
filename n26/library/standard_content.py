@@ -3244,7 +3244,7 @@ def develop_tactics_action():
 
 
 def _develop_tactics_grants(rank, action, spyrer):
-    # Older packs can already have an unrestricted rank grant. Keep its authored scope.
+    # An unrestricted rank grant also satisfies the recipe. Preserve its authored scope.
     grants = _action_grants(rank, action)
     if spyrer:
         from django.db.models import Q
@@ -4060,7 +4060,7 @@ def _core_action_names():
 
     return set(
         Action.objects.in_default_pack()
-        .filter(qualifier="", timing=Action.Timing.POST_CYCLE)
+        .filter(qualifier="")
         .annotate(key=Lower("name"))
         .filter(key__in=[name.lower() for name in CORE_POST_CYCLE_ACTIONS])
         .values_list("key", flat=True)

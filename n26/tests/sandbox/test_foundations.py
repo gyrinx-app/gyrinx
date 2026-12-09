@@ -118,15 +118,21 @@ def test_core_post_cycle_baseline_preserves_authored_actions(
         "Visit Trading Post",
         "Train",
     }
-    train = Action.objects.create(name="TRAIN", timing="post_cycle", staged=True)
+    train = Action.objects.create(
+        name="TRAIN", timing=Action.Timing.RECRUITMENT, staged=True
+    )
     train_id = train.pk
     seed = STANDARD_CONTENT["core-post-cycle-actions"]
     assert seed.check() == (1, 7)
     response = client.post("/n26/authoring/foundations/", {"create": seed.key})
     assert response.status_code == 302
     assert seed.check() == (7, 7)
-    actions = Action.objects.in_default_pack().filter(timing="post_cycle")
+    actions = Action.objects.in_default_pack()
     assert {a.name.lower() for a in actions} == {name.lower() for name in expected}
+    assert (
+        actions.exclude(pk=train_id).filter(timing=Action.Timing.POST_CYCLE).count()
+        == 6
+    )
     tactics = actions.get(name="Develop Tactics")
     for rank in ("Leader", "Champion"):
         grant = Subtype.objects.get(name=rank).modifiers.get(
@@ -138,6 +144,7 @@ def test_core_post_cycle_baseline_preserves_authored_actions(
     seed.create()
     assert set(actions.values_list("pk", flat=True)) == identities
     train.refresh_from_db()
+    assert train.timing == Action.Timing.RECRUITMENT
     assert train.pk == train_id and train.staged and not train.outcomes.exists()
 
 
