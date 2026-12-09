@@ -6,6 +6,7 @@ import {
     ButtonLink,
     FieldErrors,
     FormActions,
+    useWorkflowForm,
     RadioOption,
     FormSection,
     IncomeTooltip,
@@ -44,105 +45,133 @@ export type TerritoryBoonChoicesProps = {
     effects: { name: string; text: string }[];
     saveUrl: string;
     csrfToken: string;
+    recoveryKey: string;
     snapshot: string;
 };
 
-export class BoonRefreshRequired extends Error {}
-export class BoonSaveUncertain extends Error {
-    constructor() {
-        super("The save could not be confirmed. Retry to check your choices.");
-    }
+type EditorProps = TerritoryBoonChoicesProps & {
+    onRefresh: () => Promise<TerritoryBoonChoicesProps>;
+};
+
+function choiceValues(
+    editor: TerritoryBoonChoicesProps,
+): Record<string, string> {
+    return Object.fromEntries(
+        editor.groups.map((group) => ["choice_" + group.key, group.selected]),
+    );
 }
 
-export function TerritoryBoonChoices(
-    initial: TerritoryBoonChoicesProps & {
-        onSave: (
-            values: Record<string, string>,
-            current: TerritoryBoonChoicesProps,
-        ) => Promise<{ editor: TerritoryBoonChoicesProps; message: string }>;
-        onRefresh: () => Promise<TerritoryBoonChoicesProps>;
-    },
-) {
+export function TerritoryBoonChoices(initial: EditorProps) {
     const [props, setProps] = useState<TerritoryBoonChoicesProps>(initial);
+    const [revision, setRevision] = useState(0);
+    return (
+        <BoonForm
+            key={revision}
+            props={props}
+            onSave={setProps}
+            onRefresh={initial.onRefresh}
+            onReview={(editor) => {
+                setProps(editor);
+                setRevision((value) => value + 1);
+            }}
+        />
+    );
+}
+
+function BoonForm({
+    props,
+    onSave,
+    onReview,
+    onRefresh,
+}: {
+    props: TerritoryBoonChoicesProps;
+    onSave: (editor: TerritoryBoonChoicesProps) => void;
+    onReview: (editor: TerritoryBoonChoicesProps) => void;
+    onRefresh: EditorProps["onRefresh"];
+}) {
     const id = useId();
     const showLabels = props.showLabels ?? props.groups.length > 1;
-    const original = Object.fromEntries(
-        props.groups.map((group) => [group.key, group.selected]),
-    );
-    const [selected, setSelected] = useState(original);
-    const [pending, setPending] = useState(false);
-    const [error, setError] = useState("");
-    const [recovery, setRecovery] = useState<"refresh" | "retry" | null>(null);
-    const needsRefresh = recovery === "refresh";
-    const dirty = props.groups.some(
-        (group) => selected[group.key] !== original[group.key],
-    );
-    function apply(editor: TerritoryBoonChoicesProps) {
-        setRecovery(null);
-        setProps(editor);
-        setSelected(
-            Object.fromEntries(
-                editor.groups.map((group) => [group.key, group.selected]),
-            ),
-        );
-        setError("");
-    }
-    async function refresh() {
-        setPending(true);
-        try {
-            apply(await initial.onRefresh());
-        } catch (failure) {
-            setError(
-                failure instanceof Error
-                    ? failure.message
-                    : "Could not load choices.",
-            );
-        } finally {
-            setPending(false);
-        }
-    }
-    async function save() {
-        if (!dirty || pending || needsRefresh) return;
-        setPending(true);
-        setError("");
-        try {
-            const result = await initial.onSave(
-                Object.fromEntries(
-                    props.groups
-                        .filter(
-                            (group) =>
-                                selected[group.key] !== original[group.key],
-                        )
-                        .map((group) => [group.key, selected[group.key]]),
-                ),
-                props,
-            );
-            apply(result.editor);
+    const original = choiceValues(props);
+    const [refreshing, setRefreshing] = useState(false);
+    const [refreshError, setRefreshError] = useState("");
+    const form = useWorkflowForm<Record<string, string>>({
+        values: { snapshot: props.snapshot, ...original },
+        optionalRecoveryFields: Object.keys(original),
+        errors: {},
+        commandHref: props.saveUrl,
+        recoveryKey: props.recoveryKey,
+        csrfToken: props.csrfToken,
+        interpret(status, data) {
+            if (typeof data.error === "string") {
+                if (status === 409)
+                    return {
+                        kind: "conflict",
+                        errors: { choices: [data.error] },
+                    };
+                if (status === 400)
+                    return {
+                        kind: "invalid",
+                        errors: { choices: [data.error] },
+                    };
+            }
+            const editor = data.editor as TerritoryBoonChoicesProps | undefined;
+            if (
+                status !== 200 ||
+                !editor?.snapshot ||
+                !Array.isArray(editor.groups)
+            )
+                return null;
+            form.setValues({
+                snapshot: editor.snapshot,
+                ...choiceValues(editor),
+            });
+            onSave(editor);
+
             window.dispatchEvent(
                 new CustomEvent("toast", {
                     detail: {
-                        message: result.message,
+                        message:
+                            typeof data.message === "string"
+                                ? data.message
+                                : "Boons saved.",
                         variant: "success",
                         duration: 4000,
                     },
                 }),
             );
+            return { kind: "completed" };
+        },
+        onComplete() {},
+    });
+    const needsRefresh = form.conflicted;
+    const pending = form.pending || refreshing;
+    const error = refreshError || form.notice || form.errors.choices?.[0];
+    const dirty = Object.keys(original).some(
+        (key) => form.values[key] !== original[key],
+    );
+    async function refresh() {
+        setRefreshing(true);
+        try {
+            const editor = await onRefresh();
+            form.review(() => onReview(editor));
         } catch (failure) {
-            setRecovery(
-                failure instanceof BoonRefreshRequired
-                    ? "refresh"
-                    : failure instanceof BoonSaveUncertain
-                      ? "retry"
-                      : recovery,
-            );
-            setError(
+            setRefreshError(
                 failure instanceof Error
                     ? failure.message
-                    : "Could not save boons. Try again.",
+                    : "Could not load choices.",
             );
         } finally {
-            setPending(false);
+            setRefreshing(false);
         }
+    }
+    function save() {
+        if (pending || needsRefresh || (!dirty && !form.uncertain)) return;
+        const body = new URLSearchParams({ snapshot: props.snapshot });
+        for (const key of Object.keys(original)) {
+            if (form.values[key] !== original[key])
+                body.set(key, form.values[key]);
+        }
+        void form.submit(body);
     }
     const details = props.details;
     return (
@@ -208,7 +237,7 @@ export function TerritoryBoonChoices(
                                     </div>
                                     <fieldset
                                         aria-labelledby={`${id}-group-${index}`}
-                                        disabled={pending || recovery !== null}
+                                        disabled={form.frozen || refreshing}
                                         className="min-w-0"
                                     >
                                         {group.options.map((option) => (
@@ -219,17 +248,20 @@ export function TerritoryBoonChoices(
                                                 label={option.label}
                                                 description={option.description}
                                                 checked={
-                                                    selected[group.key] ===
-                                                    option.value
+                                                    form.values[
+                                                        "choice_" + group.key
+                                                    ] === option.value
                                                 }
                                                 disabled={option.disabled}
                                                 onChange={() => {
-                                                    setError("");
-                                                    setSelected((previous) => ({
-                                                        ...previous,
-                                                        [group.key]:
-                                                            option.value,
-                                                    }));
+                                                    form.setValues(
+                                                        (previous) => ({
+                                                            ...previous,
+                                                            ["choice_" +
+                                                            group.key]:
+                                                                option.value,
+                                                        }),
+                                                    );
                                                 }}
                                             />
                                         ))}
@@ -253,7 +285,12 @@ export function TerritoryBoonChoices(
                             </div>
                         )}
                         {error && (
-                            <div role="alert" className="mt-3">
+                            <div
+                                role="alert"
+                                ref={form.summary}
+                                tabIndex={-1}
+                                className="mt-3"
+                            >
                                 <FieldErrors errors={[error]} />
                                 {needsRefresh && (
                                     <Button
@@ -272,18 +309,25 @@ export function TerritoryBoonChoices(
                                 type="submit"
                                 variant="success"
                                 size="sm"
-                                disabled={!dirty || pending || needsRefresh}
+                                disabled={
+                                    (!dirty && !form.uncertain) ||
+                                    pending ||
+                                    needsRefresh
+                                }
                             >
                                 {pending
                                     ? "Saving…"
-                                    : recovery === "retry"
+                                    : form.uncertain
                                       ? "Retry save"
                                       : "Save"}
                             </Button>
                         </FormActions>
                     </form>
                     <CardControlsContext.Provider
-                        value={{ csrfToken: props.csrfToken, frozen: false }}
+                        value={{
+                            csrfToken: props.csrfToken,
+                            frozen: form.frozen || refreshing,
+                        }}
                     >
                         {props.otherChoices.map((row) => (
                             <div key={row.label}>

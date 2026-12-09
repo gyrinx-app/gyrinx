@@ -87,6 +87,13 @@ export function useWorkflowForm<
               : "",
     );
     const inFlight = useRef(false);
+    const mounted = useRef(true);
+    useEffect(() => {
+        mounted.current = true;
+        return () => {
+            mounted.current = false;
+        };
+    }, []);
     const saved = useRef(false);
     const unknownOutcome = useRef(!!recovery && !recovery.rejected);
     const submitted = useRef<URLSearchParams | null>(recovery?.body ?? null);
@@ -151,8 +158,10 @@ export function useWorkflowForm<
                 body,
                 options.csrfToken,
             );
+            if (!mounted.current) return;
             const result = options.interpret(status, data);
             if (result?.kind === "saved" || result?.kind === "completed") {
+                setErrors({});
                 saved.current = true;
                 unknownOutcome.current = false;
                 clearRecovery(options.recoveryKey);
@@ -190,6 +199,7 @@ export function useWorkflowForm<
                 );
             }
         } catch (error) {
+            if (!mounted.current) return;
             const problem =
                 error instanceof CommandError
                     ? error
@@ -219,7 +229,7 @@ export function useWorkflowForm<
             ),
         );
     }
-    function review(url: string) {
+    function review(destination: string | (() => void)) {
         if (!conflicted || inFlight.current) return;
         try {
             sessionStorage.removeItem(options.recoveryKey);
@@ -230,7 +240,11 @@ export function useWorkflowForm<
             return;
         }
         unknownOutcome.current = false;
-        (options.onNavigate ?? ((href) => window.location.replace(href)))(url);
+        if (typeof destination === "function") destination();
+        else
+            (options.onNavigate ?? ((href) => window.location.replace(href)))(
+                destination,
+            );
     }
     function recoverAt(url: string, element: HTMLFormElement) {
         if (inFlight.current) return;
