@@ -69,5 +69,5 @@ def test_the_500_page_shows_one_reportable_error_id(existing_id):
     if existing_id is not None:
         assert ids == [existing_id]
     assert f"<code>{ids[0]}</code>" in body
-    assert "Please include this ID when reporting the issue" in body
+    assert "Include this ID if you report the issue." in body
     assert "<!DOCTYPE html>" in body

@@ -15,7 +15,7 @@ links application records when a trace header is unavailable.
 | `http_route_response` | All 4xx/5xx and a 10% sample of successful responses | `route`, `status`, `duration_ms`, `request_id`, `trace_id`, `sampled` |
 | `http_request_exception` | An unexpected exception escaped request handling | `route`, `error_type`, `error_id`, `duration_ms`, `request_id`, `trace_id` |
 | `db_pool_stats` | Once per minute per worker with an active psycopg pool | `pool_size`, `pool_available`, `requests_waiting`, `requests_queued`, `requests_errors` |
-| `db_pool_timeout` | A request failed to acquire a database connection | `route`, `request_id`, `trace_id` |
+| `db_pool_timeout` | A request failed to acquire a database connection | `route`, `error_id`, `request_id`, `trace_id`, `pool` |
 | `event_*` | Persisted user action, also sent to Cloud Logging | `user_id`, `session_fingerprint`, `noun`, `verb`, `request_id`, `trace_id` |
 
 N23 `Event` rows and N26 `LedgerEvent` rows persist indexed `request_id` and
@@ -76,7 +76,24 @@ jsonPayload.event="http_request_exception"
 For an alert, group the Cloud Run request logs by source IP and URL path,
 then inspect `http_route_response` for the affected route and `db_pool_stats`
 for growing `requests_waiting`, depleted `pool_available`, and rising
-`requests_errors`. The app's response sample is useful for route timing; use
+`requests_errors`. Each `db_pool_timeout` also records a snapshot of that
+worker's pool. An empty pool at `pool_max` with queued requests and no
+connection errors points to checkout contention. Rising `connections_errors`
+calls for checking the psycopg warnings and Cloud SQL logs. Compare the
+timestamps with Cloud Run instance starts and request bursts. The 9 December
+2026 incident followed a burst of requests to nonexistent paths during
+instance startup. The affected worker filled its six-connection pool and had
+five callers still queued at the next pool sample. A burst on 4 December
+also filled worker pools just after two instances started.
+
+Psycopg checks pooled connections on checkout, replaces broken connections,
+and retries physical connects with backoff. Production allows three seconds
+per physical connect attempt and an eight-second pool checkout wait.
+An unhandled checkout timeout returns HTTP 503 with a 10-second
+`Retry-After` and an error ID. Requests and writes are never replayed by
+this recovery path.
+
+The app's response sample is useful for route timing; use
 Cloud Run request metrics for total request and error rates. A 302 from the
 custom CSRF handler is identified by `security_request.action="csrf"`, not
 by status alone. Rejected login attempts carry a keyed `target_fingerprint`.
@@ -86,9 +103,9 @@ compare a known account identifier against those fingerprints locally.
 
 ## Reconstruct one request
 
-1. Start from an alert by filtering `http_request_exception` or
-   `security_request` events to its time window. Start from a generic 500 page
-   by searching application logs for its exact `jsonPayload.labels.error_id`.
+1. Start from an alert by filtering `db_pool_timeout`, `http_request_exception`,
+   or `security_request` events to its time window. From a 500 or 503 page,
+   search application logs for its exact `jsonPayload.labels.error_id`.
 2. Once the application event is identified, copy its `trace_id` and search
    Cloud Run request and application logs with
    `trace="projects/PROJECT_ID/traces/TRACE_ID"`.
@@ -110,8 +127,8 @@ Versioned policy definitions live in [monitoring](monitoring/). The existing
 uptime alert detects external unavailability; these policies add pool timeout,
 sustained 5xx/429, authentication-rejection, sensitive-request-rejection, and
 unexpected-exception alerts. They use the existing operations notification
-channel. Apply them
-**after the application revision is deployed**, with a Monitoring editor
+channel. The pool timeout policy uses an event emitted by existing revisions.
+Apply the policies with a Monitoring editor
 account and the channel resource name for the intended project:
 
 ```bash
@@ -124,7 +141,7 @@ bash scripts/provision_security_monitoring.sh \
   --notification-channel projects/windy-ellipse-440618-p9/notificationChannels/7536541924529136581
 ```
 
-The script upserts three log-based counters and five policies by display name.
+The script upserts four log-based counters and five policies by display name.
 It leaves unrelated policies alone. Verify all five are enabled in Cloud
 Monitoring and that the configured channel receives a test notification. The
 counters start when created and do not backfill earlier logs. Review thresholds
@@ -134,7 +151,9 @@ The sensitive-request policy pages only for sustained higher-confidence
 privileged, internal-service, and webhook failures. Routine unauthenticated
 access and invalid-host scans remain available in `security_request` logs but
 do not contribute to the pager metric.
-The pool-timeout log alert limits notifications to one every five minutes.
+The pool timeout policy pages at three or more failed checkouts in ten minutes
+across serving revisions. It counts one application event per failed checkout
+and ignores duplicate stack traces.
 
 ## Clear historical database values after deployment
 

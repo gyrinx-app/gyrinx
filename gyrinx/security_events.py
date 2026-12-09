@@ -10,6 +10,7 @@ from uuid import uuid4
 from django.conf import settings
 from django.core import signals
 from django.core.exceptions import PermissionDenied, SuspiciousOperation
+from django.db import connections
 from django.dispatch import receiver
 from django.http import Http404
 from django.utils.functional import SimpleLazyObject
@@ -120,30 +121,35 @@ def has_pool_timeout(exception):
     return False
 
 
+def database_pool_stats():
+    """Read the existing default pool without opening a database connection."""
+    pools = getattr(connections["default"], "_connection_pools", {})
+    pool = pools.get("default")
+    return pool.get_stats() if pool is not None else None
+
+
 def emit_pool_timeout(request):
     """Record a failed database checkout without exception or request contents."""
     track(
         "db_pool_timeout",
+        error_id=error_id(request),
         route=request_route(request),
         request_id=request_id(request),
         trace_id=trace_id(request),
+        pool=database_pool_stats(),
     )
 
 
 @receiver(signals.got_request_exception)
-def record_pool_timeout(sender, request, **kwargs):
-    """Catch unhandled view and middleware timeouts at Django's 500 boundary."""
-    if has_pool_timeout(sys.exc_info()[1]):
-        emit_pool_timeout(request)
-
-
-@receiver(signals.got_request_exception)
 def record_request_exception(sender, request, **kwargs):
-    """Emit one bounded record that joins an unexpected 500 to its request."""
-    exception = sys.exc_info()[1]
+    """Correlate an unhandled request failure with its pool or exception event."""
+    exception = sys.exception()
     if exception is None or isinstance(
         exception, (Http404, PermissionDenied, SuspiciousOperation)
     ):
+        return
+    if has_pool_timeout(exception):
+        emit_pool_timeout(request)
         return
     started = getattr(request, "_security_started_at", None)
     track(
