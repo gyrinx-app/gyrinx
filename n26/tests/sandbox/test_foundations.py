@@ -104,6 +104,75 @@ class TestTheSeedsThemselves:
         assert (strength.minimum, strength.maximum) == (2, 8)
 
 
+def test_core_post_cycle_baseline_preserves_authored_actions(
+    author, client, default_pack
+):
+    from n26.library.models import Action
+
+    expected = {
+        "Medical Escort",
+        "Fit Bionics",
+        "Develop Tactics",
+        "Visit Chop Shop",
+        "Work Territory",
+        "Visit Trading Post",
+        "Train",
+    }
+    train = Action.objects.create(
+        name="TRAIN", timing=Action.Timing.RECRUITMENT, staged=True
+    )
+    train_id = train.pk
+    seed = STANDARD_CONTENT["core-post-cycle-actions"]
+    assert seed.check() == (1, 7)
+    response = client.post("/n26/authoring/foundations/", {"create": seed.key})
+    assert response.status_code == 302
+    assert seed.check() == (7, 7)
+    actions = Action.objects.in_default_pack()
+    assert {a.name.lower() for a in actions} == {name.lower() for name in expected}
+    assert (
+        actions.exclude(pk=train_id).filter(timing=Action.Timing.POST_CYCLE).count()
+        == 6
+    )
+    tactics = actions.get(name="Develop Tactics")
+    for rank in ("Leader", "Champion"):
+        grant = Subtype.objects.get(name=rank).modifiers.get(
+            adds_assignable__action=tactics
+        )
+        condition = grant.targets_miniature.has_subtypes.get()
+        assert condition.negate and condition.subtypes.get().name == "Spyrer"
+    identities = set(actions.values_list("pk", flat=True))
+    seed.create()
+    assert set(actions.values_list("pk", flat=True)) == identities
+    train.refresh_from_db()
+    assert train.timing == Action.Timing.RECRUITMENT
+    assert train.pk == train_id and train.staged and not train.outcomes.exists()
+
+
+def test_post_cycle_grants_follow_published_specialist_names(
+    default_pack, make_profile
+):
+    from n26.library.models import Action
+    from n26.library.standard_content import grant_imported_escort, grant_imported_tend
+
+    STANDARD_CONTENT["medical-escort"].create()
+    STANDARD_CONTENT["tend-arthromite"].create()
+    herder = make_profile("Nomad Arthromite Herder")
+    wytch = make_profile("Chem Wytch")
+    apprentice = make_profile("Apprentice Chem Wytch")
+    other = make_profile("Chem Wytch", qualifier="Tutorial")
+    imported = [herder, wytch, apprentice, other]
+    for _ in range(2):
+        grant_imported_escort(imported)
+        grant_imported_tend(imported)
+    escort = Action.objects.get(name="Medical Escort")
+    tend = Action.objects.get(name="Tend Arthromite")
+    assert herder.modifiers.filter(adds_assignable__action=tend).count() == 1
+    assert wytch.modifiers.filter(adds_assignable__action=escort).count() == 1
+    assert wytch.modifiers.filter(contributes_to_counter__amount=20).count() == 1
+    for profile in (apprentice, other):
+        assert not profile.modifiers.filter(adds_assignable__action=escort).exists()
+
+
 class TestWhatTheSeedsCreate:
     def test_the_model_characteristics_are_the_thirteen(self, default_pack):
         STANDARD_CONTENT["model-characteristics"].create()

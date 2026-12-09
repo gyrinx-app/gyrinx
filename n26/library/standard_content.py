@@ -3091,7 +3091,7 @@ def _check_territory_actions():
     ), len(TERRITORY_ACTIONS)
 
 
-def _create_territory_actions():
+def _create_territory_actions(*, only=None):
     from django.db import transaction
 
     from n26.library import authoring
@@ -3116,6 +3116,8 @@ def _create_territory_actions():
             excluded_subtype,
             _,
         ) in _territory_action_content():
+            if only is not None and name != only:
+                continue
             if action is None:
                 outcome = authoring.create_outcome(
                     f"{name} credits",
@@ -3238,7 +3240,20 @@ DEVELOP_TACTICS_MODIFIERS = [
 def develop_tactics_action():
     from n26.library.models import Action
 
-    return _by_name(Action, DEVELOP_TACTICS_ACTION)
+    return _by_name(Action, DEVELOP_TACTICS_ACTION, qualifier="")
+
+
+def _develop_tactics_grants(rank, action, spyrer):
+    # An unrestricted rank grant also satisfies the recipe. Preserve its authored scope.
+    grants = _action_grants(rank, action)
+    if spyrer:
+        from django.db.models import Q
+
+        from n26.library.models import Modifier
+
+        restricted = _action_grants(rank, action, excluded_subtype=spyrer)
+        return Modifier.objects.filter(Q(pk__in=grants) | Q(pk__in=restricted))
+    return grants
 
 
 def develop_tactics_grant_modifiers():
@@ -3249,10 +3264,13 @@ def develop_tactics_grant_modifiers():
     preserved = Q(pk__in=())
     action = develop_tactics_action()
     if action is not None:
+        spyrer = _by_name(Subtype, "Spyrer", qualifier="")
         for rank in DEVELOP_TACTICS_RANKS:
             subtype = _by_name(Subtype, rank)
             if subtype:
-                preserved |= Q(pk__in=_action_grants(subtype, action).values("pk"))
+                preserved |= Q(
+                    pk__in=_develop_tactics_grants(subtype, action, spyrer).values("pk")
+                )
     return preserved
 
 
@@ -3286,16 +3304,23 @@ def _create_develop_tactics():
         raise ValidationError(
             "Develop Tactics needs an ended cycle and the Generate a Gang Tactic outcome."
         )
+    spyrer = _by_name(Subtype, "Spyrer", qualifier="") or authoring.create_subtype(
+        "Spyrer"
+    )
     for rank, name in zip(
         DEVELOP_TACTICS_RANKS, DEVELOP_TACTICS_MODIFIERS, strict=True
     ):
         subtype = _by_name(Subtype, rank)
         if subtype is None:
             subtype = Subtype.objects.create(name=rank)
-        if not _action_grants(subtype, action).exists():
+        if not _develop_tactics_grants(subtype, action, spyrer).exists():
             subtype.modifiers.add(
                 authoring.modifier(
-                    name, authoring.targets_model(), authoring.ef_adds(action)
+                    name,
+                    authoring.targets_model(
+                        authoring.has_subtypes(spyrer, negate=True)
+                    ),
+                    authoring.ef_adds(action),
                 )
             )
 
@@ -3314,16 +3339,34 @@ def _check_develop_tactics():
     present += int(
         action.requires_ended_cycle and action.outcomes.filter(outcome=outcome).exists()
     )
+    spyrer = _by_name(Subtype, "Spyrer", qualifier="")
     for rank in DEVELOP_TACTICS_RANKS:
         subtype = _by_name(Subtype, rank)
-        if subtype and _action_grants(subtype, action).exists():
+        if subtype and _develop_tactics_grants(subtype, action, spyrer).exists():
             present += 1
     return present, total
 
 
 MEDICAL_ESCORT = "Medical Escort"
 ESCORT_DISCOUNT = "Medical Escort discount"
-ESCORT_SPECIALISTS = {"Rogue Doc": 50, "Escher Chem Wytch": 20}
+ESCORT_SPECIALISTS = {
+    ("Rogue Doc",): 50,
+    ("Chem Wytch", "Escher Chem Wytch"): 20,
+}
+
+
+def _live_specialists(names):
+    from django.db.models.functions import Lower
+
+    from n26.library.models import Profile
+
+    return list(
+        Profile.objects.in_default_pack()
+        .unarchived()
+        .live()
+        .alias(key=Lower("name"))
+        .filter(qualifier="", key__in=[name.lower() for name in names])
+    )
 
 
 def _escort_config(action):
@@ -3353,12 +3396,12 @@ def _escort_config(action):
 
 
 def _escort_carriers():
-    from n26.library.models import Profile, Subtype
+    from n26.library.models import Subtype
 
     ranks = [_by_name(Subtype, name) for name in ("Leader", "Champion")]
     specialists = [
-        (_by_name(Profile, name, qualifier=""), discount)
-        for name, discount in ESCORT_SPECIALISTS.items()
+        (_live_specialists(names), discount)
+        for names, discount in ESCORT_SPECIALISTS.items()
     ]
     return ranks, specialists
 
@@ -3373,24 +3416,29 @@ def _attach_escort(action, care):
         action,
         [
             carrier
-            for carrier in [*ranks, *(profile for profile, _ in specialists)]
+            for carrier in [
+                *ranks,
+                *(profile for profiles, _ in specialists for profile in profiles),
+            ]
             if carrier
         ],
         restricted,
     )
-    for profile, discount in specialists:
-        if (
-            profile
-            and not _raises_counter(profile, care.discount_counter)
-            .filter(contributes_to_counter__amount=discount)
-            .exists()
-        ):
-            authoring.modifier(
-                f"{profile.name} treatment discount",
-                authoring.targets_model(),
-                authoring.ef_contributes_to_counter(care.discount_counter, discount),
-                attach_to=profile,
-            )
+    for profiles, discount in specialists:
+        for profile in profiles:
+            if (
+                not _raises_counter(profile, care.discount_counter)
+                .filter(contributes_to_counter__amount=discount)
+                .exists()
+            ):
+                authoring.modifier(
+                    f"{profile.name} treatment discount",
+                    authoring.targets_model(),
+                    authoring.ef_contributes_to_counter(
+                        care.discount_counter, discount
+                    ),
+                    attach_to=profile,
+                )
     dealer = _by_name(Profile, "Chem Dealer", qualifier="")
     if dealer and not care.supplier_profile_id:
         care.supplier_profile = dealer
@@ -3417,13 +3465,16 @@ def _check_medical_escort():
     )
     specialist_count = sum(
         bool(
-            profile
-            and _action_grants(profile, action, excluded_subtype=restricted).exists()
-            and _raises_counter(profile, care.discount_counter)
-            .filter(contributes_to_counter__amount=discount)
-            .exists()
+            profiles
+            and all(
+                _action_grants(profile, action, excluded_subtype=restricted).exists()
+                and _raises_counter(profile, care.discount_counter)
+                .filter(contributes_to_counter__amount=discount)
+                .exists()
+                for profile in profiles
+            )
         )
-        for profile, discount in specialists
+        for profiles, discount in specialists
     )
     return 1 + rank_count + specialist_count + int(bool(care.supplier_profile_id)), 6
 
@@ -3470,7 +3521,8 @@ def _create_medical_escort():
 def grant_imported_escort(created):
     from n26.library.models import Action, Profile
 
-    names = {name.casefold() for name in (*ESCORT_SPECIALISTS, "Chem Dealer")}
+    names = {name.casefold() for aliases in ESCORT_SPECIALISTS for name in aliases}
+    names.add("chem dealer")
     if any(
         isinstance(row, Profile) and row.name.casefold() in names for row in created
     ):
@@ -3481,6 +3533,7 @@ def grant_imported_escort(created):
 
 TEND_ARTHROMITE = "Tend Arthromite"
 HERDER = "Arthromite Herder"
+HERDER_NAMES = ("Nomad Arthromite Herder", HERDER)
 ARTHROMITE_PROFILES = (
     "Arthromite Duneskuttler",
     "Arthromite Spinewyrm",
@@ -3494,7 +3547,7 @@ def _tend_parts():
 
     return (
         _by_name(Action, TEND_ARTHROMITE, qualifier=""),
-        _by_name(Profile, HERDER, qualifier=""),
+        _live_specialists(HERDER_NAMES),
         [
             row
             for name in ARTHROMITE_PROFILES
@@ -3527,27 +3580,26 @@ def _tend_config(action):
 
 
 def _check_tend():
-    action, actor, targets = _tend_parts()
+    action, actors, targets = _tend_parts()
     config = _tend_config(action)
     if not config:
         return 0, 6
     return 1 + int(
-        bool(actor and _action_grants(actor, action).exists())
+        bool(actors and all(_action_grants(actor, action).exists() for actor in actors))
     ) + config.profiles.filter(pk__in=[row.pk for row in targets]).count(), 6
 
 
-def _attach_tend(action, actor, targets):
+def _attach_tend(action, actors, targets):
     config = _tend_config(action)
     if config:
         config.profiles.add(*targets)
-        if actor:
-            _attach_action_grants(action, [actor], None)
+        _attach_action_grants(action, actors, None)
 
 
 def grant_imported_tend(created):
     from n26.library.models import Profile
 
-    names = {name.casefold() for name in (*ARTHROMITE_PROFILES, HERDER)}
+    names = {name.casefold() for name in (*ARTHROMITE_PROFILES, *HERDER_NAMES)}
     if any(
         isinstance(row, Profile) and row.name.casefold() in names for row in created
     ):
@@ -3561,7 +3613,7 @@ def _create_tend():
     from n26.library.models import ProfileType, SlotType
 
     with transaction.atomic():
-        action, actor, targets = _tend_parts()
+        action, actors, targets = _tend_parts()
         if not action:
             _create_model_characteristics()
             _create_lasting_effect_tables()
@@ -3584,7 +3636,7 @@ def _create_tend():
             raise ValidationError(
                 "The existing Tend Arthromite action conflicts with this setup."
             )
-        _attach_tend(action, actor, targets)
+        _attach_tend(action, actors, targets)
 
 
 AUGURIES = "Auguries"
@@ -3978,9 +4030,71 @@ def _create_chop_shop():
         _attach_vehicle_repair(grant)
 
 
+def _create_work_territory():
+    from n26.library import authoring
+    from n26.library.fighter_action_content import TERRITORY_ACTIONS, WORK_TERRITORY
+    from n26.library.models import Subtype
+
+    for name in TERRITORY_ACTIONS[WORK_TERRITORY].subtypes:
+        if not _by_name(Subtype, name, qualifier=""):
+            authoring.create_subtype(name)
+    _create_territory_actions(only=WORK_TERRITORY)
+
+
+# Core Rules, Post-cycle Actions, pp. 88–89. Other actions come from gang books.
+CORE_POST_CYCLE_ACTIONS = {
+    MEDICAL_ESCORT: _create_medical_escort,
+    FIT_BIONICS: _create_fit_bionics,
+    DEVELOP_TACTICS_ACTION: _create_develop_tactics,
+    CHOP_SHOP: _create_chop_shop,
+    "Work Territory": _create_work_territory,
+    VISIT_ACTION: _create_cycle_visit,
+    "Train": _create_train_action,
+}
+
+
+def _core_action_names():
+    from django.db.models.functions import Lower
+
+    from n26.library.models import Action
+
+    return set(
+        Action.objects.in_default_pack()
+        .filter(qualifier="")
+        .annotate(key=Lower("name"))
+        .filter(key__in=[name.lower() for name in CORE_POST_CYCLE_ACTIONS])
+        .values_list("key", flat=True)
+    )
+
+
+def _check_core_post_cycle():
+    return len(_core_action_names()), len(CORE_POST_CYCLE_ACTIONS)
+
+
+@transaction.atomic
+def _create_core_post_cycle():
+    from n26.library.models.pack import ContentPack, get_default_pack
+
+    # Two staff members can start the same setup from the Foundations page.
+    ContentPack.objects.select_for_update().get(pk=get_default_pack().pk)
+    present = _core_action_names()
+    if DEVELOP_TACTICS_ACTION.lower() not in present:
+        _create_gang_tactics_tables()
+    for name, create in CORE_POST_CYCLE_ACTIONS.items():
+        if name.lower() not in present:
+            create()
+
+
 STANDARD_CONTENT = {
     item.key: item
     for item in [
+        StandardContent(
+            key="core-post-cycle-actions",
+            name="Core post-cycle actions",
+            help="Create the seven actions from the core rulebook. Existing definitions, including staged and archived actions, keep their settings. Each action’s own Foundations entry checks its grants.",
+            check=_check_core_post_cycle,
+            create=_create_core_post_cycle,
+        ),
         StandardContent(
             key="train-action",
             name="Train",
