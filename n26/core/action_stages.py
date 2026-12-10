@@ -14,6 +14,7 @@ from django.shortcuts import get_object_or_404
 from django.urls import reverse
 
 from n26 import flags
+from n26.core import weapon_profile_actions
 from n26.core.access import actions_for
 from n26.core.action_flow import (
     ReceiptLine,
@@ -66,6 +67,7 @@ from n26.library.models import (
     AugmentCarriedItem,
     GenerateGangTactic,
     ModelCheck,
+    ModifyWeaponProfile,
     RemoveSelectedEffects,
     ResolveAdvancement,
     TreatModel,
@@ -216,6 +218,8 @@ def _has_outcome_choice(outcomes, record):
 
 def _description(outcome):
     configured = outcome.operation
+    if isinstance(configured, ModifyWeaponProfile):
+        return "Choose an equipped weapon profile to modify."
     if isinstance(configured, (ModelCheck, TreatModel)):
         return "Choose another fighter and resolve the check."
     if isinstance(configured, GenerateGangTactic):
@@ -293,6 +297,8 @@ def _steps(
         )
         if isinstance(configured, (ModelCheck, TreatModel)):
             middle = [("choose", "Choose fighter")]
+        if isinstance(configured, ModifyWeaponProfile):
+            middle = [("choose", "Weapon profile")]
         if isinstance(configured, GenerateGangTactic):
             middle = [("choose", "Choose table")]
         if isinstance(configured, RemoveSelectedEffects):
@@ -701,6 +707,13 @@ def _review_choice(record, *, include_roll=True):
     target = record.review.get("target", {})
     if not isinstance(target, dict):
         return None
+    if "expires_with" in target:
+        return {
+            "label": "",
+            "title": f"{target['weapon']} · {target['profile']}",
+            "description": target["fighter"],
+            "meta": "",
+        }
     if "subject" in target and isinstance(
         record.outcome.operation, (ModelCheck, TreatModel)
     ):
@@ -828,6 +841,11 @@ def _applied_facts(record):
                 for line in receipt
             ),
         )
+    if isinstance(configured, ModifyWeaponProfile):
+        receipt = (
+            *receipt,
+            *weapon_profile_actions.receipt_lines(record, completed=True),
+        )
     choice = _review_choice(record, include_roll=False) if applied_review else None
 
     advancement = (
@@ -880,7 +898,13 @@ def _applied_facts(record):
         "post_cycle_warning": record.review.get("cycle_warning", ""),
         "show_outcome": not isinstance(
             configured,
-            (RemoveSelectedEffects, GenerateGangTactic, ModelCheck, TreatModel),
+            (
+                RemoveSelectedEffects,
+                GenerateGangTactic,
+                ModelCheck,
+                TreatModel,
+                ModifyWeaponProfile,
+            ),
         )
         and not is_standard_action(record.action, TRAIN)
         and not credit_action
@@ -1103,6 +1127,10 @@ def _single_outcome_step(command, fighter, record, *, start, start_form=None):
             correction=False,
             start_form=start_form,
             start=start,
+        )
+    if isinstance(configured, ModifyWeaponProfile):
+        return _choose_weapon(
+            command, fighter, record, start=start, start_form=start_form
         )
     if isinstance(configured, (ModelCheck, TreatModel)):
         return _choose_model(
@@ -1364,6 +1392,11 @@ def action_flow(command, fighter, record_id, step):
             record=record,
             stage="done",
             **_applied_facts(record),
+            **(
+                weapon_profile_actions.bearer_link(record)
+                if isinstance(record.outcome.operation, ModifyWeaponProfile)
+                else {}
+            ),
             tactics_href=reverse(
                 "n26-gang-tactics",
                 args=[record.gang_id],
@@ -1378,6 +1411,7 @@ def action_flow(command, fighter, record_id, step):
             if train
             or credit_action
             or treatment_receipt(record)
+            or weapon_profile_actions.receipt(record)
             or can_undo_visit
             or (
                 record.allowance_id
@@ -1388,7 +1422,9 @@ def action_flow(command, fighter, record_id, step):
                 "Undo training"
                 if train
                 else f"Undo {record.review.get('action_name', str(record.action))}"
-                if credit_action or treatment_receipt(record)
+                if credit_action
+                or treatment_receipt(record)
+                or weapon_profile_actions.receipt(record)
                 else "Undo contribution"
                 if visit
                 else "Undo advancement"
@@ -1407,6 +1443,8 @@ def action_flow(command, fighter, record_id, step):
     if correction and step not in {"correct", "skill"}:
         return navigate(flow_url(fighter, record, "done"))
     configured = record.outcome.operation if record.outcome_id else None
+    if isinstance(configured, ModifyWeaponProfile):
+        return _choose_weapon(command, fighter, record)
     if isinstance(configured, (ModelCheck, TreatModel)):
         return _choose_model(command, fighter, record)
     if isinstance(configured, GenerateGangTactic):
@@ -1508,6 +1546,54 @@ def _choose_outcome(command, fighter, record, outcomes):
             for item in outcomes
         ],
         submit_label="Continue",
+        submit_variant="primary",
+    )
+
+
+def _choose_weapon(command, fighter, record, *, start=None, start_form=None):
+    rows = [
+        row
+        for row, _ in weapon_profile_actions.roster(record, record.outcome.operation)
+    ]
+    choices = [(row["value"], row["profile"]) for row in rows if not row["reason"]]
+    if start and (
+        (not command.submitted and len(choices) == 1) or command.data.get("review")
+    ):
+        if not command.submitted:
+            record.terms = {**record.terms, "profile": choices[0][0]}
+        return _review(
+            command,
+            fighter,
+            record,
+            correction=False,
+            start=start,
+            start_form=start_form,
+        )
+    form = with_start_fields(
+        ActionSelectionForm(
+            command.data or None,
+            choices=choices,
+            initial={"selection": record.terms.get("profile", "")},
+        ),
+        start_form,
+    )
+    if command.submitted and form.is_valid():
+        terms = {"profile": form.cleaned_data["selection"]}
+        if start:
+            record = start(form.cleaned_data, terms=terms)
+        command.op.review_action(record, outcome=record.outcome, terms=terms)
+        return navigate(flow_url(fighter, record, "review"))
+    return _page(
+        command,
+        fighter,
+        record.action,
+        record=None if start else record,
+        preview=record if start else None,
+        allowance=record.allowance,
+        stage="choose",
+        form=form,
+        weapon_profiles=rows,
+        submit_label="Review" if choices else "",
         submit_variant="primary",
     )
 
@@ -1764,12 +1850,19 @@ def _review(command, fighter, record, *, correction, start_form=None, start=None
     applies_changes = isinstance(record.outcome.operation, ApplyChanges)
     generates_tactic = isinstance(record.outcome.operation, GenerateGangTactic)
     other_tables = False
+    modifies_weapon = isinstance(record.outcome.operation, ModifyWeaponProfile)
     checks_model = isinstance(record.outcome.operation, (ModelCheck, TreatModel))
     removes_effects = isinstance(record.outcome.operation, RemoveSelectedEffects)
     if (
         not command.submitted
         and not correction
-        and (applies_changes or removes_effects or generates_tactic or checks_model)
+        and (
+            applies_changes
+            or removes_effects
+            or generates_tactic
+            or checks_model
+            or modifies_weapon
+        )
     ):
         try:
             # The signed form carries this preview into confirmation. Reading
@@ -1788,6 +1881,7 @@ def _review(command, fighter, record, *, correction, start_form=None, start=None
             if (
                 removes_effects
                 or checks_model
+                or modifies_weapon
                 or (generates_tactic and isinstance(refusal, TacticTableUnavailable))
             ) and not record._state.adding:
                 return navigate(flow_url(fighter, record, "choose"))
@@ -1810,7 +1904,7 @@ def _review(command, fighter, record, *, correction, start_form=None, start=None
             if start is None and _has_outcome_choice(outcomes, record):
                 change_href = flow_url(fighter, record, "outcome")
         elif (not generates_tactic or other_tables) and not (
-            (removes_effects or checks_model) and start is not None
+            (removes_effects or checks_model or modifies_weapon) and start is not None
         ):
             change_href = flow_url(
                 fighter, record, "correct" if correction else "choose"
@@ -1860,6 +1954,13 @@ def _review(command, fighter, record, *, correction, start_form=None, start=None
                                 form.cleaned_data,
                                 terms={"table": reviewed["review"]["terms"]["table"]},
                             )
+                        elif modifies_weapon:
+                            record = start(
+                                form.cleaned_data,
+                                terms={
+                                    "profile": reviewed["review"]["terms"]["profile"]
+                                },
+                            )
                         elif checks_model:
                             record = start(
                                 form.cleaned_data,
@@ -1895,6 +1996,7 @@ def _review(command, fighter, record, *, correction, start_form=None, start=None
                         if warning
                         and (
                             removes_effects
+                            or modifies_weapon
                             or checks_model
                             or generates_tactic
                             or (
@@ -1919,6 +2021,8 @@ def _review(command, fighter, record, *, correction, start_form=None, start=None
         ReceiptLine(line["name"], f"{line['amount']:+}¢", "credits")
         for line in credit_rewards
     ]
+    if modifies_weapon:
+        review_lines.extend(weapon_profile_actions.receipt_lines(record))
     review_lines.extend(_visit_receipt_lines(changes))
     if len(credit_rewards) > 1:
         total = sum(line["amount"] for line in credit_rewards)
@@ -1947,6 +2051,7 @@ def _review(command, fighter, record, *, correction, start_form=None, start=None
         review_choice=_review_choice(record),
         show_outcome=not train
         and not checks_model
+        and not modifies_weapon
         and not generates_tactic
         and not (
             credit_rewards
@@ -1990,12 +2095,13 @@ def _undo(command, fighter, record):
     train = is_standard_action(record.action, TRAIN)
     credit_action = credit_only_receipt(record)
     visit = visit_only_receipt(record)
+    weapon = weapon_profile_actions.receipt(record)
     treatment = treatment_receipt(record)
     subject = (
         "training"
         if train
         else record.review.get("action_name", str(record.action))
-        if credit_action or treatment
+        if credit_action or treatment or weapon
         else "contribution"
         if visit
         else "advancement"
@@ -2016,11 +2122,11 @@ def _undo(command, fighter, record):
             "Training undone. 2 XP removed."
             if train
             else f"{subject} undone."
-            if credit_action or visit or treatment
+            if credit_action or visit or treatment or weapon
             else "Advancement undone. Its earned use is waiting again.",
         )
         home = record_home(fighter, record, command.actor)
-        if (credit_action or visit or treatment) and home != reverse(
+        if (credit_action or visit or treatment or weapon) and home != reverse(
             "n26-edit-fighter", args=[fighter.pk]
         ):
             home += "?actions=recorded"
@@ -2033,6 +2139,8 @@ def _undo(command, fighter, record):
             if credit_action
             else visit_undo_snapshot(record)
             if visit
+            else weapon_profile_actions.undo_snapshot(record)
+            if weapon
             else treatment_undo_snapshot(record)
             if treatment
             else advancement_undo_snapshot(record)
@@ -2062,6 +2170,12 @@ def _undo(command, fighter, record):
                     "Trading Post visit", f"−{expected['amount']} TP", "trade_points"
                 )
             ],
+        }
+    elif weapon:
+        target = record.review["target"]
+        facts = {
+            "undo_label": label,
+            "undo_detail": f"Remove this action’s changes from {target['weapon']} ({target['profile']}).",
         }
     elif treatment:
         target = record.review["target"]

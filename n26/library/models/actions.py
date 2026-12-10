@@ -274,6 +274,29 @@ class Action(Content, Assignable, UsableBy):
             )
 
 
+class ModifyWeaponProfile(Content):
+    """Apply a set of library modifiers to one equipped profile."""
+
+    family = Family.FOUNDATION
+
+    class Duration(models.TextChoices):
+        NEXT_CYCLE = "next_cycle", "End of next cycle"
+        PERMANENT = "permanent", "Permanent"
+
+    bearer_type = models.ForeignKey("library.ProfileType", on_delete=models.PROTECT)
+    section = models.ForeignKey("library.Section", on_delete=models.PROTECT)
+    excluded_trait = models.ForeignKey(
+        "library.Trait", on_delete=models.PROTECT, null=True, blank=True
+    )
+    modifiers = models.ManyToManyField("library.Modifier")
+    duration = models.CharField(
+        max_length=16, choices=Duration, default=Duration.NEXT_CYCLE
+    )
+
+    def __str__(self):
+        return f"Modify a profile from {self.section}"
+
+
 class Outcome(Content):
     """A named result an action may produce, with one typed operation."""
 
@@ -282,6 +305,13 @@ class Outcome(Content):
     name = models.CharField(max_length=200)
     treat_model = models.OneToOneField(
         "library.TreatModel",
+        on_delete=models.PROTECT,
+        null=True,
+        blank=True,
+        related_name="outcome",
+    )
+    modify_weapon_profile = models.OneToOneField(
+        ModifyWeaponProfile,
         on_delete=models.PROTECT,
         null=True,
         blank=True,
@@ -344,6 +374,7 @@ class Outcome(Content):
                         "apply_changes",
                         "treat_model",
                         "model_check",
+                        "modify_weapon_profile",
                         "generate_gang_tactic",
                         "remove_selected_effects",
                     )
@@ -363,6 +394,7 @@ class Outcome(Content):
             or self.apply_changes
             or self.treat_model
             or self.model_check
+            or self.modify_weapon_profile
             or self.generate_gang_tactic
             or self.remove_selected_effects
         )

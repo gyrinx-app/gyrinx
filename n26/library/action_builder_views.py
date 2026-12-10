@@ -6,6 +6,7 @@ from django.contrib import messages
 from django.contrib.admin.views.decorators import staff_member_required
 from django.core.exceptions import ValidationError
 from django.db import IntegrityError
+from django.db.models import Q
 from django.shortcuts import get_object_or_404, redirect, render
 
 from n26.library.action_builder import (
@@ -19,18 +20,21 @@ from n26.library.models import (
     Action,
     Counter,
     MedicalCare,
+    Modifier,
     Outcome,
     Profile,
     ProfileType,
     RankTable,
+    Section,
     Slot,
     SlotType,
     Stat,
     Subtype,
+    Trait,
 )
 
 
-def _options(model, **filters):
+def _options(model, *conditions, **filters):
     return [
         {
             "value": str(row.pk),
@@ -38,7 +42,13 @@ def _options(model, **filters):
         }
         for row in model.objects.outside_campaign_packs()
         .unarchived()
-        .filter(staged=False, pack__archived=False, pack__owner__isnull=True, **filters)
+        .filter(
+            *conditions,
+            staged=False,
+            pack__archived=False,
+            pack__owner__isnull=True,
+            **filters,
+        )
     ]
 
 
@@ -77,6 +87,8 @@ def outcome_choice_editor(request, outcome):
 def _outcome_detail(row):
     if row.treat_model_id:
         return f"Treat another fighter’s {row.treat_model.slot_type} on a {row.treat_model.threshold}+"
+    if row.modify_weapon_profile_id:
+        return f"Modify one equipped profile · {row.modify_weapon_profile.get_duration_display()}"
     if row.model_check_id:
         return f"Test {row.model_check.stat.full_name} and change the selected fighter’s {row.model_check.counter}"
     if row.generate_gang_tactic_id:
@@ -125,6 +137,18 @@ def new_action(request):
         else:
             messages.success(request, f"Created {action.name}.")
             return redirect("authoring-action-grant", pk=action.pk)
+    preset_section = (
+        Section.objects.in_default_pack()
+        .selectable()
+        .filter(name__iexact="Ranged weapons")
+        .first()
+    )
+    preset_bearer = (
+        ProfileType.objects.in_default_pack()
+        .selectable()
+        .filter(name="Fighter")
+        .first()
+    )
     return render(
         request,
         "authoring/action_builder.html",
@@ -152,6 +176,20 @@ def new_action(request):
                 "profiles": _options(Profile),
                 "stats": _options(Stat),
                 "subtypes": _options(Subtype),
+                "equippedRanged": {
+                    "weaponSection": str(preset_section.pk),
+                    "bearerType": str(preset_bearer.pk),
+                }
+                if preset_section and preset_bearer
+                else None,
+                "weaponSections": _options(Section),
+                "weaponTraits": _options(Trait),
+                "weaponModifiers": _options(
+                    Modifier,
+                    Q(changes_stat__isnull=False)
+                    | Q(adds_assignable__trait__isnull=False),
+                    targets_attached_weapon__isnull=False,
+                ),
                 "modelTypes": _options(ProfileType),
                 "effectTypes": _options(SlotType, is_lasting_effect=True),
                 "slots": _options(Slot),
@@ -168,6 +206,7 @@ def new_action(request):
                     )
                     .select_related(
                         "treat_model__slot_type",
+                        "modify_weapon_profile",
                         "model_check__stat",
                         "model_check__counter",
                         "augment_carried_item__slot_type",

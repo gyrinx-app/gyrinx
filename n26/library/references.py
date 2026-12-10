@@ -80,13 +80,15 @@ class Reference:
 
 
 def carrying_models():
-    """Discover every concrete content model with a modifiers relation."""
+    """Assignable kinds whose modifiers take effect when carried."""
     from django.apps import apps
+
+    from n26.library.models.assignable import Assignable
 
     return [
         model
         for model in apps.get_app_config("library").get_models()
-        if hasattr(model, "modifiers")
+        if issubclass(model, Assignable)
     ]
 
 

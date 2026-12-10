@@ -34,7 +34,7 @@ from n26.library.forms import (
     statline_form_for,
     suggestion_form_for,
 )
-from n26.library.models.assignable import Family
+from n26.library.models.assignable import Assignable, Family
 from n26.library.references import carrying_models as _assignable_models
 from n26.library.references import forward_relations as _forward_relations
 from n26.library.references import reading_sentences as _reading_sentences
@@ -63,6 +63,7 @@ LEAF_KINDS = {
     "rank-table": "create_rank_table",
     "outcome": "create_outcome",
     "generate-gang-tactic": "generate_gang_tactic",
+    "modify-weapon-profile": "modify_weapon_profile",
     "remove-selected-effects": "remove_selected_effects",
     "medical-care": "medical_care",
     "augment-carried-item": "augment_carried_item",
@@ -856,8 +857,9 @@ ACTION_PRICE_PART = {
 
 
 def _carries_modifiers(kind):
-    """Detect modifier support from the model's many-to-many fields."""
-    return hasattr(_model_for(_spec_for(kind)), "modifiers")
+    """Only assignable content applies carried modifiers."""
+    model = _model_for(_spec_for(kind))
+    return model is not None and issubclass(model, Assignable)
 
 
 def _carries_built_ins(kind):

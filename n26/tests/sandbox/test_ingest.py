@@ -2244,6 +2244,8 @@ class TestClearing:
                 assert seed.check() == (3, 6)
             elif key == "tend-arthromite":
                 assert seed.check() == (1, 6)
+            elif key == "overcharge":
+                assert seed.check() == (1, 2)
             elif key == "auguries":
                 assert seed.check() == (1, 2)  # The Shivver grant follows its profile.
             elif key == "fit-bionics":
@@ -2258,7 +2260,7 @@ class TestClearing:
         assert Weapon.objects.count() == 0
         assert Wargear.objects.count() == 0
         assert Profile.objects.count() == 0
-        assert Trait.objects.count() == 0
+        assert list(Trait.objects.values_list("name", flat=True)) == ["Unstable"]
         assert CollectionEntry.objects.count() == 0
         assert not Collection.objects.filter(name__endswith="Equipment List").exists()
         assert gone["weapons"] == 6
@@ -2329,11 +2331,13 @@ class TestClearing:
 
         clear_imported()
 
-        assert Trait.objects.count() == 0
+        assert list(Trait.objects.values_list("name", flat=True)) == ["Unstable"]
         assert not Modifier.objects.filter(pk=custom_grant.pk).exists()
         repair = chop_shop_grants().get()
         assert repair.library_gangtype_set.filter(name="Escher").exists()
-        standing = Modifier.objects.exclude(pk=repair.pk)
+        standing = Modifier.objects.exclude(pk=repair.pk).filter(
+            modifyweaponprofile__isnull=True
+        )
         assert sorted(
             standing.exclude(
                 lasting_effect_status_modifiers()

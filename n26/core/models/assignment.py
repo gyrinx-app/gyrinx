@@ -65,6 +65,10 @@ HOST_FIELDS = ("gang", "miniature", "parent", "stash")
 class Assignment(NamesAnAssignable, Base, Archived):
     objects: ModelObjects[Self]
 
+    # The ledger dates the clone itself. Card modifiers retain their original
+    # acquisition order because characteristic limits apply after each change.
+    cloned_acquired_at = models.DateTimeField(null=True, blank=True)
+
     # Reverse managers from ``parent`` and ``caused_by``. Django creates them
     # from related_name; the annotation is the type-checker contract.
     children: ModelObjects[Self]

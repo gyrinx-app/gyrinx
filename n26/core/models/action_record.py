@@ -445,3 +445,39 @@ class SkillSelection(Base):
         self.selected_power = (
             value if value is not None and value._meta.model_name == "power" else None
         )
+
+
+class WeaponProfileChange(Base):
+    """An owned profile contribution. Clones retain permanent values without source action history."""
+
+    objects: ModelObjects[Self]
+
+    cloned_acquired_at = models.DateTimeField(null=True, blank=True)
+    record = models.ForeignKey(
+        ActionRecord,
+        on_delete=models.CASCADE,
+        related_name="profile_changes",
+        null=True,
+    )
+    assignment = models.ForeignKey(
+        "n26.Assignment", on_delete=models.CASCADE, related_name="profile_changes"
+    )
+    expires_with = models.ForeignKey(
+        "n26.CampaignCycle", on_delete=models.CASCADE, null=True
+    )
+    stat = models.ForeignKey("library.Stat", on_delete=models.PROTECT, null=True)
+    mode = models.CharField(max_length=20, blank=True)
+    amount = models.IntegerField(default=0)
+    trait = models.ForeignKey("library.Trait", on_delete=models.PROTECT, null=True)
+    source = models.CharField(max_length=200)
+
+    class Meta:
+        constraints = [
+            models.CheckConstraint(
+                condition=(
+                    models.Q(stat__isnull=False, trait__isnull=True)
+                    | models.Q(stat__isnull=True, trait__isnull=False)
+                ),
+                name="weapon_change_one_effect",
+            )
+        ]

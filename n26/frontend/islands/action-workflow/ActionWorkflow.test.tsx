@@ -569,59 +569,98 @@ test("malformed success facts retain the original command for retry", async () =
     expect(sessionStorage.getItem(props.recoveryKey)).toBeTruthy();
 });
 
-test("a lost table choice keeps its name and retry payload through reload", async () => {
-    const fetch = vi
-        .fn()
-        .mockRejectedValueOnce(new Error("lost"))
-        .mockResolvedValueOnce(
-            json({ saved: true, facts: saved, nextUrl: "/review/" }),
+test.each(["tactic", "profile"])(
+    "a lost %s choice keeps its name and retry payload through reload",
+    async (kind) => {
+        const isProfile = kind === "profile";
+        const summary = isProfile
+            ? "Mara · Carbine (2) · Focused"
+            : "Orlock (D6)";
+        const fetch = vi
+            .fn()
+            .mockRejectedValueOnce(new Error("lost"))
+            .mockResolvedValueOnce(
+                json({ saved: true, facts: saved, nextUrl: "/review/" }),
+            );
+        vi.stubGlobal("fetch", fetch);
+        const first = render(
+            <ActionWorkflow
+                {...props}
+                fields={["selection"]}
+                hiddenFields={isProfile ? [] : ["selection"]}
+                values={{
+                    ...props.values,
+                    target_step: "choose",
+                    selection: "",
+                }}
+                facts={{
+                    ...props.facts,
+                    stage: "choose",
+                    roll: null,
+                    weaponProfiles: isProfile
+                        ? [
+                              {
+                                  value: "owned-profile",
+                                  fighter: "Mara",
+                                  fighterKey: "m",
+                                  weapon: "Carbine (2)",
+                                  weaponKey: "w",
+                                  profile: "Focused",
+                                  traits: "",
+                                  reason: "",
+                                  trait_changes: [],
+                                  stat_changes: [],
+                              },
+                          ]
+                        : undefined,
+                    tacticTables: isProfile
+                        ? undefined
+                        : [
+                              {
+                                  value: "orlock-table",
+                                  label: "Orlock (D6)",
+                                  description: "6 tactics.",
+                                  full: false,
+                              },
+                          ],
+                }}
+                onNavigate={vi.fn()}
+            />,
         );
-    vi.stubGlobal("fetch", fetch);
-    const first = render(
-        <ActionWorkflow
-            {...props}
-            fields={["selection"]}
-            hiddenFields={["selection"]}
-            values={{ ...props.values, target_step: "choose", selection: "" }}
-            facts={{
-                ...props.facts,
-                stage: "choose",
-                roll: null,
-                tacticTables: [
-                    {
-                        value: "orlock-table",
-                        label: "Orlock (D6)",
-                        description: "6 tactics.",
-                        full: false,
-                    },
-                ],
-            }}
-            onNavigate={vi.fn()}
-        />,
-    );
-    await userEvent.click(screen.getByRole("radio", { name: /Orlock/ }));
-    await userEvent.click(screen.getByRole("button", { name: "Continue" }));
-    expect(screen.getByText("Orlock (D6)")).toBeTruthy();
-    expect(screen.queryByRole("radio")).toBeNull();
-    first.unmount();
-    render(
-        <ActionWorkflow
-            {...props}
-            facts={{
-                ...props.facts,
-                stage: "unavailable",
-                recovery_only: true,
-                roll: null,
-            }}
-            onNavigate={vi.fn()}
-        />,
-    );
-    expect(screen.getByText("Orlock (D6)")).toBeTruthy();
-    await userEvent.click(screen.getByRole("button", { name: "Retry save" }));
-    const original = fetch.mock.calls[0][1].body as URLSearchParams;
-    expect(original.get("selection")).toBe("orlock-table");
-    expect(fetch.mock.calls[1][1].body.toString()).toBe(original.toString());
-});
+        await userEvent.click(
+            screen.getByRole("radio", {
+                name: isProfile ? /Focused/ : /Orlock/,
+            }),
+        );
+        await userEvent.click(screen.getByRole("button", { name: "Continue" }));
+        expect(screen.getByText(summary)).toBeTruthy();
+        expect(screen.queryByRole("radio")).toBeNull();
+        first.unmount();
+        render(
+            <ActionWorkflow
+                {...props}
+                facts={{
+                    ...props.facts,
+                    stage: "unavailable",
+                    recovery_only: true,
+                    roll: null,
+                }}
+                onNavigate={vi.fn()}
+            />,
+        );
+        expect(screen.getByText(summary)).toBeTruthy();
+        await userEvent.click(
+            screen.getByRole("button", { name: "Retry save" }),
+        );
+        const original = fetch.mock.calls[0][1].body as URLSearchParams;
+        expect(original.get("selection")).toBe(
+            isProfile ? "owned-profile" : "orlock-table",
+        );
+        expect(fetch.mock.calls[1][1].body.toString()).toBe(
+            original.toString(),
+        );
+    },
+);
 
 test("ordinary refresh uses the owned recovery URL after a lost response", async () => {
     const fetch = vi.fn().mockImplementation(() => {
@@ -1445,6 +1484,69 @@ test("changing patient clears the old selections and quotes the new treatment", 
     expect(
         new FormData(container.querySelector("form")!).get("selection"),
     ).toBe("v");
+});
+
+test("selects a specific owned profile in a long table and clears a filtered-out choice", async () => {
+    const user = userEvent.setup();
+    const weapons = Array.from({ length: 14 }, (_, i) => ({
+        fighter: "Mara",
+        fighterKey: "mara",
+        weapon: "Relay carbine " + (i + 1),
+        weaponKey: "gun-" + i,
+        profile: "Focused",
+        value: "profile-" + i,
+        traits: "Rapid Fire",
+        stat_changes: [{ label: "Strength", value: "3 → 4" }],
+        trait_changes: ["Unstable"],
+        reason: "",
+    }));
+    const { container } = render(
+        <ActionWorkflow
+            {...props}
+            fields={["selection"]}
+            hiddenFields={[]}
+            values={{ ...props.values, selection: "" }}
+            facts={{
+                ...props.facts,
+                stage: "choose",
+                roll: null,
+                submit_label: "Review",
+                weaponProfiles: [
+                    ...weapons,
+                    {
+                        ...weapons[0],
+                        value: "blocked",
+                        weaponKey: "pistol",
+                        weapon: "Arc pistol",
+                        reason: "Already has Unstable",
+                    },
+                ],
+            }}
+        />,
+    );
+    expect(screen.getByRole("table", { name: "Weapon profiles" })).toBeTruthy();
+    expect(screen.getAllByRole("radio")).toHaveLength(14);
+    const radio = screen.getByRole("radio", {
+        name: /Focused\s*· Mara · Relay carbine 12$/,
+    });
+    const selection = () =>
+        new FormData(container.querySelector("form")!).get("selection");
+    const review = screen.getByRole("button", { name: "Review" });
+    await user.click(radio);
+    expect(selection()).toBe("profile-11");
+    const filter = screen.getByRole("searchbox", { name: "Filter weapons" });
+    await user.type(filter, "carbine 12");
+    expect(selection()).toBe("profile-11");
+    expect(screen.getAllByRole("radio")).toHaveLength(1);
+    await user.clear(filter);
+    await user.type(filter, "arc pistol");
+    expect(selection()).toBeNull();
+    expect(review).toHaveProperty("disabled", true);
+    await user.click(screen.getByText("Unavailable weapons (1)"));
+    expect(screen.getByText(/Already has Unstable/)).toBeTruthy();
+    expect(screen.queryByRole("radio")).toBeNull();
+    await user.clear(filter);
+    expect(selection()).toBeNull();
 });
 
 test("submits the fighter selected for a model check as a visible form field", () => {

@@ -841,7 +841,7 @@ export function RadioOption({
 }: {
     name: string;
     value: string;
-    label: string;
+    label: ReactNode;
     description?: string;
     checked: boolean;
     disabled?: boolean;

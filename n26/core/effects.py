@@ -151,6 +151,16 @@ class ComputedWeapon:
     removed_traits: list[Contribution] = field(default_factory=list)
     stat_changes: list[StatChange] = field(default_factory=list)
 
+    def matchable(self):
+        from n26.core import select
+
+        base = select.matchable(self.node.assignable)
+        added = {select.key(c.thing) for c in self.added_traits}
+        removed = {select.key(c.thing) for c in self.removed_traits}
+        return select.Matchable(
+            self.node.assignable, frozenset((base.assignables | added) - removed)
+        )
+
     @property
     def trait_names(self):
         """Printed traits plus computed ones, minus computed removals."""
@@ -659,7 +669,7 @@ class ModifierIndex:
         return len(self._by_key)
 
 
-def compute(card, index):
+def compute(card, index, *, proposed_profile=None, proposed_changes=()):
     """Compute card facts in rounds ordered by selector specificity.
 
     Unconditional selectors run in round zero; each condition adds specificity.
@@ -699,6 +709,24 @@ def compute(card, index):
             node.key: ComputedWeapon(node=node) for node in card.weapon_profile_nodes()
         },
     )
+
+    for state in computed.weapons.values():
+        changes = getattr(state.node.assignment, "active_profile_changes", ())
+        if proposed_profile == state.node.key:
+            changes = (*changes, *proposed_changes)
+        for change in changes:
+            if change.stat_id:
+                state.stat_changes.append(
+                    StatChange(
+                        change.stat,
+                        change.mode,
+                        change.amount,
+                        change.source,
+                        acquired=change.cloned_acquired_at or change.created,
+                    )
+                )
+            elif change.trait_id:
+                state.added_traits.append(Contribution(change.trait, change.source))
 
     # Two views of the card's own lines, taken in one pass: whether a thing
     # is written down, and the lines by their own identity — the latter
@@ -1932,23 +1960,8 @@ class _Facts:
         return built
 
     def _weapon(self, node):
-        select = self._select
-        base = select.matchable(node.assignable)
-        computed_weapon = self._computed.weapons.get(node.key)
-        if computed_weapon is None:
-            return base
-        added = {
-            select.key(contribution.thing)
-            for contribution in computed_weapon.added_traits
-        }
-        removed = {
-            select.key(contribution.thing)
-            for contribution in computed_weapon.removed_traits
-        }
-        return select.Matchable(
-            thing=node.assignable,
-            assignables=frozenset((base.assignables | added) - removed),
-        )
+        state = self._computed.weapons.get(node.key)
+        return state.matchable() if state else self._select.matchable(node.assignable)
 
 
 def _fill_choice_slots(computed, offers, by_cause):

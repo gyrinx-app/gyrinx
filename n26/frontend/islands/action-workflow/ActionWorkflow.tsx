@@ -12,6 +12,7 @@ import {
     ActionFacts,
     type ActionFactsData,
     ActionText,
+    Text,
     ActionDetail,
     ActionFooterLink,
     ActionAttempts,
@@ -32,6 +33,8 @@ import {
     PaymentFigures,
     RadioCard,
     RadioCards,
+    RadioOption,
+    Table,
     RollResult,
     SectionHeading,
     Tally,
@@ -46,6 +49,18 @@ import type { AdvancementRollProps } from "./rollTypes";
 
 type Values = Record<string, string>;
 type Roll = AdvancementRollProps;
+type WeaponProfileChoice = {
+    value: string;
+    fighter: string;
+    fighterKey: string;
+    weapon: string;
+    weaponKey: string;
+    profile: string;
+    traits: string;
+    stat_changes: { label: string; value: string }[];
+    trait_changes: string[];
+    reason: string;
+};
 type FighterChoice = {
     value: string;
     label: string;
@@ -59,6 +74,8 @@ type Facts = ActionFactsData & {
     back_label?: string;
     done_href?: string;
     tactics_href?: string;
+    weapon_bearer_href?: string;
+    weapon_bearer_label?: string;
     medicalOptions?: {
         basePrice: number;
         supplyPrice: number;
@@ -68,6 +85,7 @@ type Facts = ActionFactsData & {
         suppliers: { key: string; label: string }[];
         balance: number | null;
     } | null;
+    weaponProfiles?: WeaponProfileChoice[] | null;
     modelChoices?: FighterChoice[] | null;
     tacticTables?:
         | { value: string; label: string; description: string; full: boolean }[]
@@ -207,6 +225,198 @@ type SavedFacts = {
         is_available: boolean;
     } | null;
 };
+function WeaponProfiles({
+    rows,
+    value,
+    frozen,
+    errors,
+    onChange,
+}: {
+    rows: WeaponProfileChoice[];
+    value: string;
+    frozen: boolean;
+    errors?: string[];
+    onChange: (key: string) => void;
+}) {
+    const filterId = useId();
+    const [query, setQuery] = useState("");
+    const matches = (row: WeaponProfileChoice, filter: string) =>
+        [row.fighter, row.weapon, row.profile, row.traits]
+            .join(" ")
+            .toLowerCase()
+            .includes(filter.trim().toLowerCase());
+    const visible = rows.filter((row) => matches(row, query));
+    function filterBy(next: string) {
+        setQuery(next);
+        const selected = rows.find((row) => row.value === value);
+        if (selected && !matches(selected, next)) onChange("");
+    }
+    const groups = new Map<string, WeaponProfileChoice[]>();
+    for (const row of visible) {
+        const group = groups.get(row.weaponKey) ?? [];
+        group.push(row);
+        groups.set(row.weaponKey, group);
+    }
+    const available = Array.from(groups).filter(
+        ([, group]) => !group[0].reason,
+    );
+    const unavailable = Array.from(groups).filter(
+        ([, group]) => group[0].reason,
+    );
+    return (
+        <FormSection title="Choose a weapon profile" boxed>
+            <Stack>
+                {rows.length > 1 && (
+                    <Field label="Filter weapons" htmlFor={filterId}>
+                        <Input
+                            id={filterId}
+                            type="search"
+                            value={query}
+                            disabled={frozen}
+                            onChange={(event) => filterBy(event.target.value)}
+                        />
+                    </Field>
+                )}
+                {errors?.length ? <FieldErrors errors={errors} /> : null}
+                {!!available.length && (
+                    <Table
+                        density="compact"
+                        className="w-full table-fixed text-left [overflow-wrap:anywhere] [&_th]:px-2 [&_td]:px-2 [&_td]:py-2"
+                    >
+                        <caption className="sr-only">Weapon profiles</caption>
+                        <thead>
+                            <tr className="[&_th]:py-2">
+                                <th scope="col">Profile</th>
+                                <th scope="col">Changes</th>
+                                <th
+                                    scope="col"
+                                    className="hidden sm:table-cell"
+                                >
+                                    Current traits
+                                </th>
+                            </tr>
+                        </thead>
+                        {available.map(([key, group]) => {
+                            const weapon =
+                                group[0].fighter + " · " + group[0].weapon;
+                            return (
+                                <tbody key={key}>
+                                    <tr className="bg-ink-50 dark:bg-ink-800">
+                                        <th
+                                            scope="rowgroup"
+                                            colSpan={2}
+                                            className="py-1.5"
+                                        >
+                                            {weapon}
+                                        </th>
+                                    </tr>
+                                    {group.map((row) => (
+                                        <tr
+                                            key={row.value}
+                                            className="relative has-checked:bg-accent/10 hover:bg-accent/5 has-checked:hover:bg-accent/10 has-focus-visible:outline-2 has-focus-visible:-outline-offset-2 has-focus-visible:outline-accent"
+                                        >
+                                            <th
+                                                scope="row"
+                                                className="[&_label]:after:absolute [&_label]:after:inset-0 [&_input]:relative [&_input]:z-1"
+                                            >
+                                                <RadioOption
+                                                    name="selection"
+                                                    value={row.value}
+                                                    label={
+                                                        <>
+                                                            {row.profile}
+                                                            <span className="sr-only">
+                                                                {" "}
+                                                                · {weapon}
+                                                            </span>
+                                                        </>
+                                                    }
+                                                    checked={
+                                                        value === row.value
+                                                    }
+                                                    disabled={frozen}
+                                                    onChange={() =>
+                                                        onChange(row.value)
+                                                    }
+                                                />
+                                                {row.traits && (
+                                                    <Text
+                                                        as="span"
+                                                        variant="caption"
+                                                        className="block pb-2 pl-7 sm:hidden"
+                                                    >
+                                                        <span className="sr-only">
+                                                            Current traits:{" "}
+                                                        </span>
+                                                        {row.traits}
+                                                    </Text>
+                                                )}
+                                            </th>
+                                            <td>
+                                                {[
+                                                    ...row.stat_changes.map(
+                                                        (line) =>
+                                                            line.label +
+                                                            " " +
+                                                            line.value,
+                                                    ),
+                                                    ...row.trait_changes.map(
+                                                        (name) => "+ " + name,
+                                                    ),
+                                                ].join(" · ") || "—"}
+                                            </td>
+                                            <td className="hidden sm:table-cell">
+                                                <Text
+                                                    as="span"
+                                                    variant="caption"
+                                                >
+                                                    {row.traits || "—"}
+                                                </Text>
+                                            </td>
+                                        </tr>
+                                    ))}
+                                </tbody>
+                            );
+                        })}
+                    </Table>
+                )}
+                {!!unavailable.length && (
+                    <details className="border-t border-box-border pt-3">
+                        <summary className="cursor-pointer">
+                            <Text as="span" variant="supporting">
+                                Unavailable weapons ({unavailable.length})
+                            </Text>
+                        </summary>
+                        <Stack as="ul" spacing="tight">
+                            {unavailable.map(([key, [row]]) => (
+                                <li key={key}>
+                                    <ActionText>
+                                        {row.fighter} · {row.weapon} ·{" "}
+                                        {row.reason}
+                                    </ActionText>
+                                </li>
+                            ))}
+                        </Stack>
+                    </details>
+                )}
+                {!rows.length && (
+                    <ActionText>
+                        No equipped weapons match this action.
+                    </ActionText>
+                )}
+                {!!rows.length && !visible.length && (
+                    <ActionText>No weapons match this filter.</ActionText>
+                )}
+                {!!rows.length && rows.every((row) => row.reason) && (
+                    <ActionText>
+                        All matching weapons are unavailable.
+                    </ActionText>
+                )}
+            </Stack>
+        </FormSection>
+    );
+}
+
 function FighterChoices({
     choices,
     value,
@@ -704,6 +914,13 @@ function readable(
         (row) => row.value === values.skill_set_id,
     );
     const table = f.tacticTables?.find((row) => row.value === values.selection);
+    const profile = f.weaponProfiles?.find(
+        (row) => row.value === values.selection,
+    );
+    if (profile)
+        parts.push(
+            [profile.fighter, profile.weapon, profile.profile].join(" · "),
+        );
     if (table) parts.push(table.label);
     if (outcome) parts.push(outcome.name);
     if (item) parts.push(`${item.name}: ${item.tier}`);
@@ -1118,7 +1335,9 @@ export function ActionWorkflow(props: ActionWorkflowProps) {
                     {link(
                         f.done_href,
                         "Done",
-                        f.visit_href || f.tactics_href ? "default" : "primary",
+                        f.weapon_bearer_href || f.visit_href || f.tactics_href
+                            ? "default"
+                            : "primary",
                     )}
                     {f.submit_label && !f.recovery_only && (
                         <Button
@@ -1126,6 +1345,9 @@ export function ActionWorkflow(props: ActionWorkflowProps) {
                             variant={f.submit_variant || "primary"}
                             disabled={
                                 frozen ||
+                                (f.stage === "choose" &&
+                                    !!f.weaponProfiles &&
+                                    !values.selection) ||
                                 (f.stage === "choose" &&
                                     !!effects &&
                                     !selectedEffects.length)
@@ -1566,7 +1788,19 @@ export function ActionWorkflow(props: ActionWorkflowProps) {
                                         </Stack>
                                     </FormSection>
                                 )}
-                                {!f.effectSelection &&
+                                {f.stage === "choose" && f.weaponProfiles && (
+                                    <WeaponProfiles
+                                        rows={f.weaponProfiles}
+                                        value={values.selection || ""}
+                                        frozen={frozen}
+                                        errors={errors.selection}
+                                        onChange={(value) =>
+                                            change("selection", value)
+                                        }
+                                    />
+                                )}
+                                {!f.weaponProfiles &&
+                                    !f.effectSelection &&
                                     !f.tacticTables &&
                                     !f.modelChoices &&
                                     ["choose", "correct"].includes(f.stage) && (
@@ -1887,10 +2121,15 @@ export function ActionWorkflow(props: ActionWorkflowProps) {
                                     <ActionFacts
                                         facts={f}
                                         completedAction={link(
-                                            f.tactics_href || f.visit_href,
-                                            f.tactics_href
-                                                ? "View gang tactics"
-                                                : "View gang visit",
+                                            f.weapon_bearer_href ||
+                                                f.tactics_href ||
+                                                f.visit_href,
+                                            f.weapon_bearer_href
+                                                ? f.weapon_bearer_label ||
+                                                      "View fighter card"
+                                                : f.tactics_href
+                                                  ? "View gang tactics"
+                                                  : "View gang visit",
                                             "primary",
                                         )}
                                         modelName={props.modelName}

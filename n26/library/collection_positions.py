@@ -17,6 +17,7 @@ from dataclasses import dataclass, replace
 from django.db import transaction
 
 from n26.library.archetype_display import GANG_ARCHETYPE_IDS
+from n26.library.references import carrying_models
 
 #: Place variant lists after the gang list at position zero, leaving room for
 #: manual ordering between them.
@@ -146,18 +147,6 @@ class Plan:
         return [reading.line() for reading in self.to_set]
 
 
-def _carriers():
-    """Every library kind that can carry a modifier or a set of
-    built-ins — the Assignable mixin gives a kind both at once."""
-    from django.apps import apps as django_apps
-
-    return [
-        model
-        for model in django_apps.get_app_config("library").get_models()
-        if any(f.name == "modifiers" for f in model._meta.many_to_many)
-    ]
-
-
 def _pickable_details(rows):
     """Slot type and archetype flag per pickable pk, one query."""
     from n26.library.models import Pickable
@@ -197,7 +186,7 @@ def _routes_to(field):
     ).values_list("default_set__pk", f"{field}__pk"):
         built_in.setdefault(str(set_pk), []).append(target_pk)
 
-    for model in sorted(_carriers(), key=lambda m: m._meta.label_lower):
+    for model in sorted(carrying_models(), key=lambda m: m._meta.label_lower):
         kind = str(model._meta.verbose_name)
         pairs = list(
             model.modifiers.through.objects.filter(

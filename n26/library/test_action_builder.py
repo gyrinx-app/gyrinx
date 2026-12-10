@@ -45,6 +45,114 @@ def draft(**changes):
 class TestCreatingAnAction:
     """The form's combined fields make one atomic authored action."""
 
+    def test_weapon_profile_outcome_reuses_and_creates_modifiers(
+        self, default_pack, person_type
+    ):
+        from n26.library import authoring
+        from n26.library.models import Modifier
+
+        section = authoring.create_section("Ranged weapons")
+        trait = authoring.create_trait("Unstable")
+        extra = authoring.create_trait("Scarce")
+        existing = authoring.modifier(
+            "Add Unstable",
+            authoring.targets_attached_weapon(),
+            authoring.ef_adds(trait),
+        )
+        spec = {
+            "name": "Alter ammunition",
+            "operation": "modify_weapon_profile",
+            "weaponSection": str(section.pk),
+            "bearerType": str(person_type.pk),
+            "excludedTrait": str(trait.pk),
+            "duration": "permanent",
+            "weaponModifiers": [
+                {"existing": str(existing.pk)},
+                {"kind": "trait", "target": str(extra.pk)},
+            ],
+        }
+        action = create_from_draft(
+            draft(name="Alter weapon", useMode="free", outcomes=[spec])
+        )
+        config = action.outcomes.get().outcome.modify_weapon_profile
+        assert config.duration == "permanent"
+        assert set(
+            config.modifiers.values_list("adds_assignable__trait", flat=True)
+        ) == {trait.pk, extra.pk}
+        assert config.modifiers.filter(pk=existing.pk).exists()
+        wrong = authoring.modifier(
+            "Personal rule",
+            authoring.targets_model(),
+            authoring.ef_adds(authoring.create_subtype("Steady")),
+        )
+        spec["weaponModifiers"] = [
+            {**spec["weaponModifiers"][1], "name": "Another trait bonus"},
+            {"existing": str(wrong.pk)},
+        ]
+        count = Modifier.objects.count()
+        with pytest.raises(ValidationError, match="weapon modifier"):
+            create_from_draft(draft(name="Another", useMode="free", outcomes=[spec]))
+        assert Modifier.objects.count() == count
+
+    def test_edit_weapon_profile_outcome_modifiers_and_duration(
+        self, default_pack, person_type, client
+    ):
+        from n26.library import authoring
+
+        client.force_login(User.objects.create_user("profile-author", is_staff=True))
+        section = authoring.create_section("Guns")
+
+        def trait_mod(name, scope):
+            return authoring.modifier(
+                name, scope, authoring.ef_adds(authoring.create_trait(name))
+            )
+
+        old = trait_mod("Unstable", authoring.targets_attached_weapon())
+        new = trait_mod("Scarce", authoring.targets_attached_weapon())
+        invalid = trait_mod("Hardened", authoring.targets_model())
+        config = authoring.modify_weapon_profile(section, person_type, [old])
+        url = f"/n26/authoring/modify-weapon-profile/{config.pk}/"
+        payload = {
+            "act": "edit",
+            "edit-section": str(section.pk),
+            "edit-bearer_type": str(person_type.pk),
+            "edit-duration": "permanent",
+            "edit-modifiers": [str(old.pk)],
+        }
+        assert client.post(url, payload).status_code == 302
+        config.refresh_from_db()
+        assert config.duration == "permanent"
+        assert (
+            client.post(url, {**payload, "edit-modifiers": [str(new.pk)]}).status_code
+            == 302
+        )
+        refused = client.post(
+            url,
+            {
+                **payload,
+                "edit-duration": "next_cycle",
+                "edit-modifiers": [str(invalid.pk)],
+            },
+        )
+        assert refused.status_code == 200
+        assert "Choose a weapon modifier" in refused.content.decode()
+        config.refresh_from_db()
+        assert config.duration == "permanent"
+        assert list(config.modifiers.all()) == [new]
+
+    @pytest.mark.parametrize("mode", ["set", "improve", "worsen"])
+    def test_signed_weapon_stat_amounts(self, default_pack, mode):
+        from n26.library import authoring
+        from n26.library.action_builder import _weapon_modifier
+
+        stat = authoring.create_stat("AP", "Armour Piercing")
+        spec = {"kind": "stat", "target": str(stat.pk), "mode": mode, "amount": "-2"}
+        if mode == "set":
+            assert _weapon_modifier(spec).changes_stat.amount == -2
+        else:
+            with pytest.raises(ValidationError, match="at least 0"):
+                _weapon_modifier(spec)
+
     def test_author_selects_lasting_effect_and_unit_price(
         self, default_pack, person_type
     ):
