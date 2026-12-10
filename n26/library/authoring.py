@@ -1296,6 +1296,18 @@ def modify_weapon_profile(
 
     if duration not in ModifyWeaponProfile.Duration.values:
         raise ValidationError("Choose when the change ends.")
+    config = ModifyWeaponProfile.objects.create(
+        section=section,
+        bearer_type=bearer_type,
+        excluded_trait=excluded_trait,
+        duration=duration,
+    )
+    set_weapon_profile_modifiers(config, modifiers=modifiers)
+    return config
+
+
+@guarded_write
+def set_weapon_profile_modifiers(config, *, modifiers):
     if not modifiers or any(
         not mod.targets_attached_weapon_id
         or not (
@@ -1307,14 +1319,7 @@ def modify_weapon_profile(
         raise ValidationError(
             "Choose a weapon modifier that changes a characteristic or adds a trait."
         )
-    config = ModifyWeaponProfile.objects.create(
-        section=section,
-        bearer_type=bearer_type,
-        excluded_trait=excluded_trait,
-        duration=duration,
-    )
     config.modifiers.set(modifiers)
-    return config
 
 
 @guarded_write

@@ -94,6 +94,52 @@ class TestCreatingAnAction:
             create_from_draft(draft(name="Another", useMode="free", outcomes=[spec]))
         assert Modifier.objects.count() == count
 
+    def test_edit_weapon_profile_outcome_modifiers_and_duration(
+        self, default_pack, person_type, client
+    ):
+        from n26.library import authoring
+
+        client.force_login(User.objects.create_user("profile-author", is_staff=True))
+        section = authoring.create_section("Guns")
+
+        def trait_mod(name, scope):
+            return authoring.modifier(
+                name, scope, authoring.ef_adds(authoring.create_trait(name))
+            )
+
+        old = trait_mod("Unstable", authoring.targets_attached_weapon())
+        new = trait_mod("Scarce", authoring.targets_attached_weapon())
+        invalid = trait_mod("Hardened", authoring.targets_model())
+        config = authoring.modify_weapon_profile(section, person_type, [old])
+        url = f"/n26/authoring/modify-weapon-profile/{config.pk}/"
+        payload = {
+            "act": "edit",
+            "edit-section": str(section.pk),
+            "edit-bearer_type": str(person_type.pk),
+            "edit-duration": "permanent",
+            "edit-modifiers": [str(old.pk)],
+        }
+        assert client.post(url, payload).status_code == 302
+        config.refresh_from_db()
+        assert config.duration == "permanent"
+        assert (
+            client.post(url, {**payload, "edit-modifiers": [str(new.pk)]}).status_code
+            == 302
+        )
+        refused = client.post(
+            url,
+            {
+                **payload,
+                "edit-duration": "next_cycle",
+                "edit-modifiers": [str(invalid.pk)],
+            },
+        )
+        assert refused.status_code == 200
+        assert "Choose a weapon modifier" in refused.content.decode()
+        config.refresh_from_db()
+        assert config.duration == "permanent"
+        assert list(config.modifiers.all()) == [new]
+
     @pytest.mark.parametrize("mode", ["set", "improve", "worsen"])
     def test_signed_weapon_stat_amounts(self, default_pack, mode):
         from n26.library import authoring

@@ -1332,7 +1332,9 @@ def _build_registry():
                     model=ProfileType, source=(ModifyWeaponProfile, "bearer_type")
                 ),
                 "modifiers": Many(
-                    model=Modifier, source=(ModifyWeaponProfile, "modifiers")
+                    model=Modifier,
+                    source=(ModifyWeaponProfile, "modifiers"),
+                    replaced_by=authoring.set_weapon_profile_modifiers,
                 ),
                 "excluded_trait": One(
                     model=Trait,
