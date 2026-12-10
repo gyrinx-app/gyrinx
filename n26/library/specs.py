@@ -1342,7 +1342,7 @@ def _build_registry():
                 "duration": Choice(source=(ModifyWeaponProfile, "duration")),
             },
             model=ModifyWeaponProfile,
-            identity=None,
+            identity="section",
         ),
         Spec(
             authoring.model_check,
