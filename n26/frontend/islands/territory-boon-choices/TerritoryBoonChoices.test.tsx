@@ -395,7 +395,7 @@ it("recovers a pending submission after reload using fresh credentials", async (
     expect(link.closest('[data-busy="off"]')).toBeTruthy();
     expect(link.getAttribute("href")).toBe("/extra/");
     const retained = sessionStorage.getItem(props.recoveryKey);
-    expect(Object.fromEntries(new URLSearchParams(retained!))).toEqual({
+    expect(Object.fromEntries(new URLSearchParams(retained!))).toMatchObject({
         snapshot: "snapshot",
         choice_production: "supplies",
     });
@@ -411,6 +411,23 @@ it("recovers a pending submission after reload using fresh credentials", async (
         ).toBe(true);
         unrelated.unmount();
     }
+    const archived = open({
+        ...props,
+        groups: props.groups.map((group) => ({
+            ...group,
+            options: group.options.filter(
+                (option) => option.label !== "Supplies",
+            ),
+        })),
+    });
+    expect(
+        screen.getByText(/Production — Supplies .*no longer available/),
+    ).toBeTruthy();
+    expect(
+        screen.getByRole<HTMLButtonElement>("button", { name: "Retry save" })
+            .disabled,
+    ).toBe(false);
+    archived.unmount();
     open({ ...props, snapshot: "fresh-snapshot", csrfToken: "fresh-token" });
     expect(
         screen

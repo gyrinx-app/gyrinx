@@ -5,14 +5,13 @@ type Values<V> = { [K in keyof V]: string };
 export type WorkflowResult =
     | { kind: "saved"; nextUrl: string }
     | { kind: "completed" }
+    | { kind: "updated" }
     | { kind: "invalid"; errors: FormErrors }
     | { kind: "conflict"; errors: FormErrors };
 
 const REJECTED_DRAFT = "__workflow_rejected";
-function recover(
-    key: string,
-    fields: string[],
-): { body: URLSearchParams; rejected: boolean } | null {
+const RECOVERY_LABELS = "__workflow_labels";
+function recover(key: string, fields: string[]) {
     try {
         const stored = sessionStorage.getItem(key);
         if (!stored) return null;
@@ -20,7 +19,9 @@ function recover(
         if (!fields.every((name) => data.has(name))) return null;
         const rejected = data.get(REJECTED_DRAFT) === "1";
         data.delete(REJECTED_DRAFT);
-        return { body: data, rejected };
+        const labels = new URLSearchParams(data.get(RECOVERY_LABELS) ?? "");
+        data.delete(RECOVERY_LABELS);
+        return { body: data, rejected, labels };
     } catch {
         return null;
     }
@@ -57,7 +58,9 @@ export function useWorkflowForm<
             (name) => !options.optionalRecoveryFields?.includes(name),
         ),
     );
-    const [recovery] = useState(() => recover(options.recoveryKey, fields));
+    const [recovery, setRecovery] = useState(() =>
+        recover(options.recoveryKey, fields),
+    );
     const [values, setValues] = useState<Values<V>>(
         () =>
             Object.fromEntries(
@@ -129,22 +132,27 @@ export function useWorkflowForm<
         return () => window.removeEventListener("beforeunload", warn);
     }, [uncertain, pending]);
 
-    async function submit(body: URLSearchParams) {
+    const submittedLabels = useRef(recovery?.labels);
+    async function submit(body: URLSearchParams, labels?: URLSearchParams) {
         if (inFlight.current || conflicted) return;
         inFlight.current = true;
         unknownOutcome.current = true;
         setPending(true);
         setNotice("");
         if (!uncertain) {
+            submittedLabels.current = labels;
             submitted.current = new URLSearchParams(body);
             submitted.current.delete("csrfmiddlewaretoken");
         }
         try {
             try {
-                sessionStorage.setItem(
-                    options.recoveryKey,
-                    submitted.current!.toString(),
-                );
+                const stored = new URLSearchParams(submitted.current!);
+                if (submittedLabels.current?.size)
+                    stored.set(
+                        RECOVERY_LABELS,
+                        submittedLabels.current.toString(),
+                    );
+                sessionStorage.setItem(options.recoveryKey, stored.toString());
             } catch {
                 throw new CommandError(
                     "Your browser could not keep this save for recovery. Allow this site to store data, then try again.",
@@ -160,15 +168,20 @@ export function useWorkflowForm<
             );
             if (!mounted.current) return;
             const result = options.interpret(status, data);
-            if (result?.kind === "saved" || result?.kind === "completed") {
+            if (
+                result?.kind === "saved" ||
+                result?.kind === "completed" ||
+                result?.kind === "updated"
+            ) {
                 setErrors({});
-                saved.current = true;
+                setRecovery(null);
+                saved.current = result.kind !== "updated";
                 unknownOutcome.current = false;
                 clearRecovery(options.recoveryKey);
                 setUncertain(false);
                 if (result.kind === "completed")
                     (options.onComplete ?? (() => window.location.reload()))();
-                else
+                else if (result.kind === "saved")
                     (
                         options.onNavigate ??
                         ((url) => window.location.assign(url))
@@ -259,6 +272,8 @@ export function useWorkflowForm<
                   );
         retained.delete("csrfmiddlewaretoken");
         retained.delete(REJECTED_DRAFT);
+        if (unknownOutcome.current && submittedLabels.current?.size)
+            retained.set(RECOVERY_LABELS, submittedLabels.current.toString());
         if (!unknownOutcome.current) retained.set(REJECTED_DRAFT, "1");
         try {
             if (
@@ -280,6 +295,7 @@ export function useWorkflowForm<
     }
     return {
         recovered: !!recovery,
+        recoveredSubmission: uncertain ? recovery : null,
         values,
         setValues,
         errors,

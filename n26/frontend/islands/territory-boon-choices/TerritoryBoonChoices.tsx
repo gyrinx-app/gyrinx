@@ -139,9 +139,8 @@ function BoonForm({
                     },
                 }),
             );
-            return { kind: "completed" };
+            return { kind: "updated" };
         },
-        onComplete() {},
     });
     const needsRefresh = form.conflicted;
     const pending = form.pending || refreshing;
@@ -167,12 +166,32 @@ function BoonForm({
     function save() {
         if (pending || needsRefresh || (!dirty && !form.uncertain)) return;
         const body = new URLSearchParams({ snapshot: props.snapshot });
-        for (const key of Object.keys(original)) {
-            if (form.values[key] !== original[key])
-                body.set(key, form.values[key]);
+        const labels = new URLSearchParams();
+        for (const group of props.groups) {
+            const key = "choice_" + group.key;
+            if (form.values[key] === original[key]) continue;
+            body.set(key, form.values[key]);
+            const option = group.options.find(
+                (option) => option.value === form.values[key],
+            );
+            if (option) labels.set(key, group.label + " — " + option.label);
         }
-        void form.submit(body);
+        void form.submit(body, labels);
     }
+    const retained = form.recoveredSubmission;
+    const unavailable = retained
+        ? Array.from(retained.labels).filter(
+              ([key]) =>
+                  !props.groups.some(
+                      (group) =>
+                          "choice_" + group.key === key &&
+                          group.options.some(
+                              (option) =>
+                                  option.value === retained.body.get(key),
+                          ),
+                  ),
+          )
+        : [];
     const details = props.details;
     return (
         <Stack spacing="page">
@@ -269,6 +288,11 @@ function BoonForm({
                                 </div>
                             ))}
                         </div>
+                        {unavailable.map(([key, label]) => (
+                            <Text key={key} variant="supporting">
+                                Submitted {label} (no longer available).
+                            </Text>
+                        ))}
                         {props.effects.length > 0 && (
                             <div className="space-y-2 border-t border-box-border pt-3">
                                 {props.effects.map((effect, index) => (
