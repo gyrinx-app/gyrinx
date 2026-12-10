@@ -1154,6 +1154,7 @@ def create_outcome(
     operation=None,
     treat_model=None,
     model_check=None,
+    modify_weapon_profile=None,
     generate_gang_tactic=None,
     remove_selected_effects=None,
     augment_carried_item=None,
@@ -1168,6 +1169,7 @@ def create_outcome(
     fields = {
         "TreatModel": "treat_model",
         "ModelCheck": "model_check",
+        "ModifyWeaponProfile": "modify_weapon_profile",
         "GenerateGangTactic": "generate_gang_tactic",
         "RemoveSelectedEffects": "remove_selected_effects",
         "AugmentCarriedItem": "augment_carried_item",
@@ -1177,6 +1179,7 @@ def create_outcome(
     configured = {
         "treat_model": treat_model,
         "model_check": model_check,
+        "modify_weapon_profile": modify_weapon_profile,
         "generate_gang_tactic": generate_gang_tactic,
         "remove_selected_effects": remove_selected_effects,
         "augment_carried_item": augment_carried_item,
@@ -1282,6 +1285,35 @@ def treat_model(
     config.full_clean()
     config.save()
     config.profiles.set(profiles)
+    return config
+
+
+@guarded_write
+def modify_weapon_profile(
+    section, bearer_type, modifiers, excluded_trait=None, duration="next_cycle"
+):
+    from n26.library.models import ModifyWeaponProfile
+
+    if duration not in ModifyWeaponProfile.Duration.values:
+        raise ValidationError("Choose when the change ends.")
+    if not modifiers or any(
+        not mod.targets_attached_weapon_id
+        or not (
+            mod.changes_stat_id
+            or (mod.adds_assignable_id and mod.adds_assignable.trait_id)
+        )
+        for mod in modifiers
+    ):
+        raise ValidationError(
+            "Choose a weapon modifier that changes a characteristic or adds a trait."
+        )
+    config = ModifyWeaponProfile.objects.create(
+        section=section,
+        bearer_type=bearer_type,
+        excluded_trait=excluded_trait,
+        duration=duration,
+    )
+    config.modifiers.set(modifiers)
     return config
 
 

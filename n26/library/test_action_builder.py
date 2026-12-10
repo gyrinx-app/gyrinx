@@ -45,6 +45,55 @@ def draft(**changes):
 class TestCreatingAnAction:
     """The form's combined fields make one atomic authored action."""
 
+    def test_weapon_profile_outcome_reuses_and_creates_modifiers(
+        self, default_pack, person_type
+    ):
+        from n26.library import authoring
+        from n26.library.models import Modifier
+
+        section = authoring.create_section("Ranged weapons")
+        trait = authoring.create_trait("Unstable")
+        extra = authoring.create_trait("Scarce")
+        existing = authoring.modifier(
+            "Add Unstable",
+            authoring.targets_attached_weapon(),
+            authoring.ef_adds(trait),
+        )
+        spec = {
+            "name": "Alter ammunition",
+            "operation": "modify_weapon_profile",
+            "weaponSection": str(section.pk),
+            "bearerType": str(person_type.pk),
+            "excludedTrait": str(trait.pk),
+            "duration": "permanent",
+            "weaponModifiers": [
+                {"existing": str(existing.pk)},
+                {"kind": "trait", "target": str(extra.pk)},
+            ],
+        }
+        action = create_from_draft(
+            draft(name="Alter weapon", useMode="free", outcomes=[spec])
+        )
+        config = action.outcomes.get().outcome.modify_weapon_profile
+        assert config.duration == "permanent"
+        assert set(
+            config.modifiers.values_list("adds_assignable__trait", flat=True)
+        ) == {trait.pk, extra.pk}
+        assert config.modifiers.filter(pk=existing.pk).exists()
+        wrong = authoring.modifier(
+            "Personal rule",
+            authoring.targets_model(),
+            authoring.ef_adds(authoring.create_subtype("Steady")),
+        )
+        spec["weaponModifiers"] = [
+            {**spec["weaponModifiers"][1], "name": "Another trait bonus"},
+            {"existing": str(wrong.pk)},
+        ]
+        count = Modifier.objects.count()
+        with pytest.raises(ValidationError, match="weapon modifier"):
+            create_from_draft(draft(name="Another", useMode="free", outcomes=[spec]))
+        assert Modifier.objects.count() == count
+
     def test_author_selects_lasting_effect_and_unit_price(
         self, default_pack, person_type
     ):

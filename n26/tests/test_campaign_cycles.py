@@ -4159,6 +4159,127 @@ def test_bionics_protects_parents_of_a_critical_pick(bionics, player):
         target(record, config, {"effects": [str(parent.pk)]})
 
 
+@pytest.mark.parametrize("second_profile", [False, True])
+def test_overcharge_selects_one_owned_profile_and_expires(
+    ended_sequence, make_profile, player, owner, client, campaign, second_profile
+):
+    from n26.core.action_records import undo_action
+    from n26.core.models import ActionRecord
+    from n26.core.operations import operation
+    from n26.core.weapon_profile_actions import active_changes, roster, undo_snapshot
+    from n26.library import authoring
+    from n26.library.models import Action, StatlineType
+    from n26.library.standard_content import STANDARD_CONTENT, WEAPON_STATLINE
+    from n26.tests.sandbox.actions import hire
+
+    gang, bearer, start = ended_sequence
+    jack = hire(gang, make_profile("Ammo-jack"), "Patch")
+    seed = STANDARD_CONTENT["overcharge"]
+    seed.create()
+    seed.create()
+    assert seed.status() == "complete"
+    action = Action.objects.get(name="Overcharge")
+    config = action.outcomes.get().outcome.modify_weapon_profile
+    category = authoring.create_category(config.section, "Test guns")
+    weapon = authoring.create_weapon(
+        "Arc projector",
+        category=category,
+        statline_type=StatlineType.objects.get(name=WEAPON_STATLINE),
+    )
+    primary = authoring.add_weapon_profile(weapon, "")
+    authoring.set_statline(primary, strength="3")
+    if second_profile:
+        extra = authoring.add_weapon_profile(weapon, "Focus")
+        authoring.set_statline(extra, strength="4")
+    with operation(gang, actor=player) as op:
+        op.give_weapon(bearer, weapon)
+    if second_profile:
+        # Adding another copy changes the choices, but every content type is
+        # already present and the roster should still use the same queries.
+        sample = ActionRecord(gang=gang, fighter=jack, action=action)
+        config = type(config).objects.select_related("excluded_trait").get(pk=config.pk)
+        with CaptureQueriesContext(connection) as one_copy:
+            assert len(list(roster(sample, config))) == 2
+        with operation(gang, actor=player) as op:
+            op.give_weapon(bearer, weapon)
+        with CaptureQueriesContext(connection) as two_copies:
+            assert len(list(roster(sample, config))) == 4
+        assert len(two_copies) == len(one_copy)
+    page = start(action, jack)
+    if second_profile:
+        rows = page["facts"]["weaponProfiles"]
+        assert len(rows) == 4
+        assert len({row["weapon"] for row in rows}) == 2
+        chosen = next(row for row in rows if row["profile"] == "Focus")
+        response = client.post(
+            page["commandHref"], {**page["values"], "selection": chosen["value"]}
+        )
+        assert response.status_code == 200, response.content
+        page = client.get(response.json()["nextUrl"], follow=True).context[
+            "action_props"
+        ]
+    assert page["facts"]["stage"] == "review"
+    result = client.post(page["commandHref"], page["values"])
+    assert result.status_code == 200, result.content
+    assert client.post(page["commandHref"], page["values"]).json()["replayed"]
+    record = ActionRecord.objects.get(action=action)
+    target = record.review["target"]
+    assert target["stat_changes"] == [
+        {"label": "Strength", "value": "4 → 5" if second_profile else "3 → 4"}
+    ]
+    assert target["duration"] == "Through Cycle 2"
+    receipt = client.get(result.json()["nextUrl"], follow=True).context["action_props"]
+    assert any(line["value"] == "Unstable" for line in receipt["facts"]["receipt"])
+    assert receipt["facts"]["weapon_bearer_href"].endswith(f"#model-{bearer.pk}")
+    assert active_changes().filter(record=record).count() == 2
+    rows = list(roster(record, config))
+    assert {
+        row["value"] for row, profile in rows if "Unstable" in profile.trait_names
+    } == {target["value"]}
+    assert all(
+        bool(row["reason"]) == (row["weaponKey"] == target["weaponKey"])
+        for row, _ in rows
+    )
+    if second_profile:
+        advance(campaign, owner, cycles.load(campaign))
+        assert not active_changes().filter(record=record).exists()
+        assert all(not row["reason"] for row, _ in roster(record, config))
+    with operation(gang, actor=player) as op:
+        undo_action(op, record, expected=undo_snapshot(record))
+    assert not active_changes().filter(record=record).exists()
+    record.refresh_from_db()
+    assert record.state == ActionRecord.State.UNDONE
+    assert record.review["target"] == target
+    if second_profile:
+        # Recording against the original cycle after its successor has ended
+        # produces a historical receipt, with no contribution to the live card.
+        from n26.core.weapon_profile_actions import preview
+
+        late = preview(record, config, record.terms)
+        assert late["expired"]
+        assert late["expires_with"] == target["expires_with"]
+        state = cycles.load(campaign)
+        cycles.replace_plan(
+            campaign,
+            actor=owner,
+            steps=(),
+            mode="fixed",
+            expected_revision=state.revision,
+            request_key=uuid4(),
+        )
+        state = cycles.load(campaign)
+        cycles.finish(
+            campaign,
+            actor=owner,
+            expected_current=state.current_cycle_id,
+            expected_revision=state.revision,
+            request_key=uuid4(),
+        )
+        record.cycle_id = state.current_cycle_id
+        last = preview(record, config, record.terms)
+        assert last["expired"] and last["expires_with"] is None
+
+
 @pytest.mark.parametrize("rolled,expected", [(6, 6), (11, 3)])
 def test_auguries_single_and_multiple_target_flow(
     ended_sequence, make_profile, player, client, monkeypatch, rolled, expected

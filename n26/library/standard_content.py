@@ -3639,6 +3639,119 @@ def _create_tend():
         _attach_tend(action, actors, targets)
 
 
+OVERCHARGE = "Overcharge"
+
+
+def _overcharge_parts():
+    from n26.library.models import Action, Profile
+
+    return _by_name(Action, OVERCHARGE, qualifier=""), _by_name(
+        Profile, "Ammo-jack", qualifier=""
+    )
+
+
+def _check_overcharge():
+    action, actor = _overcharge_parts()
+    if (
+        not action
+        or not action.requires_ended_cycle
+        or action.timing != action.Timing.POST_CYCLE
+    ):
+        return 0, 2
+    members = list(
+        action.outcomes.select_related("outcome__modify_weapon_profile").all()[:2]
+    )
+    if len(members) != 1 or not (config := members[0].outcome.modify_weapon_profile):
+        return 0, 2
+    mods = config.modifiers.filter(targets_attached_weapon__isnull=False)
+    if not (
+        config.duration == "next_cycle"
+        and config.bearer_type.name == "Fighter"
+        and config.section.name.casefold() == "ranged weapons"
+        and config.excluded_trait
+        and config.excluded_trait.name.casefold() == "unstable"
+        and config.modifiers.count() == 2
+        and mods.filter(
+            changes_stat__stat__full_name="Strength",
+            changes_stat__mode="improve",
+            changes_stat__amount=1,
+        ).exists()
+        and mods.filter(adds_assignable__trait=config.excluded_trait).exists()
+    ):
+        return 0, 2
+    return 1 + int(bool(actor and _action_grants(actor, action).exists())), 2
+
+
+def grant_imported_overcharge(created):
+    from n26.library.models import Profile
+
+    if any(
+        isinstance(row, Profile) and row.name.casefold() == "ammo-jack"
+        for row in created
+    ):
+        action, actor = _overcharge_parts()
+        if action and actor and _check_overcharge()[0]:
+            _attach_action_grants(action, [actor], None)
+
+
+@transaction.atomic
+def _create_overcharge():
+    from n26.library import authoring
+    from n26.library.models import Modifier, ProfileType, Section, Stat, Trait
+
+    action, actor = _overcharge_parts()
+    if not action:
+        _create_model_characteristics()
+        _create_weapon_characteristics()
+        strength = Stat.objects.in_default_pack().get(full_name="Strength")
+        trait = _by_name(Trait, "Unstable", qualifier="") or authoring.create_trait(
+            "Unstable"
+        )
+        section = _by_name(Section, "Ranged weapons") or authoring.create_section(
+            "Ranged weapons"
+        )
+        compatible = (
+            Modifier.objects.in_default_pack()
+            .unarchived()
+            .filter(targets_attached_weapon__isnull=False, staged=False)
+        )
+        increase = compatible.filter(
+            changes_stat__stat=strength,
+            changes_stat__mode="improve",
+            changes_stat__amount=1,
+        ).first()
+        add_trait = compatible.filter(adds_assignable__trait=trait).first()
+        config = authoring.modify_weapon_profile(
+            section,
+            _by_name(ProfileType, "Fighter"),
+            [
+                increase
+                or authoring.modifier(
+                    "Improve weapon Strength by 1",
+                    authoring.targets_attached_weapon(),
+                    authoring.ef_changes_stat(strength, "improve", 1),
+                ),
+                add_trait
+                or authoring.modifier(
+                    "Add Unstable to a weapon",
+                    authoring.targets_attached_weapon(),
+                    authoring.ef_adds(trait),
+                ),
+            ],
+            trait,
+        )
+        outcome = authoring.create_outcome("Overcharge a weapon profile", config)
+        action = authoring.create_action(
+            OVERCHARGE, "post_cycle", requires_ended_cycle=True, outcomes=[outcome]
+        )
+    if not _check_overcharge()[0]:
+        raise ValidationError(
+            "The existing Overcharge action conflicts with this setup."
+        )
+    if actor:
+        _attach_action_grants(action, [actor], None)
+
+
 AUGURIES = "Auguries"
 
 
@@ -4167,6 +4280,13 @@ STANDARD_CONTENT = {
             help="Give an Arthromite Herder the action to treat an eligible creature.",
             check=_check_tend,
             create=_create_tend,
+        ),
+        StandardContent(
+            key="overcharge",
+            name=OVERCHARGE,
+            help="Let an Ammo-jack improve one equipped ranged weapon profile through the next cycle.",
+            check=_check_overcharge,
+            create=_create_overcharge,
         ),
         StandardContent(
             key="auguries",

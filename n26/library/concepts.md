@@ -535,3 +535,14 @@ starts staged and must have all six entries before it can be previewed or put
 live. Editing live wording also updates saved scenarios. Result numbers stay
 fixed. Retiring a set removes it from new choices while existing results remain
 readable.
+
+## Equipped weapon profile outcomes
+
+One use changes a single profile of a weapon carried by a model in the gang.
+The outcome specifies the equipment section, bearer type, optional excluded
+trait, modifiers and duration. A trait on any equipped profile can rule out the
+whole weapon. Another copy of the same weapon has its own profiles and changes.
+
+A change through the next cycle ends when that cycle ends, including when the
+campaign finishes. The recorded action keeps the original receipt. Undoing a
+free weapon change removes its contribution from the card.

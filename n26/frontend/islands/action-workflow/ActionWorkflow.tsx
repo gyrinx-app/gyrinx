@@ -12,6 +12,7 @@ import {
     ActionFacts,
     type ActionFactsData,
     ActionText,
+    Text,
     ActionDetail,
     ActionFooterLink,
     ActionAttempts,
@@ -46,6 +47,18 @@ import type { AdvancementRollProps } from "./rollTypes";
 
 type Values = Record<string, string>;
 type Roll = AdvancementRollProps;
+type WeaponProfileChoice = {
+    value: string;
+    fighter: string;
+    fighterKey: string;
+    weapon: string;
+    weaponKey: string;
+    profile: string;
+    traits: string;
+    stat_changes: { label: string; value: string }[];
+    trait_changes: string[];
+    reason: string;
+};
 type FighterChoice = {
     value: string;
     label: string;
@@ -59,6 +72,8 @@ type Facts = ActionFactsData & {
     back_label?: string;
     done_href?: string;
     tactics_href?: string;
+    weapon_bearer_href?: string;
+    weapon_bearer_label?: string;
     medicalOptions?: {
         basePrice: number;
         supplyPrice: number;
@@ -68,6 +83,7 @@ type Facts = ActionFactsData & {
         suppliers: { key: string; label: string }[];
         balance: number | null;
     } | null;
+    weaponProfiles?: WeaponProfileChoice[] | null;
     modelChoices?: FighterChoice[] | null;
     tacticTables?:
         | { value: string; label: string; description: string; full: boolean }[]
@@ -207,6 +223,120 @@ type SavedFacts = {
         is_available: boolean;
     } | null;
 };
+function WeaponProfiles({
+    rows,
+    value,
+    frozen,
+    errors,
+    onChange,
+}: {
+    rows: WeaponProfileChoice[];
+    value: string;
+    frozen: boolean;
+    errors?: string[];
+    onChange: (key: string) => void;
+}) {
+    const filterId = useId();
+    const [query, setQuery] = useState("");
+    const visible = rows.filter((row) =>
+        [row.fighter, row.weapon, row.profile, row.traits]
+            .join(" ")
+            .toLowerCase()
+            .includes(query.trim().toLowerCase()),
+    );
+    const groups = new Map<string, WeaponProfileChoice[]>();
+    for (const row of visible) {
+        const group = groups.get(row.weaponKey) ?? [];
+        group.push(row);
+        groups.set(row.weaponKey, group);
+    }
+    const available = Array.from(groups).filter(
+        ([, group]) => !group[0].reason,
+    );
+    const unavailable = Array.from(groups).filter(
+        ([, group]) => group[0].reason,
+    );
+    return (
+        <FormSection title="Choose a weapon profile" boxed>
+            <Stack>
+                {rows.length > 1 && (
+                    <Field label="Filter weapons" htmlFor={filterId}>
+                        <Input
+                            id={filterId}
+                            type="search"
+                            value={query}
+                            onChange={(event) => setQuery(event.target.value)}
+                        />
+                    </Field>
+                )}
+                {errors?.length ? <FieldErrors errors={errors} /> : null}
+                {available.map(([key, group]) => (
+                    <RadioCards
+                        key={key}
+                        legend={group[0].fighter + " · " + group[0].weapon}
+                    >
+                        {group.map((row) => (
+                            <RadioCard
+                                key={row.value}
+                                name="selection"
+                                value={row.value}
+                                label={row.profile}
+                                description={[
+                                    ...row.stat_changes.map(
+                                        (line) => line.label + " " + line.value,
+                                    ),
+                                    ...row.trait_changes.map(
+                                        (name) => "+ " + name,
+                                    ),
+                                ].join(" · ")}
+                                details={[row.traits, row.reason]
+                                    .filter(Boolean)
+                                    .join(" · ")}
+                                disabled={frozen || !!row.reason}
+                                checked={value === row.value}
+                                wrap
+                                onChange={() => onChange(row.value)}
+                            />
+                        ))}
+                    </RadioCards>
+                ))}
+                {!!unavailable.length && (
+                    <details className="border-t border-box-border pt-3">
+                        <summary className="cursor-pointer">
+                            <Text as="span" variant="supporting">
+                                Unavailable weapons ({unavailable.length})
+                            </Text>
+                        </summary>
+                        <Stack as="ul" spacing="tight">
+                            {unavailable.map(([key, [row]]) => (
+                                <li key={key}>
+                                    <ActionText>
+                                        {row.fighter} · {row.weapon} ·{" "}
+                                        {row.reason}
+                                    </ActionText>
+                                </li>
+                            ))}
+                        </Stack>
+                    </details>
+                )}
+                {!rows.length && (
+                    <ActionText>
+                        No equipped weapons match this action.
+                    </ActionText>
+                )}
+                {!!rows.length && !visible.length && (
+                    <ActionText>No weapons match this filter.</ActionText>
+                )}
+                {!!rows.length && rows.every((row) => row.reason) && (
+                    <ActionText>
+                        All matching weapons are unavailable.
+                    </ActionText>
+                )}
+            </Stack>
+        </FormSection>
+    );
+}
+
 function FighterChoices({
     choices,
     value,
@@ -1118,7 +1248,9 @@ export function ActionWorkflow(props: ActionWorkflowProps) {
                     {link(
                         f.done_href,
                         "Done",
-                        f.visit_href || f.tactics_href ? "default" : "primary",
+                        f.weapon_bearer_href || f.visit_href || f.tactics_href
+                            ? "default"
+                            : "primary",
                     )}
                     {f.submit_label && !f.recovery_only && (
                         <Button
@@ -1126,6 +1258,9 @@ export function ActionWorkflow(props: ActionWorkflowProps) {
                             variant={f.submit_variant || "primary"}
                             disabled={
                                 frozen ||
+                                (f.stage === "choose" &&
+                                    !!f.weaponProfiles &&
+                                    !values.selection) ||
                                 (f.stage === "choose" &&
                                     !!effects &&
                                     !selectedEffects.length)
@@ -1566,7 +1701,19 @@ export function ActionWorkflow(props: ActionWorkflowProps) {
                                         </Stack>
                                     </FormSection>
                                 )}
-                                {!f.effectSelection &&
+                                {f.stage === "choose" && f.weaponProfiles && (
+                                    <WeaponProfiles
+                                        rows={f.weaponProfiles}
+                                        value={values.selection || ""}
+                                        frozen={frozen}
+                                        errors={errors.selection}
+                                        onChange={(value) =>
+                                            change("selection", value)
+                                        }
+                                    />
+                                )}
+                                {!f.weaponProfiles &&
+                                    !f.effectSelection &&
                                     !f.tacticTables &&
                                     !f.modelChoices &&
                                     ["choose", "correct"].includes(f.stage) && (
@@ -1887,10 +2034,15 @@ export function ActionWorkflow(props: ActionWorkflowProps) {
                                     <ActionFacts
                                         facts={f}
                                         completedAction={link(
-                                            f.tactics_href || f.visit_href,
-                                            f.tactics_href
-                                                ? "View gang tactics"
-                                                : "View gang visit",
+                                            f.weapon_bearer_href ||
+                                                f.tactics_href ||
+                                                f.visit_href,
+                                            f.weapon_bearer_href
+                                                ? f.weapon_bearer_label ||
+                                                      "View fighter card"
+                                                : f.tactics_href
+                                                  ? "View gang tactics"
+                                                  : "View gang visit",
                                             "primary",
                                         )}
                                         modelName={props.modelName}

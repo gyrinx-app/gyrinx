@@ -43,6 +43,8 @@ class TestTheSeedsThemselves:
             make_profile = request.getfixturevalue("make_profile")
             for name in ("Rogue Doc", "Escher Chem Wytch", "Chem Dealer"):
                 make_profile(name)
+        elif key == "overcharge":
+            request.getfixturevalue("make_profile")("Ammo-jack")
         elif key == "auguries":
             request.getfixturevalue("make_profile")("Shivver")
         elif key == "territory-credit-actions":

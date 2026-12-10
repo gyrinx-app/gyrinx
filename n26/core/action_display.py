@@ -53,6 +53,8 @@ def page_data(request, page, target, *, errors=None, conflict=False):
         "back_label",
         "done_href",
         "tactics_href",
+        "weapon_bearer_href",
+        "weapon_bearer_label",
         "visit_href",
         "blocked_visit_href",
         "visit_note",
@@ -108,6 +110,7 @@ def page_data(request, page, target, *, errors=None, conflict=False):
             if "tactic_tables" in context
             else None,
             "medicalOptions": context.get("medical_options"),
+            "weaponProfiles": context.get("weapon_profiles"),
             "modelChoices": context.get("model_choices"),
             "effectSelection": context.get("effect_selection"),
             "items": [

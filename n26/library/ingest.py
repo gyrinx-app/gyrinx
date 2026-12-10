@@ -2210,6 +2210,7 @@ def perform(plan, *, staged=False):
                 grant_imported_auguries,
                 grant_imported_bionics,
                 grant_imported_escort,
+                grant_imported_overcharge,
                 grant_imported_tend,
                 grant_imported_territory_actions,
                 grant_imported_visit_actions,
@@ -2218,6 +2219,7 @@ def perform(plan, *, staged=False):
             grant_imported_escort(result.created.values())
             grant_imported_tend(result.created.values())
             grant_imported_auguries(result.created.values())
+            grant_imported_overcharge(result.created.values())
             grant_imported_bionics(result.created.values())
             grant_imported_territory_actions(result.created.values())
             grant_imported_visit_actions(result.created.values())
@@ -2761,6 +2763,7 @@ def _imported(pack=None):
         GangType,
         HasSubtypes,
         Modifier,
+        ModifyWeaponProfile,
         Profile,
         Rule,
         Skill,
@@ -2844,6 +2847,9 @@ def _imported(pack=None):
     spared |= train_action_grant_modifiers()
     spared |= territory_foundation_modifiers()
     spared |= visit_foundation_modifiers()
+    # Authored weapon outcomes survive catalogue refreshes with their references.
+    weapon_outcomes = ModifyWeaponProfile.objects.all()
+    spared |= Q(pk__in=weapon_outcomes.values("modifiers"))
     # Conditions on retained modifiers must keep the subtype identities they name.
     kept_subtypes = HasSubtypes.objects.filter(
         scope__modifier__in=Modifier.objects.filter(spared),
@@ -2888,7 +2894,22 @@ def _imported(pack=None):
         ("wargear", Wargear.objects.filter(**scope)),
         ("weapon accessories", WeaponAccessory.objects.filter(**scope)),
         ("special rules", Rule.objects.filter(**scope)),
-        ("weapon traits", Trait.objects.filter(**scope)),
+        (
+            "weapon traits",
+            Trait.objects.filter(**scope).exclude(
+                Q(
+                    pk__in=weapon_outcomes.exclude(excluded_trait=None).values(
+                        "excluded_trait"
+                    )
+                )
+                | Q(
+                    pk__in=Modifier.objects.filter(
+                        modifyweaponprofile__isnull=False,
+                        adds_assignable__trait__isnull=False,
+                    ).values("adds_assignable__trait")
+                )
+            ),
+        ),
         ("skills", Skill.objects.filter(**scope).exclude(name__in=standard_skills)),
         (
             "subtypes",
@@ -2916,6 +2937,7 @@ def _imported(pack=None):
             "sections",
             section.objects.filter(**scope)
             .exclude(name=SKILLS_SECTION)
+            .exclude(pk__in=weapon_outcomes.values("section"))
             .filter(categories__isnull=True),
         ),
     ]

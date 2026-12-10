@@ -527,6 +527,20 @@ def hydrate_rows(rows, with_statlines=False, with_options=False):
         ]
     if with_options:
         paths += ["chosen_options", *_option_offer_paths()]
+    # Only equipped profiles can carry an action result. Load all such results
+    # together, including when assembling every fighter for a gang.
+    profiles = [row for row in rows if row.weapon_profile_id]
+    if profiles:
+        from n26.core.weapon_profile_actions import active_changes
+
+        prefetch_related_objects(
+            profiles,
+            Prefetch(
+                "profile_changes",
+                queryset=active_changes(),
+                to_attr="active_profile_changes",
+            ),
+        )
     prefetch_related_objects(rows, *paths)
     return rows
 

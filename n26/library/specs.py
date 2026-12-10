@@ -388,6 +388,8 @@ def _build_registry():
         IsProfileType,
         MedicalCare,
         ModelCheck,
+        Modifier,
+        ModifyWeaponProfile,
         OffersChoice,
         OpAddsMiniature,
         OpChangesCounter,
@@ -1323,6 +1325,26 @@ def _build_registry():
             identity=None,
         ),
         Spec(
+            authoring.modify_weapon_profile,
+            {
+                "section": One(model=Section, source=(ModifyWeaponProfile, "section")),
+                "bearer_type": One(
+                    model=ProfileType, source=(ModifyWeaponProfile, "bearer_type")
+                ),
+                "modifiers": Many(
+                    model=Modifier, source=(ModifyWeaponProfile, "modifiers")
+                ),
+                "excluded_trait": One(
+                    model=Trait,
+                    source=(ModifyWeaponProfile, "excluded_trait"),
+                    optional=True,
+                ),
+                "duration": Choice(source=(ModifyWeaponProfile, "duration")),
+            },
+            model=ModifyWeaponProfile,
+            identity=None,
+        ),
+        Spec(
             authoring.model_check,
             {
                 "model_type": One(model=ProfileType, source=(ModelCheck, "model_type")),
@@ -1497,6 +1519,11 @@ def _build_registry():
                 "name": Text(source=(Outcome, "name")),
                 "treat_model": One(
                     model=TreatModel, source=(Outcome, "treat_model"), optional=True
+                ),
+                "modify_weapon_profile": One(
+                    model=ModifyWeaponProfile,
+                    source=(Outcome, "modify_weapon_profile"),
+                    optional=True,
                 ),
                 "model_check": One(
                     model=ModelCheck, source=(Outcome, "model_check"), optional=True

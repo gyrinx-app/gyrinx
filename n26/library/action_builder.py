@@ -13,14 +13,17 @@ from n26.library.models import (
     DefaultAssignment,
     DefaultAssignmentSet,
     MedicalCare,
+    Modifier,
     Outcome,
     Profile,
     ProfileType,
     RankTable,
+    Section,
     Slot,
     SlotType,
     Stat,
     Subtype,
+    Trait,
 )
 from n26.library.references import carrying_models
 
@@ -69,6 +72,39 @@ def fighter_detail_counters(values, retained=None):
     ]
 
 
+def _weapon_modifier(spec):
+    if not isinstance(spec, dict):
+        raise ValidationError("Choose a weapon modifier.")
+    if spec.get("existing"):
+        return _choice(Modifier, spec["existing"], "weapon modifier")
+    if spec.get("kind") == "trait":
+        target = _choice(Trait, spec.get("target"), "weapon trait")
+        effect = authoring.ef_adds(target)
+        name = f"Add {target}"
+    elif spec.get("kind") == "stat":
+        stat = _choice(Stat, spec.get("target"), "weapon characteristic")
+        mode = spec.get("mode", "improve")
+        if mode not in ("improve", "worsen", "set"):
+            raise ValidationError("Choose how the characteristic changes.")
+        effect = authoring.ef_changes_stat(
+            stat, mode, _integer(spec.get("amount"), "characteristic change")
+        )
+        name = str(effect).capitalize()
+    else:
+        raise ValidationError("Choose what the new weapon modifier changes.")
+    supplied = spec.get("name", "")
+    if not isinstance(supplied, str):
+        raise ValidationError("Enter a modifier name.")
+    name = supplied.strip() or name
+    if len(name) > Modifier._meta.get_field("name").max_length:
+        raise ValidationError("Modifier names cannot exceed 200 characters.")
+    if Modifier.objects.in_default_pack().filter(name__iexact=name).exists():
+        raise ValidationError(
+            f"A modifier named {name} already exists. Select it or give the new modifier a different name."
+        )
+    return authoring.modifier(name, authoring.targets_attached_weapon(), effect)
+
+
 def _outcome(spec):
     if not isinstance(spec, dict):
         raise ValidationError("Choose a valid outcome.")
@@ -107,6 +143,22 @@ def _outcome(spec):
             )
             if spec.get("medicalCare")
             else None,
+        )
+    elif kind == "modify_weapon_profile":
+        mods = spec.get("weaponModifiers")
+        if not isinstance(mods, list) or not 1 <= len(mods) <= 20:
+            raise ValidationError("Choose between one and twenty weapon modifiers.")
+        built = [_weapon_modifier(row) for row in mods]
+        if len({row.pk for row in built}) != len(built):
+            raise ValidationError("Select each modifier once.")
+        operation = authoring.modify_weapon_profile(
+            _choice(Section, spec.get("weaponSection"), "weapon section"),
+            _choice(ProfileType, spec.get("bearerType"), "bearer type"),
+            built,
+            _choice(Trait, spec["excludedTrait"], "excluded trait")
+            if spec.get("excludedTrait")
+            else None,
+            spec.get("duration", "next_cycle"),
         )
     elif kind == "model_check":
         subtypes = spec.get("targetSubtypes", [])
@@ -310,6 +362,14 @@ def create_from_draft(raw):
     ):
         raise ValidationError(
             "Start this action from an ended cycle to contribute Trade Points."
+        )
+    if not ended_cycle and any(
+        row.modify_weapon_profile_id
+        and row.modify_weapon_profile.duration == "next_cycle"
+        for row in outcomes
+    ):
+        raise ValidationError(
+            "Start this action from an ended cycle to use the next cycle as its duration."
         )
     if len({row.pk for row in outcomes}) != len(outcomes):
         raise ValidationError("Each outcome can appear only once.")

@@ -1,5 +1,5 @@
 import { FighterChoiceDetailsEditor } from "../../ui/FighterChoiceDetailsEditor";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import {
     Stack,
     Text,
@@ -35,7 +35,20 @@ type Change = {
     amount: string;
     slotType: string;
 };
+type WeaponModifier = {
+    name?: string;
+    existing: string;
+    kind: string;
+    target: string;
+    amount: string;
+    mode: string;
+};
 type Outcome = {
+    weaponModifiers?: WeaponModifier[];
+    weaponSection?: string;
+    bearerType?: string;
+    excludedTrait?: string;
+    duration?: string;
     eligibilityCounter: string;
     additionalUse: boolean;
     existing: string;
@@ -46,6 +59,7 @@ type Outcome = {
         | "changes"
         | "remove_effects"
         | "treat_model"
+        | "modify_weapon_profile"
         | "model_check"
         | "generate_tactic";
     fighterDetails?: string[];
@@ -94,6 +108,10 @@ export type ActionBuilderProps = {
     stats?: Option[];
     subtypes?: Option[];
     modelTypes?: Option[];
+    equippedRanged?: { weaponSection: string; bearerType: string } | null;
+    weaponSections?: Option[];
+    weaponTraits?: Option[];
+    weaponModifiers?: Option[];
     slotTypes: Option[];
     slots: Option[];
     outcomes: OutcomeOption[];
@@ -131,6 +149,243 @@ function Select({
                 </option>
             ))}
         </NativeSelect>
+    );
+}
+
+function WeaponOutcome({
+    outcome,
+    options,
+    onChange,
+}: {
+    outcome: Outcome;
+    options: ActionBuilderProps;
+    onChange: (fields: Partial<Outcome>) => void;
+}) {
+    const id = useId();
+    const preset = options.equippedRanged;
+    const [custom, setCustom] = useState(
+        !preset ||
+            preset.weaponSection !== outcome.weaponSection ||
+            preset.bearerType !== outcome.bearerType,
+    );
+    const rows = outcome.weaponModifiers ?? [];
+    const setRow = (at: number, fields: Partial<WeaponModifier>) =>
+        onChange({
+            weaponModifiers: rows.map((row, i) =>
+                i === at ? { ...row, ...fields } : row,
+            ),
+        });
+    return (
+        <Stack>
+            {preset && (
+                <Field label="Weapon selection" htmlFor={id + "-preset"}>
+                    <NativeSelect
+                        id={id + "-preset"}
+                        value={custom ? "custom" : "ranged"}
+                        onChange={(event) => {
+                            const customise = event.target.value === "custom";
+                            setCustom(customise);
+                            if (!customise) onChange(preset);
+                        }}
+                    >
+                        <option value="ranged">Equipped ranged weapons</option>
+                        <option value="custom">
+                            Choose a section and bearer
+                        </option>
+                    </NativeSelect>
+                </Field>
+            )}
+            {custom && (
+                <>
+                    <Field
+                        label="Equipped weapon section"
+                        htmlFor={id + "-section"}
+                    >
+                        <Select
+                            id={id + "-section"}
+                            labelText="Equipped weapon section"
+                            value={outcome.weaponSection || ""}
+                            options={options.weaponSections || []}
+                            onChange={(weaponSection) =>
+                                onChange({ weaponSection })
+                            }
+                        />
+                    </Field>
+                    <Field label="Equipped by" htmlFor={id + "-bearer"}>
+                        <Select
+                            id={id + "-bearer"}
+                            labelText="Bearer type in the same gang"
+                            value={outcome.bearerType || ""}
+                            options={options.modelTypes || []}
+                            onChange={(bearerType) => onChange({ bearerType })}
+                        />
+                    </Field>
+                </>
+            )}
+            <Field
+                label="Exclude weapons that have this trait"
+                htmlFor={id + "-excluded"}
+            >
+                <Select
+                    id={id + "-excluded"}
+                    labelText="Excluded weapon trait"
+                    placeholder="No exclusion"
+                    value={outcome.excludedTrait || ""}
+                    options={options.weaponTraits || []}
+                    onChange={(excludedTrait) => onChange({ excludedTrait })}
+                />
+            </Field>
+            <Field label="Duration" htmlFor={id + "-duration"}>
+                <Select
+                    id={id + "-duration"}
+                    labelText="Modifier duration"
+                    value={outcome.duration || "next_cycle"}
+                    options={[
+                        { value: "next_cycle", label: "End of next cycle" },
+                        { value: "permanent", label: "Permanent" },
+                    ]}
+                    onChange={(duration) => onChange({ duration })}
+                />
+            </Field>
+            {rows.map((row, i) => (
+                <div
+                    key={i}
+                    className="space-y-2 rounded-box border border-box-border p-3"
+                >
+                    <Field
+                        label={`Modifier ${i + 1}`}
+                        htmlFor={id + "-modifier-" + i}
+                    >
+                        <Select
+                            id={id + "-modifier-" + i}
+                            labelText={`Modifier ${i + 1}`}
+                            value={row.existing || row.kind}
+                            options={[
+                                ...(options.weaponModifiers || []),
+                                {
+                                    value: "stat",
+                                    label: "Create characteristic modifier",
+                                },
+                                {
+                                    value: "trait",
+                                    label: "Create trait modifier",
+                                },
+                            ]}
+                            onChange={(key) =>
+                                setRow(
+                                    i,
+                                    ["stat", "trait"].includes(key)
+                                        ? {
+                                              existing: "",
+                                              kind: key,
+                                              target: "",
+                                          }
+                                        : { existing: key },
+                                )
+                            }
+                        />
+                    </Field>
+                    {!row.existing && (
+                        <Field
+                            label="Modifier name (optional)"
+                            htmlFor={id + "-name-" + i}
+                        >
+                            <Input
+                                id={id + "-name-" + i}
+                                value={row.name || ""}
+                                onChange={(e) =>
+                                    setRow(i, { name: e.target.value })
+                                }
+                            />
+                        </Field>
+                    )}
+                    {!row.existing && (
+                        <Field
+                            label={
+                                row.kind === "trait"
+                                    ? "Trait"
+                                    : "Characteristic"
+                            }
+                            htmlFor={id + "-target-" + i}
+                        >
+                            <Select
+                                id={id + "-target-" + i}
+                                labelText="Modifier target"
+                                value={row.target}
+                                options={
+                                    row.kind === "trait"
+                                        ? options.weaponTraits || []
+                                        : options.stats || []
+                                }
+                                onChange={(target) => setRow(i, { target })}
+                            />
+                        </Field>
+                    )}
+                    {!row.existing && row.kind === "stat" && (
+                        <InlineGroup>
+                            <Select
+                                value={row.mode}
+                                labelText="Change"
+                                options={["improve", "worsen", "set"].map(
+                                    (value) => ({
+                                        value,
+                                        label:
+                                            value === "set"
+                                                ? "Set to"
+                                                : value === "improve"
+                                                  ? "Improve by"
+                                                  : "Worsen by",
+                                    }),
+                                )}
+                                onChange={(mode) => setRow(i, { mode })}
+                            />
+                            <Input
+                                aria-label="Amount"
+                                type="number"
+                                min="0"
+                                value={row.amount}
+                                onChange={(event) =>
+                                    setRow(i, { amount: event.target.value })
+                                }
+                            />
+                        </InlineGroup>
+                    )}
+                    <Button
+                        type="button"
+                        variant="default"
+                        onClick={() =>
+                            onChange({
+                                weaponModifiers: rows.filter((_, j) => j !== i),
+                            })
+                        }
+                    >
+                        Remove modifier
+                    </Button>
+                </div>
+            ))}
+            <div>
+                <Button
+                    type="button"
+                    variant="default"
+                    onClick={() =>
+                        onChange({
+                            weaponModifiers: [
+                                ...rows,
+                                {
+                                    existing: "",
+                                    kind: "stat",
+                                    target: "",
+                                    mode: "improve",
+                                    amount: "1",
+                                },
+                            ],
+                        })
+                    }
+                >
+                    Add modifier
+                </Button>
+            </div>
+        </Stack>
     );
 }
 
@@ -308,6 +563,7 @@ function readOutcome(value: unknown): Outcome | null {
         eligibilityCounter: string(outcome.eligibilityCounter),
         additionalUse: outcome.additionalUse === true,
         operation:
+            outcome.operation === "modify_weapon_profile" ||
             outcome.operation === "treat_model" ||
             outcome.operation === "model_check" ||
             outcome.operation === "generate_tactic" ||
@@ -321,6 +577,27 @@ function readOutcome(value: unknown): Outcome | null {
                   (v): v is string => typeof v === "string",
               )
             : undefined,
+        weaponSection: string(outcome.weaponSection),
+        bearerType: string(outcome.bearerType),
+        excludedTrait: string(outcome.excludedTrait),
+        duration: string(outcome.duration) || "next_cycle",
+        weaponModifiers: Array.isArray(outcome.weaponModifiers)
+            ? outcome.weaponModifiers.flatMap((raw) => {
+                  const row = record(raw);
+                  return row
+                      ? [
+                            {
+                                name: string(row.name),
+                                existing: string(row.existing),
+                                kind: string(row.kind),
+                                target: string(row.target),
+                                amount: string(row.amount),
+                                mode: string(row.mode),
+                            },
+                        ]
+                      : [];
+              })
+            : [],
         unitPrice: string(outcome.unitPrice),
         guidance: string(outcome.guidance),
         clearCritical: outcome.clearCritical === true,
@@ -422,6 +699,8 @@ function outcomeDetail(outcome: Outcome, props: ActionBuilderProps): string {
         );
     if (outcome.operation === "treat_model")
         return "Treat a fighter’s lasting effects and put them into Recovery.";
+    if (outcome.operation === "modify_weapon_profile")
+        return `Modify one equipped weapon profile · ${outcome.duration === "permanent" ? "Permanent" : "End of next cycle"}`;
     if (outcome.operation === "model_check")
         return "Roll 2D6 against the acting fighter’s characteristic and change the selected fighter’s counter.";
     if (outcome.operation === "generate_tactic")
@@ -496,6 +775,23 @@ function issues(draft: Draft): string[] {
             found.push(
                 `Choose the effect type and enter credits per effect for outcome ${index + 1}.`,
             );
+        if (outcome.operation === "modify_weapon_profile") {
+            if (
+                !outcome.weaponSection ||
+                !outcome.bearerType ||
+                !outcome.weaponModifiers?.length ||
+                outcome.weaponModifiers.some(
+                    (row) => !row.existing && !row.target,
+                )
+            )
+                found.push(
+                    "Choose the weapon section, bearer type and modifiers.",
+                );
+            if (outcome.duration !== "permanent" && !draft.requiresEndedCycle)
+                found.push(
+                    "Start this action from an ended cycle to use this duration.",
+                );
+        }
         if (outcome.operation === "augment" && !outcome.slotType)
             found.push(`Choose a tier slot type for outcome ${index + 1}.`);
         if (outcome.operation === "advancement" && !outcome.slot)
@@ -1354,6 +1650,10 @@ export function ActionBuilder(props: ActionBuilderProps) {
                                                             label: "Treat another fighter",
                                                         },
                                                         {
+                                                            value: "modify_weapon_profile",
+                                                            label: "Modify an equipped weapon profile",
+                                                        },
+                                                        {
                                                             value: "model_check",
                                                             label: "Test a characteristic for another fighter",
                                                         },
@@ -1382,10 +1682,27 @@ export function ActionBuilder(props: ActionBuilderProps) {
                                                         editOutcome(index, {
                                                             operation:
                                                                 value as Outcome["operation"],
+                                                            ...(value ===
+                                                                "modify_weapon_profile" &&
+                                                                !outcome.weaponSection &&
+                                                                props.equippedRanged),
                                                         })
                                                     }
                                                 />
                                             </Field>
+                                            {outcome.operation ===
+                                                "modify_weapon_profile" && (
+                                                <WeaponOutcome
+                                                    outcome={outcome}
+                                                    options={props}
+                                                    onChange={(fields) =>
+                                                        editOutcome(
+                                                            index,
+                                                            fields,
+                                                        )
+                                                    }
+                                                />
+                                            )}
                                             {choosesFighter(outcome) && (
                                                 <FighterChoiceDetailsEditor
                                                     headingLevel={4}

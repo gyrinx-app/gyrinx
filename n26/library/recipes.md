@@ -1312,6 +1312,20 @@ Corrections to live wording also appear on saved scenarios. Use **Retire set**
 to stop offering a set while keeping existing results readable. Use **Restore set**
 to offer it again.
 
+## Overcharge
+
+Run **Overcharge** in Foundations to grant the action to the Ammo-jack. In the
+ended cycle’s sequence, choose **Overcharge** for the Ammo-jack, then select a
+weapon profile. Review shows the bearer, the change to Strength, the added
+trait and the last cycle it applies to. The receipt links to the bearer’s card.
+
+To author a similar action, choose **Modify an equipped weapon profile** as
+the outcome. Select **Equipped ranged weapons** or choose the equipment section
+and bearer type. Set the trait that excludes a whole weapon, if any. Add each
+modifier by selecting it from the library or creating a characteristic or trait
+modifier. Choose **End of next cycle** for a temporary change or **Permanent**
+for a lasting one.
+
 ## Auguries
 
 Run **Auguries** in Foundations to let a Shivver read a Leader or Champion’s
