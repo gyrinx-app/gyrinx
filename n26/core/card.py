@@ -150,7 +150,7 @@ def node_for(assignment):
             assignment.profile_id is not None
             and (role is None or role.role == "primary")
         ),
-        acquired=assignment.created,
+        acquired=assignment.cloned_acquired_at or assignment.created,
         assignment=assignment,
     )
 

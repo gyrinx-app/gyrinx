@@ -452,6 +452,7 @@ class WeaponProfileChange(Base):
 
     objects: ModelObjects[Self]
 
+    cloned_acquired_at = models.DateTimeField(null=True, blank=True)
     record = models.ForeignKey(
         ActionRecord,
         on_delete=models.CASCADE,

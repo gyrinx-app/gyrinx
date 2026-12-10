@@ -2089,6 +2089,7 @@ class Operation:
             if getattr(source, f"{field}_id") is not None
         }
         return Assignment.objects.create(
+            cloned_acquired_at=source.cloned_acquired_at or source.created,
             **assignable,
             **host,
             chosen_for_slot_id=source.chosen_for_slot_id,

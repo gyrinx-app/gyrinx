@@ -722,7 +722,7 @@ def compute(card, index, *, proposed_profile=None, proposed_changes=()):
                         change.mode,
                         change.amount,
                         change.source,
-                        acquired=change.created,
+                        acquired=change.cloned_acquired_at or change.created,
                     )
                 )
             elif change.trait_id:

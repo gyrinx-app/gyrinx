@@ -29,7 +29,7 @@ def active_changes():
             Q(record__isnull=True)
             | Q(
                 record__state=ActionRecord.State.COMPLETED,
-                record__gang_id=F("assignment__miniature_root__membership__gang_id"),
+                record__gang_id=F("assignment__gang_root_id"),
             ),
         )
         .select_related("stat", "trait")
@@ -52,6 +52,7 @@ def clone_permanent_changes(assignment_map):
         [
             WeaponProfileChange(
                 assignment=profiles[row.assignment_id],
+                cloned_acquired_at=row.cloned_acquired_at or row.created,
                 stat_id=row.stat_id,
                 trait_id=row.trait_id,
                 mode=row.mode,

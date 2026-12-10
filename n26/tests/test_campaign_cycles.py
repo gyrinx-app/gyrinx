@@ -4193,6 +4193,9 @@ def test_overcharge_selects_one_owned_profile_and_expires(
         config.duration = "permanent"
         config.save()
     strength = config.modifiers.get(changes_stat__isnull=False).changes_stat.stat
+    if permanent:
+        strength.maximum = 4
+        strength.save()
     authoring.modifier(
         "Unstable amplifier",
         authoring.targets_weapons(authoring.has_traits(config.excluded_trait)),
@@ -4247,7 +4250,10 @@ def test_overcharge_selects_one_owned_profile_and_expires(
     record = ActionRecord.objects.get(action=action)
     target = record.review["target"]
     assert target["stat_changes"] == [
-        {"label": "Strength", "value": "4 → 6" if second_profile else "3 → 5"}
+        {
+            "label": "Strength",
+            "value": "3 → 4" if permanent else "4 → 6" if second_profile else "3 → 5",
+        }
     ]
     assert target["duration"] == ("Permanent" if permanent else "Through Cycle 2")
     receipt = client.get(result.json()["nextUrl"], follow=True).context["action_props"]
@@ -4266,13 +4272,49 @@ def test_overcharge_selects_one_owned_profile_and_expires(
         advance(campaign, owner, cycles.load(campaign))
         assert not active_changes().filter(record=record).exists()
         assert all(not row["reason"] for row, _ in roster(record, config))
+    if permanent:
+        from n26.core.render import _weapon_changes, build_statline
+
+        part = authoring.create_wargear("Cooling regulator")
+        authoring.modifier(
+            "Regulate output",
+            authoring.targets_weapons(),
+            authoring.ef_changes_stat(strength, "worsen", 1),
+            attach_to=part,
+        )
+        with operation(gang, actor=player) as op:
+            op.assign(part, miniature=bearer)
+            cloned = op.clone_miniature(bearer)
+        for row, profile in roster(record, config):
+            if row["fighter"] in {cloned.name, bearer.name}:
+                line = build_statline(
+                    profile.node.assignable, changes_for=_weapon_changes(profile)
+                )
+                assert (
+                    next(
+                        cell.value
+                        for cell in line.cells
+                        if cell.full_name == "Strength"
+                    )
+                    == "3"
+                )
+        with operation(gang, actor=player) as op:
+            op.move(Assignment.objects.get(pk=target["value"]), gang.stash)
     snapshot = clone_gang(gang, owner=player, actor=player, name="Roster snapshot")
     snapshot_changes = active_changes().filter(assignment__gang_root=snapshot)
-    assert snapshot_changes.count() == (2 if permanent else 0)
     if permanent:
-        with operation(gang, actor=player) as op:
-            cloned = op.clone_miniature(bearer)
-    elif not second_profile:
+        assert (
+            snapshot_changes.filter(assignment__stash_root=snapshot.stash).count() == 2
+        )
+        assert (
+            snapshot_changes.filter(
+                assignment__miniature_root__name=cloned.name
+            ).count()
+            == 2
+        )
+    else:
+        assert not snapshot_changes.exists()
+    if not second_profile and not permanent:
         from n26.core.deletion import destroy_campaign
         from n26.core.weapon_profile_actions import receipt_lines
 
@@ -4290,7 +4332,7 @@ def test_overcharge_selects_one_owned_profile_and_expires(
     if permanent:
         copies = active_changes().filter(assignment__miniature_root=cloned)
         assert copies.filter(record__isnull=True).count() == 2
-        assert snapshot_changes.filter(record__isnull=True).count() == 2
+        assert snapshot_changes.filter(record__isnull=True).count() == 4
         assert any(
             row["fighter"] == cloned.name and row["reason"]
             for row, _ in roster(record, config)
