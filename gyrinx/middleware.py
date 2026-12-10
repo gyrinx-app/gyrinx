@@ -9,7 +9,6 @@ from zoneinfo import ZoneInfo
 
 from django.contrib.auth import get_user_model
 from django.core.exceptions import DisallowedHost, RequestDataTooBig
-from django.db import connections
 from django.http import HttpResponse, HttpResponseBadRequest, HttpResponseRedirect
 from django.shortcuts import render
 from django.template import TemplateDoesNotExist, TemplateSyntaxError
@@ -37,6 +36,7 @@ from gyrinx.impersonation import (
 )
 from gyrinx.request_context import bind_request_correlation, reset_request_correlation
 from gyrinx.security_events import (
+    database_pool_stats,
     record_security_event,
     request_id,
     request_route,
@@ -185,14 +185,9 @@ class SecurityTelemetryMiddleware:
         with cls._pool_stats_lock:
             if now - cls._last_pool_stats < 60:
                 return
-            # Django keeps one pool per process/alias. Reading the registry
-            # avoids creating a pool solely to report that it is unused.
-            pool = getattr(connections["default"], "_connection_pools", {}).get(
-                "default"
-            )
-            if pool is None:
+            stats = database_pool_stats()
+            if stats is None:
                 return
-            stats = pool.get_stats()
             cls._last_pool_stats = now
         track("db_pool_stats", **stats)
 

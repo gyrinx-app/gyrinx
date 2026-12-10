@@ -391,7 +391,15 @@ def test_wrapped_pool_timeout_is_recognised():
 
 @pytest.mark.django_db
 @override_settings(DEBUG=False)
-def test_pool_timeout_in_middleware_has_explicit_event():
+@pytest.mark.parametrize(
+    ("method", "accept", "message"),
+    [
+        ("GET", "text/html", "then refresh this page"),
+        ("POST", "text/html", "check whether your change went through"),
+        ("GET", "application/json", "Try again in a few moments"),
+    ],
+)
+def test_pool_timeout_in_middleware_returns_503(method, accept, message):
     from psycopg_pool import PoolTimeout
 
     wrapped = OperationalError("connection unavailable")
@@ -400,15 +408,30 @@ def test_pool_timeout_in_middleware_has_explicit_event():
     with (
         patch.object(EditionMiddleware, "__call__", side_effect=wrapped),
         patch("gyrinx.security_events.track") as telemetry,
+        patch(
+            "gyrinx.security_events.database_pool_stats",
+            return_value={"pool_size": 6, "pool_available": 0},
+        ),
+        patch(
+            "django.template.context.RequestContext.bind_template",
+            side_effect=AssertionError("Error rendering must skip context processors"),
+        ),
     ):
-        response = Client(raise_request_exception=False).get("/")
+        response = Client(raise_request_exception=False).generic(
+            method, "/", HTTP_ACCEPT=accept
+        )
 
-    assert response.status_code == 500
-    timeout_calls = [
-        call for call in telemetry.call_args_list if call.args == ("db_pool_timeout",)
-    ]
-    assert len(timeout_calls) == 1
-    assert timeout_calls[0].kwargs["request_id"]
+    assert response.status_code == 503
+    assert response["Retry-After"] == "10"
+    assert response["Cache-Control"] == "no-store"
+    assert response["Content-Type"].startswith(accept)
+    assert message.encode() in response.content
+    telemetry.assert_called_once()
+    assert telemetry.call_args.args == ("db_pool_timeout",)
+    labels = telemetry.call_args.kwargs
+    assert labels["request_id"]
+    assert labels["pool"] == {"pool_size": 6, "pool_available": 0}
+    assert labels["error_id"].encode() in response.content
 
 
 @pytest.mark.django_db
@@ -452,7 +475,7 @@ def test_pool_stats_use_existing_pool_without_opening_connection(monkeypatch):
     pool.get_stats.return_value = {"pool_size": 6, "pool_available": 0}
     db = Mock()
     db._connection_pools = {"default": pool}
-    monkeypatch.setattr("gyrinx.middleware.connections", {"default": db})
+    monkeypatch.setattr("gyrinx.security_events.connections", {"default": db})
     monkeypatch.setattr(SecurityTelemetryMiddleware, "_last_pool_stats", 0.0)
     monkeypatch.setattr("gyrinx.middleware.monotonic", lambda: 120.0)
 

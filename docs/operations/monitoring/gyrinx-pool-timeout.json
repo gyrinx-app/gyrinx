@@ -2,18 +2,26 @@
   "displayName": "Gyrinx database pool timeout",
   "combiner": "OR",
   "enabled": true,
-  "alertStrategy": {
-    "notificationRateLimit": { "period": "300s" }
-  },
   "documentation": {
-    "content": "A request could not obtain a database connection. See docs/operations/security-observability.md for the incident queries and pool checks.",
+    "content": "At least three Gyrinx requests could not obtain a database connection in 10 minutes. Check pool occupancy and connection errors in docs/operations/security-observability.md.",
     "mimeType": "text/markdown"
   },
   "conditions": [
     {
-      "displayName": "PoolTimeout in a Cloud Run revision",
-      "conditionMatchedLog": {
-        "filter": "resource.type=\"cloud_run_revision\" AND resource.labels.service_name=\"gyrinx\" AND (jsonPayload.event=\"db_pool_timeout\" OR \"psycopg_pool.PoolTimeout\")"
+      "displayName": "At least three database checkout failures in 10 minutes",
+      "conditionThreshold": {
+        "filter": "resource.type=\"cloud_run_revision\" AND resource.labels.service_name=\"gyrinx\" AND metric.type=\"logging.googleapis.com/user/gyrinx_db_pool_timeouts\"",
+        "aggregations": [
+          {
+            "alignmentPeriod": "600s",
+            "perSeriesAligner": "ALIGN_SUM",
+            "crossSeriesReducer": "REDUCE_SUM"
+          }
+        ],
+        "comparison": "COMPARISON_GT",
+        "thresholdValue": 2,
+        "duration": "0s",
+        "trigger": { "count": 1 }
       }
     }
   ]

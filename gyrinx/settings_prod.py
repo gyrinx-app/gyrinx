@@ -62,11 +62,13 @@ ALLAUTH_TRUSTED_PROXY_COUNT = 2
 DATABASES["default"]["CONN_HEALTH_CHECKS"] = True  # noqa: F405
 DATABASES["default"]["OPTIONS"] = {  # noqa: F405
     **DATABASES["default"].get("OPTIONS", {}),  # noqa: F405
+    # Bound each connection attempt while psycopg retries in the background.
+    "connect_timeout": 3,
     "pool": {
         "min_size": 1,
         "max_size": 6,
-        # Limit checkout waits so saturation does not accumulate blocked requests.
-        "timeout": 5,
+        # Give brief startup bursts time to drain without retrying the request.
+        "timeout": 8,
         # Release idle burst connections promptly while old revisions drain.
         "max_idle": 60,
     },

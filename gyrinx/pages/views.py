@@ -1,3 +1,5 @@
+import sys
+
 from django.conf import settings
 from django.contrib.auth.views import redirect_to_login
 from django.contrib.sites.shortcuts import get_current_site
@@ -5,6 +7,7 @@ from django.http import (
     Http404,
     HttpResponse,
     HttpResponsePermanentRedirect,
+    JsonResponse,
 )
 from django.shortcuts import get_object_or_404, render
 from django.template import loader
@@ -114,9 +117,34 @@ def error_404(request, exception=None):
 
 
 def error_500(request):
-    from gyrinx.security_events import error_id
+    from gyrinx.security_events import error_id, has_pool_timeout
 
+    # Django calls this while handling the exception. Render without request
+    # context so session, notification and banner lookups cannot hit the pool.
+    unavailable = has_pool_timeout(sys.exception())
     context = {
         "error_id": error_id(request),
+        "unavailable": unavailable,
+        "safe_to_refresh": request.method in ("GET", "HEAD"),
     }
-    return render(request, "500.html", context, status=500)
+    if (
+        unavailable
+        and request.get_preferred_type(["text/html", "application/json"])
+        == "application/json"
+    ):
+        response = JsonResponse(
+            {
+                "error": "Gyrinx is temporarily unavailable. Try again in a few moments.",
+                "error_id": context["error_id"],
+            },
+            status=503,
+        )
+    else:
+        response = HttpResponse(
+            loader.render_to_string("500.html", context),
+            status=503 if unavailable else 500,
+        )
+    if unavailable:
+        response["Retry-After"] = "10"
+        response["Cache-Control"] = "no-store"
+    return response
