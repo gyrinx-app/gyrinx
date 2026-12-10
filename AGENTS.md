@@ -88,7 +88,10 @@ scope, and `preview-proof` for a verified UI preview handoff.
   excludes that manifest tree, `n26/frontend/generated`, `node_modules`,
   `staticfiles`, and `logs`, so `uv sync` does not record them on the
   editable install. Do not run
-  `npm audit fix` unless the task is the audit itself. `scripts/dev.sh` and
+  `npm audit fix` unless the task is the audit itself. Use npm 11 for frontend
+  commands. It comes with Node.js 24. After editing `package.json`, regenerate
+  the lockfile with `./scripts/update_package_lock.sh` and review the diff.
+  CI runs the same script with `--check`. `scripts/dev.sh` and
   `scripts/fmt.sh` activate the worktree environment themselves. Pre-commit
   hook scripts find `.venv/bin/python` themselves, so a plain `git commit`
   works when PATH has no interpreter.
