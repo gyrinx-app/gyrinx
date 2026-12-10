@@ -338,6 +338,7 @@ function BoonForm({
                                             "Dismissed"
                                         ) : choice.href ? (
                                             <ButtonLink
+                                                data-busy="off"
                                                 href={choice.href}
                                                 className="max-w-full whitespace-normal! text-left"
                                             >

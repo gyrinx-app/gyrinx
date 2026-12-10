@@ -362,12 +362,38 @@ it("recovers a pending submission after reload using fresh credentials", async (
     vi.stubGlobal("fetch", fetch);
     const open = (editor: TerritoryBoonChoicesProps) =>
         render(<TerritoryBoonChoices {...editor} onRefresh={vi.fn()} />);
-    const first = open(props);
+    const first = open({
+        ...props,
+        otherChoices: [
+            {
+                label: "Additional boons",
+                choices: [
+                    {
+                        key: "extra",
+                        label: "Extra",
+                        href: "/extra/",
+                        dismissHref: "",
+                        restoreHref: "",
+                        back: "",
+                        resolved: false,
+                        full: false,
+                        several: true,
+                        followsStatus: false,
+                        chosen: "",
+                        dismissed: false,
+                    },
+                ],
+            },
+        ],
+    });
     await user.click(screen.getByRole("radio", { name: "Supplies" }));
     await user.click(screen.getByRole("button", { name: "Save" }));
     expect(
         window.dispatchEvent(new Event("beforeunload", { cancelable: true })),
     ).toBe(false);
+    const link = screen.getByRole("link", { name: "Choose" });
+    expect(link.closest('[data-busy="off"]')).toBeTruthy();
+    expect(link.getAttribute("href")).toBe("/extra/");
     const retained = sessionStorage.getItem(props.recoveryKey);
     expect(Object.fromEntries(new URLSearchParams(retained!))).toEqual({
         snapshot: "snapshot",
