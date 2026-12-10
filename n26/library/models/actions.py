@@ -297,6 +297,77 @@ class ModifyWeaponProfile(Content):
         return f"Modify a profile from {self.section}"
 
 
+class ImproveWeapon(Content):
+    """Choose one permanent improvement for a weapon carried by the actor or held in stash."""
+
+    family = Family.FOUNDATION
+    name = models.CharField(max_length=200)
+    rating_gain = models.PositiveIntegerField(default=0)
+    include_stash = models.BooleanField(default=True)
+    selectors = models.ManyToManyField("library.TargetsWeapons", blank=True)
+
+    def __str__(self):
+        return self.name
+
+
+class WeaponImprovement(Content):
+    """One choice of modifiers and an optional ordered progression of traits."""
+
+    rule = models.ForeignKey(
+        ImproveWeapon, on_delete=models.CASCADE, related_name="improvements"
+    )
+    name = models.CharField(max_length=200)
+    position = models.PositiveSmallIntegerField(default=0)
+    modifiers = models.ManyToManyField("library.Modifier", blank=True)
+    required_traits = models.ManyToManyField(
+        "library.Trait", related_name="+", blank=True
+    )
+    excluded_traits = models.ManyToManyField(
+        "library.Trait", related_name="+", blank=True
+    )
+    first_rank_requires = models.ForeignKey(
+        "library.Trait",
+        related_name="+",
+        null=True,
+        blank=True,
+        on_delete=models.PROTECT,
+    )
+    minimum_stat = models.ForeignKey(
+        "library.Stat", null=True, blank=True, on_delete=models.PROTECT
+    )
+    minimum_value = models.IntegerField(default=0)
+
+    class Meta:
+        ordering = ["position", "pk"]
+
+    def __str__(self):
+        return self.name
+
+
+class WeaponImprovementRank(Content):
+    """One library trait replaces the preceding rank when the weapon improves."""
+
+    improvement = models.ForeignKey(
+        WeaponImprovement, on_delete=models.CASCADE, related_name="ranks"
+    )
+    trait = models.ForeignKey("library.Trait", on_delete=models.PROTECT)
+    position = models.PositiveSmallIntegerField()
+
+    class Meta:
+        ordering = ["position"]
+        constraints = [
+            models.UniqueConstraint(
+                fields=["improvement", "position"], name="weapon_rank_unique_position"
+            ),
+            models.UniqueConstraint(
+                fields=["improvement", "trait"], name="weapon_rank_unique_trait"
+            ),
+        ]
+
+    def __str__(self):
+        return str(self.trait)
+
+
 class Outcome(Content):
     """A named result an action may produce, with one typed operation."""
 
@@ -305,6 +376,13 @@ class Outcome(Content):
     name = models.CharField(max_length=200)
     treat_model = models.OneToOneField(
         "library.TreatModel",
+        on_delete=models.PROTECT,
+        null=True,
+        blank=True,
+        related_name="outcome",
+    )
+    improve_weapon = models.OneToOneField(
+        ImproveWeapon,
         on_delete=models.PROTECT,
         null=True,
         blank=True,
@@ -375,6 +453,7 @@ class Outcome(Content):
                         "treat_model",
                         "model_check",
                         "modify_weapon_profile",
+                        "improve_weapon",
                         "generate_gang_tactic",
                         "remove_selected_effects",
                     )
@@ -394,6 +473,7 @@ class Outcome(Content):
             or self.apply_changes
             or self.treat_model
             or self.model_check
+            or self.improve_weapon
             or self.modify_weapon_profile
             or self.generate_gang_tactic
             or self.remove_selected_effects

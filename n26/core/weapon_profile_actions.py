@@ -6,7 +6,7 @@ from dataclasses import replace
 from django.db.models import Exists, F, OuterRef, Q
 from django.utils import timezone
 
-from n26.core import select
+from n26.core import select, weapon_improvements
 from n26.core.card import build_gang_card, build_modifier_index, carriers
 from n26.core.effects import compute, compute_gang
 from n26.core.models import ActionRecord, CampaignCycleTransition, Miniature
@@ -15,7 +15,7 @@ from n26.core.operations import Refusal
 from n26.core.post_cycle import ending_for
 from n26.core.render import _weapon_changes, build_statline
 from n26.core.status import Status
-from n26.library.models import ModifyWeaponProfile, Weapon
+from n26.library.models import ImproveWeapon, ModifyWeaponProfile, Weapon
 
 
 def active_changes():
@@ -100,6 +100,8 @@ def changes(config):
 
 
 def definition(config):
+    if isinstance(config, ImproveWeapon):
+        return weapon_improvements.definition(config)
     return dict(
         section=str(config.section_id),
         bearer_type=str(config.bearer_type_id),
@@ -159,6 +161,9 @@ def equipped_profiles(fold, section_id):
 
 
 def roster(record, config):
+    if isinstance(config, ImproveWeapon):
+        yield from weapon_improvements.roster(record, config)
+        return
     card = build_gang_card(record.gang, with_statlines=True)
     index = build_modifier_index(carriers(card, *card.members.values()))
     compute_gang(card, index)
@@ -257,6 +262,8 @@ def roster(record, config):
 
 
 def preview(record, config, terms):
+    if isinstance(config, ImproveWeapon):
+        return weapon_improvements.preview(record, config, terms)
     chosen = next(
         (
             (row, profile)
@@ -305,6 +312,16 @@ def receipt_lines(record, *, completed=False):
     ]
     lines.extend(ReceiptLine("Add trait", name, "") for name in target["trait_changes"])
     lines.append(ReceiptLine("Duration", target["duration"], ""))
+    if target.get("wholeWeapon"):
+        before = target["rating"]
+        lines.append(
+            ReceiptLine(
+                "Weapon credit value",
+                f"{before}¢ → {before + target['rating_gain']}¢",
+                "",
+            )
+        )
+        return lines
     if completed:
         expired = target["expired"] or (
             target["expires_with"]
@@ -324,7 +341,9 @@ def bearer_link(record):
 
     bearer = (
         Miniature.objects.filter(
-            assignments__pk=record.review["target"]["value"],
+            assignments__pk=record.review["target"].get("weaponKey")
+            if record.review["target"].get("wholeWeapon")
+            else record.review["target"]["value"],
             assignments__archived=False,
             membership__gang=record.gang,
             membership__archived=False,
@@ -364,13 +383,43 @@ def apply(record, target):
 def receipt(record):
     target = record.review.get("target")
     return (
-        isinstance(target, dict) and "expires_with" in target and not record.payment_id
+        isinstance(target, dict)
+        and "expires_with" in target
+        and (
+            not record.payment_id
+            or (
+                target.get("wholeWeapon")
+                and all(
+                    line.get("resource") == "credits"
+                    for line in record.review.get("price", [])
+                )
+            )
+        )
     )
 
 
 def undo_snapshot(record):
     if record.state != ActionRecord.State.COMPLETED or not receipt(record):
         raise Refusal("This weapon change cannot be undone on its own.")
+    target = record.review["target"]
+    if target.get("wholeWeapon"):
+        from n26.core.models import Assignment
+
+        if (
+            not Assignment.objects.filter(
+                pk=target["weaponKey"], gang_root=record.gang, archived=False
+            ).exists()
+            or WeaponProfileChange.objects.filter(
+                assignment_id__in=[p["assignment"] for p in target["profiles"]],
+                record__state=ActionRecord.State.COMPLETED,
+                created__gt=record.completed_event.created,
+            ).exists()
+        ):
+            raise Refusal("Undo later changes to this weapon first.")
+        paid = sum(line["amount"] for line in record.review.get("price", []))
+        balance = record.gang.recompute_credits()
+        if paid and balance is not None and balance + paid > 2_147_483_647:
+            raise Refusal("The stash cannot hold this refund.")
     return {
         "record": str(record.pk),
         "completed": str(record.completed_event_id),
@@ -389,6 +438,14 @@ def undo(op, record, expected):
         return record
     if expected != undo_snapshot(record):
         raise Refusal("Review this weapon change again before undoing it.")
+    target = record.review["target"]
+    if target.get("wholeWeapon"):
+        weapon_improvements.adjust_rating(
+            op, record, target["weaponKey"], -target["rating_gain"]
+        )
+        paid = sum(line["amount"] for line in record.review.get("price", []))
+        if paid:
+            op.receive_credits(paid, f"Undo {record.action}", action_record=record)
     record.state = ActionRecord.State.UNDONE
     record.revision += 1
     record.save(update_fields=["state", "revision", "modified"])

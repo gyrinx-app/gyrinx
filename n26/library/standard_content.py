@@ -14,6 +14,7 @@ from dataclasses import dataclass
 from django.core.exceptions import ValidationError
 from django.db import transaction
 
+from n26.library import enhance_weapon
 from n26.library.models.profile import TYPE_NAMES
 from n26.write_pause import guarded_write
 
@@ -4280,6 +4281,13 @@ STANDARD_CONTENT = {
             help="Give an Arthromite Herder the action to treat an eligible creature.",
             check=_check_tend,
             create=_create_tend,
+        ),
+        StandardContent(
+            key="enhance-weapon",
+            name="Enhance Weapon",
+            help="Give Furnace Brutes fighters permanent improvements for carried and stashed weapons.",
+            create=enhance_weapon.create,
+            check=enhance_weapon.check,
         ),
         StandardContent(
             key="overcharge",

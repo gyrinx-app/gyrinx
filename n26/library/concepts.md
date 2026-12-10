@@ -546,3 +546,10 @@ whole weapon. Another copy of the same weapon has its own profiles and changes.
 A change through the next cycle ends when that cycle ends, including when the
 campaign finishes. The recorded action keeps the original receipt. Undoing a
 free weapon change removes its contribution from the card.
+
+**Improve weapon** offers a permanent, priced change to an owned weapon.
+The authored category and trait selectors determine which weapons appear.
+Each **weapon improvement** describes the required and excluded traits, the
+attached-weapon modifiers and any ordered trait ranks. The player's choice
+applies across that copy's profiles. Its rating increase belongs to the
+weapon, including when it moves into or out of the gang stash.

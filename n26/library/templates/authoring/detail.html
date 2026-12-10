@@ -72,6 +72,15 @@
                     <p>{{ thing.library_author_help }}</p>
                 </c-n26.prose>
             {% endif %}
+            {% if weapon_improvements %}
+                <c-n26.form-section :boxed="True" title="Weapon improvements" class="mt-8">
+                    <form method="post" class="max-w-3xl">
+                        {% csrf_token %}
+                        <input type="hidden" name="act" value="weapon-improvements">
+                        {% react_island "action-builder" weapon_improvements %}
+                    </form>
+                </c-n26.form-section>
+            {% endif %}
             {% if fighter_details %}
                 <c-n26.form-section :boxed="True" class="mt-8">
                     <form method="post" class="max-w-3xl">

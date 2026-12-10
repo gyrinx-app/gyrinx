@@ -1375,3 +1375,22 @@ rules**. **Successful D6 roll** sets the first full recovery result.
 In the action builder, open **Outcomes** and choose an operation that selects another fighter. Under **Show when choosing a fighter**, add condition and lasting injuries, a counter, or both. Choose a library counter for each counter row. Use the arrows to set the reading order. Remove every detail to show only the fighter’s name and profile.
 
 For Medical Escort, show condition and lasting injuries. For Auguries, choose the XP counter so the player can compare the recipients. To change these details later, open the outcome in the content library and select **Save fighter details**. All actions using that outcome share its display settings.
+
+### Improve an owned weapon
+
+In the action builder, choose **Improve an owned weapon**. Add each eligible
+weapon category and any trait it requires. The acting fighter's weapons are
+eligible by location. Enable **Include weapons in the gang stash** to offer
+those weapons too. A weapon must match at least one category entry.
+
+Name each improvement and choose its required traits, excluded traits and
+modifiers. An improvement with trait ranks grants the first listed trait, then
+replaces it with the next listed trait on each use. Put a prerequisite for
+acquiring the first rank under **Trait required for the first rank**. A
+characteristic limit takes effect when the selected modifier changes that
+characteristic. The player sees the changes for every profile of the owned
+weapon before confirming. The action's use price and the weapon value increase
+are each applied once. Open the outcome in the library to edit its improvements.
+Under **Try a weapon**, choose a library weapon to see what the saved
+improvements do to each of its printed profiles. An unannotated prerequisite
+such as Paired also matches its numbered variants.

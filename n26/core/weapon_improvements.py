@@ -1,0 +1,397 @@
+"""Resolve authored improvement choices against one owned weapon at a time."""
+
+from collections import Counter
+from dataclasses import replace
+
+from django.db.models import Prefetch
+from django.utils import timezone
+
+from n26.core import select
+from n26.core.card import Card, Node, build_gang_card, build_modifier_index, carriers
+from n26.core.effects import ComputedWeapon, StatChange, compute, compute_gang
+from n26.core.models import Assignment, LedgerEvent
+from n26.core.operations import Refusal
+from n26.core.render import _weapon_changes, build_statline, numeric_characteristic
+from n26.library.models import Modifier, Weapon, WeaponImprovementRank
+
+
+def improvements(rule):
+    return rule.improvements.select_related(
+        "minimum_stat", "first_rank_requires"
+    ).prefetch_related(
+        "required_traits",
+        "excluded_traits",
+        Prefetch(
+            "modifiers",
+            queryset=Modifier.objects.select_related(
+                "changes_stat__stat", "adds_assignable__trait"
+            ).order_by("pk"),
+        ),
+        Prefetch(
+            "ranks", queryset=WeaponImprovementRank.objects.select_related("trait")
+        ),
+    )
+
+
+def scopes(rule):
+    return rule.selectors.prefetch_related(
+        "in_categories__categories", "has_traits__traits", "is_one_of__weapons"
+    ).order_by("pk")
+
+
+def definition(rule):
+    return {
+        "rule": str(rule.pk),
+        "rating_gain": rule.rating_gain,
+        "include_stash": rule.include_stash,
+        "selectors": [str(scope) for scope in scopes(rule)],
+        "choices": [
+            {
+                "id": str(option.pk),
+                "name": option.name,
+                "requires": sorted(str(t.pk) for t in option.required_traits.all()),
+                "excludes": sorted(str(t.pk) for t in option.excluded_traits.all()),
+                "ranks": [str(r.trait_id) for r in option.ranks.all()],
+                "first_requires": str(option.first_rank_requires_id or ""),
+                "minimum": [str(option.minimum_stat_id or ""), option.minimum_value],
+                "modifiers": [str(m.pk) for m in option.modifiers.all()],
+            }
+            for option in improvements(rule)
+        ],
+    }
+
+
+def cells(profile):
+    return {
+        cell.full_name: cell.value
+        for cell in build_statline(
+            profile.node.assignable, changes_for=_weapon_changes(profile)
+        ).cells
+    }
+
+
+def profile_improvement(profile, option, source, acquired):
+    """Evaluate prerequisites on the current profile; produce only its effective changes."""
+    facts = set(profile.matchable().assignables)
+    printed = profile.node.assignable.traits.all()
+    effective = [
+        t
+        for t in [*printed, *(c.thing for c in profile.added_traits)]
+        if select.key(t) in facts
+    ]
+
+    def has_trait(trait):
+        if trait.annotation:
+            return select.key(trait) in facts
+        return any(
+            t.pack_id == trait.pack_id
+            and t.name.casefold() == trait.name.casefold()
+            and t.qualifier == trait.qualifier
+            for t in effective
+        )
+
+    for trait in option.required_traits.all():
+        if not has_trait(trait):
+            return f"Requires {trait}.", [], []
+    for trait in option.excluded_traits.all():
+        if has_trait(trait):
+            return f"Already has {trait}.", [], []
+
+    before = cells(profile)
+    changes, details = [], []
+    for mod in option.modifiers.all():
+        if not mod.targets_attached_weapon_id:
+            raise Refusal("Choose a modifier for the attached weapon.")
+        if mod.changes_stat_id:
+            effect = mod.changes_stat
+            stat = effect.stat
+            if option.minimum_stat_id == stat.pk:
+                value = (
+                    numeric_characteristic(stat, before[stat.full_name])
+                    if stat.full_name in before
+                    else None
+                )
+                if value is None:
+                    return f"No numeric {stat.full_name} value.", [], []
+                if value <= option.minimum_value:
+                    continue
+            projected = replace(
+                profile,
+                stat_changes=[
+                    *profile.stat_changes,
+                    StatChange(
+                        stat, effect.mode, effect.amount, source, acquired=acquired
+                    ),
+                ],
+            )
+            after = cells(projected)
+            if before.get(stat.full_name) == after.get(stat.full_name):
+                continue
+            if (
+                option.minimum_stat_id == stat.pk
+                and numeric_characteristic(stat, after[stat.full_name])
+                < option.minimum_value
+            ):
+                return (
+                    f"{stat.full_name} would pass its limit of {option.minimum_value}.",
+                    [],
+                    [],
+                )
+            changes.append(
+                {"stat": str(stat.pk), "mode": effect.mode, "amount": effect.amount}
+            )
+            details.append(
+                (stat.full_name, f"{before[stat.full_name]} → {after[stat.full_name]}")
+            )
+            profile = projected
+            before = after
+        elif mod.adds_assignable_id and (trait := mod.adds_assignable.trait):
+            if select.key(trait) not in facts:
+                facts.add(select.key(trait))
+                effective.append(trait)
+                changes.append({"trait": str(trait.pk)})
+                details.append(("Add trait", str(trait)))
+        else:
+            raise Refusal(
+                "Choose a weapon modifier that changes a characteristic or adds a trait."
+            )
+
+    ranks = [r.trait for r in option.ranks.all()]
+    if ranks:
+        current = max(
+            (i for i, t in enumerate(ranks) if select.key(t) in facts), default=-1
+        )
+        if (
+            current < 0
+            and option.first_rank_requires_id
+            and not has_trait(option.first_rank_requires)
+        ):
+            return f"Adding {ranks[0]} requires {option.first_rank_requires}.", [], []
+        if current + 1 < len(ranks):
+            following = ranks[current + 1]
+            if current >= 0:
+                changes.extend(
+                    {"trait": str(t.pk), "mode": "remove"}
+                    for t in ranks[: current + 1]
+                    if select.key(t) in facts
+                )
+            changes.append({"trait": str(following.pk)})
+            details.append(
+                (
+                    "Trait",
+                    f"{ranks[current]} → {following}"
+                    if current >= 0
+                    else f"Add {following}",
+                )
+            )
+    return "", changes, details
+
+
+def owned_weapons(record, rule):
+    card = build_gang_card(record.gang, with_statlines=True)
+    actor = card.members.get(record.fighter_id)
+    if actor is None:
+        return
+    index = build_modifier_index(carriers(card, *card.members.values()))
+    compute_gang(card, index)
+    hosts = [(actor, record.fighter.name, str(record.fighter_id), index)]
+    if rule.include_stash and card.stash_roots:
+        stash = Card(None, roots=card.stash_roots)
+        hosts.append(
+            (stash, "Gang stash", "stash", build_modifier_index(carriers(stash)))
+        )
+    selectors = [scope.as_selector() for scope in scopes(rule)]
+    for host, label, host_id, mod_index in hosts:
+        fold = compute(host, mod_index)
+        entries = []
+        for node in host.all_nodes():
+            if not node.assignment or node.suppressed or node.broadcast:
+                continue
+            if isinstance(node.assignable, Weapon):
+                profiles = [
+                    fold.weapon(p)
+                    for p in node.children
+                    if p.is_weapon_profile and not p.suppressed and p.assignment
+                ]
+                name = node.assignable.name
+            elif node.is_weapon_profile and node.assignment.parent_id is None:
+                profiles = [fold.weapon(node)]
+                name = node.assignable.weapon.name
+            else:
+                continue
+            if profiles and (
+                not selectors
+                or any(
+                    selector.matches(p.matchable())
+                    for p in profiles
+                    for selector in selectors
+                )
+            ):
+                entries.append((node, name, profiles))
+        totals = Counter(name for _, name, _ in entries)
+        seen = Counter()
+        for node, name, profiles in sorted(
+            entries, key=lambda row: (row[1], str(row[0].key))
+        ):
+            seen[name] += 1
+            yield (
+                node,
+                name if totals[name] == 1 else f"{name} ({seen[name]})",
+                profiles,
+                label,
+                host_id,
+            )
+
+
+def evaluate(profiles, option, source, acquired):
+    writes, lines = [], []
+    reason = ""
+    for profile in profiles:
+        blocked, changes, details = profile_improvement(
+            profile, option, source, acquired
+        )
+        title = profile.node.assignable.name or "Standard profile"
+        if blocked:
+            reason = f"{title}: {blocked}" if len(profiles) > 1 else blocked
+            break
+        writes.append({"assignment": str(profile.node.key), "changes": changes})
+        lines.extend(
+            {
+                "label": f"{title} · {label}" if len(profiles) > 1 else label,
+                "value": value,
+            }
+            for label, value in details
+        )
+    if not reason and not lines:
+        reason = "This weapon already has the full improvement."
+    return reason, writes, lines
+
+
+def catalogue_preview(rule, weapon):
+    profiles = [
+        ComputedWeapon(Node(p, p.pk, is_weapon_profile=True))
+        for p in weapon.profiles.selectable()
+        .select_related("weapon__statline_type", "statline")
+        .prefetch_related(
+            "traits",
+            "weapon__statline_type__stats__stat",
+            "statline__stats__statline_type_stat__stat",
+        )
+    ]
+    selectors = [s.as_selector() for s in scopes(rule)]
+    if not profiles or (
+        selectors
+        and not any(s.matches(p.matchable()) for s in selectors for p in profiles)
+    ):
+        return {
+            "message": "This weapon does not match the eligible weapons.",
+            "rows": [],
+        }
+    rows = []
+    for option in improvements(rule):
+        reason, _, lines = evaluate(profiles, option, rule.name, None)
+        rows.append({"name": option.name, "reason": reason, "lines": lines})
+    return {"message": "", "rows": rows}
+
+
+def roster(record, rule):
+    options = list(improvements(rule))
+    acquired = timezone.now()
+    for node, name, profiles, location, host_id in owned_weapons(record, rule):
+        for option in options:
+            reason, writes, lines = evaluate(
+                profiles, option, record.action.name, acquired
+            )
+            key = str(node.key)
+            row = {
+                "value": key + ":" + str(option.pk),
+                "fighter": location,
+                "fighterKey": host_id,
+                "weaponKey": key,
+                "weapon": name,
+                "profile": option.name,
+                "wholeWeapon": True,
+                "weaponRating": node.rating_with_extras,
+                "traits": " · ".join(
+                    dict.fromkeys(trait for p in profiles for trait in p.trait_names)
+                ),
+                "stat_changes": lines,
+                "trait_changes": [],
+                "reason": reason,
+            }
+            yield (
+                row,
+                {
+                    "profiles": writes,
+                    "rating": node.rating_with_extras,
+                    "base_rating": node.rating,
+                },
+            )
+
+
+def preview(record, rule, terms):
+    for row, data in roster(record, rule):
+        if row["value"] == terms.get("profile") and not row["reason"]:
+            return {
+                **row,
+                **data,
+                "rating_gain": rule.rating_gain,
+                "duration": "Permanent",
+                "expires_with": None,
+                "expired": False,
+            }
+    raise Refusal("Choose an available improvement for this weapon.")
+
+
+def adjust_rating(op, record, key, delta):
+    if not delta:
+        return
+    weapon = Assignment.objects.select_related("ledger_entry", "miniature_root").get(
+        pk=key, gang_root=op.gang, archived=False
+    )
+    entry = weapon.ledger_entry
+    rating = entry.rating_contribution + delta
+    if not -(2**31) < rating < 2**31:
+        raise Refusal("The resulting weapon value is outside the allowed range.")
+    from n26.core.reconcile import sum_rating
+
+    model = weapon.miniature_root
+    total = op.gang.recompute_rating() + delta
+    if model:
+        held = sum_rating(miniature_root=model, include_dead=True)
+        total += held - sum_rating(miniature_root=model)
+        if not -(2**31) <= held + delta < 2**31:
+            raise Refusal("The resulting model rating is outside the allowed range.")
+    if not -(2**31) <= total < 2**31:
+        raise Refusal("The resulting gang rating is outside the allowed range.")
+    entry.rating_contribution = rating
+    entry.save(update_fields=["rating_contribution", "modified"])
+    op.event(
+        weapon,
+        LedgerEvent.Kind.AMENDED,
+        action_record=record,
+        rating_delta=delta,
+        note=str(record.action),
+    )
+    op.touched(weapon.miniature_root)
+
+
+def apply(op, record, target):
+    from n26.core.models.action_record import WeaponProfileChange
+
+    adjust_rating(op, record, target["weaponKey"], target["rating_gain"])
+    WeaponProfileChange.objects.bulk_create(
+        [
+            WeaponProfileChange(
+                record=record,
+                assignment_id=profile["assignment"],
+                source=record.action.name,
+                stat_id=line.get("stat"),
+                mode=line.get("mode", ""),
+                amount=line.get("amount", 0),
+                trait_id=line.get("trait"),
+            )
+            for profile in target["profiles"]
+            for line in profile["changes"]
+        ]
+    )

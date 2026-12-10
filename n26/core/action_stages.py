@@ -66,6 +66,7 @@ from n26.library.models import (
     ApplyChanges,
     AugmentCarriedItem,
     GenerateGangTactic,
+    ImproveWeapon,
     ModelCheck,
     ModifyWeaponProfile,
     RemoveSelectedEffects,
@@ -218,8 +219,12 @@ def _has_outcome_choice(outcomes, record):
 
 def _description(outcome):
     configured = outcome.operation
-    if isinstance(configured, ModifyWeaponProfile):
-        return "Choose an equipped weapon profile to modify."
+    if isinstance(configured, (ModifyWeaponProfile, ImproveWeapon)):
+        return (
+            "Improve every profile on a carried or stashed weapon."
+            if isinstance(configured, ImproveWeapon)
+            else "Choose an equipped weapon profile to modify."
+        )
     if isinstance(configured, (ModelCheck, TreatModel)):
         return "Choose another fighter and resolve the check."
     if isinstance(configured, GenerateGangTactic):
@@ -297,8 +302,15 @@ def _steps(
         )
         if isinstance(configured, (ModelCheck, TreatModel)):
             middle = [("choose", "Choose fighter")]
-        if isinstance(configured, ModifyWeaponProfile):
-            middle = [("choose", "Weapon profile")]
+        if isinstance(configured, (ModifyWeaponProfile, ImproveWeapon)):
+            middle = [
+                (
+                    "choose",
+                    "Weapon and improvement"
+                    if isinstance(configured, ImproveWeapon)
+                    else "Weapon profile",
+                )
+            ]
         if isinstance(configured, GenerateGangTactic):
             middle = [("choose", "Choose table")]
         if isinstance(configured, RemoveSelectedEffects):
@@ -841,7 +853,7 @@ def _applied_facts(record):
                 for line in receipt
             ),
         )
-    if isinstance(configured, ModifyWeaponProfile):
+    if isinstance(configured, (ModifyWeaponProfile, ImproveWeapon)):
         receipt = (
             *receipt,
             *weapon_profile_actions.receipt_lines(record, completed=True),
@@ -903,6 +915,7 @@ def _applied_facts(record):
                 GenerateGangTactic,
                 ModelCheck,
                 TreatModel,
+                ImproveWeapon,
                 ModifyWeaponProfile,
             ),
         )
@@ -1128,7 +1141,7 @@ def _single_outcome_step(command, fighter, record, *, start, start_form=None):
             start_form=start_form,
             start=start,
         )
-    if isinstance(configured, ModifyWeaponProfile):
+    if isinstance(configured, (ModifyWeaponProfile, ImproveWeapon)):
         return _choose_weapon(
             command, fighter, record, start=start, start_form=start_form
         )
@@ -1394,7 +1407,9 @@ def action_flow(command, fighter, record_id, step):
             **_applied_facts(record),
             **(
                 weapon_profile_actions.bearer_link(record)
-                if isinstance(record.outcome.operation, ModifyWeaponProfile)
+                if isinstance(
+                    record.outcome.operation, (ModifyWeaponProfile, ImproveWeapon)
+                )
                 else {}
             ),
             tactics_href=reverse(
@@ -1443,7 +1458,7 @@ def action_flow(command, fighter, record_id, step):
     if correction and step not in {"correct", "skill"}:
         return navigate(flow_url(fighter, record, "done"))
     configured = record.outcome.operation if record.outcome_id else None
-    if isinstance(configured, ModifyWeaponProfile):
+    if isinstance(configured, (ModifyWeaponProfile, ImproveWeapon)):
         return _choose_weapon(command, fighter, record)
     if isinstance(configured, (ModelCheck, TreatModel)):
         return _choose_model(command, fighter, record)
@@ -1593,6 +1608,7 @@ def _choose_weapon(command, fighter, record, *, start=None, start_form=None):
         stage="choose",
         form=form,
         weapon_profiles=rows,
+        whole_weapons=isinstance(record.outcome.operation, ImproveWeapon),
         submit_label="Review" if choices else "",
         submit_variant="primary",
     )
@@ -1850,7 +1866,9 @@ def _review(command, fighter, record, *, correction, start_form=None, start=None
     applies_changes = isinstance(record.outcome.operation, ApplyChanges)
     generates_tactic = isinstance(record.outcome.operation, GenerateGangTactic)
     other_tables = False
-    modifies_weapon = isinstance(record.outcome.operation, ModifyWeaponProfile)
+    modifies_weapon = isinstance(
+        record.outcome.operation, (ModifyWeaponProfile, ImproveWeapon)
+    )
     checks_model = isinstance(record.outcome.operation, (ModelCheck, TreatModel))
     removes_effects = isinstance(record.outcome.operation, RemoveSelectedEffects)
     if (
@@ -2177,6 +2195,12 @@ def _undo(command, fighter, record):
             "undo_label": label,
             "undo_detail": f"Remove this action’s changes from {target['weapon']} ({target['profile']}).",
         }
+        if target.get("wholeWeapon"):
+            paid = sum(line["amount"] for line in record.review.get("price", []))
+            facts["receipt"] = [
+                ReceiptLine("Weapon value", f"−{target['rating_gain']}¢", "credits"),
+                ReceiptLine("Return to gang stash", f"{paid}¢", "credits"),
+            ]
     elif treatment:
         target = record.review["target"]
         facts = {

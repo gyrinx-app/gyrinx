@@ -63,6 +63,7 @@ LEAF_KINDS = {
     "rank-table": "create_rank_table",
     "outcome": "create_outcome",
     "generate-gang-tactic": "generate_gang_tactic",
+    "improve-weapon": "improve_weapon",
     "modify-weapon-profile": "modify_weapon_profile",
     "remove-selected-effects": "remove_selected_effects",
     "medical-care": "medical_care",
@@ -2190,6 +2191,17 @@ def detail(request, kind, pk):
             request, thing, act, reverse("authoring-detail", args=[kind, pk])
         )
 
+    improvements = None
+    if (
+        kind == "outcome"
+        and thing.improve_weapon_id
+        and not (thing.archived or thing.pack.archived)
+    ):
+        from n26.library.action_builder_views import weapon_improvement_editor
+
+        response, improvements = weapon_improvement_editor(request, thing)
+        if response:
+            return response
     fighter_details = None
     if (
         kind == "outcome"
@@ -2447,6 +2459,7 @@ def detail(request, kind, pk):
             "verbose_name_plural": model._meta.verbose_name_plural,
             "mergeable": kind in MERGEABLE_KINDS,
             "fighter_details": fighter_details,
+            "weapon_improvements": improvements,
             "edit_form": edit_form,
             "statline_cells": statline_edit.cells() if statline_edit else None,
             "part_sections": drawn,

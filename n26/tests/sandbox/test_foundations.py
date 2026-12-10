@@ -43,6 +43,11 @@ class TestTheSeedsThemselves:
             make_profile = request.getfixturevalue("make_profile")
             for name in ("Rogue Doc", "Escher Chem Wytch", "Chem Dealer"):
                 make_profile(name)
+        elif key == "enhance-weapon":
+            from n26.library import authoring
+
+            slot_type = authoring.create_slot_type("Gang Archetype")
+            authoring.create_pickable("Furnace Brutes", slot_type)
         elif key == "overcharge":
             request.getfixturevalue("make_profile")("Ammo-jack")
         elif key == "auguries":

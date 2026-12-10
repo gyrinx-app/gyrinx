@@ -55,6 +55,7 @@ type WeaponProfileChoice = {
     fighterKey: string;
     weapon: string;
     weaponKey: string;
+    weaponRating?: number;
     profile: string;
     traits: string;
     stat_changes: { label: string; value: string }[];
@@ -85,6 +86,7 @@ type Facts = ActionFactsData & {
         suppliers: { key: string; label: string }[];
         balance: number | null;
     } | null;
+    wholeWeapons?: boolean;
     weaponProfiles?: WeaponProfileChoice[] | null;
     modelChoices?: FighterChoice[] | null;
     tacticTables?:
@@ -225,6 +227,152 @@ type SavedFacts = {
         is_available: boolean;
     } | null;
 };
+function OwnedWeaponChoices({
+    rows,
+    value,
+    frozen,
+    errors,
+    onChange,
+}: {
+    rows: WeaponProfileChoice[];
+    value: string;
+    frozen: boolean;
+    errors?: string[];
+    onChange: (value: string) => void;
+}) {
+    const weapons = Array.from(
+        new Map(rows.map((row) => [row.weaponKey, row])).values(),
+    );
+    const availableWeapons = weapons.filter((weapon) =>
+        rows.some((row) => row.weaponKey === weapon.weaponKey && !row.reason),
+    );
+    const [selected, setSelected] = useState(
+        rows.find((row) => row.value === value)?.weaponKey ??
+            (availableWeapons.length === 1
+                ? availableWeapons[0].weaponKey
+                : ""),
+    );
+    const choices = rows.filter((row) => row.weaponKey === selected);
+    function chooseWeapon(key: string) {
+        setSelected(key);
+        const eligible = rows.filter(
+            (row) => row.weaponKey === key && !row.reason,
+        );
+        onChange(eligible.length === 1 ? eligible[0].value : "");
+    }
+    const tableClass =
+        "w-full text-left [overflow-wrap:anywhere] [&_th]:px-2 [&_td]:px-2 [&_td]:py-2 [&_td]:align-top";
+    const radioRow =
+        "relative has-checked:bg-accent/10 hover:bg-accent/5 has-focus-visible:outline-2 has-focus-visible:-outline-offset-2 has-focus-visible:outline-accent";
+    const radioCell =
+        "[&_label]:after:absolute [&_label]:after:inset-0 [&_input]:relative [&_input]:z-1";
+    return (
+        <Stack>
+            <FormSection title="Choose a weapon" boxed>
+                {weapons.length ? (
+                    <Table density="compact" className={tableClass}>
+                        <thead>
+                            <tr>
+                                <th>Weapon</th>
+                                <th className="hidden sm:table-cell">
+                                    Location
+                                </th>
+                                <th>Traits</th>
+                                <th>Value</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            {weapons.map((row) => (
+                                <tr key={row.weaponKey} className={radioRow}>
+                                    <td className={radioCell}>
+                                        <RadioOption
+                                            name="weapon"
+                                            label={
+                                                <>
+                                                    {row.weapon}
+                                                    <span className="sr-only sm:hidden">
+                                                        {" "}
+                                                        · {row.fighter}
+                                                    </span>
+                                                </>
+                                            }
+                                            value={row.weaponKey}
+                                            checked={row.weaponKey === selected}
+                                            disabled={frozen}
+                                            onChange={() =>
+                                                chooseWeapon(row.weaponKey)
+                                            }
+                                        />
+                                        <Text
+                                            as="span"
+                                            variant="caption"
+                                            className="block pl-7 sm:hidden"
+                                        >
+                                            {row.fighter}
+                                        </Text>
+                                    </td>
+                                    <td className="hidden sm:table-cell">
+                                        {row.fighter}
+                                    </td>
+                                    <td>{row.traits || "—"}</td>
+                                    <td>{row.weaponRating}¢</td>
+                                </tr>
+                            ))}
+                        </tbody>
+                    </Table>
+                ) : (
+                    <Text variant="body">No eligible weapons.</Text>
+                )}
+            </FormSection>
+            {selected && (
+                <FormSection title="Choose an improvement" boxed>
+                    <Table density="compact" className={tableClass}>
+                        <thead>
+                            <tr>
+                                <th>Improvement</th>
+                                <th>Changes to weapon profiles</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            {choices.map((row) => (
+                                <tr key={row.value} className={radioRow}>
+                                    <td className={radioCell}>
+                                        <RadioOption
+                                            name="selection"
+                                            label={row.profile}
+                                            value={row.value}
+                                            checked={value === row.value}
+                                            disabled={!!row.reason || frozen}
+                                            onChange={() => onChange(row.value)}
+                                        />
+                                    </td>
+                                    <td>
+                                        {row.reason ||
+                                            row.stat_changes.map(
+                                                (change, i) => (
+                                                    <div key={i}>
+                                                        <Text
+                                                            as="span"
+                                                            variant="caption"
+                                                        >
+                                                            {change.label}
+                                                        </Text>{" "}
+                                                        {change.value}
+                                                    </div>
+                                                ),
+                                            )}
+                                    </td>
+                                </tr>
+                            ))}
+                        </tbody>
+                    </Table>
+                </FormSection>
+            )}
+            {errors?.length ? <FieldErrors errors={errors} /> : null}
+        </Stack>
+    );
+}
+
 function WeaponProfiles({
     rows,
     value,
@@ -953,6 +1101,8 @@ function readable(
 
 export function ActionWorkflow(props: ActionWorkflowProps) {
     const f = props.facts;
+    const WeaponChoices = f.wholeWeapons ? OwnedWeaponChoices : WeaponProfiles;
+
     const formRef = useRef<HTMLFormElement>(null);
     const submittedDraft = useRef(props.draftKey);
     const [initial] = useState(() => draftValues(props));
@@ -1789,7 +1939,7 @@ export function ActionWorkflow(props: ActionWorkflowProps) {
                                     </FormSection>
                                 )}
                                 {f.stage === "choose" && f.weaponProfiles && (
-                                    <WeaponProfiles
+                                    <WeaponChoices
                                         rows={f.weaponProfiles}
                                         value={values.selection || ""}
                                         frozen={frozen}
