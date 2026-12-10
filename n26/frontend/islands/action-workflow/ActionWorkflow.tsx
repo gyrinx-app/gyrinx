@@ -914,6 +914,13 @@ function readable(
         (row) => row.value === values.skill_set_id,
     );
     const table = f.tacticTables?.find((row) => row.value === values.selection);
+    const profile = f.weaponProfiles?.find(
+        (row) => row.value === values.selection,
+    );
+    if (profile)
+        parts.push(
+            [profile.fighter, profile.weapon, profile.profile].join(" · "),
+        );
     if (table) parts.push(table.label);
     if (outcome) parts.push(outcome.name);
     if (item) parts.push(`${item.name}: ${item.tier}`);

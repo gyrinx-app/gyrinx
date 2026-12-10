@@ -87,7 +87,13 @@ def _weapon_modifier(spec):
         if mode not in ("improve", "worsen", "set"):
             raise ValidationError("Choose how the characteristic changes.")
         effect = authoring.ef_changes_stat(
-            stat, mode, _integer(spec.get("amount"), "characteristic change")
+            stat,
+            mode,
+            _integer(
+                spec.get("amount"),
+                "characteristic change",
+                minimum=-2_147_483_648 if mode == "set" else 0,
+            ),
         )
         name = str(effect).capitalize()
     else:

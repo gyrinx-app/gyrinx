@@ -1,21 +1,20 @@
 """Select equipped weapon profiles and apply reviewed library modifiers."""
 
 from collections import Counter
-from copy import copy
+from dataclasses import replace
 
 from django.db.models import Exists, F, OuterRef, Q
 from django.utils import timezone
 
 from n26.core import select
-from n26.core.card import build_gang_card
-from n26.core.effects import StatChange
+from n26.core.card import build_gang_card, build_modifier_index, carriers
+from n26.core.effects import compute, compute_gang
 from n26.core.models import ActionRecord, CampaignCycleTransition, Miniature
 from n26.core.models.action_record import WeaponProfileChange
 from n26.core.operations import Refusal
 from n26.core.post_cycle import ending_for
 from n26.core.render import _weapon_changes, build_statline
 from n26.core.status import Status
-from n26.core.trading import computed_members
 from n26.library.models import ModifyWeaponProfile, Weapon
 
 
@@ -27,11 +26,40 @@ def active_changes():
     return (
         WeaponProfileChange.objects.filter(
             ~Exists(ended),
-            record__state=ActionRecord.State.COMPLETED,
-            record__gang_id=F("assignment__miniature_root__membership__gang_id"),
+            Q(record__isnull=True)
+            | Q(
+                record__state=ActionRecord.State.COMPLETED,
+                record__gang_id=F("assignment__miniature_root__membership__gang_id"),
+            ),
         )
         .select_related("stat", "trait")
         .order_by("created", "pk")
+    )
+
+
+def clone_permanent_changes(assignment_map):
+    profiles = {
+        pk: clone
+        for pk, clone in assignment_map.items()
+        if clone.weapon_profile_id and not clone.archived
+    }
+    if not profiles:
+        return
+    permanent = active_changes().filter(
+        assignment_id__in=profiles, expires_with__isnull=True
+    )
+    WeaponProfileChange.objects.bulk_create(
+        [
+            WeaponProfileChange(
+                assignment=profiles[row.assignment_id],
+                stat_id=row.stat_id,
+                trait_id=row.trait_id,
+                mode=row.mode,
+                amount=row.amount,
+                source=row.source,
+            )
+            for row in permanent
+        ]
     )
 
 
@@ -80,17 +108,7 @@ def definition(config):
     )
 
 
-def projected_stats(profile, configured, source, acquired):
-    projected = copy(profile)
-    projected.stat_changes = list(profile.stat_changes)
-    for mod in configured:
-        if change := mod.changes_stat:
-            projected.stat_changes.append(
-                StatChange(
-                    change.stat, change.mode, change.amount, source, acquired=acquired
-                )
-            )
-
+def projected_stats(profile, projected, configured):
     def cells(state):
         return {
             cell.full_name: cell.value
@@ -103,6 +121,7 @@ def projected_stats(profile, configured, source, acquired):
     names = dict.fromkeys(
         mod.changes_stat.stat.full_name for mod in configured if mod.changes_stat_id
     )
+    names.update((name, None) for name in after if after[name] != before.get(name))
     return [
         {
             "label": name,
@@ -116,9 +135,32 @@ def projected_stats(profile, configured, source, acquired):
     ]
 
 
+def equipped_profiles(fold, section_id):
+    weapons = []
+    for node in fold.card.all_nodes():
+        if not node.assignment or node.broadcast or node.suppressed:
+            continue
+        if isinstance(node.assignable, Weapon):
+            weapon = node.assignable
+            profiles = [
+                fold.weapon(child)
+                for child in node.children
+                if child.is_weapon_profile and not child.suppressed
+            ]
+        elif node.is_weapon_profile and node.assignment.miniature_id:
+            weapon = node.assignable.weapon
+            profiles = [fold.weapon(node)]
+        else:
+            continue
+        if weapon.category_id and weapon.category.section_id == section_id:
+            weapons.append((weapon.name, str(node.key), profiles))
+    return sorted(weapons, key=lambda entry: (entry[0], entry[1]))
+
+
 def roster(record, config):
     card = build_gang_card(record.gang, with_statlines=True)
-    folds = computed_members(record.gang, card=card)
+    index = build_modifier_index(carriers(card, *card.members.values()))
+    compute_gang(card, index)
     members = (
         Miniature.objects.filter(
             membership__gang=record.gang,
@@ -130,6 +172,20 @@ def roster(record, config):
     )
     configured = list(modifiers(config))
     acquired = timezone.now()
+    proposed = [
+        WeaponProfileChange(
+            stat=mod.changes_stat.stat,
+            mode=mod.changes_stat.mode,
+            amount=mod.changes_stat.amount,
+            source=record.action.name,
+            created=acquired,
+        )
+        if mod.changes_stat_id
+        else WeaponProfileChange(
+            trait=mod.adds_assignable.trait, source=record.action.name, created=acquired
+        )
+        for mod in configured
+    ]
     gains = [
         str(mod.adds_assignable.trait)
         for mod in configured
@@ -137,36 +193,20 @@ def roster(record, config):
     ]
     excluded = config.excluded_trait
     for member in members:
-        fold = folds.get(member.pk)
-        if fold is None:
+        member_card = card.members.get(member.pk)
+        if member_card is None:
             continue
-        weapons = sorted(
-            (
-                node
-                for node in fold.card.all_nodes()
-                if isinstance(node.assignable, Weapon)
-                and node.assignment
-                and not node.broadcast
-                and not node.suppressed
-                and node.assignable.category_id
-                and node.assignable.category.section_id == config.section_id
-            ),
-            key=lambda n: (n.name, str(n.key)),
-        )
-        totals = Counter(node.name for node in weapons)
+        fold = compute(member_card, index)
+        weapons = equipped_profiles(fold, config.section_id)
+        totals = Counter(name for name, _, _ in weapons)
         seen = Counter()
-        for weapon in weapons:
-            seen[weapon.name] += 1
+        for weapon_name, weapon_key, profiles in weapons:
+            seen[weapon_name] += 1
             name = (
-                weapon.name
-                if totals[weapon.name] == 1
-                else f"{weapon.name} ({seen[weapon.name]})"
+                weapon_name
+                if totals[weapon_name] == 1
+                else f"{weapon_name} ({seen[weapon_name]})"
             )
-            profiles = [
-                fold.weapon(node)
-                for node in weapon.children
-                if node.is_weapon_profile and not node.suppressed
-            ]
             blocked = (
                 any(
                     select.key(excluded) in profile.matchable().assignables
@@ -186,15 +226,25 @@ def roster(record, config):
                     continue
                 if profile.node.assignment is None:
                     continue
+                projected = (
+                    compute(
+                        replace(member_card, granted=[]),
+                        index,
+                        proposed_profile=profile.node.key,
+                        proposed_changes=proposed,
+                    ).weapon(profile.node)
+                    if not blocked
+                    else None
+                )
                 yield (
                     {
                         "value": str(profile.node.key),
                         "fighter": member.name,
                         "fighterKey": str(member.pk),
-                        "weaponKey": str(weapon.key),
-                        "stat_changes": projected_stats(
-                            profile, configured, record.action.name, acquired
-                        ),
+                        "weaponKey": weapon_key,
+                        "stat_changes": projected_stats(profile, projected, configured)
+                        if projected
+                        else [],
                         "trait_changes": gains,
                         "weapon": name,
                         "profile": profile.node.assignable.name or "Standard profile",
@@ -257,7 +307,10 @@ def receipt_lines(record, *, completed=False):
     if completed:
         expired = target["expired"] or (
             target["expires_with"]
-            and ending_for(record.cycle.campaign, target["expires_with"])
+            and (
+                not record.cycle_id
+                or ending_for(record.cycle.campaign, target["expires_with"])
+            )
         )
         lines.append(ReceiptLine("Status", "Expired" if expired else "Active", ""))
     elif target["expired"]:

@@ -2002,6 +2002,9 @@ class Operation:
             if counter is not None:
                 self.open_counter(clone, counter.value)
 
+        from n26.core.weapon_profile_actions import clone_permanent_changes
+
+        clone_permanent_changes(assignment_map)
         for source in plan.miniatures:
             clone = miniature_map[source.pk]
             StatOverride.objects.bulk_create(

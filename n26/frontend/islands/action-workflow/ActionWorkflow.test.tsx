@@ -569,59 +569,98 @@ test("malformed success facts retain the original command for retry", async () =
     expect(sessionStorage.getItem(props.recoveryKey)).toBeTruthy();
 });
 
-test("a lost table choice keeps its name and retry payload through reload", async () => {
-    const fetch = vi
-        .fn()
-        .mockRejectedValueOnce(new Error("lost"))
-        .mockResolvedValueOnce(
-            json({ saved: true, facts: saved, nextUrl: "/review/" }),
+test.each(["tactic", "profile"])(
+    "a lost %s choice keeps its name and retry payload through reload",
+    async (kind) => {
+        const isProfile = kind === "profile";
+        const summary = isProfile
+            ? "Mara · Carbine (2) · Focused"
+            : "Orlock (D6)";
+        const fetch = vi
+            .fn()
+            .mockRejectedValueOnce(new Error("lost"))
+            .mockResolvedValueOnce(
+                json({ saved: true, facts: saved, nextUrl: "/review/" }),
+            );
+        vi.stubGlobal("fetch", fetch);
+        const first = render(
+            <ActionWorkflow
+                {...props}
+                fields={["selection"]}
+                hiddenFields={isProfile ? [] : ["selection"]}
+                values={{
+                    ...props.values,
+                    target_step: "choose",
+                    selection: "",
+                }}
+                facts={{
+                    ...props.facts,
+                    stage: "choose",
+                    roll: null,
+                    weaponProfiles: isProfile
+                        ? [
+                              {
+                                  value: "owned-profile",
+                                  fighter: "Mara",
+                                  fighterKey: "m",
+                                  weapon: "Carbine (2)",
+                                  weaponKey: "w",
+                                  profile: "Focused",
+                                  traits: "",
+                                  reason: "",
+                                  trait_changes: [],
+                                  stat_changes: [],
+                              },
+                          ]
+                        : undefined,
+                    tacticTables: isProfile
+                        ? undefined
+                        : [
+                              {
+                                  value: "orlock-table",
+                                  label: "Orlock (D6)",
+                                  description: "6 tactics.",
+                                  full: false,
+                              },
+                          ],
+                }}
+                onNavigate={vi.fn()}
+            />,
         );
-    vi.stubGlobal("fetch", fetch);
-    const first = render(
-        <ActionWorkflow
-            {...props}
-            fields={["selection"]}
-            hiddenFields={["selection"]}
-            values={{ ...props.values, target_step: "choose", selection: "" }}
-            facts={{
-                ...props.facts,
-                stage: "choose",
-                roll: null,
-                tacticTables: [
-                    {
-                        value: "orlock-table",
-                        label: "Orlock (D6)",
-                        description: "6 tactics.",
-                        full: false,
-                    },
-                ],
-            }}
-            onNavigate={vi.fn()}
-        />,
-    );
-    await userEvent.click(screen.getByRole("radio", { name: /Orlock/ }));
-    await userEvent.click(screen.getByRole("button", { name: "Continue" }));
-    expect(screen.getByText("Orlock (D6)")).toBeTruthy();
-    expect(screen.queryByRole("radio")).toBeNull();
-    first.unmount();
-    render(
-        <ActionWorkflow
-            {...props}
-            facts={{
-                ...props.facts,
-                stage: "unavailable",
-                recovery_only: true,
-                roll: null,
-            }}
-            onNavigate={vi.fn()}
-        />,
-    );
-    expect(screen.getByText("Orlock (D6)")).toBeTruthy();
-    await userEvent.click(screen.getByRole("button", { name: "Retry save" }));
-    const original = fetch.mock.calls[0][1].body as URLSearchParams;
-    expect(original.get("selection")).toBe("orlock-table");
-    expect(fetch.mock.calls[1][1].body.toString()).toBe(original.toString());
-});
+        await userEvent.click(
+            screen.getByRole("radio", {
+                name: isProfile ? /Focused/ : /Orlock/,
+            }),
+        );
+        await userEvent.click(screen.getByRole("button", { name: "Continue" }));
+        expect(screen.getByText(summary)).toBeTruthy();
+        expect(screen.queryByRole("radio")).toBeNull();
+        first.unmount();
+        render(
+            <ActionWorkflow
+                {...props}
+                facts={{
+                    ...props.facts,
+                    stage: "unavailable",
+                    recovery_only: true,
+                    roll: null,
+                }}
+                onNavigate={vi.fn()}
+            />,
+        );
+        expect(screen.getByText(summary)).toBeTruthy();
+        await userEvent.click(
+            screen.getByRole("button", { name: "Retry save" }),
+        );
+        const original = fetch.mock.calls[0][1].body as URLSearchParams;
+        expect(original.get("selection")).toBe(
+            isProfile ? "owned-profile" : "orlock-table",
+        );
+        expect(fetch.mock.calls[1][1].body.toString()).toBe(
+            original.toString(),
+        );
+    },
+);
 
 test("ordinary refresh uses the owned recovery URL after a lost response", async () => {
     const fetch = vi.fn().mockImplementation(() => {

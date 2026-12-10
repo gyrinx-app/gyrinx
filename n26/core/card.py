@@ -421,10 +421,11 @@ def _flat_rows(*, with_status=False, **filters):
     Batch builds also join membership status. Load assignables separately
     through ``hydrate_rows`` to avoid a wide join.
     """
-    from django.db.models import Case, F, OuterRef, Subquery, Sum, When
+    from django.db.models import Case, Exists, F, OuterRef, Subquery, Sum, When
     from django.db.models.functions import Coalesce
 
     from n26.core.models import LedgerEvent
+    from n26.core.models.action_record import WeaponProfileChange
 
     overrides = (
         LedgerEvent.objects.filter(
@@ -446,6 +447,15 @@ def _flat_rows(*, with_status=False, **filters):
         )
     return list(
         rows.select_related("ledger_entry").annotate(
+            has_profile_changes=Case(
+                When(
+                    weapon_profile__isnull=False,
+                    then=Exists(
+                        WeaponProfileChange.objects.filter(assignment_id=OuterRef("pk"))
+                    ),
+                ),
+                default=False,
+            ),
             rating_from_advancement=advancement_rated(),
             base_rating_override_delta=Case(
                 When(
@@ -498,7 +508,12 @@ def hydrate_rows(rows, with_statlines=False, with_options=False):
         "action__usable_by_subtypes",
         "action__usable_by_profiles",
         # Weapon-scoped category selectors need each profile's weapon preloaded.
-        "weapon_profile__weapon",
+        Prefetch(
+            "weapon_profile__weapon",
+            queryset=apps.get_model("library.Weapon").objects.select_related(
+                "category"
+            ),
+        ),
     ]
     # These Gear kinds read category display settings. Join the category
     # within their hydration pass instead of querying it per card.
@@ -529,7 +544,11 @@ def hydrate_rows(rows, with_statlines=False, with_options=False):
         paths += ["chosen_options", *_option_offer_paths()]
     # Only equipped profiles can carry an action result. Load all such results
     # together, including when assembling every fighter for a gang.
-    profiles = [row for row in rows if row.weapon_profile_id]
+    profiles = [
+        row
+        for row in rows
+        if row.weapon_profile_id and getattr(row, "has_profile_changes", True)
+    ]
     if profiles:
         from n26.core.weapon_profile_actions import active_changes
 

@@ -669,7 +669,7 @@ class ModifierIndex:
         return len(self._by_key)
 
 
-def compute(card, index):
+def compute(card, index, *, proposed_profile=None, proposed_changes=()):
     """Compute card facts in rounds ordered by selector specificity.
 
     Unconditional selectors run in round zero; each condition adds specificity.
@@ -711,7 +711,10 @@ def compute(card, index):
     )
 
     for state in computed.weapons.values():
-        for change in getattr(state.node.assignment, "active_profile_changes", ()):
+        changes = getattr(state.node.assignment, "active_profile_changes", ())
+        if proposed_profile == state.node.key:
+            changes = (*changes, *proposed_changes)
+        for change in changes:
             if change.stat_id:
                 state.stat_changes.append(
                     StatChange(

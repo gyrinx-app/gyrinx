@@ -448,18 +448,21 @@ class SkillSelection(Base):
 
 
 class WeaponProfileChange(Base):
-    """One reviewed contribution on an owned weapon profile."""
+    """An owned profile contribution. Clones retain permanent values without source action history."""
 
     objects: ModelObjects[Self]
 
     record = models.ForeignKey(
-        ActionRecord, on_delete=models.CASCADE, related_name="profile_changes"
+        ActionRecord,
+        on_delete=models.CASCADE,
+        related_name="profile_changes",
+        null=True,
     )
     assignment = models.ForeignKey(
         "n26.Assignment", on_delete=models.CASCADE, related_name="profile_changes"
     )
     expires_with = models.ForeignKey(
-        "n26.CampaignCycle", on_delete=models.RESTRICT, null=True
+        "n26.CampaignCycle", on_delete=models.CASCADE, null=True
     )
     stat = models.ForeignKey("library.Stat", on_delete=models.PROTECT, null=True)
     mode = models.CharField(max_length=20, blank=True)

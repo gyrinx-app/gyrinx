@@ -94,6 +94,19 @@ class TestCreatingAnAction:
             create_from_draft(draft(name="Another", useMode="free", outcomes=[spec]))
         assert Modifier.objects.count() == count
 
+    @pytest.mark.parametrize("mode", ["set", "improve", "worsen"])
+    def test_signed_weapon_stat_amounts(self, default_pack, mode):
+        from n26.library import authoring
+        from n26.library.action_builder import _weapon_modifier
+
+        stat = authoring.create_stat("AP", "Armour Piercing")
+        spec = {"kind": "stat", "target": str(stat.pk), "mode": mode, "amount": "-2"}
+        if mode == "set":
+            assert _weapon_modifier(spec).changes_stat.amount == -2
+        else:
+            with pytest.raises(ValidationError, match="at least 0"):
+                _weapon_modifier(spec)
+
     def test_author_selects_lasting_effect_and_unit_price(
         self, default_pack, person_type
     ):

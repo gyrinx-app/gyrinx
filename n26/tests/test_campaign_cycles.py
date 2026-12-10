@@ -4159,13 +4159,22 @@ def test_bionics_protects_parents_of_a_critical_pick(bionics, player):
         target(record, config, {"effects": [str(parent.pk)]})
 
 
-@pytest.mark.parametrize("second_profile", [False, True])
+@pytest.mark.parametrize(
+    ("second_profile", "permanent"), [(False, False), (True, False), (False, True)]
+)
 def test_overcharge_selects_one_owned_profile_and_expires(
-    ended_sequence, make_profile, player, owner, client, campaign, second_profile
+    ended_sequence,
+    make_profile,
+    player,
+    owner,
+    client,
+    campaign,
+    second_profile,
+    permanent,
 ):
     from n26.core.action_records import undo_action
     from n26.core.models import ActionRecord
-    from n26.core.operations import operation
+    from n26.core.operations import clone_gang, operation
     from n26.core.weapon_profile_actions import active_changes, roster, undo_snapshot
     from n26.library import authoring
     from n26.library.models import Action, StatlineType
@@ -4180,6 +4189,16 @@ def test_overcharge_selects_one_owned_profile_and_expires(
     assert seed.status() == "complete"
     action = Action.objects.get(name="Overcharge")
     config = action.outcomes.get().outcome.modify_weapon_profile
+    if permanent:
+        config.duration = "permanent"
+        config.save()
+    strength = config.modifiers.get(changes_stat__isnull=False).changes_stat.stat
+    authoring.modifier(
+        "Unstable amplifier",
+        authoring.targets_weapons(authoring.has_traits(config.excluded_trait)),
+        authoring.ef_changes_stat(strength, "improve", 1),
+        attach_to=bearer.membership.profile,
+    )
     category = authoring.create_category(config.section, "Test guns")
     weapon = authoring.create_weapon(
         "Arc projector",
@@ -4192,7 +4211,10 @@ def test_overcharge_selects_one_owned_profile_and_expires(
         extra = authoring.add_weapon_profile(weapon, "Focus")
         authoring.set_statline(extra, strength="4")
     with operation(gang, actor=player) as op:
-        op.give_weapon(bearer, weapon)
+        if permanent:
+            op.assign(primary, miniature=bearer)
+        else:
+            op.give_weapon(bearer, weapon)
     if second_profile:
         # Adding another copy changes the choices, but every content type is
         # already present and the roster should still use the same queries.
@@ -4225,9 +4247,9 @@ def test_overcharge_selects_one_owned_profile_and_expires(
     record = ActionRecord.objects.get(action=action)
     target = record.review["target"]
     assert target["stat_changes"] == [
-        {"label": "Strength", "value": "4 → 5" if second_profile else "3 → 4"}
+        {"label": "Strength", "value": "4 → 6" if second_profile else "3 → 5"}
     ]
-    assert target["duration"] == "Through Cycle 2"
+    assert target["duration"] == ("Permanent" if permanent else "Through Cycle 2")
     receipt = client.get(result.json()["nextUrl"], follow=True).context["action_props"]
     assert any(line["value"] == "Unstable" for line in receipt["facts"]["receipt"])
     assert receipt["facts"]["weapon_bearer_href"].endswith(f"#model-{bearer.pk}")
@@ -4244,12 +4266,35 @@ def test_overcharge_selects_one_owned_profile_and_expires(
         advance(campaign, owner, cycles.load(campaign))
         assert not active_changes().filter(record=record).exists()
         assert all(not row["reason"] for row, _ in roster(record, config))
+    snapshot = clone_gang(gang, owner=player, actor=player, name="Roster snapshot")
+    snapshot_changes = active_changes().filter(assignment__gang_root=snapshot)
+    assert snapshot_changes.count() == (2 if permanent else 0)
+    if permanent:
+        with operation(gang, actor=player) as op:
+            cloned = op.clone_miniature(bearer)
+    elif not second_profile:
+        from n26.core.deletion import destroy_campaign
+        from n26.core.weapon_profile_actions import receipt_lines
+
+        destroy_campaign(campaign)
+        record.refresh_from_db()
+        assert record.cycle_id is None
+        assert receipt_lines(record, completed=True)[-1].value == "Expired"
+        assert not record.profile_changes.exists()
     with operation(gang, actor=player) as op:
         undo_action(op, record, expected=undo_snapshot(record))
     assert not active_changes().filter(record=record).exists()
     record.refresh_from_db()
     assert record.state == ActionRecord.State.UNDONE
     assert record.review["target"] == target
+    if permanent:
+        copies = active_changes().filter(assignment__miniature_root=cloned)
+        assert copies.filter(record__isnull=True).count() == 2
+        assert snapshot_changes.filter(record__isnull=True).count() == 2
+        assert any(
+            row["fighter"] == cloned.name and row["reason"]
+            for row, _ in roster(record, config)
+        )
     if second_profile:
         # Recording against the original cycle after its successor has ended
         # produces a historical receipt, with no contribution to the live card.

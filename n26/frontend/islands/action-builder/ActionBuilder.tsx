@@ -342,7 +342,7 @@ function WeaponOutcome({
                             <Input
                                 aria-label="Amount"
                                 type="number"
-                                min="0"
+                                min={row.mode === "set" ? undefined : 0}
                                 value={row.amount}
                                 onChange={(event) =>
                                     setRow(i, { amount: event.target.value })
