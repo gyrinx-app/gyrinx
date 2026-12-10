@@ -5,7 +5,7 @@ import {
     TerritoryBoonChoices,
     type TerritoryBoonChoicesProps,
 } from "./TerritoryBoonChoices";
-import { saveTerritoryBoons, mount } from "./entry";
+import { mount } from "./entry";
 
 const props: TerritoryBoonChoicesProps = {
     detailUrl: "/territory/",
@@ -20,6 +20,7 @@ const props: TerritoryBoonChoicesProps = {
     otherChoices: [],
     saveUrl: "/territory/boons/",
     csrfToken: "csrf",
+    recoveryKey: "territory-boons:player:holding",
     snapshot: "snapshot",
     effects: [],
     groups: [
@@ -63,18 +64,15 @@ const props: TerritoryBoonChoicesProps = {
         },
     ],
 };
-afterEach(() => vi.unstubAllGlobals());
+afterEach(() => {
+    sessionStorage.clear();
+    vi.unstubAllGlobals();
+});
 
 describe("Territory boon choices", () => {
     it("keeps Save in place and enables it only while choices differ", async () => {
         const user = userEvent.setup();
-        render(
-            <TerritoryBoonChoices
-                {...props}
-                onRefresh={vi.fn()}
-                onSave={vi.fn()}
-            />,
-        );
+        render(<TerritoryBoonChoices {...props} onRefresh={vi.fn()} />);
         expect(
             (screen.getByRole("button", { name: "Save" }) as HTMLButtonElement)
                 .disabled,
@@ -107,7 +105,6 @@ describe("Territory boon choices", () => {
                 onRefresh={vi.fn()}
                 groups={[props.groups[0]]}
                 showLabels
-                onSave={vi.fn()}
             />,
         );
         expect(screen.getByText("Production").className).not.toContain(
@@ -116,24 +113,20 @@ describe("Territory boon choices", () => {
     });
     it("saves changed groups together and disables controls while saving", async () => {
         const user = userEvent.setup();
-        const save = vi.fn(() => new Promise<never>(() => {}));
-        render(
-            <TerritoryBoonChoices
-                {...props}
-                onRefresh={vi.fn()}
-                onSave={save}
-            />,
-        );
+        const save = vi.fn().mockReturnValue(new Promise<never>(() => {}));
+        vi.stubGlobal("fetch", save);
+        render(<TerritoryBoonChoices {...props} onRefresh={vi.fn()} />);
         await user.click(screen.getByRole("radio", { name: "Supplies" }));
         await user.click(screen.getByRole("radio", { name: "Medic" }));
         await user.click(screen.getByRole("button", { name: "Save" }));
-        expect(save).toHaveBeenCalledWith(
-            {
-                production: "supplies",
-                support: "medic",
-            },
-            expect.objectContaining({ snapshot: "snapshot" }),
-        );
+        const request = save.mock.calls[0][1];
+        expect(Object.fromEntries(request.body)).toEqual({
+            choice_production: "supplies",
+            choice_support: "medic",
+            snapshot: "snapshot",
+            csrfmiddlewaretoken: "csrf",
+        });
+        expect(request.headers["X-CSRFToken"]).toBe("csrf");
         expect(
             (
                 screen.getByRole("button", {
@@ -153,22 +146,18 @@ describe("Territory boon choices", () => {
         const user = userEvent.setup();
         const save = vi
             .fn()
-            .mockRejectedValue(
-                new Error(
-                    "The boon choices changed. Reload this page before saving.",
+            .mockResolvedValue(
+                Response.json(
+                    { error: "Review the chosen boon." },
+                    { status: 400 },
                 ),
             );
-        render(
-            <TerritoryBoonChoices
-                {...props}
-                onRefresh={vi.fn()}
-                onSave={save}
-            />,
-        );
+        vi.stubGlobal("fetch", save);
+        render(<TerritoryBoonChoices {...props} onRefresh={vi.fn()} />);
         await user.click(screen.getByRole("radio", { name: "Supplies" }));
         await user.click(screen.getByRole("button", { name: "Save" }));
         expect((await screen.findByRole("alert")).textContent).toContain(
-            "Reload this page",
+            "Review the chosen boon.",
         );
         expect(
             (
@@ -177,10 +166,7 @@ describe("Territory boon choices", () => {
                 }) as HTMLInputElement
             ).checked,
         ).toBe(true);
-        expect(save).toHaveBeenCalledWith(
-            { production: "supplies" },
-            expect.objectContaining({ snapshot: "snapshot" }),
-        );
+        expect(save.mock.calls[0][1].body.has("choice_support")).toBe(false);
         await waitFor(() =>
             expect(
                 (
@@ -193,13 +179,7 @@ describe("Territory boon choices", () => {
     });
     it("keeps groups independent and supports native keyboard selection", async () => {
         const user = userEvent.setup();
-        render(
-            <TerritoryBoonChoices
-                {...props}
-                onRefresh={vi.fn()}
-                onSave={vi.fn()}
-            />,
-        );
+        render(<TerritoryBoonChoices {...props} onRefresh={vi.fn()} />);
         const production = within(
             screen.getByRole("group", { name: "Production" }),
         );
@@ -219,46 +199,6 @@ describe("Territory boon choices", () => {
                 }) as HTMLInputElement
             ).checked,
         ).toBe(true);
-    });
-    it("preserves the server's error and sends the snapshot and CSRF token", async () => {
-        const fetch = vi.fn().mockResolvedValue({
-            ok: false,
-            headers: new Headers({ "Content-Type": "application/json" }),
-            json: async () => ({ error: "The boon choices changed." }),
-        });
-        vi.stubGlobal("fetch", fetch);
-        await expect(
-            saveTerritoryBoons(props, { production: "supplies" }),
-        ).rejects.toThrow("The boon choices changed.");
-        const [, request] = fetch.mock.calls[0];
-        expect(request.headers["X-CSRFToken"]).toBe("csrf");
-        expect(request.body.get("snapshot")).toBe("snapshot");
-        expect(request.body.get("choice_production")).toBe("supplies");
-    });
-    it("asks for a reload after an authentication or CSRF redirect", async () => {
-        vi.stubGlobal(
-            "fetch",
-            vi.fn().mockResolvedValue({
-                ok: true,
-                redirected: true,
-                headers: new Headers({ "Content-Type": "application/json" }),
-            }),
-        );
-        await expect(
-            saveTerritoryBoons(props, { production: "supplies" }),
-        ).rejects.toThrow("Reload the page");
-    });
-    it("rejects an unexpected HTML response without losing the draft", async () => {
-        vi.stubGlobal(
-            "fetch",
-            vi.fn().mockResolvedValue({
-                ok: true,
-                headers: new Headers({ "Content-Type": "text/html" }),
-            }),
-        );
-        await expect(
-            saveTerritoryBoons(props, { production: "supplies" }),
-        ).rejects.toThrow("Reload the page");
     });
 });
 
@@ -345,7 +285,13 @@ it("keeps a stale draft visible until the player loads current choices", async (
         await user.click(
             screen.getByRole("button", { name: "Load latest choices" }),
         );
-        await waitFor(() => expect(draft.checked).toBe(false));
+        await waitFor(() =>
+            expect(
+                screen.getByRole<HTMLInputElement>("radio", {
+                    name: "Supplies",
+                }).checked,
+            ).toBe(false),
+        );
         expect(screen.queryByRole("alert")).toBeNull();
         expect(fetch.mock.calls[1][0]).toBe(props.detailUrl);
     } finally {
@@ -398,4 +344,112 @@ it("retries an uncertain write with the same draft before allowing a refresh", a
         act(dispose);
         host.remove();
     }
+});
+
+it("recovers a pending submission after reload using fresh credentials", async () => {
+    const user = userEvent.setup();
+    let finish!: (response: Response) => void;
+    const fetch = vi
+        .fn()
+        .mockReturnValueOnce(
+            new Promise<Response>((resolve) => {
+                finish = resolve;
+            }),
+        )
+        .mockResolvedValueOnce(
+            Response.json({ editor: props, message: "Boons saved." }),
+        );
+    vi.stubGlobal("fetch", fetch);
+    const open = (editor: TerritoryBoonChoicesProps) =>
+        render(<TerritoryBoonChoices {...editor} onRefresh={vi.fn()} />);
+    const first = open({
+        ...props,
+        otherChoices: [
+            {
+                label: "Additional boons",
+                choices: [
+                    {
+                        key: "extra",
+                        label: "Extra",
+                        href: "/extra/",
+                        dismissHref: "",
+                        restoreHref: "",
+                        back: "",
+                        resolved: false,
+                        full: false,
+                        several: true,
+                        followsStatus: false,
+                        chosen: "",
+                        dismissed: false,
+                    },
+                ],
+            },
+        ],
+    });
+    await user.click(screen.getByRole("radio", { name: "Supplies" }));
+    await user.click(screen.getByRole("button", { name: "Save" }));
+    expect(
+        window.dispatchEvent(new Event("beforeunload", { cancelable: true })),
+    ).toBe(false);
+    const link = screen.getByRole("link", { name: "Choose" });
+    expect(link.closest('[data-busy="off"]')).toBeTruthy();
+    expect(link.getAttribute("href")).toBe("/extra/");
+    const retained = sessionStorage.getItem(props.recoveryKey);
+    expect(Object.fromEntries(new URLSearchParams(retained!))).toMatchObject({
+        snapshot: "snapshot",
+        choice_production: "supplies",
+    });
+    first.unmount();
+    for (const recoveryKey of [
+        "territory-boons:other:holding",
+        "territory-boons:player:other",
+    ]) {
+        const unrelated = open({ ...props, recoveryKey });
+        expect(screen.queryByRole("button", { name: "Retry save" })).toBeNull();
+        expect(
+            screen.getByRole("radio", { name: "Income" }).matches(":checked"),
+        ).toBe(true);
+        unrelated.unmount();
+    }
+    const archived = open({
+        ...props,
+        groups: props.groups.map((group) => ({
+            ...group,
+            options: group.options.filter(
+                (option) => option.label !== "Supplies",
+            ),
+        })),
+    });
+    expect(
+        screen.getByText(/Production — Supplies .*no longer available/),
+    ).toBeTruthy();
+    expect(
+        screen.getByRole<HTMLButtonElement>("button", { name: "Retry save" })
+            .disabled,
+    ).toBe(false);
+    archived.unmount();
+    open({ ...props, snapshot: "fresh-snapshot", csrfToken: "fresh-token" });
+    expect(
+        screen
+            .getByRole("radio", { name: "Supplies" })
+            .matches(":checked:disabled"),
+    ).toBe(true);
+    await act(async () => {
+        finish(Response.json({ editor: props, message: "Boons saved." }));
+    });
+    expect(sessionStorage.getItem(props.recoveryKey)).toBe(retained);
+    await user.click(screen.getByRole("button", { name: "Retry save" }));
+    const request = fetch.mock.calls[1][1];
+    expect(request.headers["X-CSRFToken"]).toBe("fresh-token");
+    expect(Object.fromEntries(request.body)).toEqual({
+        snapshot: "snapshot",
+        choice_production: "supplies",
+        csrfmiddlewaretoken: "fresh-token",
+    });
+    await waitFor(() =>
+        expect(sessionStorage.getItem(props.recoveryKey)).toBeNull(),
+    );
+    expect(
+        window.dispatchEvent(new Event("beforeunload", { cancelable: true })),
+    ).toBe(true);
 });

@@ -65,6 +65,41 @@ test("history restoration protects a later form's unresolved command", () => {
     expect(sessionStorage.getItem("example")).toBe(retained);
 });
 
+test("Back preserves an unsent edit after an in-place save", async () => {
+    const reload = vi.fn();
+    vi.stubGlobal("fetch", vi.fn().mockResolvedValue(Response.json({})));
+    function Example() {
+        const form = useWorkflowForm({
+            values: { name: "first" },
+            errors: {},
+            commandHref: "/save/",
+            csrfToken: "csrf",
+            recoveryKey: "example",
+            interpret: () => ({ kind: "updated" }),
+            onReload: reload,
+        });
+        return (
+            <form onSubmit={form.save}>
+                <input
+                    name="name"
+                    value={form.values.name}
+                    onChange={(event) =>
+                        form.setValues({ name: event.target.value })
+                    }
+                />
+                <button disabled={form.pending}>Save</button>
+            </form>
+        );
+    }
+    render(<Example />);
+    await userEvent.click(screen.getByRole("button", { name: "Save" }));
+    await userEvent.type(screen.getByRole("textbox"), " edit");
+    window.dispatchEvent(
+        new PageTransitionEvent("pageshow", { persisted: true }),
+    );
+    expect(reload).not.toHaveBeenCalled();
+    expect(screen.getByDisplayValue("first edit")).toBeTruthy();
+});
 function RecoveryExample({
     navigate,
     csrf = "old-csrf",

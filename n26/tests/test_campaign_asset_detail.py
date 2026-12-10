@@ -727,8 +727,9 @@ def test_optional_boon_displays_no_income_for_none(client, inline_boons):
 def test_inline_boons_save_multiple_choices_together_and_keep_other_copies_independent(
     client, inline_boons, endpoint_result
 ):
-    _, _, campaign, holding, _, _, other = inline_boons
+    _, player, campaign, holding, _, _, other = inline_boons
     editor = editor_payload(client, campaign, holding)
+    assert editor["recoveryKey"] == f"territory-boons:{player.pk}:{holding.pk}"
     assert editor["effects"] == []
     assert [group["label"] for group in editor["groups"]] == ["Production", "Support"]
     assert [
