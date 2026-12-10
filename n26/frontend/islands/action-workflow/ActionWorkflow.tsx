@@ -33,6 +33,8 @@ import {
     PaymentFigures,
     RadioCard,
     RadioCards,
+    RadioOption,
+    Table,
     RollResult,
     SectionHeading,
     Tally,
@@ -238,12 +240,17 @@ function WeaponProfiles({
 }) {
     const filterId = useId();
     const [query, setQuery] = useState("");
-    const visible = rows.filter((row) =>
+    const matches = (row: WeaponProfileChoice, filter: string) =>
         [row.fighter, row.weapon, row.profile, row.traits]
             .join(" ")
             .toLowerCase()
-            .includes(query.trim().toLowerCase()),
-    );
+            .includes(filter.trim().toLowerCase());
+    const visible = rows.filter((row) => matches(row, query));
+    function filterBy(next: string) {
+        setQuery(next);
+        const selected = rows.find((row) => row.value === value);
+        if (selected && !matches(selected, next)) onChange("");
+    }
     const groups = new Map<string, WeaponProfileChoice[]>();
     for (const row of visible) {
         const group = groups.get(row.weaponKey) ?? [];
@@ -265,41 +272,114 @@ function WeaponProfiles({
                             id={filterId}
                             type="search"
                             value={query}
-                            onChange={(event) => setQuery(event.target.value)}
+                            disabled={frozen}
+                            onChange={(event) => filterBy(event.target.value)}
                         />
                     </Field>
                 )}
                 {errors?.length ? <FieldErrors errors={errors} /> : null}
-                {available.map(([key, group]) => (
-                    <RadioCards
-                        key={key}
-                        legend={group[0].fighter + " · " + group[0].weapon}
+                {!!available.length && (
+                    <Table
+                        density="compact"
+                        className="w-full table-fixed text-left [overflow-wrap:anywhere] [&_th]:px-2 [&_td]:px-2 [&_td]:py-2"
                     >
-                        {group.map((row) => (
-                            <RadioCard
-                                key={row.value}
-                                name="selection"
-                                value={row.value}
-                                label={row.profile}
-                                description={[
-                                    ...row.stat_changes.map(
-                                        (line) => line.label + " " + line.value,
-                                    ),
-                                    ...row.trait_changes.map(
-                                        (name) => "+ " + name,
-                                    ),
-                                ].join(" · ")}
-                                details={[row.traits, row.reason]
-                                    .filter(Boolean)
-                                    .join(" · ")}
-                                disabled={frozen || !!row.reason}
-                                checked={value === row.value}
-                                wrap
-                                onChange={() => onChange(row.value)}
-                            />
-                        ))}
-                    </RadioCards>
-                ))}
+                        <caption className="sr-only">Weapon profiles</caption>
+                        <thead>
+                            <tr className="[&_th]:py-2">
+                                <th scope="col">Profile</th>
+                                <th scope="col">Changes</th>
+                                <th
+                                    scope="col"
+                                    className="hidden sm:table-cell"
+                                >
+                                    Current traits
+                                </th>
+                            </tr>
+                        </thead>
+                        {available.map(([key, group]) => {
+                            const weapon =
+                                group[0].fighter + " · " + group[0].weapon;
+                            return (
+                                <tbody key={key}>
+                                    <tr className="bg-ink-50 dark:bg-ink-800">
+                                        <th
+                                            scope="rowgroup"
+                                            colSpan={2}
+                                            className="py-1.5"
+                                        >
+                                            {weapon}
+                                        </th>
+                                    </tr>
+                                    {group.map((row) => (
+                                        <tr
+                                            key={row.value}
+                                            className="relative has-checked:bg-accent/10 hover:bg-accent/5 has-checked:hover:bg-accent/10 has-focus-visible:outline-2 has-focus-visible:-outline-offset-2 has-focus-visible:outline-accent"
+                                        >
+                                            <th
+                                                scope="row"
+                                                className="[&_label]:after:absolute [&_label]:after:inset-0 [&_input]:relative [&_input]:z-1"
+                                            >
+                                                <RadioOption
+                                                    name="selection"
+                                                    value={row.value}
+                                                    label={
+                                                        <>
+                                                            {row.profile}
+                                                            <span className="sr-only">
+                                                                {" "}
+                                                                · {weapon}
+                                                            </span>
+                                                        </>
+                                                    }
+                                                    checked={
+                                                        value === row.value
+                                                    }
+                                                    disabled={frozen}
+                                                    onChange={() =>
+                                                        onChange(row.value)
+                                                    }
+                                                />
+                                                {row.traits && (
+                                                    <Text
+                                                        as="span"
+                                                        variant="caption"
+                                                        className="block pb-2 pl-7 sm:hidden"
+                                                    >
+                                                        <span className="sr-only">
+                                                            Current traits:{" "}
+                                                        </span>
+                                                        {row.traits}
+                                                    </Text>
+                                                )}
+                                            </th>
+                                            <td>
+                                                {[
+                                                    ...row.stat_changes.map(
+                                                        (line) =>
+                                                            line.label +
+                                                            " " +
+                                                            line.value,
+                                                    ),
+                                                    ...row.trait_changes.map(
+                                                        (name) => "+ " + name,
+                                                    ),
+                                                ].join(" · ") || "—"}
+                                            </td>
+                                            <td className="hidden sm:table-cell">
+                                                <Text
+                                                    as="span"
+                                                    variant="caption"
+                                                >
+                                                    {row.traits || "—"}
+                                                </Text>
+                                            </td>
+                                        </tr>
+                                    ))}
+                                </tbody>
+                            );
+                        })}
+                    </Table>
+                )}
                 {!!unavailable.length && (
                     <details className="border-t border-box-border pt-3">
                         <summary className="cursor-pointer">

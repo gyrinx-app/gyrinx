@@ -1447,6 +1447,69 @@ test("changing patient clears the old selections and quotes the new treatment", 
     ).toBe("v");
 });
 
+test("selects a specific owned profile in a long table and clears a filtered-out choice", async () => {
+    const user = userEvent.setup();
+    const weapons = Array.from({ length: 14 }, (_, i) => ({
+        fighter: "Mara",
+        fighterKey: "mara",
+        weapon: "Relay carbine " + (i + 1),
+        weaponKey: "gun-" + i,
+        profile: "Focused",
+        value: "profile-" + i,
+        traits: "Rapid Fire",
+        stat_changes: [{ label: "Strength", value: "3 → 4" }],
+        trait_changes: ["Unstable"],
+        reason: "",
+    }));
+    const { container } = render(
+        <ActionWorkflow
+            {...props}
+            fields={["selection"]}
+            hiddenFields={[]}
+            values={{ ...props.values, selection: "" }}
+            facts={{
+                ...props.facts,
+                stage: "choose",
+                roll: null,
+                submit_label: "Review",
+                weaponProfiles: [
+                    ...weapons,
+                    {
+                        ...weapons[0],
+                        value: "blocked",
+                        weaponKey: "pistol",
+                        weapon: "Arc pistol",
+                        reason: "Already has Unstable",
+                    },
+                ],
+            }}
+        />,
+    );
+    expect(screen.getByRole("table", { name: "Weapon profiles" })).toBeTruthy();
+    expect(screen.getAllByRole("radio")).toHaveLength(14);
+    const radio = screen.getByRole("radio", {
+        name: /Focused\s*· Mara · Relay carbine 12$/,
+    });
+    const selection = () =>
+        new FormData(container.querySelector("form")!).get("selection");
+    const review = screen.getByRole("button", { name: "Review" });
+    await user.click(radio);
+    expect(selection()).toBe("profile-11");
+    const filter = screen.getByRole("searchbox", { name: "Filter weapons" });
+    await user.type(filter, "carbine 12");
+    expect(selection()).toBe("profile-11");
+    expect(screen.getAllByRole("radio")).toHaveLength(1);
+    await user.clear(filter);
+    await user.type(filter, "arc pistol");
+    expect(selection()).toBeNull();
+    expect(review).toHaveProperty("disabled", true);
+    await user.click(screen.getByText("Unavailable weapons (1)"));
+    expect(screen.getByText(/Already has Unstable/)).toBeTruthy();
+    expect(screen.queryByRole("radio")).toBeNull();
+    await user.clear(filter);
+    expect(selection()).toBeNull();
+});
+
 test("submits the fighter selected for a model check as a visible form field", () => {
     const { container } = render(
         <ActionWorkflow
