@@ -268,6 +268,8 @@ class CampaignEvent(Base):
     #: Shared by every event one change wrote, such as three fields saved in
     #: one submit, so the log can show them as one change.
     batch = models.UUIDField(null=True, blank=True, editable=False)
+    # Keyed asset creations compare their original fields when confirming a retry.
+    command_digest = models.CharField(max_length=64, null=True, editable=False)
 
     class Meta:
         verbose_name = "campaign event"

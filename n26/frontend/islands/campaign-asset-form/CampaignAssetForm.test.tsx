@@ -17,6 +17,8 @@ const source = {
 };
 const props: CampaignAssetFormProps = {
     kind: "custom",
+    requestKey: "custom-save",
+    recoveryKey: "actor:custom",
     action: source.customHref,
     cancelUrl: "/campaign/?group=faction#assets",
     title: source.customLabel,
@@ -63,7 +65,7 @@ const props: CampaignAssetFormProps = {
     },
 };
 
-it("preserves the locked type, zero income and source URL in a native POST", () => {
+it("preserves the locked type, zero income and source URL in the custom asset form", () => {
     render(<CampaignAssetForm {...props} />);
     const form = screen.getByRole<HTMLButtonElement>("button", {
         name: "Create",
@@ -71,6 +73,7 @@ it("preserves the locked type, zero income and source URL in a native POST", () 
     expect(form.getAttribute("action")).toBe(source.customHref);
     expect([...new FormData(form)]).toEqual([
         ["csrfmiddlewaretoken", "csrf"],
+        ["request_key", "custom-save"],
         ["asset_type", "territory"],
         ["name", "Sump Bridge"],
         ["income", "0"],
@@ -250,4 +253,52 @@ it("keeps the catalogue selection after a rejected batch", async () => {
         screen.getByRole<HTMLInputElement>("checkbox", { name: "Bridge" })
             .checked,
     ).toBe(true);
+});
+
+it("retains the custom asset name and income after a refused save", async () => {
+    const fetch = vi
+        .fn()
+        .mockResolvedValue(
+            Response.json(
+                { errors: { name: ["This name is in use."] } },
+                { status: 422 },
+            ),
+        );
+    vi.stubGlobal("fetch", fetch);
+    render(<CampaignAssetForm {...props} />);
+    fireEvent.change(screen.getByLabelText("Income"), {
+        target: { value: "25" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Create" }));
+    expect((await screen.findByRole("alert")).textContent).toContain(
+        "This name is in use.",
+    );
+    expect(screen.getByLabelText("Income")).toHaveProperty("value", "25");
+    expect(fetch.mock.calls[0][1].body.get("asset_type")).toBe("territory");
+    expect(fetch.mock.calls[0][1].body.get("name")).toBe("Sump Bridge");
+});
+
+it("restores a custom asset draft and retries its original creation key", async () => {
+    const fetch = vi.fn().mockRejectedValue(new TypeError("Connection lost"));
+    vi.stubGlobal("fetch", fetch);
+    const first = render(<CampaignAssetForm {...props} />);
+    fireEvent.change(screen.getByLabelText("Income"), {
+        target: { value: "39" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Create" }));
+    await screen.findByRole("button", { name: "Retry save" });
+    first.unmount();
+    render(
+        <CampaignAssetForm
+            {...props}
+            requestKey="another-key"
+            csrfToken="fresh"
+        />,
+    );
+    expect(screen.getByLabelText("Income")).toHaveProperty("value", "39");
+    fireEvent.click(screen.getByRole("button", { name: "Retry save" }));
+    const body = fetch.mock.calls[1][1].body;
+    expect(body.get("request_key")).toBe("custom-save");
+    expect(body.get("income")).toBe("39");
+    expect(body.get("csrfmiddlewaretoken")).toBe("fresh");
 });

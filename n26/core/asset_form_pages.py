@@ -1,5 +1,7 @@
 """Display props for campaign asset forms and the gang chooser."""
 
+from uuid import uuid4
+
 from django.middleware.csrf import get_token
 from django.urls import reverse
 
@@ -31,6 +33,8 @@ def _trail(campaign, current):
 def _asset_form(request, campaign, form, *, kind, title, lead, action, submit, back):
     return {
         "kind": kind,
+        "requestKey": str(uuid4()),
+        "recoveryKey": f"campaign-asset:{request.user.pk}:{campaign.pk}:{kind}:{request.GET.get('type', '')}",
         "title": title,
         "lead": lead,
         "action": action,

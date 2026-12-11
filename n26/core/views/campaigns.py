@@ -1820,7 +1820,7 @@ def _campaign_form_login(view):
     return authenticated
 
 
-def _campaign_form_errors(form):
+def _campaign_form_errors(form, *, status=422):
     errors = {
         name: [
             f"{form[name].label}: {error}" if name in form.fields else str(error)
@@ -1828,7 +1828,7 @@ def _campaign_form_errors(form):
         ]
         for name, messages in form.errors.items()
     }
-    return JsonResponse({"errors": errors}, status=422)
+    return JsonResponse({"errors": errors}, status=status)
 
 
 @_campaign_form_login
@@ -2310,8 +2310,29 @@ def _campaign_asset_types(campaign):
     )
 
 
+def _addition_feedback(request, key, message):
+    if key is None:
+        messages.success(request, message)
+        return
+    tag = f"asset-creation-{key}"
+    storage = messages.get_messages(request)
+    queued = any(tag in (item.extra_tags or "").split() for item in storage)
+    storage.used = False
+    if not queued:
+        messages.success(request, message, extra_tags=tag)
+
+
 def _addition_page(
-    request, campaign, form, template, act, back, *, island=None, **context
+    request,
+    campaign,
+    form,
+    template,
+    act,
+    back,
+    *,
+    island=None,
+    command_kind=None,
+    **context,
 ):
     """Validate and run a campaign-addition form through campaign_operation.
 
@@ -2319,18 +2340,86 @@ def _addition_page(
     ``island`` runs after the owner badge is loaded and is passed to the
     template as ``addition``.
     """
+    import hashlib
+    import json
+    from uuid import UUID
+
+    from django.http import Http404
+
     from n26.core.campaigns import campaign_operation
     from n26.core.operations import Refusal
 
-    if request.method == "POST" and form.is_valid():
+    key = None
+    digest = None
+    json_command = command_kind and _campaign_form_json(request)
+    valid = request.method == "POST" and form.is_valid()
+    if (
+        command_kind
+        and request.method == "POST"
+        and (json_command or request.POST.get("request_key"))
+    ):
+        try:
+            key = UUID(request.POST.get("request_key", ""))
+        except ValueError:
+            form.add_error(
+                None, "The save key is invalid. Reopen the form to try again."
+            )
+            valid = False
+        else:
+            fields = {name: request.POST.get(name, "") for name in form.fields}
+            digest = hashlib.sha256(
+                json.dumps(fields, sort_keys=True).encode()
+            ).hexdigest()
+
+    if valid or key:
         try:
             with campaign_operation(campaign, actor=request.user) as op:
-                said = act(op, form.cleaned_data)
+                if campaign.owner_id != request.user.pk or campaign.archived:
+                    raise Http404
+                replay = (
+                    key
+                    and campaign.events.filter(
+                        batch=key, kind=command_kind, actor=request.user
+                    )
+                    .only("command_digest")
+                    .first()
+                )
+                if replay:
+                    if replay.command_digest != digest:
+                        form.add_error(
+                            None,
+                            "These fields could not be matched to the earlier save. Review the current form.",
+                        )
+                        if json_command:
+                            return _campaign_form_errors(form, status=409)
+                        valid = False
+                    else:
+                        _addition_feedback(
+                            request, key, "This change was already saved."
+                        )
+                        return (
+                            JsonResponse({"nextUrl": back})
+                            if json_command
+                            else redirect(back)
+                        )
+                elif valid:
+                    if key:
+                        op.batch = key
+                    said = (
+                        act(op, form.cleaned_data, command_digest=digest)
+                        if command_kind
+                        else act(op, form.cleaned_data)
+                    )
         except Refusal as refused:
             form.add_error(None, str(refused))
         else:
-            messages.success(request, said)
-            return redirect(back)
+            if valid:
+                _addition_feedback(request, key, said)
+                return (
+                    JsonResponse({"nextUrl": back}) if json_command else redirect(back)
+                )
+    if command_kind and _campaign_form_json(request):
+        return _campaign_form_errors(form)
     _badge_a_redrawn_page(request, campaign)
     if island is not None:
         context["addition"] = island()
@@ -2415,6 +2504,7 @@ def new_asset(request, pk):
     from n26.core.asset_form_pages import new_asset_page
     from n26.core.campaign_table import table_view_href
     from n26.core.forms import NewAssetForm
+    from n26.core.models import CampaignEvent
 
     found = _own_campaign_or_404(request, pk, with_owner_badge=request.method == "GET")
     from n26.library.models import AssetType
@@ -2429,18 +2519,21 @@ def new_asset(request, pk):
         if asset_type:
             offered_types = offered_types.filter(pk=asset_type.pk)
     asset_types = list(offered_types)
-    if unified and not asset_types:
+    if unified and not asset_types and not _campaign_form_json(request):
         return redirect("n26-campaign-add-asset-type", pk=found.pk)
-    form = NewAssetForm(request.POST or None, asset_types=offered_types)
+    form = NewAssetForm(
+        request.POST if request.method == "POST" else None, asset_types=offered_types
+    )
     if asset_type and request.method == "GET":
         form.initial["asset_type"] = asset_type.pk
 
-    def act(op, data):
+    def act(op, data, *, command_digest=None):
         asset = op.create_asset(
             data["asset_type"],
             data["name"],
             annotation=data["annotation"],
             income=data["income"],
+            command_digest=command_digest,
         )
         if asset.asset_type.is_holding:
             op.add_asset(asset)
@@ -2490,6 +2583,7 @@ def new_asset(request, pk):
         "n26/new_asset.html",
         act,
         back,
+        command_kind=CampaignEvent.Kind.ASSET_CREATED,
         island=lambda: new_asset_page(
             request, found, form, back=back, types=types, source=source
         ),

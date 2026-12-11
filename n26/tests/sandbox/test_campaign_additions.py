@@ -981,6 +981,75 @@ class TestTheArbitratorsControlsOnThePage:
             assert client.get(address).status_code == 404
             assert client.post(address, {"name": "Meat"}).status_code == 404
 
+    def test_custom_asset_command_keeps_duplicate_writes_out_of_the_pool(
+        self, client, campaign, core, endpoint_result
+    ):
+        client.force_login(campaign.owner)
+        kind = core.asset_types.get(label_singular="Territory")
+        data = {
+            "name": "Exchange",
+            "income": "20",
+            "asset_type": str(kind.pk),
+            "request_key": str(uuid4()),
+        }
+        direct = reverse("n26-campaign-new-asset", args=[campaign.pk])
+        saved = endpoint_result(
+            client.post(direct, data, HTTP_ACCEPT="application/json")
+        )
+        assert (
+            saved["nextUrl"] == reverse("n26-campaign", args=[campaign.pk]) + "#assets"
+        )
+        picker = (
+            reverse("n26-campaign-add-asset", args=[campaign.pk])
+            + f"?source=custom&type={kind.pk}"
+        )
+        replay = endpoint_result(
+            client.post(direct, data, HTTP_ACCEPT="application/json")
+        )
+        assert replay == saved
+        assert (
+            campaign.events.filter(
+                batch=data["request_key"], kind=CampaignEvent.Kind.ASSET_CREATED
+            ).count()
+            == 1
+        )
+        for change in [
+            {"asset_type": ""},
+            {"name": "Depot"},
+            {"annotation": "Restored"},
+            {"income": "31"},
+        ]:
+            conflict = client.post(
+                direct, {**data, **change}, HTTP_ACCEPT="application/json"
+            )
+            assert (
+                conflict.status_code == 409
+                and "earlier save" in conflict.json()["errors"]["__all__"][0]
+            )
+
+        from django.contrib.messages import get_messages
+        from django.contrib.messages.storage.cookie import CookieStorage
+
+        client.cookies.pop(CookieStorage.cookie_name, None)
+        recovered = client.post(direct, data, HTTP_ACCEPT="application/json")
+        assert recovered.status_code == 200
+        assert [str(msg) for msg in get_messages(recovered.wsgi_request)] == [
+            "This change was already saved."
+        ]
+        rejected = client.post(
+            picker,
+            {**data, "request_key": str(uuid4())},
+            HTTP_ACCEPT="application/json",
+        )
+        assert rejected.status_code == 422
+        assert "already" in rejected.json()["errors"]["__all__"][0]
+        assert (
+            CampaignAsset.objects.filter(
+                campaign=campaign, asset__name="Exchange"
+            ).count()
+            == 1
+        )
+
     def test_adding_an_asset_type(self, client, campaign):
         client.force_login(campaign.owner)
         response = client.post(
