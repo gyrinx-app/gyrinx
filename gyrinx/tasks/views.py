@@ -292,6 +292,7 @@ def pubsub_push_handler(request):
             try:
                 enqueued_at = datetime.fromisoformat(raw_enqueued_at)
             except ValueError:
+                # A timestamp that is not ISO-8601 must not fail the push.
                 pass
 
         # Use the same lifecycle signals and execution records as local delivery.

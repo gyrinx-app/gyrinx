@@ -129,6 +129,7 @@ def handle_task_started(
                 finished_at=None,
                 error_message="",
                 error_traceback="",
+                exception_class_path="",
                 modified=timezone.now(),
             )
             execution.refresh_from_db()
@@ -195,11 +196,15 @@ def handle_task_finished(
             # Extract error information from TaskResult
             error_message = ""
             error_traceback = ""
+            exception_class_path = ""
 
             if task_result.errors:
                 error = task_result.errors[0]
                 # TaskError has exception_class_path and traceback attributes
                 error_traceback = getattr(error, "traceback", "")
+                stored_path = getattr(error, "exception_class_path", "")
+                if isinstance(stored_path, str):
+                    exception_class_path = stored_path
 
                 # Extract actual error message from traceback's last line
                 # Format: "ExceptionType: error message"
@@ -216,6 +221,7 @@ def handle_task_finished(
             execution.mark_failed(
                 error_message=error_message,
                 error_traceback=error_traceback,
+                exception_class_path=exception_class_path,
             )
             logger.debug(
                 "Marked task %s as FAILED (task_id=%s)",

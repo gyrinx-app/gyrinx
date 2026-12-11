@@ -154,18 +154,21 @@ def build_task_result(
     return result
 
 
-def task_error_from_failure(error_message: str, error_traceback: str) -> TaskError:
+def task_error_from_failure(
+    error_message: str,
+    error_traceback: str,
+    exception_class_path: str = "",
+) -> TaskError:
     """Rebuild the ``TaskError`` stored for a failed execution.
 
-    Signals keep the formatted traceback and the message from its last line
-    (``Qualname: message``). A builtin qualname is restored to
-    ``builtins.<Qualname>``, the path Django records. Any other qualname is
-    kept as written, because the module path is not stored. With no
-    traceback, the stored message is the only text; signals put the
-    exception's import path there in that case.
+    New rows keep Django's ``exception_class_path``. Older rows only have the
+    formatted traceback. Its last line is usually ``Qualname: message``, and a
+    builtin qualname is restored to ``builtins.<Qualname>``. A multiline
+    message or an exception note can occupy that last line, so this fallback
+    is only for rows recorded before the path was stored.
     """
-    class_path = error_message
-    if error_traceback:
+    class_path = exception_class_path or error_message
+    if not exception_class_path and error_traceback:
         qualname = error_traceback.rstrip().splitlines()[-1].split(": ", 1)[0].strip()
         builtin = getattr(builtins, qualname, None)
         if isinstance(builtin, type) and issubclass(builtin, BaseException):

@@ -169,6 +169,7 @@ class PubSubBackend(BaseTaskBackend):
                 task_error_from_failure(
                     execution.error_message,
                     execution.error_traceback,
+                    execution.exception_class_path,
                 )
             )
 

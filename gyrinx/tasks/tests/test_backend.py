@@ -417,3 +417,69 @@ def test_get_result_failed_task_errors_are_task_errors(
     assert error.exception_class_path == "builtins.RuntimeError"
     assert error.exception_class is RuntimeError
     assert "Something went wrong" in error.traceback
+
+
+@pytest.mark.django_db
+def test_get_result_keeps_class_path_for_multiline_errors(
+    pubsub_backend, stored_result_task
+):
+    from gyrinx.tasks.executor import run_task
+
+    task_id = make_task_id()
+    TaskExecution.objects.create(
+        task_id=task_id,
+        task_name="_stored_result_task",
+        enqueued_at=datetime.now(UTC),
+    )
+
+    def fail():
+        error = RuntimeError("first line\nsecond line")
+        error.add_note("worker was interrupted")
+        raise error
+
+    ok, _return_value, raised = run_task(
+        fail,
+        task_name="_stored_result_task",
+        task_id=task_id,
+        args=[],
+        kwargs={},
+    )
+    assert ok is False
+    assert isinstance(raised, RuntimeError)
+
+    result = pubsub_backend.get_result(task_id)
+
+    assert result is not None
+    assert len(result.errors) == 1
+    error = result.errors[0]
+    assert isinstance(error, TaskError)
+    assert error.exception_class_path == "builtins.RuntimeError"
+    assert error.exception_class is RuntimeError
+    assert "first line\nsecond line" in error.traceback
+    assert "worker was interrupted" in error.traceback
+
+
+@pytest.mark.django_db
+def test_get_result_rebuilds_class_path_when_it_was_not_stored(
+    pubsub_backend, stored_result_task
+):
+    import traceback
+
+    task_id = make_task_id()
+    execution = TaskExecution.objects.create(
+        task_id=task_id,
+        task_name="_stored_result_task",
+        enqueued_at=datetime.now(UTC),
+    )
+    try:
+        raise RuntimeError("boom")
+    except RuntimeError as exc:
+        formatted = "".join(traceback.format_exception(exc))
+    execution.mark_failed(error_message="boom", error_traceback=formatted)
+
+    result = pubsub_backend.get_result(task_id)
+
+    assert result is not None
+    assert result.errors[0].exception_class_path == "builtins.RuntimeError"
+    assert result.errors[0].exception_class is RuntimeError
+    assert "boom" in result.errors[0].traceback
