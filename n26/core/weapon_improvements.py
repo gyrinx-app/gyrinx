@@ -1,5 +1,3 @@
-"""Resolve authored improvement choices against one owned weapon at a time."""
-
 from collections import Counter
 from dataclasses import replace
 
@@ -8,10 +6,16 @@ from django.utils import timezone
 
 from n26.core import select
 from n26.core.card import Card, Node, build_gang_card, build_modifier_index, carriers
-from n26.core.effects import ComputedWeapon, StatChange, compute, compute_gang
+from n26.core.effects import ComputedWeapon, ModifierIndex, compute, compute_gang
 from n26.core.models import Assignment, LedgerEvent
+from n26.core.models.action_record import WeaponProfileChange
 from n26.core.operations import Refusal
-from n26.core.render import _weapon_changes, build_statline, numeric_characteristic
+from n26.core.render import (
+    _weapon_changes,
+    build_statline,
+    numeric_characteristic,
+    relative_weapon_value,
+)
 from n26.library.models import Modifier, Weapon, WeaponImprovementRank
 
 
@@ -70,8 +74,22 @@ def cells(profile):
     }
 
 
-def profile_improvement(profile, option, source, acquired):
-    """Evaluate prerequisites on the current profile; produce only its effective changes."""
+def limit_value(stat, raw):
+    relative = relative_weapon_value(stat, raw)
+    return relative[1] if relative else numeric_characteristic(stat, raw)
+
+
+def playable_profiles(profiles):
+    return [
+        p
+        for p in profiles
+        if len(profiles) == 1
+        or p.node.assignable.name
+        or getattr(p.node.assignable, "statline", None) is not None
+    ]
+
+
+def profile_improvement(profile, option, source, acquired, host, index):
     facts = set(profile.matchable().assignables)
     printed = profile.node.assignable.traits.all()
     effective = [
@@ -98,7 +116,11 @@ def profile_improvement(profile, option, source, acquired):
             return f"Already has {trait}.", [], []
 
     before = cells(profile)
-    changes, details = [], []
+    proposals, details = [], []
+
+    def add(**fields):
+        proposals.append(WeaponProfileChange(source=source, created=acquired, **fields))
+
     for mod in option.modifiers.all():
         if not mod.targets_attached_weapon_id:
             raise Refusal("Choose a modifier for the attached weapon.")
@@ -106,50 +128,27 @@ def profile_improvement(profile, option, source, acquired):
             effect = mod.changes_stat
             stat = effect.stat
             if option.minimum_stat_id == stat.pk:
-                value = (
-                    numeric_characteristic(stat, before[stat.full_name])
-                    if stat.full_name in before
-                    else None
-                )
+                current = before.get(stat.full_name)
+                value = limit_value(stat, current) if current is not None else None
                 if value is None:
                     return f"No numeric {stat.full_name} value.", [], []
-                if value <= option.minimum_value:
-                    continue
-            projected = replace(
-                profile,
-                stat_changes=[
-                    *profile.stat_changes,
-                    StatChange(
-                        stat, effect.mode, effect.amount, source, acquired=acquired
-                    ),
-                ],
-            )
-            after = cells(projected)
-            if before.get(stat.full_name) == after.get(stat.full_name):
-                continue
-            if (
-                option.minimum_stat_id == stat.pk
-                and numeric_characteristic(stat, after[stat.full_name])
-                < option.minimum_value
-            ):
-                return (
-                    f"{stat.full_name} would pass its limit of {option.minimum_value}.",
-                    [],
-                    [],
+                delta = (
+                    effect.amount - value
+                    if effect.mode == "set"
+                    else (
+                        effect.amount
+                        if (effect.mode == "worsen") == stat.is_inverted
+                        else -effect.amount
+                    )
                 )
-            changes.append(
-                {"stat": str(stat.pk), "mode": effect.mode, "amount": effect.amount}
-            )
-            details.append(
-                (stat.full_name, f"{before[stat.full_name]} → {after[stat.full_name]}")
-            )
-            profile = projected
-            before = after
+                if value <= option.minimum_value and delta < 0:
+                    continue
+            add(stat=stat, mode=effect.mode, amount=effect.amount)
         elif mod.adds_assignable_id and (trait := mod.adds_assignable.trait):
             if select.key(trait) not in facts:
                 facts.add(select.key(trait))
                 effective.append(trait)
-                changes.append({"trait": str(trait.pk)})
+                add(trait=trait)
                 details.append(("Add trait", str(trait)))
         else:
             raise Refusal(
@@ -170,12 +169,10 @@ def profile_improvement(profile, option, source, acquired):
         if current + 1 < len(ranks):
             following = ranks[current + 1]
             if current >= 0:
-                changes.extend(
-                    {"trait": str(t.pk), "mode": "remove"}
-                    for t in ranks[: current + 1]
-                    if select.key(t) in facts
-                )
-            changes.append({"trait": str(following.pk)})
+                for trait in ranks[: current + 1]:
+                    if select.key(trait) in facts:
+                        add(trait=trait, mode="remove")
+            add(trait=following)
             if current < 0:
                 details.append(("Add trait", str(following)))
             else:
@@ -194,7 +191,39 @@ def profile_improvement(profile, option, source, acquired):
                     )
                 else:
                     details.append(("Trait", f"{previous} → {following}"))
-    return "", changes, details
+    if not proposals:
+        return "", [], []
+    projected = compute(
+        replace(host, granted=[]),
+        index,
+        proposed_profile=profile.node.key,
+        proposed_changes=proposals,
+    ).weapon(profile.node)
+    after = cells(projected)
+    stat_lines = []
+    for label, value in after.items():
+        if label not in before or before[label] == value:
+            continue
+        stat = option.minimum_stat
+        if stat and label == stat.full_name:
+            start, end = limit_value(stat, before[label]), limit_value(stat, value)
+            if end is None or (
+                end < option.minimum_value and (start is None or end < start)
+            ):
+                return (
+                    f"{label} would pass its limit of {option.minimum_value}.",
+                    [],
+                    [],
+                )
+        stat_lines.append((label, f"{before[label]} → {value}"))
+
+    changes = [
+        {"stat": str(c.stat_id), "mode": c.mode, "amount": c.amount}
+        if c.stat_id
+        else {"trait": str(c.trait_id), **({"mode": c.mode} if c.mode else {})}
+        for c in proposals
+    ]
+    return "", changes, [*stat_lines, *details]
 
 
 def owned_weapons(record, rule):
@@ -229,6 +258,7 @@ def owned_weapons(record, rule):
                 name = node.assignable.weapon.name
             else:
                 continue
+            profiles = playable_profiles(profiles)
             if profiles and (
                 not selectors
                 or any(
@@ -250,15 +280,17 @@ def owned_weapons(record, rule):
                 profiles,
                 label,
                 host_id,
+                host,
+                mod_index,
             )
 
 
-def evaluate(profiles, option, source, acquired):
+def evaluate(profiles, option, source, acquired, host, index):
     writes, groups = [], []
     reason = ""
     for profile in profiles:
         blocked, changes, details = profile_improvement(
-            profile, option, source, acquired
+            profile, option, source, acquired, host, index
         )
         title = profile.node.assignable.name or (
             "Standard profile" if len(profiles) > 1 else ""
@@ -305,6 +337,9 @@ def catalogue_preview(rule, weapon):
             "statline__stats__statline_type_stat__stat",
         )
     ]
+    profiles = playable_profiles(profiles)
+    host = Card(None, roots=[p.node for p in profiles])
+    index = ModifierIndex()
     selectors = [s.as_selector() for s in scopes(rule)]
     if not profiles or (
         selectors
@@ -316,7 +351,7 @@ def catalogue_preview(rule, weapon):
         }
     rows = []
     for option in improvements(rule):
-        reason, _, groups = evaluate(profiles, option, rule.name, None)
+        reason, _, groups = evaluate(profiles, option, rule.name, None, host, index)
         rows.append(
             {"name": option.name, "reason": reason, "lines": receipt_lines(groups)}
         )
@@ -326,10 +361,12 @@ def catalogue_preview(rule, weapon):
 def roster(record, rule):
     options = list(improvements(rule))
     acquired = timezone.now()
-    for node, name, profiles, location, host_id in owned_weapons(record, rule):
+    for node, name, profiles, location, host_id, host, index in owned_weapons(
+        record, rule
+    ):
         for option in options:
             reason, writes, groups = evaluate(
-                profiles, option, record.action.name, acquired
+                profiles, option, record.action.name, acquired, host, index
             )
             key = str(node.key)
             row = {
@@ -405,8 +442,6 @@ def adjust_rating(op, record, key, delta):
 
 
 def apply(op, record, target):
-    from n26.core.models.action_record import WeaponProfileChange
-
     adjust_rating(op, record, target["weaponKey"], target["rating_gain"])
     WeaponProfileChange.objects.bulk_create(
         [

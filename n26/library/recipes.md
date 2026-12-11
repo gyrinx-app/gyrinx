@@ -1388,7 +1388,10 @@ modifiers. An improvement with trait ranks grants the first listed trait, then
 replaces it with the next listed trait on each use. Put a prerequisite for
 acquiring the first rank under **Trait required for the first rank**. A
 characteristic limit takes effect when the selected modifier changes that
-characteristic. The player sees the changes for every profile of the owned
+characteristic. For a value relative to the bearer, such as S+3, the limit
+applies to the offset (+3). Every playable profile must meet the prerequisites.
+A profile already at the limit keeps its value while the others improve.
+The player sees the changes for every profile of the owned
 weapon before confirming. The action's use price and the weapon value increase
 are each applied once. Open the outcome in the library to edit its improvements.
 Under **Try a weapon**, choose a library weapon to see what the saved

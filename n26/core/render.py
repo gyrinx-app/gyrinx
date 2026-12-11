@@ -56,6 +56,7 @@ from n26.library.models import (
     RankTable,
     Rule,
     Slot,
+    Stat,
     Subtype,
     Weapon,
     WeaponProfile,
@@ -2006,18 +2007,16 @@ def apply_changes(stat, raw, changes, *, weapon_profile=False):
     if not shifts:
         return raw, sources, ""
 
-    # A profile can express its value relative to its bearer (S, S+1, S-1).
-    # Shift the offset; the bearer's characteristic limits govern its base.
-    if weapon_profile and (match := re.fullmatch(r"([A-Za-z]+)([+-]\d+)?", str(raw))):
-        symbol, offset = match.groups()
-        if symbol == stat.short_name:
-            amount = int(offset or 0) + sum(
-                change.amount
-                if (change.mode == "worsen") == stat.is_inverted
-                else -change.amount
-                for change in shifts
-            )
-            return symbol + (f"{amount:+}" if amount else ""), sources, ""
+    relative = relative_weapon_value(stat, raw) if weapon_profile else None
+    if relative is not None:
+        symbol, offset = relative
+        amount = offset + sum(
+            change.amount
+            if (change.mode == "worsen") == stat.is_inverted
+            else -change.amount
+            for change in shifts
+        )
+        return symbol + (f"{amount:+}" if amount else ""), sources, ""
     number = numeric_characteristic(stat, raw)
     if number is None:
         return raw, sources, ""  # not a number — leave it, but say it was touched
@@ -2038,6 +2037,17 @@ def apply_changes(stat, raw, changes, *, weapon_profile=False):
             held = ""
         number = moved
     return str(number), sources, held
+
+
+def relative_weapon_value(stat: Stat, raw: str) -> tuple[str, int] | None:
+    match = re.fullmatch(r"([A-Za-z]+)([+-]\d+)?", str(raw).replace("−", "-"))
+    if match:
+        symbol, offset = match.groups()
+        if symbol == stat.short_name or (
+            symbol == "S" and stat.full_name == "Strength"
+        ):
+            return symbol, int(offset or 0)
+    return None
 
 
 def numeric_characteristic(stat, raw):

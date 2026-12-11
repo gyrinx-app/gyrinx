@@ -569,10 +569,11 @@ test("malformed success facts retain the original command for retry", async () =
     expect(sessionStorage.getItem(props.recoveryKey)).toBeTruthy();
 });
 
-test.each(["tactic", "profile"])(
+test.each(["tactic", "profile", "whole weapon"])(
     "a lost %s choice keeps its name and retry payload through reload",
     async (kind) => {
-        const isProfile = kind === "profile";
+        const wholeWeapon = kind === "whole weapon";
+        const isProfile = kind !== "tactic";
         const summary = isProfile
             ? "Mara · Carbine (2) · Focused"
             : "Orlock (D6)";
@@ -597,21 +598,30 @@ test.each(["tactic", "profile"])(
                     ...props.facts,
                     stage: "choose",
                     roll: null,
+                    wholeWeapons: wholeWeapon,
                     weaponProfiles: isProfile
-                        ? [
-                              {
-                                  value: "owned-profile",
+                        ? (wholeWeapon
+                              ? ["Carbine (1)", "Carbine (2)"]
+                              : ["Carbine (2)"]
+                          ).flatMap((weapon) =>
+                              (wholeWeapon
+                                  ? ["Focused", "Heavy"]
+                                  : ["Focused"]
+                              ).map((profile) => ({
+                                  value: wholeWeapon
+                                      ? weapon + ":" + profile
+                                      : "owned-profile",
                                   fighter: "Mara",
                                   fighterKey: "m",
-                                  weapon: "Carbine (2)",
-                                  weaponKey: "w",
-                                  profile: "Focused",
+                                  weapon,
+                                  weaponKey: weapon,
+                                  profile,
                                   traits: "",
                                   reason: "",
                                   trait_changes: [],
                                   stat_changes: [],
-                              },
-                          ]
+                              })),
+                          )
                         : undefined,
                     tacticTables: isProfile
                         ? undefined
@@ -627,6 +637,22 @@ test.each(["tactic", "profile"])(
                 onNavigate={vi.fn()}
             />,
         );
+        if (wholeWeapon) {
+            await userEvent.click(
+                screen.getByRole("radio", { name: /Carbine \(1\)/ }),
+            );
+            await userEvent.click(screen.getByRole("radio", { name: "Heavy" }));
+            await userEvent.click(
+                screen.getByRole("radio", { name: /Carbine \(2\)/ }),
+            );
+            expect(screen.getByRole("radio", { name: "Heavy" })).toHaveProperty(
+                "checked",
+                false,
+            );
+            expect(
+                screen.getByRole("button", { name: "Continue" }),
+            ).toHaveProperty("disabled", true);
+        }
         await userEvent.click(
             screen.getByRole("radio", {
                 name: isProfile ? /Focused/ : /Orlock/,
@@ -654,7 +680,11 @@ test.each(["tactic", "profile"])(
         );
         const original = fetch.mock.calls[0][1].body as URLSearchParams;
         expect(original.get("selection")).toBe(
-            isProfile ? "owned-profile" : "orlock-table",
+            wholeWeapon
+                ? "Carbine (2):Focused"
+                : isProfile
+                  ? "owned-profile"
+                  : "orlock-table",
         );
         expect(fetch.mock.calls[1][1].body.toString()).toBe(
             original.toString(),

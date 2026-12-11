@@ -298,8 +298,6 @@ class ModifyWeaponProfile(Content):
 
 
 class ImproveWeapon(Content):
-    """Choose one permanent improvement for a weapon carried by the actor or held in stash."""
-
     family = Family.FOUNDATION
     name = models.CharField(max_length=200)
     rating_gain = models.PositiveIntegerField(default=0)
@@ -311,8 +309,6 @@ class ImproveWeapon(Content):
 
 
 class WeaponImprovement(Content):
-    """One choice of modifiers and an optional ordered progression of traits."""
-
     rule = models.ForeignKey(
         ImproveWeapon, on_delete=models.CASCADE, related_name="improvements"
     )
@@ -345,8 +341,6 @@ class WeaponImprovement(Content):
 
 
 class WeaponImprovementRank(Content):
-    """One library trait replaces the preceding rank when the weapon improves."""
-
     improvement = models.ForeignKey(
         WeaponImprovement, on_delete=models.CASCADE, related_name="ranks"
     )

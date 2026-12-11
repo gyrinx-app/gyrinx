@@ -56,6 +56,7 @@ def test_a_paid_improvement_advances_each_profile_of_one_copy(
         statline_type=StatlineType.objects.get(name=WEAPON_STATLINE),
     )
     ranks = list(Trait.objects.filter(name="Concussive").order_by("annotation"))
+    authoring.add_weapon_profile(weapon, "")
     for name, trait in [("Swing", ranks[1]), ("Strike", ranks[2])]:
         profile = authoring.add_weapon_profile(weapon, name)
         profile.traits.set([trait])
@@ -66,6 +67,11 @@ def test_a_paid_improvement_advances_each_profile_of_one_copy(
         if stashed:
             op.move(chosen, gang.stash)
     sample = ActionRecord(gang=gang, fighter=fighter, action=action)
+    assert all(
+        p["name"]
+        for row, _ in weapon_improvements.roster(sample, rule)
+        for p in row["profileDetails"]
+    )
     with CaptureQueriesContext(connection) as one:
         assert len(list(weapon_improvements.roster(sample, rule))) == 5
     with operation(gang, actor=player) as op:
@@ -110,6 +116,40 @@ def test_a_paid_improvement_advances_each_profile_of_one_copy(
         "5+ → 4+",
         "6+ → 5+",
     }
+    from n26.core import select
+    from n26.core.effects import compute
+    from n26.core.models.action_record import WeaponProfileChange
+
+    _, _, profiles, _, _, host, index = next(
+        entry
+        for entry in weapon_improvements.owned_weapons(record, rule)
+        if entry[0].key == chosen.pk
+    )
+    swing = next(p for p in profiles if p.node.assignable.name == "Swing")
+    assert select.key(ranks[1]) not in swing.matchable().assignables
+    restored = compute(
+        host,
+        index,
+        proposed_profile=swing.node.key,
+        proposed_changes=[
+            WeaponProfileChange(trait=ranks[1], source="Restore earlier rank"),
+        ],
+    ).weapon(swing.node)
+    assert select.key(ranks[1]) in restored.matchable().assignables
+    assert str(ranks[1]) in restored.trait_names
+    only_swing = authoring.weapon_improvement(
+        rule,
+        "Requires top rank",
+        10,
+        required_traits=[ranks[0]],
+        modifiers=list(rule.improvements.get(name="Improve Strength").modifiers.all()),
+    )
+    mixed = next(
+        row
+        for row, _ in weapon_improvements.roster(record, rule)
+        if row["weaponKey"] == str(chosen.pk) and row["profile"] == only_swing.name
+    )
+    assert mixed["reason"] == "Strike: Requires Concussive (4+)."
     next_choice = weapon_improvements.preview(record, rule, record.terms)
     assert len(next_choice["stat_changes"]) == 1
     with operation(gang, actor=player) as op:
@@ -188,6 +228,26 @@ def test_trait_prerequisites_caps_and_library_edits(ended_sequence, player):
     assert {"label": "Armour Piercing", "value": "- → -1"} in choices()[
         "Improve Armour Piercing"
     ]["stat_changes"]
+    strength = rule.improvements.get(name="Improve Strength")
+    stat = strength.modifiers.get(changes_stat__isnull=False).changes_stat.stat
+    strength.minimum_stat = stat
+    strength.minimum_value = 3
+    strength.save()
+    authoring.modifier(
+        "Heavy strength bonus",
+        authoring.targets_weapons(authoring.has_traits(traits["Heavy"])),
+        authoring.ef_changes_stat(stat, "improve", 1),
+        attach_to=fighter.membership.profile,
+    )
+    assert {"label": "Strength", "value": "S+3 → S+5"} in choices()["Improve Strength"][
+        "stat_changes"
+    ]
+    authoring.set_statline(held, strength="4")
+    strength.minimum_value = 4
+    strength.save()
+    assert {"label": "Strength", "value": "4 → 6"} in choices()["Improve Strength"][
+        "stat_changes"
+    ]
     annotated = authoring.create_trait("Heavy", "2")
     held.traits.add(annotated)
     assert choices()["Improve Strength"]["reason"] == "Already has Heavy."
@@ -244,3 +304,22 @@ def test_staff_can_edit_seeded_improvements_and_stale_edits_keep_the_newer_rule(
     assert "changed" in response.context["weapon_improvements"]["error"]
     outcome.improve_weapon.refresh_from_db()
     assert outcome.improve_weapon.rating_gain == 8
+
+
+def test_clear_cannot_broaden_a_named_weapon_selector(default_pack):
+    from django.db.models import ProtectedError
+
+    from n26.library.ingest import clear_imported
+
+    enhance_weapon.create()
+    rule = (
+        Action.objects.get(name="Enhance Weapon").outcomes.get().outcome.improve_weapon
+    )
+    weapon = authoring.create_weapon(
+        "Named axe", statline_type=StatlineType.objects.get(name=WEAPON_STATLINE)
+    )
+    selector = authoring.targets_weapons(authoring.is_one_of(weapon))
+    rule.selectors.add(selector)
+    with pytest.raises(ProtectedError):
+        clear_imported(pack=weapon.pack)
+    assert selector.is_one_of.get().weapons.get() == weapon

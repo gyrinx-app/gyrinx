@@ -1,5 +1,3 @@
-"""Foundation data for the Furnace Brutes' post-cycle action."""
-
 from django.core.exceptions import ValidationError
 from django.db import transaction
 
@@ -115,6 +113,13 @@ def _add_trait(trait):
     )
 
 
+def _weapon_category(section_name, category_name):
+    section = _find(Section, section_name) or authoring.create_section(section_name)
+    return _find(Category, category_name, section=section) or authoring.create_category(
+        section, category_name
+    )
+
+
 @transaction.atomic
 def create():
     from n26.library.standard_content import (
@@ -127,18 +132,13 @@ def create():
         _create_model_characteristics()
         _create_weapon_characteristics()
         rule = authoring.improve_weapon(NAME, 5)
-        # The catalogue has identically named categories in both sections.
         for category_name in ("Primitive weapons", "Repurposed tools"):
-            categories = []
-            for section_name in ("Close combat weapons", "Ranged weapons"):
-                section = _find(Section, section_name) or authoring.create_section(
-                    section_name
+            conditions = [
+                authoring.in_categories(
+                    _weapon_category("Close combat weapons", category_name),
+                    _weapon_category("Ranged weapons", category_name),
                 )
-                categories.append(
-                    _find(Category, category_name, section=section)
-                    or authoring.create_category(section, category_name)
-                )
-            conditions = [authoring.in_categories(*categories)]
+            ]
             if category_name == "Repurposed tools":
                 conditions.append(authoring.has_traits(_trait("Melee")))
             rule.selectors.add(authoring.targets_weapons(*conditions))

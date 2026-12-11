@@ -221,15 +221,7 @@ def roster(record, config):
                 if excluded
                 else False
             )
-            for profile in profiles:
-                # Some multi-profile weapons carry an empty identity line beside
-                # their actual ammunition profiles. It has no stat row on the card.
-                if (
-                    len(profiles) > 1
-                    and not profile.node.assignable.name
-                    and getattr(profile.node.assignable, "statline", None) is None
-                ):
-                    continue
+            for profile in weapon_improvements.playable_profiles(profiles):
                 if profile.node.assignment is None:
                     continue
                 projected = (

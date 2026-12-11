@@ -3008,10 +3008,23 @@ def clear_imported(pack=None):
     Raise ProtectedError if referenced content prevents deletion. Roll back every
     deletion on failure. Return the number deleted for each content type.
     """
+    from django.db.models import ProtectedError
+
+    from n26.library.models import ImproveWeapon
     from n26.write_pause import write_guard
 
     gone = TallyCounter()
     with transaction.atomic(), write_guard():
+        named = ImproveWeapon.objects.filter(
+            selectors__is_one_of__weapons__isnull=False
+        )
+        if pack is not None:
+            named = named.filter(selectors__is_one_of__weapons__pack=pack)
+        protected = list(named.distinct())
+        if protected:
+            raise ProtectedError(
+                "Weapon improvements reference weapons in this catalogue.", protected
+            )
         for label, rows in _imported(pack):
             found = rows.count()
             if found:

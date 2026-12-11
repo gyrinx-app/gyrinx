@@ -248,9 +248,7 @@ function ImprovementChanges({ choice }: { choice: WeaponProfileChoice }) {
         <Stack spacing="compact">
             {groups.map((profile, index) => (
                 <div key={index}>
-                    {profile.name && (
-                        <strong className="block">{profile.name}</strong>
-                    )}
+                    {profile.name && <div>{profile.name}</div>}
                     {profile.reason ? (
                         profile.reason
                     ) : choice.reason ? (
@@ -367,10 +365,10 @@ function OwnedWeaponChoices({
                                                 (profile, i) => (
                                                     <div key={i}>
                                                         {profile.name && (
-                                                            <strong>
+                                                            <span>
                                                                 {profile.name}
                                                                 :{" "}
-                                                            </strong>
+                                                            </span>
                                                         )}
                                                         {profile.traits.join(
                                                             " · ",
