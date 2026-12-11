@@ -7,6 +7,7 @@ from django.utils import timezone
 from django.utils.formats import date_format
 
 from n26.core.campaigns import battle_stake, stake_came_from
+from n26.core.models.post_battle import PostBattleDraft
 from n26.core.post_battle_forms import (
     editor_models,
     mission_results,
@@ -140,7 +141,9 @@ def territory_display(report, actor):
     }
 
 
-def editor_display(report, actor, payload, plan, *, show_errors=False, errors=()):
+def editor_display(
+    report, actor, payload: PostBattleDraft, plan, *, show_errors=False, errors=()
+):
     """Project only authorised facts; both initial and command responses use this shape."""
     models = editor_models(plan, payload)
     mission = mission_results(

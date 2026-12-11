@@ -10,6 +10,9 @@ from n26.core.models.abstract import Base
 
 class BattleCrew(Base):
     objects: ModelObjects[Self]
+    # Reverse manager from CrewMember.crew. Django creates it; the
+    # annotation is the type-checker contract.
+    members: ModelObjects[CrewMember]
 
     battle = models.ForeignKey(
         "n26.Battle", on_delete=models.CASCADE, related_name="crews"

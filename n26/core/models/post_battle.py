@@ -1,6 +1,6 @@
 """Private working reports and immutable receipts for one gang's battle results."""
 
-from typing import Self
+from typing import Literal, NotRequired, Self, TypedDict
 from uuid import uuid4
 
 from django.core.exceptions import ValidationError
@@ -9,6 +9,71 @@ from django.utils import timezone
 
 from gyrinx.typed_manager import ModelObjects
 from n26.core.models.abstract import Base
+
+
+class PostBattleEffectDraft(TypedDict):
+    """One result slot on a model in the editor draft."""
+
+    id: str
+    slot: str
+    pick: str
+    choices: dict[str, list[str]]
+
+
+class PostBattleModelDraft(TypedDict):
+    """One model's fields as the editor posts them, before gameplay checks."""
+
+    id: str
+    participated: bool
+    xp: str
+    status: str
+    equipment: str
+    effects: list[PostBattleEffectDraft]
+    counters: dict[str, str]
+    note: str
+
+
+class PostBattleCreditLine(TypedDict):
+    """One credits line as entered. Amount stays text until gameplay checks."""
+
+    id: str
+    amount: str
+    reason: str
+
+
+class PostBattleDraft(TypedDict):
+    """Schema 2 document the post-battle editor posts, stores and reads back.
+
+    ``bulk_undo`` is an editor control, not part of the stored report.
+    ``change_draft`` drops it before saving.
+    """
+
+    schema: Literal[2]
+    credit_lines: list[PostBattleCreditLine]
+    gang_counters: dict[str, str]
+    participation_confirmed: bool
+    models: list[PostBattleModelDraft]
+    bulk_undo: NotRequired[object]
+
+
+class PostBattleCommandInputs(TypedDict):
+    """The posted command a retry must repeat exactly."""
+
+    generation: str
+    revision: int
+    submission_key: str
+    review: str
+    intent: str
+    payload: PostBattleDraft
+
+
+class PostBattleCommandResult(TypedDict):
+    """The acknowledgement stored for a command and returned to the editor."""
+
+    generation: str
+    revision: int
+    payload: PostBattleDraft
+    sequence: int | None
 
 
 class PostBattleReport(Base):
@@ -38,10 +103,13 @@ class PostBattleReport(Base):
     reference = models.CharField(max_length=200, blank=True)
     request_key = models.UUIDField()
     state = models.CharField(max_length=12, choices=State, default=State.DRAFT)
-    draft = models.JSONField(default=dict, blank=True)
+    draft: PostBattleDraft
+    draft = models.JSONField(default=dict, blank=True)  # ty: ignore[invalid-assignment]  # descriptor; the annotation is the stored document
     generation = models.UUIDField(default=uuid4)
-    draft_revision = models.PositiveIntegerField(default=0)
-    latest_sequence = models.PositiveIntegerField(default=0)
+    draft_revision: int
+    draft_revision = models.PositiveIntegerField(default=0)  # ty: ignore[invalid-assignment]  # descriptor; the annotation is the stored int
+    latest_sequence: int
+    latest_sequence = models.PositiveIntegerField(default=0)  # ty: ignore[invalid-assignment]  # descriptor; the annotation is the stored int
 
     class Meta:
         ordering = ["-modified", "-pk"]
@@ -72,7 +140,8 @@ class PostBattleRevision(Base):
     report = models.ForeignKey(
         PostBattleReport, on_delete=models.CASCADE, related_name="revisions"
     )
-    sequence = models.PositiveIntegerField()
+    sequence: int
+    sequence = models.PositiveIntegerField()  # ty: ignore[invalid-assignment]  # descriptor; the annotation is the stored int
     submission_key = models.UUIDField(unique=True)
     actor = models.ForeignKey(
         "auth.User", on_delete=models.SET_NULL, null=True, related_name="+"
@@ -113,5 +182,7 @@ class PostBattleCommandReceipt(Base):
         "auth.User", on_delete=models.SET_NULL, null=True, related_name="+"
     )
     request_key = models.UUIDField(unique=True)
-    inputs = models.JSONField()
-    result = models.JSONField()
+    inputs: PostBattleCommandInputs
+    inputs = models.JSONField()  # ty: ignore[invalid-assignment]  # descriptor; the annotation is the stored command
+    result: PostBattleCommandResult
+    result = models.JSONField()  # ty: ignore[invalid-assignment]  # descriptor; the annotation is the stored acknowledgement

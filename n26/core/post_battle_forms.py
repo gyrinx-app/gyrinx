@@ -3,13 +3,28 @@
 import json
 from copy import deepcopy
 from dataclasses import dataclass, field
+from typing import Protocol
 from uuid import uuid4
 
 from django import forms
 from django.utils import timezone
 
 from n26.core.counter_changes import LIMIT as COUNTER_LIMIT
-from n26.core.post_battle import MAX_CREDIT_LINES, MAX_NOTE, normalise, signed
+from n26.core.counter_changes import CounterChange
+from n26.core.models.post_battle import (
+    PostBattleCreditLine,
+    PostBattleDraft,
+    PostBattleEffectDraft,
+    PostBattleModelDraft,
+)
+from n26.core.post_battle import (
+    MAX_CREDIT_LINES,
+    MAX_NOTE,
+    ModelResult,
+    PostBattlePlan,
+    normalise,
+    signed,
+)
 from n26.core.status import Status, label_for, status_colour
 
 
@@ -36,25 +51,33 @@ MAX_EFFECTS = 20
 MAX_COUNTERS = 50
 
 
-def posted_payload(data):
+class _PostedValues(Protocol):
+    """The subset of a query dict this parser reads. Posted values are strings."""
+
+    def get(self, key: str, default: str = "") -> str: ...
+
+    def getlist(self, key: str) -> list[str]: ...
+
+
+def posted_payload(data: _PostedValues) -> PostBattleDraft:
     """Read values without cleaning them: an unfinished draft is still saveable."""
-    models = []
-    seen = set()
+    models: list[PostBattleModelDraft] = []
+    seen: set[str] = set()
     for model_id in data.getlist("model_id")[:MAX_MODELS]:
         if model_id in seen:
             continue
         seen.add(model_id)
         prefix = f"model-{model_id}"
-        effects = []
+        effects: list[PostBattleEffectDraft] = []
         for occurrence in data.getlist(f"{prefix}-effect")[:MAX_EFFECTS]:
             effect_prefix = f"effect-{occurrence}"
             selected = data.get(f"{effect_prefix}-pick", "")
             slot, _, pick = selected.partition("|")
-            choices = {
-                key: selected
+            choices: dict[str, list[str]] = {
+                key: picked
                 for key in data.getlist(f"{effect_prefix}-question")[:MAX_EFFECTS]
                 if (
-                    selected := [
+                    picked := [
                         value
                         for value in data.getlist(f"{effect_prefix}-choice-{key}")
                         if value
@@ -83,7 +106,7 @@ def posted_payload(data):
                 "note": data.get(f"{prefix}-note", "").replace("\r\n", "\n"),
             }
         )
-    lines = [
+    lines: list[PostBattleCreditLine] = [
         {
             "id": line,
             "amount": data.get(f"credit-{line}-amount", ""),
@@ -91,14 +114,14 @@ def posted_payload(data):
         }
         for line in dict.fromkeys(data.getlist("credit_line")[:MAX_CREDIT_LINES])
     ]
-    counters = {
+    gang_counters: dict[str, str] = {
         key: data.get(f"gang-counter-{key}", "")
         for key in dict.fromkeys(data.getlist("gang_counter")[:MAX_COUNTERS])
     }
     return {
         "schema": 2,
         "credit_lines": lines,
-        "gang_counters": counters,
+        "gang_counters": gang_counters,
         "participation_confirmed": data.get("participation_confirmed") == "on",
         "models": models,
     }
@@ -125,36 +148,41 @@ def _model_counter_step(intent):
     return target, key, step if step in {"+1", "-1"} else "0"
 
 
-def change_draft(payload, intent, *, xp_eligible=frozenset()):
+def change_draft(
+    payload: PostBattleDraft,
+    intent,
+    *,
+    xp_eligible: frozenset[str] = frozenset(),
+) -> PostBattleDraft:
     """Server-side form actions alter pending values, never the gang."""
-    payload = normalise(payload)
-    payload.pop("bulk_undo", None)
+    draft: PostBattleDraft = normalise(payload)
+    draft.pop("bulk_undo", None)
     if intent == "attend-all":
-        for model in payload["models"]:
+        for model in draft["models"]:
             model["participated"] = True
     elif intent == "add-credit-line":
-        if len(payload["credit_lines"]) < MAX_CREDIT_LINES:
-            payload["credit_lines"].append(
+        if len(draft["credit_lines"]) < MAX_CREDIT_LINES:
+            draft["credit_lines"].append(
                 {"id": str(uuid4()), "amount": "", "reason": ""}
             )
     elif intent.startswith("remove-credit-line:"):
         target = intent.removeprefix("remove-credit-line:")
-        payload["credit_lines"] = [
-            line for line in payload["credit_lines"] if line.get("id") != target
+        draft["credit_lines"] = [
+            line for line in draft["credit_lines"] if line.get("id") != target
         ]
     elif intent.startswith("counter-step:"):
         key, _, step = intent.removeprefix("counter-step:").rpartition(":")
-        if step in {"+1", "-1"} and key in payload["gang_counters"]:
-            _step_counter(payload["gang_counters"], key, int(step))
+        if step in {"+1", "-1"} and key in draft["gang_counters"]:
+            _step_counter(draft["gang_counters"], key, int(step))
     elif intent.startswith("model-counter-step:"):
         target, key, step = _model_counter_step(intent)
-        for model in payload["models"]:
+        for model in draft["models"]:
             counters = model.get("counters")
             if model["id"] == target and isinstance(counters, dict) and key in counters:
                 _step_counter(counters, key, int(step))
     elif intent in XP_STEPS:
         step = XP_STEPS[intent]
-        for model in payload["models"]:
+        for model in draft["models"]:
             if not model["participated"] or model["id"] not in xp_eligible:
                 continue
             try:
@@ -166,27 +194,29 @@ def change_draft(payload, intent, *, xp_eligible=frozenset()):
             model["xp"] = str(max(0, amount + step))
     elif intent.startswith("add-effect:"):
         target = intent.removeprefix("add-effect:")
-        for model in payload["models"]:
+        for model in draft["models"]:
             if model["id"] == target and len(model["effects"]) < MAX_EFFECTS:
                 model["effects"].append(
                     {"id": str(uuid4()), "slot": "", "pick": "", "choices": {}}
                 )
     elif intent.startswith("remove-effect:"):
         target = intent.removeprefix("remove-effect:")
-        for model in payload["models"]:
+        for model in draft["models"]:
             model["effects"] = [
                 effect for effect in model["effects"] if effect["id"] != target
             ]
     elif intent.startswith("clear-choices:"):
         target = intent.removeprefix("clear-choices:")
-        for model in payload["models"]:
+        for model in draft["models"]:
             for effect in model["effects"]:
                 if effect["id"] == target:
                     effect["choices"] = {}
-    return payload
+    return draft
 
 
-def keep_recorded_xp(payload, plan):
+def keep_recorded_xp(
+    payload: PostBattleDraft, plan: PostBattlePlan
+) -> tuple[PostBattleDraft, bool]:
     """Put back the recorded award on models that cannot take XP.
 
     Returns the payload and whether anything changed. Drafts saved before
@@ -226,7 +256,7 @@ class ReportModel:
     id: str
     name: str
     prefix: str
-    result: object
+    result: ModelResult
     participated: bool
     xp: str
     status: str
@@ -406,7 +436,9 @@ def refreshed_model(payload, intent):
     return None
 
 
-def editor_models(plan, payload, refresh_url=""):
+def editor_models(
+    plan: PostBattlePlan, payload: PostBattleDraft, refresh_url: str = ""
+):
     """Plain field values and the domain's options, without database reads."""
     raw = {str(model.get("id")): model for model in payload.get("models", [])}
     models = []
@@ -434,9 +466,11 @@ def editor_models(plan, payload, refresh_url=""):
             questions = found.questions if found else []
             shown_keys = {question.key for question in questions}
             shown_keys.update(
-                question.key.removeprefix(f"post-battle:{found.id}:").rsplit(
-                    ":status-", 1
-                )[0]
+                question.key.removeprefix(
+                    # questions is empty when found is missing, so this id is
+                    # only read for an effect the plan already has.
+                    f"post-battle:{found.id}:"  # ty: ignore[missing-union-attribute]
+                ).rsplit(":status-", 1)[0]
                 for question in questions
                 if question.follows_status
             )
@@ -571,7 +605,7 @@ class CreditRow:
 class CounterRow:
     """One counter's row, the gang's or a model's: now, the change, and after."""
 
-    change: object
+    change: CounterChange
     entered: str
     #: The name the form lists each counter under; each counter's field
     #: is this name, a dash and the counter's id.
@@ -654,7 +688,14 @@ class MissionResults:
         return {"hx-post": self.refresh_url} if self.refresh_url else {}
 
 
-def mission_results(plan, payload, refresh_url="", show_errors=False, *, blank_id=None):
+def mission_results(
+    plan: PostBattlePlan,
+    payload: PostBattleDraft,
+    refresh_url="",
+    show_errors=False,
+    *,
+    blank_id=None,
+):
     """The Mission results section's rows, from the draft and the plan.
 
     An empty report still offers one blank line. The editor supplies its
