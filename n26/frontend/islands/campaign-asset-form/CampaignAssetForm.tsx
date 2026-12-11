@@ -16,6 +16,7 @@ import {
     Text,
     UserLink,
 } from "../../ui";
+import { CommandFormPage } from "../../ui/CommandFormPage";
 import { NativeFormPage } from "../../ui/NativeFormPage";
 import { AssetSelection, type AssetSelectionProps } from "./AssetSelection";
 
@@ -200,30 +201,30 @@ function Catalogue(
 }
 
 export function CampaignAssetForm(props: CampaignAssetFormProps) {
-    return (
-        <NativeFormPage
-            action={props.action}
-            cancelUrl={
-                props.kind === "custom" && props.source
-                    ? props.source.catalogueHref
-                    : props.cancelUrl
-            }
-            title={props.title}
-            lead={props.lead}
-            csrfToken={props.csrfToken}
-            submitLabel={props.submitLabel}
-            breadcrumb={
-                <Breadcrumbs
-                    items={props.breadcrumbs
-                        .filter((crumb) => crumb.person || crumb.label)
-                        .map((crumb) =>
-                            crumb.person
-                                ? { label: <UserLink {...crumb.person} /> }
-                                : { label: crumb.label, href: crumb.href },
-                        )}
-                />
-            }
-        >
+    const frame = {
+        action: props.action,
+        cancelUrl:
+            props.kind === "custom" && props.source
+                ? props.source.catalogueHref
+                : props.cancelUrl,
+        title: props.title,
+        lead: props.lead,
+        csrfToken: props.csrfToken,
+        submitLabel: props.submitLabel,
+        breadcrumb: (
+            <Breadcrumbs
+                items={props.breadcrumbs
+                    .filter((crumb) => crumb.person || crumb.label)
+                    .map((crumb) =>
+                        crumb.person
+                            ? { label: <UserLink {...crumb.person} /> }
+                            : { label: crumb.label, href: crumb.href },
+                    )}
+            />
+        ),
+    };
+    const fields = (
+        <>
             {props.errors.length > 0 && <FieldErrors errors={props.errors} />}
             {props.kind === "catalogue" ? (
                 <Catalogue {...props} />
@@ -256,6 +257,9 @@ export function CampaignAssetForm(props: CampaignAssetFormProps) {
                     )}
                 </>
             )}
-        </NativeFormPage>
+        </>
     );
+    if (props.kind === "catalogue")
+        return <CommandFormPage {...frame}>{fields}</CommandFormPage>;
+    return <NativeFormPage {...frame}>{fields}</NativeFormPage>;
 }

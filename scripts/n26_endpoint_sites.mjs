@@ -81,12 +81,13 @@ export function clientSites(file, source) {
             const tag = imports.get(localTag) ?? localTag;
             if (
                 tag === "NativeFormPage" ||
+                tag === "CommandFormPage" ||
                 optionsMayWrite(attr("formProps")?.expression) ||
                 (method && String(staticValue(method)).toLowerCase() !== "get")
             ) {
                 const handler = attr("onSubmit")?.expression;
                 add(
-                    `form ${tag} ${handler?.name ?? handler?.property?.name ?? (handler ? "inline" : "native")}`,
+                    `form ${tag} ${handler?.name ?? handler?.property?.name ?? (handler ? "inline" : tag === "CommandFormPage" ? "command" : "native")}`,
                 );
             }
         }

@@ -10,7 +10,7 @@ from django.contrib.auth.decorators import login_required
 from django.core.paginator import Paginator
 from django.db.models import Count, OuterRef, Subquery
 from django.db.models.functions import Coalesce
-from django.http import HttpResponse
+from django.http import HttpResponse, JsonResponse
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
 
@@ -1797,6 +1797,25 @@ def _asset_type_asked_for(campaign, value):
         return None
 
 
+def _campaign_form_json(request):
+    return (
+        request.method == "POST"
+        and request.get_preferred_type(["text/html", "application/json"])
+        == "application/json"
+    )
+
+
+def _campaign_form_errors(form):
+    errors = {
+        name: [
+            f"{form[name].label}: {error}" if name in form.fields else str(error)
+            for error in messages
+        ]
+        for name, messages in form.errors.items()
+    }
+    return JsonResponse({"errors": errors}, status=422)
+
+
 @login_required
 def add_asset(request, pk):
     """Add unclaimed catalogue assets, optionally filtered by ?type=."""
@@ -1844,7 +1863,11 @@ def add_asset(request, pk):
                 messages.success(
                     request, f"Added {len(form.cleaned_data['asset'])} {label}."
                 )
+            if _campaign_form_json(request):
+                return JsonResponse({"nextUrl": back})
             return redirect(back)
+        if _campaign_form_json(request):
+            return _campaign_form_errors(form)
     else:
         form = AddAssetForm(offered=offered)
 

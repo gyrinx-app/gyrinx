@@ -1,9 +1,11 @@
 import { fireEvent, render, screen } from "@testing-library/react";
-import { expect, it } from "vitest";
+import { expect, it, vi, afterEach } from "vitest";
 import {
     CampaignAssetForm,
     type CampaignAssetFormProps,
 } from "./CampaignAssetForm";
+
+afterEach(() => vi.unstubAllGlobals());
 
 const source = {
     catalogueHref: "/assets/add/?type=territory&group=faction",
@@ -158,4 +160,45 @@ it("carries the current checked assets and catalogue settings into custom creati
     check(["a", "b"]);
     fireEvent.click(screen.getByRole("button", { name: "None" }));
     check([]);
+});
+
+it("keeps the catalogue selection after a rejected batch", async () => {
+    const fetch = vi
+        .fn()
+        .mockResolvedValue(
+            Response.json(
+                { errors: { asset: ["Review this selection."] } },
+                { status: 422 },
+            ),
+        );
+    vi.stubGlobal("fetch", fetch);
+    render(
+        <CampaignAssetForm
+            {...props}
+            kind="catalogue"
+            source={source}
+            selection={{
+                selected: ["a", "b"],
+                options: [
+                    { value: "a", label: "Mine", description: "" },
+                    { value: "b", label: "Bridge", description: "" },
+                ],
+            }}
+            requestKey="batch-key"
+            selectionErrors={[]}
+            income={props.inputs[1]}
+            empty=""
+            emptyNext={{ href: "/", label: "Back" }}
+        />,
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Create" }));
+    expect((await screen.findByRole("alert")).textContent).toContain(
+        "Review this selection.",
+    );
+    expect(fetch.mock.calls[0][1].body.getAll("asset")).toEqual(["a", "b"]);
+    expect(fetch.mock.calls[0][1].body.get("request_key")).toBe("batch-key");
+    expect(
+        screen.getByRole<HTMLInputElement>("checkbox", { name: "Bridge" })
+            .checked,
+    ).toBe(true);
 });

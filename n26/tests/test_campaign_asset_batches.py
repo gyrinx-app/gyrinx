@@ -30,7 +30,7 @@ def batch(client, campaign_type):
     return campaign, kind, assets
 
 
-def post(client, batch, **changes):
+def post(client, batch, *, accept="text/html", **changes):
     campaign, kind, assets = batch
     return client.post(
         reverse("n26-campaign-add-asset", args=[campaign.pk]) + f"?type={kind.pk}",
@@ -39,13 +39,16 @@ def post(client, batch, **changes):
             "request_key": str(uuid4()),
             **changes,
         },
+        HTTP_ACCEPT=accept,
     )
 
 
 class TestBatchSelection:
-    def test_the_selected_assets_are_added_together_and_unclaimed(self, client, batch):
-        response = post(client, batch)
-        assert response.status_code == 302
+    def test_the_selected_assets_are_added_together_and_unclaimed(
+        self, client, batch, endpoint_result
+    ):
+        response = post(client, batch, accept="application/json")
+        assert endpoint_result(response)["nextUrl"].endswith("#assets")
         campaign, _, assets = batch
         holdings = list(CampaignAsset.objects.filter(campaign=campaign))
         assert {holding.asset_id for holding in holdings} == {
