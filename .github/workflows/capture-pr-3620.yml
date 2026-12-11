@@ -1,0 +1,136 @@
+name: Capture N26 radio choices for PR 3620
+on:
+  push:
+    branches: [evidence/pr-3620-dark-radios]
+    paths: [.github/workflows/capture-pr-3620.yml]
+permissions:
+  contents: read
+jobs:
+  capture:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: 5a4004b053bbbe3eeef4882b1487c39ddd9823db
+          fetch-depth: 2
+          persist-credentials: false
+      - uses: ./.github/actions/python-env
+      - uses: actions/setup-node@v7
+        with:
+          node-version: "24"
+      - run: npm ci
+      - name: Capture the same action at the base and head revisions
+        run: |
+          set -eu
+          mkdir -p "$RUNNER_TEMP/radios"
+          for version in before after; do
+            if [ "$version" = before ]; then git checkout --detach '5a4004b053bbbe3eeef4882b1487c39ddd9823db^'; else git checkout --detach '5a4004b053bbbe3eeef4882b1487c39ddd9823db'; fi
+            .venv/bin/python -m n26.frontend.tooling.export_cotton_recipes
+            npm run css-n26
+            node --input-type=module <<'NODE'
+          import fs from 'node:fs';
+          const dir='n26/frontend/islands/action-workflow/';
+          const text=fs.readFileSync(dir+'ActionWorkflow.test.tsx','utf8');
+          const fixture=text.slice(text.indexOf('const props: ActionWorkflowProps'),text.indexOf('const saved ='));
+          if (!fixture.startsWith('const props:')) throw new Error('Missing action workflow fixture');
+          const testSource=`
+          import {render, screen, within} from '@testing-library/react';
+          import {test, expect} from 'vitest';
+          import {writeFileSync} from 'node:fs';
+          import {ActionWorkflow, type ActionWorkflowProps} from './ActionWorkflow';
+          `+fixture+`
+          test("render five weapon improvements for review", () => {
+            const options = [
+              ["Concussive", "Concussive", "5+ → 4+", ""],
+              ["Accuracy", "Accuracy", "+0 → +1", ""],
+              ["Strength", "Strength", "4 → 5", ""],
+              ["Lethality", "", "", "Already has Unwieldy."],
+              ["Rending", "", "", "Already has Rending."],
+            ].map(([profile, label, value, reason], i) => ({
+              value: String(i), fighter: "Gang stash", fighterKey: "stash", weapon: "Rivet hammer",
+              weaponKey: "hammer", profile, weaponRating: 25, stat_changes: [], trait_changes: [], reason,
+              profileDetails: [{name:"", traits:[], reason, changes: reason ? [] : [{label,value}]}],
+            }));
+            render(<ActionWorkflow {...props} values={{...props.values,selection:"0"}} fields={["selection"]} hiddenFields={[]}
+              facts={{...props.facts,stage:"choose",wholeWeapons:true,weaponProfiles:options}} />);
+            const section=screen.getByRole("heading",{name:"Choose an improvement"}).closest("section")!;
+            const radios=within(section).getAllByRole("radio") as HTMLInputElement[];
+            expect(radios.map(r=>[r.checked,r.disabled])).toEqual([[true,false],[false,false],[false,false],[false,true],[false,true]]);
+            radios.forEach(r => r.toggleAttribute("checked", r.checked));
+            writeFileSync(process.env.RUNNER_TEMP + "/radios/section.html", section.outerHTML);
+          });
+          `;
+          fs.writeFileSync(dir+'Evidence.test.tsx',testSource);
+          NODE
+            npm run test:react -- n26/frontend/islands/action-workflow/Evidence.test.tsx
+            VERSION="$version" .venv/bin/python - <<'PY'
+          import os
+          from pathlib import Path
+          from playwright.sync_api import sync_playwright
+          target=Path(os.environ["RUNNER_TEMP"])/"radios"
+          version=os.environ["VERSION"]
+          with sync_playwright() as p:
+              browser=p.chromium.launch(channel="chrome")
+              page=browser.new_page(viewport={"width":448,"height":480},device_scale_factor=2,color_scheme="dark")
+              page.set_content('<!doctype html><html class="dark"><body class="bg-bg text-ink-100 p-2"><main>'+ (target/"section.html").read_text()+'</main></body></html>')
+              page.add_style_tag(path="n26/designsystem/static/designsystem/app.css")
+              options=page.get_by_role("radio")
+              assert options.count()==5
+              assert options.first.is_checked()
+              assert list(map(lambda i:options.nth(i).is_disabled(),range(5)))==[False,False,False,True,True]
+              def opacity(i):
+                  return options.nth(i).evaluate("el => getComputedStyle(el.closest('label')).opacity")
+              assert opacity(0)==opacity(1)==opacity(2)=="1"
+              assert opacity(3)==opacity(4)==("1" if version=="before" else "0.5")
+              page.locator("main").screenshot(path=str(target/f"{version}.png"))
+              print(version, "enabled label opacity", opacity(1), "disabled label opacity", opacity(4))
+              browser.close()
+          PY
+          done
+      - uses: actions/upload-artifact@v7
+        with:
+          name: n26-dark-radio-comparison
+          path: ${{ runner.temp }}/radios/*.png
+          if-no-files-found: error
+          retention-days: 90
+  attach:
+    runs-on: ubuntu-latest
+    needs: capture
+    timeout-minutes: 3
+    permissions:
+      contents: read
+      pull-requests: write
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          name: n26-dark-radio-comparison
+          path: radios
+      - name: Attach the two captures to the visual evidence section
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -eu
+          gh pr view 3620 --repo gyrinx-app/gyrinx --json body,headRefOid > "$RUNNER_TEMP/pr.json"
+          python3 - <<'PY'
+          import json, os, re
+          from pathlib import Path
+          tmp=Path(os.environ["RUNNER_TEMP"])
+          pr=json.loads((tmp/"pr.json").read_text())
+          assert pr["headRefOid"]=="5a4004b053bbbe3eeef4882b1487c39ddd9823db"
+          body=pr["body"]
+          evidence="""## Visual evidence
+
+          The Enhance Weapon improvement picker in dark mode. Concussive is selected. Accuracy and Strength are available. Lethality and Rending are disabled.
+
+          | Before | After |
+          | --- | --- |
+          | ![Before, disabled radio labels match available labels](./radios/before.png) | ![After, disabled radio labels are dimmed](./radios/after.png) |
+
+          """
+          pattern=r"(?ms)^## Visual evidence\s*\n.*?(?=^## |^<!-- CURSOR_SUMMARY -->|\Z)"
+          updated,count=re.subn(pattern,lambda _:evidence,body,count=1)
+          assert count==1
+          (tmp/"body.md").write_text(updated)
+          PY
+          gh pr edit 3620 --repo gyrinx-app/gyrinx --body-file "$RUNNER_TEMP/body.md" --attach ./radios/before.png --attach ./radios/after.png
