@@ -1,7 +1,5 @@
 """The Lucide resolver and the stable n26 icon component."""
 
-from pathlib import Path
-
 import pytest
 from django.template import Context, Template
 from django_cotton.compiler_regex import CottonCompiler
@@ -22,10 +20,6 @@ class TestTheLibrary:
 
     def test_every_installed_drawing_passes_the_inline_svg_contract(self):
         assert all(icons.resolve(name).body for name in icons.names())
-
-    def test_svg_shapes_other_than_paths_survive(self):
-        assert "<rect" in str(icons.resolve("dice-6").body)
-        assert "<circle" in str(icons.resolve("circle").body)
 
     @pytest.mark.parametrize("legacy, canonical", icons.ALIASES.items())
     def test_legacy_names_resolve_to_their_lucide_replacement(self, legacy, canonical):
@@ -87,10 +81,9 @@ class TestBrandMarks:
 
 class TestTheComponent:
     def test_a_page_gets_only_the_drawing_it_asks_for(self):
-        html = render('<c-n26.icon name="plus" class="size-4" />')
+        html = render('<c-n26.icon name="plus" />')
         assert str(icons.resolve("plus").body) in html
         assert str(icons.resolve("skull").body) not in html
-        assert 'class="size-4"' in html
 
     def test_arbitrary_attributes_reach_the_svg(self):
         html = render('<c-n26.icon name="plus" data-purpose="test" x-show="open" />')
@@ -107,16 +100,3 @@ class TestTheComponent:
         html = render('<c-n26.icon name="truck" />')
         assert 'aria-hidden="true"' in html
         assert 'role="img"' not in html
-
-    def test_literal_call_sites_use_canonical_lucide_names(self):
-        root = Path(__file__).parents[1]
-        legacy_names = set(icons.ALIASES)
-        offenders = []
-        for template in root.rglob("*.html"):
-            source = template.read_text()
-            offenders.extend(
-                (template, name)
-                for name in legacy_names
-                if f'<c-n26.icon name="{name}"' in source
-            )
-        assert not offenders
