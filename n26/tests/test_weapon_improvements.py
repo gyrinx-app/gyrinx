@@ -362,8 +362,9 @@ def test_clear_cannot_broaden_a_named_weapon_selector(default_pack):
     assert selector.is_one_of.get().weapons.get() == weapon
 
 
+@pytest.mark.parametrize("single_choice", [False, True])
 def test_counter_payment_projects_weapon_strength_through_confirmation(
-    ended_sequence, player, client
+    ended_sequence, player, client, single_choice
 ):
     gang, fighter, start = ended_sequence
     enhance_weapon.create()
@@ -395,6 +396,14 @@ def test_counter_payment_projects_weapon_strength_through_confirmation(
         authoring.ef_changes_stat(strength, "improve", 2),
         attach_to=bonus,
     )
+    if single_choice:
+        rule.improvements.exclude(name__in=["Improve Strength", "Knockback"]).delete()
+        authoring.modifier(
+            "Grip weight",
+            authoring.targets_weapons(),
+            authoring.ef_adds(Trait.objects.get(name="Heavy")),
+            attach_to=bonus,
+        )
     authoring.modifier(
         "Powered grip",
         authoring.targets_model(authoring.counter_at_least(counter, 1)),
@@ -418,18 +427,24 @@ def test_counter_payment_projects_weapon_strength_through_confirmation(
 
     assert current_strength() == "6"
     page = start(action)
-    row = next(
-        r
-        for r in page["facts"]["weaponProfiles"]
-        if r["profile"] == "Improve Strength" and r["weapon"] == weapon.name
-    )
     expected = {"label": "Strength", "value": "4 → 5"}
-    assert expected in row["stat_changes"]
-    response = client.post(
-        page["commandHref"], {**page["values"], "selection": row["value"]}
-    )
-    assert response.status_code == 200, response.content
-    review = client.get(response.json()["nextUrl"], follow=True).context["action_props"]
+    if single_choice:
+        assert page["facts"]["stage"] == "review"
+        review = page
+    else:
+        row = next(
+            r
+            for r in page["facts"]["weaponProfiles"]
+            if r["profile"] == "Improve Strength" and r["weapon"] == weapon.name
+        )
+        assert expected in row["stat_changes"]
+        response = client.post(
+            page["commandHref"], {**page["values"], "selection": row["value"]}
+        )
+        assert response.status_code == 200, response.content
+        review = client.get(response.json()["nextUrl"], follow=True).context[
+            "action_props"
+        ]
     assert (
         expected
         in ActionRecord.objects.get(action=action).review["target"]["stat_changes"]

@@ -165,6 +165,24 @@ def equipped_profiles(fold, section_id):
     return sorted(weapons, key=lambda entry: (entry[0], entry[1]))
 
 
+def choices(record):
+    from n26.core.action_records import post_payment_counters, quote_for
+
+    balances = (
+        post_payment_counters(
+            quote_for(record.fighter, record.action, gang=record.gang)
+        )
+        if record.state == ActionRecord.State.STARTED
+        else None
+    )
+    return [
+        row
+        for row, _ in roster(
+            record, record.outcome.operation, counter_balances=balances
+        )
+    ]
+
+
 def roster(record, config, *, counter_balances=None):
     if isinstance(config, ImproveWeapon):
         yield from weapon_improvements.roster(

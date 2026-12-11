@@ -964,10 +964,10 @@ def save_action_choices(op, record, *, outcome, terms):
         isinstance(outcome.operation, (ModifyWeaponProfile, ImproveWeapon))
         and not terms
     ):
-        from n26.core.weapon_profile_actions import roster
+        from n26.core import weapon_profile_actions
 
         choices = [
-            row for row, _ in roster(record, outcome.operation) if not row["reason"]
+            row for row in weapon_profile_actions.choices(record) if not row["reason"]
         ]
         if len(choices) == 1:
             return review_action(
