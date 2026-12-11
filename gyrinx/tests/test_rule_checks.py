@@ -1,5 +1,8 @@
 """The rule-check runner agrees with its fixtures and with this tree."""
 
+import importlib.util
+import io
+import json
 import subprocess
 import sys
 from pathlib import Path
@@ -19,21 +22,85 @@ def _run(*args: str) -> subprocess.CompletedProcess[str]:
         capture_output=True,
         text=True,
         check=False,
+        stdin=subprocess.DEVNULL,
     )
+
+
+def _load_runner():
+    spec = importlib.util.spec_from_file_location("rule_checks_cli", SCRIPT)
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
 
 
 def test_rule_checks_self_test_and_repo_scan():
     """--self-test proves the fixtures, and the repo scan holds the ceiling."""
     self_test = _run("--self-test")
     repo = _run()
+    hook = _run("--hook")
     assert self_test.returncode == 0, self_test.stdout + self_test.stderr
     assert repo.returncode == 0, repo.stdout + repo.stderr
+    assert hook.returncode == 0, hook.stdout + hook.stderr
     assert "raw-markup fail: passed" in self_test.stdout
     assert "raw-markup ok: passed" in self_test.stdout
     assert "cotton fail: passed" in self_test.stdout
     assert "cotton ok: passed" in self_test.stdout
     assert "alpine fail: passed" in self_test.stdout
     assert "alpine ok: passed" in self_test.stdout
+    assert "microcopy fail: passed" in self_test.stdout
+    assert "microcopy ok: passed" in self_test.stdout
     assert "raw-markup: ok" in repo.stdout
     assert "cotton: ok" in repo.stdout
     assert "alpine: ok" in repo.stdout
+    assert "microcopy: ok" in repo.stdout
+    assert "microcopy: ok" in hook.stdout
+
+
+def test_microcopy_warn_exits_0_and_hook_exits_2(tmp_path, monkeypatch, capsys):
+    """A warning prints and exits 0. --hook prints it on stderr and exits 2."""
+    runner = _load_runner()
+    page = tmp_path / "gyrinx" / "templates" / "page.html"
+    page.parent.mkdir(parents=True)
+    page.write_text("<p>Battle recorded successfully.</p>\n")
+    monkeypatch.setattr(runner, "repo_root", lambda: tmp_path)
+    monkeypatch.setattr(runner.sys, "stdin", io.StringIO(""))
+
+    assert runner.main(["microcopy"]) == 0
+    clean = capsys.readouterr()
+    assert "microcopy: warn:" in clean.out
+    assert "successfully" in clean.out
+    assert clean.err == ""
+
+    assert runner.main(["microcopy", "--hook"]) == 2
+    hooked = capsys.readouterr()
+    assert "microcopy: warn:" in hooked.err
+    assert "successfully" in hooked.err
+    assert "successfully" not in hooked.out
+
+    page.write_text("<p>Battle recorded.</p>\n")
+    assert runner.main(["microcopy"]) == 0
+    assert "microcopy: ok" in capsys.readouterr().out
+    assert runner.main(["microcopy", "--hook"]) == 0
+
+
+def test_microcopy_hook_payload_scans_only_the_edit(tmp_path, monkeypatch, capsys):
+    """PostToolUse JSON warns about the new text, not the rest of the file."""
+    runner = _load_runner()
+    page = tmp_path / "gyrinx" / "templates" / "page.html"
+    page.parent.mkdir(parents=True)
+    page.write_text("<p>Please wait.</p>\n")
+    monkeypatch.setattr(runner, "repo_root", lambda: tmp_path)
+    payload = {
+        "tool_input": {
+            "file_path": str(page),
+            "old_string": "Please wait.",
+            "new_string": "Battle recorded successfully.",
+        }
+    }
+    monkeypatch.setattr(runner.sys, "stdin", io.StringIO(json.dumps(payload)))
+
+    assert runner.main(["microcopy", "--hook"]) == 2
+    hooked = capsys.readouterr()
+    assert "successfully" in hooked.err
+    assert "Please" not in hooked.err
+    assert "(this edit)" in hooked.err

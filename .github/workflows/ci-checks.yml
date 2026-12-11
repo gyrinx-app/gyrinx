@@ -81,7 +81,11 @@ jobs:
         run: npm run lint:ast
 
       - name: Check rule checks
-        run: ./scripts/rule_checks.sh
+        # microcopy diffs origin/main. A depth-1 checkout has no merge base;
+        # the rule then compares the two tips. The fetch makes that ref exist.
+        run: |
+          git fetch --no-tags --depth=1 origin main:refs/remotes/origin/main
+          ./scripts/rule_checks.sh
 
       - name: Check Python types with ty
         run: uv run ty check

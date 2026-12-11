@@ -229,8 +229,8 @@ pytest `FAILURES` excerpt.
 Compare a branch with `origin/main`. Fetch, then
 `git diff origin/main...HEAD`, or use `gh pr diff <number>`. A local `main`
 that has not been fast-forwarded makes `git diff main...HEAD` include weeks
-of already-merged files. `scripts/check_microcopy.py --diff` uses
-`origin/main` when that ref exists.
+of already-merged files. `python scripts/rule_checks.py` warns on
+microcopy in files changed since `origin/main` when that ref exists.
 
 - When authorised to merge a standalone PR into `main` opened by
   `@tgvashworth`, run `gh pr merge <number> --auto --squash` using the

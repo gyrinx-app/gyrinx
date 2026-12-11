@@ -5,13 +5,19 @@
     python scripts/rule_checks.py raw-markup
     python scripts/rule_checks.py cotton
     python scripts/rule_checks.py alpine
+    python scripts/rule_checks.py microcopy
     python scripts/rule_checks.py --self-test
     python scripts/rule_checks.py raw-markup --update
     python scripts/rule_checks.py alpine --update
     python scripts/rule_checks.py raw-markup --list btn
+    python scripts/rule_checks.py --hook
+    python scripts/rule_checks.py microcopy --hook
 
-Error findings exit 1. Warnings print and exit 0. ``--hook`` exits 2 when
-the only findings are warnings. The hook and CI do not pass ``--update``.
+Error findings exit 1. Warnings print and exit 0. ``--hook`` prints
+warnings on stderr and exits 2 when the only findings are warnings, so a
+Claude or Cursor hook can feed them back. A PostToolUse JSON payload on
+stdin is passed to a rule that accepts ``hook_payload``. The hook and CI
+do not pass ``--update``.
 
 ``scripts/rule_checks/`` holds rules, baselines, and examples. It is not a
 package: an ``__init__.py`` there would shadow this module.
@@ -22,6 +28,7 @@ from __future__ import annotations
 import argparse
 import importlib.util
 import inspect
+import json
 import shutil
 import sys
 import tempfile
@@ -88,9 +95,9 @@ def _select(rules: list, names: list[str]) -> list | None:
     return [by_id[name] for name in names]
 
 
-def _accepts_update(rule) -> bool:
+def _accepts(rule, name: str) -> bool:
     parameters = inspect.signature(rule.run).parameters
-    if "update" in parameters:
+    if name in parameters:
         return True
     return any(
         parameter.kind == inspect.Parameter.VAR_KEYWORD
@@ -98,13 +105,18 @@ def _accepts_update(rule) -> bool:
     )
 
 
-def call_run(rule, root: Path, *, update: bool) -> list:
-    if update and not _accepts_update(rule):
+def call_run(
+    rule, root: Path, *, update: bool, hook_payload: dict | None = None
+) -> list:
+    if update and not _accepts(rule, "update"):
         print(f"{rule.ID}: --update is not supported", file=sys.stderr)
         raise SystemExit(2)
-    if _accepts_update(rule):
-        return list(rule.run(root, update=update))
-    return list(rule.run(root))
+    kwargs = {}
+    if _accepts(rule, "update"):
+        kwargs["update"] = update
+    if hook_payload is not None and _accepts(rule, "hook_payload"):
+        kwargs["hook_payload"] = hook_payload
+    return list(rule.run(root, **kwargs))
 
 
 def _format(finding) -> str:
@@ -118,13 +130,49 @@ def _is_warn(finding) -> bool:
     return getattr(finding, "severity", "error") == "warn"
 
 
-def scan(rules: list, root: Path, *, update: bool, hook: bool) -> int:
+def _hook_payload() -> dict | None:
+    """PostToolUse JSON on stdin, or None when the CLI should scan files.
+
+    A terminal and an empty stdin keep the file scan, which is how
+    ``--hook`` reports a warning written on disk. A JSON object is the
+    edit payload and is not a file scan.
+    """
+    stdin = sys.stdin
+    if stdin is None or stdin.isatty():
+        return None
+    try:
+        raw = stdin.read()
+    except OSError, ValueError:
+        return None
+    if not raw.strip():
+        return None
+    try:
+        payload = json.loads(raw)
+    except json.JSONDecodeError:
+        return None
+    if not isinstance(payload, dict):
+        return None
+    return payload
+
+
+def scan(
+    rules: list,
+    root: Path,
+    *,
+    update: bool,
+    hook: bool,
+    hook_payload: dict | None = None,
+) -> int:
     errors = 0
     warns = 0
+    # stderr is what a hook exit of 2 feeds back to the agent.
+    finding_out = sys.stderr if hook else sys.stdout
     for rule in rules:
-        findings = call_run(rule, root, update=update)
+        findings = call_run(
+            rule, root, update=update, hook_payload=hook_payload if hook else None
+        )
         for finding in findings:
-            print(_format(finding))
+            print(_format(finding), file=finding_out)
             if _is_warn(finding):
                 warns += 1
             else:
@@ -203,7 +251,10 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument(
         "--hook",
         action="store_true",
-        help="Exit 2 when a rule reports a warning and no errors.",
+        help=(
+            "Exit 2 when the only findings are warnings. "
+            "A PostToolUse JSON object on stdin is scanned as the edit."
+        ),
     )
     parser.add_argument(
         "--list",
@@ -233,7 +284,14 @@ def main(argv: list[str] | None = None) -> int:
             print("--list needs one rule id", file=sys.stderr)
             return 2
         return list_pattern(selected[0], root, args.list)
-    return scan(selected, root, update=args.update, hook=args.hook)
+    payload = _hook_payload() if args.hook else None
+    return scan(
+        selected,
+        root,
+        update=args.update,
+        hook=args.hook,
+        hook_payload=payload,
+    )
 
 
 if __name__ == "__main__":

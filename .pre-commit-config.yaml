@@ -99,8 +99,9 @@ repos:
         pass_filenames: false
 
       # Rules the stock linters cannot express: the raw-markup ceiling,
-      # the Cotton call-site contract, and the Alpine ceiling. The wrapper
-      # runs python scripts/rule_checks.py with the worktree interpreter.
+      # the Cotton call-site contract, the Alpine ceiling, and microcopy
+      # warnings. The wrapper runs python scripts/rule_checks.py with the
+      # worktree interpreter.
       - id: rule-checks
         name: rule-checks
         entry: ./scripts/rule_checks.sh

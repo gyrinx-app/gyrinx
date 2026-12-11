@@ -202,10 +202,11 @@ Before finishing, read every new or changed string as a stranger mid-task who
 will read it exactly once. If any phrase draws attention to itself — a smile,
 a nice turn, a pause to decode — rewrite it until there is nothing to notice.
 
-`scripts/check_microcopy.py` warns (never blocks) about the greppable subset
-of these rules; run it over changed files, or let the PostToolUse hook do it.
-`--diff` compares `origin/main...HEAD` when that ref exists. A local `main`
-that has not been fast-forwarded includes already-merged files.
+`python scripts/rule_checks.py` warns (never blocks) about the greppable subset
+of these rules. It checks files changed since `origin/main...HEAD` when that
+ref exists, plus unstaged and untracked files. A local `main` that has not
+been fast-forwarded is not the diff base. The PostToolUse hook runs
+`scripts/rule_checks.sh --hook` and exits 2 so the warning is fed back.
 For a full pass over a diff, run the **copywriter** agent
 (`.claude/agents/copywriter.md`). Fetch, then diff `origin/main`, or use
 `gh pr diff <number>`.

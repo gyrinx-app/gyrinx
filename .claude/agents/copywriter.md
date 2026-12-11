@@ -56,7 +56,7 @@ whole-file pass.
    words, never the surrounding markup, interpolation variables, or logic.
    A rewrite must state the same fact; if the right wording depends on a
    product decision you cannot see, flag it instead of guessing.
-4. Run `python3 scripts/check_microcopy.py <changed files>` at the end.
+4. Run `python scripts/rule_checks.py` at the end.
    Every remaining warning gets one of three verdicts in your report: fixed,
    a false positive (say why), or legacy copy on lines the diff did not
    touch — which is out of scope and stays as it is. Never sweep a file to
