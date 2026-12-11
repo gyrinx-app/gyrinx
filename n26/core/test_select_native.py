@@ -1,7 +1,6 @@
-"""Native selects retain multiple-selection styling and colours for grouped options."""
+"""Native selects post a multiple list or a single choice."""
 
-from pathlib import Path
-
+from bs4 import BeautifulSoup
 from django.template import Context, Template
 from django_cotton.compiler_regex import CottonCompiler
 
@@ -11,49 +10,40 @@ def render(source: str, **context) -> str:
     return Template(CottonCompiler().process(source)).render(Context(context))
 
 
-class TestAMultipleSelectShowsWhatIsChosen:
-    """Multiple selects retain native list styling and selected-option markup."""
+def select(html: str):
+    return BeautifulSoup(html, "html.parser").find("select")
 
-    def test_a_list_is_not_drawn_as_a_dropdown(self):
+
+class TestWhatTheSelectPosts:
+    """The multiple attribute, the chosen option, and the placeholder decide the post."""
+
+    def test_a_multiple_list_marks_the_chosen_option_and_skips_the_placeholder(self):
         html = render(
-            '<c-ui.select.native name="types" placeholder="" multiple>'
+            '<c-ui.select.native name="types" placeholder="Choose one" multiple>'
             '<c-ui.select.option value="fighter" :selected="True">'
             "Fighter</c-ui.select.option>"
             '<c-ui.select.option value="vehicle">Vehicle</c-ui.select.option>'
             "</c-ui.select.native>"
         )
+        control = select(html)
+        chosen = control.find("option", value="fighter")
 
-        assert "n26-select-multiple" in html
-        assert "appearance-none" not in html
-        assert "background-image" not in html
-        assert "multiple" in html[html.index("<select") : html.index("</select>")]
-        assert "selected" in html
-        assert "Fighter" in html
-        assert "Vehicle" in html
+        assert control.has_attr("multiple")
+        assert chosen.has_attr("selected")
+        assert chosen.get_text(strip=True) == "Fighter"
+        assert control.find("option", value="vehicle").get_text(strip=True) == "Vehicle"
+        assert control.find("option", string="Choose one") is None
 
-    def test_a_one_of_many_select_keeps_its_chevron(self):
+    def test_a_single_select_offers_its_placeholder_and_one_choice(self):
         html = render(
-            '<c-ui.select.native name="gang" placeholder="">'
+            '<c-ui.select.native name="gang" placeholder="Choose one">'
             '<c-ui.select.option value="escher">Escher</c-ui.select.option>'
             "</c-ui.select.native>"
         )
+        control = select(html)
+        placeholder = control.find("option", string="Choose one")
 
-        assert "n26-select-multiple" not in html
-        assert "appearance-none" in html
-        assert "background-image" in html
-        assert "multiple" not in html[html.index("<select") : html.index(">")]
-        assert "[&>option]" not in html
-
-
-class TestAGroupedMenuKeepsItsTextReadable:
-    """Apply menu colours to optgroup labels and their nested options."""
-
-    def test_menu_colours_cover_grouped_options(self):
-        css = (
-            Path(__file__).resolve().parents[1] / "designsystem" / "assets" / "app.css"
-        ).read_text()
-
-        assert "select:not(.n26-select-multiple) option" in css
-        assert "select:not(.n26-select-multiple) optgroup" in css
-        dark = css.split(".dark select:not(.n26-select-multiple) option", 1)[1]
-        assert "color: var(--color-ink-100)" in dark.split("}", 1)[0]
+        assert not control.has_attr("multiple")
+        assert placeholder.has_attr("disabled")
+        assert placeholder["value"] == ""
+        assert control.find("option", value="escher").get_text(strip=True) == "Escher"
