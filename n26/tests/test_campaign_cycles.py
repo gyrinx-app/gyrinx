@@ -2940,18 +2940,21 @@ def test_develop_tactics_skips_only_usable_table_and_recovers_after_exhaustion(
 
 
 def test_develop_tactics_retries_an_exhausted_table_choice(
-    develop_tactics, player, client
+    develop_tactics, player, client, monkeypatch
 ):
-    from n26.core.models import GangTactic
+    from random import Random
+
+    from n26.core.models import GangTactic, LedgerEvent
     from n26.core.operations import operation
     from n26.core.tactics import tables
+    from n26.library.models.slots import Dice
 
     gang, fighter, action, start = develop_tactics
     choose = start(action, fighter)
     first, second = tables(gang)
     payload = {**choose["values"], "selection": first.key}
     with operation(gang, actor=player) as op:
-        op.roll_bonus_tactics(first.key, len(first.members))
+        op.roll_bonus_tactics(first.key, len(first.members), rng=Random(4))
 
     for _ in range(2):
         refusal = client.post(choose["commandHref"], payload)
@@ -2962,11 +2965,31 @@ def test_develop_tactics_retries_an_exhausted_table_choice(
         "action_props"
     ]
     assert review["facts"]["reviewChoice"]["title"] == second.name
-    assert client.post(review["commandHref"], review["values"]).status_code == 200
-    assert (
-        GangTactic.objects.get(action_record__isnull=False).picklist_id
-        == second.picklist.pk
+    held_roll, *other_rolls = Dice.rolls(second.dice)
+    held_member = second.landing(held_roll)
+    free_roll = next(
+        roll
+        for roll in other_rolls
+        if second.landing(roll).pickable_id != held_member.pickable_id
     )
+    # First draw the held tactic, then roll it 98 more times before landing
+    # on a different tactic. The accepted result must fit in the ledger.
+    rolls = iter([held_roll] * 99 + [free_roll])
+    monkeypatch.setattr(Dice, "roll", lambda *args: next(rolls))
+    with operation(gang, actor=player) as op:
+        op.roll_bonus_tactics(second.key, 1)
+
+    confirmation = client.post(review["commandHref"], review["values"])
+    assert confirmation.status_code == 200, confirmation.content
+    earned = GangTactic.objects.get(action_record__isnull=False)
+    assert earned.picklist_id == second.picklist.pk
+    assert earned.pickable_id == second.landing(free_roll).pickable_id
+    assert earned.roll == free_roll
+    event = LedgerEvent.objects.get(
+        action_record=earned.action_record, kind=LedgerEvent.Kind.TACTIC_GAINED
+    )
+    assert event.roll == free_roll
+    assert f"rolled {free_roll} after 98 rerolls" in event.note
 
 
 def test_develop_tactics_rechecks_a_draft_when_only_one_table_remains(
