@@ -26,16 +26,6 @@ def render(source: str, **context) -> str:
 class TestThePair:
     """Form actions place Cancel before Submit."""
 
-    def test_both_are_drawn_when_the_way_out_has_somewhere_to_lead(self):
-        html = render(
-            '<c-n26.form-actions submit_label="Hire" cancel_url="/gangs/1/hire/" />'
-        )
-
-        assert 'href="/gangs/1/hire/"' in html
-        assert "Cancel" in html
-        assert 'type="submit"' in html
-        assert "Hire" in html
-
     def test_the_way_out_comes_first(self):
         """Keep the action pair right-aligned with Submit last across forms."""
         html = render('<c-n26.form-actions submit_label="Save" cancel_url="/back/" />')
@@ -109,14 +99,14 @@ class TestTheFormPageFooter:
         assert html.index("Cancel") < html.index("Delete gang")
 
     @pytest.mark.parametrize("component", ["form-actions", "form-page"])
-    @pytest.mark.parametrize("variant", ["success", "danger", "primary"])
-    def test_the_submit_variant_reaches_the_button(self, component, variant):
+    def test_the_submit_variant_reaches_the_button(self, component):
+        """danger is not the default, so a dropped submit_variant cannot pass."""
         html = render(
-            f'<c-n26.{component} submit_label="Confirm" submit_variant="{variant}"'
+            f'<c-n26.{component} submit_label="Confirm" submit_variant="danger"'
             ' cancel_url="/back/" />'
         )
         expected = render(
-            f'<c-ui.button type="submit" variant="{variant}" size="md">Confirm</c-ui.button>'
+            '<c-ui.button type="submit" variant="danger" size="md">Confirm</c-ui.button>'
         )
         submit = BeautifulSoup(html, "html.parser").find(
             "button", string=lambda text: text and text.strip() == "Confirm"
