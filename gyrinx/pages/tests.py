@@ -116,10 +116,7 @@ def test_active_flatpage_aria_returns_empty_when_no_request():
 
 @pytest.mark.django_db
 class TestOptimizedRegexPatterns:
-    """Filter flatpages by URL depth without including root pages."""
-
     def setup_method(self):
-        """Create root and nested pages through depth three."""
         self.site = Site.objects.get(id=1)
 
         self.root_page = FlatPage.objects.create(
@@ -175,15 +172,15 @@ class TestOptimizedRegexPatterns:
             url__regex=r"^/[^/]+(?:/[^/]+){0,1}/?$",
         )
 
-        assert depth2_pages.count() == 2  # /about/ and /about/team/
+        assert depth2_pages.count() == 2
 
     def test_various_depths(self):
 
         test_cases = [
-            (0, 4),  # No depth limit - all pages
-            (1, 1),  # Only /about/
-            (2, 2),  # /about/ and /about/team/
-            (3, 3),  # /about/, /about/team/, /about/team/developers/
+            (0, 4),
+            (1, 1),
+            (2, 2),
+            (3, 3),
         ]
 
         for depth, expected_count in test_cases:
@@ -198,9 +195,8 @@ class TestOptimizedRegexPatterns:
                 flatpages = flatpages.filter(url__regex=r"^/[^/]+/?$")
             elif depth > 1:
                 flatpages = flatpages.filter(
-                    url__regex=r"^/[^/]+(?:/[^/]+){0,%d}/?$" % (depth - 1)  # noqa: UP031 - percent-format keeps the regex readable; an f-string needs {{}} doubling
+                    url__regex=r"^/[^/]+(?:/[^/]+){0,%d}/?$" % (depth - 1)  # noqa: UP031
                 )
 
-            # Exclude the root page whenever a positive depth filter is applied.
             if depth > 0:
                 assert flatpages.count() == expected_count

@@ -1,5 +1,3 @@
-"""The production legacy-key cleanup commits bounded, replay-safe batches."""
-
 from concurrent.futures import ThreadPoolExecutor
 from threading import Event as ThreadEvent
 from threading import Lock
@@ -23,7 +21,6 @@ from gyrinx.maintenance.tasks import (
 
 @pytest.fixture
 def legacy_events():
-    """The --nomigrations test schema omits the compatibility-only column."""
     with connection.cursor() as cursor:
         cursor.execute("ALTER TABLE core_event ADD COLUMN session_id varchar(40)")
     user = get_user_model().objects.create_user(username="session-scrub-test")

@@ -26,7 +26,6 @@ SENSITIVE_CONTEXT_KEY = re.compile(
 
 
 def redact_sensitive_context(value):
-    """Avoid persisting caller-supplied bearer secrets in event context."""
     if isinstance(value, dict):
         return {
             key: "[redacted]"
@@ -40,82 +39,57 @@ def redact_sensitive_context(value):
 
 
 class EventVerb(models.TextChoices):
-    """Verbs representing actions that can be taken."""
-
-    # CRUD
     CREATE = "create", "Create"
     UPDATE = "update", "Update"
     DELETE = "delete", "Delete"
     VIEW = "view", "View"
 
-    # Deletion
     ARCHIVE = "archive", "Archive"
     RESTORE = "restore", "Restore"
 
-    # Forms & Submissions
     SUBMIT = "submit", "Submit"
     CONFIRM = "confirm", "Confirm"
 
-    # User actions
     JOIN = "join", "Join"
     LEAVE = "leave", "Leave"
 
-    # Assignment
     ASSIGN = "assign", "Assign"
     UNASSIGN = "unassign", "Unassign"
 
-    # Activation
     ACTIVATE = "activate", "Activate"
     DEACTIVATE = "deactivate", "Deactivate"
 
-    # Approvals
     APPROVE = "approve", "Approve"
     REJECT = "reject", "Reject"
 
-    # IO
     IMPORT = "import", "Import"
     EXPORT = "export", "Export"
 
-    # Modification
     ADD = "add", "Add"
     REMOVE = "remove", "Remove"
     CLONE = "clone", "Clone"
     RESET = "reset", "Reset"
 
-    # Accounts
     LOGIN = "login", "Login"
     LOGOUT = "logout", "Logout"
     SIGNUP = "signup", "Signup"
 
-    # Click tracking
     CLICK = "click", "Click"
 
 
 class EventField(models.TextChoices):
-    """Fields (or groups of fields) that can be modified in events."""
-
-    # User-related fields
     PASSWORD = "password", "Password"
     EMAIL = "email", "Email"
     MFA = "mfa", "Multi-Factor Authentication"
     SESSION = "session", "Session"
 
-    # Fighter-related fields
     INFO = "info", "Info"
     STATS = "stats", "Stats"
 
 
 class Event(AppBase):
-    """
-    Model to track user actions throughout the application.
-
-    Each event represents a single action taken by a user on an object,
-    with structured data for analysis and unstructured data for flexibility.
-    """
-
     objects: HistoryAwareObjects[Self]
 
-    # Core event data
     noun = models.CharField(
         max_length=50,
         choices=noun_choices,
@@ -125,7 +99,6 @@ class Event(AppBase):
         max_length=50, choices=EventVerb.choices, help_text="The action being performed"
     )
 
-    # Derive the edition from the registered noun when saving.
     edition = models.CharField(
         max_length=20,
         choices=Edition.choices,
@@ -134,7 +107,6 @@ class Event(AppBase):
         help_text="The edition (or the platform) the action happened in",
     )
 
-    # Context columns for useful additional information
     object_id = models.UUIDField(
         null=True, blank=True, help_text="UUID of the object being acted upon"
     )
@@ -162,7 +134,6 @@ class Event(AppBase):
     request_id = models.CharField(max_length=32, null=True, blank=True, db_index=True)
     trace_id = models.CharField(max_length=32, null=True, blank=True, db_index=True)
 
-    # Field being modified (for UPDATE events)
     field = models.CharField(
         max_length=50,
         choices=EventField.choices,
@@ -171,7 +142,6 @@ class Event(AppBase):
         help_text="The field being modified for UPDATE events",
     )
 
-    # Additional unstructured context
     context = models.JSONField(
         default=dict, blank=True, help_text="Additional context data in JSON format"
     )
@@ -192,9 +162,6 @@ class Event(AppBase):
         return f"{self.owner} {self.verb} {self.noun} at {self.created}"
 
     def save(self, *args, **kwargs):
-        """Derive a missing or unknown edition, save the event and attempt stream logging."""
-        # Derive missing editions on every save, including direct model writes.
-        # Preserve an explicit, known edition.
         if not self.edition or self.edition == Edition.UNKNOWN:
             self.edition = edition_for_noun(self.noun)
 
@@ -203,7 +170,6 @@ class Event(AppBase):
         super().save(*args, **kwargs)
 
         try:
-            # Nouns belong to one edition, so event names need no edition prefix.
             track(
                 f"event_{self.verb}_{self.noun}",
                 n=1,
@@ -224,7 +190,6 @@ class Event(AppBase):
                 context=self.context,
             )
         except Exception as exc:
-            # Preserve the stored event if stream logging fails.
             logger.error(
                 "Failed to log event to stream",
                 extra={"error_type": type(exc).__name__},
@@ -232,7 +197,6 @@ class Event(AppBase):
 
 
 def ensure_json_serializable(data):
-    """Convert containers recursively, enums to values and unsupported objects to strings."""
     if isinstance(data, dict):
         return {k: ensure_json_serializable(v) for k, v in data.items()}
     elif isinstance(data, (list, tuple)):
@@ -249,8 +213,6 @@ def ensure_json_serializable(data):
             return str(data)
 
 
-# Use broad crawler patterns to exclude automated traffic from engagement.
-# Some device names may also match the bot pattern.
 BOT_USER_AGENT_RE = re.compile(
     r"bot|crawler|spider|slurp|read-aloud|bingpreview|facebookexternalhit",
     re.IGNORECASE,
@@ -258,13 +220,11 @@ BOT_USER_AGENT_RE = re.compile(
 
 
 def is_bot_request(request):
-    """True if the request's User-Agent identifies a crawler."""
     user_agent = request.META.get("HTTP_USER_AGENT", "")
     return bool(BOT_USER_AGENT_RE.search(user_agent))
 
 
 def fingerprint_session(session_key):
-    """Correlate events in one session without retaining its bearer token."""
     if not session_key:
         return None
     return hmac.new(
@@ -275,15 +235,7 @@ def fingerprint_session(session_key):
 def log_event(
     user, noun, verb, object=None, request=None, ip_address=None, field=None, **context
 ):
-    """Record a non-crawler event and return it, or None on failure.
-
-    Derive its edition from the registered noun. Read session and IP data from
-    the optional request, honour an explicit IP and convert context to JSON-safe
-    values. Convert UUID-backed object keys through to_uuid when available.
-    """
     try:
-        # Suppress only engagement events. A caller controls User-Agent, so it
-        # must never suppress sign-ins, account changes, or other writes.
         if (
             request is not None
             and verb in (EventVerb.VIEW, EventVerb.CLICK)
@@ -316,7 +268,6 @@ def log_event(
         }
 
         if object:
-            # Convert UUID-backed keys before writing the UUID relation column.
             object_id = object.pk
             as_uuid = getattr(object_id, "to_uuid", None)
             event_data["object_id"] = object_id if as_uuid is None else as_uuid()
@@ -332,8 +283,6 @@ def log_event(
                 "user_id": getattr(user, "id", None),
                 "noun": noun,
                 "verb": verb,
-                # Database exceptions can echo parameters, and context can
-                # contain credentials if a caller used an unrecognised key.
                 "error_type": type(exc).__name__,
             },
         )

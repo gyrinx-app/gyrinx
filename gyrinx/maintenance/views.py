@@ -1,15 +1,3 @@
-"""The console's own pages, and the helpers an operation's page needs.
-
-Kept out of ``admin.py`` deliberately: that module patches
-``admin.site.__class__`` when imported, so an edition importing it would install
-the maintenance site before ``gyrinx.analytics.admin`` runs and lose every
-maintenance route (see ``gyrinx.maintenance.registry``). Everything here is
-import-safe, so edition operation views can pull what they need from it.
-
-These views are plain functions. Mounting them — including the superuser gate —
-is ``admin.py``'s job, so no view can be published without the gate.
-"""
-
 import uuid as uuid_module
 from datetime import timedelta
 
@@ -43,11 +31,6 @@ __all__ = [
 
 
 def superuser_only(view):
-    """Wrap an admin view in a superuser check.
-
-    ``AdminSite.admin_view`` only enforces ``is_staff``; everything in the
-    console can mutate production data, so it needs the tighter gate.
-    """
 
     def wrapped(request, *args, **kwargs):
         if not (request.user.is_authenticated and request.user.is_superuser):
@@ -67,17 +50,10 @@ def superuser_only(view):
 
 
 def page_context(request, title, **extra):
-    """Admin chrome plus a title — what every console page starts from."""
     return {**admin.site.each_context(request), "title": title, **extra}
 
 
 def clean_list_scope(request):
-    """Validate the optional list-scope input.
-
-    Returns (list_id_or_None, error_message_or_None). A typo'd UUID is the
-    most likely input on the incremental-rollout box — it must produce a
-    friendly error, not a 500 from a UUID-typed ORM lookup.
-    """
     raw = (request.POST.get("list_id") or request.GET.get("list_id") or "").strip()
     if not raw:
         return None, None
@@ -88,14 +64,6 @@ def clean_list_scope(request):
 
 
 def running_guard(operation):
-    """A RUNNING record for this operation, if any — one chain at a time.
-
-    Idempotency makes a duplicate run harmless to the data, but it doubles
-    the walk and muddles the audit trail. (If the task runner died and left
-    a stale RUNNING record, mark it Failed in the Backfills admin first —
-    except for the stat-advancement cleanup, which reads its own records to
-    know what it already touched and ignores only Cancelled ones.)
-    """
     return (
         Backfill.objects.filter(operation=operation, status=Backfill.Status.RUNNING)
         .order_by("-created")
@@ -115,7 +83,6 @@ def maintenance_index_view(request):
 
 
 def scrub_event_sessions_view(request):
-    """Preview and start the bounded cleanup of legacy Event session keys."""
     from gyrinx.maintenance.tasks import (
         SESSION_SCRUB_OPERATION,
         count_legacy_session_keys,
@@ -123,8 +90,6 @@ def scrub_event_sessions_view(request):
     )
 
     if request.method == "POST":
-        # Serialize the empty-to-running transition across admin processes.
-        # Publish only after commit so the task can read its Backfill row.
         with transaction.atomic():
             with connection.cursor() as cursor:
                 cursor.execute(
@@ -230,11 +195,6 @@ def write_pause_view(request, scope):
 
 
 def _operations_listing():
-    """List runnable repairs with run counts, newest release date first.
-
-    Undated repairs sort last. Release dates also order repairs that have
-    never run.
-    """
     ran = _runs_by_operation()
     listing = [
         {
@@ -247,13 +207,11 @@ def _operations_listing():
         }
         for op in operations()
     ]
-    # Keep undated repairs last; preserve registration order for equal dates.
     listing.sort(key=lambda op: (op["added"] is None, _reverse_date(op["added"])))
     return listing
 
 
 def _reverse_date(added):
-    """A sort key putting later dates first."""
     return -added.toordinal() if added else 0
 
 
@@ -274,7 +232,6 @@ def _runs_by_operation():
 
 def backfill_detail_view(request, pk):
     backfill = get_object_or_404(Backfill, pk=pk)
-    # Use the operation's summary template, or render its summary as key/value pairs.
     operation = resolve_operation(backfill.operation)
     ctx = page_context(
         request,
@@ -286,15 +243,10 @@ def backfill_detail_view(request, pk):
 
 
 def backfill_cancel_view(request, pk):
-    """Request a stop for a RUNNING task chain. Sets the record to CANCELLED;
-    the chain checks this at the top of its next batch and bails, so the run
-    winds down within one batch (no infra intervention). No-op if the record
-    is already terminal."""
     backfill = get_object_or_404(Backfill, pk=pk)
     detail_url = reverse("admin:maintenance_backfill_detail", args=[backfill.id])
     if request.method != "POST":
         return HttpResponseRedirect(detail_url)
-    # Update only RUNNING records so cancellation cannot overwrite a completed result.
     updated = Backfill.objects.filter(pk=pk, status=Backfill.Status.RUNNING).update(
         status=Backfill.Status.CANCELLED, modified=timezone.now()
     )

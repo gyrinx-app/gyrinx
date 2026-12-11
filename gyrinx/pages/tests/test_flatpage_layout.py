@@ -1,5 +1,3 @@
-"""The default flat-page template renders responsive documentation chrome."""
-
 import pytest
 from bs4 import BeautifulSoup
 from django.contrib.flatpages.models import FlatPage

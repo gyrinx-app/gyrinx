@@ -1,5 +1,3 @@
-"""Redirect fallback after a flatpage lookup returns 404."""
-
 import pytest
 from django.contrib.flatpages.models import FlatPage
 from django.contrib.redirects.models import Redirect
@@ -9,7 +7,6 @@ from django.test import Client
 
 @pytest.fixture
 def moved_help_page(db):
-    """A help page that has moved under /help/n23/, with a redirect behind it."""
     site = Site.objects.get_current()
     page = FlatPage.objects.create(
         url="/help/n23/vehicles/",
@@ -39,7 +36,6 @@ def test_the_new_url_serves_the_page(client: Client, moved_help_page):
 
 @pytest.mark.django_db
 def test_redirect_survives_the_flatpage_catch_all(client: Client, moved_help_page):
-    """Exercise redirect middleware after the catch-all flatpage route returns 404."""
     assert not FlatPage.objects.filter(url="/help/vehicles/").exists()
     assert client.get("/help/vehicles/").status_code == 301
 
@@ -62,8 +58,4 @@ def test_empty_new_path_returns_gone(client: Client):
 def test_redirect_does_not_match_when_a_query_string_is_present(
     client: Client, moved_help_page
 ):
-    """Match the full request path, including its query string.
-
-    A redirect stored for the bare URL does not match that URL with a query.
-    """
     assert client.get("/help/vehicles/?from=nav").status_code == 404

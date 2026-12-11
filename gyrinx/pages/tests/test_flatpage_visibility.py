@@ -1,5 +1,3 @@
-"""Flatpage discovery and group-based access control."""
-
 import pytest
 from django.contrib.auth.models import Group, User
 from django.contrib.flatpages.models import FlatPage
@@ -11,7 +9,6 @@ from gyrinx.pages.models import FlatPageVisibility
 
 @pytest.fixture
 def flatpage(site):
-    """Create a test flatpage."""
     page = FlatPage.objects.create(
         url="/test-page/",
         title="Test Page",
@@ -23,7 +20,6 @@ def flatpage(site):
 
 @pytest.fixture
 def protected_flatpage(site):
-    """Create a test flatpage with visibility restrictions."""
     page = FlatPage.objects.create(
         url="/protected-page/",
         title="Protected Page",
@@ -35,26 +31,22 @@ def protected_flatpage(site):
 
 @pytest.fixture
 def group():
-    """Create a test group."""
     return Group.objects.create(name="Test Group")
 
 
 @pytest.fixture
 def another_group():
-    """Create another test group."""
     return Group.objects.create(name="Another Group")
 
 
 @pytest.fixture
 def user_with_group(user, group):
-    """Create a test user with group membership."""
     user.groups.add(group)
     return user
 
 
 @pytest.fixture
 def user_with_multiple_groups(user, group, another_group):
-    """Create a test user with multiple group memberships."""
     user.groups.add(group, another_group)
     return user
 
@@ -173,13 +165,11 @@ def test_flatpage_with_trailing_slash_redirect(site, group, user_with_group):
     client.login(username="testuser", password="password")
 
     response = client.get("/no-trailing-slash", follow=False)
-    # Permit the redirect or access failure according to APPEND_SLASH handling.
     assert response.status_code in [301, 404]
 
 
 @pytest.mark.django_db
 def test_superuser_access_to_protected_pages(protected_flatpage, group):
-    """Require group membership even for superusers."""
     visibility = FlatPageVisibility.objects.create(page=protected_flatpage)
     visibility.groups.add(group)
 

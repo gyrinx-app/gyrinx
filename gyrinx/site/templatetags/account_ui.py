@@ -1,5 +1,3 @@
-"""Allauth adapters using the rendered N26 controls as presentation recipes."""
-
 from copy import deepcopy
 from functools import lru_cache
 from html.parser import HTMLParser
@@ -16,7 +14,6 @@ def allauth_button_attrs(attrs):
     result = {
         key: attrs[key] for key in ("form", "id", "name", "value") if attrs.get(key)
     }
-    # Allauth buttons without a type rely on the native submit default.
     if not attrs.get("href"):
         result["type"] = attrs.get("type") or "submit"
     return result

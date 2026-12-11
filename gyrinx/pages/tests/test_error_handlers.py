@@ -1,5 +1,3 @@
-"""Custom error pages name the status, and a 500 shows one reportable id."""
-
 import re
 
 import pytest
@@ -39,7 +37,6 @@ def test_an_unknown_url_renders_the_custom_404(client):
     heading = document.find(
         "h2", string=lambda text: text and text.strip() == "Page not found"
     )
-    # The site nav also has a Home link. The recovery link sits with the heading.
     assert heading is not None
     panel = heading.find_parent("div")
 
@@ -57,7 +54,6 @@ def test_an_unknown_url_renders_the_custom_404(client):
     [None, "11111111-2222-4333-8444-555555555555"],
 )
 def test_the_500_page_shows_one_reportable_error_id(existing_id):
-    """A fresh request gets one id. A request that already has one keeps it."""
     request = RequestFactory().get("/")
     if existing_id is not None:
         request._security_error_id = existing_id

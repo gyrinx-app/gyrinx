@@ -18,9 +18,6 @@ from django.views.decorators.csrf import csrf_protect
 from gyrinx.pages.access import accessible_flatpages
 from gyrinx.pages.presentation import build_flatpage_presentation
 
-# Exclude Amazonbot and Bytespider, and discourage indexing fighter details,
-# print views and shared N26 gang pages. Keep the paths aligned with
-# edition URL configuration; test_robots.py checks that patterns resolve.
 ROBOTS_TXT = """\
 User-agent: Amazonbot
 Disallow: /
@@ -73,14 +70,12 @@ def flatpage(request, url):
 
 @csrf_protect
 def render_flatpage(request, page, *, site_id, template=None, custom_template=False):
-    """Render an accessible page while preserving Django's flatpage contract."""
     if page.registration_required and not request.user.is_authenticated:
         return redirect_to_login(request.path)
 
     template = template or loader.get_template("flatpages/default.html")
 
     if custom_template:
-        # Django's custom flatpage templates receive trusted editor HTML.
         page.title = mark_safe(page.title)  # nosec B703 B308
         page.content = mark_safe(page.content)  # nosec B703 B308
 

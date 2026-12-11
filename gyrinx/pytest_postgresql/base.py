@@ -1,11 +1,3 @@
-"""Use unlogged tables only in disposable pytest databases.
-
-Transactions, row locks, indexes and constraints use the normal PostgreSQL
-backend. Test data needs no recovery across a PostgreSQL crash; each fresh
-test run recreates it. Development and migration commands use the ordinary
-backend, and even this schema editor keeps tables logged outside ``test_*``.
-"""
-
 from django.db.backends.postgresql.base import DatabaseWrapper as PostgreSQLWrapper
 from django.db.backends.postgresql.schema import (
     DatabaseSchemaEditor as PostgreSQLSchemaEditor,

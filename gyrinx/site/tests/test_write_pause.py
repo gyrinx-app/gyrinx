@@ -139,15 +139,13 @@ def test_task_gate_releases_session_lock_when_body_raises(scope, exclusive_write
     with pytest.raises(RuntimeError):
         with task_delivery_gate(route, {}):
             raise RuntimeError("delivery failed")
-    # A different session must be able to drain after the exceptional delivery.
-    # The acquiring session could reacquire its own leaked lock and hide a leak.
     errors = []
 
     def pause_after_delivery():
         close_old_connections()
         try:
             pause_scope(scope.scope, actor=None, reason="Still drainable")
-        except Exception as exc:  # pragma: no cover - surfaced below
+        except Exception as exc:
             errors.append(exc)
         finally:
             close_old_connections()
@@ -171,8 +169,6 @@ def test_exclusive_task_gate_keeps_attempt_commit_outside_work_rollback(scope):
     with task_delivery_gate(route, {}) as admission:
         assert admission.allowed
         assert not connection.in_atomic_block
-        # Maintenance runners commit their attempt before opening the work's
-        # transaction. Admission must not turn both into one transaction.
         with transaction.atomic():
             WritePause.objects.filter(pk=scope.pk).update(reason="Attempt recorded")
         with pytest.raises(RuntimeError):
@@ -209,15 +205,13 @@ def test_exclusive_task_gate_drains_writes_and_holds_across_commit_gaps(
                 assert current.reason == "Author committed"
                 exclusive_admitted.set()
                 assert writer_started.wait(5)
-                # A queued writer must not prevent nested shared guards on the
-                # session that already owns exclusive admission.
                 with transaction.atomic(), write_guard(scope.scope):
                     WritePause.objects.filter(pk=scope.pk).update(
                         reason="Reset committed"
                     )
                 nested_guard_done.set()
                 assert release_delivery.wait(5)
-        except Exception as exc:  # pragma: no cover - surfaced below
+        except Exception as exc:
             errors.append(exc)
         finally:
             close_old_connections()
@@ -229,7 +223,7 @@ def test_exclusive_task_gate_drains_writes_and_holds_across_commit_gaps(
                 current = WritePause.objects.get(pk=scope.pk)
                 assert current.reason == "Reset committed"
                 writer_admitted.set()
-        except Exception as exc:  # pragma: no cover - surfaced below
+        except Exception as exc:
             errors.append(exc)
         finally:
             close_old_connections()
@@ -285,7 +279,7 @@ def test_exclusive_task_gate_timeout_defers_delivery(scope):
             with transaction.atomic(), write_guard(scope.scope):
                 admitted.set()
                 assert release.wait(5)
-        except Exception as exc:  # pragma: no cover - surfaced below
+        except Exception as exc:
             errors.append(exc)
         finally:
             close_old_connections()
@@ -305,14 +299,12 @@ def test_exclusive_task_gate_timeout_defers_delivery(scope):
 
     assert not thread.is_alive()
     assert errors == []
-    # Timeout leaves neither a transaction nor a session lock behind.
     with task_delivery_gate(route, {}) as admission:
         assert admission.allowed
 
 
 @pytest.mark.django_db(transaction=True)
 def test_admitted_delivery_can_take_transaction_guard_while_pause_waits(scope):
-    """A queued exclusive pause must not deadlock a delivery already admitted."""
     delivery_admitted = threading.Event()
     pause_started = threading.Event()
     nested_guard_done = threading.Event()
@@ -330,7 +322,7 @@ def test_admitted_delivery_can_take_transaction_guard_while_pause_waits(scope):
                 assert pause_started.wait(2)
                 with transaction.atomic(), write_guard(scope.scope):
                     nested_guard_done.set()
-        except Exception as exc:  # pragma: no cover - surfaced below
+        except Exception as exc:
             errors.append(exc)
         finally:
             close_old_connections()
@@ -343,7 +335,7 @@ def test_admitted_delivery_can_take_transaction_guard_while_pause_waits(scope):
             assert delivery_admitted.wait(2)
             pause_started.set()
             pause_scope(scope.scope, actor=None, reason="Drain")
-        except Exception as exc:  # pragma: no cover - surfaced below
+        except Exception as exc:
             errors.append(exc)
         finally:
             close_old_connections()

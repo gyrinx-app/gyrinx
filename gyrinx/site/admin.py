@@ -1,9 +1,3 @@
-"""Platform admin screens and notification broadcast forms.
-
-Broadcast audiences register through gyrinx.site.registry, keeping edition
-models out of this module.
-"""
-
 from django import forms
 from django.contrib import admin, messages
 from django.contrib.auth import get_user_model
@@ -43,13 +37,6 @@ class NotificationAdminForm(forms.ModelForm):
 
 
 class BroadcastForm(forms.Form):
-    """The broadcast composer. Its audience options come from the registry.
-
-    Audience choices and any fields those audiences need are built per instance
-    rather than declared on the class, because an edition may not have finished
-    registering when this module is first imported.
-    """
-
     subject = forms.CharField(max_length=255)
     content = forms.CharField(widget=TinyMCEWithUpload, required=False)
     notification_type = forms.ChoiceField(
@@ -67,9 +54,6 @@ class BroadcastForm(forms.Form):
         super().__init__(*args, **kwargs)
         audiences = broadcast_audiences()
         self.fields["audience"].choices = [(a.key, a.label) for a in audiences]
-        # Qualifier fields are optional at field level and enforced in clean()
-        # only for the audience that owns them — otherwise picking "all active
-        # users" would demand a campaign.
         qualifiers = []
         for audience in audiences:
             if audience.field_name and audience.field:
@@ -77,8 +61,6 @@ class BroadcastForm(forms.Form):
                 field.required = False
                 self.fields[audience.field_name] = field
                 qualifiers.append(audience.field_name)
-        # Keep each qualifier next to the dropdown that governs it, rather than
-        # trailing after the send-as-system checkbox.
         self.order_fields(
             ["subject", "content", "notification_type", "audience", *qualifiers]
         )
@@ -121,7 +103,6 @@ class NotificationAdmin(admin.ModelAdmin):
     readonly_fields = ["created", "modified", "read_at"]
 
     def save_model(self, request, obj, form, change):
-        # Default the recipient to the current admin on create if unset.
         if not change and obj.owner_id is None:
             obj.owner = request.user
         super().save_model(request, obj, form, change)
@@ -174,9 +155,6 @@ class ChangelogEntryTagAdmin(admin.ModelAdmin):
 
 @admin.register(ChangelogEntry)
 class ChangelogEntryAdmin(admin.ModelAdmin):
-    """Write the changelog where everything else is written: the body is
-    rich text through the same TinyMCE the rest of the admin uses."""
-
     list_display = ("date", "title", "tag_names")
     list_filter = ("tags",)
     ordering = ("-date", "-created")
@@ -195,12 +173,6 @@ class ChangelogEntryAdmin(admin.ModelAdmin):
 
 
 class FeatureFlagForm(forms.ModelForm):
-    """Normalise a typed feature slug before checking uniqueness.
-
-    A plain text field accepts input before slug cleaning. Unregistered slugs
-    may be stored but have no effect until code registers and uses them.
-    """
-
     slug = forms.CharField(
         max_length=50,
         label="Slug",
@@ -223,12 +195,6 @@ class FeatureFlagForm(forms.ModelForm):
 
 @admin.register(FeatureFlag)
 class FeatureFlagAdmin(admin.ModelAdmin):
-    """Edit feature access while keeping existing slugs read-only.
-
-    Code identifies features by slug, so changing one would disable lookups
-    for that feature.
-    """
-
     form = FeatureFlagForm
     list_display = ["name", "slug", "availability", "group"]
     list_filter = ["availability"]
@@ -236,7 +202,6 @@ class FeatureFlagAdmin(admin.ModelAdmin):
     list_select_related = ["group"]
 
     def get_readonly_fields(self, request, obj=None):
-        # Preserve inherited read-only fields and avoid displaying slug twice.
         fixed = list(super().get_readonly_fields(request, obj))
         if obj and "slug" not in fixed:
             fixed.append("slug")

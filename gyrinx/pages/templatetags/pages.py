@@ -16,7 +16,6 @@ register = template.Library()
 
 class FlatpageNode(template.Node):
     depth = 0
-    # Limit prefixed results to one additional path segment.
     children_only = False
 
     def __init__(self, context_name, starts_with=None, user=None):
@@ -52,12 +51,11 @@ class FlatpageNode(template.Node):
                 flatpages = flatpages.filter(url__regex=rf"^{prefix}[^/]+/?$")
 
         if self.depth:
-            # Use a single-segment pattern for root pages.
             if self.depth == 1:
                 flatpages = flatpages.filter(url__regex=r"^/[^/]+/?$")
             else:
                 flatpages = flatpages.filter(
-                    url__regex=r"^/[^/]+(?:/[^/]+){0,%d}/?$" % (self.depth - 1)  # noqa: UP031 - percent-format keeps the regex readable; an f-string needs {{}} doubling
+                    url__regex=r"^/[^/]+(?:/[^/]+){0,%d}/?$" % (self.depth - 1)  # noqa: UP031
                 )
 
         context[self.context_name] = flatpages
@@ -66,12 +64,6 @@ class FlatpageNode(template.Node):
 
 @register.tag
 def get_pages(parser, token):
-    """Assign accessible flatpages on the current site to a template variable.
-
-    Syntax: get_pages [url_prefix] [for user] as context_name. Resolve the
-    optional prefix and user from the template context; without a user,
-    include only publicly discoverable pages.
-    """
     bits = token.split_contents()
     syntax_message = (
         "{tag_name} expects a syntax of {tag_name} "
@@ -108,10 +100,6 @@ def get_root_pages(parser, token):
 
 @register.tag
 def get_child_pages(parser, token):
-    """Assign accessible direct children of a URL prefix to a template variable.
-
-    Syntax: get_child_pages parent_url [for user] as context_name.
-    """
     node = get_pages(parser, token)
     if node.starts_with is None:
         raise template.TemplateSyntaxError(
@@ -124,9 +112,6 @@ def get_child_pages(parser, token):
 
 @register.simple_tag
 def pages_path_segment(path, segment):
-    """
-    Return the segment of the path at the given index.
-    """
     if not path:
         return "/"
     if path.endswith("/"):
@@ -138,9 +123,6 @@ def pages_path_segment(path, segment):
 
 @register.simple_tag
 def pages_path_parent(path):
-    """
-    Return the parent of the segment of the path by removing the last segment.
-    """
     if not path:
         return "/"
     if path.endswith("/"):
@@ -150,9 +132,6 @@ def pages_path_parent(path):
 
 @register.simple_tag(takes_context=True)
 def pages_parent(context, page):
-    """
-    Return the parent of the page.
-    """
     parent_url = pages_path_parent(page.url)
     request = context.get("request")
     site_id = get_current_site(request).pk if request else settings.SITE_ID
@@ -170,19 +149,11 @@ def pages_parent(context, page):
 
 @register.simple_tag
 def page_depth(page):
-    """
-    Return the depth of the page in the site's hierarchy.
-    """
     return max(page.url.count("/") - 2, 0)
 
 
 @register.simple_tag(takes_context=True)
 def get_page_by_url(context, url):
-    """
-    Return the page with the given URL.
-
-    The lookup observes the current site and the requesting user's access.
-    """
     request = context.get("request")
     site_id = get_current_site(request).pk if request else settings.SITE_ID
     user = request.user if request else None
@@ -198,9 +169,6 @@ def get_page_by_url(context, url):
 
 
 def slugify(text):
-    """
-    Convert the provided text into a slug suitable for use as an HTML id.
-    """
     text = text.lower()
     text = re.sub(r"[^\w\s-]", "", text)
     text = re.sub(r"[-\s]+", "-", text)
@@ -208,18 +176,12 @@ def slugify(text):
 
 
 def _normalize_path(path):
-    """Normalize a path to ensure it ends with a trailing slash."""
     if not path.endswith("/"):
         return path + "/"
     return path
 
 
 def _is_flatpage_active(context, url):
-    """
-    Check if the current request path matches the given flatpage URL.
-
-    Normalizes both the request path and the URL to ensure consistent comparison.
-    """
     request = context.get("request")
     if not request:
         return False
@@ -232,30 +194,16 @@ def _is_flatpage_active(context, url):
 
 @register.simple_tag(takes_context=True)
 def active_flatpage(context, url):
-    """
-    Return 'active' if the current request path matches the given flatpage URL.
-
-    Usage:
-        {% active_flatpage '/help/' %}
-    """
     return "active" if _is_flatpage_active(context, url) else ""
 
 
 @register.simple_tag(takes_context=True)
 def active_flatpage_aria(context, url):
-    """
-    Return 'aria-current="page"' if the current request path matches the given flatpage URL.
-
-    Usage:
-        {% active_flatpage_aria '/help/' %}
-    """
     return 'aria-current="page"' if _is_flatpage_active(context, url) else ""
 
 
 @dataclass
 class Heading:
-    """One heading found in a flat page's content."""
-
     level: int
     text: str
     slug: str
@@ -264,19 +212,11 @@ class Heading:
 
 @dataclass
 class ParsedContent:
-    """A flat page's HTML with its headings made linkable, plus those headings."""
-
     html: str
     headings: list[Heading]
 
 
 def parse_headings(html):
-    """Add unique heading IDs, fragment links and icons to trusted article HTML.
-
-    Avoid IDs already present anywhere in the document by appending numeric
-    suffixes. Return marked-safe HTML and a flat heading list in document order.
-    This function does not sanitise the input.
-    """
     soup = BeautifulSoup(html or "", "html.parser")
     headings = []
     seen = {tag["id"] for tag in soup.find_all(id=True)}
@@ -313,10 +253,6 @@ def parse_headings(html):
 
 
 def nest_headings(headings):
-    """Nest headings under the nearest earlier heading with a lower level number.
-
-    Skipped levels still nest under that preceding parent.
-    """
     roots = []
     stack = []
     for heading in headings:
@@ -333,13 +269,11 @@ def nest_headings(headings):
 
 @register.filter
 def add_heading_links(html):
-    """Add heading links to trusted HTML without sanitising it."""
     return parse_headings(html).html
 
 
 @register.simple_tag
 def page_contents(page):
-    """Render nested heading links when Show contents is enabled and headings exist."""
     if not FlatPageOptions.objects.filter(page=page, show_contents=True).exists():
         return ""
     headings = nest_headings(parse_headings(page.content).headings)
@@ -350,10 +284,6 @@ def page_contents(page):
 
 @register.simple_tag
 def page_introduction(page):
-    """Render the separately authored introduction when nonblank.
-
-    The default layout places the introduction in the article header.
-    """
     introduction = (
         FlatPageOptions.objects.filter(page=page)
         .values_list("introduction", flat=True)

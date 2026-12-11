@@ -1,5 +1,3 @@
-"""Serialize disposable test schema creation across PostgreSQL workers."""
-
 from django.db.backends.base.base import BaseDatabaseWrapper
 from django.db.backends.postgresql.creation import (
     DatabaseCreation as PostgreSQLCreation,
@@ -7,7 +5,7 @@ from django.db.backends.postgresql.creation import (
 
 # All workers use the same postgres database and two-integer key namespace.
 # Schema DDL shares the server's lock table even across separate test databases.
-_SCHEMA_CREATION_LOCK = (0x47595258, 0x50595453)  # GYRX / PYTS
+_SCHEMA_CREATION_LOCK = (0x47595258, 0x50595453)
 
 
 class DatabaseCreation(PostgreSQLCreation):

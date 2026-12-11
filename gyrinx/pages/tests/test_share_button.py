@@ -1,5 +1,3 @@
-"""The Share button on a help page remains a real link to the page."""
-
 import pytest
 from bs4 import BeautifulSoup
 from django.contrib.flatpages.models import FlatPage
