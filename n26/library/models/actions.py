@@ -298,6 +298,8 @@ class ModifyWeaponProfile(Content):
 
 
 class ImproveWeapon(Content):
+    """Set which weapons qualify and which permanent improvements a player can choose."""
+
     family = Family.FOUNDATION
     name = models.CharField(max_length=200)
     rating_gain = models.PositiveIntegerField(default=0)
