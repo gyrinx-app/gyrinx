@@ -2401,3 +2401,22 @@ class TestTableCommands:
         )
         assert response.status_code == 422
         assert not AssetTable.objects.filter(name="Dust Falls Turf").exists()
+
+    def test_an_empty_json_post_is_not_reported_as_saved(
+        self, client, campaign, territory, arbitrator
+    ):
+        client.force_login(arbitrator)
+        created = client.post(
+            reverse("n26-campaign-new-table", args=[campaign.pk]),
+            {"asset_type": str(territory.pk), "name": "Dust Falls Turf", "dice": "d3"},
+        )
+        for address in (
+            reverse("n26-campaign-new-table", args=[campaign.pk]),
+            created["Location"],
+        ):
+            response = json_post(client, address, {})
+            assert response.status_code == 422
+            body = response.json()
+            assert body["errors"]
+            assert "nextUrl" not in body
+        assert AssetTable.objects.filter(name="Dust Falls Turf").count() == 1

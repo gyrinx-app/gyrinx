@@ -69,7 +69,7 @@ def _views():
 
 
 def respond(request, outcome, *, redirect_errors=False):
-    if outcome.errors:
+    if outcome.errors is not None:
         if accepts_json(request):
             return JsonResponse({"errors": outcome.errors}, status=outcome.status)
         messages.error(request, first_message(outcome.errors))
@@ -503,7 +503,10 @@ def new_table_page(request, pk):
     asset_types = views._campaign_asset_types(found).filter(
         ownership=AssetType.Ownership.HOLDING
     )
-    form = NewTableForm(request.POST or None, asset_types=asset_types)
+    form = NewTableForm(
+        request.POST if request.method == "POST" else None,
+        asset_types=asset_types,
+    )
     if request.method == "POST":
         response = _create_table(request, found, form)
         if response is not None:
@@ -614,7 +617,11 @@ def campaign_table_page(request, pk, table_pk):
     offered = views._holding_assets(
         found, include_staged=sees_staged(request.user)
     ).filter(asset_type=table.asset_type)
-    form = TableEntryForm(request.POST or None, offered=offered, table=table)
+    form = TableEntryForm(
+        request.POST if request.method == "POST" else None,
+        offered=offered,
+        table=table,
+    )
     if request.method == "POST":
         response = _add_entry(request, found, table, form)
         if response is not None:
