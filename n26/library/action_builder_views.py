@@ -74,20 +74,35 @@ def weapon_options():
     }
 
 
-def _improvement_draft(rule):
+def _weapon_group_fields(rule):
     groups = []
-    for scope in rule.selectors.prefetch_related(
-        "in_categories__categories", "has_traits__traits"
-    ):
-        required = [t for group in scope.has_traits.all() for t in group.traits.all()]
-        for group in scope.in_categories.all():
-            for cat in group.categories.all():
-                groups.append(
-                    {
-                        "category": str(cat.pk),
-                        "trait": str(required[0].pk) if required else "",
-                    }
-                )
+    scopes = list(
+        rule.selectors.prefetch_related(
+            "in_categories__categories", "has_traits__traits", "is_one_of__weapons"
+        )
+    )
+    for scope in scopes:
+        categories = list(scope.in_categories.all())
+        traits = list(scope.has_traits.all())
+        required = [t for group in traits for t in group.traits.all()]
+        if (
+            scope.is_one_of.all()
+            or len(categories) != 1
+            or not categories[0].categories.all()
+            or len(traits) > 1
+            or len(required) > 1
+        ):
+            return [], [str(s) for s in scopes]
+        groups.extend(
+            {"category": str(cat.pk), "trait": str(required[0].pk) if required else ""}
+            for cat in categories[0].categories.all()
+        )
+    return groups, [] if scopes else ["All weapons"]
+
+
+def _improvement_draft(rule, groups=None):
+    if groups is None:
+        groups, _ = _weapon_group_fields(rule)
     options = []
     for row in rule.improvements.prefetch_related(
         "modifiers", "required_traits", "excluded_traits", "ranks"
@@ -157,8 +172,11 @@ def weapon_improvement_editor(request, outcome):
             else ImproveWeapon.objects
         )
         rule = rules.get(pk=outcome.improve_weapon_id)
-        current = _improvement_draft(rule)
-        version = sha256(json.dumps(current, sort_keys=True).encode()).hexdigest()
+        groups, fixed_scopes = _weapon_group_fields(rule)
+        current = _improvement_draft(rule, groups)
+        version = sha256(
+            json.dumps([current, fixed_scopes], sort_keys=True).encode()
+        ).hexdigest()
         draft = current
         error = ""
         if saving:
@@ -172,6 +190,11 @@ def weapon_improvement_editor(request, outcome):
                     raise ValidationError("Choose valid improvements.")
                 draft = data
                 data = {key: data.get(key) for key in current}
+                if fixed_scopes and data["weaponGroups"] != groups:
+                    draft["weaponGroups"] = groups
+                    raise ValidationError(
+                        "This editor cannot change the saved weapon restrictions."
+                    )
                 if data != current:
                     build_improvements(
                         rule.name,
@@ -196,6 +219,7 @@ def weapon_improvement_editor(request, outcome):
             for w in catalogue.only("name", "qualifier", "annotation")
         ],
         "version": version,
+        "fixedScopes": fixed_scopes,
         "error": error,
     }
 

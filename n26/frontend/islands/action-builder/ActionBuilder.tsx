@@ -479,10 +479,12 @@ function ReferenceList({
 export function ImprovementFields({
     outcome,
     options,
+    fixedScopes,
     onChange,
 }: {
     outcome: Outcome;
     options: ActionBuilderProps;
+    fixedScopes?: string[];
     onChange: (v: Partial<Outcome>) => void;
 }) {
     const id = useId(),
@@ -516,80 +518,102 @@ export function ImprovementFields({
                 Include weapons in the gang stash
             </label>
             <SectionHeading level={4}>Eligible weapons</SectionHeading>
-            {groups.map((g, i) => (
-                <div className={panel} key={i}>
-                    <Stack>
-                        <Field
-                            label="Weapon category"
-                            htmlFor={id + "category" + i}
-                        >
-                            <Select
-                                id={id + "category" + i}
-                                labelText="Weapon category"
-                                options={options.weaponCategories || []}
-                                value={g.category}
-                                onChange={(category) =>
-                                    onChange({
-                                        weaponGroups: groups.map((r, j) =>
-                                            j === i ? { ...r, category } : r,
-                                        ),
-                                    })
-                                }
-                            />
-                        </Field>
-                        <Field
-                            label="Required trait"
-                            htmlFor={id + "required" + i}
-                        >
-                            <Select
-                                id={id + "required" + i}
-                                labelText="Required trait for category"
-                                placeholder="Any trait"
-                                options={traits}
-                                value={g.trait}
-                                onChange={(trait) =>
-                                    onChange({
-                                        weaponGroups: groups.map((r, j) =>
-                                            j === i ? { ...r, trait } : r,
-                                        ),
-                                    })
-                                }
-                            />
-                        </Field>
-                        <div>
-                            <Button
-                                type="button"
-                                variant="default"
-                                onClick={() =>
-                                    onChange({
-                                        weaponGroups: groups.filter(
-                                            (_, j) => i !== j,
-                                        ),
-                                    })
-                                }
-                            >
-                                Remove category
-                            </Button>
+            {fixedScopes?.length ? (
+                <Stack spacing="tight">
+                    {fixedScopes.map((scope, i) => (
+                        <Text variant="body" key={i}>
+                            {scope}
+                        </Text>
+                    ))}
+                    <Text variant="caption">
+                        These weapon restrictions are read-only in this editor.
+                    </Text>
+                </Stack>
+            ) : (
+                <>
+                    {" "}
+                    {groups.map((g, i) => (
+                        <div className={panel} key={i}>
+                            <Stack>
+                                <Field
+                                    label="Weapon category"
+                                    htmlFor={id + "category" + i}
+                                >
+                                    <Select
+                                        id={id + "category" + i}
+                                        labelText="Weapon category"
+                                        options={options.weaponCategories || []}
+                                        value={g.category}
+                                        onChange={(category) =>
+                                            onChange({
+                                                weaponGroups: groups.map(
+                                                    (r, j) =>
+                                                        j === i
+                                                            ? { ...r, category }
+                                                            : r,
+                                                ),
+                                            })
+                                        }
+                                    />
+                                </Field>
+                                <Field
+                                    label="Required trait"
+                                    htmlFor={id + "required" + i}
+                                >
+                                    <Select
+                                        id={id + "required" + i}
+                                        labelText="Required trait for category"
+                                        placeholder="Any trait"
+                                        options={traits}
+                                        value={g.trait}
+                                        onChange={(trait) =>
+                                            onChange({
+                                                weaponGroups: groups.map(
+                                                    (r, j) =>
+                                                        j === i
+                                                            ? { ...r, trait }
+                                                            : r,
+                                                ),
+                                            })
+                                        }
+                                    />
+                                </Field>
+                                <div>
+                                    <Button
+                                        type="button"
+                                        variant="default"
+                                        onClick={() =>
+                                            onChange({
+                                                weaponGroups: groups.filter(
+                                                    (_, j) => i !== j,
+                                                ),
+                                            })
+                                        }
+                                    >
+                                        Remove category
+                                    </Button>
+                                </div>
+                            </Stack>
                         </div>
-                    </Stack>
-                </div>
-            ))}
-            <div>
-                <Button
-                    type="button"
-                    variant="default"
-                    onClick={() =>
-                        onChange({
-                            weaponGroups: [
-                                ...groups,
-                                { category: "", trait: "" },
-                            ],
-                        })
-                    }
-                >
-                    Add weapon category
-                </Button>
-            </div>
+                    ))}
+                    <div>
+                        <Button
+                            type="button"
+                            variant="default"
+                            onClick={() =>
+                                onChange({
+                                    weaponGroups: [
+                                        ...groups,
+                                        { category: "", trait: "" },
+                                    ],
+                                })
+                            }
+                        >
+                            Add weapon category
+                        </Button>
+                    </div>
+                </>
+            )}
             <SectionHeading level={4}>Improvements</SectionHeading>
             {improvements.map((row, i) => (
                 <details className={panel} key={i}>

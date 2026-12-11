@@ -233,44 +233,55 @@ def owned_weapons(record, rule):
         return
     index = build_modifier_index(carriers(card, *card.members.values()))
     compute_gang(card, index)
-    hosts = [(actor, record.fighter.name, str(record.fighter_id), index)]
+    hosts = [([actor], record.fighter.name, str(record.fighter_id), index)]
     if rule.include_stash and card.stash_roots:
         stash = Card(None, roots=card.stash_roots)
+        copies = [
+            Card(None, roots=[node])
+            for node in stash.all_nodes()
+            if node.assignment
+            and (
+                isinstance(node.assignable, Weapon)
+                or (node.is_weapon_profile and node.assignment.parent_id is None)
+            )
+        ]
         hosts.append(
-            (stash, "Gang stash", "stash", build_modifier_index(carriers(stash)))
+            (copies, "Gang stash", "stash", build_modifier_index(carriers(stash)))
         )
     selectors = [scope.as_selector() for scope in scopes(rule)]
-    for host, label, host_id, mod_index in hosts:
-        fold = compute(host, mod_index)
+    for cards, label, host_id, mod_index in hosts:
         entries = []
-        for node in host.all_nodes():
-            if not node.assignment or node.suppressed or node.broadcast:
-                continue
-            if isinstance(node.assignable, Weapon):
-                profiles = [
-                    fold.weapon(p)
-                    for p in node.children
-                    if p.is_weapon_profile and not p.suppressed and p.assignment
-                ]
-                name = node.assignable.name
-            elif node.is_weapon_profile and node.assignment.parent_id is None:
-                profiles = [fold.weapon(node)]
-                name = node.assignable.weapon.name
-            else:
-                continue
-            profiles = playable_profiles(profiles)
-            if profiles and (
-                not selectors
-                or any(
-                    selector.matches(p.matchable())
-                    for p in profiles
-                    for selector in selectors
-                )
-            ):
-                entries.append((node, name, profiles))
-        totals = Counter(name for _, name, _ in entries)
+        for host in cards:
+            fold = compute(host, mod_index)
+            nodes = host.all_nodes() if host.miniature else host.roots
+            for node in nodes:
+                if not node.assignment or node.suppressed or node.broadcast:
+                    continue
+                if isinstance(node.assignable, Weapon):
+                    profiles = [
+                        fold.weapon(p)
+                        for p in node.children
+                        if p.is_weapon_profile and not p.suppressed and p.assignment
+                    ]
+                    name = node.assignable.name
+                elif node.is_weapon_profile and node.assignment.parent_id is None:
+                    profiles = [fold.weapon(node)]
+                    name = node.assignable.weapon.name
+                else:
+                    continue
+                profiles = playable_profiles(profiles)
+                if profiles and (
+                    not selectors
+                    or any(
+                        selector.matches(p.matchable())
+                        for p in profiles
+                        for selector in selectors
+                    )
+                ):
+                    entries.append((node, name, profiles, host))
+        totals = Counter(name for _, name, _, _ in entries)
         seen = Counter()
-        for node, name, profiles in sorted(
+        for node, name, profiles, host in sorted(
             entries, key=lambda row: (row[1], str(row[0].key))
         ):
             seen[name] += 1

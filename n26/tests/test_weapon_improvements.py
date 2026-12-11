@@ -65,6 +65,15 @@ def test_a_paid_improvement_advances_each_profile_of_one_copy(
         op.assign(action, miniature=fighter)
         chosen = op.give_weapon(fighter, weapon, paid=25)
         if stashed:
+            gear = authoring.create_wargear("Loose stash equipment")
+            heavy = Trait.objects.get(name="Heavy")
+            authoring.modifier(
+                "Heavy while equipped",
+                authoring.targets_weapons(),
+                authoring.ef_adds(heavy),
+                attach_to=gear,
+            )
+            op.assign(gear, stash=gang.stash)
             op.move(chosen, gang.stash)
     sample = ActionRecord(gang=gang, fighter=fighter, action=action)
     assert all(
@@ -84,6 +93,14 @@ def test_a_paid_improvement_advances_each_profile_of_one_copy(
     balance = gang.recompute_credits()
     page = start(action)
     assert page["facts"]["wholeWeapons"]
+    if stashed:
+        strength = next(
+            row
+            for row in page["facts"]["weaponProfiles"]
+            if row["profile"] == "Improve Strength"
+        )
+        assert not strength["reason"]
+        assert all("Heavy" not in p["traits"] for p in strength["profileDetails"])
     option = next(
         x
         for x in page["facts"]["weaponProfiles"]
@@ -272,7 +289,6 @@ def test_staff_can_edit_seeded_improvements_and_stale_edits_keep_the_newer_rule(
     client.force_login(
         get_user_model().objects.create_user("weapon-author", is_staff=True)
     )
-    current = client.get(path).context["weapon_improvements"]
     category = Category.objects.get(
         name__iexact="Primitive weapons", section__name__iexact="Close combat weapons"
     )
@@ -289,6 +305,26 @@ def test_staff_can_edit_seeded_improvements_and_stale_edits_keep_the_newer_rule(
     )
     assert {"label": "Strength", "value": "S+1 → S+2"} in strength["lines"]
     assert client.get(path, {"preview_weapon": "invalid"}).status_code == 404
+    rule = outcome.improve_weapon
+    restricted = authoring.targets_weapons(
+        authoring.in_categories(category), authoring.is_one_of(weapon)
+    )
+    rule.selectors.add(restricted)
+    current = client.get(path).context["weapon_improvements"]
+    assert current["fixedScopes"]
+    tampered = {
+        **json.loads(current["draft"]),
+        "weaponGroups": [{"category": str(category.pk), "trait": ""}],
+    }
+    refused = client.post(
+        path,
+        {
+            "act": "weapon-improvements",
+            "draft": json.dumps(tampered),
+            "version": current["version"],
+        },
+    )
+    assert "restrictions" in refused.context["weapon_improvements"]["error"]
     values = json.loads(current["draft"])
     values["ratingGain"] = "8"
     payload = {
@@ -299,6 +335,7 @@ def test_staff_can_edit_seeded_improvements_and_stale_edits_keep_the_newer_rule(
     assert client.post(path, payload).status_code == 302
     outcome.improve_weapon.refresh_from_db()
     assert outcome.improve_weapon.rating_gain == 8
+    assert rule.selectors.filter(pk=restricted.pk).exists()
     values["ratingGain"] = "9"
     response = client.post(path, {**payload, "draft": json.dumps(values)})
     assert "changed" in response.context["weapon_improvements"]["error"]

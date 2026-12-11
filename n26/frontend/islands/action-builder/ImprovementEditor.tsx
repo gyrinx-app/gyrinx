@@ -18,6 +18,7 @@ import {
 
 export type ImprovementEditorProps = ActionBuilderProps & {
     version: string;
+    fixedScopes: string[];
     error: string;
     catalogue: { value: string; label: string }[];
 };
@@ -133,6 +134,7 @@ export function ImprovementEditor(props: ImprovementEditorProps) {
             <ImprovementFields
                 outcome={outcome}
                 options={props}
+                fixedScopes={props.fixedScopes}
                 onChange={(fields) => setOutcome({ ...outcome, ...fields })}
             />
             <input type="hidden" name="version" value={props.version} />
