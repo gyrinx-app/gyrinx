@@ -100,14 +100,16 @@ repos:
 
       # Rules the stock linters cannot express: the raw-markup ceiling,
       # the Cotton call-site contract, the Alpine ceiling, microcopy
-      # warnings, the safe known-set, and cotton-newline. The wrapper
-      # runs python scripts/rule_checks.py with the worktree interpreter.
+      # warnings, the safe known-set, cotton-newline, and gallery-demos.
+      # The wrapper runs python scripts/rule_checks.py with the worktree
+      # interpreter. catalog.py is included so a slug edit runs the check
+      # without an HTML change.
       - id: rule-checks
         name: rule-checks
         entry: ./scripts/rule_checks.sh
         language: script
         pass_filenames: false
-        files: (\.html$|^scripts/rule_checks)
+        files: (\.html$|^scripts/rule_checks|^n26/designsystem/catalog\.py$)
 
   - repo: https://github.com/pre-commit/pre-commit-hooks
     rev: v6.0.0

@@ -27,7 +27,8 @@ local step counter unless the interaction has a documented exception.
   `class=""` and pass it through. The gallery reads the comment and `<c-vars>`
   block to build its documentation.
 - Register each new or renamed component in `n26/designsystem/catalog.py` and
-  add demos so it appears in the gallery.
+  add `demos/<slug>/`. `python scripts/rule_checks.py gallery-demos` checks
+  the directory name.
 - Use `<c-n26.icon>` for new or edited general-purpose interface icons. Choose
   a Lucide name from `/n26/design/c/icon/`; add `label` when adjacent text does
   not explain the icon. Bespoke edition marks and data illustrations may use

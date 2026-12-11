@@ -5,7 +5,7 @@ pull request. The guidance is the `AGENTS.md` files, `.agents/skills/`,
 `.github/instructions/`, and `.github/copilot-instructions.md`. This
 document is the target shape: one catalogue, the tool that already expresses
 each kind of rule, and one small runner for what those tools cannot say.
-Steps 1, 2, and 4 through 8 have landed; the inventory records what is wired now.
+Steps 1, 2, and 4 through 9 have landed; the inventory records what is wired now.
 
 ## Inventory
 
@@ -33,6 +33,7 @@ is still custom code; it is one program instead of a new script per rule.
 | `scripts/lint_templates.py` | regex for old Bootstrap classes | not wired | Do not hook it. It overlaps the raw-markup ratchet. |
 | `n26/tests/sandbox/test_money_words.py` | discovers model fields and dataclass fields | pytest | No. Needs the Django app registry. |
 | `scripts/rule_checks.py` `cotton-newline` | file bytes of `gyrinx/templates/cotton/` end without `\n` | pre-commit `rule-checks` via `scripts/rule_checks.sh`; ci-checks; `gyrinx/tests/test_rule_checks.py` | Landed. `n26/core/templates/cotton/` is mixed, so it is not scanned. The pytest `test_component_files_have_no_trailing_newline` in `n23/core/tests/test_cotton_badge.py` stays until Pruner removes it. |
+| `scripts/rule_checks.py` `gallery-demos` | AST of `Component(slug=...)` literals in `n26/designsystem/catalog.py` against directory names under `templates/designsystem/demos/` | pre-commit `rule-checks` via `scripts/rule_checks.sh`; ci-checks; `gyrinx/tests/test_rule_checks.py` | Landed. `demos/refinement/` is the refinement lab, not a catalog slug. |
 | `performance_view_queries.json` | exact query-count snapshot | pytest `n23/core/tests/test_performance_view_queries.py` | No. Needs a request. |
 | N26 query-growth tests | count stays flat as the gang grows | pytest under `n26/tests/` | No. |
 | `n26.E001`–`n26.E004` | app registry: assignable columns and condition relations | registered in `AppConfig.ready()`; `manage check` and `runserver` execute them | No. Django checks in `n26/core/checks.py`. |
@@ -145,8 +146,11 @@ imports stay with Reactor.
 
 Formatter pins, mermaid fences, migration leaves, and "do not commit
 generated CSS" (`n23/core/static/core/css/`). The cotton newline is
-`cotton-newline` in the runner. Stock pre-commit already covers large
-files, private keys, and merge markers. Do not reimplement those.
+`cotton-newline` in the runner. Gallery demo directory names are
+`gallery-demos` (`python scripts/rule_checks.py gallery-demos`).
+`demos/refinement/` is the refinement lab, not a catalog slug. Stock
+pre-commit already covers large files, private keys, and merge markers.
+Do not reimplement those.
 
 ### Ratchets, baselines, discovering guards
 
@@ -252,8 +256,8 @@ the pulls below.
 
 One entry point, `scripts/rule_checks.py`, for rules the tools cannot express:
 count ratchets, the Cotton parser, the Alpine weights, microcopy's warn
-scan, `cotton-newline` (a component file's trailing byte), and the `|safe`
-scan.
+scan, `cotton-newline` (a component file's trailing byte), the `|safe`
+scan, and gallery demo directory names.
 
 ```python
 # scripts/rule_checks/rules/raw_markup.py
@@ -345,7 +349,7 @@ pytest). Keep both so skipping the hook still fails CI.
 | Import and seam bans | `[tool.importlinter]` in `pyproject.toml` |
 | Scoped API ban | `n26/core/ruff.toml` extending the root Ruff config |
 | Structural Python | `scripts/rule_checks/ast-grep/<id>.yml` |
-| Ratchet, Cotton, Alpine, microcopy, bytes, `\|safe` | `scripts/rule_checks/rules/<id>.py` |
+| Ratchet, Cotton, Alpine, microcopy, bytes, `\|safe`, gallery demo paths | `scripts/rule_checks/rules/<id>.py` |
 | Registry agreement | the app's `checks.py`, id kept (`n26.E001`) |
 | Request query budget | the pytest that already owns it |
 
@@ -447,6 +451,19 @@ scripts it deletes. Do not combine them.
    verbatim. The N26 directory is mixed, so the rule does not scan it.
    The pytest `test_component_files_have_no_trailing_newline` in
    `n23/core/tests/test_cotton_badge.py` stays until Pruner removes it.
+9. **Gallery demo directories.** Done. `gallery-demos`
+   (`scripts/rule_checks/rules/gallery_demos.py`) reads
+   `Component(slug=...)` string literals from
+   `n26/designsystem/catalog.py` and the directory names under
+   `n26/designsystem/templates/designsystem/demos/`. A directory that is
+   not a slug fails. A slug with no directory, or a directory with no
+   `.html` file, fails, because the component page then says "No examples
+   yet". `demos/refinement/` is allowed: `n26/designsystem/refinement.py`
+   loads it with `demos_for("refinement")` and it is not a catalog
+   component. `--self-test` uses
+   `scripts/rule_checks/examples/gallery-demos/`. The same `rule-checks`
+   hook and ci-checks step run it. The hook's `files` pattern includes
+   `n26/designsystem/catalog.py`, so a catalog-only slug edit runs it.
 
 Reactor, separately: island and tooling imports, and any change to
 `check_n26_design.mjs`.

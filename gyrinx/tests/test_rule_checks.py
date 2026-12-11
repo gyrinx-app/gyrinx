@@ -3,6 +3,7 @@
 import importlib.util
 import io
 import json
+import shutil
 import subprocess
 import sys
 from pathlib import Path
@@ -55,11 +56,14 @@ def test_rule_checks_self_test_and_repo_scan():
     assert "safe ok: passed" in self_test.stdout
     assert "cotton-newline fail: passed" in self_test.stdout
     assert "cotton-newline ok: passed" in self_test.stdout
+    assert "gallery-demos fail: passed" in self_test.stdout
+    assert "gallery-demos ok: passed" in self_test.stdout
     assert "raw-markup: ok" in repo.stdout
     assert "cotton: ok" in repo.stdout
     assert "alpine: ok" in repo.stdout
     assert "safe: ok" in repo.stdout
     assert "cotton-newline: ok" in repo.stdout
+    assert "gallery-demos: ok" in repo.stdout
 
 
 def test_microcopy_warn_exits_0_and_hook_exits_2(tmp_path, monkeypatch, capsys):
@@ -298,3 +302,66 @@ def test_cotton_newline_exits_1_for_a_library_file(tmp_path, monkeypatch, capsys
     )
     assert "page.html" not in failed
     assert "link.html" not in failed
+
+
+def _write_gallery(tmp_path: Path, *, badge: str | None, extra: str | None) -> None:
+    designsystem = tmp_path / "n26" / "designsystem"
+    if designsystem.exists():
+        shutil.rmtree(designsystem)
+    catalog = designsystem / "catalog.py"
+    catalog.parent.mkdir(parents=True)
+    catalog.write_text('Component(\n    slug="badge",\n)\n', encoding="utf-8")
+    demos = designsystem / "templates" / "designsystem" / "demos"
+    refinement = demos / "refinement"
+    refinement.mkdir(parents=True)
+    (refinement / "10-density-before.html").write_text("<p>Before</p>\n")
+    if badge is not None:
+        directory = demos / "badge"
+        directory.mkdir()
+        if badge:
+            (directory / "10-solid.html").write_text(badge)
+    if extra is not None:
+        mismatched = demos / extra
+        mismatched.mkdir()
+        (mismatched / "10-solid.html").write_text("<p>Solid</p>\n")
+
+
+def test_gallery_demos_rejects_a_directory_that_is_not_a_slug(
+    tmp_path, monkeypatch, capsys
+):
+    runner = _load_runner()
+    monkeypatch.setattr(runner, "repo_root", lambda: tmp_path)
+    _write_gallery(tmp_path, badge="<p>Solid</p>\n", extra=None)
+
+    assert runner.main(["gallery-demos"]) == 0
+    assert "gallery-demos: ok" in capsys.readouterr().out
+
+    _write_gallery(tmp_path, badge="<p>Solid</p>\n", extra="bogus-slug")
+    assert runner.main(["gallery-demos"]) == 1
+    failed = capsys.readouterr().out
+    assert (
+        "gallery-demos: error: "
+        "n26/designsystem/templates/designsystem/demos/bogus-slug: "
+        "not a catalog slug" in failed
+    )
+    assert "refinement" not in failed
+
+    _write_gallery(tmp_path, badge=None, extra=None)
+    assert runner.main(["gallery-demos"]) == 1
+    missing = capsys.readouterr().out
+    assert (
+        "gallery-demos: error: n26/designsystem/catalog.py:2: "
+        "slug 'badge' has no "
+        "n26/designsystem/templates/designsystem/demos/badge/ directory" in missing
+    )
+    assert "refinement" not in missing
+
+    _write_gallery(tmp_path, badge="", extra=None)
+    assert runner.main(["gallery-demos"]) == 1
+    empty = capsys.readouterr().out
+    assert (
+        "gallery-demos: error: "
+        "n26/designsystem/templates/designsystem/demos/badge: "
+        'no .html demo, so the gallery page says "No examples yet"' in empty
+    )
+    assert "refinement" not in empty
