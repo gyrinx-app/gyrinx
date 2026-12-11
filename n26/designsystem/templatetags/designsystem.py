@@ -1,7 +1,7 @@
 from django import template
 from django.utils.safestring import mark_safe
 from pygments import highlight as pygments_highlight
-from pygments.formatters import HtmlFormatter
+from pygments.formatters.html import HtmlFormatter
 from pygments.lexers import get_lexer_by_name
 
 from n26.designsystem.pages import PAGES

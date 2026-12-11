@@ -204,7 +204,7 @@ def apply_ticks(op, miniature, card, computed, ticked, *, include_staged=False):
     # Remove old selections first so a reopened offer can receive its replacement.
     selected, cleared = [], []
     for key, option in options.items():
-        if key in granted or key in ticked or key not in rows:
+        if option is None or key in granted or key in ticked or key not in rows:
             continue
         op.remove(rows[key])
         cleared.append(option.name)
@@ -219,7 +219,7 @@ def apply_ticks(op, miniature, card, computed, ticked, *, include_staged=False):
             )
 
     for key, option in options.items():
-        if key in granted:
+        if option is None or key in granted:
             continue
         if key in ticked and key not in rows:
             skill_selection.select_from_offer(

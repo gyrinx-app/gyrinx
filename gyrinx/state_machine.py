@@ -165,12 +165,24 @@ class StateMachine:
         # Create dynamic transition model
         self.transition_model = self._create_transition_model(sender)
 
-        # Make the transition model importable from the same module
-        module = importlib.import_module(self.module)
-        setattr(module, self.transition_model.__name__, self.transition_model)
+        # Make the transition model importable from the same module.
+        # contribute_to_class stores both names before this signal runs.
+        module_name = self.module
+        transition_model = self.transition_model
+        if not isinstance(module_name, str) or transition_model is None:
+            raise RuntimeError(
+                "StateMachine.finalize called before contribute_to_class"
+            )
+        module = importlib.import_module(module_name)
+        setattr(module, transition_model.__name__, transition_model)
 
         # Replace self with the descriptor on the class
-        setattr(sender, self.field_name, StateMachineDescriptor(self))
+        field_name = self.field_name
+        if not isinstance(field_name, str):
+            raise RuntimeError(
+                "StateMachine.finalize called before contribute_to_class"
+            )
+        setattr(sender, field_name, StateMachineDescriptor(self))
 
         logger.debug(
             "Created state machine for %s with transition model %s",
@@ -368,7 +380,12 @@ class StateMachineAccessor:
                     self.instance.save(update_fields=["status", "modified"])
 
                 # Create transition record
-                transition = self.sm.transition_model.objects.create(
+                transition_model = self.sm.transition_model
+                if transition_model is None:
+                    raise RuntimeError(
+                        "StateMachine.finalize called before contribute_to_class"
+                    )
+                transition = transition_model.objects.create(
                     instance=self.instance,
                     from_status=old_status,
                     to_status=new_status,
@@ -392,4 +409,9 @@ class StateMachineAccessor:
 
         Returns a QuerySet ordered by transitioned_at descending (most recent first).
         """
-        return self.sm.transition_model.objects.filter(instance=self.instance)
+        transition_model = self.sm.transition_model
+        if transition_model is None:
+            raise RuntimeError(
+                "StateMachine.finalize called before contribute_to_class"
+            )
+        return transition_model.objects.filter(instance=self.instance)

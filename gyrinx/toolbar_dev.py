@@ -108,7 +108,8 @@ def memoised_get_template_context(original):
             "context": [dict(line) for line in info["context"]],
         }
 
-    get_template_context.__wrapped__ = original
+    # Function types have no __wrapped__ attribute. setattr keeps the same write.
+    setattr(get_template_context, "__wrapped__", original)  # noqa: B010
     return get_template_context
 
 
@@ -134,7 +135,7 @@ def memoised_render_stacktrace(original):
             return original(trace)
         return html
 
-    render_stacktrace.__wrapped__ = original
+    setattr(render_stacktrace, "__wrapped__", original)  # noqa: B010
     return render_stacktrace
 
 

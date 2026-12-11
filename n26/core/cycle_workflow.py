@@ -559,11 +559,12 @@ def prepare(campaign, action, query):
             context["ending"] = state.cycle_name(state.current)
             context["starting"] = state.cycle_name(preview.following)
             lead = f"End {state.cycle_name(state.current)} and start {state.cycle_name(preview.following)}. This will send notifications to players participating in the campaign."
-            if change and change.transition.enters_phase:
+            transition = change.transition if change is not None else None
+            if transition is not None and transition.enters_phase:
                 phase = next(
                     p
                     for p in state.phases
-                    if p.id == change.transition.current_cycle.details.phase_id
+                    if p.id == transition.current_cycle.details.phase_id
                 )
                 terms = phase.details.rewards.entry_credits
                 if terms.fixed or terms.dice:

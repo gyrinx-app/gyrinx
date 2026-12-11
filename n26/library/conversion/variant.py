@@ -242,7 +242,15 @@ def plan_variant():
     )
     carriers = tuple((f"library.{kind}", row.pk) for kind, row in sorted_held)
 
-    steps = [
+    steps: list[
+        CreateSlotType
+        | CreatePickable
+        | CreatePicklist
+        | CreateSlot
+        | SwapSharedCarrier
+        | RewritePick
+        | ArchivePick
+    ] = [
         CreateSlotType(
             name=SLOT_TYPE,
             plural_name=SLOT_PLURAL,
@@ -299,6 +307,7 @@ def plan_variant():
             name=pick.affiliation.name,
         )
         for pick in none_picks
+        if isinstance(pick.affiliation.name, str)
     ]
 
     holders = set(

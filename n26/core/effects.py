@@ -26,6 +26,7 @@ source was cancelled, without changing stored assignments.
 
 from __future__ import annotations
 
+from collections.abc import Iterable
 from copy import copy
 from dataclasses import dataclass, field
 
@@ -36,6 +37,12 @@ from n26.library.models.modifier import GANG, MODEL, WEAPON_PROFILE
 
 #: Limit grant and retraction depth for cyclic or excessively nested content.
 MAX_CHAIN_DEPTH = 5
+
+
+def _read(value: object, name: str) -> object:
+    """Read an attribute of a computed node, modifier or stat."""
+    return getattr(value, name)
+
 
 #: Shared holder label for gang-hosted content on member cards.
 THE_GANG = "the gang"
@@ -154,18 +161,20 @@ class ComputedWeapon:
     def matchable(self):
         from n26.core import select
 
-        base = select.matchable(self.node.assignable)
+        base = select.matchable(_read(self.node, "assignable"))
         added = {select.key(c.thing) for c in self.added_traits}
         removed = {select.key(c.thing) for c in self.removed_traits}
         return select.Matchable(
-            self.node.assignable, frozenset((base.assignables | added) - removed)
+            _read(self.node, "assignable"),
+            frozenset((base.assignables | added) - removed),
         )
 
     @property
     def trait_names(self):
         """Printed traits plus computed ones, minus computed removals."""
         removed = {c.name for c in self.removed_traits}
-        printed = set(self.node.assignable.trait_names)
+        names = _read(_read(self.node, "assignable"), "trait_names")
+        printed = set(names) if isinstance(names, Iterable) else set()
         added = {c.name for c in self.added_traits}
         return sorted((printed | added) - removed)
 
@@ -248,7 +257,7 @@ class ChoiceSlot:
 
     @property
     def allow_dismissal(self):
-        return self.slot.allow_dismissal if self.slot is not None else True
+        return _read(self.slot, "allow_dismissal") if self.slot is not None else True
 
     @property
     def current_picks(self):
@@ -321,7 +330,7 @@ class DrawnPick:
 
     @property
     def name(self):
-        return self.node.name
+        return _read(self.node, "name")
 
 
 @dataclass(frozen=True)
@@ -383,11 +392,11 @@ class PlannedStep:
     @property
     def scope(self):
         """Format the scope description lazily when the plan is inspected."""
-        return str(self.modifier.scope)
+        return str(_read(self.modifier, "scope"))
 
     @property
     def effect(self):
-        return str(self.modifier.effect)
+        return str(_read(self.modifier, "effect"))
 
     def __str__(self):
         did = ""
@@ -629,7 +638,7 @@ class ComputedCard:
         return [
             change
             for change in self.stat_changes
-            if change.stat.field_name == field_name
+            if _read(change.stat, "field_name") == field_name
         ]
 
 

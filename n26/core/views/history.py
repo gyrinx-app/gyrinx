@@ -240,15 +240,21 @@ def filter_campaign_acts(request, acts):
     def gangs_of(act):
         return {act.gang_pk, *act.related_gang_pks} - {""}
 
+    def _label_key(row: tuple[object, object]) -> str:
+        label = row[1]
+        if isinstance(label, str):
+            return label.casefold()
+        return str(label).casefold()
+
     people = {actor_of(act) for act in acts} - {None}
     gang_ids = {pk for act in acts for pk in gangs_of(act)}
     players = sorted(
         User.objects.filter(pk__in=people).values_list("pk", "username"),
-        key=lambda row: row[1].casefold(),
+        key=_label_key,
     )
     gangs = sorted(
         Gang.objects.filter(pk__in=gang_ids).values_list("pk", "name"),
-        key=lambda row: row[1].casefold(),
+        key=_label_key,
     )
     kinds = {**KINDS, "gang": "Gang changes", "campaign": "Campaign activity"}
     form = CampaignLogFilterForm(

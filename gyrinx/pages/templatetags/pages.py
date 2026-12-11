@@ -289,7 +289,7 @@ def page_introduction(page):
         .values_list("introduction", flat=True)
         .first()
     )
-    if not introduction or not introduction.strip():
+    if not isinstance(introduction, str) or not introduction.strip():
         return ""
     return render_to_string(
         "flatpages/includes/introduction.html",

@@ -74,6 +74,8 @@ class BroadcastForm(forms.Form):
 
     def get_recipients(self):
         audience = get_broadcast_audience(self.cleaned_data["audience"])
+        # clean() already rejected an unknown audience key.
+        assert audience is not None
         return audience.recipients(self.cleaned_data)
 
 

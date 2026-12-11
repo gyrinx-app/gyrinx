@@ -24,6 +24,7 @@ from collections import Counter
 from dataclasses import dataclass, replace
 from functools import wraps
 
+from django.core.exceptions import ObjectDoesNotExist
 from django.db import transaction
 
 from n26.library.references import named, references_to
@@ -777,7 +778,7 @@ def _why_not_a_free_line(assignment):
         return "is not under a weapon and did not come built in"
     try:
         entry = assignment.ledger_entry
-    except Assignment.ledger_entry.RelatedObjectDoesNotExist:
+    except ObjectDoesNotExist:
         return "has no ledger entry"
     if (
         entry.list_price,
@@ -932,8 +933,11 @@ def remove_free_lines_from(gang_id, plan):
                 else _why_not_a_free_line(line)
             )
             if why_not:
+                root = line.miniature_root
                 fighter = (
-                    line.miniature_root.name if line.miniature_root_id else "a fighter"
+                    root.name
+                    if line.miniature_root_id and root is not None
+                    else "a fighter"
                 )
                 # Raise on an unremovable copy so the runner records a failed gang instead
                 # of reporting success with the content still referenced.

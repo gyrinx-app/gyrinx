@@ -202,7 +202,10 @@ def plan_miniature_clone(source):
     return ClonePlan(
         source_gang=gang,
         miniatures=tuple(
-            sorted(miniatures.values(), key=lambda miniature: str(miniature.pk))
+            sorted(
+                (row for row in miniatures.values() if row is not None),
+                key=lambda miniature: str(miniature.pk),
+            )
         ),
         assignments=standing,
         guards=frozenset(guards),

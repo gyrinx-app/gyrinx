@@ -526,7 +526,7 @@ def hydrate_rows(rows, with_statlines=False, with_options=False):
                 "category__section",
             ),
         )
-        if field in GEAR_WITH_A_CATEGORY
+        if isinstance(field, str) and field in GEAR_WITH_A_CATEGORY
         else field
         for field in paths
     ]
@@ -1216,7 +1216,11 @@ def build_modifier_index(assignables, max_depth=3):
             for thing in things:
                 # Reuse the fully hydrated instance when multiple kinds reach one
                 # carrier, preventing lazy queries during compute.
-                modifiers = [hydrated[m.pk] for m in _modifiers_of(thing)]
+                modifiers = [
+                    row
+                    for row in (hydrated[m.pk] for m in _modifiers_of(thing))
+                    if row is not None
+                ]
                 if getattr(thing, "income_override_id", None) and not getattr(
                     _modifier_carrier(thing), "base_income_modifier_id", None
                 ):

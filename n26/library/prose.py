@@ -1499,7 +1499,11 @@ def assigned_to(thing):
     tally = Assignment.objects.filter(
         archived=False, removes=False, **{column: thing}
     ).aggregate(rows=Count("pk"), gangs=Count("gang_root", distinct=True))
-    return AssignedTo(gangs=tally["gangs"], rows=tally["rows"])
+    gangs = tally["gangs"]
+    rows = tally["rows"]
+    if not isinstance(gangs, int) or not isinstance(rows, int):
+        raise TypeError("assignment tally")
+    return AssignedTo(gangs=gangs, rows=rows)
 
 
 def _assignment_column(model, fields):
