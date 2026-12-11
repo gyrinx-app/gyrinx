@@ -11,6 +11,7 @@
     python scripts/rule_checks.py gallery-demos
     python scripts/rule_checks.py gallery-template
     python scripts/rule_checks.py n26-apps
+    python scripts/rule_checks.py spec-within
     python scripts/rule_checks.py --self-test
     python scripts/rule_checks.py raw-markup --update
     python scripts/rule_checks.py alpine --update

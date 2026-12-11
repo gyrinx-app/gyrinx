@@ -62,6 +62,8 @@ def test_rule_checks_self_test_and_repo_scan():
     assert "gallery-template ok: passed" in self_test.stdout
     assert "n26-apps fail: passed" in self_test.stdout
     assert "n26-apps ok: passed" in self_test.stdout
+    assert "spec-within fail: passed" in self_test.stdout
+    assert "spec-within ok: passed" in self_test.stdout
     assert "raw-markup: ok" in repo.stdout
     assert "cotton: ok" in repo.stdout
     assert "alpine: ok" in repo.stdout
@@ -70,6 +72,7 @@ def test_rule_checks_self_test_and_repo_scan():
     assert "gallery-demos: ok" in repo.stdout
     assert "gallery-template: ok" in repo.stdout
     assert "n26-apps: ok" in repo.stdout
+    assert "spec-within: ok" in repo.stdout
 
 
 def test_microcopy_warn_exits_0_and_hook_exits_2(tmp_path, monkeypatch, capsys):
