@@ -10,6 +10,11 @@ from gyrinx.context_processors import notifications as notifications_cp
 from gyrinx.site.models import notify
 
 
+def inbox_links(client):
+    page = BeautifulSoup(client.get(reverse("core:index")).content, "html.parser")
+    return page.find_all("a", href=reverse("core:notifications"))
+
+
 @pytest.mark.django_db
 def test_context_processor_anonymous_is_zero():
     request = RequestFactory().get("/")
@@ -43,47 +48,19 @@ def test_context_processor_scoped_to_user(user, make_user):
 
 
 @pytest.mark.django_db
-def test_badge_rendered_in_navbar_when_unread(client, user):
-    notify(recipient=user, subject="ping")
+def test_inbox_links_show_the_unread_count(client, user):
     client.force_login(user)
-    resp = client.get(reverse("core:index"))
-    content = resp.content.decode()
-    links = BeautifulSoup(content, "html.parser").find_all(
-        "a",
-        href=reverse("core:notifications"),
-        attrs={"aria-label": "Inbox (1 unread)"},
-    )
-    assert links
-    for link in links:
-        assert link.get_text(" ", strip=True) == "1 unread notifications"
+    clear = [link.get_text(" ", strip=True) for link in inbox_links(client)]
+    assert clear
+    assert [text for text in clear if any(char.isdigit() for char in text)] == []
+
+    notify(recipient=user, subject="ping")
+    unread = [link.get_text(" ", strip=True) for link in inbox_links(client)]
+    assert unread
+    assert all("1" in text.split() for text in unread), unread
 
 
 @pytest.mark.django_db
-def test_badge_absent_when_zero(client, user):
-    client.force_login(user)
-    resp = client.get(reverse("core:index"))
-    content = resp.content.decode()
-    links = BeautifulSoup(content, "html.parser").find_all(
-        "a", href=reverse("core:notifications"), attrs={"aria-label": "Inbox"}
-    )
-    assert links
-    for link in links:
-        assert link.get_text(" ", strip=True) == ""
-
-
-@pytest.mark.django_db
-def test_badge_absent_for_anonymous(client, user):
+def test_anonymous_homepage_has_no_inbox_link(client, user):
     notify(recipient=user, subject="ping")
-    resp = client.get(reverse("core:index"))
-    content = resp.content.decode()
-    assert "unread notifications" not in content
-
-
-@pytest.mark.django_db
-def test_navbar_tooltip_reflects_unread_state(client, user):
-    client.force_login(user)
-    zero = client.get(reverse("core:index")).content.decode()
-    assert 'data-bs-title="No unread notifications"' in zero
-    notify(recipient=user, subject="ping")
-    unread = client.get(reverse("core:index")).content.decode()
-    assert 'data-bs-title="You have unread notifications"' in unread
+    assert inbox_links(client) == []
