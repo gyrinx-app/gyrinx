@@ -283,7 +283,6 @@ exclude = [
     "gyrinx/tasks/provisioning.py",
     "gyrinx/tracing.py",
     "n23/content/admin.py",
-    "n23/content/management/utils.py",
     "n23/content/models/advancement.py",
     "n23/content/models/availability_preset.py",
     "n23/content/models/default_assignment.py",
