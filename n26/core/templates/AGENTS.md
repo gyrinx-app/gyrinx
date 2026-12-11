@@ -16,8 +16,9 @@ local step counter unless the interaction has a documented exception.
   is a namespace: `record_table/index.html` is `<c-n26.record-table>`, while
   `gang_row.html` beside it is `<c-n26.record-table.gang-row>`.
 - `cotton/ui/…` contains deliberate overrides of installed kit components.
-  They win because `n26.core` appears before `django_cotton_ui` in
-  `INSTALLED_APPS`; reordering the apps silently reverts the overrides.
+  Reordering `INSTALLED_APPS` so `django_cotton_ui` comes first silently
+  reverts the overrides.
+  `python scripts/rule_checks.py n26-apps` checks that order.
 
 ## Component contract
 

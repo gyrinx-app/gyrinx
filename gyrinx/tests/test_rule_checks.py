@@ -58,12 +58,15 @@ def test_rule_checks_self_test_and_repo_scan():
     assert "cotton-newline ok: passed" in self_test.stdout
     assert "gallery-demos fail: passed" in self_test.stdout
     assert "gallery-demos ok: passed" in self_test.stdout
+    assert "n26-apps fail: passed" in self_test.stdout
+    assert "n26-apps ok: passed" in self_test.stdout
     assert "raw-markup: ok" in repo.stdout
     assert "cotton: ok" in repo.stdout
     assert "alpine: ok" in repo.stdout
     assert "safe: ok" in repo.stdout
     assert "cotton-newline: ok" in repo.stdout
     assert "gallery-demos: ok" in repo.stdout
+    assert "n26-apps: ok" in repo.stdout
 
 
 def test_microcopy_warn_exits_0_and_hook_exits_2(tmp_path, monkeypatch, capsys):
@@ -365,3 +368,90 @@ def test_gallery_demos_rejects_a_directory_that_is_not_a_slug(
         'no .html demo, so the gallery page says "No examples yet"' in empty
     )
     assert "refinement" not in empty
+
+
+_APPS = {
+    "n26/core/apps.py": ("N26Config", "n26.core", "n26"),
+    "n26/library/apps.py": ("LibraryConfig", "n26.library", "library"),
+    "n26/designsystem/apps.py": (
+        "DesignSystemConfig",
+        "n26.designsystem",
+        "designsystem",
+    ),
+}
+
+
+def _write_n26_apps(
+    tmp_path: Path,
+    *,
+    labels: dict[str, str] | None = None,
+    names: dict[str, str] | None = None,
+    installed: list[str] | None = None,
+) -> None:
+    labels = labels or {}
+    names = names or {}
+    for rel, (class_name, module, label) in _APPS.items():
+        path = tmp_path / rel
+        path.parent.mkdir(parents=True, exist_ok=True)
+        module_name = names.get(rel, module)
+        label_name = labels.get(rel, label)
+        path.write_text(
+            "from django.apps import AppConfig\n"
+            "\n"
+            "\n"
+            f"class {class_name}(AppConfig):\n"
+            f"    name = {module_name!r}\n"
+            f"    label = {label_name!r}\n",
+            encoding="utf-8",
+        )
+    apps = installed or ["django_cotton", "n26.core", "django_cotton_ui"]
+    lines = ["INSTALLED_APPS = [", *[f"    {app!r}," for app in apps], "]", ""]
+    settings = tmp_path / "gyrinx" / "settings.py"
+    settings.parent.mkdir(parents=True, exist_ok=True)
+    settings.write_text("\n".join(lines), encoding="utf-8")
+
+
+def test_n26_apps_pins_labels_and_installed_apps_order(tmp_path, monkeypatch, capsys):
+    """Pinned AppConfig labels, and n26.core before django_cotton_ui."""
+    runner = _load_runner()
+    monkeypatch.setattr(runner, "repo_root", lambda: tmp_path)
+    _write_n26_apps(tmp_path)
+
+    assert runner.main(["n26-apps"]) == 0
+    assert "n26-apps: ok" in capsys.readouterr().out
+
+    _write_n26_apps(
+        tmp_path,
+        installed=["django_cotton", "django_cotton_ui", "n26.core"],
+    )
+    assert runner.main(["n26-apps"]) == 1
+    failed = capsys.readouterr().out
+    assert (
+        "n26-apps: error: gyrinx/settings.py:4: "
+        "n26.core is after django_cotton_ui in INSTALLED_APPS; "
+        "cotton/ui overrides lose to the kit" in failed
+    )
+
+    _write_n26_apps(tmp_path, labels={"n26/library/apps.py": "content"})
+    assert runner.main(["n26-apps"]) == 1
+    relabelled = capsys.readouterr().out
+    assert (
+        "n26-apps: error: n26/library/apps.py:6: "
+        "label is 'content'; pinned label is 'library' "
+        "(migrations and string model references use it)" in relabelled
+    )
+    assert "settings.py" not in relabelled
+
+    _write_n26_apps(tmp_path, names={"n26/core/apps.py": "n26.player"})
+    assert runner.main(["n26-apps"]) == 1
+    renamed = capsys.readouterr().out
+    assert (
+        "n26-apps: error: n26/core/apps.py:5: "
+        "name is 'n26.player'; pinned name is 'n26.core'" in renamed
+    )
+
+    _write_n26_apps(tmp_path)
+    (tmp_path / "n26" / "designsystem" / "apps.py").unlink()
+    assert runner.main(["n26-apps"]) == 1
+    missing = capsys.readouterr().out
+    assert "n26-apps: error: n26/designsystem/apps.py: missing file" in missing

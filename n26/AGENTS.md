@@ -77,7 +77,8 @@ Within N26, and not covered by those contracts:
 - Library code imports `n26.core.select` and `n26.core.browse` inside functions.
   It may import only core model bases, constraints and fields at module level.
 - Platform code refers to N26 through app labels, settings and URL includes.
-  Never change the pinned `n26`, `library`, or `designsystem` app labels.
+  Migrations and string model references keep the old label after a rename.
+  `python scripts/rule_checks.py n26-apps` checks the labels.
 
 ## Vocabulary
 

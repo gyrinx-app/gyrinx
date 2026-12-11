@@ -5,7 +5,7 @@ pull request. The guidance is the `AGENTS.md` files, `.agents/skills/`,
 `.github/instructions/`, and `.github/copilot-instructions.md`. This
 document is the target shape: one catalogue, the tool that already expresses
 each kind of rule, and one small runner for what those tools cannot say.
-Steps 1, 2, and 4 through 9 have landed; the inventory records what is wired now.
+Steps 1, 2, and 4 through 10 have landed; the inventory records what is wired now.
 
 ## Inventory
 
@@ -34,6 +34,7 @@ is still custom code; it is one program instead of a new script per rule.
 | `n26/tests/sandbox/test_money_words.py` | discovers model fields and dataclass fields | pytest | No. Needs the Django app registry. |
 | `scripts/rule_checks.py` `cotton-newline` | file bytes of `gyrinx/templates/cotton/` end without `\n` | pre-commit `rule-checks` via `scripts/rule_checks.sh`; ci-checks; `gyrinx/tests/test_rule_checks.py` | Landed. `n26/core/templates/cotton/` is mixed, so it is not scanned. The pytest `test_component_files_have_no_trailing_newline` in `n23/core/tests/test_cotton_badge.py` stays until Pruner removes it. |
 | `scripts/rule_checks.py` `gallery-demos` | AST of `Component(slug=...)` literals in `n26/designsystem/catalog.py` against directory names under `templates/designsystem/demos/` | pre-commit `rule-checks` via `scripts/rule_checks.sh`; ci-checks; `gyrinx/tests/test_rule_checks.py` | Landed. `demos/refinement/` is the refinement lab, not a catalog slug. |
+| `scripts/rule_checks.py` `n26-apps` | AST of `AppConfig.name` and `label` in the three `n26/*/apps.py` files, and of `INSTALLED_APPS` in `gyrinx/settings.py` | pre-commit `rule-checks` via `scripts/rule_checks.sh`; ci-checks; `gyrinx/tests/test_rule_checks.py` | Landed. Labels `n26`, `library`, and `designsystem`. `n26.core` before `django_cotton_ui`. |
 | `performance_view_queries.json` | exact query-count snapshot | pytest `n23/core/tests/test_performance_view_queries.py` | No. Needs a request. |
 | N26 query-growth tests | count stays flat as the gang grows | pytest under `n26/tests/` | No. |
 | `n26.E001`–`n26.E004` | app registry: assignable columns and condition relations | registered in `AppConfig.ready()`; `manage check` and `runserver` execute them | No. Django checks in `n26/core/checks.py`. |
@@ -152,6 +153,18 @@ generated CSS" (`n23/core/static/core/css/`). The cotton newline is
 pre-commit already covers large files, private keys, and merge markers.
 Do not reimplement those.
 
+### App wiring
+
+`python scripts/rule_checks.py n26-apps` reads `AppConfig.name` and `label`
+in `n26/core/apps.py`, `n26/library/apps.py`, and `n26/designsystem/apps.py`.
+The labels stay `n26`, `library`, and `designsystem` because migrations and
+string model references keep the old label after a rename. It also requires
+`n26.core` before `django_cotton_ui` in `INSTALLED_APPS` in
+`gyrinx/settings.py`. App template lookup walks that list in order, so
+putting Cotton UI first silently reverts the `cotton/ui` overrides.
+`gyrinx/settings_dev.py` copies the list and keeps the order, so the check
+reads `gyrinx/settings.py` only. It does not import Django.
+
 ### Ratchets, baselines, discovering guards
 
 A raw-markup ceiling fails when a count rises, and fails when it falls
@@ -257,7 +270,7 @@ the pulls below.
 One entry point, `scripts/rule_checks.py`, for rules the tools cannot express:
 count ratchets, the Cotton parser, the Alpine weights, microcopy's warn
 scan, `cotton-newline` (a component file's trailing byte), the `|safe`
-scan, and gallery demo directory names.
+scan, gallery demo directory names, and N26 app labels plus Cotton UI order.
 
 ```python
 # scripts/rule_checks/rules/raw_markup.py
@@ -464,6 +477,16 @@ scripts it deletes. Do not combine them.
    `scripts/rule_checks/examples/gallery-demos/`. The same `rule-checks`
    hook and ci-checks step run it. The hook's `files` pattern includes
    `n26/designsystem/catalog.py`, so a catalog-only slug edit runs it.
+10. **N26 app wiring.** Done. `n26-apps`
+    (`scripts/rule_checks/rules/n26_apps.py`) reads `AppConfig.name` and
+    `label` from `n26/core/apps.py`, `n26/library/apps.py`, and
+    `n26/designsystem/apps.py`, and the `INSTALLED_APPS` list in
+    `gyrinx/settings.py`. The labels are `n26`, `library`, and
+    `designsystem`. `n26.core` must appear before `django_cotton_ui`,
+    because a later Cotton UI app hides `cotton/ui` overrides.
+    `--self-test` uses `scripts/rule_checks/examples/n26-apps/`. The same
+    `rule-checks` hook and ci-checks step run it. The hook's `files`
+    pattern includes those `apps.py` files and `gyrinx/settings.py`.
 
 Reactor, separately: island and tooling imports, and any change to
 `check_n26_design.mjs`.
