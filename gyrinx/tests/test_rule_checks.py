@@ -53,10 +53,13 @@ def test_rule_checks_self_test_and_repo_scan():
     assert "microcopy ok: passed" in self_test.stdout
     assert "safe fail: passed" in self_test.stdout
     assert "safe ok: passed" in self_test.stdout
+    assert "cotton-newline fail: passed" in self_test.stdout
+    assert "cotton-newline ok: passed" in self_test.stdout
     assert "raw-markup: ok" in repo.stdout
     assert "cotton: ok" in repo.stdout
     assert "alpine: ok" in repo.stdout
     assert "safe: ok" in repo.stdout
+    assert "cotton-newline: ok" in repo.stdout
 
 
 def test_microcopy_warn_exits_0_and_hook_exits_2(tmp_path, monkeypatch, capsys):
@@ -264,3 +267,34 @@ def test_safe_rule_tokenises_comments_and_quoted_arguments(
     assert "{{ literal|safe }}" not in failed
     assert "{{ named|safe }}" not in failed
     assert "still_named" not in failed
+
+
+def test_cotton_newline_exits_1_for_a_library_file(tmp_path, monkeypatch, capsys):
+    """A trailing newline on a cotton library file exits 1.
+
+    A page template and an N26 component may end with a newline. The N26
+    directory is mixed, so this rule is the file set the pytest already walks.
+    """
+    runner = _load_runner()
+    library = tmp_path / "gyrinx" / "templates" / "cotton" / "list" / "sep.html"
+    library.parent.mkdir(parents=True)
+    page = tmp_path / "gyrinx" / "templates" / "page.html"
+    page.write_text("<p>Page</p>\n")
+    inline = tmp_path / "n26" / "core" / "templates" / "cotton" / "n26" / "link.html"
+    inline.parent.mkdir(parents=True)
+    inline.write_text("<span>inline</span>\n")
+    monkeypatch.setattr(runner, "repo_root", lambda: tmp_path)
+
+    library.write_bytes(b"<span>x</span>")
+    assert runner.main(["cotton-newline"]) == 0
+    assert "cotton-newline: ok" in capsys.readouterr().out
+
+    library.write_bytes(b"<span>x</span>\n")
+    assert runner.main(["cotton-newline"]) == 1
+    failed = capsys.readouterr().out
+    assert (
+        "cotton-newline: error: gyrinx/templates/cotton/list/sep.html:1: "
+        "this file ends with a newline" in failed
+    )
+    assert "page.html" not in failed
+    assert "link.html" not in failed

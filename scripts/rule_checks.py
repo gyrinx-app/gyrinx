@@ -7,6 +7,7 @@
     python scripts/rule_checks.py alpine
     python scripts/rule_checks.py microcopy
     python scripts/rule_checks.py safe
+    python scripts/rule_checks.py cotton-newline
     python scripts/rule_checks.py --self-test
     python scripts/rule_checks.py raw-markup --update
     python scripts/rule_checks.py alpine --update

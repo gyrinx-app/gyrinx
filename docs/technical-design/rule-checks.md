@@ -5,7 +5,7 @@ pull request. The guidance is the `AGENTS.md` files, `.agents/skills/`,
 `.github/instructions/`, and `.github/copilot-instructions.md`. This
 document is the target shape: one catalogue, the tool that already expresses
 each kind of rule, and one small runner for what those tools cannot say.
-Steps 1, 2, and 4 through 7 have landed; the inventory records what is wired now.
+Steps 1, 2, and 4 through 8 have landed; the inventory records what is wired now.
 
 ## Inventory
 
@@ -32,7 +32,7 @@ is still custom code; it is one program instead of a new script per rule.
 | `scripts/check_security_mermaid.mjs` | mermaid parser on `docs/security` | pre-commit; `npm run fmt-check` inside ci-checks | No. Doc syntax. |
 | `scripts/lint_templates.py` | regex for old Bootstrap classes | not wired | Do not hook it. It overlaps the raw-markup ratchet. |
 | `n26/tests/sandbox/test_money_words.py` | discovers model fields and dataclass fields | pytest | No. Needs the Django app registry. |
-| `test_component_files_have_no_trailing_newline` | file bytes end without `\n` | pytest in `n23/core/tests/test_cotton_badge.py` | Runner file rule. Leave the pytest for Pruner. |
+| `scripts/rule_checks.py` `cotton-newline` | file bytes of `gyrinx/templates/cotton/` end without `\n` | pre-commit `rule-checks` via `scripts/rule_checks.sh`; ci-checks; `gyrinx/tests/test_rule_checks.py` | Landed. `n26/core/templates/cotton/` is mixed, so it is not scanned. The pytest `test_component_files_have_no_trailing_newline` in `n23/core/tests/test_cotton_badge.py` stays until Pruner removes it. |
 | `performance_view_queries.json` | exact query-count snapshot | pytest `n23/core/tests/test_performance_view_queries.py` | No. Needs a request. |
 | N26 query-growth tests | count stays flat as the gang grows | pytest under `n26/tests/` | No. |
 | `n26.E001`–`n26.E004` | app registry: assignable columns and condition relations | registered in `AppConfig.ready()`; `manage check` and `runserver` execute them | No. Django checks in `n26/core/checks.py`. |
@@ -124,9 +124,12 @@ imports stay with Reactor.
   three includes) must not rise, and a fall must update
   `scripts/rule_checks/baseline/raw-markup.json`. Path exclusions for component
   internals, error pages, admin, and test scratch.
-- Cotton component files must not end in a newline. Enforced by pytest
-  because djlint and `end-of-file-fixer` exclude those directories on
-  purpose.
+- Cotton component files in `gyrinx/templates/cotton/` must not end in
+  a newline (`python scripts/rule_checks.py cotton-newline`). django-cotton
+  emits that byte as a space. djlint and `end-of-file-fixer` exclude that
+  directory and `n26/core/templates/cotton/`. The N26 directory is mixed,
+  so this rule does not scan it. The pytest in `test_cotton_badge.py`
+  still checks the same bytes.
 - `|safe` is the `safe` rule (`python scripts/rule_checks.py safe`). A new
   call fails. Current calls are the known-set in
   `scripts/rule_checks/baseline/safe.json`; removing one may leave a stale
@@ -140,10 +143,10 @@ imports stay with Reactor.
 
 ### File and path rules
 
-Formatter pins, mermaid fences, migration leaves, the cotton newline, and
-"do not commit generated CSS" (`n23/core/static/core/css/`). Stock
-pre-commit already covers large files, private keys, and merge markers.
-Do not reimplement those.
+Formatter pins, mermaid fences, migration leaves, and "do not commit
+generated CSS" (`n23/core/static/core/css/`). The cotton newline is
+`cotton-newline` in the runner. Stock pre-commit already covers large
+files, private keys, and merge markers. Do not reimplement those.
 
 ### Ratchets, baselines, discovering guards
 
@@ -249,7 +252,8 @@ the pulls below.
 
 One entry point, `scripts/rule_checks.py`, for rules the tools cannot express:
 count ratchets, the Cotton parser, the Alpine weights, microcopy's warn
-scan, a file's trailing bytes, and a `|safe` scan.
+scan, `cotton-newline` (a component file's trailing byte), and the `|safe`
+scan.
 
 ```python
 # scripts/rule_checks/rules/raw_markup.py
@@ -300,9 +304,11 @@ The repo scan skips `scripts/rule_checks/examples/`. One pytest,
 That is the framework's proof, the same idea as
 `test_there_is_something_to_check` and the #3430 fixture tests.
 
-`test_money_words.py`, the cotton newline test, and the query snapshots
-stay. Cotton and Alpine now run through `scripts/rule_checks.py`. The tests
-that lock their behaviour are `n23/core/tests/test_cotton_call_site_gates.py`,
+`test_money_words.py` and the query snapshots stay. Cotton, Alpine, the
+`|safe` known-set, and `cotton-newline` run through `scripts/rule_checks.py`.
+The pytest `test_component_files_have_no_trailing_newline` stays until
+Pruner removes it. The tests that lock Cotton and Alpine behaviour are
+`n23/core/tests/test_cotton_call_site_gates.py`,
 `n23/core/tests/test_cotton_form.py`, and
 `gyrinx/tests/test_check_n26_alpine.py`: the gate passes on the tree, the
 hook resolves the worktree interpreter (`gyrinx/tests/test_worktree_venv.py`),
@@ -432,8 +438,15 @@ scripts it deletes. Do not combine them.
    baseline; the hook and CI do not pass it. `--self-test` uses
    `scripts/rule_checks/examples/safe/`. The same `rule-checks` hook
    and ci-checks step run it.
-8. **Cotton newline** as a file rule in the runner. The pytest in
-   `test_cotton_badge.py` stays until Pruner removes it.
+8. **Cotton newline.** Done. `cotton-newline`
+   (`scripts/rule_checks/rules/cotton_newline.py`) reads the bytes of
+   `gyrinx/templates/cotton/`. A file that ends in `\n` fails.
+   `--self-test` uses `scripts/rule_checks/examples/cotton-newline/`.
+   djlint and `end-of-file-fixer` still exclude that directory, and
+   `n26/core/templates/cotton/`, because a trailing newline is emitted
+   verbatim. The N26 directory is mixed, so the rule does not scan it.
+   The pytest `test_component_files_have_no_trailing_newline` in
+   `n23/core/tests/test_cotton_badge.py` stays until Pruner removes it.
 
 Reactor, separately: island and tooling imports, and any change to
 `check_n26_design.mjs`.
