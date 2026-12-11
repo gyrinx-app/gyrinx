@@ -88,15 +88,19 @@ def _recall(campaign, user, key, command, payload):
     ).first()
     if receipt is None:
         return None
+    stored = receipt.result
     if (
         receipt.actor_id != user.pk
         or receipt.command != command
         or receipt.payload != payload
+        or not isinstance(stored, dict)
     ):
         return Outcome(errors={"__all__": [CONFLICT_MESSAGE]}, status=409)
-    return Outcome(
-        message=receipt.result["message"], next_url=receipt.result["nextUrl"]
-    )
+    message = stored.get("message")
+    next_url = stored.get("nextUrl")
+    if not isinstance(message, str) or not isinstance(next_url, str):
+        return Outcome(errors={"__all__": [CONFLICT_MESSAGE]}, status=409)
+    return Outcome(message=message, next_url=next_url)
 
 
 def _remember(campaign, user, key, command, payload, outcome):
