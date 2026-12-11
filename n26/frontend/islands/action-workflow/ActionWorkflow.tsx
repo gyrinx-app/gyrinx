@@ -1355,7 +1355,7 @@ export function ActionWorkflow(props: ActionWorkflowProps) {
                     "Review selection",
                 ].includes(line),
         )
-        .join(" · ");
+        .join("\n");
     const recovering = workflow.uncertain || workflow.conflicted;
     const recoveryErrors = Object.values(errors).flat();
     const earlierSkillAttempt = acknowledged?.facts.skill_attempt;
@@ -1402,19 +1402,19 @@ export function ActionWorkflow(props: ActionWorkflowProps) {
                                 <FieldErrors errors={recoveryErrors} />
                             )}
                             {recovering && summary && (
-                                <Tally
-                                    facts={[
-                                        {
-                                            label: workflow.conflicted
-                                                ? "Your draft"
-                                                : "Your request",
-                                            value: summary,
-                                            sub: "",
-                                            ruled: false,
-                                            strong: false,
-                                        },
-                                    ]}
-                                />
+                                <Stack spacing="tight">
+                                    <Text variant="small-label">
+                                        {workflow.conflicted
+                                            ? "Your draft"
+                                            : "Your request"}
+                                    </Text>
+                                    <Text
+                                        variant="body"
+                                        className="whitespace-pre-line wrap-anywhere"
+                                    >
+                                        {summary}
+                                    </Text>
+                                </Stack>
                             )}
                         </Stack>
                     </Alert>
