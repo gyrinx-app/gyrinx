@@ -18,7 +18,8 @@ annotations, so the real manager stays in place.
 contract, which has ``delete_with_user`` and not ``create_with_user``.
 ``ContentObjects.all_content`` is manager-only; ``with_packs`` is on both.
 Polymorphic models use ``PolymorphicContentObjects``, which adds
-``instance_of``. Do not put the annotation on ``AppBase`` or ``Content``:
+``instance_of``. ``QueuedTaskObjects.claim_one`` leases one local queue
+row. Do not put the annotation on ``AppBase`` or ``Content``:
 a subclass that assigns its own manager would keep the base annotation and
 lose those methods. Checked modules would also see field values as
 ``CharField`` or ``ForeignKey``, and reverse relations such as
@@ -27,6 +28,7 @@ to the type checker.
 """
 
 from collections.abc import Iterator
+from datetime import datetime, timedelta
 from typing import Self, overload
 
 from django.db import models
@@ -632,6 +634,32 @@ class AssignmentObjects[ModelT: models.Model](
         raise NotImplementedError
 
     def create_with_facts(self, user: object = None, **kwargs: object) -> ModelT:
+        raise NotImplementedError
+
+
+class QueuedTaskQuery[ModelT: models.Model](ModelObjects[ModelT]):
+    """Local-queue queryset. ``deliverable`` keeps the due, unlocked rows."""
+
+    def deliverable(self, now: datetime | None = None) -> Self:
+        raise NotImplementedError
+
+
+class QueuedTaskObjects[ModelT: models.Model](
+    _ManagerView[ModelT, QueuedTaskQuery[ModelT]]
+):
+    """``QueuedTask.objects``. ``claim_one`` leases the next row, or none."""
+
+    def deliverable(self, now: datetime | None = None) -> QueuedTaskQuery[ModelT]:
+        raise NotImplementedError
+
+    def claim_one(
+        self,
+        *,
+        worker_id: str,
+        lease: timedelta,
+        now: datetime | None = None,
+        ignore_schedule: bool = False,
+    ) -> ModelT | None:
         raise NotImplementedError
 
 

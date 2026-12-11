@@ -292,7 +292,6 @@ exclude = [
     "gyrinx/site/templatetags/group_tags.py",
     "gyrinx/site/write_pause.py",
     "gyrinx/state_machine.py",
-    "gyrinx/tasks/admin.py",
     "gyrinx/tasks/backend.py",
     "gyrinx/tasks/local_backend.py",
     "gyrinx/tasks/models.py",

@@ -1,8 +1,10 @@
 """Execution results and durable delivery records for background tasks."""
 
 import logging
+import uuid
 from collections.abc import Iterator
-from typing import ClassVar
+from datetime import datetime, timedelta
+from typing import ClassVar, Self
 
 from django.core.exceptions import ObjectDoesNotExist
 from django.db import models, transaction
@@ -11,11 +13,27 @@ from django.utils import timezone
 
 from gyrinx.models import Base
 from gyrinx.state_machine import StateMachine
-from gyrinx.typed_manager import ModelObjects, ValueRows
+from gyrinx.typed_manager import ModelObjects, QueuedTaskObjects, ValueRows
 
 logger = logging.getLogger(__name__)
 
 __all__ = ["TaskExecution", "QueuedTask"]
+
+
+class TaskExecutionStateTransition:
+    """Columns on the transition model ``StateMachine`` builds for ``TaskExecution``.
+
+    This class has to stay above ``TaskExecution``. ``StateMachine.finalize``
+    replaces it with the concrete model while that class is being created.
+    Type checkers keep this declaration; importers receive the model.
+    """
+
+    id: uuid.UUID
+    instance_id: uuid.UUID
+    from_status: str
+    to_status: str
+    transitioned_at: datetime
+    metadata: dict[str, object]
 
 
 class _TaskExecutionRows(ValueRows):
@@ -76,15 +94,18 @@ class TaskExecution(Base):
         },
     )
 
+    task_id: str
     task_id = models.CharField(
         max_length=255,
         unique=True,
         db_index=True,
         help_text="External task ID from Django's task framework (TaskResult.id)",
     )
+    task_name: str
     task_name = models.CharField(max_length=255, db_index=True)
 
     # Use an unguessable group key because status is readable by anyone who knows it.
+    group_key: str
     group_key = models.CharField(
         max_length=255,
         blank=True,
@@ -92,6 +113,7 @@ class TaskExecution(Base):
         db_index=True,
         help_text="Logical operation this task run belongs to (e.g. 'campaign-start:<uuid>').",
     )
+    label: str
     label = models.CharField(
         max_length=255,
         blank=True,
@@ -99,15 +121,23 @@ class TaskExecution(Base):
         help_text="Human-readable name for this unit of work within its group.",
     )
 
+    args: list[object]
     args = models.JSONField(default=list)
+    kwargs: dict[str, object]
     kwargs = models.JSONField(default=dict)
 
+    return_value: object | None
     return_value = models.JSONField(null=True, blank=True)
+    error_message: str
     error_message = models.TextField(blank=True)
+    error_traceback: str
     error_traceback = models.TextField(blank=True)
 
+    enqueued_at: datetime
     enqueued_at = models.DateTimeField(db_index=True)
+    started_at: datetime | None
     started_at = models.DateTimeField(null=True, blank=True)
+    finished_at: datetime | None
     finished_at = models.DateTimeField(null=True, blank=True)
 
     objects: _TaskExecutionObjects
@@ -123,17 +153,21 @@ class TaskExecution(Base):
         verbose_name = "Task Execution"
         verbose_name_plural = "Task Executions"
 
-    def __str__(self):
+    def __str__(self) -> str:
         return f"{self.task_name} ({self.status}) - {self.task_id}"
 
-    def mark_running(self, metadata: dict | None = None) -> None:
+    def mark_running(self, metadata: dict[str, object] | None = None) -> None:
         """Enter RUNNING and save the start time with optional transition metadata."""
         with transaction.atomic():
             self.started_at = timezone.now()
             self.states.transition_to("RUNNING", metadata=metadata, save=False)
             self.save(update_fields=["started_at", "status", "modified"])
 
-    def mark_successful(self, return_value=None, metadata: dict | None = None) -> None:
+    def mark_successful(
+        self,
+        return_value: object = None,
+        metadata: dict[str, object] | None = None,
+    ) -> None:
         """Enter SUCCESSFUL and save a JSON-serialisable result with the finish time."""
         with transaction.atomic():
             self.finished_at = timezone.now()
@@ -147,7 +181,7 @@ class TaskExecution(Base):
         self,
         error_message: str,
         error_traceback: str = "",
-        metadata: dict | None = None,
+        metadata: dict[str, object] | None = None,
     ) -> None:
         """Enter FAILED and save the error, optional traceback and finish time."""
         with transaction.atomic():
@@ -181,7 +215,7 @@ class TaskExecution(Base):
         return self.status == "FAILED"
 
     @property
-    def duration(self):
+    def duration(self) -> timedelta | None:
         """Return elapsed execution time, or None until both timestamps are present."""
         if self.started_at and self.finished_at:
             return self.finished_at - self.started_at
@@ -191,7 +225,7 @@ class TaskExecution(Base):
 class QueuedTaskQuerySet(models.QuerySet):
     """QuerySet helpers for the local durable queue."""
 
-    def deliverable(self, now=None):
+    def deliverable(self, now: datetime | None = None) -> QueuedTaskQuerySet:
         """Select due deliveries with no lease or an expired lease.
 
         Expired leases allow another worker to reclaim tasks after a worker stops.
@@ -203,7 +237,14 @@ class QueuedTaskQuerySet(models.QuerySet):
 
 
 class QueuedTaskManager(models.Manager.from_queryset(QueuedTaskQuerySet)):
-    def claim_one(self, *, worker_id, lease, now=None, ignore_schedule=False):
+    def claim_one(
+        self,
+        *,
+        worker_id: str,
+        lease: timedelta,
+        now: datetime | None = None,
+        ignore_schedule: bool = False,
+    ) -> QueuedTask | None:
         """Lock and lease the next deliverable task, or return None.
 
         SKIP LOCKED lets concurrent workers claim different tasks without waiting.
@@ -245,26 +286,35 @@ class QueuedTask(Base):
     *what still needs delivering*.
     """
 
+    task_id: str
     task_id = models.CharField(
         max_length=255,
         db_index=True,
         help_text="Matches TaskExecution.task_id (the Django TaskResult.id).",
     )
+    task_name: str
     task_name = models.CharField(max_length=255, db_index=True)
 
+    args: list[object]
     args = models.JSONField(default=list)
+    kwargs: dict[str, object]
     kwargs = models.JSONField(default=dict)
 
+    enqueued_at: datetime
     enqueued_at = models.DateTimeField()
+    available_at: datetime
     available_at = models.DateTimeField(
         db_index=True,
         help_text="Earliest delivery time. Set forward for deferred tasks and "
         "for retry backoff.",
     )
 
+    attempts: int
     attempts = models.PositiveIntegerField(default=0)
+    max_attempts: int
     max_attempts = models.PositiveIntegerField(default=5)
 
+    locked_until: datetime | None
     locked_until = models.DateTimeField(
         null=True,
         blank=True,
@@ -272,9 +322,12 @@ class QueuedTask(Base):
         help_text="Visibility lease: while set and in the future, the row is "
         "hidden from other workers.",
     )
+    locked_by: str
     locked_by = models.CharField(max_length=64, blank=True, default="")
+    last_error: str
     last_error = models.TextField(blank=True, default="")
 
+    objects: QueuedTaskObjects[Self]
     objects = QueuedTaskManager()
 
     class Meta:
@@ -286,7 +339,7 @@ class QueuedTask(Base):
         verbose_name = "Queued Task"
         verbose_name_plural = "Queued Tasks"
 
-    def __str__(self):
+    def __str__(self) -> str:
         return f"{self.task_name} (attempt {self.attempts}/{self.max_attempts}) - {self.task_id}"
 
     @property
