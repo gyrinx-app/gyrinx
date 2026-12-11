@@ -2,10 +2,10 @@
 
 A rule check is how a rule in agent guidance becomes a check that fails a
 pull request. The guidance is the `AGENTS.md` files, `.agents/skills/`,
-`.github/instructions/`, and `.github/copilot-instructions.md`. Today each
-check is its own script. This document is the target shape: one catalogue,
-the tool that already expresses each kind of rule, and one small runner for
-what those tools cannot say. It adds no tool and moves no check.
+`.github/instructions/`, and `.github/copilot-instructions.md`. This
+document is the target shape: one catalogue, the tool that already expresses
+each kind of rule, and one small runner for what those tools cannot say.
+Steps 1, 2, and 4 have landed; the inventory records what is wired now.
 
 ## Inventory
 
@@ -17,7 +17,7 @@ is still custom code; it is one program instead of a new script per rule.
 | --- | --- | --- | --- |
 | `scripts/check_formatter_versions.py` | `tomllib` on `uv.lock`, regex on `.pre-commit-config.yaml` | pre-commit `--config-only`; ci-checks; `gyrinx/tests/test_formatter_versions.py` | No. Two pins must agree. |
 | `scripts/update_package_lock.sh --check` | npm 11.x (`package.json` `devEngines`) regenerates the lockfile with `--package-lock-only` and compares it | ci-checks "Check the npm lockfile satisfies overrides"; `gyrinx/tests/test_update_package_lock.py` | No. The committed lockfile must match. |
-| `scripts/check_raw_markup.py` | regex counts of Bootstrap classes and includes | pre-commit via `check_raw_markup.sh`; pytest in `n23/core/tests/test_cotton_call_site_gates.py` | Runner. Patterns are data; the ceiling is a ratchet. |
+| `scripts/rule_checks.py` `raw-markup` | regex counts of Bootstrap classes and includes | pre-commit `rule-checks` via `scripts/rule_checks.sh`; ci-checks; `gyrinx/tests/test_rule_checks.py` | Landed. Ceiling baseline `scripts/rule_checks/baseline/raw-markup.json`. |
 | `scripts/check_cotton.py` | regex over `<c-*>` tags; reads `<c-vars>` for declared props | pre-commit via `check_cotton.sh`; pytest in `test_cotton_call_site_gates.py`, `test_cotton_callouts.py`, `test_cotton_form.py` | No. The call-site contract needs this parser. |
 | `scripts/check_migrations.sh` | `makemigrations --check` | pre-commit `--pre-commit` (hides untracked migrations first) | No. Django command. |
 | `scripts/check_migration_conflicts.sh` | migration graph against `origin/main`, one new leaf per app | pre-commit; ci-checks; `migration-watch.yml` | No. |
@@ -57,18 +57,21 @@ install assertions and does not call `cotton_is_wired_up`.
 
 ### What is shared
 
-`check_cotton.sh` and `check_raw_markup.sh` repeat the same preamble: find
-the root, source `scripts/lib/worktree.sh`, exec that interpreter. #3430's
-branch currently adds a third copy, `check_n26_modelform.sh`. That pull is
-replacing the scanner with Ruff, so the wrapper does not stay. The library
-is the only shared code. Each Python check walks files, prints, and exits on its own. Baselines
-do not share a shape: `scripts/raw_markup_baseline.json` (global counts),
-`n26/frontend/tooling/alpine-baseline.json` (per-template ceilings and kit
-weights), `n26/frontend/tooling/design-baseline.json` (per-rule counts, and
-ci-checks diffs it against the pull-request base), `bandit/bandit-baseline.json`.
-Allowlists are constants in the script: `EXCLUDE`, `PRE_EXISTING`,
-`UNCHARGED_TAGS`, `UNCHARGED_PATHS`. Django checks share
-`django.core.checks.Error` and an id. Nothing else is shared.
+`check_cotton.sh` and `scripts/rule_checks.sh` repeat the same preamble:
+find the root, source `scripts/lib/worktree.sh`, and exec that interpreter.
+PR 3430's branch currently adds another copy, `check_n26_modelform.sh`.
+That pull is replacing the scanner with Ruff, so the wrapper does not stay.
+The runner in `scripts/rule_checks.py` is the shared program for the rules
+it owns. Other Python checks still walk files, print, and exit on their own.
+Baselines do not share a shape: `scripts/rule_checks/baseline/raw-markup.json`
+(global counts), `n26/frontend/tooling/alpine-baseline.json` (per-template
+ceilings and kit weights), `n26/frontend/tooling/design-baseline.json`
+(per-rule counts, and ci-checks diffs it against the pull-request base),
+`bandit/bandit-baseline.json`. Cotton's allowlists stay constants in
+`scripts/check_cotton.py`: `PRE_EXISTING`, `UNCHARGED_TAGS`,
+`UNCHARGED_PATHS`. Raw-markup path exclusions are
+`scripts/rule_checks/allow/raw-markup.json`. Django checks share
+`django.core.checks.Error` and an id.
 
 ## Pattern classes
 
@@ -114,7 +117,7 @@ imports stay with Reactor.
   `PRE_EXISTING` exact calls that go stale when the call changes.
 - Hand-written Bootstrap (`btn`, `badge`, `alert`, `border rounded`, and
   three includes) must not rise, and a fall must update
-  `scripts/raw_markup_baseline.json`. Path exclusions for component
+  `scripts/rule_checks/baseline/raw-markup.json`. Path exclusions for component
   internals, error pages, admin, and test scratch.
 - Cotton component files must not end in a newline. Enforced by pytest
   because djlint and `end-of-file-fixer` exclude those directories on
@@ -309,9 +312,11 @@ also outside the package roots.
 `ci-checks` and `test` are the required jobs. Add steps to `ci-checks`.
 Do not add a workflow, a job, or a new status name.
 
-- One pre-commit hook, id `rule-checks`, entry `python scripts/rule_checks.py`.
-  It replaces `check-raw-markup` and `check-cotton` when those rules have
-  moved, and the Alpine step in ci-checks when that rule has moved.
+- One pre-commit hook, id `rule-checks`. The entry is
+  `./scripts/rule_checks.sh`, which runs `python scripts/rule_checks.py`
+  with the worktree interpreter. It has replaced `check-raw-markup`. It
+  replaces `check-cotton` when that rule moves, and the Alpine step in
+  ci-checks when that rule moves.
 - `lint-imports` and `npm run lint:ast` are further steps in `ci-checks`,
   next to the existing `ruff check`.
 - The one pytest runs inside the existing `test` job.
@@ -365,13 +370,17 @@ scripts it deletes. Do not combine them.
    branch now, not as a follow-up after it merges. This design does not
    edit that pull. `n26/core/ruff.toml` is the check. Leave any pytest on
    that branch for Pruner.
-4. **Runner plus raw markup.** `scripts/rule_checks.py`, the `Finding` type,
-   ceiling baselines, `--self-test`, the one pytest, and one pre-commit
-   hook that still runs cotton separately. Move `check_raw_markup.py`
-   behind the entry point. Delete `check_raw_markup.sh` in that same pull
-   as the edits to `test_worktree_venv.py` and
-   `test_cotton_call_site_gates.py` that name it. The hook still resolves
-   the worktree interpreter.
+4. **Runner plus raw markup.** Done. `scripts/rule_checks.py` discovers
+   modules under `scripts/rule_checks/rules/` (`ID` and `run`). `Finding`
+   is `scripts/rule_checks/finding.py`. `raw-markup` is a ceiling: baseline
+   `scripts/rule_checks/baseline/raw-markup.json`, path exclusions
+   `scripts/rule_checks/allow/raw-markup.json`, `--update`, and `--list`.
+   `--self-test` uses `scripts/rule_checks/examples/raw-markup/`.
+   `gyrinx/tests/test_rule_checks.py` runs `--self-test` and the repo scan.
+   Pre-commit hook `rule-checks` and one ci-checks step run
+   `scripts/rule_checks.sh` (worktree interpreter). Cotton stays on
+   `check-cotton`. `scripts/check_raw_markup.py` and
+   `scripts/check_raw_markup.sh` are gone.
 5. **Cotton and Alpine** behind the same entry point. The hook and the
    ci-checks Alpine step become `python scripts/rule_checks.py`. Delete
    `check_cotton.sh` together with the tests that execute or read it.

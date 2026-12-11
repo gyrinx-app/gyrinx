@@ -779,23 +779,3 @@ def test_gate_regex_is_quote_agnostic():
         for m in ATTR_RE.finditer('<c-btn :disabled="not can_roll">')
     )
     assert double == {"disabled": "not can_roll"}
-
-
-def test_raw_markup_ratchet_holds():
-    """scripts/check_raw_markup.py counts hand-written Bootstrap markup and fails
-    if it rises above scripts/raw_markup_baseline.json.
-
-    Run here as well as in pre-commit so it is a genuine merge gate: it caught
-    four raw buttons that arrived on main while this branch was in flight, and a
-    ratchet nobody runs is just a file.
-    """
-    import subprocess  # noqa: PLC0415
-    import sys  # noqa: PLC0415
-
-    proc = subprocess.run(  # noqa: S603
-        [sys.executable, str(REPO_ROOT / "scripts" / "check_raw_markup.py")],
-        capture_output=True,
-        text=True,
-        cwd=REPO_ROOT,
-    )
-    assert proc.returncode == 0, proc.stdout + proc.stderr

@@ -1,0 +1,10 @@
+{
+  "alert": 0,
+  "badge": 0,
+  "border-rounded": 0,
+  "btn": 0,
+  "include-back": 0,
+  "include-cancel": 0,
+  "include-form_field": 0,
+  "invalid-feedback": 0
+}

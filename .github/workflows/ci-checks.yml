@@ -81,6 +81,9 @@ jobs:
       - name: Check structural Python rules with ast-grep
         run: npm run lint:ast
 
+      - name: Check rule checks
+        run: ./scripts/rule_checks.sh
+
       - name: Check Python types with ty
         run: uv run ty check
 

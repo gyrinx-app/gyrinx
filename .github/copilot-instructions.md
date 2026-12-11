@@ -105,8 +105,8 @@ Bootstrap sites remain, including the fighter-card stack, the equipment pickers 
 
 What to look for:
 
-- **New hand-written markup is a regression.** `scripts/check_raw_markup.py` holds a
-  per-pattern ceiling in `scripts/raw_markup_baseline.json` and fails if it rises.
+- **New hand-written markup is a regression.** `python scripts/rule_checks.py raw-markup` holds a
+  per-pattern ceiling in `scripts/rule_checks/baseline/raw-markup.json` and fails if it rises.
   If a diff adds raw `btn btn-*`, `badge text-bg-*`, `alert alert-*` or a
   `border rounded` box, ask for the component instead.
 - **Opportunistic conversion is welcome.** A template being edited for another

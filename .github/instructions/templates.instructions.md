@@ -27,7 +27,7 @@ and traps in a comment block at the top.
 | a `bg-body-tertiary rounded px-2 py-2 d-flex …` bar | `class="section-header"` |
 
 Adding raw markup for one of these patterns should be questioned — the
-`check-raw-markup` hook fails the build when the count rises. Converting nearby
+`rule-checks` hook (`python scripts/rule_checks.py raw-markup`) fails the build when the count rises. Converting nearby
 markup while editing a template is welcome but not mandatory.
 
 Raw `btn btn-*` should not appear outside `gyrinx/templates/cotton/` — that is exactly

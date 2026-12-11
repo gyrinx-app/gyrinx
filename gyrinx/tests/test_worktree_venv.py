@@ -303,12 +303,14 @@ def test_precommit_script_hooks_resolve_worktree_python():
         "scripts/check_migrations.sh",
         "scripts/check_migration_conflicts.sh",
         "scripts/check_cotton.sh",
-        "scripts/check_raw_markup.sh",
+        "scripts/rule_checks.sh",
     ):
         text = (REPO_ROOT / relative).read_text()
         assert "worktree_python" in text, relative
     precommit = (REPO_ROOT / ".pre-commit-config.yaml").read_text()
-    assert "check_raw_markup.sh" in precommit
+    assert "rule_checks.sh" in precommit
+    assert "check_raw_markup.sh" not in precommit
+    assert "python3 scripts/rule_checks.py" not in precommit
     assert "python3 scripts/check_raw_markup.py" not in precommit
 
 
