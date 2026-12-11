@@ -215,7 +215,9 @@ it("shows an em dash when a status boon has no picker", () => {
         dismissed: false,
     };
     renderPage({
-        boons: [{ name: "Workshop", label: "", choices: [choice], effects: [] }],
+        boons: [
+            { name: "Workshop", label: "", choices: [choice], effects: [] },
+        ],
     });
     expect(screen.getByText("—")).toBeTruthy();
     expect(screen.queryByText("Resolve →")).toBeNull();
