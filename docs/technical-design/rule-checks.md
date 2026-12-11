@@ -483,7 +483,7 @@ scripts it deletes. Do not combine them.
     `n26/designsystem/apps.py`, and the `INSTALLED_APPS` list in
     `gyrinx/settings.py`. The labels are `n26`, `library`, and
     `designsystem`. `n26.core` must appear before `django_cotton_ui`,
-    because a later Cotton UI app hides `cotton/ui` overrides.
+    because an earlier Cotton UI app hides `cotton/ui` overrides.
     `--self-test` uses `scripts/rule_checks/examples/n26-apps/`. The same
     `rule-checks` hook and ci-checks step run it. The hook's `files`
     pattern includes those `apps.py` files and `gyrinx/settings.py`.
