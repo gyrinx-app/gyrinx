@@ -16,7 +16,8 @@ hire.py        the hire list, one entry per option
 
 Read `models/assignment.py` and `operations.py` first — the module
 docstrings explain the design. `n26/design/assignables.md` is the
-underlying spec.
+underlying spec. Import boundaries for this package are checked by
+`lint-imports`; the seams and the reasons are in [`../AGENTS.md`](../AGENTS.md).
 
 ## Write player data through operations
 

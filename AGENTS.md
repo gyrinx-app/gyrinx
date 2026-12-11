@@ -158,7 +158,9 @@ Before pushing:
    to the PR. Follow the visual evidence guidance below.
 
 See [`docs/developing-gyrinx/testing.md`](docs/developing-gyrinx/testing.md) for
-the checks required by CI. Fix failures in the source; do not bypass static
+the checks required by CI. Rule checks, and how to add one:
+[`docs/technical-design/rule-checks.md`](docs/technical-design/rule-checks.md).
+Fix failures in the source; do not bypass static
 checks or pre-commit hooks. When a GitHub Actions job fails while sibling jobs
 are still running, do not wait on `gh run view --log-failed`. Load the
 `ci-job-logs` skill and run `python scripts/fetch_job_logs.py` (current PR) or

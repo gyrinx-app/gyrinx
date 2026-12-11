@@ -9,6 +9,8 @@ venv/
 .mypy_cache/
 .ruff_cache/
 .pytest_cache/
+.grimp_cache/
+.import_linter_cache/
 *.egg-info/
 *.sqlite3
 css/

@@ -22,47 +22,62 @@ When it is present, read the relevant note before a non-trivial change.
 
 ## Import boundaries
 
-`library` owns content and `core` reads it. Do not import `n23.*`. Do not import
-`gyrinx.*` from N26 except through these narrow platform seams:
+`library` owns content and `core` reads it. `lint-imports` checks the contracts
+in `[tool.importlinter]` in `pyproject.toml`:
 
-| Seam | Platform dependency | Constraint |
-| --- | --- | --- |
-| `n26/analytics.py` | `gyrinx.analytics` | Views call the edition seam; they do not import the platform module. |
-| `n26/flags.py` | `gyrinx.site.flags` | Declare edition feature slugs here and claim them from `n26/core/apps.py`. |
-| `n26/uploads.py` | `gyrinx.widgets` | Reuse the authenticated rich-text image upload handler; widgets opt in through this seam. |
-| `n26/notifications.py` | `gyrinx.site.models` notifications, `gyrinx.tasks.TaskRoute` | This is the only N26 file that writes notifications. It registers retryable campaign notification delivery. |
-| `n26/impersonation.py` | `gyrinx.impersonation` | Keep the shared session and audit behaviour behind this file. |
-| `n26/profiles.py` | `gyrinx.accounts.public_profiles` | Register public account display data and reuse canonical username lookup and redirects. |
-| `n26/write_pause.py` | `gyrinx.site.write_pause` | Keep the platform write-pause state behind this file. |
-| `n26/errors.py` | `gyrinx.errors` | Expected failures expose an explicit public message; unexpected errors keep their tracebacks. |
-| `n26/maintenance.py` | `gyrinx.maintenance`, `gyrinx.tasks` | Register edition repairs here. Never import `gyrinx.maintenance.admin`. |
-| `n26/library/artwork.py` | `gyrinx.artwork` | Bind N26's upload folder here; keep storage-address checks in the platform. |
-| `n26/core/templatetags/artwork.py` | `gyrinx.svg` | Use the shared SVG sanitiser rather than another allowlist. |
-| `n26/core/templatetags/banner.py` | `gyrinx.site.icons` | Reuse the platform's banner icon set. |
-| `n26/badges.py` | `gyrinx.svg`, the platform's `badge_for` | Use `badge_for` to find which badge a person shows; pass its artwork to islands as an allowlisted element tree, never as markup. |
-| Gang and campaign search views | `gyrinx.querysets` | Pass N26 querysets through the model-agnostic search helper only. |
-| Stateful N26 models and propagation | `gyrinx.state_machine` | Use the shared row-locked transition implementation and exception. |
-| Model modules | `gyrinx.typed_manager` | `ModelObjects` is the type-checker contract for `Model.objects`. Never assign it as a manager. |
-| `n26/core/views/changelog.py` | `gyrinx.site.models.ChangelogEntry` | Keep the import deferred in the shared queryset helper. |
-| `n26/tests/` | Platform test seams | Tests may import platform code to verify integration. |
+- `n26` does not import `n23`.
+- `n26.core.models` does not import `n26.library` at runtime. Refer to library
+  models by string labels. `n26/core/models/settings.py` imports
+  `DefaultAssignmentSet` under `TYPE_CHECKING` only, because a runtime import
+  cycles through `n26.core.models`. That module edge is the one `ignore_imports`
+  exception on the models contract. The check cannot tell that import from a
+  runtime import of the same module.
+- `n26.core` does not import `n26.designsystem`. The gallery depends on core.
+- `n26` imports `gyrinx` only on the seam edges in that contract. Other modules
+  import the seam, and the seam imports the platform (`allow_indirect_imports`).
+  Tests under `n26/tests/` may import the platform. A test module that sits
+  beside the code is listed on its own.
+
+The allowed `gyrinx` edges are that contract's `ignore_imports`. A stale edge
+fails the check. Add a platform dependency by extending a seam and its edge.
+The seam module's docstring says why the exception exists. This table is the
+part the check cannot express. The check cannot see a dynamic `import_module`
+call, or whether an import sits inside a function: keep the changelog imports
+deferred in the queryset helpers.
+
+| Seam | Constraint |
+| --- | --- |
+| `n26/analytics.py` | Views call the edition seam; they do not import the platform module. |
+| `n26/flags.py` | Declare edition feature slugs here and claim them from `n26/core/apps.py`. |
+| `n26/uploads.py` | Reuse the authenticated rich-text image upload handler; widgets opt in through this seam. |
+| `n26/notifications.py` | This is the only N26 file that writes notifications. It registers retryable campaign notification delivery. |
+| `n26/impersonation.py` | Keep the shared session and audit behaviour behind this file. |
+| `n26/profiles.py` | Register public account display data and reuse canonical username lookup and redirects. |
+| `n26/write_pause.py` | Keep the platform write-pause state behind this file. |
+| `n26/errors.py` | Expected failures expose an explicit public message; unexpected errors keep their tracebacks. |
+| `n26/request_context.py` | Ledger events record the request correlation id through this file. |
+| `n26/maintenance.py` | Register edition repairs here. Never import `gyrinx.maintenance.admin`. |
+| `n26/library/artwork.py` | Bind N26's upload folder here; keep storage-address checks in the platform. |
+| `n26/core/templatetags/artwork.py` | Use the shared SVG sanitiser rather than another allowlist. |
+| `n26/core/templatetags/banner.py` | Reuse the platform's banner icon set. |
+| `n26/badges.py` | Use `badge_for` to find which badge a person shows; pass its artwork to islands as an allowlisted element tree, never as markup. |
+| Gang and campaign search views | Pass N26 querysets through the model-agnostic search helper only. |
+| Stateful N26 models and propagation | Use the shared row-locked transition implementation and exception. |
+| Model modules | `ModelObjects` is the type-checker contract for `Model.objects`. Never assign it as a manager. |
+| `n26/core/views/changelog.py` | Keep the import deferred in the shared queryset helper. |
+| `n26/tests/` | Tests may import platform code to verify integration. |
 
 N26 templates may load a platform tag library or reverse a platform URL only
 for account or site concerns. Current examples are supporter badges, account
 home, notifications, dice, banners and impersonation. This permission does not
 extend to Python imports or N23 routes.
 
-Within N26:
+Within N26, and not covered by those contracts:
 
-- `n26/core/models/` refers to library models by string labels and never imports
-  `n26.library`.
 - Library code imports `n26.core.select` and `n26.core.browse` inside functions.
   It may import only core model bases, constraints and fields at module level.
-- `n26.core` never imports `n26.designsystem`; the gallery depends on core.
 - Platform code refers to N26 through app labels, settings and URL includes.
   Never change the pinned `n26`, `library`, or `designsystem` app labels.
-
-The seam modules and their docstrings explain why each exception exists. Add a
-new platform dependency only by creating or extending an explicit seam.
 
 ## Vocabulary
 

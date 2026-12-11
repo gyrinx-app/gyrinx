@@ -82,6 +82,8 @@ dependencies = [
 [dependency-groups]
 # Not shipped: the image installs with --no-dev.
 dev = [
+    # N26 package boundaries. Contracts are [tool.importlinter]; CI runs lint-imports.
+    "import-linter==2.17",
     # django-extensions' shell_plus (used by `manage prodshell`) prefers IPython
     # and silently falls back to the plain shell without it. It was never
     # declared, so once installs became `uv sync` — which prunes anything the
@@ -537,4 +539,87 @@ skips = [
     "B101",  # assert_used - we use assert in tests
     "B601",  # paramiko_calls - we don't use paramiko
     "B603",  # subprocess_without_shell_equals_true - reviewed case by case
+]
+
+# N26 import boundaries. The reason for each seam is in n26/AGENTS.md.
+# How to add a contract: docs/technical-design/rule-checks.md.
+# A stale ignore_imports edge fails (unmatched_ignore_imports_alerting = error).
+[tool.importlinter]
+root_packages = ["n26", "n23", "gyrinx"]
+
+[[tool.importlinter.contracts]]
+name = "n26 does not import n23"
+type = "forbidden"
+source_modules = ["n26"]
+forbidden_modules = ["n23"]
+
+[[tool.importlinter.contracts]]
+name = "n26 core models do not import n26.library"
+type = "forbidden"
+source_modules = ["n26.core.models"]
+forbidden_modules = ["n26.library"]
+unmatched_ignore_imports_alerting = "error"
+ignore_imports = [
+    # Annotation only. ChosenProfileOption.default_set stores the string label
+    # "library.DefaultAssignmentSet"; a runtime import cycles through n26.core.models.
+    # The check cannot tell TYPE_CHECKING from a runtime import of this same module.
+    "n26.core.models.settings -> n26.library.models.defaults",
+]
+
+[[tool.importlinter.contracts]]
+name = "n26.core does not import n26.designsystem"
+type = "forbidden"
+source_modules = ["n26.core"]
+forbidden_modules = ["n26.designsystem"]
+
+[[tool.importlinter.contracts]]
+name = "n26 imports gyrinx only through seams"
+type = "forbidden"
+source_modules = ["n26"]
+forbidden_modules = ["gyrinx"]
+# A view imports the seam; the seam imports gyrinx. That indirect path is allowed.
+allow_indirect_imports = true
+unmatched_ignore_imports_alerting = "error"
+broken_contract_guidance = "Extend a seam in n26/AGENTS.md and add its ignore_imports edge."
+ignore_imports = [
+    # One edge per seam in n26/AGENTS.md. ** is submodules, not the package itself.
+    "n26.analytics -> gyrinx.analytics.**",
+    "n26.flags -> gyrinx.site.flags",
+    "n26.uploads -> gyrinx.widgets",
+    "n26.notifications -> gyrinx.site.models",
+    "n26.notifications -> gyrinx.tasks",
+    "n26.impersonation -> gyrinx.impersonation",
+    "n26.profiles -> gyrinx.accounts.public_profiles",
+    "n26.request_context -> gyrinx.request_context",
+    "n26.write_pause -> gyrinx.site.write_pause",
+    "n26.errors -> gyrinx.errors",
+    # Not gyrinx.maintenance.admin.
+    "n26.maintenance -> gyrinx.maintenance.models",
+    "n26.maintenance -> gyrinx.maintenance.registry",
+    "n26.maintenance -> gyrinx.maintenance.views",
+    "n26.maintenance -> gyrinx.tasks",
+    "n26.library.artwork -> gyrinx.artwork",
+    "n26.core.templatetags.artwork -> gyrinx.svg",
+    "n26.core.templatetags.banner -> gyrinx.site.icons",
+    "n26.badges -> gyrinx.svg",
+    "n26.badges -> gyrinx.site.templatetags.badge_tags",
+    "n26.core.views.campaigns -> gyrinx.querysets",
+    "n26.core.views.gangs -> gyrinx.querysets",
+    "n26.core.propagation -> gyrinx.state_machine",
+    "n26.core.models.built_in_propagation -> gyrinx.state_machine",
+    # ModelObjects is the type-checker contract for Model.objects.
+    "n26.core.models.** -> gyrinx.typed_manager",
+    "n26.library.models.** -> gyrinx.typed_manager",
+    # Kept deferred in the changelog queryset helpers. The check cannot see that.
+    "n26.core.views.changelog -> gyrinx.site.models",
+    # Tests may import the platform to verify integration.
+    "n26.tests.** -> gyrinx.**",
+    # Unit tests that sit beside the code, outside n26/tests/.
+    "n26.test_write_pause -> gyrinx.**",
+    "n26.core.test_action_initialisation -> gyrinx.**",
+    "n26.core.test_cycle_drag -> gyrinx.**",
+    "n26.core.test_timeline_migration -> gyrinx.**",
+    "n26.core.test_views_gang_tactics -> gyrinx.**",
+    "n26.library.test_staged -> gyrinx.**",
+    "n26.library.test_status_choices -> gyrinx.**",
 ]
