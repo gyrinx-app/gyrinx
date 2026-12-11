@@ -5,8 +5,7 @@
     "endpoint": "n26-campaign-add-asset#write",
     "success": "navigate",
     "client_sites": [
-      "n26/frontend/ui/CommandFormPage.tsx#CommandFormPage form WorkflowPage submit",
-      "n26/frontend/ui/CommandFormPage.tsx#CommandFormPage.submit postForm",
+      "n26/frontend/ui/CommandFormPage.tsx#CommandFormPage form WorkflowPage save",
       "n26/frontend/islands/campaign-asset-form/CampaignAssetForm.tsx#CampaignAssetForm form CommandFormPage command",
       "n26/frontend/islands/campaign-asset-form/CampaignAssetForm.tsx#CampaignAssetWorkflow useWorkflowForm"
     ],
@@ -19,8 +18,7 @@
     "endpoint": "n26-campaign-add-asset-type#write",
     "success": "navigate",
     "client_sites": [
-      "n26/frontend/ui/CommandFormPage.tsx#CommandFormPage form WorkflowPage submit",
-      "n26/frontend/ui/CommandFormPage.tsx#CommandFormPage.submit postForm",
+      "n26/frontend/ui/CommandFormPage.tsx#CommandFormPage form WorkflowPage save",
       "n26/frontend/islands/campaign-asset-form/CampaignAssetForm.tsx#CampaignAssetForm form CommandFormPage command",
       "n26/frontend/islands/campaign-asset-form/CampaignAssetForm.tsx#CampaignAssetWorkflow useWorkflowForm"
     ],
@@ -33,8 +31,7 @@
     "endpoint": "n26-campaign-new-asset#write",
     "success": "navigate",
     "client_sites": [
-      "n26/frontend/ui/CommandFormPage.tsx#CommandFormPage form WorkflowPage submit",
-      "n26/frontend/ui/CommandFormPage.tsx#CommandFormPage.submit postForm",
+      "n26/frontend/ui/CommandFormPage.tsx#CommandFormPage form WorkflowPage save",
       "n26/frontend/islands/campaign-asset-form/CampaignAssetForm.tsx#CampaignAssetForm form CommandFormPage command",
       "n26/frontend/islands/campaign-asset-form/CampaignAssetForm.tsx#CampaignAssetWorkflow useWorkflowForm"
     ],
@@ -47,8 +44,7 @@
     "endpoint": "n26-campaign-grouping#write",
     "success": "navigate",
     "client_sites": [
-      "n26/frontend/ui/CommandFormPage.tsx#CommandFormPage form WorkflowPage submit",
-      "n26/frontend/ui/CommandFormPage.tsx#CommandFormPage.submit postForm",
+      "n26/frontend/ui/CommandFormPage.tsx#CommandFormPage form WorkflowPage save",
       "n26/frontend/islands/campaign-grouping/CampaignGrouping.tsx#CampaignGrouping form CommandFormPage command",
       "n26/frontend/islands/campaign-grouping/CampaignGrouping.tsx#CampaignGrouping useWorkflowForm"
     ],

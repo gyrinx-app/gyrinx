@@ -2445,12 +2445,13 @@ def add_asset_type(request, pk):
     found = _own_campaign_or_404(request, pk, with_owner_badge=request.method == "GET")
     form = AddAssetTypeForm(request.POST if request.method == "POST" else None)
 
-    def act(op, data):
+    def act(op, data, *, command_digest=None):
         asset_type = op.add_asset_type(
             data["label_singular"],
             data["ownership"],
             label_plural=data["label_plural"],
             display_group=data["display_group"],
+            command_digest=command_digest,
         )
         return f"Added the asset type {asset_type.label_singular}."
 
