@@ -10,10 +10,6 @@ from gyrinx.typed_manager import ModelObjects
 
 
 class FlatPageVisibility(Base):
-    """
-    FlatPageVisibility dictates which Groups can view a FlatPage.
-    """
-
     objects: ModelObjects[Self]
 
     page = models.ForeignKey(FlatPage, on_delete=models.CASCADE)

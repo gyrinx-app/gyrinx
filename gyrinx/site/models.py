@@ -1,5 +1,3 @@
-"""Shared models for write pauses, banners, impersonation, notifications and feature flags."""
-
 import logging
 import uuid
 from itertools import islice
@@ -22,17 +20,14 @@ from gyrinx.typed_manager import HistoryAwareObjects, ModelObjects, Notification
 
 logger = logging.getLogger(__name__)
 
-# Banner visibility differs by edition, so each edition needs a separate cache entry.
 BANNER_CACHE_KEYS = {
     "n23": "site_banner_live:n23",
     "n26": "site_banner_live:n26",
 }
-BANNER_CACHE_TIMEOUT = 300  # 5 minutes
+BANNER_CACHE_TIMEOUT = 300
 
 
 class WritePause(Base):
-    """Persistent state for one registered domain write scope."""
-
     objects: ModelObjects[Self]
 
     class State(models.TextChoices):
@@ -62,8 +57,6 @@ class WritePause(Base):
 
 
 class Banner(AppBase):
-    """Site-wide banner shown to all users on the homepage."""
-
     objects: HistoryAwareObjects[Self]
 
     text = models.TextField(help_text="The main message text of the banner")
@@ -114,7 +107,6 @@ class Banner(AppBase):
         ),
     )
 
-    # History tracking
     history = HistoricalRecords(table_name="core_historicalbanner")
 
     class Meta:
@@ -123,7 +115,6 @@ class Banner(AppBase):
         verbose_name = "Banner"
         verbose_name_plural = "Banners"
 
-    #: The per-edition live flags, keyed by the edition names the cache keys use.
     LIVE_FLAGS = {"n23": "live_n23", "n26": "live_n26"}
 
     def __str__(self):
@@ -133,35 +124,25 @@ class Banner(AppBase):
 
     @property
     def bootstrap_icon(self) -> str:
-        """Return the Bootstrap Icons class, or an empty string if none is selected.
-
-        N26 resolves the shared key through its own template filter, keeping
-        edition icon names outside this model.
-        """
         return banner_icons.bootstrap_class(self.icon)
 
     def save(self, *args, **kwargs):
-        # Each side shows at most one banner: going live on a side takes
-        # that side's slot from whichever banner held it.
         for flag in self.LIVE_FLAGS.values():
             if getattr(self, flag):
                 Banner.objects.filter(**{flag: True}).exclude(pk=self.pk).update(
                     **{flag: False}
                 )
         super().save(*args, **kwargs)
-        # Clear the banner caches when any banner is saved
         for key in BANNER_CACHE_KEYS.values():
             cache.delete(key)
 
     def delete(self, *args, **kwargs):
         super().delete(*args, **kwargs)
-        # Clear the banner caches when any banner is deleted
         for key in BANNER_CACHE_KEYS.values():
             cache.delete(key)
 
     def clean(self):
         super().clean()
-        # Ensure CTA text is provided if CTA URL is provided
         if self.cta_url and not self.cta_text:
             raise models.ValidationError(
                 {"cta_text": "CTA text is required when CTA URL is provided."}
@@ -169,18 +150,6 @@ class Banner(AppBase):
 
 
 class ImpersonationLog(AppBase):
-    """Audit record of an admin impersonation session.
-
-    ``owner`` (inherited from :class:`~gyrinx.models.Owned`) is the impersonator —
-    the admin who started the session. ``target`` is the user who was impersonated.
-    ``created`` marks the start; ``ended_at`` / ``ended_reason`` are filled in when
-    the session stops (manually, on logout, on timeout, or when it is revoked
-    automatically because the admin lost privileges or the target went away).
-
-    This is an append-only audit log — like :class:`~gyrinx.analytics.models.Event`
-    it does not declare ``HistoricalRecords``.
-    """
-
     objects: HistoryAwareObjects[Self]
 
     class EndedReason(models.TextChoices):
@@ -217,7 +186,6 @@ class ImpersonationLog(AppBase):
 
     @property
     def impersonator(self):
-        """Alias for ``owner`` — the admin who started the session."""
         return self.owner
 
     def __str__(self):
@@ -225,46 +193,30 @@ class ImpersonationLog(AppBase):
         return f"{self.owner} → {self.target} ({state})"
 
 
-# Each recipient has independent read, archive and delete state. Notification
-# creation helpers accept background calls without a request or acting user.
-
-
 class NotificationType(models.TextChoices):
-    """High-level category of a notification, used for filtering and the inbox icon."""
-
-    SYSTEM = "system", "System"  # background maintenance / data migration (default)
-    LIST = "list", "List"  # something changed on your list
-    CAMPAIGN = "campaign", "Campaign"  # something in a campaign you arbitrate
+    SYSTEM = "system", "System"
+    LIST = "list", "List"
+    CAMPAIGN = "campaign", "Campaign"
     GENERAL = "general", "General"
 
 
 class NotificationQuerySet(models.QuerySet):
-    """Query helpers for the inbox buckets, badge count and banner surfaces."""
-
     def for_recipient(self, user):
         return self.filter(owner=user)
 
     def active(self):
-        """The inbox bucket: not archived, not (soft-)deleted."""
         return self.filter(archived=False, deleted_at__isnull=True)
 
     def archived_bucket(self):
-        """The archived bucket: archived but not deleted."""
         return self.filter(archived=True, deleted_at__isnull=True)
 
     def unread(self):
         return self.filter(is_read=False)
 
     def unread_count_for(self, user):
-        """Cheap COUNT for the navbar badge (backed by a partial index)."""
         return self.for_recipient(user).active().unread().count()
 
     def banners_for(self, user, obj):
-        """Active, unread, banner-flagged notifications to show on ``obj``'s page.
-
-        Matches either relation, so a notification about a gang *within* a campaign
-        (``target`` the gang, ``scope`` the campaign) banners on both pages.
-        """
         content_type = ContentType.objects.get_for_model(obj)
         return (
             self.for_recipient(user)
@@ -280,20 +232,10 @@ class NotificationQuerySet(models.QuerySet):
 
 
 class NotificationManager(HistoryAwareManager):
-    """Manager for :class:`Notification`. Combined with the queryset below."""
-
     pass
 
 
 class Notification(AppBase):
-    """A notification for one recipient, stored as owner.
-
-    Deleting the recipient deletes the notification. A null sender represents
-    a system notification. No history table is kept: these disposable inbox
-    records change on each read or archive action, while Event and Backfill
-    record the originating actions.
-    """
-
     sender = models.ForeignKey(
         "auth.User",
         on_delete=models.SET_NULL,
@@ -319,9 +261,6 @@ class Notification(AppBase):
         help_text="Soft-delete timestamp. Deleted rows disappear from every inbox view.",
     )
 
-    # Generic relations avoid platform ForeignKeys to edition models. The target
-    # identifies the subject; scope identifies its container, such as a campaign.
-    # Deleted objects leave their UUIDs stored, preserving inbox text without a link.
     target_content_type = models.ForeignKey(
         ContentType,
         on_delete=models.SET_NULL,
@@ -342,7 +281,6 @@ class Notification(AppBase):
     scope_object_id = models.UUIDField(null=True, blank=True)
     scope = GenericForeignKey("scope_content_type", "scope_object_id")
 
-    # Banner surface. Persistent dismiss == mark read.
     show_as_banner = models.BooleanField(
         default=False,
         help_text="Also show this on the target object's page as a banner.",
@@ -364,20 +302,15 @@ class Notification(AppBase):
     objects = NotificationManager.from_queryset(NotificationQuerySet)()
 
     class Meta:
-        # Pinned: the table predates the move to the platform and was not renamed.
         db_table = "core_notification"
         ordering = ["-created"]
         indexes = [
-            # Hot path: unread badge count. Partial index over active-unread rows.
             models.Index(
                 fields=["owner"],
                 name="notif_unread_idx",
                 condition=Q(is_read=False, archived=False, deleted_at__isnull=True),
             ),
-            # Inbox listing (recipient, newest first).
             models.Index(fields=["owner", "-created"], name="notif_inbox_idx"),
-            # Banner surfaces, one index per generic relation. banners_for() ORs
-            # the two, which Postgres can satisfy as a bitmap OR over both.
             models.Index(
                 fields=["target_content_type", "target_object_id", "show_as_banner"],
                 name="notif_banner_target_idx",
@@ -388,7 +321,6 @@ class Notification(AppBase):
             ),
         ]
 
-    # Default icon per type, used when no explicit `icon` is set.
     TYPE_ICONS = {
         NotificationType.SYSTEM: "bi-gear",
         NotificationType.LIST: "bi-people",
@@ -401,17 +333,10 @@ class Notification(AppBase):
 
     @property
     def display_icon(self):
-        """The explicit icon if set, otherwise a sensible default for the type."""
         return self.icon or self.TYPE_ICONS.get(self.notification_type, "bi-bell")
 
     @property
     def target_url(self):
-        """Return the first available URL from the target or scope.
-
-        Skip missing objects and objects without get_absolute_url. Return an
-        empty string if neither can supply a URL. Prefetching UUID-backed keys
-        with a different Python representation may leave either relation empty.
-        """
         for obj in (self.target, self.scope):
             if obj is None:
                 continue
@@ -422,17 +347,14 @@ class Notification(AppBase):
 
     @property
     def recipient(self):
-        """Readable alias for ``owner`` (AppBase's owner IS the recipient)."""
         return self.owner
 
     @property
     def is_system(self):
-        """True when there's no human sender — shown as a Gyrinx system notification."""
         return self.sender_id is None
 
     @property
     def sender_label(self):
-        """Display name for the source: 'Gyrinx' for system, else the sender username."""
         if self.is_system:
             return "Gyrinx"
         return self.sender.get_username()
@@ -452,18 +374,7 @@ class Notification(AppBase):
                 self.save(update_fields=["is_read", "read_at", "modified"])
 
 
-#
-# Creation service — mirrors log_event: module-level, never-raises, no request needed.
-#
-
-
 def _generic_key(obj):
-    """Return a content type and UUID for a generic relation.
-
-    Convert UUID-compatible keys before writing them to UUID columns. Invalid
-    keys leave the notification unlinked, avoiding a database error that
-    could invalidate the caller's transaction.
-    """
     if obj is None:
         return None, None
     key = obj.pk
@@ -493,22 +404,6 @@ def notify(
     banner_colour="info",
     icon="",
 ):
-    """Create one notification. Safe: logs and returns ``None`` on any error.
-
-    Args:
-        recipient: the User whose inbox receives this (becomes ``owner``).
-        subject: short headline.
-        content: optional longer body.
-        notification_type: a :class:`NotificationType` value.
-        sender: the acting User, or ``None`` for a system/background notification.
-        target: what the notification is about (any model instance), or ``None``.
-        scope: the wider context ``target`` sits in, or ``None``.
-        show_as_banner: also surface it on the target's page.
-        banner_colour / icon: banner styling.
-
-    Returns:
-        The created :class:`Notification`, or ``None`` if it couldn't be created.
-    """
     try:
         if recipient is None:
             logger.warning("notify() called with no recipient; skipping")
@@ -516,8 +411,8 @@ def notify(
         target_type, target_key = _generic_key(target)
         scope_type, scope_key = _generic_key(scope)
         return Notification.objects.create_with_user(
-            user=sender,  # history user (no-op — no history table); harmless
-            owner=recipient,  # AppBase owner == recipient
+            user=sender,
+            owner=recipient,
             sender=sender,
             subject=subject,
             content=content,
@@ -548,7 +443,6 @@ def notify_list_owner(
     show_as_banner=False,
     **kwargs,
 ):
-    """Notify the owner of ``list_``. No-op (returns ``None``) if the list has no owner."""
     if getattr(list_, "owner_id", None) is None:
         return None
     return notify(
@@ -574,12 +468,6 @@ def notify_campaign_arbitrator(
     show_as_banner=False,
     **kwargs,
 ):
-    """Notify the arbitrator (``campaign.owner``). No-op if the campaign has no owner.
-
-    ``target`` is the thing inside the campaign the notification is about (a gang,
-    say); the campaign is then its ``scope``. With no ``target``, the campaign is
-    itself the subject.
-    """
     if getattr(campaign, "owner_id", None) is None:
         return None
     return notify(
@@ -598,10 +486,6 @@ def notify_campaign_arbitrator(
 def notify_list_changed(
     list_, *, subject, content="", sender=None, show_as_banner=True
 ):
-    """Tell the list owner, and the campaign arbitrator if the list is in a campaign.
-
-    Guards against double-notifying when the arbitrator also owns the list.
-    """
     notify_list_owner(
         list_,
         subject=subject,
@@ -636,13 +520,6 @@ def notify_many(
     icon="",
     batch_size=500,
 ):
-    """Fan out to many recipients efficiently (broadcast). Returns the count created.
-
-    De-dupes recipients and creates rows in batches of ``batch_size`` so peak memory
-    stays bounded for large audiences (there's no history table, so no per-row save
-    cost). Pass a queryset's ``.iterator()`` to also stream the recipients rather than
-    loading them all at once. Safe: logs and returns the count created so far on error.
-    """
 
     def build():
         seen = set()
@@ -673,12 +550,6 @@ def notify_many(
 
 
 class ChangelogEntryTag(Base):
-    """An admin-managed tag shared by changelog entries.
-
-    Tags have no owner because deleting a staff account must not delete
-    shared classifications.
-    """
-
     objects: ModelObjects[Self]
 
     class Colour(models.TextChoices):
@@ -726,14 +597,6 @@ class ChangelogEntryTag(Base):
 
 
 class ChangelogEntry(AppBase):
-    """One dated entry in the site changelog.
-
-    Platform-owned: what changed is a fact about the site, whichever
-    edition's dashboard lists it. The body is rich text, written in the
-    admin and sanitised at render time by whatever page shows it — the
-    n26 dashboard runs it through its ``richtext`` filter.
-    """
-
     objects: HistoryAwareObjects[Self]
 
     date = models.DateField(help_text="The day the change shipped.")
@@ -749,10 +612,6 @@ class ChangelogEntry(AppBase):
         help_text="Labels for filtering, e.g. the edition the change belongs to.",
     )
 
-    # Tag membership is deliberately not history-tracked (no ``m2m_fields``):
-    # entries are edited in the admin, whose LogEntry already records the
-    # change, and m2m tracking would write extra full-body historical rows
-    # per save for no additional audit value.
     history = HistoricalRecords()
 
     class Meta:
@@ -765,21 +624,12 @@ class ChangelogEntry(AppBase):
 
 
 class Availability(models.TextChoices):
-    """Feature access levels. OFF denies access even to allowlisted users."""
-
     OFF = "off", "Off — nobody, whatever the group says"
     ALLOWLIST = "allowlist", "Allowlist — whoever is in the group"
     EVERYONE = "everyone", "Everyone — any signed-in reader"
 
 
 class FeatureFlag(Base):
-    """Admin-managed access settings for a registered feature slug.
-
-    Availability controls access for all signed-in users or for a selected
-    group. A missing record disables the feature. Editions register the
-    slugs in gyrinx.site.flags; the platform stores their access settings.
-    """
-
     objects: ModelObjects[Self]
 
     slug = models.SlugField(
@@ -819,7 +669,6 @@ class FeatureFlag(Base):
         verbose_name_plural = "feature flags"
         ordering = ["name"]
         constraints = [
-            # Enforce availability values for writes that bypass model validation.
             models.CheckConstraint(
                 condition=models.Q(availability__in=Availability.values),
                 name="site_feature_flag_availability_known",
@@ -830,11 +679,6 @@ class FeatureFlag(Base):
         return f"{self.name} ({self.get_availability_display()})"
 
     def open_to(self, user):
-        """Return whether a signed-in user may access the feature.
-
-        Staff and superusers have no bypass. Unknown availability values deny
-        access, including to members of the selected group.
-        """
         if self.availability == Availability.OFF:
             return False
         if not user or not user.is_authenticated:
@@ -842,7 +686,6 @@ class FeatureFlag(Base):
         if self.availability == Availability.EVERYONE:
             return True
         if self.availability != Availability.ALLOWLIST:
-            # Reject unknown values before checking group membership.
             return False
         if self.group_id is None:
             return False

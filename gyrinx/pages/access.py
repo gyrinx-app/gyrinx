@@ -1,5 +1,3 @@
-"""The access policy shared by flat-page views and navigation."""
-
 from collections.abc import Iterator
 from typing import Protocol
 
@@ -8,8 +6,6 @@ from django.db.models import Q
 
 
 class FlatPageQuery(Protocol):
-    """Pages a caller can filter, walk, and test for membership."""
-
     def filter(self, *args: object, **kwargs: object) -> FlatPageQuery:
         pass
 
@@ -70,15 +66,6 @@ def accessible_flatpages(
     user: FlatPageReader | None,
     include_registration_required: bool = True,
 ) -> FlatPageQuery:
-    """Return the pages on ``site_id`` that ``user`` is allowed to discover.
-
-    A page without a visibility rule is public. Once a rule exists, the user
-    must belong to at least one group assigned by any rule. Consequently, a
-    page whose rules contain no groups is deliberately visible to nobody.
-
-    ``registration_required`` is handled separately from group visibility so
-    direct requests can retain Django's redirect-to-login response.
-    """
     pages = _flatpages().filter(sites__id=site_id)
     if user is not None and user.is_authenticated:
         pages = pages.filter(

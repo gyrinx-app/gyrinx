@@ -1,13 +1,3 @@
-"""Stop abandoned development servers and restart servers over their memory limit.
-
-Check memory after the first request. Allow in-flight requests to drain
-for up to DRAIN_SECONDS before restarting. Agent-owned servers stop when
-their owner exits. Unowned servers have a bounded idle lifetime.
-
-Use runserver's restart exit code only under its autoreloader; otherwise
-stop. scripts/dev_server.py cleans up the whole process group on exit.
-"""
-
 import ctypes
 import functools
 import logging
@@ -25,7 +15,6 @@ logger = logging.getLogger(__name__)
 #: Exit code that asks runserver's autoreloader to restart the serving process.
 RESTART = 3
 STOP = 0
-#: How long a server over its memory limit waits for requests in flight.
 DRAIN_SECONDS = 60
 
 
@@ -121,7 +110,6 @@ class Guard:
             self.last_request = self.clock()
 
     def check(self):
-        """Return an exit code and reason when a stop or restart condition is met."""
         now = self.clock()
         with self.lock:
             in_flight = self.in_flight
@@ -134,7 +122,6 @@ class Guard:
                 f"(pid {self.owner.pid}) has ended"
             )
 
-        # Restart only after a request; an unused process would restart at the same size.
         limited = self.memory_limit_mb > 0 and requested
         used = self.memory() if limited else None
         if used is not None and used > self.memory_limit_mb:
@@ -163,7 +150,6 @@ class Guard:
     def rules(self):
         rules = []
         if self.memory_limit_mb > 0:
-            # See exit_plan(): without the autoreloader the server stops.
             under_autoreloader = os.environ.get("RUN_MAIN") == "true"
             action = "restarts" if under_autoreloader else "stops"
             rules.append(f"{action} past {self.memory_limit_mb:,} MB")
@@ -177,7 +163,6 @@ class Guard:
         return rules
 
     def watch(self, interval=5.0):
-        # Find the owner in the background thread so process lookups do not delay autoreload.
         try:
             self.owner = find_owner()
         except ProcessInspectionError as exc:
@@ -196,7 +181,6 @@ class Guard:
 
 
 def exit_plan(code, reason, under_autoreloader):
-    """Choose the exit code and message, restarting only when an autoreloader is present."""
     if code == RESTART and under_autoreloader:
         return RESTART, f"Restarting the dev server: {reason}."
     if code == RESTART:
@@ -213,8 +197,6 @@ def exit_server(code, reason):
     code, message = exit_plan(code, reason, os.environ.get("RUN_MAIN") == "true")
     logger.warning(message)
     logging.shutdown()
-    # Exit without waiting for server threads. The autoreloader restarts on RESTART
-    # and exits on STOP.
     os._exit(code)
 
 

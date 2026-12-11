@@ -1,5 +1,3 @@
-"""Prepare default flat pages for the n26 presentation layer."""
-
 import re
 import uuid
 from dataclasses import dataclass, field
@@ -15,8 +13,6 @@ from gyrinx.site.templatetags.platform_tags import safe_rich_text
 
 @dataclass(frozen=True)
 class Heading:
-    """One linkable heading found in a flat page's content."""
-
     level: int
     text: str
     slug: str
@@ -25,16 +21,12 @@ class Heading:
 
 @dataclass(frozen=True)
 class ParsedContent:
-    """Sanitised article HTML and the headings found in it."""
-
     html: SafeString
     headings: tuple[Heading, ...]
 
 
 @dataclass(frozen=True)
 class PageNavigationNode:
-    """One accessible page in the documentation hierarchy."""
-
     page: FlatPage
     children: tuple[PageNavigationNode, ...]
     is_current: bool
@@ -43,8 +35,6 @@ class PageNavigationNode:
 
 @dataclass(frozen=True)
 class FlatPagePresentation:
-    """The complete, precomputed context consumed by the default template."""
-
     content_html: SafeString
     introduction_html: SafeString
     headings: tuple[Heading, ...]
@@ -58,7 +48,6 @@ class FlatPagePresentation:
 
 
 def slugify_heading(text: str) -> str:
-    """Convert heading text to the stable fragment format used by flat pages."""
     text = text.lower()
     text = re.sub(r"[^\w\s-]", "", text)
     text = re.sub(r"[-\s]+", "-", text)
@@ -66,7 +55,6 @@ def slugify_heading(text: str) -> str:
 
 
 def sanitise_flatpage_html(html: str) -> SafeString:
-    """Sanitise editor HTML while retaining inert, local iframe embeds."""
     source = BeautifulSoup(html or "", "html.parser")
     for element in source.find_all(["script", "style"]):
         element.decompose()
@@ -122,13 +110,10 @@ def sanitise_flatpage_html(html: str) -> SafeString:
         embed = cleaned.new_tag("iframe", attrs=attributes)
         marker.replace_with(embed)
 
-    # safe_rich_text cleaned the document and iframe attributes above are
-    # constructed from a root-relative URL allowlist.
     return mark_safe(str(cleaned))  # nosec B703 B308
 
 
 def parse_content(html: str) -> ParsedContent:
-    """Sanitise article HTML, then add stable ids and heading permalinks."""
     soup = BeautifulSoup(str(sanitise_flatpage_html(html)), "html.parser")
     headings: list[Heading] = []
     seen = {tag["id"] for tag in soup.find_all(id=True)}
@@ -158,13 +143,12 @@ def parse_content(html: str) -> ParsedContent:
             headings.append(Heading(level=int(element.name[1]), text=text, slug=slug))
 
     return ParsedContent(
-        html=mark_safe(str(soup)),  # nosec B703 B308 - sanitised above
+        html=mark_safe(str(soup)),  # nosec B703 B308
         headings=tuple(headings),
     )
 
 
 def nest_headings(headings: tuple[Heading, ...] | list[Heading]) -> tuple[Heading, ...]:
-    """Nest headings under the nearest earlier heading at a shallower level."""
     mutable_roots: list[dict] = []
     stack: list[dict] = []
     for heading in headings:
@@ -260,7 +244,6 @@ def _navigation_context(*, page: FlatPage, site_id: int, user):
 def build_flatpage_presentation(
     *, page: FlatPage, site_id: int, user
 ) -> FlatPagePresentation:
-    """Build all data required to render one default flat page."""
     parsed = parse_content(page.content)
     toc_headings = tuple(
         heading for heading in parsed.headings if heading.level in (2, 3)

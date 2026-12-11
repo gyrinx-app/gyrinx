@@ -1,5 +1,3 @@
-"""Rendered flat-page children, introduction, and the options inline."""
-
 import pytest
 from bs4 import BeautifulSoup
 from django.contrib import admin
@@ -81,7 +79,6 @@ def test_a_page_without_options_has_no_introduction(client, site):
 
 
 def test_introduction_is_sanitised_and_shown_above_the_body(client, site):
-    # The retired show-contents flag does not hide the introduction.
     page = make_page(site, "/guide/", "Guide", "<h2>Intro</h2><h2>Outro</h2>")
     FlatPageOptions.objects.create(
         page=page,
@@ -151,6 +148,5 @@ def test_change_page_saves_the_introduction(client, site, admin_user):
     assert response.status_code == 302, response.content.decode()[:2000]
     options = FlatPageOptions.objects.get(page=page)
     assert options.introduction == "<p>Read this first.</p>"
-    # Saving an introduction does not turn the retired contents flag on.
     assert options.show_contents is False
     assert "Read this first." in client.get(page.url).content.decode()

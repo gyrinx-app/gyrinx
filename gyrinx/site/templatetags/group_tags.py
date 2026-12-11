@@ -6,19 +6,6 @@ register = template.Library()
 
 @register.filter
 def in_group(user, group_name):
-    """
-    Check if a user is in a specific group by name.
-
-    Usage in templates:
-        {% if user|in_group:"Campaigns Alpha" %}
-            <!-- Content only visible to group members -->
-        {% endif %}
-
-    Returns False if:
-    - User is not authenticated
-    - Group doesn't exist
-    - User is not in the group
-    """
     if not user or not user.is_authenticated:
         return False
 

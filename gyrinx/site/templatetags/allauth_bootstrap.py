@@ -7,7 +7,6 @@ register = template.Library()
 
 @register.filter
 def add_bootstrap_class(field):
-    """Add Bootstrap classes to form field widgets."""
     widget = field.field.widget
     css_classes = widget.attrs.get("class", "")
 
@@ -31,7 +30,6 @@ def add_bootstrap_class(field):
     elif isinstance(widget, (widgets.CheckboxInput, widgets.RadioSelect)):
         css_classes = f"{css_classes} form-check-input".strip()
 
-    # Add is-invalid class if field has errors
     if field.errors:
         css_classes = f"{css_classes} is-invalid".strip()
 
@@ -41,11 +39,9 @@ def add_bootstrap_class(field):
 
 @register.filter
 def is_checkbox(field):
-    """Check if field is a checkbox."""
     return isinstance(field.field.widget, widgets.CheckboxInput)
 
 
 @register.filter
 def is_recaptcha(field):
-    # Check if field widget inherits from ReCaptchaBase
     return isinstance(field.field.widget, ReCaptchaBase)

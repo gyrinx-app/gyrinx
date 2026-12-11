@@ -162,7 +162,6 @@ def _permit_matches(pause):
 
 @contextmanager
 def write_guard(scope):
-    """Admit a domain write inside its caller's outer transaction."""
     if not connection.in_atomic_block:
         raise RuntimeError("write_guard() requires an active transaction")
     permit = _permit.get()
@@ -182,7 +181,6 @@ def write_guard(scope):
 
 
 def require_paused_consumer(scope, *, run_id, generation):
-    """Assert that the current delivery owns this pause's narrow write permit."""
     if not connection.in_atomic_block:
         raise RuntimeError("require_paused_consumer() requires an active transaction")
     _advisory("pg_advisory_xact_lock_shared", scope)
@@ -201,7 +199,6 @@ def require_paused_consumer(scope, *, run_id, generation):
 
 @contextmanager
 def request_gate(scope):
-    """Hold shared admission for an entire unsafe HTTP request."""
     raw_connection = _session_lock("pg_advisory_lock_shared", scope)
     try:
         pause = _get_pause(scope)
@@ -214,7 +211,6 @@ def request_gate(scope):
 
 @contextmanager
 def task_delivery_gate(route, kwargs):
-    """Hold a scope's admission for a whole delivery, including commit gaps."""
     if not route.write_scope:
         yield DeliveryAdmission(True)
         return
@@ -227,13 +223,8 @@ def task_delivery_gate(route, kwargs):
     try:
         try:
             if route.exclusive_write:
-                # Drain before taking a session lock, using the control lock's
-                # bounded wait. Promote on the same physical session before the
-                # transaction ends so no authoring write can enter the gap.
                 with exclusive_write_scope(scope):
                     raw_connection = _session_lock("pg_advisory_lock", scope)
-                # The admission transaction must finish before the task starts:
-                # runners can commit attempt counts separately from their work.
             else:
                 raw_connection = _session_lock("pg_advisory_lock_shared", scope)
             pause = _get_pause(scope)
@@ -288,7 +279,6 @@ def task_delivery_gate(route, kwargs):
 
 @contextmanager
 def exclusive_write_scope(scope):
-    """Drain a scope, then yield its locked row in one caller-composable transaction."""
     try:
         with transaction.atomic():
             timeout_ms = int(settings.WRITE_PAUSE_DRAIN_TIMEOUT_SECONDS * 1000)
@@ -296,8 +286,6 @@ def exclusive_write_scope(scope):
                 cursor.execute("SHOW lock_timeout")
                 previous_timeout = cursor.fetchone()[0]
                 cursor.execute("SET LOCAL lock_timeout = %s", [f"{timeout_ms}ms"])
-            # Transaction-scoped control lock cannot leak through a pooled connection.
-            # It is acquired before the row lock, matching every pause transition.
             acquired = False
             try:
                 _advisory("pg_advisory_xact_lock", scope)

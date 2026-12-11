@@ -1,5 +1,3 @@
-"""Platform maintenance tasks registered with the durable task framework."""
-
 import logging
 
 from django.db import connection, transaction
@@ -16,7 +14,6 @@ FIRST_UUID = "00000000-0000-0000-0000-000000000000"
 
 
 def _json_count(value: object) -> int:
-    """Read a JSON number. Summary values are object to the type checker."""
     return value + 0  # ty: ignore[unsupported-operator]
 
 
@@ -28,12 +25,6 @@ def count_legacy_session_keys():
 
 @task
 def scrub_event_sessions(backfill_id: str, batch_size: int = SESSION_SCRUB_BATCH_SIZE):
-    """Clear one ordered batch and enqueue a continuation after commit.
-
-    The Backfill row lock serialises duplicate deliveries. Cursor and UPDATE
-    commit together, so replay cannot skip or recount a partially cleared
-    batch. The trigger installed by analytics.0003 prevents new raw values.
-    """
     continue_needed = False
     try:
         with transaction.atomic():
@@ -99,8 +90,6 @@ def scrub_event_sessions(backfill_id: str, batch_size: int = SESSION_SCRUB_BATCH
         )
         return
 
-    # Enqueue after the progress commit. If publication fails, let the task
-    # framework redeliver this batch so the chain cannot strand a RUNNING row.
     if continue_needed:
         scrub_event_sessions.enqueue(backfill_id=backfill_id, batch_size=batch_size)
 

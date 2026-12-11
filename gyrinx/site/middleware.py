@@ -1,5 +1,3 @@
-"""HTTP admission and read-only notices for registered write scopes."""
-
 import logging
 from contextlib import ExitStack
 from types import SimpleNamespace

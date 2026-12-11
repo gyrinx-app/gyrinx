@@ -20,12 +20,6 @@ logger = logging.getLogger(__name__)
 
 
 class AnalyticsAdminSite(admin.site.__class__):
-    """Add analytics routes while preserving the installed admin class.
-
-    Inherit the active class to retain allauth authentication. Maintenance
-    admin must extend this class afterwards to retain both route sets.
-    """
-
     def get_urls(self):
         urls = super().get_urls()
         custom_urls = [
@@ -38,10 +32,8 @@ class AnalyticsAdminSite(admin.site.__class__):
         return custom_urls + urls
 
     def analytics_dashboard_view(self, request):
-        """Main analytics dashboard view"""
         time_scale = request.GET.get("time_scale", "30d")
 
-        # Parse time scale
         scale_map = {
             "7d": 7,
             "30d": 30,
@@ -51,12 +43,9 @@ class AnalyticsAdminSite(admin.site.__class__):
         days = scale_map.get(time_scale, 30)
         start_date = timezone.now() - timedelta(days=days)
 
-        # An unknown edition filter shows all series. Keep edition-specific datasets
-        # separate so activity in one edition does not obscure changes in another.
         wanted = request.GET.get("edition", "")
         edition = wanted if wanted in Edition.values else None
 
-        # Get data for hard-coded graphs
         user_data = self.get_user_registration_data(start_date)
         events_data = self.get_top_events_data(start_date, edition)
         cumulative_data = self.get_cumulative_creation_data(start_date, edition)
@@ -82,12 +71,6 @@ class AnalyticsAdminSite(admin.site.__class__):
         return render(request, "analytics/admin/dashboard.html", context)
 
     def get_user_registration_data(self, start_date):
-        """Get user registration data.
-
-        Not narrowed by the edition filter: an account is the site's, and the
-        same sign-up reaches both editions.
-        """
-        # Get daily user counts
         daily_users = (
             User.objects.filter(date_joined__gte=start_date)
             .annotate(date=TruncDate("date_joined"))
@@ -96,10 +79,8 @@ class AnalyticsAdminSite(admin.site.__class__):
             .order_by("date")
         )
 
-        # Create a dictionary of dates with counts
         user_counts = {entry["date"]: entry["count"] for entry in daily_users}
 
-        # Generate all dates in the range
         current_date = start_date.date()
         end_date = timezone.now().date()
         labels = []
@@ -116,17 +97,10 @@ class AnalyticsAdminSite(admin.site.__class__):
         }
 
     def get_top_events_data(self, start_date, edition=None):
-        """Get top events excluding views.
-
-        A noun belongs to one edition, so the lines never merge two products
-        into one; the filter is there to stop one edition's busiest actions
-        crowding the other's out of the top ten.
-        """
         events = Event.objects.all()
         if edition is not None:
             events = events.filter(edition=edition)
 
-        # First get top 10 event types
         top_event_types = (
             events.filter(created__gte=start_date)
             .exclude(verb="view")
@@ -135,10 +109,8 @@ class AnalyticsAdminSite(admin.site.__class__):
             .order_by("-total")[:10]
         )
 
-        # Create a list of (noun, verb) tuples for the top events
         top_events = [(item["noun"], item["verb"]) for item in top_event_types]
 
-        # Get daily counts for these top events
         daily_events = (
             events.filter(
                 created__gte=start_date,
@@ -151,16 +123,13 @@ class AnalyticsAdminSite(admin.site.__class__):
             .order_by("date")
         )
 
-        # Group by event type
         series_data = defaultdict(lambda: defaultdict(int))
 
         for entry in daily_events:
             event_type = f"{entry['noun']} - {entry['verb']}"
-            # Only include if it's one of our top events
             if (entry["noun"], entry["verb"]) in top_events:
                 series_data[event_type][entry["date"]] = entry["count"]
 
-        # Generate all dates in the range
         current_date = start_date.date()
         end_date = timezone.now().date()
         all_dates = []
@@ -169,7 +138,6 @@ class AnalyticsAdminSite(admin.site.__class__):
             all_dates.append(current_date.strftime("%Y-%m-%d"))
             current_date += timedelta(days=1)
 
-        # Convert to Chart.js format
         datasets = []
         colors = [
             {"border": "rgb(255, 99, 132)", "background": "rgba(255, 99, 132, 0.2)"},
@@ -187,7 +155,6 @@ class AnalyticsAdminSite(admin.site.__class__):
         for i, (event_type, date_data) in enumerate(series_data.items()):
             series_values = []
             for date_str in all_dates:
-                # Convert date string back to date object for lookup
                 date_obj = timezone.datetime.strptime(date_str, "%Y-%m-%d").date()
                 series_values.append(date_data.get(date_obj, 0))
 
@@ -207,11 +174,6 @@ class AnalyticsAdminSite(admin.site.__class__):
         }
 
     def get_cumulative_creation_data(self, start_date, edition=None):
-        """Return cumulative daily counts for the registered series in the edition.
-
-        Each edition supplies its own daily count queries. An empty registry
-        produces no datasets.
-        """
         series = growth_series(edition)
         counts_by_series = [s.daily_counts(start_date) for s in series]
 
@@ -226,7 +188,6 @@ class AnalyticsAdminSite(admin.site.__class__):
             for s in series
         ]
 
-        # Generate all dates in the range
         current_date = start_date.date()
         end_date = timezone.now().date()
 
@@ -247,5 +208,4 @@ class AnalyticsAdminSite(admin.site.__class__):
         }
 
 
-# Override the default admin site
 admin.site.__class__ = AnalyticsAdminSite

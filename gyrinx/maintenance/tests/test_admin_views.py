@@ -1,5 +1,3 @@
-"""Maintenance console access, repair execution and recorded summaries."""
-
 from unittest.mock import patch
 
 import pytest
@@ -283,7 +281,6 @@ def test_detail_page_uses_the_operations_own_summary_fragment(
 
 @pytest.mark.django_db
 def test_retired_operation_still_renders_its_name(client, maintenance_superuser):
-    """Preserve readable labels for records whose operation is no longer runnable."""
     bf = Backfill.objects.create(
         operation=Operation.FIX_STAT_ADVANCEMENTS,
         status=Backfill.Status.DONE,
@@ -302,7 +299,6 @@ def test_retired_operation_still_renders_its_name(client, maintenance_superuser)
 
 @pytest.mark.django_db
 def test_unknown_operation_slug_degrades_to_the_slug(client, maintenance_superuser):
-    """Keep records readable when their operation is no longer registered."""
     bf = Backfill.objects.create(
         operation="some_other_edition_repair",
         status=Backfill.Status.DONE,
@@ -328,7 +324,6 @@ def test_index_lists_only_runnable_operations(client, maintenance_superuser):
 
 @pytest.mark.django_db
 def test_backfills_changelist_shows_names_not_slugs(client, maintenance_superuser):
-    """Resolve operation labels through the registry because the field has no choices."""
     Backfill.objects.create(
         operation=Operation.RECONCILE_LISTS, status=Backfill.Status.DONE
     )
@@ -342,7 +337,6 @@ def test_backfills_changelist_shows_names_not_slugs(client, maintenance_superuse
 
 @pytest.mark.django_db
 def test_every_operation_page_is_gated_to_superusers(client, make_user):
-    """Apply the mount-time superuser gate to registered edition pages too."""
     staff = make_user("maint-staff", "pw")
     staff.is_staff = True
     staff.save()
@@ -365,7 +359,6 @@ def _fighter_statline_type():
         ContentStatlineTypeStat,
     )
 
-    # Match canonical statline metadata so later display assertions use a complete fixture.
     highlighted = {"leadership", "cool", "willpower", "intelligence"}
     statline_type, _ = ContentStatlineType.objects.get_or_create(name="Fighter")
     for position, field_name in enumerate(STAT_FIELDS, start=1):

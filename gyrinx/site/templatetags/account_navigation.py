@@ -1,5 +1,3 @@
-"""Navigation shared by platform account pages and allauth subpages."""
-
 from django import template
 from django.urls import reverse
 

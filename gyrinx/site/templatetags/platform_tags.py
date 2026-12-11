@@ -1,9 +1,3 @@
-"""Edition-independent template tags for navigation, query state and formatting.
-
-Keep edition imports out of this module. N23 custom_tags re-exports these
-registrations; platform templates load platform_tags directly.
-"""
-
 import random
 import re
 from urllib.parse import urlencode
@@ -25,12 +19,10 @@ register = template.Library()
 
 
 def is_active(context: RequestContext, name):
-    """Return whether this request resolves to the named view."""
     try:
         match = resolve(context.request.path)
         return name == match.view_name
     except Resolver404:
-        # Unresolvable paths, including 404 pages, cannot match an active view.
         return False
 
 
@@ -41,7 +33,6 @@ def active_view(context: RequestContext, name):
 
 @register.simple_tag(takes_context=True)
 def active_path(context: RequestContext, *prefixes):
-    """Return 'active' if the current path starts with any of the given prefixes."""
     try:
         path = context.request.path
         return "active" if any(path.startswith(p) for p in prefixes) else ""
@@ -75,7 +66,6 @@ def lookup(dictionary, key):
     if dictionary is None:
         return None
     if isinstance(dictionary, list):
-        # List inputs must contain regroup entries with grouper and list attributes.
         item = next((item for item in dictionary if item.grouper == key), None)
         return item.list if item else None
     return dictionary.get(key)
@@ -83,7 +73,6 @@ def lookup(dictionary, key):
 
 @register.filter
 def get_item(obj, key):
-    """Read an indexed value, returning None for an absent key, invalid index or unsupported access."""
     if obj is None:
         return None
     try:
@@ -94,7 +83,6 @@ def get_item(obj, key):
 
 @register.filter
 def join_names(items, attr="name"):
-    """Join each object's named attribute, falling back to the object itself."""
     return ", ".join(str(getattr(item, attr, item)) for item in items)
 
 
@@ -105,13 +93,12 @@ def qt(request, **kwargs):
         if v is not None:
             updated[k] = v
         else:
-            updated.pop(k, 0)  # Remove or return 0 - aka, delete safely this key
+            updated.pop(k, 0)
 
     return updated.urlencode()
 
 
 def _qt_drop(querydict, drop):
-    """Remove comma-separated query keys that an edited selection invalidates."""
     if not drop:
         return
     for key in str(drop).split(","):
@@ -173,7 +160,6 @@ def qt_rm(request, *args):
 
 @register.simple_tag
 def qt_getlist(request, key):
-    """Return all query values for a key, including repeated parameters."""
     return request.GET.getlist(key)
 
 
@@ -185,7 +171,6 @@ def qt_contains(request, key, value):
 
 @register.simple_tag
 def qt_has_key(request, key):
-    """Return whether the query contains this key, including an empty value."""
     return key in request.GET
 
 
@@ -210,7 +195,6 @@ def identity(value):
 
 @register.filter
 def to_str(value):
-    """converts int to string"""
     return str(value)
 
 
@@ -234,7 +218,6 @@ def settings_value(name):
 
 @register.filter
 def subtract(value, arg):
-    """Subtract arg from value."""
     try:
         return int(value) - int(arg)
     except ValueError, TypeError:
@@ -243,7 +226,6 @@ def subtract(value, arg):
 
 @register.simple_tag
 def random_404_message():
-    """Return a random 404 error message."""
     messages = [
         "…or maybe that's what the Delaque want you to believe.",
         "But none can escape Helmawr's justice forever.",
@@ -298,11 +280,6 @@ def random_404_message():
 
 @register.simple_tag
 def cachebuster():
-    """
-    Generate a cachebuster string.
-
-    This is used to force browsers to reload forms even if other params don't change.
-    """
     return hex(int(random.random() * 1e8))[2:]  # nosec
 
 
@@ -316,7 +293,6 @@ NOWRAP_THRESHOLD = 40
 
 @register.filter
 def nowrap_class(value, threshold=NOWRAP_THRESHOLD):
-    """Return text-nowrap when the value fits within the character threshold."""
     if value is None:
         return "text-nowrap"
     str_value = str(value)
@@ -325,18 +301,12 @@ def nowrap_class(value, threshold=NOWRAP_THRESHOLD):
 
 @register.simple_tag
 def property_nowrap_class(label, value, threshold=NOWRAP_THRESHOLD):
-    """Return text-nowrap when "label: value" fits within the character threshold."""
     combined = f"{label}: {value}"
     return "text-nowrap" if len(combined) <= threshold else ""
 
 
 @register.simple_tag(takes_context=True)
 def safe_referer(context: RequestContext, fallback_url="/"):
-    """Return an allowed HTTP_REFERER URL, otherwise the caller's trusted fallback.
-
-    Limit absolute destinations to the current host and require HTTPS for
-    secure requests.
-    """
     request = context["request"]
     referer = request.META.get("HTTP_REFERER", "")
 
@@ -352,7 +322,6 @@ def safe_referer(context: RequestContext, fallback_url="/"):
 
 @register.simple_tag(takes_context=True)
 def return_url_param(context: RequestContext):
-    """URL-encode the current full path as a return_url query parameter."""
     request = context["request"]
     current_url = request.get_full_path()
     return urlencode({"return_url": current_url})
@@ -360,7 +329,6 @@ def return_url_param(context: RequestContext):
 
 @register.simple_tag(takes_context=True)
 def return_url_field(context: RequestContext):
-    """Render an escaped hidden field for return_url from the template context."""
     return_url = context.get("return_url", "")
     if return_url:
         return format_html(
@@ -372,10 +340,6 @@ def return_url_field(context: RequestContext):
 
 @register.filter
 def plain_text_truncate(value, length=150):
-    """Strip HTML, collapse whitespace and truncate with an ellipsis.
-
-    Prefer the last word boundary in the latter half of the available space.
-    """
     if not value:
         return ""
 
@@ -385,10 +349,9 @@ def plain_text_truncate(value, length=150):
 
     length = int(length)
     if len(text) > length:
-        # Prefer a word boundary without discarding more than half the requested length.
         truncated = text[:length]
         last_space = truncated.rfind(" ")
-        if last_space > length // 2:  # Only use word boundary if it's reasonable
+        if last_space > length // 2:
             truncated = truncated[:last_space]
         return truncated.rstrip() + "…"
 
@@ -397,16 +360,10 @@ def plain_text_truncate(value, length=150):
 
 @register.filter
 def safe_rich_text(value):
-    """Sanitise rich HTML against the tag, attribute, CSS and URL allowlists.
-
-    Return marked-safe HTML ready for rendering. Strip disallowed tags and
-    comments; text inside disallowed tags can remain as plain text.
-    """
     if not value:
         return ""
 
     ALLOWED_TAGS = [
-        # Text formatting
         "p",
         "br",
         "span",
@@ -421,28 +378,23 @@ def safe_rich_text(value):
         "sub",
         "sup",
         "mark",
-        # Headers
         "h1",
         "h2",
         "h3",
         "h4",
         "h5",
         "h6",
-        # Lists
         "ul",
         "ol",
         "li",
-        # Quotes and code
         "blockquote",
         "pre",
         "code",
         "kbd",
         "samp",
         "var",
-        # Links and media
         "a",
         "img",
-        # Tables
         "table",
         "thead",
         "tbody",
@@ -453,7 +405,6 @@ def safe_rich_text(value):
         "caption",
         "colgroup",
         "col",
-        # Semantic HTML
         "article",
         "section",
         "nav",
@@ -462,7 +413,6 @@ def safe_rich_text(value):
         "footer",
         "address",
         "time",
-        # Formatting
         "hr",
         "abbr",
         "acronym",
@@ -473,15 +423,11 @@ def safe_rich_text(value):
     ]
 
     ALLOWED_ATTRIBUTES = {
-        # Links - only allow href and title, no event handlers
         "a": ["href", "title", "target", "rel"],
-        # Images - basic attributes only, no event handlers
         "img": ["src", "alt", "title", "width", "height", "class"],
-        # Tables
         "table": ["class", "border", "cellpadding", "cellspacing"],
         "td": ["class", "colspan", "rowspan", "align", "valign"],
         "th": ["class", "colspan", "rowspan", "align", "valign"],
-        # General styling (but no inline JS)
         "*": ["class", "id", "style"],
     }
 
@@ -533,15 +479,14 @@ def safe_rich_text(value):
         allowed_css_properties=ALLOWED_STYLES
     )
 
-    # Strip disallowed tags and comments; Bleach can retain their text content.
     cleaned = bleach.clean(
         value,
         tags=ALLOWED_TAGS,
         attributes=ALLOWED_ATTRIBUTES,
         protocols=ALLOWED_PROTOCOLS,
         css_sanitizer=css_sanitizer,
-        strip=True,  # Remove disallowed tags and their content
-        strip_comments=True,  # Remove HTML comments
+        strip=True,
+        strip_comments=True,
     )
 
     return mark_safe(cleaned)
@@ -549,11 +494,6 @@ def safe_rich_text(value):
 
 @register.filter(name="strip")
 def strip_filter(value):
-    """Trim rendered slot whitespace while preserving existing SafeData status.
-
-    This removes padding introduced by template formatting around inline links.
-    Plain strings remain unmarked so the template engine still escapes them.
-    """
     if value is None:
         return ""
     text = value if isinstance(value, str) else str(value)

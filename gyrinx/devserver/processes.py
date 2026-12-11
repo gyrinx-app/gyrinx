@@ -1,8 +1,6 @@
-"""Identify an agent before detaching its development server."""
-
 import json
 import os
-import subprocess  # nosec B404 — fixed ps commands
+import subprocess  # nosec B404
 from dataclasses import asdict, dataclass
 
 AGENT_COMMANDS = {"claude": "Claude Code", "codex": "Codex"}
@@ -15,7 +13,7 @@ class ProcessInspectionError(RuntimeError):
 
 def _ps(args):
     try:
-        result = subprocess.run(  # nosec B607 — fixed executable and argv
+        result = subprocess.run(  # nosec B607
             ["ps", *args],
             capture_output=True,
             text=True,
@@ -38,7 +36,6 @@ def ps(pid, columns):
 
 
 def group_processes(pgid):
-    """Read live group members and birth times without inspecting their arguments."""
     if type(pgid) is not int or pgid <= 1:
         return []
     result = []
@@ -53,7 +50,6 @@ def group_processes(pgid):
 
 
 def process_start(pid):
-    """Return a process's birth time, excluding zombies and missing processes."""
     if not isinstance(pid, int) or pid <= 1:
         return None
     line = ps(pid, "lstart=,stat=")
@@ -107,11 +103,6 @@ def agent_name(command):
 
 
 def find_owner(environ=os.environ, parent_pid=None, alive=process_alive):
-    """Preserve explicit ownership across detachment and Django autoreloads.
-
-    A dead explicit owner remains the owner, so it triggers cleanup rather
-    than adopting a different ancestor or acquiring an unlimited lifetime.
-    """
     if OWNER_ENV in environ:
         return Owner.decode(environ[OWNER_ENV])
     session_id = environ.get("CODEX_THREAD_ID", environ.get("CLAUDE_SESSION_ID", ""))

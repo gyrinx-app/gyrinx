@@ -1,11 +1,3 @@
-"""Template tags for the shared Cotton form components.
-
-require_bound_field rejects stringified widgets before labels or errors can
-be lost. field_label calls Django's label methods with optional text and CSS.
-submit_variant validates semantic submit intents. space_before controls
-attribute whitespace while preserving existing SafeData status.
-"""
-
 import logging
 
 from django import template
@@ -18,9 +10,7 @@ logger = logging.getLogger(__name__)
 register = template.Library()
 
 
-# Semantic form-submit intents and their Bootstrap colours. Unknown intents are invalid.
 SUBMIT_INTENTS = {
-    # creation / confirmation
     "save": "success",
     "create": "success",
     "confirm": "success",
@@ -32,7 +22,6 @@ SUBMIT_INTENTS = {
     "restore": "success",
     "unarchive": "success",
     "resurrect": "success",
-    # destructive
     "delete": "danger",
     "archive": "danger",
     "remove": "danger",
@@ -44,27 +33,19 @@ SUBMIT_INTENTS = {
     "kill": "danger",
     "sell": "danger",
     "deactivate": "danger",
-    # navigation
     "next": "primary",
     "continue": "primary",
     "search": "primary",
     "filter": "primary",
     "select": "primary",
     "go": "primary",
-    # cautionary state changes (the amber lifecycle actions: capture, ransom)
     "capture": "warning",
     "warn": "warning",
-    # deliberately muted
     "secondary": "secondary",
 }
 
 
 def _loud(message):
-    """Raise TemplateSyntaxError in strict mode; otherwise log the component error.
-
-    Use COTTON_STRICT_COMPONENTS, falling back to DEBUG only when unset.
-    Development settings enable strict mode independently of pytest's DEBUG.
-    """
     if getattr(settings, "COTTON_STRICT_COMPONENTS", settings.DEBUG):
         raise template.TemplateSyntaxError(message)
     logger.error("cotton form component: %s", message)
@@ -72,11 +53,6 @@ def _loud(message):
 
 @register.simple_tag(name="require_bound_field")
 def require_bound_field(field, component):
-    """Check that field supplies the BoundField label API; render nothing.
-
-    Call unconditionally before testing field.label: a stringified widget
-    has no label and would otherwise bypass validation.
-    """
     if not hasattr(field, "label_tag"):
         _loud(
             f"<c-{component}> needs a BoundField. Got "
@@ -91,13 +67,6 @@ def require_bound_field(field, component):
 
 @register.simple_tag(name="field_label")
 def field_label(field, text="", css_class="", suffix="", tag="label", note=""):
-    """Render the field's label or legend with optional replacement text and CSS.
-
-    An empty text uses the field label. suffix defaults to no colon; pass
-    None to use the form's suffix. tag="legend" selects Django's legend_tag.
-    The optional note is escaped and added in a secondary span. Return an
-    empty string when the BoundField API is unavailable.
-    """
     if not hasattr(field, "label_tag"):
         return ""
     contents = text or field.label
@@ -115,11 +84,6 @@ def field_label(field, text="", css_class="", suffix="", tag="label", note=""):
 
 @register.simple_tag(name="submit_variant")
 def submit_variant(intent):
-    """Return the Bootstrap colour for a normalised submit intent.
-
-    Unknown intents raise in strict mode. Otherwise log the error and use
-    secondary, avoiding a success colour for an unrecognised destructive action.
-    """
     key = str(intent or "").strip().lower()
     if key in SUBMIT_INTENTS:
         return SUBMIT_INTENTS[key]
@@ -134,12 +98,6 @@ def submit_variant(intent):
 
 @register.filter(name="space_before")
 def space_before(value):
-    """Strip a value and prepend one space, or return an empty string.
-
-    Use for optional attributes and appended classes to avoid surplus spaces
-    and template formatter newlines inside class values. Preserve SafeData
-    status for Cotton attributes; ordinary strings remain subject to escaping.
-    """
     if value is None or value is False:
         return ""
     rendered = value if isinstance(value, str) else str(value)
@@ -147,7 +105,4 @@ def space_before(value):
     if not text:
         return ""
     out = f" {text}"
-    # Preserve existing SafeData status without marking ordinary strings safe.
-    # Bandit cannot infer this guard. Keep its suppression on the return statement;
-    # placing the directive keyword in prose makes Bandit parse the following words as IDs.
     return mark_safe(out) if isinstance(rendered, SafeData) else out  # nosec
