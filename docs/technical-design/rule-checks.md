@@ -5,7 +5,7 @@ pull request. The guidance is the `AGENTS.md` files, `.agents/skills/`,
 `.github/instructions/`, and `.github/copilot-instructions.md`. This
 document is the target shape: one catalogue, the tool that already expresses
 each kind of rule, and one small runner for what those tools cannot say.
-Steps 1, 2, and 4 through 11 have landed; the inventory records what is wired now.
+Steps 1, 2, and 4 through 12 have landed; the inventory records what is wired now.
 
 ## Inventory
 
@@ -36,6 +36,7 @@ is still custom code; it is one program instead of a new script per rule.
 | `scripts/rule_checks.py` `gallery-demos` | AST of `Component(slug=...)` literals in `n26/designsystem/catalog.py` against directory names under `templates/designsystem/demos/` | pre-commit `rule-checks` via `scripts/rule_checks.sh`; ci-checks; `gyrinx/tests/test_rule_checks.py` | Landed. `demos/refinement/` is the refinement lab, not a catalog slug. |
 | `scripts/rule_checks.py` `gallery-template` | AST of non-empty `template` string literals on `Component` and `Part` in `n26/designsystem/catalog.py`, checked as files | pre-commit `rule-checks` via `scripts/rule_checks.sh`; ci-checks; `gyrinx/tests/test_rule_checks.py` | Landed. Roots match `designsystem.introspect`: `n26/core/templates/cotton/ui/`, `n26/core/templates/cotton/`, and installed `django-cotton-ui` `templates/cotton/ui/`. An empty path is not a file. |
 | `scripts/rule_checks.py` `n26-apps` | AST of `AppConfig.name` and `label` in the three `n26/*/apps.py` files, and of `INSTALLED_APPS` in `gyrinx/settings.py` | pre-commit `rule-checks` via `scripts/rule_checks.sh`; ci-checks; `gyrinx/tests/test_rule_checks.py` | Landed. Labels `n26`, `library`, and `designsystem`. `n26.core` before `django_cotton_ui`. |
+| `scripts/rule_checks.py` `spec-within` | AST of `within=` on `Spec(...)` in `n26/library/specs.py` against `LEAF_KINDS` string values in `n26/library/views.py` | pre-commit `rule-checks` via `scripts/rule_checks.sh`; ci-checks; `gyrinx/tests/test_rule_checks.py` | Landed. `create_slot` is the named exception. A custom view that forgets `carrier=` is outside the check. |
 | `performance_view_queries.json` | exact query-count snapshot | pytest `n23/core/tests/test_performance_view_queries.py` | No. Needs a request. |
 | N26 query-growth tests | count stays flat as the gang grows | pytest under `n26/tests/` | No. |
 | `n26.E001`–`n26.E004` | app registry: assignable columns and condition relations | registered in `AppConfig.ready()`; `manage check` and `runserver` execute them | No. Django checks in `n26/core/checks.py`. |
@@ -169,6 +170,16 @@ string model references keep the old label after a rename. It also requires
 putting Cotton UI first silently reverts the `cotton/ui` overrides.
 `gyrinx/settings_dev.py` copies the list and keeps the order, so the check
 reads `gyrinx/settings.py` only. It does not import Django.
+
+### Library spec `within=`
+
+`python scripts/rule_checks.py spec-within` reads `within=` keywords on
+`Spec(...)` calls in `n26/library/specs.py` and the string values of
+`LEAF_KINDS` in `n26/library/views.py`. A leaf create page builds that
+form without a carrier, so the picker lists every row. `create_slot` is
+the named exception: the scratch page has no slot type. A custom view
+that reuses a `within=` spec and forgets `carrier=` is outside the
+check. It does not import Django.
 
 ### Ratchets, baselines, discovering guards
 
@@ -508,6 +519,15 @@ scripts it deletes. Do not combine them.
     so a catalog edit or a cotton template edit runs it.
     `test_every_registered_component_and_part_has_readable_source` still
     loads those templates through Django. It stays.
+12. **Library spec `within=`.** Done. `spec-within`
+    (`scripts/rule_checks/rules/spec_within.py`) reads `within=` on
+    `Spec(...)` in `n26/library/specs.py` and `LEAF_KINDS` in
+    `n26/library/views.py`. A verb in both fails: the create page builds
+    the form without a carrier, so the picker lists every row.
+    `create_slot` is the named exception. `--self-test` uses
+    `scripts/rule_checks/examples/spec-within/`. The same `rule-checks`
+    hook and ci-checks step run it. The hook's `files` pattern includes
+    `n26/library/specs.py` and `n26/library/views.py`.
 
 Reactor, separately: island and tooling imports, and any change to
 `check_n26_design.mjs`.
