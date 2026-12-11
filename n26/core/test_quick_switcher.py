@@ -58,8 +58,18 @@ class TestTheLeadingLink:
         html = render(
             f'<c-n26.quick-switcher heading="Switch gang">{ITEMS}</c-n26.quick-switcher>'
         )
-        assert 'href="/n26/gangs/current/"' not in html
-        assert 'href="/n26/gangs/2/"' in html
+        menu, fallback = copies(html)
+        for fragment in (menu, fallback):
+            hrefs = [
+                anchor["href"]
+                for anchor in BeautifulSoup(fragment, "html.parser").find_all("a")
+            ]
+            # Each copy draws the two destinations and no leading link.
+            assert hrefs.count("/n26/gangs/1/") == 1
+            assert hrefs.count("/n26/gangs/2/") == 1
+            assert len(hrefs) == 2
+        # An empty href stays a button, so the anchor count would miss it.
+        assert len(BeautifulSoup(menu, "html.parser").find_all("button")) == 1
         button = menu_button(html)
         assert button["type"] == "button"
         assert button["aria-label"] == "Switch gang"
