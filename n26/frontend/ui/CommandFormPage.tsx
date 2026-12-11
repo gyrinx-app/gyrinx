@@ -1,11 +1,4 @@
-import {
-    useEffect,
-    useRef,
-    useState,
-    type ComponentProps,
-    type FormEvent,
-} from "react";
-import { CommandError, fieldErrors, postForm } from "../http/command";
+import { type ComponentProps } from "react";
 import {
     Button,
     ButtonLink,
@@ -13,8 +6,8 @@ import {
     FieldErrorSummary,
     FormActions,
     WorkflowPage,
+    type useWorkflowForm,
 } from ".";
-
 type Props = Pick<
     ComponentProps<typeof WorkflowPage>,
     "title" | "lead" | "breadcrumb" | "children"
@@ -23,14 +16,18 @@ type Props = Pick<
     csrfToken: string;
     cancelUrl: string;
     submitLabel: string;
+    inlineFields?: string[];
     onReview?: () => void;
-    workflow?: {
-        save: (event: FormEvent<HTMLFormElement>) => Promise<void>;
-        errors: Record<string, string[]>;
-        notice: string;
-        pending: boolean;
-        frozen: boolean;
-    };
+    workflow: Pick<
+        ReturnType<typeof useWorkflowForm>,
+        | "save"
+        | "errors"
+        | "notice"
+        | "pending"
+        | "frozen"
+        | "summary"
+        | "clearFieldError"
+    >;
 };
 
 export function CommandFormPage({
@@ -40,91 +37,49 @@ export function CommandFormPage({
     workflow,
     onReview,
     children,
+    inlineFields = [],
     ...page
 }: Props) {
-    const locked = useRef(false);
-    const [localPending, setPending] = useState(false);
-    const [uncertain, setUncertain] = useState(false);
-    const [localErrors, setErrors] = useState<string[]>([]);
-    const pending = workflow?.pending ?? localPending;
-    const errors = workflow
-        ? [workflow.notice, ...Object.values(workflow.errors).flat()].filter(
-              Boolean,
-          )
-        : localErrors;
-    const summary = useRef<HTMLDivElement>(null);
-    useEffect(() => {
-        summary.current?.focus();
-    }, [workflow?.errors, workflow?.notice, localErrors]);
-    useEffect(() => {
-        function restore(event: PageTransitionEvent) {
-            if (event.persisted && !uncertain) {
-                locked.current = false;
-                setPending(false);
-            }
-        }
-        window.addEventListener("pageshow", restore);
-        return () => window.removeEventListener("pageshow", restore);
-    }, [uncertain]);
-
-    async function submit(event: FormEvent<HTMLFormElement>) {
-        if (workflow) return workflow.save(event);
-        event.preventDefault();
-        if (locked.current) return;
-        const fields = new FormData(event.currentTarget);
-        locked.current = true;
-        setPending(true);
-        setErrors([]);
-        try {
-            const { status, data } = await postForm(
-                page.action,
-                fields,
-                csrfToken,
-            );
-            if (
-                status === 200 &&
-                typeof data.nextUrl === "string" &&
-                data.nextUrl.startsWith("/") &&
-                new URL(data.nextUrl, location.href).origin === location.origin
-            ) {
-                window.location.assign(data.nextUrl);
-                return;
-            }
-            if (
-                status === 422 &&
-                fieldErrors(data.errors) &&
-                Object.keys(data.errors).length
-            ) {
-                setErrors(Object.values(data.errors).flat());
-                locked.current = false;
-            } else {
-                throw new CommandError(
-                    "The save could not be confirmed.",
-                    "unknown",
-                );
-            }
-        } catch (error) {
-            if (error instanceof CommandError && error.outcome === "rejected") {
-                locked.current = false;
-                setErrors([error.message]);
-            } else {
-                setUncertain(true);
-                setErrors([
-                    "The save could not be confirmed. Check the campaign before submitting again.",
-                ]);
-            }
-        }
-        setPending(false);
-    }
-
+    const issueCount = inlineFields.reduce(
+        (total, field) => total + (workflow.errors[field]?.length ?? 0),
+        0,
+    );
+    const errors = [
+        workflow.notice,
+        ...Object.entries(workflow.errors)
+            .filter(([name]) => !inlineFields.includes(name))
+            .flatMap(([, messages]) => messages),
+    ].filter(Boolean);
     return (
         <WorkflowPage
             {...page}
             method="post"
-            onSubmit={submit}
-            aria-busy={pending}
+            noValidate={inlineFields.length > 0}
+            onSubmit={workflow.save}
+            onChange={(event) => {
+                const field = event.target;
+                if (
+                    (field instanceof HTMLInputElement ||
+                        field instanceof HTMLTextAreaElement ||
+                        field instanceof HTMLSelectElement) &&
+                    inlineFields.includes(field.name)
+                )
+                    workflow.clearFieldError(field.name);
+            }}
+            aria-busy={workflow.pending}
             footer={
-                <FormActions>
+                <FormActions
+                    issueCount={issueCount}
+                    issueRef={errors.length ? undefined : workflow.summary}
+                >
+                    {errors.length > 0 && (
+                        <FieldErrorSummary
+                            ref={workflow.summary}
+                            aria-label="Save errors"
+                        >
+                            <FieldErrors errors={errors} />
+                        </FieldErrorSummary>
+                    )}
                     <ButtonLink href={cancelUrl} variant="ghost">
                         Cancel
                     </ButtonLink>
@@ -133,8 +88,8 @@ export function CommandFormPage({
                             type={onReview ? "button" : "submit"}
                             onClick={onReview}
                             variant="success"
-                            busy={pending}
-                            disabled={pending || uncertain}
+                            busy={workflow.pending}
+                            disabled={workflow.pending}
                         >
                             {submitLabel}
                         </Button>
@@ -143,15 +98,7 @@ export function CommandFormPage({
             }
         >
             <input type="hidden" name="csrfmiddlewaretoken" value={csrfToken} />
-            {errors.length > 0 && (
-                <FieldErrorSummary ref={summary} aria-label="Save errors">
-                    <FieldErrors errors={errors} />
-                </FieldErrorSummary>
-            )}
-            <fieldset
-                disabled={workflow?.frozen ?? (pending || uncertain)}
-                className="contents"
-            >
+            <fieldset disabled={workflow.frozen} className="contents">
                 {children}
             </fieldset>
         </WorkflowPage>

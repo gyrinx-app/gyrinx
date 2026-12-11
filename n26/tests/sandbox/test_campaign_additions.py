@@ -1042,13 +1042,74 @@ class TestTheArbitratorsControlsOnThePage:
             HTTP_ACCEPT="application/json",
         )
         assert rejected.status_code == 422
-        assert "already" in rejected.json()["errors"]["__all__"][0]
+        assert "already" in rejected.json()["errors"]["name"][0]
         assert (
             CampaignAsset.objects.filter(
                 campaign=campaign, asset__name="Exchange"
             ).count()
             == 1
         )
+
+    def test_asset_type_command_preserves_ownership_and_validates_duplicate_labels(
+        self, client, campaign, endpoint_result
+    ):
+        client.force_login(campaign.owner)
+        url = reverse("n26-campaign-add-asset-type", args=[campaign.pk])
+        values = {
+            "request_key": str(uuid4()),
+            "label_singular": "Salvage",
+            "label_plural": "Salvages",
+            "ownership": "pooled",
+        }
+        saved = endpoint_result(
+            client.post(url, values, HTTP_ACCEPT="application/json")
+        )
+        assert (
+            saved["nextUrl"] == reverse("n26-campaign", args=[campaign.pk]) + "#assets"
+        )
+        assert (
+            endpoint_result(client.post(url, values, HTTP_ACCEPT="application/json"))
+            == saved
+        )
+        assert (
+            campaign.events.filter(
+                batch=values["request_key"], kind=CampaignEvent.Kind.ASSET_TYPE_ADDED
+            ).count()
+            == 1
+        )
+        for changed in [
+            {"label_singular": "Cache"},
+            {"ownership": "held-one-each"},
+            {"display_group": "Salvage yards"},
+            {"label_plural": "Caches"},
+        ]:
+            conflict = client.post(
+                url, {**values, **changed}, HTTP_ACCEPT="application/json"
+            )
+            assert conflict.status_code == 409
+            assert "earlier save" in conflict.json()["errors"]["__all__"][0]
+        from django.contrib.messages import get_messages
+        from django.contrib.messages.storage.cookie import CookieStorage
+
+        unread = list(get_messages(conflict.wsgi_request))
+        tag = f"asset-creation-{values['request_key']}"
+        assert sum(tag in (msg.extra_tags or "") for msg in unread) == 1
+        client.cookies.pop(CookieStorage.cookie_name, None)
+        replayed = client.post(url, values, HTTP_ACCEPT="application/json")
+        assert [str(message) for message in get_messages(replayed.wsgi_request)] == [
+            "This change was already saved."
+        ]
+        refused = client.post(
+            url, {**values, "request_key": str(uuid4())}, HTTP_ACCEPT="application/json"
+        )
+        assert (
+            refused.status_code == 422
+            and "already" in refused.json()["errors"]["label_singular"][0]
+        )
+        kind = AssetType.objects.get(
+            campaign_type=campaign.additions, label_singular="Salvage"
+        )
+        assert kind.ownership == "pooled" and kind.plural == "Salvages"
 
     def test_adding_an_asset_type(self, client, campaign):
         client.force_login(campaign.owner)

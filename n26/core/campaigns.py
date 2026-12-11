@@ -1564,7 +1564,7 @@ class CampaignOperation:
         Refuse labels already used by shared or campaign-owned types to prevent
         indistinguishable headings.
         """
-        from n26.core.operations import Refusal
+        from n26.core.operations import FieldRefusal
         from n26.library.authoring import add_asset_type
         from n26.library.models import AssetType
 
@@ -1577,9 +1577,10 @@ class CampaignOperation:
             label_singular__iexact=label_singular,
         ).exists()
         if taken:
-            raise Refusal(
+            raise FieldRefusal(
+                "label_singular",
                 f"{self.campaign.name} already has an asset type called "
-                f"{label_singular}."
+                f"{label_singular}.",
             )
         asset_type = add_asset_type(
             self.campaign.additions,
@@ -1671,7 +1672,7 @@ class CampaignOperation:
         built into additions so future members receive them on joining and current
         members receive them through built-in propagation.
         """
-        from n26.core.operations import Refusal
+        from n26.core.operations import FieldRefusal
         from n26.library.authoring import create_asset
         from n26.library.models import Asset
 
@@ -1686,7 +1687,9 @@ class CampaignOperation:
         asset_type = _asset_type_under_the_lock(asset_type)
         name = (name or "").strip()
         if Asset.objects.filter(pack=self.campaign.pack, name__iexact=name).exists():
-            raise Refusal(f"{self.campaign.name} already has an asset called {name}.")
+            raise FieldRefusal(
+                "name", f"{self.campaign.name} already has an asset called {name}."
+            )
         asset = create_asset(
             name,
             asset_type,

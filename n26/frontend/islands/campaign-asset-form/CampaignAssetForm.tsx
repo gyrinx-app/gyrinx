@@ -19,7 +19,6 @@ import {
 } from "../../ui";
 import { fieldErrors } from "../../http/command";
 import { CommandFormPage } from "../../ui/CommandFormPage";
-import { NativeFormPage } from "../../ui/NativeFormPage";
 import { AssetSelection, type AssetSelectionProps } from "./AssetSelection";
 
 type InputField = {
@@ -202,15 +201,18 @@ function Catalogue(
     );
 }
 
-export function CampaignAssetWorkflow(props: CampaignAssetFormProps) {
-    if (props.kind !== "type") return <AssetCommand page={props} />;
-    return <CampaignAssetForm {...props} />;
-}
-
-function AssetCommand({ page }: { page: CampaignAssetFormProps }) {
+export function CampaignAssetWorkflow(page: CampaignAssetFormProps) {
     const workflow = useWorkflowForm({
         values: { request_key: page.requestKey },
-        errors: {},
+        errors:
+            page.kind === "catalogue"
+                ? {}
+                : Object.fromEntries(
+                      [...page.inputs, page.radios].map((field) => [
+                          field.name,
+                          field.errors,
+                      ]),
+                  ),
         commandHref: page.action,
         recoveryKey: page.recoveryKey,
         csrfToken: page.csrfToken,
@@ -267,6 +269,7 @@ function AssetCommand({ page }: { page: CampaignAssetFormProps }) {
     }
     const inputs = page.inputs.map((input) => ({
         ...input,
+        errors: workflow.errors[input.name] ?? [],
         value: recovered?.get(input.name) ?? input.value,
     }));
     const radios = recovered
@@ -283,7 +286,7 @@ function AssetCommand({ page }: { page: CampaignAssetFormProps }) {
             {...page}
             {...frame}
             inputs={inputs}
-            radios={radios}
+            radios={{ ...radios, errors: workflow.errors[radios.name] ?? [] }}
         />
     );
 }
@@ -294,6 +297,13 @@ function CampaignAssetForm(
 ) {
     const frame = {
         workflow: props.workflow,
+        inlineFields:
+            props.kind === "catalogue"
+                ? []
+                : [
+                      ...props.inputs.map((field) => field.name),
+                      props.radios.name,
+                  ],
         onReview: props.onReview,
         action: props.action,
         cancelUrl:
@@ -353,7 +363,5 @@ function CampaignAssetForm(
             )}
         </>
     );
-    if (props.kind !== "type")
-        return <CommandFormPage {...frame}>{fields}</CommandFormPage>;
-    return <NativeFormPage {...frame}>{fields}</NativeFormPage>;
+    return <CommandFormPage {...frame}>{fields}</CommandFormPage>;
 }
