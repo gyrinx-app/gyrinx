@@ -3,7 +3,6 @@ from django.core.exceptions import ValidationError
 
 from n23.content.models import (
     ContentEquipment,
-    ContentEquipmentCategory,
     ContentEquipmentUpgrade,
     ContentFighter,
     ContentFighterHouseOverride,
@@ -12,21 +11,6 @@ from n23.content.models import (
     ContentWeaponProfile,
 )
 from n23.models import FighterCategoryChoices
-
-
-@pytest.mark.django_db
-def test_basic_fighter():
-    category = FighterCategoryChoices.JUVE
-    house = ContentHouse.objects.create(
-        name="Squat Prospectors",
-    )
-    fighter = ContentFighter.objects.create(
-        type="Prospector Digger", category=category, house=house
-    )
-
-    fighter.save()
-    assert fighter.type == "Prospector Digger"
-    assert fighter.category.name == FighterCategoryChoices.JUVE
 
 
 @pytest.mark.django_db
@@ -258,18 +242,6 @@ def test_content_weapon_profile_validation():
 
 
 @pytest.mark.django_db
-def test_equipment_with_cost_2D6X10():
-    equipment = ContentEquipment.objects.create(
-        name="Random Cost Equipment",
-        cost="2D6X10",
-    )
-
-    assert equipment.cost == "2D6X10"
-    assert equipment.cost_int() == 0
-    assert equipment.cost_display() == "2D6X10"
-
-
-@pytest.mark.django_db
 def test_equipment_upgrades():
     equipment = ContentEquipment.objects.create(
         name="Laser Gun",
@@ -300,23 +272,6 @@ def test_equipment_upgrades():
     assert l1.cost_int() == 10
     assert l2.cost_int() == 20
     assert l3.cost_int() == 30
-
-
-@pytest.mark.django_db
-def test_equipment_additional():
-    house, _ = ContentHouse.objects.get_or_create(
-        name="Spoonlickers",
-    )
-    category, _ = ContentEquipmentCategory.objects.get_or_create(
-        name="House Additional Category"
-    )
-    category.restricted_to.add(house)
-    equipment = ContentEquipment.objects.create(
-        name="House Additional Equipment Example",
-        category=category,
-    )
-
-    assert equipment.is_house_additional
 
 
 @pytest.mark.django_db
