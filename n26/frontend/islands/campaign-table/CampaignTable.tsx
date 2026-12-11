@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import {
     CommandError,
     fieldErrors,
@@ -145,6 +145,9 @@ export function CampaignTable({
     const [pendingRemove, setPendingRemove] = useState<PendingRemove | null>(
         () => readPending(removeStore),
     );
+    // The unload prompt reads this ref. State is still the in-flight removal
+    // when a successful save starts navigation.
+    const removeOutstanding = useRef(pendingRemove !== null);
     const [removeNotice, setRemoveNotice] = useState(
         pendingRemove ? UNCONFIRMED : "",
     );
@@ -156,22 +159,21 @@ export function CampaignTable({
             !props.rows.some((row) => row.entry === pendingRemove.entry)
         ) {
             sessionStorage.removeItem(removeStore);
+            removeOutstanding.current = false;
             setPendingRemove(null);
             setRemoveNotice("");
         }
     }, [pendingRemove, props.rows, removeStore]);
 
     useEffect(() => {
-        if (!removeBusy && !pendingRemove) return;
         const warn = (event: BeforeUnloadEvent) => {
-            if (pendingRemove) {
-                event.preventDefault();
-                event.returnValue = true;
-            }
+            if (!removeOutstanding.current) return;
+            event.preventDefault();
+            event.returnValue = true;
         };
         window.addEventListener("beforeunload", warn);
         return () => window.removeEventListener("beforeunload", warn);
-    }, [pendingRemove, removeBusy]);
+    }, []);
 
     async function removeEntry(row: Row) {
         if (removeBusy || form.frozen) return;
@@ -184,6 +186,7 @@ export function CampaignTable({
                       entry: row.entry,
                   };
         const retrying = pendingRemove !== null;
+        removeOutstanding.current = true;
         setRemoveBusy(true);
         setRemoveNotice("");
         try {
@@ -207,6 +210,10 @@ export function CampaignTable({
             const result = interpret(status, data);
             if (result?.kind === "saved") {
                 sessionStorage.removeItem(removeStore);
+                removeOutstanding.current = false;
+                setPendingRemove(null);
+                setRemoveNotice("");
+                setRemoveBusy(false);
                 (onNavigate ?? ((url: string) => window.location.assign(url)))(
                     result.nextUrl,
                 );
@@ -215,6 +222,7 @@ export function CampaignTable({
             if (result?.kind === "invalid") {
                 if (!retrying) {
                     sessionStorage.removeItem(removeStore);
+                    removeOutstanding.current = false;
                     setPendingRemove(null);
                 }
                 setRemoveNotice(
@@ -232,6 +240,7 @@ export function CampaignTable({
                     : new CommandError(UNCONFIRMED, "unknown");
             if (problem.outcome === "rejected" && !retrying) {
                 sessionStorage.removeItem(removeStore);
+                removeOutstanding.current = false;
                 setPendingRemove(null);
             }
             setRemoveNotice(problem.message);
@@ -269,7 +278,7 @@ export function CampaignTable({
                     <ButtonLink href={props.cancelUrl} variant="ghost">
                         {props.cancelLabel}
                     </ButtonLink>
-                    {props.assets.length > 0 && (
+                    {(props.assets.length > 0 || uncertain) && (
                         <Button
                             type="submit"
                             variant={props.submitVariant}

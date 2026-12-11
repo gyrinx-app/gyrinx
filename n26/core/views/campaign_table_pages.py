@@ -114,6 +114,39 @@ def _remember(campaign, user, key, command, payload, outcome):
     )
 
 
+def _posted_roll(request, name):
+    """The posted roll, as the form would keep it, without checking the die."""
+    raw = request.POST.get(name)
+    if raw is None or raw == "":
+        return None
+    try:
+        return int(raw)
+    except ValueError:
+        return raw
+
+
+def _replay(request, campaign, command, payload):
+    """Return an earlier result for this key before the form is checked again.
+
+    A table or asset can leave the form after the save, for example when it
+    is archived. The retry still carries the key that saved, so the stored
+    result is returned under the campaign lock without asking the form to
+    accept that choice again.
+    """
+    if not accepts_json(request):
+        return None
+    key = posted_key(request)
+    if key is None:
+        return None
+    from n26.core.campaigns import campaign_operation
+
+    with campaign_operation(campaign, actor=request.user):
+        prior = _recall(campaign, request.user, key, command, payload)
+    if prior is None:
+        return None
+    return respond(request, prior)
+
+
 def _apply(request, campaign, command, payload, apply, *, redirect_errors=False):
     """Run ``apply`` once per request key, under the campaign lock.
 
@@ -177,7 +210,9 @@ def _trail(campaign, *parts):
     return trail
 
 
-def _base(request, campaign, *, task, title, lead, action, submit_label, cancel_url):
+def _base(
+    request, campaign, *, task, title, lead, action, submit_label, cancel_url, scope=""
+):
     from django.middleware.csrf import get_token
 
     return {
@@ -188,7 +223,15 @@ def _base(request, campaign, *, task, title, lead, action, submit_label, cancel_
         "submitLabel": submit_label,
         "cancelUrl": cancel_url,
         "cancelLabel": "Cancel",
-        "recoveryKey": f"n26-{task}:{campaign.pk}:{request.user.pk}",
+        "recoveryKey": ":".join(
+            str(part)
+            for part in (
+                f"n26-{task}",
+                campaign.pk,
+                *([scope] if scope else []),
+                request.user.pk,
+            )
+        ),
         "breadcrumbs": [],
         "errors": {},
         "values": {"request_key": str(uuid4())},
@@ -309,6 +352,10 @@ def _open_tables(request, campaign, include_staged):
     given = _id_set(campaign, campaign.campaign_type.built_ins_id)
     was_open = _id_set(campaign, campaign.additions.built_ins_id)
     openable = offered.exclude(pk__in=given)
+    payload = {"open": sorted(request.POST.getlist("open"))}
+    replayed = _replay(request, campaign, "open", payload)
+    if replayed is not None:
+        return replayed
     form = OpenTablesForm(request.POST, tables=openable)
     back = _tables_url(campaign)
     if not form.is_valid():
@@ -319,7 +366,6 @@ def _open_tables(request, campaign, include_staged):
         )
     wanted = {table.pk: table for table in form.cleaned_data["open"]}
     by_pk = {table.pk: table for table in openable}
-    payload = {"open": sorted(str(table_pk) for table_pk in wanted)}
 
     def apply(act):
         opened, closed = [], []
@@ -476,6 +522,14 @@ def new_table_page(request, pk):
 def _create_table(request, campaign, form):
     from n26.core.operations import Refusal
 
+    payload = {
+        "asset_type": request.POST.get("asset_type") or "",
+        "name": (request.POST.get("name") or "").strip(),
+        "dice": request.POST.get("dice") or "",
+    }
+    replayed = _replay(request, campaign, "create", payload)
+    if replayed is not None:
+        return replayed
     if not form.is_valid():
         if accepts_json(request):
             return respond(request, Outcome(errors=form_errors(form)))
@@ -483,7 +537,6 @@ def _create_table(request, campaign, form):
     asset_type = form.cleaned_data["asset_type"]
     name = form.cleaned_data["name"]
     dice = form.cleaned_data["dice"]
-    payload = {"asset_type": str(asset_type.pk), "name": name, "dice": dice}
 
     def apply(act):
         try:
@@ -581,6 +634,15 @@ def campaign_table_page(request, pk, table_pk):
 def _add_entry(request, campaign, table, form):
     from n26.core.operations import Refusal
 
+    payload = {
+        "table": str(table.pk),
+        "asset": request.POST.get("asset") or "",
+        "roll_low": _posted_roll(request, "roll_low"),
+        "roll_high": _posted_roll(request, "roll_high"),
+    }
+    replayed = _replay(request, campaign, "add", payload)
+    if replayed is not None:
+        return replayed
     if not form.is_valid():
         if accepts_json(request):
             return respond(request, Outcome(errors=form_errors(form)))
@@ -588,11 +650,6 @@ def _add_entry(request, campaign, table, form):
     asset = form.cleaned_data["asset"]
     roll_low = form.cleaned_data["roll_low"]
     roll_high = form.cleaned_data["roll_high"]
-    payload = {
-        "asset": str(asset.pk),
-        "roll_low": roll_low,
-        "roll_high": roll_high,
-    }
 
     def apply(act):
         try:
@@ -685,6 +742,7 @@ def _table_props(request, campaign, table, form, offered):
         request,
         campaign,
         task="campaign-table",
+        scope=table.pk,
         title=str(table),
         lead=lead,
         action=_table_url(campaign, table),
@@ -762,7 +820,7 @@ def remove_table_entry_page(request, pk, table_pk, entry_pk):
         messages.success(request, f"Removed {label} from {table}.")
         return redirect(back)
 
-    payload = {"entry": str(entry_pk)}
+    payload = {"table": str(table.pk), "entry": str(entry_pk)}
 
     def apply(act):
         try:
