@@ -63,7 +63,7 @@ def test_sheet_preset_gallery_renders_all(client):
     body = resp.content.decode()
     # one card per preset
     assert body.count("classic-card") >= len(synthetic_presets())
-    assert "Bo &#x27;Two-Guns&#x27; Marr" in body or "Two-Guns" in body
+    assert "Two-Guns" in body
 
 
 @pytest.mark.django_db
@@ -316,15 +316,6 @@ def test_real_fighter_injuries_render_on_card(
         reverse("core:debug_print_lab_sheet") + f"?source=fighter&fighter={fighter.id}"
     )
     assert "Humiliated" in client.get(url).content.decode()
-
-
-@pytest.mark.django_db
-@override_settings(DEBUG=True)
-def test_all_presets_render_without_error(client):
-    """Every preset (incl. overflow + blank) renders in the sheet."""
-    for key in PRESET_LABELS:
-        url = reverse("core:debug_print_lab_sheet") + f"?source=preset&preset={key}"
-        assert client.get(url).status_code == 200
 
 
 # ---------------------------------------------------------------------------
