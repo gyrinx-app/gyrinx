@@ -153,7 +153,10 @@ class PostBattleUpdatesForm(forms.Form):
             queryset=assets,
             label="Assets claimed",
         )
-        assets_field.widget.attrs.update(
+        # Field.__init__ replaces the widget class with an instance.
+        widget = assets_field.widget
+        assert not isinstance(widget, type)
+        widget.attrs.update(
             {
                 "class": "form-select form-select-sm",
                 "aria-label": "Asset claimed by the gang",
@@ -279,7 +282,9 @@ class PostBattleUpdatesForm(forms.Form):
         return cleaned
 
 
-def _asset_label(asset):
-    if asset.holder:
-        return f"{asset.name} (held by {asset.holder.name})"
-    return f"{asset.name} (unclaimed)"
+def _asset_label(obj: object) -> str:
+    holder = getattr(obj, "holder", None)
+    name = getattr(obj, "name", "")
+    if holder:
+        return f"{name} (held by {getattr(holder, 'name', '')})"
+    return f"{name} (unclaimed)"

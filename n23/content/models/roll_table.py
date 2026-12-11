@@ -13,7 +13,7 @@ from typing import Self
 from django.db import models
 from simple_history.models import HistoricalRecords
 
-from gyrinx.typed_manager import ContentObjects
+from gyrinx.typed_manager import ContentObjects, ModelObjects
 
 from .base import Content
 
@@ -52,6 +52,8 @@ class ContentRollTable(Content):
     """
 
     objects: ContentObjects[Self]
+    # Reverse side of ContentRollTableRow.table. Django installs the manager.
+    rows: ModelObjects[ContentRollTableRow]
 
     help_text = "A dice table that fighters can roll on."
 
@@ -101,7 +103,8 @@ class ContentRollTable(Content):
         a filtered query. Malformed roll_value strings are skipped.
         """
         for row in self.rows.all():
-            parsed = parse_roll_value(row.roll_value)
+            # roll_value is stored text. str() is a no-op for that text.
+            parsed = parse_roll_value(str(row.roll_value))
             if parsed is None:
                 logger.warning(
                     "Unparseable roll_value %r on ContentRollTableRow %s",

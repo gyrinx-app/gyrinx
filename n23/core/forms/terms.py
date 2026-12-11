@@ -17,7 +17,7 @@ def fighter_group_key(fighter: ContentFighter):
     return fighter.house.name
 
 
-def template_form_with_terms(form: forms.Form, fighter: ListFighter | None = None):
+def template_form_with_terms(form: forms.BaseForm, fighter: ListFighter | None = None):
     # Get the correct terminology for this fighter
     terms = dict(
         term_singular=fighter.term_singular if fighter else "Fighter",

@@ -3,7 +3,7 @@
 import uuid
 
 from django.contrib.auth.decorators import login_required
-from django.http import HttpRequest, HttpResponseRedirect
+from django.http import HttpResponseRedirect
 from django.shortcuts import render
 from django.urls import reverse
 
@@ -13,11 +13,12 @@ from gyrinx.http import get_return_url, safe_redirect
 from n23.core.events import EventNoun
 from n23.core.forms.skill_tree import ListSkillTreeForm
 from n23.core.models.list import List
+from n23.core.views.auth import UserRequest
 from n23.core.views.list.common import get_clean_list_or_404
 
 
 @login_required
-def manage_list_skill_trees(request: HttpRequest, id: uuid.UUID):
+def manage_list_skill_trees(request: UserRequest, id: uuid.UUID):
     """
     Show the gang's ranked skill-tree picks (gang-wide skills).
     """
@@ -38,7 +39,7 @@ def manage_list_skill_trees(request: HttpRequest, id: uuid.UUID):
 
 
 @login_required
-def edit_list_skill_trees(request: HttpRequest, id: uuid.UUID):
+def edit_list_skill_trees(request: UserRequest, id: uuid.UUID):
     """
     Edit the gang's ranked skill-tree picks (gang-wide skills).
     """

@@ -6,14 +6,17 @@ This module contains:
 - ContentFighterHouseOverride: House-specific fighter cost overrides
 """
 
-from typing import Self
+from typing import TYPE_CHECKING, Self
 
 from django.db import models
 from simple_history.models import HistoricalRecords
 
-from gyrinx.typed_manager import ContentObjects
+from gyrinx.typed_manager import ContentObjects, ModelObjects
 
 from .base import Content
+
+if TYPE_CHECKING:
+    from n23.content.models.fighter import ContentFighter
 
 
 class ContentHouse(Content):
@@ -22,6 +25,8 @@ class ContentHouse(Content):
     """
 
     objects: ContentObjects[Self]
+    # Reverse side of ContentFighter.house. Django installs the manager.
+    contentfighter_set: ModelObjects[ContentFighter]
 
     help_text = "The Content House identifies the house or faction of a fighter."
     name = models.CharField(max_length=255, db_index=True)

@@ -1,3 +1,5 @@
+from typing import NotRequired, TypedDict
+
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required
 from django.core.exceptions import ValidationError
@@ -35,6 +37,38 @@ def _top_rating(values):
     a gap only means something when there is something to compare against."""
     known = [v for v in values if v is not None]
     return max(known) if len(known) >= 2 else None
+
+
+class _CrewSpread(TypedDict):
+    """One gang's crew figures on the battle page. Deltas are filled in later."""
+
+    crew: object
+    method_label: object
+    rating: object
+    balancing: object
+    rating_after: object
+    pending_roll: object
+    is_forecast: object
+    is_ready: object
+    show_rating_note: object
+    rating_note: object
+    rating_delta: NotRequired[object]
+    rating_delta_after: NotRequired[object]
+
+
+class _ParticipantRow(TypedDict):
+    list: object
+    is_winner: object
+    rating: object
+    crew: _CrewSpread | None
+    can_add_crew: object
+    can_record_post_battle: object
+    rating_delta: NotRequired[object]
+
+
+class _ParticipantGroup(TypedDict):
+    role_option: object
+    participants: list[_ParticipantRow]
 
 
 def _delta(top, rating):
@@ -76,8 +110,12 @@ class BattleDetailView(generic.DetailView):
     template_name = "core/battle/battle.html"
     context_object_name = "battle"
 
-    def get_object(self):
-        """Retrieve the Battle by its id."""
+    def get_object(self, queryset=None):
+        """Retrieve the Battle by its id.
+
+        ``queryset`` matches ``SingleObjectMixin.get_object``. This view builds
+        its own query, so a passed queryset is not used.
+        """
         battle = get_object_or_404(
             # The page names the battle's owner and, in the trail, the
             # campaign's, each with their badge, which reads the profile and
@@ -178,7 +216,7 @@ class BattleDetailView(generic.DetailView):
         # them: the money is safe either way (the charge floors at zero and
         # records the shortfall), it is the arbitrator who needs to know.
         overspending = []
-        crew_by_gang = {}
+        crew_by_gang: dict[object, _CrewSpread] = {}
         for crew in crews:
             if crew.readiness_open:
                 blocker = crew.ready_blocker()
@@ -245,9 +283,9 @@ class BattleDetailView(generic.DetailView):
         crew_ratings = []
         crew_ratings_after = []
 
-        groups = []
+        groups: list[_ParticipantGroup] = []
         for group in battle.participants_grouped_by_role():
-            rows = []
+            rows: list[_ParticipantRow] = []
             for entry in group["participants"]:
                 gang = entry.list
                 crew = crew_by_gang.get(gang.id)

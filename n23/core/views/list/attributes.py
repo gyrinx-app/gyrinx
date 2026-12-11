@@ -3,7 +3,7 @@
 import uuid
 
 from django.contrib.auth.decorators import login_required
-from django.http import HttpRequest, HttpResponseRedirect
+from django.http import HttpResponseRedirect
 from django.shortcuts import get_object_or_404, render
 from django.urls import reverse
 
@@ -13,11 +13,12 @@ from gyrinx.http import get_return_url, safe_redirect
 from n23.core.events import EventNoun
 from n23.core.forms.attribute import ListAttributeForm
 from n23.core.models.list import List
+from n23.core.views.auth import UserRequest
 from n23.core.views.list.common import get_clean_list_or_404
 
 
 @login_required
-def manage_list_attributes(request: HttpRequest, id: uuid.UUID):
+def manage_list_attributes(request: UserRequest, id: uuid.UUID):
     """
     Show all attributes for a list, allowing the user to manage them.
     """
@@ -31,7 +32,7 @@ def manage_list_attributes(request: HttpRequest, id: uuid.UUID):
 
 
 @login_required
-def edit_list_attribute(request: HttpRequest, id: uuid.UUID, attribute_id: uuid.UUID):
+def edit_list_attribute(request: UserRequest, id: uuid.UUID, attribute_id: uuid.UUID):
     """
     Edit attributes for a list.
     """

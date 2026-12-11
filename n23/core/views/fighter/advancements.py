@@ -8,7 +8,7 @@ from urllib.parse import urlencode
 from django.contrib.auth.decorators import login_required
 from django.core.exceptions import ValidationError as DjangoValidationError
 from django.db import transaction
-from django.http import HttpRequest, HttpResponseRedirect
+from django.http import HttpResponseRedirect
 from django.shortcuts import get_object_or_404, render
 from django.urls import reverse
 from pydantic import BaseModel, PrivateAttr, ValidationError, field_validator
@@ -38,6 +38,7 @@ from n23.core.models.list import (
     ListFighterAdvancement,
     ListFighterEquipmentAssignment,
 )
+from n23.core.views.auth import UserRequest
 from n23.core.views.list.common import get_clean_list_or_404
 from n23.models import FighterCategoryChoices
 
@@ -359,7 +360,7 @@ class AdvancementFlowParams(AdvancementBaseParams):
     # for one request and is always interrogated about one fighter.
     _promotion_path_cache: object = PrivateAttr(default=False)
     _promotion_target_cache: object = PrivateAttr(default=False)
-    _promotion_target_count_cache: object = PrivateAttr(default=False)
+    _promotion_target_count_cache: int | Literal[False] = PrivateAttr(default=False)
 
     @field_validator("advancement_choice")
     @classmethod
@@ -987,7 +988,7 @@ def list_fighter_advancement_confirm(request, id, fighter_id):
 
 
 def apply_skill_advancement(
-    request: HttpRequest,
+    request: UserRequest,
     lst: List,
     fighter: ListFighter,
     skill: ContentSkill,

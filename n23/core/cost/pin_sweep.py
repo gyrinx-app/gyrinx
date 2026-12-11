@@ -28,6 +28,7 @@ resurrect a stale amount — but contribute no delta, matching cache
 semantics (facts exclude archived rows).
 """
 
+from collections.abc import Callable
 from dataclasses import dataclass, field
 
 from django.db.models import Q
@@ -703,11 +704,11 @@ def _sweep_expansion_item(instance, lst):
     return sweep
 
 
-# Handlers whose amount-snapshot (DERIVED) rewrites need the source's
-# pre-change value to apply corrections by delta.
-_NEEDS_OLD_COST = None  # set below, after the handler definitions
+# Handlers take (instance, list) or (instance, list, old_cost). The two
+# upgrade sweeps are the ones that read old_cost.
+_SweepHandler = Callable[..., PinSweep]
 
-_SWEEP_HANDLERS = {
+_SWEEP_HANDLERS: dict[str, _SweepHandler] = {
     "ContentEquipment": _sweep_equipment,
     "ContentWeaponProfile": _sweep_weapon_profile,
     "ContentWeaponAccessory": _sweep_weapon_accessory,
@@ -718,4 +719,4 @@ _SWEEP_HANDLERS = {
     "ContentEquipmentListExpansionItem": _sweep_expansion_item,
 }
 
-_NEEDS_OLD_COST = {_sweep_upgrade, _sweep_equipment_list_upgrade}
+_NEEDS_OLD_COST: set[_SweepHandler] = {_sweep_upgrade, _sweep_equipment_list_upgrade}
