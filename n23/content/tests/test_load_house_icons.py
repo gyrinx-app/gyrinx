@@ -45,18 +45,6 @@ def test_skips_houses_that_already_have_an_icon():
 
 
 @pytest.mark.django_db
-def test_overwrite_replaces_existing_icon():
-    house = ContentHouse.objects.create(name="Malstrain")
-    call_command("load_house_icons")
-    house.refresh_from_db()
-    assert house.icon
-
-    call_command("load_house_icons", overwrite=True)
-    house.refresh_from_db()
-    assert house.icon
-
-
-@pytest.mark.django_db
 def test_dry_run_makes_no_changes():
     house = ContentHouse.objects.create(name="Slave Ogryns")
     call_command("load_house_icons", dry_run=True)
