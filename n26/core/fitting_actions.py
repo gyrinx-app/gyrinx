@@ -14,7 +14,7 @@ from n26.core.card import build_gang_card
 from n26.core.operations import Refusal
 from n26.core.owned import can_unbolt, is_detachable, thing_key
 from n26.core.tier_choices import augmentation_bound_items
-from n26.library.models import Weapon, WeaponAccessory
+from n26.library.models import DefaultAssignment, Slot, Weapon, WeaponAccessory
 from n26.library.staged import sees_staged
 
 
@@ -77,6 +77,50 @@ class Fitting:
         )
 
 
+def _transfer_rating(part, dependants):
+    """A move takes attached children and same-bearer grants, once per stored copy."""
+    seen = set()
+    pending = [part]
+    total = 0
+    while pending:
+        node = pending.pop()
+        if node.key in seen:
+            continue
+        seen.add(node.key)
+        total += node.rating
+        pending.extend(dependants.get(node.key, ()))
+    return total
+
+
+def _starting_pick_rating(thing):
+    """Project the rated bearer picks made by buy() for this selected purchase."""
+    sets = (
+        [s.pk for s in thing.resolve_selection(None)]
+        if hasattr(thing, "resolve_selection")
+        else []
+    )
+    if thing.built_ins_id:
+        sets.append(thing.built_ins_id)
+
+    def subtotal(set_id, ancestors):
+        if set_id in ancestors:
+            raise Refusal("The equipment has a circular set of built-ins.")
+        total = 0
+        for member in DefaultAssignment.objects.filter(
+            default_set_id=set_id, archived=False
+        ).select_related(*DefaultAssignment.ASSIGNABLE_FIELDS, "default_pickable"):
+            if (
+                member.default_pickable_id
+                and member.slot.assigned_to == Slot.WillBeAssignedTo.BEARER
+            ):
+                total += member.slot.rating_for_pick(member.default_pickable)
+            if nested := member.assignable.built_ins_id:
+                total += subtotal(nested, ancestors | {set_id})
+        return total
+
+    return sum(subtotal(set_id, set()) for set_id in sets)
+
+
 def roster(record, rule, *, actor=None):
     from n26.core.card import build_modifier_index, carriers
     from n26.core.effects import compute
@@ -101,6 +145,12 @@ def roster(record, rule, *, actor=None):
         lines = list(with_use_notes(view, usability_for(computed)).all_lines())
     nodes = list(card.all_nodes())
     stash_nodes = [node for root in gang.stash_roots for node in root.walk()]
+    dependants = defaultdict(list)
+    for node in (*nodes, *stash_nodes):
+        if not node.assignment or node.broadcast:
+            continue
+        for key in {node.assignment.parent_id, node.caused_by_key} - {None}:
+            dependants[key].append(node)
     bound = augmentation_bound_items(
         node.assignment for node in (*nodes, *stash_nodes) if node.assignment
     )
@@ -153,7 +203,7 @@ def roster(record, rule, *, actor=None):
                 Fitting(
                     str(part.key),
                     part.name,
-                    part.rating_with_extras,
+                    _transfer_rating(part, dependants),
                     part.assignment,
                     source,
                 )
@@ -162,7 +212,7 @@ def roster(record, rule, *, actor=None):
             Fitting(
                 f"stash:{part.key}",
                 part.name,
-                part.rating_with_extras,
+                _transfer_rating(part, dependants),
                 part.assignment,
                 "Gang stash",
             )
@@ -268,6 +318,9 @@ def _snapshot(record, rule, resolved, quote):
     )
     if price and balance is not None and price + fee > balance:
         raise Refusal("The gang has too few credits for this purchase.")
+    rating_change = (fit.value if fit else 0) - (remove.value if remove else 0)
+    if purchased:
+        rating_change += _starting_pick_rating(fit.ref.thing)
     return {
         "equipment": host.name,
         "host": str(host.key),
@@ -280,7 +333,7 @@ def _snapshot(record, rule, resolved, quote):
         if purchased and balance is not None
         else None,
         "maximum": rule.maximum,
-        "rating_change": (fit.value if fit else 0) - (remove.value if remove else 0),
+        "rating_change": rating_change,
     }
 
 

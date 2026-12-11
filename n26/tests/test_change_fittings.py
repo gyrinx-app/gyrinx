@@ -257,6 +257,53 @@ def test_repricing_between_review_and_confirmation_leaves_inventory_intact(
     assert old.parent_id == host.pk and gang.recompute_credits() == before
 
 
+@pytest.mark.parametrize("source", ["Purchase", "Gang stash", "Fitted"])
+def test_fitting_receipt_includes_the_value_of_a_supplied_pick(
+    ended_sequence, workshop, player, client, source
+):
+    gang, fighter, start = ended_sequence
+    action, rule, host, _, _, _ = workshop
+    kit = authoring.create_wargear(
+        "Custom rack", price=30, category=rule.fitting_category
+    )
+    slot_type = authoring.create_slot_type("Rack rewards")
+    pick = authoring.create_pickable(
+        "Extra capacity", slot_type, rating_contribution=20
+    )
+    table = authoring.create_picklist("Rack options", slot_type, members=[pick])
+    slot = authoring.create_slot("Rack option", slot_type, table)
+    authoring.add_built_in(kit, slot, default_pickable=pick)
+    authoring.add_entry(rule.collection, kit)
+    with operation(gang, actor=player) as op:
+        if source == "Gang stash":
+            op.buy(gang.stash, thing=kit)
+        if source == "Fitted":
+            op.buy(host, thing=kit)
+    before = fighter.recompute_rating()
+    page = start(action)
+    (mount,) = page["facts"]["fittings"]["hosts"]
+    rows = mount["parts"] if source == "Fitted" else mount["options"]
+    key = next(
+        row["key"]
+        for row in rows
+        if row["name"] == "Custom rack" and row["source"] == source
+    )
+    selection = {
+        "host": str(host.pk),
+        "remove" if source == "Fitted" else "fit": key,
+        "override": True,
+    }
+    response = client.post(
+        page["commandHref"], {**page["values"], "selection": json.dumps(selection)}
+    )
+    review = client.get(response.json()["nextUrl"], follow=True).context["action_props"]
+    delta = -50 if source == "Fitted" else 50
+    receipt = {line["label"]: line["value"] for line in review["facts"]["receipt"]}
+    assert receipt["Fighter rating"] == f"{delta:+}¢"
+    assert client.post(review["commandHref"], review["values"]).status_code == 200
+    assert fighter.recompute_rating() == before + delta
+
+
 def test_staged_fittings_follow_the_current_actor_through_confirmation(
     ended_sequence, workshop, player, client
 ):
@@ -413,3 +460,23 @@ def test_seed_reuses_existing_fitting_with_a_different_catalogue_price(default_p
     assert entry.price_override == 30
     kit.refresh_from_db()
     assert kit.price == 40
+
+
+def test_archived_foundation_definitions_restore_the_same_records(default_pack):
+    modify_mount.create()
+    action = Action.objects.get(name=modify_mount.NAME)
+    rule = action.outcomes.get().outcome.change_fittings
+    originals = [
+        action,
+        rule.collection,
+        rule.fitting_category,
+        rule.host_category,
+        rule.host_category.section,
+    ]
+    for row in originals:
+        row.archive()
+    modify_mount.create()
+    for row in originals:
+        row.refresh_from_db()
+        assert not row.archived
+    assert modify_mount.check() == (5, 6)

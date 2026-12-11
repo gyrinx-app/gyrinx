@@ -79,6 +79,19 @@ def _find(model, name, **filters):
     )
 
 
+def _seed_record(model, name, **filters):
+    """Restore a foundation in place so existing references keep their identity."""
+    row = (
+        model.objects.in_default_pack()
+        .filter(name__iexact=name, **filters)
+        .order_by("archived", "pk")
+        .first()
+    )
+    if row and row.archived:
+        row.unarchive()
+    return row
+
+
 def _carrier():
     return _find(
         Pickable, "Outrider", qualifier="", slot_type__name__iexact="Gang Archetype"
@@ -155,19 +168,19 @@ def check():
 def create():
     from n26.library.standard_content import _create_model_characteristics
 
-    section = _find(Section, "Wargear") or authoring.create_section("Wargear")
-    parts = _find(
+    section = _seed_record(Section, "Wargear") or authoring.create_section("Wargear")
+    parts = _seed_record(
         Category, UPGRADE_CATEGORY, section=section
     ) or authoring.create_category(section, UPGRADE_CATEGORY)
-    collection = _find(
+    collection = _seed_record(
         Collection, UPGRADE_CATEGORY, qualifier=""
     ) or authoring.create_collection(UPGRADE_CATEGORY)
     _seed_upgrades(collection, parts)
-    if not _find(Action, NAME, qualifier=""):
+    hosts = _seed_record(
+        Category, "Mounts", section=section
+    ) or authoring.create_category(section, "Mounts")
+    if not _seed_record(Action, NAME, qualifier=""):
         _create_model_characteristics()
-        hosts = _find(Category, "Mounts", section=section) or authoring.create_category(
-            section, "Mounts"
-        )
         rule = authoring.change_fittings(NAME, hosts, parts, collection, 2)
         authoring.create_action(
             NAME,
