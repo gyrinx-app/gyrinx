@@ -4,11 +4,9 @@ Catalogue Income replaced by a holding's override remains visible as context,
 while only surviving contributions and the gang's recorded adjustment add up.
 """
 
-import json
 from uuid import uuid4
 
 import pytest
-from bs4 import BeautifulSoup
 from django.db import connection
 from django.template.loader import render_to_string
 from django.test import RequestFactory
@@ -44,6 +42,7 @@ from n26.library.authoring import (
 from n26.library.income import income_modifiers
 from n26.library.models import AssetType
 from n26.tests.fixtures import island_props as component_props
+from n26.tests.fixtures import island_props as react_props
 from n26.tests.fixtures import library_setup
 from n26.tests.sandbox.actions import (
     add_asset,
@@ -138,14 +137,6 @@ def details_context(campaign, holding):
     )
     request.user = campaign.owner
     return _asset_context(request, campaign.pk, holding.pk)
-
-
-def island_props(html):
-    soup = BeautifulSoup(html, "html.parser")
-    return [
-        json.loads(soup.find(id=host["data-react-props"]).string)
-        for host in soup.find_all(attrs={"data-react-name": "income-tooltip"})
-    ]
 
 
 def parts(source):
@@ -313,9 +304,11 @@ class TestExplainingOneHolding:
             True,
             False,
         )
-        assert island_props(
-            render_to_string("n26/includes/campaign_asset_detail.html", context)
-        ) == [props]
+        page = react_props(
+            render_to_string("n26/includes/campaign_asset_detail.html", context),
+            "campaign-asset",
+        )
+        assert page["details"]["income"] == props
         inventory = component_props(
             render_to_string(
                 "n26/includes/campaign_assets_section.html", {"sheet": sheet}
@@ -342,8 +335,11 @@ class TestExplainingOneHolding:
         entry = entry_for(render_campaign(campaign), holding)
         assert not entry.held and entry.income_explanation == details.income_explanation
         html = render_to_string("n26/includes/campaign_asset_detail.html", context)
-        assert island_props(html) == [details.income_explanation]
-        assert f"{override}¢" in BeautifulSoup(html, "html.parser").get_text()
+        page = react_props(html, "campaign-asset")
+        assert page["details"]["income"] == details.income_explanation
+        assert page["details"]["holder"] == ""
+        assert page["details"]["income"]["value"] == override
+        assert page["details"]["income"]["currency"] is True
         assert {source.name for source in reading(gang).income_sources} == {
             "Settlement"
         }
