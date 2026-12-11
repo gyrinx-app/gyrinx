@@ -1,0 +1,13 @@
+{# {{ commented|safe }} #}
+{% comment %}
+{{ commented_block|safe }}
+{% filter safe %}hidden{% endfilter %}
+{% endcomment %}
+{% comment "retired" %}{{ retired|safe }}{% endcomment %}
+{# {% endcomment %} #}
+<p>{{ value|default:"example|safe" }}</p>
+<p>{{ value|default:'example|safe' }}</p>
+{% verbatim %}{{ literal|safe }}{% endverbatim %}
+{% verbatim block %}{{ named|safe }}{% endverbatim %}{{ still_named|safe }}{% endverbatim block %}
+<p>{{ note|safe_rich_text }}</p>
+<p>{{ known | safe }}</p>

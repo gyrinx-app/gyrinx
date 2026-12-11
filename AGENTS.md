@@ -190,8 +190,9 @@ pytest `FAILURES` excerpt.
   for mobile screens first, then add layouts for wider screens.
 - Validate any user-provided return target with `safe_redirect`,
   `get_return_url`, or the helpers in [`gyrinx/http.py`](gyrinx/http.py).
-- Never apply `|safe` to user content. Use the project's `safe_rich_text`
-  filter.
+- A new `|safe` in a template fails the `safe` rule
+  (`python scripts/rule_checks.py`). Use `safe_rich_text`, which returns a
+  safe string, or leave the value auto-escaped.
 - The task system may deliver a background task more than once. Any task that
   changes data must handle duplicate and concurrent runs safely.
 - Python 3.14: `except E1, E2:` without parentheses is valid PEP 758. `ruff

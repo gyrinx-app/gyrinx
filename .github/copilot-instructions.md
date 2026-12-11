@@ -35,9 +35,10 @@ django-cotton components in `gyrinx/templates/cotton/` and are invoked like
 rather than repeating class strings. See `.github/instructions/templates.instructions.md`
 for the specifics.
 
-**Security.** Never apply `|safe` to user-supplied content — the project ships a
-`safe_rich_text` filter for sanitising. Always validate redirect targets from user
-input with `safe_redirect` / `get_return_url` (`gyrinx/http.py`).
+**Security.** A new `|safe` in a template fails `python scripts/rule_checks.py`
+(`safe`). Use `safe_rich_text`, which returns a safe string, or leave the value
+auto-escaped. Always validate redirect targets from user input with
+`safe_redirect` / `get_return_url` (`gyrinx/http.py`).
 
 **Microcopy is plain, explicit, and invisible.** The canonical rules are in
 `.agents/skills/microcopy/SKILL.md`. The human-written marketing sections

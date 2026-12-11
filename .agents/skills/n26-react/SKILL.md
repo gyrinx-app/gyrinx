@@ -60,7 +60,7 @@ Django and React tests and prune resolved allowances.
 - Mount with `{% load react %}` and
   `{% react_island "authoring-list" authoring_list %}`. This tag safely embeds
   JSON, preloads the entry and shared runtime, and installs the lifecycle loader.
-  Never use `|safe`, an inline JS object, or `dangerouslySetInnerHTML` for props.
+  Never use `|safe` (`python scripts/rule_checks.py safe`), an inline JS object, or `dangerouslySetInnerHTML` for props.
   The host sets `data-react-name` to that island name. `data-react-module` is
   the hashed asset URL. Select `[data-react-name="authoring-list"]` in Django
   tests and Playwright, then read JSON from the element named by

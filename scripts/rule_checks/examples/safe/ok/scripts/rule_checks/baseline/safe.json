@@ -1,0 +1,7 @@
+{
+  "policy": "known-set",
+  "sites": [
+    "gyrinx/templates/page.html {{ known|safe }}",
+    "gyrinx/templates/retired.html {{ gone|safe }}"
+  ]
+}

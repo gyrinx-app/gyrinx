@@ -51,9 +51,12 @@ def test_rule_checks_self_test_and_repo_scan():
     assert "alpine ok: passed" in self_test.stdout
     assert "microcopy fail: passed" in self_test.stdout
     assert "microcopy ok: passed" in self_test.stdout
+    assert "safe fail: passed" in self_test.stdout
+    assert "safe ok: passed" in self_test.stdout
     assert "raw-markup: ok" in repo.stdout
     assert "cotton: ok" in repo.stdout
     assert "alpine: ok" in repo.stdout
+    assert "safe: ok" in repo.stdout
 
 
 def test_microcopy_warn_exits_0_and_hook_exits_2(tmp_path, monkeypatch, capsys):
@@ -122,3 +125,142 @@ def test_microcopy_hook_scans_an_unquoted_python_fragment(
 
     assert runner.main(["microcopy", "--hook"]) == 2
     assert "successfully" in capsys.readouterr().err
+
+
+def test_safe_known_set_fails_a_new_call_and_keeps_a_stale_entry(
+    tmp_path, monkeypatch, capsys
+):
+    """A new |safe fails. Comments, safe_rich_text, and a removed call do not.
+
+    --update rewrites the known-set, including dropping the stale entry.
+    The hook and CI do not pass --update.
+    """
+    runner = _load_runner()
+    page = tmp_path / "gyrinx" / "templates" / "page.html"
+    page.parent.mkdir(parents=True)
+    page.write_text(
+        "{# {{ hidden | safe }} #}\n"
+        "{% comment %}{{ hidden_block|safe }}{% endcomment %}\n"
+        "<p>{{ note|safe_rich_text }}</p>\n"
+        "<p>{{ kept | safe }}</p>\n"
+        "<p>{{ fresh | safe }}</p>\n"
+        "{% filter safe %}trusted{% endfilter %}\n",
+        encoding="utf-8",
+    )
+    baseline = tmp_path / "scripts" / "rule_checks" / "baseline" / "safe.json"
+    baseline.parent.mkdir(parents=True)
+    baseline.write_text(
+        json.dumps(
+            {
+                "policy": "known-set",
+                "sites": [
+                    "gyrinx/templates/page.html {{ kept|safe }}",
+                    "gyrinx/templates/retired.html {{ gone|safe }}",
+                ],
+            },
+            indent=2,
+        )
+        + "\n",
+        encoding="utf-8",
+    )
+    monkeypatch.setattr(runner, "repo_root", lambda: tmp_path)
+    monkeypatch.setattr(runner.sys, "stdin", io.StringIO(""))
+
+    assert runner.main(["safe"]) == 1
+    failed = capsys.readouterr()
+    assert "safe: error: gyrinx/templates/page.html:5:" in failed.out
+    assert "{{ fresh|safe }}" in failed.out
+    assert "safe: error: gyrinx/templates/page.html:6:" in failed.out
+    assert "{% filter safe %}" in failed.out
+    assert "safe_rich_text, which returns a safe string" in failed.out
+    assert "auto-escaping" in failed.out
+    assert "scripts/rule_checks/baseline/safe.json" in failed.out
+    assert "hidden" not in failed.out
+    assert "note|safe_rich_text" not in failed.out
+    assert "gone|safe" not in failed.out
+    assert "{{ kept|safe }}" not in failed.out
+
+    assert runner.main(["safe", "--update"]) == 0
+    written = json.loads(baseline.read_text(encoding="utf-8"))
+    assert written["policy"] == "known-set"
+    assert written["sites"] == [
+        "gyrinx/templates/page.html {% filter safe %}",
+        "gyrinx/templates/page.html {{ fresh|safe }}",
+        "gyrinx/templates/page.html {{ kept|safe }}",
+    ]
+    assert "gone|safe" not in baseline.read_text(encoding="utf-8")
+    capsys.readouterr()
+
+    assert runner.main(["safe"]) == 0
+    assert "safe: ok" in capsys.readouterr().out
+
+
+def test_safe_rule_tokenises_comments_and_quoted_arguments(
+    tmp_path, monkeypatch, capsys
+):
+    """A fake comment block does not hide |safe, and a quoted |safe is not a call.
+
+    {% comment "note" %} is a real block comment. A {# #} comment that
+    contains the words {% comment %} does not open one. |safe inside a
+    quoted filter argument is text. |safe after a quoted {% is a call.
+    {% verbatim %} is raw text until the matching endverbatim tag, so a
+    comment tag inside it does not stay open.
+    """
+    runner = _load_runner()
+    page = tmp_path / "gyrinx" / "templates" / "page.html"
+    page.parent.mkdir(parents=True)
+    page.write_text(
+        "{# {% comment %} #}\n"
+        "{{ slipped | safe }}\n"
+        "{# {% endcomment %} #}\n"
+        '{% comment "retired" %}{{ retired|safe }}{% endcomment %}\n'
+        '{{ value|default:"example|safe" }}\n'
+        "{{ value|default:'example|safe' }}\n"
+        '{{ value|default:"{%"'
+        "|safe }}\n"
+        '{% comment "retired" %}\n'
+        "{{ buried|safe }}\n"
+        "{# {% endcomment %} #}\n"
+        "{{ still_buried|safe }}\n"
+        "{% endcomment %}\n"
+        "{{ kept|safe }}\n"
+        "{% verbatim %}{% comment %}{% endverbatim %}{{ live | safe }}\n"
+        "{% verbatim %}{{ literal|safe }}{% endverbatim %}\n"
+        "{% verbatim block %}{{ named|safe }}{% endverbatim %}"
+        "{{ still_named|safe }}{% endverbatim block %}{{ after_named | safe }}\n",
+        encoding="utf-8",
+    )
+    baseline = tmp_path / "scripts" / "rule_checks" / "baseline" / "safe.json"
+    baseline.parent.mkdir(parents=True)
+    baseline.write_text(
+        json.dumps(
+            {
+                "policy": "known-set",
+                "sites": ["gyrinx/templates/page.html {{ kept|safe }}"],
+            },
+            indent=2,
+        )
+        + "\n",
+        encoding="utf-8",
+    )
+    monkeypatch.setattr(runner, "repo_root", lambda: tmp_path)
+    monkeypatch.setattr(runner.sys, "stdin", io.StringIO(""))
+
+    assert runner.main(["safe"]) == 1
+    failed = capsys.readouterr().out
+    assert "gyrinx/templates/page.html:2:" in failed
+    assert "{{ slipped|safe }}" in failed
+    assert "gyrinx/templates/page.html:7:" in failed
+    assert '{{ value|default:"{%"|safe }}' in failed
+    assert "retired|safe" not in failed
+    assert "example|safe" not in failed
+    assert "buried|safe" not in failed
+    assert "still_buried|safe" not in failed
+    assert "{{ kept|safe }}" not in failed
+    assert "gyrinx/templates/page.html:14:" in failed
+    assert "{{ live|safe }}" in failed
+    assert "gyrinx/templates/page.html:16:" in failed
+    assert "{{ after_named|safe }}" in failed
+    assert "{{ literal|safe }}" not in failed
+    assert "{{ named|safe }}" not in failed
+    assert "still_named" not in failed
