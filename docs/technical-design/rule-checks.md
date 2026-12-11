@@ -32,7 +32,7 @@ is still custom code; it is one program instead of a new script per rule.
 | `scripts/check_security_mermaid.mjs` | mermaid parser on `docs/security` | pre-commit; `npm run fmt-check` inside ci-checks | No. Doc syntax. |
 | `scripts/lint_templates.py` | regex for old Bootstrap classes | not wired | Do not hook it. It overlaps the raw-markup ratchet. |
 | `n26/tests/sandbox/test_money_words.py` | discovers model fields and dataclass fields | pytest | No. Needs the Django app registry. |
-| `scripts/rule_checks.py` `cotton-newline` | file bytes of `gyrinx/templates/cotton/` end without `\n` | pre-commit `rule-checks` via `scripts/rule_checks.sh`; ci-checks; `gyrinx/tests/test_rule_checks.py` | Landed. `n26/core/templates/cotton/` is mixed, so it is not scanned. The pytest `test_component_files_have_no_trailing_newline` in `n23/core/tests/test_cotton_badge.py` stays until Pruner removes it. |
+| `scripts/rule_checks.py` `cotton-newline` | file bytes of `gyrinx/templates/cotton/`, and of N26 components that say "This renders inline", end without `\n` | pre-commit `rule-checks` via `scripts/rule_checks.sh`; ci-checks; `gyrinx/tests/test_rule_checks.py` | Landed. Block components under `n26/core/templates/cotton/` may end with a newline. `n26/flair/staff.html` omits the newline and does not say the sentence, so it is not scanned. The pytest `test_component_files_have_no_trailing_newline` in `n23/core/tests/test_cotton_badge.py` stays until Pruner removes it. |
 | `scripts/rule_checks.py` `gallery-demos` | AST of `Component(slug=...)` literals in `n26/designsystem/catalog.py` against directory names under `templates/designsystem/demos/` | pre-commit `rule-checks` via `scripts/rule_checks.sh`; ci-checks; `gyrinx/tests/test_rule_checks.py` | Landed. `demos/refinement/` is the refinement lab, not a catalog slug. |
 | `scripts/rule_checks.py` `gallery-template` | AST of non-empty `template` string literals on `Component` and `Part` in `n26/designsystem/catalog.py`, checked as files | pre-commit `rule-checks` via `scripts/rule_checks.sh`; ci-checks; `gyrinx/tests/test_rule_checks.py` | Landed. Roots match `designsystem.introspect`: `n26/core/templates/cotton/ui/`, `n26/core/templates/cotton/`, and installed `django-cotton-ui` `templates/cotton/ui/`. An empty path is not a file. |
 | `scripts/rule_checks.py` `n26-apps` | AST of `AppConfig.name` and `label` in the three `n26/*/apps.py` files, and of `INSTALLED_APPS` in `gyrinx/settings.py` | pre-commit `rule-checks` via `scripts/rule_checks.sh`; ci-checks; `gyrinx/tests/test_rule_checks.py` | Landed. Labels `n26`, `library`, and `designsystem`. `n26.core` before `django_cotton_ui`. |
@@ -128,12 +128,13 @@ imports stay with Reactor.
   three includes) must not rise, and a fall must update
   `scripts/rule_checks/baseline/raw-markup.json`. Path exclusions for component
   internals, error pages, admin, and test scratch.
-- Cotton component files in `gyrinx/templates/cotton/` must not end in
-  a newline (`python scripts/rule_checks.py cotton-newline`). django-cotton
-  emits that byte as a space. djlint and `end-of-file-fixer` exclude that
-  directory and `n26/core/templates/cotton/`. The N26 directory is mixed,
-  so this rule does not scan it. The pytest in `test_cotton_badge.py`
-  still checks the same bytes.
+- Inline Cotton component files must not end in a newline
+  (`python scripts/rule_checks.py cotton-newline`). django-cotton emits
+  that byte as a space. The check reads `gyrinx/templates/cotton/` and
+  any file under `n26/core/templates/cotton/` that says "This renders
+  inline". A block component in the N26 directory may end with a newline.
+  djlint and `end-of-file-fixer` exclude both directories. The pytest in
+  `test_cotton_badge.py` still checks the library bytes.
 - `|safe` is the `safe` rule (`python scripts/rule_checks.py safe`). A new
   call fails. Current calls are the known-set in
   `scripts/rule_checks/baseline/safe.json`; removing one may leave a stale
@@ -474,12 +475,16 @@ scripts it deletes. Do not combine them.
    and ci-checks step run it.
 8. **Cotton newline.** Done. `cotton-newline`
    (`scripts/rule_checks/rules/cotton_newline.py`) reads the bytes of
-   `gyrinx/templates/cotton/`. A file that ends in `\n` fails.
+   `gyrinx/templates/cotton/` and of N26 components whose source contains
+   "This renders inline". A file that ends in `\n` fails. A block
+   component under `n26/core/templates/cotton/` may end with a newline.
    `--self-test` uses `scripts/rule_checks/examples/cotton-newline/`.
-   djlint and `end-of-file-fixer` still exclude that directory, and
-   `n26/core/templates/cotton/`, because a trailing newline is emitted
-   verbatim. The N26 directory is mixed, so the rule does not scan it.
-   The pytest `test_component_files_have_no_trailing_newline` in
+   djlint and `end-of-file-fixer` exclude both directories, because a
+   trailing newline is emitted verbatim and the tools cannot tell an
+   inline file from a block component.
+   `n26/core/templates/cotton/n26/flair/staff.html` omits the newline and
+   does not contain the sentence, so the rule does not list it. The
+   pytest `test_component_files_have_no_trailing_newline` in
    `n23/core/tests/test_cotton_badge.py` stays until Pruner removes it.
 9. **Gallery demo directories.** Done. `gallery-demos`
    (`scripts/rule_checks/rules/gallery_demos.py`) reads

@@ -24,6 +24,11 @@ local step counter unless the interaction has a documented exception.
 
 - Start every component with a `{% comment %}` block containing the tag, an
   example, the reason for the component and its props.
+- An inline component says "This renders inline" in that comment.
+  `python scripts/rule_checks.py cotton-newline` fails when that file, or
+  any file in `gyrinx/templates/cotton/`, ends with a newline. django-cotton
+  emits the byte as a space. A block component in this directory may end
+  with a newline. djlint and `end-of-file-fixer` exclude the directory.
 - New components must declare every public prop in `<c-vars>`. Include
   `class=""` and pass it through. The gallery reads the comment and `<c-vars>`
   block to build its documentation.
