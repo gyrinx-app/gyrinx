@@ -105,6 +105,8 @@ class TestTheFormPageFooter:
             f'<c-n26.{component} submit_label="Confirm" submit_variant="danger"'
             ' cancel_url="/back/" />'
         )
+        # c-ui.button also emits type="button". The first type wins in the browser.
+        assert 'type="submit"' in html
         expected = render(
             '<c-ui.button type="submit" variant="danger" size="md">Confirm</c-ui.button>'
         )
