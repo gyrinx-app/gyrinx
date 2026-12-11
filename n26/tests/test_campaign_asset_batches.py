@@ -43,6 +43,25 @@ def post(client, batch, *, accept="text/html", **changes):
     )
 
 
+@pytest.mark.parametrize(
+    "route",
+    [
+        "n26-campaign-add-asset",
+        "n26-campaign-new-asset",
+        "n26-campaign-add-asset-type",
+        "n26-campaign-grouping",
+    ],
+)
+def test_campaign_editor_returns_a_json_sign_in_refusal(client, batch, route):
+    campaign, _, _ = batch
+    client.logout()
+    url = reverse(route, args=[campaign.pk])
+    refused = client.post(url, HTTP_ACCEPT="application/json")
+    assert refused.status_code == 401
+    assert "Sign in" in refused.json()["error"]
+    assert client.post(url).status_code == 302
+
+
 class TestBatchSelection:
     def test_the_selected_assets_are_added_together_and_unclaimed(
         self, client, batch, endpoint_result

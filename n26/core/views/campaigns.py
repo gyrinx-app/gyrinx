@@ -4,6 +4,7 @@ All views require sign-in; each write checks its own campaign role.
 """
 
 from dataclasses import dataclass
+from functools import wraps
 
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required
@@ -1805,6 +1806,20 @@ def _campaign_form_json(request):
     )
 
 
+def _campaign_form_login(view):
+    html_login = login_required(view)
+
+    @wraps(view)
+    def authenticated(request, *args, **kwargs):
+        if not request.user.is_authenticated and _campaign_form_json(request):
+            return JsonResponse(
+                {"error": "Sign in again to save this change."}, status=401
+            )
+        return html_login(request, *args, **kwargs)
+
+    return authenticated
+
+
 def _campaign_form_errors(form):
     errors = {
         name: [
@@ -1816,7 +1831,7 @@ def _campaign_form_errors(form):
     return JsonResponse({"errors": errors}, status=422)
 
 
-@login_required
+@_campaign_form_login
 def add_asset(request, pk):
     """Add unclaimed catalogue assets, optionally filtered by ?type=."""
     if request.GET.get("source") == "custom":
@@ -2309,7 +2324,7 @@ def _addition_page(
     )
 
 
-@login_required
+@_campaign_form_login
 def add_asset_type(request, pk):
     """Declare a new asset type for this campaign alone."""
     from n26.core.asset_form_pages import add_asset_type_page
@@ -2369,7 +2384,7 @@ def _ownership_cards(chosen):
     ]
 
 
-@login_required
+@_campaign_form_login
 def new_asset(request, pk):
     """Create an asset under a campaign type and add Holdings to the unclaimed pool.
 
@@ -3453,7 +3468,7 @@ def answer_invitation(request, pk):
     )
 
 
-@login_required
+@_campaign_form_login
 def campaign_grouping(request, pk):
     """Only the arbitrator sets shared grouping and colours."""
     from n26.core.campaign_grouping_page import campaign_grouping_page
