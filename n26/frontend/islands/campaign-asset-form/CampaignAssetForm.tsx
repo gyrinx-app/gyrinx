@@ -321,7 +321,7 @@ function CampaignAssetForm(
             )}
         </>
     );
-    if (props.kind === "catalogue")
+    if (props.kind !== "type")
         return <CommandFormPage {...frame}>{fields}</CommandFormPage>;
     return <NativeFormPage {...frame}>{fields}</NativeFormPage>;
 }

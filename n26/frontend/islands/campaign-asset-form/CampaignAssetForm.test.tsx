@@ -63,7 +63,7 @@ const props: CampaignAssetFormProps = {
     },
 };
 
-it("preserves the locked type, zero income and source URL in a native POST", () => {
+it("preserves the locked type, zero income and source URL in the custom asset form", () => {
     render(<CampaignAssetForm {...props} />);
     const form = screen.getByRole<HTMLButtonElement>("button", {
         name: "Create",
@@ -250,4 +250,27 @@ it("keeps the catalogue selection after a rejected batch", async () => {
         screen.getByRole<HTMLInputElement>("checkbox", { name: "Bridge" })
             .checked,
     ).toBe(true);
+});
+
+it("retains the custom asset name and income after a refused save", async () => {
+    const fetch = vi
+        .fn()
+        .mockResolvedValue(
+            Response.json(
+                { errors: { name: ["This name is in use."] } },
+                { status: 422 },
+            ),
+        );
+    vi.stubGlobal("fetch", fetch);
+    render(<CampaignAssetForm {...props} />);
+    fireEvent.change(screen.getByLabelText("Income"), {
+        target: { value: "25" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Create" }));
+    expect((await screen.findByRole("alert")).textContent).toContain(
+        "This name is in use.",
+    );
+    expect(screen.getByLabelText("Income")).toHaveProperty("value", "25");
+    expect(fetch.mock.calls[0][1].body.get("asset_type")).toBe("territory");
+    expect(fetch.mock.calls[0][1].body.get("name")).toBe("Sump Bridge");
 });

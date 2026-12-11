@@ -2311,7 +2311,16 @@ def _campaign_asset_types(campaign):
 
 
 def _addition_page(
-    request, campaign, form, template, act, back, *, island=None, **context
+    request,
+    campaign,
+    form,
+    template,
+    act,
+    back,
+    *,
+    island=None,
+    command=False,
+    **context,
 ):
     """Validate and run a campaign-addition form through campaign_operation.
 
@@ -2330,7 +2339,11 @@ def _addition_page(
             form.add_error(None, str(refused))
         else:
             messages.success(request, said)
+            if command and _campaign_form_json(request):
+                return JsonResponse({"nextUrl": back})
             return redirect(back)
+    if command and _campaign_form_json(request):
+        return _campaign_form_errors(form)
     _badge_a_redrawn_page(request, campaign)
     if island is not None:
         context["addition"] = island()
@@ -2430,8 +2443,21 @@ def new_asset(request, pk):
             offered_types = offered_types.filter(pk=asset_type.pk)
     asset_types = list(offered_types)
     if unified and not asset_types:
+        if _campaign_form_json(request):
+            return JsonResponse(
+                {
+                    "errors": {
+                        "asset_type": [
+                            "Add a holding asset type to this campaign first."
+                        ]
+                    }
+                },
+                status=422,
+            )
         return redirect("n26-campaign-add-asset-type", pk=found.pk)
-    form = NewAssetForm(request.POST or None, asset_types=offered_types)
+    form = NewAssetForm(
+        request.POST if request.method == "POST" else None, asset_types=offered_types
+    )
     if asset_type and request.method == "GET":
         form.initial["asset_type"] = asset_type.pk
 
@@ -2490,6 +2516,7 @@ def new_asset(request, pk):
         "n26/new_asset.html",
         act,
         back,
+        command=True,
         island=lambda: new_asset_page(
             request, found, form, back=back, types=types, source=source
         ),

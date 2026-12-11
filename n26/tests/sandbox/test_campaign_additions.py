@@ -981,6 +981,33 @@ class TestTheArbitratorsControlsOnThePage:
             assert client.get(address).status_code == 404
             assert client.post(address, {"name": "Meat"}).status_code == 404
 
+    def test_custom_asset_command_keeps_duplicate_writes_out_of_the_pool(
+        self, client, campaign, core, endpoint_result
+    ):
+        client.force_login(campaign.owner)
+        kind = core.asset_types.get(label_singular="Territory")
+        data = {"name": "Exchange", "income": "20", "asset_type": str(kind.pk)}
+        direct = reverse("n26-campaign-new-asset", args=[campaign.pk])
+        saved = endpoint_result(
+            client.post(direct, data, HTTP_ACCEPT="application/json")
+        )
+        assert (
+            saved["nextUrl"] == reverse("n26-campaign", args=[campaign.pk]) + "#assets"
+        )
+        picker = (
+            reverse("n26-campaign-add-asset", args=[campaign.pk])
+            + f"?source=custom&type={kind.pk}"
+        )
+        rejected = client.post(picker, data, HTTP_ACCEPT="application/json")
+        assert rejected.status_code == 422
+        assert "already" in rejected.json()["errors"]["__all__"][0]
+        assert (
+            CampaignAsset.objects.filter(
+                campaign=campaign, asset__name="Exchange"
+            ).count()
+            == 1
+        )
+
     def test_adding_an_asset_type(self, client, campaign):
         client.force_login(campaign.owner)
         response = client.post(
