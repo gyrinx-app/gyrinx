@@ -2442,7 +2442,7 @@ def add_asset_type(request, pk):
     from n26.core.forms import AddAssetTypeForm
 
     found = _own_campaign_or_404(request, pk, with_owner_badge=request.method == "GET")
-    form = AddAssetTypeForm(request.POST or None)
+    form = AddAssetTypeForm(request.POST if request.method == "POST" else None)
 
     def act(op, data):
         asset_type = op.add_asset_type(
@@ -2461,6 +2461,7 @@ def add_asset_type(request, pk):
         "n26/add_asset_type.html",
         act,
         back,
+        command=True,
         island=lambda: add_asset_type_page(
             request,
             found,

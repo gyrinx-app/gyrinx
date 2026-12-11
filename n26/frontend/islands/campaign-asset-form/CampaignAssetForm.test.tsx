@@ -86,7 +86,16 @@ it("preserves the locked type, zero income and source URL in the custom asset fo
     ).toBeNull();
 });
 
-it("keeps full ownership descriptions and posts the new selection", () => {
+it("keeps the ownership choice when the asset type label is refused", async () => {
+    const fetch = vi
+        .fn()
+        .mockResolvedValue(
+            Response.json(
+                { errors: { label_singular: ["This label exists."] } },
+                { status: 422 },
+            ),
+        );
+    vi.stubGlobal("fetch", fetch);
     const description = "Each gang that receives an asset owns its own.";
     render(
         <CampaignAssetForm
@@ -123,7 +132,12 @@ it("keeps full ownership descriptions and posts the new selection", () => {
     const form = screen.getByRole<HTMLButtonElement>("button", {
         name: "Add asset type",
     }).form!;
-    expect(new FormData(form).get("ownership")).toBe("held-one-each");
+    fireEvent.submit(form);
+    expect((await screen.findByRole("alert")).textContent).toContain(
+        "This label exists.",
+    );
+    expect(option).toHaveProperty("checked", true);
+    expect(fetch.mock.calls[0][1].body.get("ownership")).toBe("held-one-each");
 });
 
 it("retries the same holdings and request key after remount with fresh CSRF", async () => {

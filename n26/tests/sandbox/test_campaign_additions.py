@@ -1050,6 +1050,32 @@ class TestTheArbitratorsControlsOnThePage:
             == 1
         )
 
+    def test_asset_type_command_preserves_ownership_and_validates_duplicate_labels(
+        self, client, campaign, endpoint_result
+    ):
+        client.force_login(campaign.owner)
+        url = reverse("n26-campaign-add-asset-type", args=[campaign.pk])
+        values = {
+            "label_singular": "Salvage",
+            "label_plural": "Salvages",
+            "ownership": "pooled",
+        }
+        saved = endpoint_result(
+            client.post(url, values, HTTP_ACCEPT="application/json")
+        )
+        assert (
+            saved["nextUrl"] == reverse("n26-campaign", args=[campaign.pk]) + "#assets"
+        )
+        refused = client.post(url, values, HTTP_ACCEPT="application/json")
+        assert (
+            refused.status_code == 422
+            and "already" in refused.json()["errors"]["__all__"][0]
+        )
+        kind = AssetType.objects.get(
+            campaign_type=campaign.additions, label_singular="Salvage"
+        )
+        assert kind.ownership == "pooled" and kind.plural == "Salvages"
+
     def test_adding_an_asset_type(self, client, campaign):
         client.force_login(campaign.owner)
         response = client.post(

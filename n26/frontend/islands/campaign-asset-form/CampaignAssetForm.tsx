@@ -19,7 +19,6 @@ import {
 } from "../../ui";
 import { fieldErrors } from "../../http/command";
 import { CommandFormPage } from "../../ui/CommandFormPage";
-import { NativeFormPage } from "../../ui/NativeFormPage";
 import { AssetSelection, type AssetSelectionProps } from "./AssetSelection";
 
 type InputField = {
@@ -353,7 +352,5 @@ function CampaignAssetForm(
             )}
         </>
     );
-    if (props.kind !== "type")
-        return <CommandFormPage {...frame}>{fields}</CommandFormPage>;
-    return <NativeFormPage {...frame}>{fields}</NativeFormPage>;
+    return <CommandFormPage {...frame}>{fields}</CommandFormPage>;
 }
