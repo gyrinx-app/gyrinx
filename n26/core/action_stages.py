@@ -42,6 +42,7 @@ from n26.core.action_records import (
     credit_only_receipt,
     credit_undo_snapshot,
     eligible_outcomes,
+    post_payment_counters,
     preview_changes_review,
     quote_for,
     train_undo_snapshot,
@@ -1566,9 +1567,16 @@ def _choose_outcome(command, fighter, record, outcomes):
 
 
 def _choose_weapon(command, fighter, record, *, start=None, start_form=None):
+    balances = (
+        post_payment_counters(quote_for(fighter, record.action, gang=record.gang))
+        if record.state == ActionRecord.State.STARTED
+        else None
+    )
     rows = [
         row
-        for row, _ in weapon_profile_actions.roster(record, record.outcome.operation)
+        for row, _ in weapon_profile_actions.roster(
+            record, record.outcome.operation, counter_balances=balances
+        )
     ]
     choices = [(row["value"], row["profile"]) for row in rows if not row["reason"]]
     if start and (

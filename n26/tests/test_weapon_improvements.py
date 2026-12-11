@@ -360,3 +360,81 @@ def test_clear_cannot_broaden_a_named_weapon_selector(default_pack):
     with pytest.raises(ProtectedError):
         clear_imported(pack=weapon.pack)
     assert selector.is_one_of.get().weapons.get() == weapon
+
+
+def test_counter_payment_projects_weapon_strength_through_confirmation(
+    ended_sequence, player, client
+):
+    gang, fighter, start = ended_sequence
+    enhance_weapon.create()
+    action = Action.objects.get(name="Enhance Weapon")
+    rule = action.outcomes.get().outcome.improve_weapon
+    counter = authoring.create_counter("Forge charge")
+    authoring.add_action_price_component(
+        action, "counter", "fighter", 1, counter=counter
+    )
+    category = Category.objects.get(
+        name__iexact="Primitive weapons", section__name__iexact="Close combat weapons"
+    )
+    weapon = authoring.create_weapon(
+        "Charged hammer",
+        category=category,
+        statline_type=StatlineType.objects.get(name=WEAPON_STATLINE),
+    )
+    profile = authoring.add_weapon_profile(weapon, "")
+    authoring.set_statline(profile, strength="4")
+    bonus = authoring.create_wargear("Charged grip")
+    strength = (
+        rule.improvements.get(name="Improve Strength")
+        .modifiers.get(changes_stat__isnull=False)
+        .changes_stat.stat
+    )
+    authoring.modifier(
+        "Grip strength",
+        authoring.targets_weapons(),
+        authoring.ef_changes_stat(strength, "improve", 2),
+        attach_to=bonus,
+    )
+    authoring.modifier(
+        "Powered grip",
+        authoring.targets_model(authoring.counter_at_least(counter, 1)),
+        authoring.ef_adds(bonus),
+        attach_to=fighter.membership.profile,
+    )
+    with operation(gang, actor=player) as op:
+        charge = op.assign(counter, miniature=fighter)
+        op.tally(charge, 1)
+        op.assign(action, miniature=fighter)
+        op.give_weapon(fighter, weapon)
+
+    sample = ActionRecord(gang=gang, fighter=fighter, action=action)
+
+    def current_strength():
+        return next(
+            weapon_improvements.cells(profiles[0])["Strength"]
+            for _, name, profiles, *_ in weapon_improvements.owned_weapons(sample, rule)
+            if name == weapon.name
+        )
+
+    assert current_strength() == "6"
+    page = start(action)
+    row = next(
+        r
+        for r in page["facts"]["weaponProfiles"]
+        if r["profile"] == "Improve Strength" and r["weapon"] == weapon.name
+    )
+    expected = {"label": "Strength", "value": "4 → 5"}
+    assert expected in row["stat_changes"]
+    response = client.post(
+        page["commandHref"], {**page["values"], "selection": row["value"]}
+    )
+    assert response.status_code == 200, response.content
+    review = client.get(response.json()["nextUrl"], follow=True).context["action_props"]
+    assert (
+        expected
+        in ActionRecord.objects.get(action=action).review["target"]["stat_changes"]
+    )
+    assert current_strength() == "6"
+    done = client.post(review["commandHref"], review["values"])
+    assert done.status_code == 200, done.content
+    assert current_strength() == "5"

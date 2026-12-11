@@ -454,7 +454,14 @@ def _target_snapshot(record, configured, terms, *, quote=None):
     if isinstance(configured, (ModifyWeaponProfile, ImproveWeapon)):
         from n26.core import weapon_profile_actions
 
-        return weapon_profile_actions.preview(record, configured, terms)
+        return weapon_profile_actions.preview(
+            record,
+            configured,
+            terms,
+            counter_balances=post_payment_counters(quote)
+            if quote is not None
+            else None,
+        )
     if isinstance(configured, (ModelCheck, TreatModel)):
         return model_checks.preview(record, configured, terms)
     if isinstance(configured, GenerateGangTactic):

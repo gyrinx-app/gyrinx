@@ -783,7 +783,11 @@ def project_counters(card, projected):
                 node.assignment = assignment
 
     project(card.all_nodes())
-    if card.gang_card is not None:
+    if isinstance(card, GangCard):
+        for member in card.members.values():
+            project(member.all_nodes())
+        card.acquired = None
+    elif card.gang_card is not None:
         project(card.gang_card.all_nodes())
         card.gang_card.acquired = None
     return card

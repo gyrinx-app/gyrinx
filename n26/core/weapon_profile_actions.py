@@ -7,7 +7,12 @@ from django.db.models import Exists, F, OuterRef, Q
 from django.utils import timezone
 
 from n26.core import select, weapon_improvements
-from n26.core.card import build_gang_card, build_modifier_index, carriers
+from n26.core.card import (
+    build_gang_card,
+    build_modifier_index,
+    carriers,
+    project_counters,
+)
 from n26.core.effects import compute, compute_gang
 from n26.core.models import ActionRecord, CampaignCycleTransition, Miniature
 from n26.core.models.action_record import WeaponProfileChange
@@ -160,11 +165,15 @@ def equipped_profiles(fold, section_id):
     return sorted(weapons, key=lambda entry: (entry[0], entry[1]))
 
 
-def roster(record, config):
+def roster(record, config, *, counter_balances=None):
     if isinstance(config, ImproveWeapon):
-        yield from weapon_improvements.roster(record, config)
+        yield from weapon_improvements.roster(
+            record, config, counter_balances=counter_balances
+        )
         return
-    card = build_gang_card(record.gang, with_statlines=True)
+    card = project_counters(
+        build_gang_card(record.gang, with_statlines=True), counter_balances
+    )
     index = build_modifier_index(carriers(card, *card.members.values()))
     compute_gang(card, index)
     members = (
@@ -253,13 +262,17 @@ def roster(record, config):
                 )
 
 
-def preview(record, config, terms):
+def preview(record, config, terms, *, counter_balances=None):
     if isinstance(config, ImproveWeapon):
-        return weapon_improvements.preview(record, config, terms)
+        return weapon_improvements.preview(
+            record, config, terms, counter_balances=counter_balances
+        )
     chosen = next(
         (
             (row, profile)
-            for row, profile in roster(record, config)
+            for row, profile in roster(
+                record, config, counter_balances=counter_balances
+            )
             if row["value"] == terms.get("profile") and not row["reason"]
         ),
         None,

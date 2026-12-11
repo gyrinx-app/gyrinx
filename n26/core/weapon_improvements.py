@@ -5,7 +5,14 @@ from django.db.models import Prefetch
 from django.utils import timezone
 
 from n26.core import select
-from n26.core.card import Card, Node, build_gang_card, build_modifier_index, carriers
+from n26.core.card import (
+    Card,
+    Node,
+    build_gang_card,
+    build_modifier_index,
+    carriers,
+    project_counters,
+)
 from n26.core.effects import ComputedWeapon, ModifierIndex, compute, compute_gang
 from n26.core.models import Assignment, LedgerEvent
 from n26.core.models.action_record import WeaponProfileChange
@@ -226,8 +233,10 @@ def profile_improvement(profile, option, source, acquired, host, index):
     return "", changes, [*stat_lines, *details]
 
 
-def owned_weapons(record, rule):
-    card = build_gang_card(record.gang, with_statlines=True)
+def owned_weapons(record, rule, *, counter_balances=None):
+    card = project_counters(
+        build_gang_card(record.gang, with_statlines=True), counter_balances
+    )
     actor = card.members.get(record.fighter_id)
     if actor is None:
         return
@@ -372,11 +381,11 @@ def catalogue_preview(rule, weapon):
     return {"message": "", "rows": rows}
 
 
-def roster(record, rule):
+def roster(record, rule, *, counter_balances=None):
     options = list(improvements(rule))
     acquired = timezone.now()
     for node, name, profiles, location, host_id, host, index in owned_weapons(
-        record, rule
+        record, rule, counter_balances=counter_balances
     ):
         for option in options:
             reason, writes, groups = evaluate(
@@ -407,8 +416,8 @@ def roster(record, rule):
             )
 
 
-def preview(record, rule, terms):
-    for row, data in roster(record, rule):
+def preview(record, rule, terms, *, counter_balances=None):
+    for row, data in roster(record, rule, counter_balances=counter_balances):
         if row["value"] == terms.get("profile") and not row["reason"]:
             row.pop("profileDetails")
             return {
