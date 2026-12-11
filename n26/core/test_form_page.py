@@ -42,6 +42,21 @@ class TestTheHeadingIsAPageHeading:
         assert switch in help_link.find_all_previous("a")
         assert help_link in preview.find_all_previous("a")
 
+    def test_a_leading_mark_stays_in_the_heading_when_nothing_trails_it(self):
+        """The heading without a trailing control is a separate template branch."""
+        html = render(
+            '<c-n26.form-page action="/x/" title="Laagerbonds">'
+            '<c-slot name="leading"><abbr>LB</abbr></c-slot>'
+            "</c-n26.form-page>"
+        )
+        heading = BeautifulSoup(html, "html.parser").find("h1")
+        mark = heading.find("abbr")
+
+        assert mark is not None
+        assert mark.get_text(strip=True) == "LB"
+        assert heading.get_text(strip=True).endswith("Laagerbonds")
+        assert heading.find("a") is None
+
 
 class TestNothingArrivesUninvited:
     """Empty heading slots must not inherit similarly named enclosing context
