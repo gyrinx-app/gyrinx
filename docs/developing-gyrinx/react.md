@@ -239,8 +239,8 @@ approaches and temporary agent notes. Follow [N26's comment rules](../../n26/AGE
 Do not sweep unrelated files or rewrite stored user content or authored library
 content. A framework migration does not authorise changing terminology or rules.
 
-Run `scripts/check_microcopy.py` on changed files through the worktree's Python
-wrapper. Review its warnings; the checker cannot replace a cold read of copy and
+Run `python scripts/rule_checks.py` through the worktree's Python wrapper.
+Review its microcopy warnings; the checker cannot replace a cold read of copy and
 comments. Have an independent reader review the migrated text when delegation is
 available. Include a short copy and comment review result in the PR, alongside any
 deliberately retained wording and its reason.

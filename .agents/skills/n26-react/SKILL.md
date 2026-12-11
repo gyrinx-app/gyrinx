@@ -116,7 +116,7 @@ npm run build
 npm run typecheck
 npm run test:react
 python scripts/rule_checks.py alpine --update
-python scripts/check_microcopy.py --diff
+python scripts/rule_checks.py
 ```
 
 Add Django tests for shared behaviour, props, permissions and endpoints; React

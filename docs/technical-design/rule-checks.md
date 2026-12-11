@@ -5,7 +5,7 @@ pull request. The guidance is the `AGENTS.md` files, `.agents/skills/`,
 `.github/instructions/`, and `.github/copilot-instructions.md`. This
 document is the target shape: one catalogue, the tool that already expresses
 each kind of rule, and one small runner for what those tools cannot say.
-Steps 1, 2, 4, and 5 have landed; the inventory records what is wired now.
+Steps 1, 2, and 4 through 6 have landed; the inventory records what is wired now.
 
 ## Inventory
 
@@ -25,7 +25,7 @@ is still custom code; it is one program instead of a new script per rule.
 | `scripts/rule_checks.py` `alpine` | regex scan, largest `{% if %}` branch, kit-component weights | pre-commit `rule-checks` via `scripts/rule_checks.sh`; ci-checks; `gyrinx/tests/test_rule_checks.py`; behavior in `gyrinx/tests/test_check_n26_alpine.py` | Landed. Baseline `scripts/rule_checks/baseline/alpine.json`. |
 | `scripts/check_n26_design.mjs` | rolldown AST of island source; ESLint React Hooks rules via `scripts/check_n26_react_hooks.mjs` | ci-checks `lint:n26-design` and `test:n26-design` | Reactor's script. Leave it. |
 | `scripts/check_n26_endpoints.py` | Python `ast` of player routes; rolldown scan in `scripts/n26_endpoint_sites.mjs` | ci-checks "Check N26 workflow endpoints" (`node --test scripts/n26_endpoint_sites.test.mjs`); `gyrinx/tests/test_check_n26_endpoints.py`; baseline `n26/frontend/tooling/endpoint-baseline.json` | No. Contracts and the baseline stay custom. |
-| `scripts/check_microcopy.py` | regex plus `tokenize` on Python strings | manual, `--diff`, `--hook` (CLI exits 0; the hook exits 2); `test_microcopy_diff_base.py` covers the diff base only | Runner, severity warn. The word list is data. |
+| `scripts/rule_checks.py` `microcopy` | regex plus `tokenize` on Python strings | pre-commit `rule-checks` via `scripts/rule_checks.sh`; ci-checks; Claude PostToolUse `scripts/rule_checks.sh microcopy --hook`; `gyrinx/tests/test_rule_checks.py`; diff base in `test_microcopy_diff_base.py` | Landed. Severity warn. CLI exits 0. `--hook` exits 2. The word list is data. |
 | `scripts/check_core_suite_bounds.py` | integer bounds on a collected count | `test.yaml` after `pytest -m core --collect-only` | No. Suite budget. |
 | `scripts/check_flatpages_browser.py` | Playwright against a running Help page | manual | No. Not a lint. |
 | `scripts/check_security_mermaid.mjs` | mermaid parser on `docs/security` | pre-commit; `npm run fmt-check` inside ci-checks | No. Doc syntax. |
@@ -255,8 +255,11 @@ def run(root: Path) -> list[Finding]:
 `warn`). Discovery is every module under `scripts/rule_checks/rules/` that
 defines `ID` and `run`. `python scripts/rule_checks.py` runs them all.
 `python scripts/rule_checks.py raw-markup` runs one. Error findings exit 1.
-Warn findings print and exit 0, which is how microcopy behaves on the
-CLI. The hook mode can stay `python scripts/rule_checks.py microcopy --hook`.
+Warn findings print and exit 0. `--hook` prints them on stderr and exits
+2 when there is no error, which is how `microcopy` behaves.
+`python scripts/rule_checks.py microcopy --hook` is that mode. A
+PostToolUse JSON object on stdin is scanned as the edit; otherwise the
+rule reports files changed since `origin/main`.
 
 A rule names its scan roots. That is scope, not an allowlist.
 
@@ -390,7 +393,20 @@ scripts it deletes. Do not combine them.
    cotton rule. `--self-test` covers `examples/cotton/` and
    `examples/alpine/`. The `alpine` policy above is the behaviour those
    tests lock.
-6. **Microcopy** as a warn rule. CLI stays exit 0. `--hook` stays exit 2.
+6. **Microcopy.** Done. `microcopy`
+   (`scripts/rule_checks/rules/microcopy.py`) is a warn rule. Findings
+   print and the CLI exits 0. `--hook` prints them on stderr and exits 2
+   when there is no error. A checkout diffs `origin/main...HEAD` when
+   that ref exists, plus unstaged and untracked files, so the existing
+   backlog stays fix-on-touch. A checkout with no merge base does not
+   substitute a two-tip diff. `--self-test` scans
+   `scripts/rule_checks/examples/microcopy/` in full because that tree
+   is not the checkout. A PostToolUse payload on stdin is scanned as
+   the edit text, including a Python fragment that is not a whole
+   module. `scripts/check_microcopy.py` is gone. The Claude hook runs
+   `scripts/rule_checks.sh microcopy --hook`.
+   `gyrinx/tests/test_rule_checks.py` covers the warn exit codes.
+   `gyrinx/tests/test_microcopy_diff_base.py` still locks the diff base.
 7. **`|safe`** as a `known-set` baseline, so current call sites do not
    turn the build red. New ones fail.
 8. **Cotton newline** as a file rule in the runner. The pytest in
