@@ -196,4 +196,27 @@ it("shows a saved boon choice and its dismiss control", () => {
             ?.getAttribute("action"),
     ).toBe("/dismiss/boon/");
     expect(screen.getByText("+5¢")).toBeTruthy();
+    expect(screen.getByText("Extra income").closest("dd")).toBeTruthy();
+});
+
+it("shows an em dash when a status boon has no picker", () => {
+    const choice = {
+        key: "status",
+        label: "Status",
+        href: "",
+        dismissHref: "",
+        restoreHref: "",
+        back: "",
+        resolved: false,
+        full: false,
+        several: false,
+        followsStatus: true,
+        chosen: "",
+        dismissed: false,
+    };
+    renderPage({
+        boons: [{ name: "Workshop", label: "", choices: [choice], effects: [] }],
+    });
+    expect(screen.getByText("—")).toBeTruthy();
+    expect(screen.queryByText("Resolve →")).toBeNull();
 });

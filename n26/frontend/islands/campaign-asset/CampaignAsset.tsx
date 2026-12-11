@@ -90,9 +90,9 @@ type PageProps = CampaignAssetProps & {
 function choiceLabel(choice: BoonChoice) {
     if (choice.dismissed) return "Dismissed";
     if (choice.resolved) return choice.chosen || "—";
+    if (!choice.href) return "—";
     if (choice.followsStatus) return "Resolve →";
-    if (choice.href) return "Choose";
-    return "—";
+    return "Choose";
 }
 
 function AssetActions({
@@ -257,7 +257,7 @@ function Boons({ rows, csrfToken }: { rows: BoonRow[]; csrfToken: string }) {
                                         </Text>
                                     )}
                                 </Text>
-                                <div className="min-w-0">
+                                <dd className="min-w-0">
                                     <Stack spacing="compact">
                                         {row.choices.map((choice) => (
                                             <ChoiceValue
@@ -279,7 +279,7 @@ function Boons({ rows, csrfToken }: { rows: BoonRow[]; csrfToken: string }) {
                                             </Text>
                                         ))}
                                     </Stack>
-                                </div>
+                                </dd>
                             </div>
                         ))}
                     </dl>
