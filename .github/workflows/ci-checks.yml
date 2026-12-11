@@ -78,6 +78,9 @@ jobs:
       - name: Check import contracts with lint-imports
         run: ./scripts/check_imports.sh
 
+      - name: Check structural Python rules with ast-grep
+        run: npm run lint:ast
+
       - name: Check Python types with ty
         run: uv run ty check
 

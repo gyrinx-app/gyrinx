@@ -182,6 +182,13 @@ repos:
 
   - repo: local
     hooks:
+      - id: lint-ast
+        name: ast-grep structural Python rules
+        entry: npm run lint:ast
+        language: system
+        pass_filenames: false
+        always_run: true
+
       - id: markdownlint
         name: markdownlint
         entry: npx markdownlint-cli2 --fix

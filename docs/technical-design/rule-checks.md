@@ -40,6 +40,7 @@ is still custom code; it is one program instead of a new script per rule.
 | `scripts/check_n26_modelform.py` | Python `ast` for `ModelForm` and the three factories | open PR #3430: pre-commit plus `gyrinx/tests/test_check_n26_modelform.py` | Yes. #3430 is switching to Ruff `TID251` in `n26/core/ruff.toml` on that branch now. |
 | `bandit --baseline` | Bandit's own checker | pre-commit; ci-checks | Already config. |
 | `lint-imports` | import-linter forbidden contracts | pre-commit; ci-checks | Yes. `[tool.importlinter]` in `pyproject.toml`. |
+| `npm run lint:ast` | ast-grep rules in `scripts/rule_checks/ast-grep/` | pre-commit; ci-checks | Yes. Rule YAML. |
 
 Ruff (`E4`, `E7`, `E9`, `F`, `I`, `UP`, `B`, `DJ`), djlint, prettier, and the
 stock pre-commit hooks are already configuration. Stylelint is an npm script
@@ -96,11 +97,15 @@ imports stay with Reactor.
   `inlineformset_factory`) under `n26/core`. #3430 is switching this from
   an `ast` scan to Ruff `TID251` on that branch now. `n26/library` admin
   forms stay `ModelForm`s.
-- `self.full_clean()` inside `save()`. Stated in
-  `.github/copilot-instructions.md`. Unenforced.
-- `Assignment.objects.update()` and `bulk_update()`. Stated in
-  `n26/core/models/AGENTS.md`, because `Assignment.save()` fills
-  denormalised roots. Unenforced. Other models do use `bulk_update`.
+- `full_clean()` inside `save()`. `no-full-clean-in-save`. A helper that
+  `save()` calls is outside the pattern. Stated in
+  `.github/copilot-instructions.md`.
+- `Assignment.objects.update()` and `bulk_update()`, including a filter
+  chain. `no-assignment-queryset-update`. A queryset stored on another
+  name is outside the pattern. The rule ignores test modules, and
+  `n26/library/merging.py`, where an update changes an assignable column
+  or weapon profile and leaves hosts and roots alone. Other models do
+  use `bulk_update`.
 
 ### Template and markup patterns
 
@@ -199,17 +204,19 @@ still fails, including through an indirect chain.
 
 ### ast-grep
 
-Not installed. Semgrep can say the same Python patterns and is a second
-toolchain; ci-checks already runs `npm ci`. Add `@ast-grep/cli` as a
-devDependency, `sgconfig.yml` with its rule directory at
-`scripts/rule_checks/ast-grep/`, and `npm run lint:ast` inside ci-checks.
+`@ast-grep/cli` is a devDependency. `sgconfig.yml` points rule discovery at
+`scripts/rule_checks/ast-grep/`. `npm run lint:ast` runs in pre-commit and
+in ci-checks. Semgrep can say the same Python patterns and would be a
+second toolchain.
 
-Use it for `full_clean` called inside a function named `save`, and for
-`Assignment.objects.update` / `bulk_update`. A queryset stored on another
-name is outside that pattern. Ruff `TID251` still fails a local `ModelForm`
-alias, because the import or the `forms.ModelForm` assignment is itself a
-banned reference. The queryset gap is the one this rule leaves, and it is
-not worth a custom walker.
+`no-full-clean-in-save` matches `full_clean` called inside a function named
+`save`. `no-assignment-queryset-update` matches `update` / `bulk_update` on
+`Assignment.objects`, including a filter chain. A queryset stored on
+another name is outside that pattern. The assignment rule ignores test
+modules and `n26/library/merging.py`. Ruff `TID251` still fails a local
+`ModelForm` alias, because the import or the `forms.ModelForm` assignment
+is itself a banned reference. The queryset gap is the one this rule
+leaves, and it is not worth a custom walker.
 
 ast-grep does not parse Cotton or a Django `|filter`. Those stay in the
 runner. `scripts/check_n26_design.mjs` enforces island import boundaries.
@@ -346,8 +353,12 @@ scripts it deletes. Do not combine them.
    `[tool.importlinter]` in `pyproject.toml`, a pre-commit hook, and one
    ci-checks step.
 2. **ast-grep** for `full_clean` inside `save`, and for
-   `Assignment.objects.update` / `bulk_update`. Two rule files, one npm
-   script, one ci-checks step, `fail` and `ok` fixtures.
+   `Assignment.objects.update` / `bulk_update`. Done.
+   `scripts/rule_checks/ast-grep/no-full-clean-in-save.yml` and
+   `no-assignment-queryset-update.yml`, `npm run lint:ast` (pre-commit and
+   one ci-checks step), and `fail` / `ok` fixtures under
+   `scripts/rule_checks/examples/`. Test modules and
+   `n26/library/merging.py` are ignored; the assignment rule file says why.
 3. **ModelForm ban.** #3430 is switching that ban to Ruff `TID251` on its
    branch now, not as a follow-up after it merges. This design does not
    edit that pull. `n26/core/ruff.toml` is the check. Leave any pytest on

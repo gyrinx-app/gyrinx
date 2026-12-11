@@ -19,7 +19,7 @@ author-facing documentation. Read `base.py` first, then `assignable.py`.
   never reach a player.
 - Use database constraints for exactly-one invariants, `clean()` for cross-row
   checks and form errors for mistakes an author can make. `save()` may
-  canonicalise values but must not validate them.
+  canonicalise values but must not validate them (`no-full-clean-in-save`).
 - Generate migrations with `manage makemigrations library -n <name>`, then edit
   operations deliberately when needed. Prefer renames over drop-and-add so
   authored data survives. Keep `default_pack_id` importable from

@@ -11,9 +11,11 @@ explanations.
   `n26.E001` and `n26.E002` enforce agreement.
 - Add every new condition model to its scope's `CONDITIONS` tuple. Startup
   checks `n26.E003` and `n26.E004` catch omissions.
-- `Assignment.save()` derives denormalised roots. Do not use `objects.update()`
-  or `bulk_update()` for assignments. `Operation.move` re-saves each assignment
-  in a subtree for this reason.
+- `Assignment.save()` derives denormalised roots
+  (`no-assignment-queryset-update`). A queryset stored on another name is
+  outside the check. `Operation.move` re-saves each assignment in a subtree
+  so those roots stay correct. `n26/library/merging.py` may update an
+  assignable column or weapon profile when hosts and roots do not change.
 - `Operation.hire` sets a membership assignment's `miniature_root` by hand.
   Any other membership creator must do the same.
 - Deleting a membership assignment also deletes its `Miniature`. Removing a

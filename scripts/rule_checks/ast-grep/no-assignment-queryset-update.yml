@@ -1,0 +1,42 @@
+id: no-assignment-queryset-update
+language: Python
+severity: error
+message: >-
+  Do not call update() or bulk_update() on an Assignment queryset.
+  Assignment.save() fills denormalised roots.
+note: A queryset stored on another name is outside this rule.
+# Tests build states Assignment.save() would repair. merging.py rewrites an
+# assignable column or weapon profile and leaves hosts and roots unchanged.
+ignores:
+  - "**/test_*.py"
+  - "**/tests/**"
+  - "**/*_tests.py"
+  - "**/tests.py"
+  - n26/library/merging.py
+rule:
+  kind: call
+  has:
+    field: function
+    all:
+      - kind: attribute
+      - has:
+          field: attribute
+          regex: ^(update|bulk_update)$
+      - has:
+          stopBy: end
+          kind: attribute
+          all:
+            - has:
+                field: attribute
+                regex: ^objects$
+            - any:
+                - has:
+                    field: object
+                    kind: identifier
+                    regex: ^Assignment$
+                - has:
+                    field: object
+                    kind: attribute
+                    has:
+                      field: attribute
+                      regex: ^Assignment$
