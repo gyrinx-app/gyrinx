@@ -200,7 +200,7 @@ class BattleEndForm(forms.Form):
 class BattleRolesForm(forms.Form):
     """Assign a role (e.g. Attacker or Defender) to each battle participant."""
 
-    def __init__(self, *args, battle=None, **kwargs):
+    def __init__(self, *args, battle, **kwargs):
         super().__init__(*args, **kwargs)
         self.battle = battle
 

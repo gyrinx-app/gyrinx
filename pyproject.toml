@@ -299,7 +299,6 @@ exclude = [
     "n23/core/cost/balance_sheet.py",
     "n23/core/cost/propagation.py",
     "n23/core/forms/attribute.py",
-    "n23/core/forms/battle.py",
     "n23/core/forms/pack.py",
     "n23/core/forms/vehicle.py",
     "n23/core/handlers/battle.py",

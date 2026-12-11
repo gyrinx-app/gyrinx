@@ -393,9 +393,9 @@ Three exclude groups come before the per-file backlog:
   the warehouse tree, not the `gyrinx.analytics` Django app.
 
 Every other file with a diagnostic is one path in `[tool.ty.src] exclude`,
-under the backlog comment (159 paths on ty 1.1.0). Those entries are files,
-not directory globs, so a new file is always checked. 560 modules are checked
-and clean (`uv run ty check -v` reports `Indexed 560 file(s)`). Fixing a
+under the backlog comment (158 paths on ty 1.1.0). Those entries are files,
+not directory globs, so a new file is always checked. 561 modules are checked
+and clean (`uv run ty check -v` reports `Indexed 561 file(s)`). Fixing a
 backlog file means removing its line in the same pull request.
 
 ### Reading a failed job while the run is still going
