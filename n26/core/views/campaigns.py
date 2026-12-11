@@ -3493,7 +3493,12 @@ def answer_invitation(request, pk):
 @_campaign_form_login
 def campaign_grouping(request, pk):
     """Only the arbitrator sets shared grouping and colours."""
-    from n26.core.campaign_grouping_page import campaign_grouping_page
+    from django.http import Http404
+
+    from n26.core.campaign_grouping_page import (
+        campaign_grouping_page,
+        grouping_revision,
+    )
     from n26.core.campaign_table import label_options
     from n26.core.campaigns import campaign_operation
     from n26.core.forms import CampaignGroupingForm
@@ -3504,7 +3509,7 @@ def campaign_grouping(request, pk):
     back = reverse("n26-campaign", args=[found.pk]) + "#gangs"
     _, slots = _arbitrators_additions(found)
     form = CampaignGroupingForm(
-        request.POST or None,
+        request.POST if request.method == "POST" else None,
         campaign=found,
         slots=slots,
         options=label_options(found, slots),
@@ -3512,12 +3517,39 @@ def campaign_grouping(request, pk):
     if request.method == "POST" and form.is_valid():
         try:
             with campaign_operation(found, actor=request.user) as op:
-                op.set_gang_grouping(form.cleaned_data["grouping"], form.colours())
+                if found.owner_id != request.user.pk or found.archived:
+                    raise Http404
+                grouping = form.cleaned_data["grouping"]
+                colours = form.colours()
+                same = (
+                    str(found.gang_grouping_id or "") == grouping
+                    and found.group_colours == colours
+                )
+                if (
+                    _campaign_form_json(request)
+                    and not same
+                    and request.POST.get("revision") != grouping_revision(found)
+                ):
+                    return JsonResponse(
+                        {
+                            "errors": {
+                                "__all__": [
+                                    "Grouping or colours have changed. Review the current settings."
+                                ]
+                            }
+                        },
+                        status=409,
+                    )
+                op.set_gang_grouping(grouping, colours)
         except Refusal as error:
             form.add_error(None, str(error))
         else:
             messages.success(request, "Gang grouping saved.")
+            if _campaign_form_json(request):
+                return JsonResponse({"nextUrl": back})
             return redirect(back)
+    if _campaign_form_json(request):
+        return _campaign_form_errors(form)
     return render(
         request,
         "n26/campaign_grouping.html",
