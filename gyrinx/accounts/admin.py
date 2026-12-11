@@ -8,6 +8,7 @@ from django.contrib import admin, messages
 from django.contrib.auth.admin import GroupAdmin as BaseGroupAdmin
 from django.contrib.auth.admin import UserAdmin as BaseUserAdmin
 from django.contrib.auth.models import Group, User
+from django.core.exceptions import ObjectDoesNotExist
 from django.http import HttpResponse
 from django.shortcuts import render
 from django.urls import path
@@ -65,7 +66,7 @@ def add_users_to_group(modeladmin, request, queryset):
                     messages.INFO,
                 )
 
-        except Group.DoesNotExist:
+        except ObjectDoesNotExist:
             modeladmin.message_user(
                 request,
                 _("The selected group does not exist."),
@@ -158,7 +159,7 @@ def remove_users_from_group(modeladmin, request, queryset):
                     messages.INFO,
                 )
 
-        except Group.DoesNotExist:
+        except ObjectDoesNotExist:
             modeladmin.message_user(
                 request,
                 _("The selected group does not exist."),
@@ -225,7 +226,7 @@ def add_profiles_to_group(modeladmin, request, queryset):
                 f" ({len(already_in)} already in group).",
                 messages.SUCCESS if count else messages.INFO,
             )
-        except Group.DoesNotExist:
+        except ObjectDoesNotExist:
             modeladmin.message_user(
                 request, "The selected group does not exist.", messages.ERROR
             )

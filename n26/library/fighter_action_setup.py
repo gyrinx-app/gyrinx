@@ -1,5 +1,6 @@
 """Prepare and attach standard fighter progression without changing player history."""
 
+from collections.abc import Iterable
 from dataclasses import dataclass
 
 from django.db import transaction
@@ -197,11 +198,17 @@ def _modifier_matches(
     }
     for relation in scope.CONDITIONS:
         rows = list(getattr(scope, relation).all())
-        field, values = expected.get(relation, (None, None))
-        if values is None:
+        found = expected.get(relation)
+        if found is None:
             if rows:
                 return False
-        elif (
+            continue
+        field, values = found
+        if not isinstance(values, Iterable):
+            if rows:
+                return False
+            continue
+        if (
             len(rows) != 1
             or rows[0].negate
             or {row.pk for row in getattr(rows[0], field).all()}

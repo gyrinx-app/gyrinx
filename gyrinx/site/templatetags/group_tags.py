@@ -1,5 +1,6 @@
 from django import template
 from django.contrib.auth.models import Group
+from django.core.exceptions import ObjectDoesNotExist
 
 register = template.Library()
 
@@ -12,5 +13,5 @@ def in_group(user, group_name):
     try:
         group = Group.objects.get(name=group_name)
         return user.groups.filter(pk=group.pk).exists()
-    except Group.DoesNotExist:
+    except ObjectDoesNotExist:
         return False

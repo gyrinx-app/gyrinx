@@ -895,6 +895,8 @@ def pay_ransom(request, pk):
             if miniature.status != Status.RANSOMED:
                 raise Refusal(f"{miniature.name} is not held for ransom.")
             if outcome == "paid":
+                if not isinstance(credits, int):
+                    raise Refusal("Select what the ransom came to.")
                 op.transfer(
                     to, credits, note=f"ransom for {miniature.name}", about=miniature
                 )

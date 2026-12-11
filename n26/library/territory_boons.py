@@ -369,9 +369,10 @@ def _seed():
         asset = Asset.objects.filter(
             pack=pack, name__iexact=entry.name, qualifier=""
         ).first()
-        if asset is not None and (
-            _archived(asset) or asset.asset_type_id != types[entry.asset_type].pk
-        ):
+        kind = types[entry.asset_type]
+        if kind is None:
+            return outcome
+        if asset is not None and (_archived(asset) or asset.asset_type_id != kind.pk):
             outcome.skipped.append(
                 f"skipped {entry.name}: its archive state or asset type differs"
             )

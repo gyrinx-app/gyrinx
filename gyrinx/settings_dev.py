@@ -228,14 +228,21 @@ class ExplainFileHandler(RotatingFileHandler):
             self.handleError(record)
 
 
+def _logging_mapping(section: object) -> dict[str, object]:
+    """Copy one logging-config section so a spread sees a mapping."""
+    if isinstance(section, dict):
+        return section
+    return {}
+
+
 LOGGING = {
     **BASE_LOGGING,
     "filters": {
-        **BASE_LOGGING.get("filters", {}),
+        **_logging_mapping(BASE_LOGGING.get("filters", {})),
         "slow_sql": {"()": SlowQueryFilter},
     },
     "handlers": {
-        **BASE_LOGGING["handlers"],
+        **_logging_mapping(BASE_LOGGING["handlers"]),
         # All-SQL rotating file (keeps a full archive)
         "sql_file": {
             "class": "logging.handlers.RotatingFileHandler",
@@ -255,7 +262,7 @@ LOGGING = {
         },
     },
     "loggers": {
-        **BASE_LOGGING["loggers"],
+        **_logging_mapping(BASE_LOGGING["loggers"]),
         # Django SQL logger
         "django.db.backends": {
             # Always log to files only, no console output

@@ -210,7 +210,14 @@ def plan_chaos_god():
     helot_label = helot_offer.offers_choice.kind_label
     corrupted_label = corrupted_offer.offers_choice.kind_label
 
-    steps = [
+    steps: list[
+        CreateSlotType
+        | CreatePickable
+        | CreatePicklist
+        | CreateSlot
+        | SwapCarrier
+        | RewritePick
+    ] = [
         CreateSlotType(
             name=SLOT_TYPE,
             plural_name=SLOT_PLURAL,

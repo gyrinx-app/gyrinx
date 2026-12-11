@@ -20,6 +20,11 @@ from n26.core.effects import compute
 from n26.core.render import ModelCard, card_to_model_card
 from n26.core.taxonomy import UNCATEGORISED, group_by_home
 
+
+def _read(value: object, name: str) -> object:
+    """Read one attribute of an untyped profile or collection entry."""
+    return getattr(value, name)
+
 #: Fallback option label keeps profiles without alternatives in the same
 #: preview structure.
 STANDARD_OPTION_NAME = "As standard"
@@ -85,7 +90,7 @@ class HireEntry:
 
     @property
     def name(self):
-        return self.profile.name
+        return _read(self.profile, "name")
 
     @property
     def key(self):
@@ -101,12 +106,12 @@ class HireEntry:
         identity.
         """
         if self.entry is None:
-            return str(self.profile.pk)
-        return f"{self.profile.pk}-{self.entry.pk}"
+            return str(_read(self.profile, "pk"))
+        return f"{_read(self.profile, 'pk')}-{_read(self.entry, 'pk')}"
 
     @property
     def profile_type(self):
-        return self.profile.profile_type.name
+        return _read(_read(self.profile, "profile_type"), "name")
 
     @property
     def options(self):
@@ -181,7 +186,7 @@ class Offer:
         usual price" — so it falls through to the profile's own price, the
         same reading ``price_of`` gives every other listing.
         """
-        return self.entry.price_override if self.entry is not None else None
+        return _read(self.entry, "price_override") if self.entry is not None else None
 
 
 def build_hire_entry(profile, index=None, with_cards=True, base=None, entry=None):

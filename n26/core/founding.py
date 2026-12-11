@@ -8,6 +8,8 @@ follow the original purchase and buyer; sales do not return Trade Points.
 
 from dataclasses import dataclass
 
+from n26.core.models.activity import Activity
+
 
 def budget_granted(computed):
     """Read the model's computed contribution to the standard founding counter.
@@ -50,7 +52,7 @@ def _raised_by(computed, standard):
 class FoundingBudget:
     """The model's grant and lifetime spend while its spending action is open."""
 
-    activity: object
+    activity: Activity
     granted: int
     spent: int
 
@@ -214,7 +216,7 @@ def personal_activity_for(gang, miniature):
 class HireTimeState:
     """A later recruit's available, open or completed spending opportunity."""
 
-    activity: object = None
+    activity: Activity | None = None
 
     @property
     def act(self):

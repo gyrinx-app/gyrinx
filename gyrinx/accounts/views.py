@@ -3,6 +3,7 @@ from allauth.account.views import EmailView, PasswordChangeView, PasswordSetView
 from allauth.mfa.base.views import IndexView
 from allauth.usersessions.views import ListUserSessionsView
 from django.contrib import messages
+from django.contrib.auth.base_user import AbstractBaseUser
 from django.contrib.auth.decorators import login_required
 from django.db import transaction
 from django.middleware.csrf import get_token
@@ -14,6 +15,14 @@ from gyrinx.account_forms import AccountSettingsForm
 from gyrinx.accounts.models import UserProfile
 from gyrinx.analytics.models import EventVerb, log_event
 from gyrinx.analytics.nouns import PlatformNoun
+
+
+def _user(request: object) -> AbstractBaseUser:
+    # HttpRequest's stub omits the user authentication middleware attaches.
+    user = getattr(request, "user")  # noqa: B009
+    if isinstance(user, AbstractBaseUser):
+        return user
+    raise AttributeError("user")
 
 
 def _flat_choices(choices):
@@ -64,7 +73,7 @@ class SettingsView(EmailView):
     def get_form_kwargs(self):
         kwargs = super().get_form_kwargs()
         kwargs["request"] = self.request
-        UserProfile.objects.get_or_create(user=self.request.user)
+        UserProfile.objects.get_or_create(user=_user(self.request))
         return kwargs
 
     def post(self, request, *args, **kwargs):
@@ -89,7 +98,7 @@ class SettingsView(EmailView):
             value = form.cleaned_data[field]
             if value != old_value:
                 log_event(
-                    user=self.request.user,
+                    user=_user(self.request),
                     noun=PlatformNoun.USER,
                     verb=EventVerb.UPDATE,
                     request=self.request,
@@ -112,9 +121,10 @@ class SettingsView(EmailView):
 
 
 def security_context(request, password_form=None):
+    account_user = _user(request)
     password_view = (
         PasswordChangeView()
-        if request.user.has_usable_password()
+        if account_user.has_usable_password()
         else PasswordSetView()
     )
     password_view.setup(request)
@@ -131,7 +141,7 @@ def security_context(request, password_form=None):
             "password_form": {
                 "actionUrl": reverse(
                     "account_change_password"
-                    if request.user.has_usable_password()
+                    if account_user.has_usable_password()
                     else "account_set_password"
                 ),
                 "csrfToken": get_token(request),

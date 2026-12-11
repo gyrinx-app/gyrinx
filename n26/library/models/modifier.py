@@ -19,7 +19,7 @@ Nothing here stores rules text — see n26/library/models/AGENTS.md.
 """
 
 from dataclasses import dataclass
-from typing import ClassVar
+from typing import ClassVar, Self
 
 from django.core.exceptions import ValidationError
 from django.db import models
@@ -27,6 +27,7 @@ from django.db.models.functions import Lower
 from django.db.models.options import Options
 from django.utils.text import capfirst
 
+from gyrinx.typed_manager import ModelObjects
 from n26.core.constraints import exactly_one_of
 from n26.core.status import Status
 from n26.library.models.base import Content
@@ -546,6 +547,8 @@ class CounterAtLeast(models.Model):
     leaf of the same name (``n26.core.select.CounterAtLeast``), which
     ``as_condition`` folds it into.
     """
+
+    objects: ModelObjects[Self]
 
     scope = models.ForeignKey(
         TargetsMiniature,
@@ -1194,6 +1197,8 @@ class AddsAssignable(AssignableChoice):
     of its own to remove.
     """
 
+    objects: ModelObjects[Self]
+
     #: The key ``Slot.ATTACHMENT_ASKS`` uses to say what granting it
     #: asks for beyond the slot itself (library/offers.py).
     attachment_context = "grant"
@@ -1359,6 +1364,8 @@ class OffersChoice(models.Model):
     generic-FK pattern; there is no object id and nothing polymorphic to
     resolve at read time.
     """
+
+    objects: ModelObjects[Self]
 
     is_stored = False
 

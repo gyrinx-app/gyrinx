@@ -107,7 +107,11 @@ class TemplateDirectoryWatch:
         return mtimes
 
     def changed(self):
-        for path, mtime in self.mtimes.items():
+        recorded = self.mtimes
+        # Snapshot runs before a comparison. An empty watch reports no change.
+        if recorded is None:
+            return False
+        for path, mtime in recorded.items():
             try:
                 current = os.stat(path).st_mtime_ns
             except OSError:

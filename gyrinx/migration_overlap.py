@@ -75,10 +75,21 @@ def _touches_of_code(app_label, operation):
             app, model = match.group("dotted").split(".")
         else:
             app, model = match.group("app"), match.group("model")
-        found.append(Touch(app, model.lower(), None, "data", "RunPython"))
+        found.append(Touch(app, _lowered_name(model), None, "data", "RunPython"))
     if found:
         return found
     return [Touch(app_label, None, None, "data", "RunPython")]
+
+
+def _lowered_name(value: object) -> str:
+    """Return a migration operation's model label in lower case.
+
+    Django stores those labels as strings. A missing label is the same
+    failure as calling ``lower`` on ``None``.
+    """
+    if isinstance(value, str):
+        return value.lower()
+    raise AttributeError("lower")
 
 
 def touches(app_label, operation):
@@ -109,28 +120,32 @@ def touches(app_label, operation):
         return [Touch(app_label, operation.name.lower(), None, "reshape", name)]
     if isinstance(operation, migrations.RenameField):
         return [
-            Touch(app_label, model.lower(), operation.old_name, "reshape", name),
-            Touch(app_label, model.lower(), operation.new_name, "reshape", name),
+            Touch(app_label, _lowered_name(model), operation.old_name, "reshape", name),
+            Touch(app_label, _lowered_name(model), operation.new_name, "reshape", name),
         ]
     if isinstance(operation, migrations.AddField):
-        return [Touch(app_label, model.lower(), operation.name, "add", name)]
+        return [Touch(app_label, _lowered_name(model), operation.name, "add", name)]
     if isinstance(operation, migrations.RemoveField):
-        return [Touch(app_label, model.lower(), operation.name, "remove", name)]
+        return [Touch(app_label, _lowered_name(model), operation.name, "remove", name)]
     if isinstance(operation, migrations.AlterField):
-        return [Touch(app_label, model.lower(), operation.name, "alter", name)]
+        return [Touch(app_label, _lowered_name(model), operation.name, "alter", name)]
     if isinstance(operation, (migrations.AddIndex, migrations.AddConstraint)):
         target = getattr(operation, "index", None) or getattr(
             operation, "constraint", None
         )
         fields = _fields_of(target)
         if fields:
-            return [Touch(app_label, model.lower(), f, "meta", name) for f in fields]
-        return [Touch(app_label, model.lower(), None, "meta", name)]
+            return [
+                Touch(app_label, _lowered_name(model), f, "meta", name) for f in fields
+            ]
+        return [Touch(app_label, _lowered_name(model), None, "meta", name)]
     if isinstance(operation, migrations.AlterUniqueTogether):
         fields = sorted({f for group in operation.unique_together or () for f in group})
         if fields:
-            return [Touch(app_label, model.lower(), f, "meta", name) for f in fields]
-        return [Touch(app_label, model.lower(), None, "meta", name)]
+            return [
+                Touch(app_label, _lowered_name(model), f, "meta", name) for f in fields
+            ]
+        return [Touch(app_label, _lowered_name(model), None, "meta", name)]
     if model:
         # AlterModelOptions, AlterModelManagers, RemoveIndex, RemoveConstraint,
         # AlterOrderWithRespectTo and any operation this module has not met.
