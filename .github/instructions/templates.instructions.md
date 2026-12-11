@@ -73,13 +73,13 @@ not work — so they will not show up in manual testing.
 - **Multi-line comments must use `{% comment %}`.** Django's `{# #}` is
   single-line only; spread over two lines it is not a comment and the whole block,
   delimiters included, renders into the page as visible text.
-- **Component files in `gyrinx/templates/cotton/` stay dense.**
-  `python scripts/rule_checks.py cotton-newline` fails when one ends with a
-  newline. django-cotton emits that byte as a space between adjacent inline
-  elements. The directory is excluded from djlint and `end-of-file-fixer`; do
-  not suggest reformatting these files. A few inline components in
-  `n26/core/templates/cotton/` omit the newline for the same reason; that
-  directory is mixed, and this rule does not list them.
+- **Inline Cotton component files stay dense.**
+  `python scripts/rule_checks.py cotton-newline` fails when a file in
+  `gyrinx/templates/cotton/` ends with a newline, and when an N26 component
+  whose comment says "This renders inline" does. django-cotton emits that
+  byte as a space. Block components under `n26/core/templates/cotton/` may
+  keep the newline. Both directories are excluded from djlint and
+  `end-of-file-fixer`; do not suggest reformatting those files.
 - **No client-side form mutation.** Variant pickers are server-rendered links with
   the state in the query string, not JS that rewrites the form.
 - **A new `|safe` fails `safe`.** `python scripts/rule_checks.py` keeps the

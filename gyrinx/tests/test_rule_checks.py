@@ -282,11 +282,12 @@ def test_safe_rule_tokenises_comments_and_quoted_arguments(
     assert "still_named" not in failed
 
 
-def test_cotton_newline_exits_1_for_a_library_file(tmp_path, monkeypatch, capsys):
-    """A trailing newline on a cotton library file exits 1.
+def test_cotton_newline_exits_1_for_a_trailing_newline(tmp_path, monkeypatch, capsys):
+    """A trailing newline on an inline cotton component exits 1.
 
-    A page template and an N26 component may end with a newline. The N26
-    directory is mixed, so this rule is the file set the pytest already walks.
+    The library under gyrinx/templates/cotton/ is newline-free. An N26
+    file is checked only when it says "This renders inline". A page
+    template and an N26 block component may end with a newline.
     """
     runner = _load_runner()
     library = tmp_path / "gyrinx" / "templates" / "cotton" / "list" / "sep.html"
@@ -295,10 +296,14 @@ def test_cotton_newline_exits_1_for_a_library_file(tmp_path, monkeypatch, capsys
     page.write_text("<p>Page</p>\n")
     inline = tmp_path / "n26" / "core" / "templates" / "cotton" / "n26" / "link.html"
     inline.parent.mkdir(parents=True)
-    inline.write_text("<span>inline</span>\n")
+    block = inline.with_name("section.html")
+    block.write_text("<div>block</div>\n")
     monkeypatch.setattr(runner, "repo_root", lambda: tmp_path)
 
     library.write_bytes(b"<span>x</span>")
+    inline.write_bytes(
+        b"{% comment %}This renders inline.{% endcomment %}<span>inline</span>"
+    )
     assert runner.main(["cotton-newline"]) == 0
     assert "cotton-newline: ok" in capsys.readouterr().out
 
@@ -311,6 +316,21 @@ def test_cotton_newline_exits_1_for_a_library_file(tmp_path, monkeypatch, capsys
     )
     assert "page.html" not in failed
     assert "link.html" not in failed
+    assert "section.html" not in failed
+
+    library.write_bytes(b"<span>x</span>")
+    inline.write_bytes(
+        b"{% comment %}This renders inline.{% endcomment %}<span>inline</span>\n"
+    )
+    assert runner.main(["cotton-newline"]) == 1
+    failed = capsys.readouterr().out
+    assert (
+        "cotton-newline: error: n26/core/templates/cotton/n26/link.html:1: "
+        "this file ends with a newline" in failed
+    )
+    assert "sep.html" not in failed
+    assert "page.html" not in failed
+    assert "section.html" not in failed
 
 
 def _write_gallery(tmp_path: Path, *, badge: str | None, extra: str | None) -> None:
