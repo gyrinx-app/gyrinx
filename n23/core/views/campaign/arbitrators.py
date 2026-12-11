@@ -49,7 +49,7 @@ def campaign_arbitrators(request, id):
     if request.method == "POST":
         form = AddArbitratorForm(request.POST, campaign=campaign)
         if form.is_valid():
-            new_admin = form.user_to_add
+            new_admin = form.chosen_user()
             # Granting admin is a trust-boundary change: the grant and its
             # audit record must land together.
             with transaction.atomic():
