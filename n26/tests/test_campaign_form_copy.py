@@ -177,6 +177,10 @@ class TestOwnershipCopy:
         add_asset_type(
             campaign.campaign_type, "Settlement", AssetType.Ownership.POSSESSION
         )
-        text = page(client, "n26-campaign-tables", campaign).get_text(" ", strip=True)
-        assert "is inherent. Each gang has its own assets" in text
-        assert "possession" not in text
+        response = client.get(reverse("n26-campaign-tables", args=[campaign.pk]))
+        props = island_props(response, "campaign-tables")
+        assert props["emptyState"]["title"] == "No tables possible"
+        assert (
+            "is inherent. Each gang has its own assets" in props["emptyState"]["body"]
+        )
+        assert "possession" not in props["emptyState"]["body"]
