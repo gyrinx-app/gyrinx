@@ -9,6 +9,7 @@ HTML parser round-trips would lowercase viewBox and other SVG attributes.
 """
 
 import re
+from collections.abc import Callable
 
 import bleach
 
@@ -36,7 +37,7 @@ SVG_ALLOWED_TAGS = {
 }
 
 
-def _use_attr_allowed(tag, name, value):
+def _use_attr_allowed(tag: str, name: str, value: str) -> bool:
     """Attribute filter for ``<use>``: only same-document fragment ``href``.
 
     Allowing arbitrary ``href`` on ``<use>`` would let stored artwork reference
@@ -75,7 +76,9 @@ _PRESENTATION_ATTRS = [
 # Non-href attributes permitted on <use>; href is handled by _use_attr_allowed.
 _USE_ALLOWED_ATTRS = _PRESENTATION_ATTRS + ["x", "y", "width", "height"]
 
-SVG_ALLOWED_ATTRS = {
+_AttrRule = list[str] | Callable[[str, str, str], bool]
+
+SVG_ALLOWED_ATTRS: dict[str, _AttrRule] = {
     "*": _PRESENTATION_ATTRS,
     "svg": _PRESENTATION_ATTRS
     + ["xmlns", "viewBox", "width", "height", "preserveAspectRatio"],

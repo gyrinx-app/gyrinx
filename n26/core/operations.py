@@ -1842,9 +1842,7 @@ class Operation:
         assignment_map: dict[object, Assignment] = {}
         miniature_map: dict[object, Miniature] = {}
         memberships = {model.membership_id for model in plan.miniatures}
-        # values_list yields pairs. ValueRows is typed as iterating object,
-        # so dict() has no matching overload.
-        rating_overrides = dict(  # ty: ignore[no-matching-overload]
+        rating_overrides = dict(
             LedgerEvent.objects.filter(
                 assignment_id__in=memberships,
                 kind__in=[LedgerEvent.Kind.RATING_SET, LedgerEvent.Kind.RATING_RESET],

@@ -9,7 +9,7 @@ from typing import Self
 
 from django.db import models
 
-from gyrinx.state_machine import StateMachine
+from gyrinx.state_machine import StateMachine, StateMachineAccessor
 from gyrinx.typed_manager import ModelObjects
 from n26.core.models.abstract import Base
 
@@ -26,6 +26,9 @@ class BuiltInPropagationTask(Base):
         related_name="+",
     )
 
+    # Instance access returns the accessor. The assignment is the descriptor
+    # Django installs; the annotation is the type-checker contract.
+    states: StateMachineAccessor
     states = StateMachine(
         states=[
             ("PENDING", "Pending"),

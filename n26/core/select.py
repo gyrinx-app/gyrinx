@@ -14,6 +14,7 @@ plain foreign-key reference is insufficient.
 """
 
 from dataclasses import dataclass
+from typing import ClassVar, Protocol
 
 from django.db.models import Q
 
@@ -154,11 +155,34 @@ class Has:
         return f"has {self.thing}"
 
 
+class _VerboseMeta(Protocol):
+    verbose_name: str
+
+
+class _Listed(Protocol):
+    def filter(self, *args: object, **kwargs: object) -> object: ...
+
+
+class _Queryable(Protocol):
+    """A model class a selector can list and name."""
+
+    objects: ClassVar[_Listed]
+    _meta: ClassVar[_VerboseMeta]
+    __name__: str
+
+
+class _Identified(Protocol):
+    """A content row a selector can name."""
+
+    pk: object
+    name: object
+
+
 @dataclass(frozen=True)
 class OfKind:
     """Match any target of the supplied assignable kind."""
 
-    model: type
+    model: type[_Queryable]
 
     def matches(self, target):
         return isinstance(target.thing, self.model)
@@ -186,7 +210,7 @@ class Exactly:
     Fighter targets use their profile as identity; subtypes use Has instead.
     """
 
-    thing: object
+    thing: _Identified
 
     def matches(self, target):
         if target.thing is None:
@@ -213,7 +237,7 @@ class HomedIn:
     identity metadata rather than a possession, so this is separate from Has.
     """
 
-    category: object
+    category: _Identified
 
     def matches(self, target):
         home = getattr(target.thing, "category_id", None)
@@ -240,7 +264,7 @@ class LineOf:
     Exactly would compare profile identity and cannot identify the parent weapon.
     """
 
-    weapon: object
+    weapon: _Identified
 
     def matches(self, target):
         return getattr(target.thing, "weapon_id", None) == self.weapon.pk

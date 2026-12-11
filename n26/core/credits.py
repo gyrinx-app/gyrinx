@@ -97,8 +97,11 @@ def display(gang, user, form):
     direction = form["direction"].value()
     if direction not in {CreditsForm.ADD, CreditsForm.REMOVE}:
         direction = CreditsForm.ADD
-    badges = {}
-    owner = person_link(gang.owner, badges) if gang.owner_id else {"name": ""}
+    badges: dict[object, object] = {}
+    linked = person_link(gang.owner, badges) if gang.owner_id else {"name": ""}
+    # person_link stores the badge slug. This page sends the artwork instead,
+    # so the mapping has to accept that value as well as the slug.
+    owner: dict[str, object] = {key: value for key, value in linked.items()}
     owner["badge"] = badges.get(owner.get("badge"))
     return {
         "gangName": gang.name,

@@ -1,4 +1,4 @@
-from typing import Self
+from typing import Protocol, Self
 
 from django.db import models
 from django.db.models import OuterRef, Subquery, Value
@@ -6,6 +6,13 @@ from django.db.models.functions import Coalesce
 
 from gyrinx.typed_manager import ModelObjects
 from n26.core.models.abstract import Archived, Base, Owned, Rated
+
+
+class _NamedContent(Protocol):
+    """The loaded gang type, as far as a reader needs its name."""
+
+    name: str
+
 
 #: The annotation name for the open visit's Trade Points. It differs from
 #: the ``open_visit_brought`` property because annotations are set with
@@ -36,6 +43,9 @@ def open_visit_points(gang="pk"):
 class Gang(Base, Owned, Archived, Rated):
     objects: ModelObjects[Self]
 
+    # Instance values. The assignments below are the columns.
+    name: str
+    gang_type: _NamedContent
     name = models.CharField(max_length=200)
     gang_type = models.ForeignKey(
         "library.GangType", on_delete=models.PROTECT, related_name="gangs"
