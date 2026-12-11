@@ -12,8 +12,6 @@ from gyrinx.tasks import TaskRoute
 from gyrinx.tasks.backend import PubSubBackend
 from gyrinx.tasks.models import TaskExecution
 
-pytestmark = pytest.mark.core
-
 
 def make_task_id():
     """Generate a unique task ID for tests."""
@@ -54,17 +52,20 @@ def stored_result_task():
         yield _stored_result_task
 
 
+@pytest.mark.core
 def test_supports_get_result_is_true():
 
     assert PubSubBackend.supports_get_result is True
 
 
+@pytest.mark.core
 def test_backend_initialization(pubsub_backend):
 
     assert pubsub_backend.project_id == "test-project"
 
 
 @pytest.mark.django_db
+@pytest.mark.core
 def test_enqueue_creates_task_execution(pubsub_backend, mock_publisher):
 
     mock_task = MagicMock()
@@ -83,6 +84,7 @@ def test_enqueue_creates_task_execution(pubsub_backend, mock_publisher):
 
 
 @pytest.mark.django_db
+@pytest.mark.core
 def test_enqueue_sets_task_name(pubsub_backend, mock_publisher):
 
     mock_task = MagicMock()
@@ -101,6 +103,7 @@ def test_enqueue_sets_task_name(pubsub_backend, mock_publisher):
 
 
 @pytest.mark.django_db
+@pytest.mark.core
 def test_enqueue_sets_args(pubsub_backend, mock_publisher):
 
     mock_task = MagicMock()
@@ -119,6 +122,7 @@ def test_enqueue_sets_args(pubsub_backend, mock_publisher):
 
 
 @pytest.mark.django_db
+@pytest.mark.core
 def test_enqueue_sets_kwargs(pubsub_backend, mock_publisher):
 
     mock_task = MagicMock()
@@ -137,6 +141,7 @@ def test_enqueue_sets_kwargs(pubsub_backend, mock_publisher):
 
 
 @pytest.mark.django_db
+@pytest.mark.core
 def test_enqueue_sets_enqueued_at(pubsub_backend, mock_publisher):
 
     mock_task = MagicMock()
@@ -155,6 +160,7 @@ def test_enqueue_sets_enqueued_at(pubsub_backend, mock_publisher):
 
 
 @pytest.mark.django_db
+@pytest.mark.core
 def test_enqueue_sets_ready_status(pubsub_backend, mock_publisher):
 
     mock_task = MagicMock()
@@ -173,6 +179,7 @@ def test_enqueue_sets_ready_status(pubsub_backend, mock_publisher):
 
 
 @pytest.mark.django_db
+@pytest.mark.core
 def test_enqueue_returns_task_result(pubsub_backend, mock_publisher):
 
     mock_task = MagicMock()
@@ -192,6 +199,7 @@ def test_enqueue_returns_task_result(pubsub_backend, mock_publisher):
 
 
 @pytest.mark.django_db
+@pytest.mark.core
 def test_confirmed_route_propagates_publish_failure(pubsub_backend, mock_publisher):
     mock_task = MagicMock()
     mock_task.func.__name__ = "_test_task"
@@ -210,6 +218,7 @@ def test_confirmed_route_propagates_publish_failure(pubsub_backend, mock_publish
 
 
 @pytest.mark.django_db
+@pytest.mark.core
 def test_get_result_returns_the_registered_task(pubsub_backend, mock_publisher):
     """PubSubBackend.get_result must attach the Task Django later dereferences."""
     mock_future = MagicMock()
@@ -226,6 +235,7 @@ def test_get_result_returns_the_registered_task(pubsub_backend, mock_publisher):
 
 
 @pytest.mark.django_db
+@pytest.mark.core
 def test_get_result_returns_task_result(pubsub_backend, stored_result_task):
 
     task_id = make_task_id()
@@ -244,6 +254,7 @@ def test_get_result_returns_task_result(pubsub_backend, stored_result_task):
 
 
 @pytest.mark.django_db
+@pytest.mark.core
 def test_get_result_returns_none_for_missing(pubsub_backend):
 
     result = pubsub_backend.get_result("nonexistent-task-id")
@@ -251,6 +262,7 @@ def test_get_result_returns_none_for_missing(pubsub_backend):
 
 
 @pytest.mark.django_db
+@pytest.mark.core
 def test_get_result_requires_a_registered_task(pubsub_backend):
 
     task_id = make_task_id()
@@ -265,6 +277,7 @@ def test_get_result_requires_a_registered_task(pubsub_backend):
 
 
 @pytest.mark.django_db
+@pytest.mark.core
 def test_get_result_status_ready(pubsub_backend, stored_result_task):
 
     task_id = make_task_id()
@@ -280,6 +293,7 @@ def test_get_result_status_ready(pubsub_backend, stored_result_task):
 
 
 @pytest.mark.django_db
+@pytest.mark.core
 def test_get_result_status_running(pubsub_backend, stored_result_task):
 
     task_id = make_task_id()
@@ -295,6 +309,7 @@ def test_get_result_status_running(pubsub_backend, stored_result_task):
 
 
 @pytest.mark.django_db
+@pytest.mark.core
 def test_get_result_status_successful(pubsub_backend, stored_result_task):
 
     task_id = make_task_id()
@@ -311,6 +326,7 @@ def test_get_result_status_successful(pubsub_backend, stored_result_task):
 
 
 @pytest.mark.django_db
+@pytest.mark.core
 def test_get_result_status_failed(pubsub_backend, stored_result_task):
 
     task_id = make_task_id()
@@ -326,6 +342,7 @@ def test_get_result_status_failed(pubsub_backend, stored_result_task):
 
 
 @pytest.mark.django_db
+@pytest.mark.core
 def test_get_result_includes_timing_fields(pubsub_backend, stored_result_task):
 
     task_id = make_task_id()
@@ -345,6 +362,7 @@ def test_get_result_includes_timing_fields(pubsub_backend, stored_result_task):
 
 
 @pytest.mark.django_db
+@pytest.mark.core
 def test_get_result_includes_args_kwargs(pubsub_backend, stored_result_task):
 
     task_id = make_task_id()
@@ -363,6 +381,7 @@ def test_get_result_includes_args_kwargs(pubsub_backend, stored_result_task):
 
 
 @pytest.mark.django_db
+@pytest.mark.core
 def test_get_result_includes_error_message(pubsub_backend, stored_result_task):
 
     task_id = make_task_id()
