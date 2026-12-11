@@ -1571,6 +1571,10 @@ class TestPhaseCredits:
         assert player_props["awards"][0]["eligible"]
         data = {"entry": str(award.entry.pk), "method": "collect"}
         result = endpoint_result(client.post(url, data))
+        assert (
+            result["message"]
+            == f"Collected {result['receipt']['amount']}¢ in phase credits."
+        )
         assert result["entry"] == data["entry"]
         assert result["payments"] == []
         assert (

@@ -154,9 +154,15 @@ test("settling an award preserves the other draft and leaves the empty awards bo
         adjustment: "Downtime payment",
         note: "Linked",
     };
+    const toast = vi.fn();
+    window.addEventListener("toast", toast, { once: true });
     const response = (entry: string, savedReceipt = receipt) =>
         Response.json({
             saved: true,
+            message:
+                savedReceipt.method === "paid"
+                    ? "Linked the 250¢ payment."
+                    : "Granted 250¢ in phase credits.",
             entry,
             cycle: "Cycle 4",
             receipt: savedReceipt,
@@ -195,6 +201,9 @@ test("settling an award preserves the other draft and leaves the empty awards bo
     expect(
         await screen.findByText("Payment linked by arbitrator"),
     ).toBeTruthy();
+    expect(toast.mock.calls[0][0].detail.message).toBe(
+        "Linked the 250¢ payment.",
+    );
     expect(screen.getByText("No unused payments are available.")).toBeTruthy();
     expect(screen.getByLabelText("Reason")).toBe(second);
     expect(second).toHaveProperty("value", "Already paid at the table");

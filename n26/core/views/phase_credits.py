@@ -67,9 +67,17 @@ def phase_awards(request, pk, gang_pk):
             )
         except Refusal as exc:
             return JsonResponse({"error": exc.public_message}, status=422)
+        amount = -receipt.payment.credits_delta
+        if receipt.method == "paid":
+            message = f"Linked the {amount}¢ payment."
+        elif receipt.method == "grant":
+            message = f"Granted {amount}¢ in phase credits."
+        else:
+            message = f"Collected {amount}¢ in phase credits."
         return JsonResponse(
             {
                 "saved": True,
+                "message": message,
                 "entry": str(entry.pk),
                 "cycle": entry.receipt.get("current_cycle", ""),
                 "receipt": _receipt_data(receipt),

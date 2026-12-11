@@ -59,6 +59,7 @@ function defaultGrantReason(award: Award) {
 }
 
 type Settlement = {
+    message: string;
     entry: string;
     cycle: string;
     receipt: NonNullable<Award["receipt"]>;
@@ -73,6 +74,7 @@ function isSettlement(
     if (!receipt || typeof receipt !== "object") return false;
     return (
         data.saved === true &&
+        typeof data.message === "string" &&
         data.entry === entry &&
         typeof data.cycle === "string" &&
         "amount" in receipt &&
@@ -361,6 +363,15 @@ function Receipt({
 export function PhaseCredits(initial: PhaseCreditsProps) {
     const [page, setPage] = useState(initial);
     function settle(result: Settlement) {
+        window.dispatchEvent(
+            new CustomEvent("toast", {
+                detail: {
+                    message: result.message,
+                    variant: "success",
+                    duration: 4000,
+                },
+            }),
+        );
         setPage((previous) => {
             const awards = previous.awards.map((a) =>
                 a.entry === result.entry
