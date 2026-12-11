@@ -29,7 +29,7 @@ def gather_data(directory: Path) -> list[DataSource]:
     click.echo(f"Gathering data files from {data_dir}...")
     if not data_dir.exists():
         click.echo(f"Error: No data folder in {directory}", err=True)
-        return {}
+        return []
 
     data_sources = []
 

@@ -277,7 +277,6 @@ exclude = [
     # backlog: 8 files still fail under ty 1.4.0 and django-stubs 6.1.3; remove as each file is fixed
     "gyrinx/site/models.py",
     "gyrinx/tasks/provisioning.py",
-    "n23/content/management/utils.py",
     "n23/core/forms/battle.py",
     "n26/core/post_battle.py",
     # Gallery tests. BeautifulSoup Tag | None and User.objects; not an application module.
