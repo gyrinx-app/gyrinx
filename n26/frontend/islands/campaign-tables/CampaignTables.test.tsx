@@ -93,20 +93,16 @@ test("saves the ticked tables and request key, then opens the returned page", as
 test("shows a refusal and keeps the ticked table", async () => {
     vi.stubGlobal(
         "fetch",
-        vi
-            .fn()
-            .mockResolvedValue(
-                json(
-                    {
-                        errors: {
-                            __all__: [
-                                "You cannot make that table available here.",
-                            ],
-                        },
+        vi.fn().mockResolvedValue(
+            json(
+                {
+                    errors: {
+                        __all__: ["You cannot make that table available here."],
                     },
-                    422,
-                ),
+                },
+                422,
             ),
+        ),
     );
     render(<CampaignTables {...page} />);
     const box = screen.getByRole("checkbox", { name: /Goliath Territories/ });
