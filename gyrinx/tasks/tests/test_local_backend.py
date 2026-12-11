@@ -26,6 +26,13 @@ def _boom_task():
     raise RuntimeError("boom")
 
 
+@task
+def _noted_boom_task():
+    error = RuntimeError("first line\nsecond line")
+    error.add_note("worker was interrupted")
+    raise error
+
+
 _flaky_state = {"fail_until_attempt": 0, "attempts": 0}
 
 
@@ -55,6 +62,7 @@ def _register_test_tasks(monkeypatch):
     routes = [
         route.TaskRoute(_record_task, min_retry_delay=1, max_retry_delay=4),
         route.TaskRoute(_boom_task, min_retry_delay=1, max_retry_delay=4),
+        route.TaskRoute(_noted_boom_task, min_retry_delay=1, max_retry_delay=4),
         route.TaskRoute(_flaky_task, min_retry_delay=1, max_retry_delay=4),
         route.TaskRoute(_chain_task, min_retry_delay=1, max_retry_delay=4),
     ]
@@ -159,6 +167,38 @@ def test_eager_records_failure_without_raising():
     execution = TaskExecution.objects.get(task_id=result.id)
     assert execution.status == "FAILED"
     assert "boom" in execution.error_message
+
+
+@pytest.mark.django_db
+def test_get_result_errors_are_task_errors():
+    from django.tasks.base import TaskError, TaskResultStatus
+
+    result = _boom_task.enqueue()
+    stored = _boom_task.get_result(result.id)
+
+    assert stored.status == TaskResultStatus.FAILED
+    assert len(stored.errors) == 1
+    error = stored.errors[0]
+    assert isinstance(error, TaskError)
+    assert error.exception_class_path == "builtins.RuntimeError"
+    assert error.exception_class is RuntimeError
+    assert "boom" in error.traceback
+
+
+@pytest.mark.django_db
+def test_get_result_keeps_class_path_for_multiline_errors():
+    from django.tasks.base import TaskError
+
+    result = _noted_boom_task.enqueue()
+    stored = _noted_boom_task.get_result(result.id)
+
+    assert len(stored.errors) == 1
+    error = stored.errors[0]
+    assert isinstance(error, TaskError)
+    assert error.exception_class_path == "builtins.RuntimeError"
+    assert error.exception_class is RuntimeError
+    assert "first line\nsecond line" in error.traceback
+    assert "worker was interrupted" in error.traceback
 
 
 @pytest.mark.django_db

@@ -69,6 +69,7 @@ class TaskExecution(Base):
         return_value: The task's return value if successful (JSON)
         error_message: Error message if the task failed
         error_traceback: Full traceback if the task failed
+        exception_class_path: Import path of the exception, when the task failed
         enqueued_at: When the task was enqueued
         started_at: When task execution began
         finished_at: When task execution completed
@@ -132,6 +133,8 @@ class TaskExecution(Base):
     error_message = models.TextField(blank=True)
     error_traceback: str
     error_traceback = models.TextField(blank=True)
+    exception_class_path: str
+    exception_class_path = models.TextField(blank=True, default="")
 
     enqueued_at: datetime
     enqueued_at = models.DateTimeField(db_index=True)
@@ -182,18 +185,22 @@ class TaskExecution(Base):
         error_message: str,
         error_traceback: str = "",
         metadata: dict[str, object] | None = None,
+        *,
+        exception_class_path: str = "",
     ) -> None:
         """Enter FAILED and save the error, optional traceback and finish time."""
         with transaction.atomic():
             self.finished_at = timezone.now()
             self.error_message = error_message
             self.error_traceback = error_traceback
+            self.exception_class_path = exception_class_path
             self.states.transition_to("FAILED", metadata=metadata, save=False)
             self.save(
                 update_fields=[
                     "finished_at",
                     "error_message",
                     "error_traceback",
+                    "exception_class_path",
                     "status",
                     "modified",
                 ]

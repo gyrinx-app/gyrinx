@@ -4,6 +4,7 @@ import base64
 import json
 import logging
 import os
+from datetime import datetime
 
 from django.conf import settings
 from django.db import OperationalError, connection
@@ -286,12 +287,12 @@ def pubsub_push_handler(request):
 
     with span("execute_task", task_name=task_name, task_id=task_id):
         enqueued_at = None
-        if "enqueued_at" in data:
+        raw_enqueued_at = data.get("enqueued_at")
+        if isinstance(raw_enqueued_at, str):
             try:
-                from dateutil.parser import isoparse
-
-                enqueued_at = isoparse(data["enqueued_at"])
-            except ValueError, ImportError:
+                enqueued_at = datetime.fromisoformat(raw_enqueued_at)
+            except ValueError:
+                # A timestamp that is not ISO-8601 must not fail the push.
                 pass
 
         # Use the same lifecycle signals and execution records as local delivery.

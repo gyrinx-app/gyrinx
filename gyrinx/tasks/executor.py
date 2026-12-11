@@ -13,6 +13,7 @@ their transport (Pub/Sub returns 500 to nack; the local worker reschedules with
 backoff; ImmediateBackend-style eager execution just records it).
 """
 
+import builtins
 import json
 import logging
 import traceback
@@ -151,6 +152,33 @@ def build_task_result(
             )
 
     return result
+
+
+def task_error_from_failure(
+    error_message: str,
+    error_traceback: str,
+    exception_class_path: str = "",
+) -> TaskError:
+    """Rebuild the ``TaskError`` stored for a failed execution.
+
+    New rows keep Django's ``exception_class_path``. Older rows only have the
+    formatted traceback. Its last line is usually ``Qualname: message``, and a
+    builtin qualname is restored to ``builtins.<Qualname>``. A multiline
+    message or an exception note can occupy that last line, so this fallback
+    is only for rows recorded before the path was stored.
+    """
+    class_path = exception_class_path or error_message
+    if not exception_class_path and error_traceback:
+        qualname = error_traceback.rstrip().splitlines()[-1].split(": ", 1)[0].strip()
+        builtin = getattr(builtins, qualname, None)
+        if isinstance(builtin, type) and issubclass(builtin, BaseException):
+            class_path = f"builtins.{qualname}"
+        elif qualname:
+            class_path = qualname
+    return TaskError(
+        exception_class_path=class_path,
+        traceback=error_traceback,
+    )
 
 
 def run_task(

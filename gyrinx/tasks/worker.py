@@ -110,6 +110,7 @@ def _reset_execution_for_attempt(task_id: str) -> None:
         finished_at=None,
         error_message="",
         error_traceback="",
+        exception_class_path="",
         modified=timezone.now(),
     )
 
