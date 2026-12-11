@@ -201,7 +201,8 @@ def _resolve(record, rule, terms):
         if fit:
             after.append(fit.name)
         if (
-            rule.maximum
+            fit
+            and rule.maximum
             and len(after) > rule.maximum
             and selected.get("override") is not True
         ):
@@ -303,7 +304,7 @@ def receipt(record, *, completed=False):
     lines.append(
         ReceiptLine("Fitted equipment", ", ".join(target["after"]) or "None", "")
     )
-    if target["maximum"] and len(target["after"]) > target["maximum"]:
+    if target["fit"] and target["maximum"] and len(target["after"]) > target["maximum"]:
         lines.append(
             ReceiptLine(
                 "Limit exception",

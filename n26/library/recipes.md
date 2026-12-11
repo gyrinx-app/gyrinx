@@ -1403,8 +1403,9 @@ such as Paired also matches its numbered variants.
 Run **Modify Mount** in Foundations. A fighter in a gang with the **Outrider**
 archetype can use the action at the end of a cycle. Give the fighter equipment
 in **Wargear → Mounts**. Put eligible fittings in **Wargear → Mount upgrades**.
-In the **Mount upgrades** collection, add the fittings available to buy and
-enter their prices. A compatible fitting already in the gang stash is available
+Foundations fills the **Mount upgrades** collection from page 48 of *The House of Iron*.
+Glys Injector, Smoke Launcher and Wheel Scythes cost 20¢ each. Gun Harness costs 30¢.
+Edit a collection entry to change its price for this action. A compatible fitting already in the gang stash is available
 even when the purchase list omits it.
 
 To build a variant, choose **Change fitted equipment** in the action builder.

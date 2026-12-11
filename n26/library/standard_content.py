@@ -4285,7 +4285,7 @@ STANDARD_CONTENT = {
         StandardContent(
             key="modify-mount",
             name=modify_mount.NAME,
-            help="Give Outrider fighters the action to change mount upgrades. Add available purchases and prices to the Mount upgrades collection.",
+            help="Give Outrider fighters the action to change mount upgrades and create the four purchases from The House of Iron.",
             create=modify_mount.create,
             check=modify_mount.check,
         ),

@@ -67,6 +67,7 @@ def test_cycle_fitting_swap(ended_sequence, workshop, client, purchase):
         p
         for p in options["options"]
         if p["source"] == ("Purchase" if purchase else "Gang stash")
+        and p["name"] == "Test fitting"
     )
     selected = {"host": str(host.pk), "remove": str(removable.pk), "fit": picked["key"]}
     before = gang.recompute_credits()
@@ -98,7 +99,7 @@ def test_cycle_fitting_swap(ended_sequence, workshop, client, purchase):
     assert_reconciled(gang)
 
 
-def test_final_count_override_and_invalid_sources(ended_sequence, workshop):
+def test_final_count_override_and_invalid_sources(ended_sequence, workshop, player):
     gang, fighter, _ = ended_sequence
     action, rule, host, fixed, removable, spare = workshop
     record = ActionRecord(action=action, gang=gang, fighter=fighter)
@@ -112,6 +113,10 @@ def test_final_count_override_and_invalid_sources(ended_sequence, workshop):
     with pytest.raises(Refusal, match="exception"):
         preview()
     assert len(preview(override=True)["after"]) == 3
+    with operation(gang, actor=player) as op:
+        for _ in range(2):
+            op.assign(spare.assignable, parent=host)
+    assert len(preview(remove=str(removable.pk), fit="")["after"]) == 3
     with pytest.raises(Refusal):
         preview(host=str(spare.pk), override=True)
     with pytest.raises(Refusal):
@@ -242,3 +247,48 @@ def test_archetype_import_after_foundations_preserves_authored_rule(default_pack
     assert modify_mount.foundation_grants().count() == 1
     rule.refresh_from_db()
     assert rule.maximum == 3
+
+
+def test_published_upgrade_list_repairs_partial_foundations_and_preserves_edits(
+    default_pack,
+):
+    from n26.library.models import Wargear
+
+    unrelated = authoring.create_wargear("Smoke Launcher", price=90)
+    modify_mount.create()
+    action = Action.objects.get(name=modify_mount.NAME)
+    rule = action.outcomes.get().outcome.change_fittings
+    entries = rule.collection.entries
+    expected = {
+        "Glys Injector": 20,
+        "Gun Harness": 30,
+        "Smoke Launcher": 20,
+        "Wheel Scythes": 20,
+    }
+    assert dict(entries.values_list("wargear__name", "wargear__price")) == expected
+    assert not entries.filter(wargear=unrelated).exists()
+    assert modify_mount.check() == (5, 6)
+    entries.filter(wargear__name="Gun Harness").update(price_override=35)
+    entries.filter(wargear__name="Wheel Scythes").delete()
+    assert modify_mount.check() == (4, 6)
+    modify_mount.create()
+    assert entries.count() == 4
+    assert entries.get(wargear__name="Gun Harness").price_override == 35
+    assert Wargear.objects.filter(name="Wheel Scythes").count() == 1
+
+    from n26.library.ingest import clear_imported
+
+    clear_imported(pack=rule.pack)
+    assert entries.count() == 4
+    assert entries.get(wargear__name="Gun Harness").price_override == 35
+
+
+def test_seed_reuses_existing_fitting_with_a_different_catalogue_price(default_pack):
+    section = authoring.create_section("Wargear")
+    parts = authoring.create_category(section, "Mount upgrades")
+    kit = authoring.create_wargear("Gun Harness", price=40, category=parts)
+    modify_mount.create()
+    entry = modify_mount.foundation_entries().get(wargear=kit)
+    assert entry.price_override == 30
+    kit.refresh_from_db()
+    assert kit.price == 40

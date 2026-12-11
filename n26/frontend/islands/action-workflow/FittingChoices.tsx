@@ -60,7 +60,8 @@ function state(options: FittingOptions, value: string) {
         picked,
         host,
         count,
-        over: options.maximum !== null && count > options.maximum,
+        over:
+            !!picked.fit && options.maximum !== null && count > options.maximum,
     };
 }
 
