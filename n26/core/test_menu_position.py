@@ -1,9 +1,4 @@
-"""Static integration checks for dropdown positioning inside scroll containers.
-
-These tests do not execute JavaScript. Verify the shell loads the script,
-component calls match exported functions, and card menus opt into the
-positioning that prevents clipping at table edges.
-"""
+"""Fixed menus call n26PositionMenu. A scriptless menu shows each link once."""
 
 from pathlib import Path
 
@@ -13,10 +8,6 @@ from django.template.loader import get_template
 from django_cotton.compiler_regex import CottonCompiler
 
 MENU_JS = "n26/menu-position.js"
-
-#: The name the component calls and the script defines. Written out rather
-#: than derived, so a rename has to be made in both places on purpose.
-PLACER = "n26PositionMenu"
 
 
 def source_of(template_name: str) -> str:
@@ -29,70 +20,72 @@ def script() -> str:
     return Path(found).read_text()
 
 
+def render(source: str) -> str:
+    return Template(CottonCompiler().process(source)).render(Context({}))
+
+
 class TestEveryPageLoads:
-    """A menu asking for the fixed strategy calls the script the moment it
-    opens, so a shell that does not load it has menus that cannot place
-    themselves."""
+    """A fixed menu calls n26PositionMenu as it opens. A shell that does not load
+    the script has menus that cannot place themselves.
+    """
 
     def test_the_app_shell_loads_it(self):
         assert MENU_JS in source_of("n26/layouts/base.html")
 
     def test_the_gallery_shell_loads_it(self):
-        """Otherwise the dropdown page documents a strategy it cannot show."""
+        """The dropdown page documents a strategy it cannot show without the script."""
         assert MENU_JS in source_of("designsystem/base.html")
 
 
-class TestTheComponentAndTheScriptAgree:
-    def test_both_halves_name_the_same_function(self):
-        assert PLACER in source_of("cotton/ui/dropdown/index.html")
-        assert PLACER in script()
+class TestFixedPlacement:
+    """strategy=fixed replaces the kit's own placement. The default leaves it alone."""
 
-    def test_the_component_installs_it_over_the_kits_own_placement(self):
-        """The kit calls positionDropdown again on every scroll and resize.
-        Replacing that method is what keeps an open menu with its trigger;
-        placing the menu once at open time would leave it behind."""
-        assert "positionDropdown = " in source_of("cotton/ui/dropdown/index.html")
+    def test_a_fixed_dropdown_replaces_placement_and_the_default_does_not(self):
+        """Assigning positionDropdown covers reopen, scroll, and resize. Calling the
+        placer once at open time would leave the menu behind its trigger.
+        """
+        fixed = render(
+            '<c-ui.dropdown strategy="fixed" trigger_text="Actions">Menu</c-ui.dropdown>'
+        )
+        default = render('<c-ui.dropdown trigger_text="Actions">Menu</c-ui.dropdown>')
 
-    def test_the_default_leaves_the_kits_placement_alone(self):
-        """Only a menu that asks for it is placed against the window."""
-        source = source_of("cotton/ui/dropdown/index.html")
+        assert "positionDropdown = () => window.n26PositionMenu(" in fixed
+        assert "window.n26PositionMenu = function" in script()
+        assert "n26PositionMenu" not in default
 
-        assert 'strategy="absolute"' in source
-        assert "{% if strategy == 'fixed' %}" in source
+    def test_a_fixed_popover_calls_the_same_function(self):
+        fixed = render(
+            '<c-ui.popover strategy="fixed" trigger_text="Help">Panel</c-ui.popover>'
+        )
+        default = render('<c-ui.popover trigger_text="Help">Panel</c-ui.popover>')
+
+        assert "window.n26PositionMenu(this.$refs.trigger, this.$refs.panel" in fixed
+        assert "n26PositionMenu" not in default
 
 
 class TestScriptlessMenus:
+    """scriptless shows this same panel when JavaScript is off."""
+
     def test_an_opted_in_menu_reveals_its_links_without_duplicating_them(self):
-        html = Template(
-            CottonCompiler().process(
-                '<c-ui.dropdown trigger_text="Actions" :scriptless="True">'
-                '<c-ui.dropdown.item href="/clone/">Clone</c-ui.dropdown.item>'
-                "</c-ui.dropdown>"
-            )
-        ).render(Context({}))
+        """The reveal rule is a direct child. A wrapped trigger or panel stays hidden."""
+        html = render(
+            '<c-ui.dropdown trigger_text="Actions" :scriptless="True">'
+            '<c-ui.dropdown.item href="/clone/">Clone</c-ui.dropdown.item>'
+            "</c-ui.dropdown>"
+        )
         assert "data-dropdown-scriptless" in html
         fallback = html.split("<noscript>")[1].split("</noscript>")[0]
-        assert '[x-ref="trigger"] { display: none !important; }' in fallback
-        assert '[x-ref="content"][x-cloak] { display: block !important; }' in fallback
+        assert (
+            '[data-dropdown-scriptless] > [x-ref="trigger"]'
+            " { display: none !important; }" in fallback
+        )
+        assert (
+            '[data-dropdown-scriptless] > [x-ref="content"][x-cloak]'
+            " { display: block !important; }" in fallback
+        )
         assert html.count('href="/clone/"') == 1
 
-    def test_other_menus_keep_their_existing_behaviour(self):
-        html = Template(
-            CottonCompiler().process(
-                '<c-ui.dropdown trigger_text="Actions">Menu</c-ui.dropdown>'
-            )
-        ).render(Context({}))
+    def test_a_normal_menu_has_no_fallback(self):
+        html = render('<c-ui.dropdown trigger_text="Actions">Menu</c-ui.dropdown>')
         assert "data-dropdown-scriptless" not in html
         assert "<noscript>" not in html
-
-
-class TestPopoversUseTheSamePlacer:
-    """A popover asking for the fixed strategy is placed by the same script,
-    so a popover in a scrolling table is not cut off at the table's edges."""
-
-    def test_the_popover_calls_the_placer_only_when_asked(self):
-        source = source_of("cotton/ui/popover.html")
-
-        assert PLACER in source
-        assert 'strategy="absolute"' in source
-        assert "{% if strategy == 'fixed' %}" in source
