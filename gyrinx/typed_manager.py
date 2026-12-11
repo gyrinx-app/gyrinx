@@ -90,10 +90,48 @@ class ValueRows[RowT = object]:
     def annotate(self, *args: object, **kwargs: object) -> Self:
         raise NotImplementedError
 
-    def values(self, *fields: str, **expressions: object) -> Self:
+    def values(
+        self, *fields: str, **expressions: object
+    ) -> ValueRows[Mapping[str, object]]:
         raise NotImplementedError
 
-    def values_list(self, *fields: str, flat: bool = False) -> Self:
+    @overload
+    def values_list(
+        self, field: str, /, *, flat: Literal[True]
+    ) -> ValueRows[_ColumnValue]: ...
+
+    @overload
+    def values_list(
+        self, field: str, /, *, flat: Literal[False] = False
+    ) -> ValueRows[tuple[object]]: ...
+
+    @overload
+    def values_list(
+        self, field_1: str, field_2: str, /, *, flat: Literal[False] = False
+    ) -> ValueRows[tuple[object, object]]: ...
+
+    @overload
+    def values_list(
+        self,
+        field_1: str,
+        field_2: str,
+        field_3: str,
+        /,
+        *,
+        flat: Literal[False] = False,
+    ) -> ValueRows[tuple[_ColumnValue, object, object]]: ...
+
+    @overload
+    def values_list(
+        self, *fields: str, flat: Literal[True]
+    ) -> ValueRows[_ColumnValue]: ...
+
+    @overload
+    def values_list(
+        self, *fields: str, flat: Literal[False] = False
+    ) -> ValueRows[tuple[object, ...]]: ...
+
+    def values_list(self, *fields: str, flat: bool = False) -> ValueRows[object]:
         raise NotImplementedError
 
     def union(self, *other: object, all: bool = False) -> Self:
@@ -105,10 +143,10 @@ class ValueRows[RowT = object]:
     def get(self, *args: object, **kwargs: object) -> RowT:
         raise NotImplementedError
 
-    def first(self) -> RowT:
+    def first(self) -> RowT | None:
         raise NotImplementedError
 
-    def last(self) -> RowT:
+    def last(self) -> RowT | None:
         raise NotImplementedError
 
     def count(self) -> int:
