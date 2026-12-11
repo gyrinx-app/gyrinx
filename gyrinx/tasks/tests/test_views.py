@@ -12,7 +12,6 @@ from django.urls import reverse
 from gyrinx.tasks import TaskRoute
 
 
-
 @pytest.fixture
 def client():
     return Client()

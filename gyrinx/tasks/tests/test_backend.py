@@ -13,7 +13,6 @@ from gyrinx.tasks.backend import PubSubBackend
 from gyrinx.tasks.models import TaskExecution
 
 
-
 def make_task_id():
     """Generate a unique task ID for tests."""
     return f"test-task-{uuid.uuid4()}"
