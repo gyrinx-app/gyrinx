@@ -30,6 +30,7 @@
     "js-fmt": "prettier --write \"**/*.js\"",
     "fmt": "prettier --write \"**/*.{js,mjs,mts,ts,tsx,css,scss,json,yaml,yml}\"",
     "fmt-check": "prettier --check \"**/*.{js,mjs,mts,ts,tsx,css,scss,json,yaml,yml}\" && npm run lint:mermaid",
+    "lint:ast": "bash scripts/lint_ast.sh",
     "lint:markdown": "markdownlint-cli2 \"**/*.md\"",
     "lint:n26-design": "node scripts/check_n26_design.mjs",
     "test:n26-design": "node --test scripts/check_n26_design.test.mjs",
@@ -58,6 +59,7 @@
     }
   },
   "devDependencies": {
+    "@ast-grep/cli": "^0.51.3",
     "@babel/core": "^8.1.5",
     "@babel/eslint-parser": "^8.1.5",
     "@github/markdownlint-github": "^0.8.5",

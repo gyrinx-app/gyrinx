@@ -76,8 +76,9 @@ that subscriber. Subscriber read paths must not filter `archived=False`; pass
 library, gallery and picker views should filter it out.
 
 **Models and tests.** Core models inherit `AppBase` (UUID pk, owner, archive,
-history); content models inherit `Content`. Never call `self.full_clean()` from
-`save()`. Tests are module-level pytest functions with `@pytest.mark.django_db` —
+history); content models inherit `Content`. `no-full-clean-in-save` rejects
+`full_clean()` inside `save()`; validate in `clean()` or the form. A helper
+`save()` calls is outside the check. Tests are module-level pytest functions with `@pytest.mark.django_db` —
 no `TestCase` — and should use the fixtures in `gyrinx/conftest.py` rather than
 building users, houses, fighters or lists inline.
 

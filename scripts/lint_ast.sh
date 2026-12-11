@@ -1,0 +1,52 @@
+#!/usr/bin/env bash
+# Structural Python rules. The project scan skips the example fixtures;
+# those files are scanned on their own so a fail/ case must match and an
+# ok/ case must not.
+set -euo pipefail
+
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+ROOT="$(cd "${SCRIPT_DIR}/.." && pwd)"
+SG="${ROOT}/node_modules/.bin/ast-grep"
+EXAMPLES="${ROOT}/scripts/rule_checks/examples"
+
+if [[ ! -x "$SG" ]]; then
+  echo "ast-grep is not installed. Run npm ci." >&2
+  exit 1
+fi
+
+cd "$ROOT"
+
+prove() {
+  local expect="$1"
+  local id="$2"
+  local path="$3"
+  local minimum="$4"
+  local output status count
+
+  set +e
+  output=$("$SG" scan --filter "^${id}$" --json=compact --color=never "$path" 2>/dev/null)
+  status=$?
+  set -e
+
+  count=$(printf '%s' "$output" | python3 -c 'import json,sys; print(len(json.load(sys.stdin)))')
+  if [[ "$expect" == "fail" ]]; then
+    if [[ "$status" -ne 1 || "$count" -lt "$minimum" ]]; then
+      echo "expected ${id} to report at least ${minimum} match(es) in ${path} (status ${status}, count ${count})" >&2
+      "$SG" scan --filter "^${id}$" --color=never "$path" >&2 || true
+      exit 1
+    fi
+    return
+  fi
+  if [[ "$status" -ne 0 || "$count" -ne 0 ]]; then
+    echo "expected ${id} to accept ${path} (status ${status}, count ${count})" >&2
+    "$SG" scan --filter "^${id}$" --color=never "$path" >&2 || true
+    exit 1
+  fi
+}
+
+prove fail no-full-clean-in-save "${EXAMPLES}/no-full-clean-in-save/fail.py" 3
+prove pass no-full-clean-in-save "${EXAMPLES}/no-full-clean-in-save/ok.py" 0
+prove fail no-assignment-queryset-update "${EXAMPLES}/no-assignment-queryset-update/fail.py" 7
+prove pass no-assignment-queryset-update "${EXAMPLES}/no-assignment-queryset-update/ok.py" 0
+
+"$SG" scan --color=never --globs '!scripts/rule_checks/examples/**' .

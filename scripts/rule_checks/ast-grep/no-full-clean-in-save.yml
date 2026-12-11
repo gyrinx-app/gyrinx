@@ -1,0 +1,17 @@
+id: no-full-clean-in-save
+language: Python
+severity: error
+message: Do not call full_clean() from save(). Validate in clean() or the form.
+note: >-
+  objects.create() does not call full_clean(), so save() is not a
+  validation boundary. A helper that save() calls is outside this rule.
+rule:
+  any:
+    - pattern: $RECV.full_clean($$$ARGS)
+    - pattern: full_clean($$$ARGS)
+  inside:
+    stopBy: end
+    kind: function_definition
+    has:
+      field: name
+      regex: ^save$
