@@ -454,14 +454,14 @@ def post_payment_counters(quote):
     }
 
 
-def _target_snapshot(record, configured, terms, *, quote=None):
+def _target_snapshot(record, configured, terms, *, quote=None, actor=None):
     """Exact player state a typed outcome will read when it writes."""
     from n26.library.models import ApplyChanges, AugmentCarriedItem, ResolveAdvancement
 
     if isinstance(configured, ChangeFittings):
         from n26.core import fitting_actions
 
-        return fitting_actions.preview(record, configured, terms, quote)
+        return fitting_actions.preview(record, configured, terms, quote, actor=actor)
     if isinstance(configured, (ModifyWeaponProfile, ImproveWeapon)):
         from n26.core import weapon_profile_actions
 
@@ -927,14 +927,16 @@ def review_action(op, record, *, outcome, terms=None):
     record.review = {
         "price": quote.snapshot(),
         "content": _content_snapshot(record.action),
-        "target": _target_snapshot(record, configured, record.terms, quote=quote),
+        "target": _target_snapshot(
+            record, configured, record.terms, quote=quote, actor=op.actor
+        ),
         "terms": record.terms,
     }
     record.save(update_fields=["outcome", "revision", "terms", "review", "modified"])
     return record
 
 
-def preview_changes_review(record, *, target=None):
+def preview_changes_review(record, *, target=None, actor=None):
     """Read current balances and targets without changing a saved draft."""
     quote = _outcome_quote(record, record.outcome, record.terms)
     return {
@@ -943,7 +945,7 @@ def preview_changes_review(record, *, target=None):
         "target": target
         if target is not None
         else _target_snapshot(
-            record, record.outcome.operation, record.terms, quote=quote
+            record, record.outcome.operation, record.terms, quote=quote, actor=actor
         ),
         "terms": deepcopy(record.terms),
     }

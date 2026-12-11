@@ -15,6 +15,7 @@ from n26.core.operations import Refusal
 from n26.core.owned import can_unbolt, is_detachable, thing_key
 from n26.core.tier_choices import augmentation_bound_items
 from n26.library.models import Weapon, WeaponAccessory
+from n26.library.staged import sees_staged
 
 
 class FittingForm(forms.Form):
@@ -76,7 +77,7 @@ class Fitting:
         )
 
 
-def roster(record, rule):
+def roster(record, rule, *, actor=None):
     from n26.core.card import build_modifier_index, carriers
     from n26.core.effects import compute
 
@@ -84,16 +85,19 @@ def roster(record, rule):
     card = gang.members.get(record.fighter_id)
     if card is None:
         return
+    computed = compute(card, build_modifier_index(carriers(card)))
+    include_staged = sees_staged(actor) if rule.collection_id else False
     lines = []
     if (
         rule.collection_id
         and not rule.collection.pack.archived
         and not rule.collection.archived
-        and not rule.collection.staged
+        and (include_staged or not rule.collection.staged)
         and rule.collection.prices_its_entries
     ):
-        view = browse(rule.collection, terms=EQUIPMENT_LIST)
-        computed = compute(card, build_modifier_index(carriers(card)))
+        view = browse(
+            rule.collection, terms=EQUIPMENT_LIST, include_staged=include_staged
+        )
         lines = list(with_use_notes(view, usability_for(computed)).all_lines())
     nodes = list(card.all_nodes())
     stash_nodes = [node for root in gang.stash_roots for node in root.walk()]
@@ -185,7 +189,7 @@ def roster(record, rule):
         yield host, fitted, additions
 
 
-def choices(record, rule):
+def choices(record, rule, *, actor=None):
     from n26.core.action_records import quote_for
 
     quote = quote_for(record.fighter, record.action, gang=record.gang)
@@ -205,14 +209,14 @@ def choices(record, rule):
                 "parts": [p.row() for p in fitted],
                 "options": [p.row() for p in additions],
             }
-            for host, fitted, additions in roster(record, rule)
+            for host, fitted, additions in roster(record, rule, actor=actor)
         ],
     }
 
 
-def _resolve(record, rule, terms):
+def _resolve(record, rule, terms, *, actor=None):
     selected = terms.get("fittings", {})
-    for host, fitted, additions in roster(record, rule):
+    for host, fitted, additions in roster(record, rule, actor=actor):
         if str(host.key) != selected.get("host"):
             continue
         remove = next(
@@ -244,8 +248,8 @@ def _resolve(record, rule, terms):
     raise Refusal("Choose equipment carried by this fighter.")
 
 
-def preview(record, rule, terms, quote):
-    return _snapshot(record, rule, _resolve(record, rule, terms), quote)
+def preview(record, rule, terms, quote, *, actor=None):
+    return _snapshot(record, rule, _resolve(record, rule, terms, actor=actor), quote)
 
 
 def _snapshot(record, rule, resolved, quote):
@@ -282,7 +286,7 @@ def _snapshot(record, rule, resolved, quote):
 
 def prepare(op, record, rule, quote, reviewed):
     # Use the exact collection line and owned copies checked under the gang lock.
-    resolved = _resolve(record, rule, record.terms)
+    resolved = _resolve(record, rule, record.terms, actor=op.actor)
     if _snapshot(record, rule, resolved, quote) != reviewed:
         raise Refusal("The equipment or price changed. Review this action again.")
     host, remove, fit, _ = resolved

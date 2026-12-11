@@ -81,6 +81,22 @@ function state(options: FittingOptions, value: string) {
     };
 }
 
+export function fittingSummary(options: FittingOptions, value: string) {
+    const { host, picked } = state(options, value);
+    if (!host) return [];
+    const removed = host.parts.find((p) => p.key === picked.remove);
+    const added = host.options.find((p) => p.key === picked.fit);
+    const lines = [host.name];
+    if (removed) lines.push(`Return to stash: ${removed.name}`);
+    if (added)
+        lines.push(
+            added.source === "Purchase"
+                ? `Buy and fit: ${added.name} (${added.value}¢)`
+                : `Fit from stash: ${added.name}`,
+        );
+    return lines;
+}
+
 export function canReviewFittings(options: FittingOptions, value: string) {
     const { picked, host, over, tooExpensive } = state(options, value);
     return Boolean(

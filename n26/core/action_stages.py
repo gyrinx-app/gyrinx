@@ -1596,7 +1596,7 @@ def _choose_fittings(command, fighter, record, *, start=None, start_form=None):
             record = start(form.cleaned_data, terms=terms)
         command.op.review_action(record, outcome=record.outcome, terms=terms)
         return navigate(flow_url(fighter, record, "review"))
-    options = fitting_actions.choices(record, rule)
+    options = fitting_actions.choices(record, rule, actor=command.actor)
     return _page(
         command,
         fighter,
@@ -1940,7 +1940,9 @@ def _review(command, fighter, record, *, correction, start_form=None, start=None
                     record, record.terms, select_only=True
                 )
                 record.terms = {**record.terms, "table": target["table"]}
-            record.review = preview_changes_review(record, target=target)
+            record.review = preview_changes_review(
+                record, target=target, actor=command.actor
+            )
         except Refusal as refusal:
             if (
                 removes_effects

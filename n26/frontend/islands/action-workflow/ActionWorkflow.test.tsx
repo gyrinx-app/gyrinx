@@ -1814,3 +1814,67 @@ test.each([
         expect(review).toHaveProperty("disabled", true);
     },
 );
+
+test.each(["choose", "review"])(
+    "retains the fitting and price after a lost %s response and reload",
+    async (stage) => {
+        vi.stubGlobal("fetch", vi.fn().mockRejectedValue(new Error("lost")));
+        const choose = stage === "choose";
+        const flow = {
+            ...reviewProps,
+            fields: choose ? ["selection"] : reviewProps.fields,
+            hiddenFields: choose ? ["selection"] : reviewProps.hiddenFields,
+            values: {
+                ...reviewProps.values,
+                target_step: stage,
+                selection: JSON.stringify({ host: "bike", fit: "buy:kit" }),
+            },
+            facts: {
+                ...reviewProps.facts,
+                stage,
+                submit_label: choose ? "Review" : "Confirm",
+                receipt: choose
+                    ? []
+                    : [
+                          { label: "Equipment", value: "Bike" },
+                          { label: "Buy and fit", value: "Harness" },
+                          { label: "Purchase price", value: "30¢" },
+                      ],
+                fittings: choose
+                    ? {
+                          credits: 50,
+                          maximum: 2,
+                          hosts: [
+                              {
+                                  key: "bike",
+                                  name: "Bike",
+                                  parts: [],
+                                  options: [
+                                      {
+                                          key: "buy:kit",
+                                          name: "Harness",
+                                          value: 30,
+                                          source: "Purchase",
+                                          notes: [],
+                                      },
+                                  ],
+                              },
+                          ],
+                      }
+                    : undefined,
+            },
+        };
+        const page = render(<ActionWorkflow {...flow} />);
+        await userEvent.click(
+            screen.getByRole("button", { name: flow.facts.submit_label }),
+        );
+        page.unmount();
+        render(<ActionWorkflow {...flow} />);
+        expect(screen.getByText(/Buy and fit: Harness/).textContent).toMatch(
+            /30¢/,
+        );
+        expect(screen.getByText(/Buy and fit: Harness/).textContent).toMatch(
+            /Bike/,
+        );
+    },
+);

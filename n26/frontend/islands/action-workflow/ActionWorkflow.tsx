@@ -50,6 +50,7 @@ import type { AdvancementRollProps } from "./rollTypes";
 
 import {
     FittingChoices,
+    fittingSummary,
     canReviewFittings,
     type FittingOptions,
 } from "./FittingChoices";
@@ -1141,6 +1142,12 @@ function readable(
             for (const fact of payment)
                 if (fact.sub)
                     parts.push(`${fact.label}: ${fact.value} (${fact.sub})`);
+    }
+    if (f.fittings)
+        parts.push(...fittingSummary(f.fittings, values.selection || ""));
+    if (f.stage === "review") {
+        for (const line of f.receipt)
+            parts.push(`${line.label}: ${line.value}`);
     }
     if (f.selection_summary) parts.push(f.selection_summary);
     if (!parts.length && f.submit_label) parts.push(f.submit_label);

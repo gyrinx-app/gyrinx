@@ -257,6 +257,55 @@ def test_repricing_between_review_and_confirmation_leaves_inventory_intact(
     assert old.parent_id == host.pk and gang.recompute_credits() == before
 
 
+def test_staged_fittings_follow_the_current_actor_through_confirmation(
+    ended_sequence, workshop, player, client
+):
+    gang, fighter, start = ended_sequence
+    action, rule, host, _, removable, _ = workshop
+    rule.collection.staged = True
+    rule.collection.save()
+    record = ActionRecord(gang=gang, fighter=fighter, action=action)
+    options = fitting_actions.choices(record, rule, actor=player)["hosts"][0]["options"]
+    assert all(p["source"] != "Purchase" for p in options)
+    player.is_staff = True
+    player.save()
+    page = start(action)
+    options = page["facts"]["fittings"]["hosts"][0]["options"]
+    fit = next(p["key"] for p in options if p["source"] == "Purchase")
+    selection = {"host": str(host.pk), "fit": fit, "remove": str(removable.pk)}
+    saved = client.post(
+        page["commandHref"], {**page["values"], "selection": json.dumps(selection)}
+    )
+    review = client.get(saved.json()["nextUrl"], follow=True).context["action_props"]
+    assert review["facts"]["stage"] == "review"
+    player.is_staff = False
+    player.save()
+    assert client.post(review["commandHref"], review["values"]).status_code in (
+        409,
+        422,
+    )
+    removable.refresh_from_db()
+    assert removable.parent_id == host.pk
+
+
+def test_stash_only_rules_exclude_suppressed_hosts(ended_sequence, workshop, player):
+    from n26.tests.sandbox.actions import modifier, removes, targets_model
+
+    gang, fighter, _ = ended_sequence
+    action, rule, _, _, _, _ = workshop
+    rule.collection = None
+    empty_mount = authoring.create_wargear("Hidden mount", category=rule.host_category)
+    remover = authoring.create_rule("Mount unavailable")
+    modifier("Hide mount", targets_model(), removes(empty_mount), carried_by=remover)
+    with operation(gang, actor=player) as op:
+        op.assign(empty_mount, miniature=fighter)
+        op.assign(remover, miniature=fighter)
+    record = ActionRecord(gang=gang, fighter=fighter, action=action)
+    assert [h["name"] for h in fitting_actions.choices(record, rule)["hosts"]] == [
+        "Test mount"
+    ]
+
+
 def test_fitting_outcome_from_the_action_builder(default_pack):
     from django.core.exceptions import ValidationError
 
@@ -338,8 +387,11 @@ def test_published_upgrade_list_repairs_partial_foundations_and_preserves_edits(
     assert not entries.filter(wargear=unrelated).exists()
     assert modify_mount.check() == (5, 6)
     entries.filter(wargear__name="Gun Harness").update(price_override=35)
+    harness = entries.get(wargear__name="Gun Harness")
+    harness.archive()
+    harness.wargear.archive()
     entries.filter(wargear__name="Wheel Scythes").delete()
-    assert modify_mount.check() == (4, 6)
+    assert modify_mount.check() == (3, 6)
     modify_mount.create()
     assert entries.count() == 4
     assert entries.get(wargear__name="Gun Harness").price_override == 35

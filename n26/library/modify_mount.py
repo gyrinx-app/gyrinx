@@ -45,7 +45,11 @@ def foundation_entries():
 def _seed_upgrades(collection, parts):
     for name, price in UPGRADES.items():
         gear = Wargear.objects.in_default_pack().filter(name__iexact=name)
-        item = gear.filter(category=parts, qualifier__in=("", "Mount upgrade")).first()
+        item = (
+            gear.filter(category=parts, qualifier__in=("", "Mount upgrade"))
+            .order_by("archived", "qualifier", "pk")
+            .first()
+        )
         if item is None:
             item = authoring.create_wargear(
                 name,
@@ -53,10 +57,17 @@ def _seed_upgrades(collection, parts):
                 category=parts,
                 qualifier="Mount upgrade" if gear.filter(qualifier="").exists() else "",
             )
-        if not collection.entries.filter(wargear=item).exists():
+        elif item.archived:
+            item.unarchive()
+        entry = (
+            collection.entries.filter(wargear=item).order_by("archived", "pk").first()
+        )
+        if entry is None:
             authoring.add_entry(
                 collection, item, price_override=price if item.price != price else None
             )
+        elif entry.archived:
+            entry.unarchive()
 
 
 def _find(model, name, **filters):
