@@ -5,7 +5,6 @@ this test tree.
 
 import re
 from datetime import date
-from importlib import import_module
 
 import pytest
 from bs4 import BeautifulSoup
@@ -761,11 +760,9 @@ class TestTheFullLog:
 
     def test_a_long_log_is_paged(self, client, campaign, monkeypatch):
         """The final page includes the founding entry after all later acts."""
-        # Import the module explicitly because the views package exports a campaigns
-        # function with the same name.
-        monkeypatch.setattr(
-            import_module("n26.core.views.campaigns"), "LOG_PER_PAGE", 5
-        )
+        from n26.core.views import campaigns
+
+        monkeypatch.setattr(campaigns, "LOG_PER_PAGE", 5)
         self.rename(client, campaign, 14)
         first = client.get(f"/n26/campaigns/{campaign.pk}/log/").content.decode()
         assert first.count("renamed the campaign") == 5

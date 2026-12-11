@@ -1,10 +1,3 @@
-"""Campaign table pages: display props and the commands the islands post.
-
-A JSON post carries ``request_key``. The receipt is stored with the change,
-so a retry returns the earlier result. A form post without that key keeps
-the redirect behaviour the pages already had.
-"""
-
 from dataclasses import dataclass
 from uuid import UUID, uuid4
 
@@ -61,13 +54,6 @@ def posted_key(request):
         return None
 
 
-def _views():
-    # The views package binds ``campaigns`` to the list view, which hides this module.
-    import importlib
-
-    return importlib.import_module("n26.core.views.campaigns")
-
-
 def respond(request, outcome, *, redirect_errors=False):
     if outcome.errors is not None:
         if accepts_json(request):
@@ -115,7 +101,6 @@ def _remember(campaign, user, key, command, payload, outcome):
 
 
 def _posted_roll(request, name):
-    """The posted roll, as the form would keep it, without checking the die."""
     raw = request.POST.get(name)
     if raw is None or raw == "":
         return None
@@ -126,13 +111,6 @@ def _posted_roll(request, name):
 
 
 def _replay(request, campaign, command, payload):
-    """Return an earlier result for this key before the form is checked again.
-
-    A table or asset can leave the form after the save, for example when it
-    is archived. The retry still carries the key that saved, so the stored
-    result is returned under the campaign lock without asking the form to
-    accept that choice again.
-    """
     if not accepts_json(request):
         return None
     key = posted_key(request)
@@ -148,11 +126,6 @@ def _replay(request, campaign, command, payload):
 
 
 def _apply(request, campaign, command, payload, apply, *, redirect_errors=False):
-    """Run ``apply`` once per request key, under the campaign lock.
-
-    The receipt is created before that lock is released, so a retry either
-    sees it or repeats a command that has not been saved.
-    """
     from n26.core.campaigns import campaign_operation
 
     user = request.user
@@ -328,13 +301,10 @@ def _own_table(campaign, table_pk):
 
 
 def campaign_tables_page(request, pk):
-    """Open or close the tables every gang can roll on."""
+    from n26.core.views.campaigns import _own_campaign_or_404
     from n26.library.staged import sees_staged
 
-    views = _views()
-    found = views._own_campaign_or_404(
-        request, pk, with_owner_badge=request.method == "GET"
-    )
+    found = _own_campaign_or_404(request, pk, with_owner_badge=request.method == "GET")
     if request.method == "POST":
         return _open_tables(request, found, sees_staged(request.user))
     return render(
@@ -399,10 +369,10 @@ def _open_tables(request, campaign, include_staged):
 
 
 def _tables_props(request, campaign):
+    from n26.core.views.campaigns import _assets_anchor, _campaign_asset_types
     from n26.library.staged import sees_staged
 
-    views = _views()
-    asset_types = list(views._campaign_asset_types(campaign))
+    asset_types = list(_campaign_asset_types(campaign))
     offered = list(_tables_offered(campaign, include_staged=sees_staged(request.user)))
     given = _id_set(campaign, campaign.campaign_type.built_ins_id)
     was_open = _id_set(campaign, campaign.additions.built_ins_id)
@@ -470,7 +440,7 @@ def _tables_props(request, campaign):
         lead=_tables_lead(asset_types),
         action=_tables_url(campaign),
         submit_label="Save",
-        cancel_url=views._assets_anchor(campaign),
+        cancel_url=_assets_anchor(campaign),
     )
     page["submitVariant"] = "primary"
     page["createHref"] = reverse("n26-campaign-new-table", args=[campaign.pk])
@@ -492,15 +462,16 @@ def _tables_props(request, campaign):
 
 
 def new_table_page(request, pk):
-    """Create a table and send the arbitrator to fill it in."""
     from n26.core.forms import NewTableForm
+    from n26.core.views.campaigns import (
+        _badge_a_redrawn_page,
+        _campaign_asset_types,
+        _own_campaign_or_404,
+    )
     from n26.library.models import AssetType
 
-    views = _views()
-    found = views._own_campaign_or_404(
-        request, pk, with_owner_badge=request.method == "GET"
-    )
-    asset_types = views._campaign_asset_types(found).filter(
+    found = _own_campaign_or_404(request, pk, with_owner_badge=request.method == "GET")
+    asset_types = _campaign_asset_types(found).filter(
         ownership=AssetType.Ownership.HOLDING
     )
     form = NewTableForm(
@@ -511,7 +482,7 @@ def new_table_page(request, pk):
         response = _create_table(request, found, form)
         if response is not None:
             return response
-    views._badge_a_redrawn_page(request, found)
+    _badge_a_redrawn_page(request, found)
     return render(
         request,
         "n26/new_table.html",
@@ -605,18 +576,19 @@ def _new_table_props(request, campaign, form, asset_types):
 
 
 def campaign_table_page(request, pk, table_pk):
-    """Add or show what a campaign table contains, and its die coverage."""
     from n26.core.forms import TableEntryForm
+    from n26.core.views.campaigns import (
+        _badge_a_redrawn_page,
+        _holding_assets,
+        _own_campaign_or_404,
+    )
     from n26.library.staged import sees_staged
 
-    views = _views()
-    found = views._own_campaign_or_404(
-        request, pk, with_owner_badge=request.method == "GET"
-    )
+    found = _own_campaign_or_404(request, pk, with_owner_badge=request.method == "GET")
     table = _own_table(found, table_pk)
-    offered = views._holding_assets(
-        found, include_staged=sees_staged(request.user)
-    ).filter(asset_type=table.asset_type)
+    offered = _holding_assets(found, include_staged=sees_staged(request.user)).filter(
+        asset_type=table.asset_type
+    )
     form = TableEntryForm(
         request.POST if request.method == "POST" else None,
         offered=offered,
@@ -626,7 +598,7 @@ def campaign_table_page(request, pk, table_pk):
         response = _add_entry(request, found, table, form)
         if response is not None:
             return response
-    views._badge_a_redrawn_page(request, found)
+    _badge_a_redrawn_page(request, found)
     return render(
         request,
         "n26/campaign_table.html",
@@ -802,12 +774,11 @@ def _table_props(request, campaign, table, form, offered):
 
 
 def remove_table_entry_page(request, pk, table_pk, entry_pk):
-    """Remove one row from a campaign table."""
     from n26.core.campaigns import campaign_operation
+    from n26.core.views.campaigns import _own_campaign_or_404
     from n26.library.models import AssetTableEntry
 
-    views = _views()
-    found = views._own_campaign_or_404(request, pk, with_owner_badge=False)
+    found = _own_campaign_or_404(request, pk, with_owner_badge=False)
     table = _own_table(found, table_pk)
     back = _table_url(found, table)
     if request.method != "POST":

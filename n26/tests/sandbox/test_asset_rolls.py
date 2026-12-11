@@ -2189,8 +2189,6 @@ def json_post(client, url, data):
 
 
 class TestTableCommands:
-    """JSON saves keep the page's result and do not apply the same key twice."""
-
     def test_json_open_tables_saves_once_and_replays(
         self, client, campaign, journal, arbitrator, endpoint_result
     ):

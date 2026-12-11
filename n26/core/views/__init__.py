@@ -51,7 +51,6 @@ from n26.core.views.campaigns import (
     campaign_log,
     campaign_table,
     campaign_tables,
-    campaigns,
     create_campaign,
     edit_campaign,
     leave_campaign,
@@ -69,6 +68,9 @@ from n26.core.views.campaigns import (
     transfer_asset,
     unarchive_addition,
     unassign_asset,
+)
+from n26.core.views.campaigns import (
+    campaigns as campaign_list,
 )
 from n26.core.views.changelog import (
     changelog,
@@ -186,7 +188,7 @@ __all__ = [
     "campaign_roll",
     "record_campaign_roll",
     "preview_pool_roll",
-    "campaigns",
+    "campaign_list",
     "changelog",
     "changelog_entry",
     "n26_changelog",

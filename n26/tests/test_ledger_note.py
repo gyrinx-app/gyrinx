@@ -1,5 +1,3 @@
-"""Ledger notes stay inside the column that stores them."""
-
 from n26.core.models import LedgerEvent
 from n26.core.operations import _fit_note
 
