@@ -27,17 +27,34 @@ lose those methods. Checked modules would also see field values as
 to the type checker.
 """
 
-from collections.abc import Iterator
+from collections.abc import Iterator, Mapping
 from datetime import datetime, timedelta
-from typing import Self, overload
+from typing import Literal, Protocol, Self, overload
 
 from django.db import models
 
 
-class ValueRows:
-    """Rows from ``values`` or ``values_list``, not model instances."""
+class _ColumnValue(Protocol):
+    """One ``values_list(..., flat=True)`` cell.
 
-    def __iter__(self) -> Iterator[object]:
+    The cell is the field's Python value. ``sorted`` and ``max`` need it to
+    order against its own type. A nullable column can still be ``None`` at
+    runtime; this contract does not include ``None``.
+    """
+
+    def __lt__(self, other: object, /) -> bool: ...
+
+    def __gt__(self, other: object, /) -> bool: ...
+
+
+class ValueRows[RowT = object]:
+    """Rows from ``values`` or ``values_list``, not model instances.
+
+    ``values`` yields a mapping of column name to cell. ``values_list``
+    yields a tuple, or one cell when ``flat=True``.
+    """
+
+    def __iter__(self) -> Iterator[RowT]:
         raise NotImplementedError
 
     def __len__(self) -> int:
@@ -47,12 +64,12 @@ class ValueRows:
         raise NotImplementedError
 
     @overload
-    def __getitem__(self, index: int) -> object: ...
+    def __getitem__(self, index: int) -> RowT: ...
 
     @overload
     def __getitem__(self, index: slice) -> Self: ...
 
-    def __getitem__(self, index: int | slice) -> object | Self:
+    def __getitem__(self, index: int | slice) -> RowT | Self:
         raise NotImplementedError
 
     def all(self) -> Self:
@@ -85,13 +102,13 @@ class ValueRows:
     def none(self) -> Self:
         raise NotImplementedError
 
-    def get(self, *args: object, **kwargs: object) -> object:
+    def get(self, *args: object, **kwargs: object) -> RowT:
         raise NotImplementedError
 
-    def first(self) -> object:
+    def first(self) -> RowT:
         raise NotImplementedError
 
-    def last(self) -> object:
+    def last(self) -> RowT:
         raise NotImplementedError
 
     def count(self) -> int:
@@ -100,7 +117,7 @@ class ValueRows:
     def exists(self) -> bool:
         raise NotImplementedError
 
-    def iterator(self, chunk_size: int | None = None) -> Iterator[object]:
+    def iterator(self, chunk_size: int | None = None) -> Iterator[RowT]:
         raise NotImplementedError
 
 
@@ -190,10 +207,48 @@ class ModelObjects[ModelT: models.Model]:
     def difference(self, *other: object) -> Self:
         raise NotImplementedError
 
-    def values(self, *fields: str, **expressions: object) -> ValueRows:
+    def values(
+        self, *fields: str, **expressions: object
+    ) -> ValueRows[Mapping[str, object]]:
         raise NotImplementedError
 
-    def values_list(self, *fields: str, flat: bool = False) -> ValueRows:
+    @overload
+    def values_list(
+        self, field: str, /, *, flat: Literal[True]
+    ) -> ValueRows[_ColumnValue]: ...
+
+    @overload
+    def values_list(
+        self, field: str, /, *, flat: Literal[False] = False
+    ) -> ValueRows[tuple[object]]: ...
+
+    @overload
+    def values_list(
+        self, field_1: str, field_2: str, /, *, flat: Literal[False] = False
+    ) -> ValueRows[tuple[object, object]]: ...
+
+    @overload
+    def values_list(
+        self,
+        field_1: str,
+        field_2: str,
+        field_3: str,
+        /,
+        *,
+        flat: Literal[False] = False,
+    ) -> ValueRows[tuple[_ColumnValue, object, object]]: ...
+
+    @overload
+    def values_list(
+        self, *fields: str, flat: Literal[True]
+    ) -> ValueRows[_ColumnValue]: ...
+
+    @overload
+    def values_list(
+        self, *fields: str, flat: Literal[False] = False
+    ) -> ValueRows[tuple[object, ...]]: ...
+
+    def values_list(self, *fields: str, flat: bool = False) -> ValueRows[object]:
         raise NotImplementedError
 
     def get(self, *args: object, **kwargs: object) -> ModelT:
@@ -326,10 +381,48 @@ class _ManagerView[ModelT: models.Model, QueryT]:
     def difference(self, *other: object) -> QueryT:
         raise NotImplementedError
 
-    def values(self, *fields: str, **expressions: object) -> ValueRows:
+    def values(
+        self, *fields: str, **expressions: object
+    ) -> ValueRows[Mapping[str, object]]:
         raise NotImplementedError
 
-    def values_list(self, *fields: str, flat: bool = False) -> ValueRows:
+    @overload
+    def values_list(
+        self, field: str, /, *, flat: Literal[True]
+    ) -> ValueRows[_ColumnValue]: ...
+
+    @overload
+    def values_list(
+        self, field: str, /, *, flat: Literal[False] = False
+    ) -> ValueRows[tuple[object]]: ...
+
+    @overload
+    def values_list(
+        self, field_1: str, field_2: str, /, *, flat: Literal[False] = False
+    ) -> ValueRows[tuple[object, object]]: ...
+
+    @overload
+    def values_list(
+        self,
+        field_1: str,
+        field_2: str,
+        field_3: str,
+        /,
+        *,
+        flat: Literal[False] = False,
+    ) -> ValueRows[tuple[_ColumnValue, object, object]]: ...
+
+    @overload
+    def values_list(
+        self, *fields: str, flat: Literal[True]
+    ) -> ValueRows[_ColumnValue]: ...
+
+    @overload
+    def values_list(
+        self, *fields: str, flat: Literal[False] = False
+    ) -> ValueRows[tuple[object, ...]]: ...
+
+    def values_list(self, *fields: str, flat: bool = False) -> ValueRows[object]:
         raise NotImplementedError
 
     def get(self, *args: object, **kwargs: object) -> ModelT:

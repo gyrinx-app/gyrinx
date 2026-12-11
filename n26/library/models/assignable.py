@@ -86,6 +86,8 @@ class Assignable(models.Model):
     # Django's metaclass installs ``_meta`` on each concrete kind.
     _meta: ClassVar[Options]
 
+    # Instance value. The assignment below is the column.
+    name: str
     name = models.CharField(max_length=200)
     # As long as a name: a weapon profile's annotation defaults to its
     # weapon's name, so a shorter column here would refuse a name the

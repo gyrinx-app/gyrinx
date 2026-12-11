@@ -22,20 +22,23 @@ SVG_TAGS = sorted(SVG_ALLOWED_TAGS)
 _TEXT_TAGS = {"title", "desc"}
 
 
-def _local(value):
+def _local(value: str) -> bool:
     """Whether a paint or clip value refers only within the drawing."""
     lowered = value.lower()
     return "url(" not in lowered or lowered.strip().startswith("url(#")
 
 
-def _allowed(tag, name, value):
+def _allowed(tag: str, name: str, value: str) -> bool:
     rule = SVG_ALLOWED_ATTRS.get(tag, SVG_ALLOWED_ATTRS["*"])
-    if callable(rule):
+    if not isinstance(rule, list):
         return rule(tag, name, value)
-    return name in rule or name in SVG_ALLOWED_ATTRS["*"]
+    star = SVG_ALLOWED_ATTRS["*"]
+    if not isinstance(star, list):
+        return name in rule
+    return name in rule or name in star
 
 
-def _prop(name):
+def _prop(name: str) -> str:
     """Convert SVG attribute names to React props, including className and strokeWidth."""
     if name == "class":
         return "className"

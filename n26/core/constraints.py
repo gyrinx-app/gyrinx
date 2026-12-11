@@ -9,8 +9,11 @@ This module holds the shape they share: the constraint builder, and a
 mixin giving them all the same small API.
 """
 
+from typing import ClassVar
+
 from django.core.exceptions import ValidationError
 from django.db import models
+from django.db.models.options import Options
 
 
 def exactly_one_of(fields):
@@ -38,6 +41,9 @@ class NamesAnAssignable(models.Model):
     #: Field names holding an assignable. A dict (name -> label) is fine;
     #: only the keys are read.
     ASSIGNABLE_FIELDS = ()
+
+    # Django's metaclass installs ``_meta`` on each concrete subclass.
+    _meta: ClassVar[Options]
 
     class Meta:
         abstract = True

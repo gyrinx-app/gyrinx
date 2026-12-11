@@ -1,4 +1,4 @@
-from typing import Self
+from typing import TYPE_CHECKING, Self
 
 from django.db import models
 from django.db.models import OuterRef, Subquery, Value
@@ -6,6 +6,10 @@ from django.db.models.functions import Coalesce
 
 from gyrinx.typed_manager import ModelObjects
 from n26.core.models.abstract import Archived, Base, Owned, Rated
+
+# GangType lives in the library, and library models import this package.
+if TYPE_CHECKING:
+    from n26.library.models.gang_type import GangType
 
 #: The annotation name for the open visit's Trade Points. It differs from
 #: the ``open_visit_brought`` property because annotations are set with
@@ -36,6 +40,9 @@ def open_visit_points(gang="pk"):
 class Gang(Base, Owned, Archived, Rated):
     objects: ModelObjects[Self]
 
+    # Instance values. The assignments below are the columns.
+    name: str
+    gang_type: GangType
     name = models.CharField(max_length=200)
     gang_type = models.ForeignKey(
         "library.GangType", on_delete=models.PROTECT, related_name="gangs"

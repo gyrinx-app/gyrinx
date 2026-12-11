@@ -19,10 +19,12 @@ Nothing here stores rules text — see n26/library/models/AGENTS.md.
 """
 
 from dataclasses import dataclass
+from typing import ClassVar
 
 from django.core.exceptions import ValidationError
 from django.db import models
 from django.db.models.functions import Lower
+from django.db.models.options import Options
 from django.utils.text import capfirst
 
 from n26.core.constraints import exactly_one_of
@@ -164,6 +166,9 @@ class TargetsMiniature(models.Model):
     through that engine, as every persisted selector's does. See
     design/selectors.md.
     """
+
+    # Django's metaclass installs ``_meta`` on each concrete scope.
+    _meta: ClassVar[Options]
 
     #: Reverse relations ``as_selector()`` folds, in order. The boot
     #: check (n26.E003/E004) verifies this names exactly the condition
@@ -584,6 +589,9 @@ class TargetsWeapons(models.Model):
     rule the model scope uses.
     """
 
+    # Django's metaclass installs ``_meta`` on each concrete scope.
+    _meta: ClassVar[Options]
+
     #: Reverse relations ``as_selector()`` folds, in the order their
     #: sentences read. The boot check (n26.E003/E004) verifies this names
     #: exactly the condition models that FK this scope.
@@ -786,6 +794,9 @@ class TargetsAttachedWeapon(models.Model):
     identical sights on two guns each reach their own gun.
     """
 
+    # Django's metaclass installs ``_meta`` on each concrete scope.
+    _meta: ClassVar[Options]
+
     class Meta:
         verbose_name = "targets the attached weapon"
         verbose_name_plural = "target the attached weapon"
@@ -835,6 +846,9 @@ class TargetsGang(models.Model):
     gangs reaches a Goliath gang and a Clan House Goliath Outcast gang
     alike.
     """
+
+    # Django's metaclass installs ``_meta`` on each concrete scope.
+    _meta: ClassVar[Options]
 
     #: Reverse relations ``as_selector()`` folds, in order. The boot
     #: check (n26.E003/E004) verifies this names exactly the condition

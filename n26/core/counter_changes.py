@@ -11,6 +11,7 @@ validation errors without database access, for gang and model counters alike.
 
 from dataclasses import dataclass, replace
 
+from n26.core.models.assignment import Assignment
 from n26.library.income import is_income_counter
 from n26.library.models import Counter
 from n26.library.standard_content import XP_COUNTER
@@ -70,7 +71,7 @@ class HeldCounter:
     goes below its authored minimum.
     """
 
-    assignment: object
+    assignment: Assignment
     name: str
     reading: int
     stored: int
