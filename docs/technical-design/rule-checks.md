@@ -462,7 +462,8 @@ scripts it deletes. Do not combine them.
    loads it with `demos_for("refinement")` and it is not a catalog
    component. `--self-test` uses
    `scripts/rule_checks/examples/gallery-demos/`. The same `rule-checks`
-   hook and ci-checks step run it.
+   hook and ci-checks step run it. The hook's `files` pattern includes
+   `n26/designsystem/catalog.py`, so a catalog-only slug edit runs it.
 
 Reactor, separately: island and tooling imports, and any change to
 `check_n26_design.mjs`.
