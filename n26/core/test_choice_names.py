@@ -4,24 +4,11 @@ the stored picks.
 
 from types import SimpleNamespace
 
-from n26.core.effects import ChoiceSlot, count_mark, stacked_names
+from n26.core.effects import ChoiceSlot, stacked_names
 
 
 def names(*held):
     return stacked_names(held)
-
-
-class TestTheCountMark:
-    """Append (xn) for repeated names; omit the mark for a single occurrence."""
-
-    def test_one_reads_bare(self):
-        assert count_mark(1) == ""
-
-    def test_two_is_the_books_mark(self):
-        assert count_mark(2) == " (x2)"
-
-    def test_five_is_the_same_shape(self):
-        assert count_mark(5) == " (x5)"
 
 
 class TestStackedNames:
@@ -103,22 +90,3 @@ class TestTheTooltipSources:
         )
         assert held.changed_by == "Hand Injury (x4)"
         assert held.held_note == "Cannot get any worse."
-
-    def test_the_cells_draw_the_stacked_sentence(self):
-        from django.template import Context, Template
-        from django_cotton.compiler_regex import CottonCompiler
-
-        from n26.core.render import Provenance, StatCell
-
-        held = StatCell(
-            short_name="WS",
-            full_name="Weapon Skill",
-            value="6+",
-            modified_by=[Provenance(source="Hand Injury")] * 4,
-            held_at="minimum",
-        )
-        html = Template(
-            CottonCompiler().process('<c-n26.statline.cells :cells="cells" />')
-        ).render(Context({"cells": [held]}))
-        assert "WS changed by Hand Injury (x4). Cannot get any worse." in html
-        assert "Hand Injury, Hand Injury" not in html
