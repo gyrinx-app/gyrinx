@@ -381,6 +381,22 @@ ROLL_ENTERED_BEFORE = "Rolled at the table and entered here."
 CLEAN_HOUSE = "Clean House"
 
 
+def _fit_note(note):
+    """Keep a journal note inside the ledger column.
+
+    A tactics draw can re-roll many times, and the note lists every roll.
+    The column holds 255 characters, so a longer note is cut at the end.
+    """
+    if not isinstance(note, str):
+        return note
+    limit = LedgerEvent._meta.get_field("note").max_length
+    if len(note) <= limit:
+        return note
+    if limit < 1:
+        return ""
+    return note[: limit - 1] + "…"
+
+
 def _movement_note(moved, reason):
     """Combine a counter movement and reason within the event note limit.
 
@@ -785,6 +801,8 @@ class Operation:
         from n26.request_context import current_request_correlation
 
         correlation = current_request_correlation()
+        if "note" in deltas:
+            deltas["note"] = _fit_note(deltas["note"])
         return LedgerEvent.objects.create(
             assignment=assignment,
             miniature=about if isinstance(about, Miniature) else None,
