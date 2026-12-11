@@ -9,6 +9,7 @@ requests later pages while scrolling and searches on the server so it
 can find destinations not yet loaded.
 """
 
+from collections.abc import Sequence
 from dataclasses import dataclass
 
 #: How many rows a switcher is sent at a time: with the page, and with each
@@ -49,7 +50,7 @@ class Switcher:
     heading: str
     menu_label: str
     placeholder: str
-    items: tuple[SwitcherItem, ...]
+    items: Sequence[SwitcherItem]
     label: str = ""
     href: str = ""
     empty: str = "No matches"

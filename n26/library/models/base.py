@@ -33,8 +33,11 @@ where the gate is; who may see past it is decided by
 decision in as ``include_staged``.
 """
 
+from typing import ClassVar
+
 from django.conf import settings
 from django.db import models
+from django.db.models.options import Options
 
 from n26.core.models import Archived, Base
 from n26.library.models.pack import ContentPack, default_pack_id
@@ -116,6 +119,9 @@ class Content(Base, Archived):
     Gives you a ULID pk, created/modified timestamps, archive flags, and a
     required primary pack defaulting to N26.
     """
+
+    # Django's metaclass installs ``_meta`` on each concrete kind.
+    _meta: ClassVar[Options]
 
     pack = models.ForeignKey(
         ContentPack,
