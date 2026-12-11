@@ -206,7 +206,7 @@ a nice turn, a pause to decode — rewrite it until there is nothing to notice.
 of these rules. It checks files changed since `origin/main...HEAD` when that
 ref exists, plus unstaged and untracked files. A local `main` that has not
 been fast-forwarded is not the diff base. The PostToolUse hook runs
-`scripts/rule_checks.sh --hook` and exits 2 so the warning is fed back.
+`scripts/rule_checks.sh microcopy --hook` and exits 2 so the warning is fed back.
 For a full pass over a diff, run the **copywriter** agent
 (`.claude/agents/copywriter.md`). Fetch, then diff `origin/main`, or use
 `gh pr diff <number>`.

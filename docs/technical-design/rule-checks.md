@@ -25,7 +25,7 @@ is still custom code; it is one program instead of a new script per rule.
 | `scripts/rule_checks.py` `alpine` | regex scan, largest `{% if %}` branch, kit-component weights | pre-commit `rule-checks` via `scripts/rule_checks.sh`; ci-checks; `gyrinx/tests/test_rule_checks.py`; behavior in `gyrinx/tests/test_check_n26_alpine.py` | Landed. Baseline `scripts/rule_checks/baseline/alpine.json`. |
 | `scripts/check_n26_design.mjs` | rolldown AST of island source; ESLint React Hooks rules via `scripts/check_n26_react_hooks.mjs` | ci-checks `lint:n26-design` and `test:n26-design` | Reactor's script. Leave it. |
 | `scripts/check_n26_endpoints.py` | Python `ast` of player routes; rolldown scan in `scripts/n26_endpoint_sites.mjs` | ci-checks "Check N26 workflow endpoints" (`node --test scripts/n26_endpoint_sites.test.mjs`); `gyrinx/tests/test_check_n26_endpoints.py`; baseline `n26/frontend/tooling/endpoint-baseline.json` | No. Contracts and the baseline stay custom. |
-| `scripts/rule_checks.py` `microcopy` | regex plus `tokenize` on Python strings | pre-commit `rule-checks` via `scripts/rule_checks.sh`; ci-checks; Claude PostToolUse `scripts/rule_checks.sh --hook`; `gyrinx/tests/test_rule_checks.py`; diff base in `test_microcopy_diff_base.py` | Landed. Severity warn. CLI exits 0. `--hook` exits 2. The word list is data. |
+| `scripts/rule_checks.py` `microcopy` | regex plus `tokenize` on Python strings | pre-commit `rule-checks` via `scripts/rule_checks.sh`; ci-checks; Claude PostToolUse `scripts/rule_checks.sh microcopy --hook`; `gyrinx/tests/test_rule_checks.py`; diff base in `test_microcopy_diff_base.py` | Landed. Severity warn. CLI exits 0. `--hook` exits 2. The word list is data. |
 | `scripts/check_core_suite_bounds.py` | integer bounds on a collected count | `test.yaml` after `pytest -m core --collect-only` | No. Suite budget. |
 | `scripts/check_flatpages_browser.py` | Playwright against a running Help page | manual | No. Not a lint. |
 | `scripts/check_security_mermaid.mjs` | mermaid parser on `docs/security` | pre-commit; `npm run fmt-check` inside ci-checks | No. Doc syntax. |
@@ -398,13 +398,13 @@ scripts it deletes. Do not combine them.
    print and the CLI exits 0. `--hook` prints them on stderr and exits 2
    when there is no error. A checkout diffs `origin/main...HEAD` when
    that ref exists, plus unstaged and untracked files, so the existing
-   backlog stays fix-on-touch. A depth-1 checkout has no merge base, so
-   the rule compares the two tips; ci-checks fetches `origin/main`
-   first. `--self-test` scans
+   backlog stays fix-on-touch. A checkout with no merge base does not
+   substitute a two-tip diff. `--self-test` scans
    `scripts/rule_checks/examples/microcopy/` in full because that tree
    is not the checkout. A PostToolUse payload on stdin is scanned as
-   the edit only. `scripts/check_microcopy.py` is gone. The Claude
-   hook runs `scripts/rule_checks.sh --hook`.
+   the edit text, including a Python fragment that is not a whole
+   module. `scripts/check_microcopy.py` is gone. The Claude hook runs
+   `scripts/rule_checks.sh microcopy --hook`.
    `gyrinx/tests/test_rule_checks.py` covers the warn exit codes.
    `gyrinx/tests/test_microcopy_diff_base.py` still locks the diff base.
 7. **`|safe`** as a `known-set` baseline, so current call sites do not

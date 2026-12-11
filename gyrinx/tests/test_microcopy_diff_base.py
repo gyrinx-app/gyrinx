@@ -43,20 +43,24 @@ def test_changed_files_diffs_against_origin_main_when_present(monkeypatch):
     assert three_dot == [["git", "diff", "--name-only", "origin/main...HEAD"]]
 
 
-def test_changed_files_uses_two_dot_when_three_dot_has_no_merge_base(monkeypatch):
-    """A depth-1 CI checkout has both tips and no merge base."""
+def test_changed_files_ignores_a_three_dot_diff_without_a_merge_base(monkeypatch):
+    """A two-tip diff would list files the other side changed."""
     calls = []
 
     def fake_run(args, **kwargs):
         calls.append(list(args))
-        code = 1 if str(args[-1]).endswith("...HEAD") else 0
-        return subprocess.CompletedProcess(args, code, stdout="", stderr="")
+        if str(args[-1]).endswith("...HEAD"):
+            return subprocess.CompletedProcess(
+                args, 1, stdout="untouched.html\n", stderr="no merge base"
+            )
+        return subprocess.CompletedProcess(args, 0, stdout="", stderr="")
 
     monkeypatch.setattr(microcopy, "_ref_exists", lambda root, ref: True)
     monkeypatch.setattr(microcopy.subprocess, "run", fake_run)
-    changed_files(ROOT)
+    paths = changed_files(ROOT)
     assert ["git", "diff", "--name-only", "origin/main...HEAD"] in calls
-    assert ["git", "diff", "--name-only", "origin/main", "HEAD"] in calls
+    assert ["git", "diff", "--name-only", "origin/main", "HEAD"] not in calls
+    assert all(path.name != "untouched.html" for path in paths)
 
 
 def test_changed_files_falls_back_to_main_without_origin(monkeypatch):

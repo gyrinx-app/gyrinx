@@ -6,9 +6,10 @@ Title Case after a leading verb in a template. Each finding is a warning.
 The runner exits 0. ``--hook`` exits 2 when there is no error.
 
 A checkout reports files changed since ``origin/main`` (or ``main`` when
-that remote ref is absent), plus unstaged and untracked files. When the
-three-dot diff cannot find a merge base, the two tips are compared.
-Existing copy stays put until a change touches the file. ``--self-test``
+that remote ref is absent), plus unstaged and untracked files. A missing
+merge base adds no branch files. A two-tip diff would list files the
+other side changed. Existing copy stays put until a change touches the
+file. ``--self-test``
 copies the example tree outside this checkout, so that tree is scanned in full.
 
 ``--hook`` with a PostToolUse JSON payload on stdin scans only the text
@@ -249,12 +250,17 @@ def hook_findings(root: pathlib.Path, payload: dict):
             texts.append(edit["new_string"])
 
     label = f"{rel} (this edit)"
+    # The replacement is a fragment. A Python edit inside a string often
+    # arrives without quotes, so tokenize would see names and miss the words.
     is_template = path.suffix in {".html", ".txt"}
     findings = []
     for text in texts:
         if not isinstance(text, str):
             continue
-        findings.extend(_scan_source(text, label, parts, is_template=is_template))
+        findings.extend(
+            _finding(label, line, message)
+            for line, message in scan_text(text, parts, is_template=is_template)
+        )
     return findings
 
 
@@ -316,12 +322,11 @@ def _git_lines(root: pathlib.Path, args: list[str]) -> tuple[int, list[str]]:
 def changed_files(root: pathlib.Path) -> list[pathlib.Path]:
     base = branch_diff_base(_ref_exists(root, "origin/main"))
     names: list[str] = []
-    # Three-dot needs the merge base. A depth-1 CI checkout has the tips
-    # and not that base, so compare the two trees directly.
+    # Three-dot needs the merge base. Without it, a two-tip diff lists files
+    # the other side changed, so those names are left out.
     code, found = _git_lines(root, ["git", "diff", "--name-only", f"{base}...HEAD"])
-    if code != 0:
-        _, found = _git_lines(root, ["git", "diff", "--name-only", base, "HEAD"])
-    names.extend(found)
+    if code == 0:
+        names.extend(found)
     for args in (
         ["git", "diff", "--name-only", "HEAD"],
         ["git", "ls-files", "--others", "--exclude-standard"],

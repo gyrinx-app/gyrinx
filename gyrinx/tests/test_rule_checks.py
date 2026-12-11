@@ -34,13 +34,15 @@ def _load_runner():
 
 
 def test_rule_checks_self_test_and_repo_scan():
-    """--self-test proves the fixtures, and the repo scan holds the ceiling."""
+    """--self-test proves the fixtures, and error rules hold on this tree.
+
+    Microcopy warnings stay exit 0, so this test does not require a clean
+    microcopy scan. A branch that only warns must not fail the required job.
+    """
     self_test = _run("--self-test")
     repo = _run()
-    hook = _run("--hook")
     assert self_test.returncode == 0, self_test.stdout + self_test.stderr
     assert repo.returncode == 0, repo.stdout + repo.stderr
-    assert hook.returncode == 0, hook.stdout + hook.stderr
     assert "raw-markup fail: passed" in self_test.stdout
     assert "raw-markup ok: passed" in self_test.stdout
     assert "cotton fail: passed" in self_test.stdout
@@ -52,8 +54,6 @@ def test_rule_checks_self_test_and_repo_scan():
     assert "raw-markup: ok" in repo.stdout
     assert "cotton: ok" in repo.stdout
     assert "alpine: ok" in repo.stdout
-    assert "microcopy: ok" in repo.stdout
-    assert "microcopy: ok" in hook.stdout
 
 
 def test_microcopy_warn_exits_0_and_hook_exits_2(tmp_path, monkeypatch, capsys):
@@ -104,3 +104,21 @@ def test_microcopy_hook_payload_scans_only_the_edit(tmp_path, monkeypatch, capsy
     assert "successfully" in hooked.err
     assert "Please" not in hooked.err
     assert "(this edit)" in hooked.err
+
+
+def test_microcopy_hook_scans_an_unquoted_python_fragment(
+    tmp_path, monkeypatch, capsys
+):
+    """An edit inside a Python string arrives without quotes."""
+    runner = _load_runner()
+    monkeypatch.setattr(runner, "repo_root", lambda: tmp_path)
+    payload = {
+        "tool_input": {
+            "file_path": str(tmp_path / "gyrinx" / "messages.py"),
+            "new_string": "Saved successfully.",
+        }
+    }
+    monkeypatch.setattr(runner.sys, "stdin", io.StringIO(json.dumps(payload)))
+
+    assert runner.main(["microcopy", "--hook"]) == 2
+    assert "successfully" in capsys.readouterr().err
