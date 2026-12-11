@@ -7,12 +7,16 @@ from uuid import NAMESPACE_URL, UUID, uuid5
 from django.core.exceptions import ValidationError
 
 from n26.core.models.post_battle import (
+    PostBattleCommandInputs,
     PostBattleCommandReceipt,
+    PostBattleCommandResult,
+    PostBattleDraft,
     PostBattleReport,
     PostBattleRevision,
 )
 from n26.core.operations import Refusal
 from n26.core.post_battle import (
+    PostBattlePlan,
     _locked,
     _require_editor,
     apply_report,
@@ -32,10 +36,10 @@ from n26.core.post_battle_forms import (
 @dataclass
 class ReportCommand:
     report: PostBattleReport
-    payload: dict
+    payload: PostBattleDraft
     errors: list[str] = field(default_factory=list)
     status: int = 200
-    acknowledged: dict | None = None
+    acknowledged: PostBattleCommandResult | None = None
     sequence: int | None = None
     replayed: bool = False
     newer: bool = False
@@ -55,7 +59,7 @@ def command(report, actor, data):
         return result
     values = version.cleaned_data
     intent = data.get("intent", "save")
-    inputs = {
+    inputs: PostBattleCommandInputs = {
         "generation": str(values["generation"]),
         "revision": values["revision"],
         "submission_key": str(values["submission_key"]),
@@ -161,7 +165,7 @@ def command(report, actor, data):
                     review=values["review"],
                 )
                 sequence = applied.sequence
-            saved = {
+            saved: PostBattleCommandResult = {
                 "generation": str(locked.generation),
                 "revision": locked.draft_revision,
                 "payload": payload,
@@ -188,7 +192,9 @@ def command(report, actor, data):
     return result
 
 
-def prepared(report, actor, payload):
+def prepared(
+    report, actor, payload: PostBattleDraft
+) -> tuple[PostBattleDraft, PostBattlePlan]:
     """Keep blocked XP awards consistent on initial display and command refreshes."""
     payload = normalise(payload)
     plan = preview_report(report, actor=actor, payload=payload)

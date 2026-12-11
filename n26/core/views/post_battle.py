@@ -21,6 +21,7 @@ from n26.core.models import (
     Miniature,
     PostBattleReport,
 )
+from n26.core.models.post_battle import PostBattleDraft
 from n26.core.operations import Refusal
 from n26.core.post_battle_forms import (
     StartReportForm,
@@ -62,7 +63,7 @@ def _editable_or_404(report, user):
         raise Http404("No such report")
 
 
-def _initial_payload(gang, battle=None):
+def _initial_payload(gang, battle=None) -> PostBattleDraft:
     starting = set()
     if battle:
         crew = BattleCrew.objects.filter(battle=battle, gang=gang).first()
@@ -82,7 +83,13 @@ def _initial_payload(gang, battle=None):
             {
                 "id": str(model.pk),
                 "participated": (
-                    getattr(model.membership.caused_by, "miniature_root_id", None)
+                    getattr(
+                        # The queryset requires a membership, which ty still
+                        # sees as optional.
+                        model.membership.caused_by,  # ty: ignore[missing-union-attribute]
+                        "miniature_root_id",
+                        None,
+                    )
                     or model.pk
                 )
                 in starting,
@@ -168,7 +175,10 @@ def gang_post_battle(request, pk):
         Battle.objects.filter(archived=False)
         .annotate(
             is_participant=Exists(
-                Battle.gangs.through.objects.filter(battle_id=OuterRef("pk"), gang=gang)
+                # ``through`` is on the field class. ty has no Django stub for it.
+                Battle.gangs.through.objects.filter(  # ty: ignore[missing-attribute]
+                    battle_id=OuterRef("pk"), gang=gang
+                )
             )
         )
         .filter(
