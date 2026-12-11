@@ -13,6 +13,19 @@
     "django_test": "n26/tests/test_campaign_asset_batches.py::TestBatchSelection::test_the_selected_assets_are_added_together_and_unclaimed",
     "react_test": "n26/frontend/islands/campaign-asset-form/CampaignAssetForm.test.tsx::keeps the catalogue selection after a rejected batch"
   },
+  "Campaign gangs / save grouping": {
+    "page": "n26-campaign-grouping",
+    "mount": "n26/core/templates/n26/campaign_grouping.html#campaign-grouping",
+    "endpoint": "n26-campaign-grouping#write",
+    "success": "navigate",
+    "client_sites": [
+      "n26/frontend/ui/CommandFormPage.tsx#CommandFormPage form WorkflowPage submit",
+      "n26/frontend/ui/CommandFormPage.tsx#CommandFormPage.submit postForm",
+      "n26/frontend/islands/campaign-grouping/CampaignGrouping.tsx#CampaignGrouping form CommandFormPage command"
+    ],
+    "django_test": "n26/tests/test_grouped_campaign_assets.py::test_arbitrator_sets_shared_grouping_and_colours_with_viewer_override",
+    "react_test": "n26/frontend/islands/campaign-grouping/CampaignGrouping.test.tsx::keeps the selected grouping and colour when Django rejects the save"
+  },
   "Campaign phase credits / settle award": {
     "page": "n26-phase-credits",
     "mount": "n26/core/templates/n26/phase_credits.html#phase-credits",

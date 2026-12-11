@@ -1,9 +1,11 @@
 import { fireEvent, render, screen, within } from "@testing-library/react";
-import { expect, it } from "vitest";
+import { expect, it, vi, afterEach } from "vitest";
 import {
     CampaignGrouping,
     type CampaignGroupingProps,
 } from "./CampaignGrouping";
+
+afterEach(() => vi.unstubAllGlobals());
 
 const page: CampaignGroupingProps = {
     action: "/campaigns/campaign/grouping/",
@@ -77,4 +79,28 @@ it("links to adding a label when there are no groups", () => {
     expect(
         screen.getByRole("link", { name: "Add label" }).getAttribute("href"),
     ).toBe(page.addLabelHref);
+});
+
+it("keeps the selected grouping and colour when Django rejects the save", async () => {
+    const fetch = vi
+        .fn()
+        .mockResolvedValue(
+            Response.json(
+                { errors: { grouping: ["Choose an available label."] } },
+                { status: 422 },
+            ),
+        );
+    vi.stubGlobal("fetch", fetch);
+    render(<CampaignGrouping {...page} />);
+    const red = within(
+        screen.getByRole("group", { name: "Ashes" }),
+    ).getByRole<HTMLInputElement>("radio", { name: "Red" });
+    fireEvent.click(red);
+    fireEvent.click(screen.getByRole("button", { name: "Save" }));
+    expect((await screen.findByRole("alert")).textContent).toContain(
+        "Choose an available label.",
+    );
+    expect(red.checked).toBe(true);
+    expect(fetch.mock.calls[0][1].body.get("colour_faction_ashes")).toBe("red");
+    expect(fetch.mock.calls[0][1].body.get("grouping")).toBe("faction");
 });

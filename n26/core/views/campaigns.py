@@ -3504,7 +3504,7 @@ def campaign_grouping(request, pk):
     back = reverse("n26-campaign", args=[found.pk]) + "#gangs"
     _, slots = _arbitrators_additions(found)
     form = CampaignGroupingForm(
-        request.POST or None,
+        request.POST if request.method == "POST" else None,
         campaign=found,
         slots=slots,
         options=label_options(found, slots),
@@ -3517,7 +3517,11 @@ def campaign_grouping(request, pk):
             form.add_error(None, str(error))
         else:
             messages.success(request, "Gang grouping saved.")
+            if _campaign_form_json(request):
+                return JsonResponse({"nextUrl": back})
             return redirect(back)
+    if _campaign_form_json(request):
+        return _campaign_form_errors(form)
     return render(
         request,
         "n26/campaign_grouping.html",

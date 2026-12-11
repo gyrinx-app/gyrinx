@@ -7,7 +7,7 @@ import {
     Text,
 } from "../../ui";
 import { ColourPicker } from "../../ui/ColourPicker";
-import { NativeFormPage } from "../../ui/NativeFormPage";
+import { CommandFormPage } from "../../ui/CommandFormPage";
 
 export type CampaignGroupingProps = {
     action: string;
@@ -43,7 +43,7 @@ export function CampaignGrouping({
     addLabelHref,
 }: CampaignGroupingProps) {
     return (
-        <NativeFormPage
+        <CommandFormPage
             action={action}
             cancelUrl={cancelUrl}
             csrfToken={csrfToken}
@@ -83,6 +83,6 @@ export function CampaignGrouping({
                     <Link href={addLabelHref}>Add label</Link>
                 </>
             )}
-        </NativeFormPage>
+        </CommandFormPage>
     );
 }

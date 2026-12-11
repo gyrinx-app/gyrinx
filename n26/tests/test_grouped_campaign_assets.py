@@ -384,7 +384,7 @@ def test_authored_display_groups_combine_arbitrary_types_on_both_sheets(grouped)
 
 
 def test_arbitrator_sets_shared_grouping_and_colours_with_viewer_override(
-    client, grouped
+    client, grouped, endpoint_result
 ):
     from n26.core.campaigns import campaign_operation
     from n26.core.models import CampaignEvent
@@ -404,7 +404,8 @@ def test_arbitrator_sets_shared_grouping_and_colours_with_viewer_override(
     response = client.get(url)
     assert response.status_code == 200
     payload = {"grouping": str(slot.pk), f"colour_{slot.pk}_{upper.pk}": "red"}
-    assert client.post(url, payload).status_code == 302
+    saved = endpoint_result(client.post(url, payload, HTTP_ACCEPT="application/json"))
+    assert saved["nextUrl"] == reverse("n26-campaign", args=[campaign.pk]) + "#gangs"
     campaign.refresh_from_db()
     assert campaign.gang_grouping_id == slot.pk
     assert campaign.group_colours == {str(slot.pk): {str(upper.pk): "red"}}
