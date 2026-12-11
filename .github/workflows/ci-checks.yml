@@ -75,6 +75,9 @@ jobs:
           ruff check . && \
           ruff format --check .
 
+      - name: Check import contracts with lint-imports
+        run: ./scripts/check_imports.sh
+
       - name: Check Python types with ty
         run: uv run ty check
 

@@ -53,6 +53,17 @@ repos:
       - id: ruff-format
         types_or: [python, pyi]
 
+  # Package boundaries in [tool.importlinter]. The graph is the whole tree, so
+  # the hook runs when Python or the contract file changes. CI runs it too.
+  - repo: local
+    hooks:
+      - id: lint-imports
+        name: lint-imports
+        entry: ./scripts/check_imports.sh
+        language: script
+        pass_filenames: false
+        files: \.(py|toml)$
+
   - repo: https://github.com/PyCQA/bandit
     rev: 1.9.4
     hooks:

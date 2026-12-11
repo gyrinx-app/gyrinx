@@ -39,6 +39,7 @@ is still custom code; it is one program instead of a new script per rule.
 | `gyrinx.tasks.E001`, `gyrinx.tasks.E002` | `@task` functions against `TaskRoute` | same; `gyrinx/tasks/checks.py` | No. |
 | `scripts/check_n26_modelform.py` | Python `ast` for `ModelForm` and the three factories | open PR #3430: pre-commit plus `gyrinx/tests/test_check_n26_modelform.py` | Yes. #3430 is switching to Ruff `TID251` in `n26/core/ruff.toml` on that branch now. |
 | `bandit --baseline` | Bandit's own checker | pre-commit; ci-checks | Already config. |
+| `lint-imports` | import-linter forbidden contracts | pre-commit; ci-checks | Yes. `[tool.importlinter]` in `pyproject.toml`. |
 
 Ruff (`E4`, `E7`, `E9`, `F`, `I`, `UP`, `B`, `DJ`), djlint, prettier, and the
 stock pre-commit hooks are already configuration. Stylelint is an npm script
@@ -72,15 +73,18 @@ Allowlists are constants in the script: `EXCLUDE`, `PRE_EXISTING`,
 
 ### Forbidden imports and seams
 
-Stated in `n26/AGENTS.md` and `n26/frontend/AGENTS.md`. Unenforced.
+Stated in `n26/AGENTS.md` and `n26/frontend/AGENTS.md`. The four Python
+boundaries below are `lint-imports` contracts in `pyproject.toml`. Island
+imports stay with Reactor.
 
 - `n26` does not import `n23`. A direct-import search of `n26/` is empty.
 - `n26` imports `gyrinx` only from the seam modules in that table. Tests may
   import the platform. Indirect use through a seam module is the point of
   the seam.
-- `n26/core/models/` does not import `n26.library` (string labels instead).
-  The rest of `n26.core` does import `n26.library`. The contract is the
-  models package, not all of core.
+- `n26/core/models/` does not import `n26.library` at runtime (string labels
+  instead). `settings.py` imports `DefaultAssignmentSet` under
+  `TYPE_CHECKING`; that module edge is ignored. The rest of `n26.core` does
+  import `n26.library`. The contract is the models package, not all of core.
 - `n26.core` does not import `n26.designsystem`. Current core hits are
   strings and CSS paths, not imports.
 - Browser code does not import `n26/frontend/tooling`. An island does not
@@ -172,27 +176,26 @@ Do not use `TID252` here.
 
 ### import-linter
 
-Not installed. It is the standard place for "this package does not import
-that package", including an allowlist of edges. Put contracts in
-`pyproject.toml` under `[tool.importlinter]`. `root_packages` includes
-`n26`, `n23`, and `gyrinx`.
+Installed as a dev dependency. Contracts live in `pyproject.toml` under
+`[tool.importlinter]`. `root_packages` includes `n26`, `n23`, and `gyrinx`.
+`lint-imports` runs in pre-commit and as a step in the existing ci-checks job.
 
 Use `forbidden` contracts, not `layers`. The seams are not a total order.
 `n26` → `gyrinx` sets `allow_indirect_imports = true`, because a view is
 supposed to import the seam module, and the seam module imports `gyrinx`.
 `ignore_imports` lists each seam edge from the table in `n26/AGENTS.md`,
-plus `n26.tests.** -> gyrinx.**`. The default
-`unmatched_ignore_imports_alerting = error` fails a stale edge. The first
-run will also name direct `gyrinx` imports that are not in the table;
-each one is a code fix or a new edge with the same kind of reason the
-table already requires.
+plus `n26.tests.** -> gyrinx.**` and the test modules that sit beside the
+code. The default `unmatched_ignore_imports_alerting = error` fails a stale
+edge. A direct `gyrinx` import that is not in the table is a code fix or a
+new edge with the same kind of reason the table already requires.
+`n26/request_context.py` is a seam in that table. `n26/core/views/arrivals.py`
+uses the edition redirect helper rather than `gyrinx.http`.
 
 `n26` → `n23`, `n26.core.models` → `n26.library`, and `n26.core` →
 `n26.designsystem` do not need `allow_indirect_imports`. Indirect is a
-breach. A search for those three direct imports is empty today; the
-contract is what keeps it empty, including indirect chains.
-
-Run `lint-imports` as a step in the existing ci-checks job.
+breach. The models contract ignores the `TYPE_CHECKING` import in
+`n26/core/models/settings.py`. A runtime import of any other library module
+still fails, including through an indirect chain.
 
 ### ast-grep
 
@@ -324,17 +327,12 @@ is the list of exceptions. The seam table's edges move into
 links the contract, so the list is not maintained twice. The microcopy
 skill stays the long form. The checker stays the greppable subset.
 
-Root `AGENTS.md` should gain one line beside the link to
-`docs/developing-gyrinx/testing.md`:
+Root `AGENTS.md` links this file beside `docs/developing-gyrinx/testing.md`:
 
 `Rule checks, and how to add one: docs/technical-design/rule-checks.md.`
 
-That file is in open pulls (#2997, #3054, #3132, #3284), as are
-`n26/AGENTS.md` (#3305, #3311) and `n26/core/AGENTS.md` (#3430). This
-document's pointer is the one-line link in `n23/core/templates/AGENTS.md`,
-which already names the cotton, raw-markup, newline, and `|safe` rules.
-The import-linter pull adds the root line and the seam links when those
-files are free.
+`n26/AGENTS.md` links the import contracts. The cotton, raw-markup, newline,
+and `|safe` pointers stay in `n23/core/templates/AGENTS.md`.
 
 ## Migration
 
@@ -344,8 +342,9 @@ scripts it deletes. Do not combine them.
 
 1. **import-linter contracts** for `n26` → `n23`, `n26.core.models` →
    `n26.library`, `n26.core` → `n26.designsystem`, and `n26` → `gyrinx`
-   with the seam ignores and `allow_indirect_imports`. One ci-checks
-   step. Fix or justify every chain the first run prints.
+   with the seam ignores and `allow_indirect_imports`. Landed:
+   `[tool.importlinter]` in `pyproject.toml`, a pre-commit hook, and one
+   ci-checks step.
 2. **ast-grep** for `full_clean` inside `save`, and for
    `Assignment.objects.update` / `bulk_update`. Two rule files, one npm
    script, one ci-checks step, `fail` and `ok` fixtures.
