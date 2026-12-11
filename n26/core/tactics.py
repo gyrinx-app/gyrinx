@@ -420,14 +420,14 @@ def preview_develop(record, terms, *, select_only=False):
 
 def apply_develop(op, record, terms):
     table, holding, _ = _develop_table(record, terms)
-    roll, landed, rolls = _roll_free(table, holding, None)
+    roll, landed, rerolls = _roll_free(table, holding, None)
     card = op.gain_tactic(
         picklist=table.picklist,
         pickable=landed.pickable,
         roll=roll,
         dice=table.dice,
         source=record.fighter,
-        note=_rolled_note(table, landed, rolls),
+        note=_rolled_note(table, landed, roll, rerolls),
         action_record=record,
     )
     return {"name": landed.pickable.name, "card": str(card.pk), "roll": roll}
@@ -458,7 +458,7 @@ def roll_tactics(op, table_key, count, rng=None):
     shares = [[share.miniature, share.left] for share in room.shares]
     gained = []
     for _ in range(count):
-        roll, landed, rolls = _roll_free(table, holding, rng)
+        roll, landed, rerolls = _roll_free(table, holding, rng)
         source = next(share for share in shares if share[1] > 0)
         source[1] -= 1
         holding.add(landed.pickable_id)
@@ -469,7 +469,7 @@ def roll_tactics(op, table_key, count, rng=None):
                 roll=roll,
                 dice=table.dice,
                 source=source[0],
-                note=_rolled_note(table, landed, rolls),
+                note=_rolled_note(table, landed, roll, rerolls),
             )
         )
     return gained
@@ -490,7 +490,7 @@ def roll_bonus_tactics(op, table_key, count, rng=None):
     _require_results(gang, table, holding, count)
     gained = []
     for _ in range(count):
-        roll, landed, rolls = _roll_free(table, holding, rng)
+        roll, landed, rerolls = _roll_free(table, holding, rng)
         holding.add(landed.pickable_id)
         gained.append(
             op.gain_tactic(
@@ -500,7 +500,7 @@ def roll_bonus_tactics(op, table_key, count, rng=None):
                 dice=table.dice,
                 source=None,
                 bonus=True,
-                note=f"{_rolled_note(table, landed, rolls)} as a bonus",
+                note=_rolled_note(table, landed, roll, rerolls, bonus=True),
             )
         )
     return gained
@@ -527,7 +527,7 @@ def reroll_tactic(op, old, table_key, rng=None):
     table = _table(gang, table_key, bonus=old.bonus)
     holding = {one.pickable_id for one in held(gang)}
     _require_results(gang, table, holding, 1)
-    roll, landed, rolls = _roll_free(table, holding, rng)
+    roll, landed, rerolls = _roll_free(table, holding, rng)
     was = name_of(old)
     old.archive()
     return op.gain_tactic(
@@ -538,7 +538,7 @@ def reroll_tactic(op, old, table_key, rng=None):
         source=old.source,
         action_record=old.action_record,
         bonus=old.bonus,
-        note=f"{was} into {_rolled_note(table, landed, rolls)}",
+        note=_rolled_note(table, landed, roll, rerolls, previous_name=was),
         kind=LedgerEvent.Kind.TACTIC_REROLLED,
     )
 
@@ -561,17 +561,15 @@ def _require_results(gang, table, holding, count):
 def _roll_free(table, holding, rng):
     """Roll on ``table`` until the result is a tactic not in ``holding``.
 
-    Returns the roll kept, the row it landed on, and every roll made.
+    Returns the roll kept, the row it landed on, and the number of rerolls.
     """
     from n26.library.models.slots import Dice
 
-    rolls = []
-    for _ in range(MOST_REROLLS):
+    for rerolls in range(MOST_REROLLS):
         roll = Dice.roll(table.dice, rng)
-        rolls.append(roll)
         landed = table.landing(roll)
         if landed is not None and landed.pickable_id not in holding:
-            return roll, landed, rolls
+            return roll, landed, rerolls
     raise Refusal(f"No unheld result was rolled on the {table.name} table. Try again.")
 
 
@@ -639,13 +637,30 @@ def too_many_tactics_sentence(gang):
     )
 
 
-def _rolled_note(table, landed, rolls):
-    """What the log keeps: the tactic, and the rolls that found it."""
-    said = f"{landed.label} ({table.name}, rolled {rolls[-1]}"
-    if len(rolls) > 1:
-        again = ", ".join(str(roll) for roll in rolls[:-1])
-        said += f" after re-rolling {again}"
-    return said + ")"
+def _rolled_note(table, landed, roll, rerolls, *, bonus=False, previous_name=""):
+    """Keep the accepted roll and reroll count even when names need shortening."""
+    from n26.core.models import LedgerEvent
+
+    result = f", rolled {roll}"
+    if rerolls:
+        result += f" after {rerolls} reroll{'s' if rerolls != 1 else ''}"
+    result += ")"
+    if bonus:
+        result += " as a bonus"
+
+    label = f"{landed.label} ({table.name}"
+    room = LedgerEvent._meta.get_field("note").max_length - len(result)
+    if previous_name:
+        prefix = f"{previous_name} into "
+        # Keep the accepted tactic readable when the previous name is long.
+        if len(prefix) + len(label) > room:
+            room_for_previous = room // 3 - len(" into ")
+            if len(previous_name) > room_for_previous:
+                prefix = f"{previous_name[: room_for_previous - 1]}… into "
+        label = prefix + label
+    if len(label) > room:
+        label = label[: room - 1] + "…"
+    return label + result
 
 
 def _tactics_text():
