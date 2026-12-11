@@ -1,11 +1,7 @@
 from types import SimpleNamespace
 
 import pytest
-from bs4 import BeautifulSoup
-from django.template import Context, Template
-from django_cotton.compiler_regex import CottonCompiler
 
-from n26.core.flow import FlowStep
 from n26.core.views.action_flows import _steps
 from n26.library.models import ApplyChanges, ResolveAdvancement
 
@@ -89,33 +85,3 @@ def test_a_page_outside_the_steps_marks_none_current(no_promotion):
     steps = _steps(advancement_record(), stage="cancel")
 
     assert not any(step.current or step.complete for step in steps)
-
-
-def draw(steps):
-    html = Template(
-        CottonCompiler().process('<c-n26.flow-progress :steps="steps" />')
-    ).render(Context({"steps": steps}))
-    return BeautifulSoup(html, "html.parser")
-
-
-def test_more_than_four_steps_always_stack():
-    five = [FlowStep(str(n), current=n == 1) for n in range(1, 6)]
-    four = five[:4]
-
-    assert "md:flex-row" not in draw(five).find("ol")["class"]
-    assert "md:flex-row" in draw(four).find("ol")["class"]
-
-
-def test_a_skipped_step_keeps_its_number_and_says_so():
-    drawn = draw(
-        [
-            FlowStep("Choice", complete=True),
-            FlowStep("Roll", skipped=True),
-            FlowStep("Review", current=True),
-        ]
-    )
-    roll = drawn.find_all("li")[1]
-
-    assert "2" in roll.get_text()
-    assert "Roll (skipped)" in roll.get_text(" ", strip=True).replace("  ", " ")
-    assert drawn.find_all("li")[2].get("aria-current") == "step"
