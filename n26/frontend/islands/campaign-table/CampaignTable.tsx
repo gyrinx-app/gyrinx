@@ -239,7 +239,11 @@ export function CampaignTable({
                     ? error
                     : new CommandError(UNCONFIRMED, "unknown");
             if (problem.outcome === "rejected" && !retrying) {
-                sessionStorage.removeItem(removeStore);
+                try {
+                    sessionStorage.removeItem(removeStore);
+                } catch {
+                    // Storage blocked the write, so nothing was kept to clear.
+                }
                 removeOutstanding.current = false;
                 setPendingRemove(null);
             }

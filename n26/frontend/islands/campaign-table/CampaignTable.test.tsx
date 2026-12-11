@@ -138,6 +138,25 @@ test("retries a lost removal with the same request key", async () => {
     expect(gone.defaultPrevented).toBe(false);
 });
 
+test("a blocked browser store does not leave an unload warning", async () => {
+    vi.spyOn(Storage.prototype, "setItem").mockImplementation(() => {
+        throw new DOMException("denied", "SecurityError");
+    });
+    vi.spyOn(Storage.prototype, "removeItem").mockImplementation(() => {
+        throw new DOMException("denied", "SecurityError");
+    });
+    render(<CampaignTable {...page} />);
+    await userEvent.click(
+        screen.getByRole("button", { name: "Remove Old Ruins" }),
+    );
+    expect(
+        screen.getByText(/could not keep this save for recovery/),
+    ).toBeTruthy();
+    const leaving = new Event("beforeunload", { cancelable: true });
+    window.dispatchEvent(leaving);
+    expect(leaving.defaultPrevented).toBe(false);
+});
+
 test("retries an unconfirmed add when nothing is left to choose", async () => {
     sessionStorage.setItem(
         page.recoveryKey,
