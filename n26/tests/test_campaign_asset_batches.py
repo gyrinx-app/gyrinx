@@ -63,6 +63,30 @@ def test_campaign_editor_returns_a_json_sign_in_refusal(client, batch, route):
 
 
 class TestBatchSelection:
+    @pytest.mark.parametrize(
+        "changes,field,label",
+        [
+            ({"asset": []}, "asset", "Assets"),
+            ({"name": "Both places"}, "name", "Name in this campaign"),
+            ({"income": "-1"}, "income", "Income override"),
+        ],
+    )
+    def test_json_and_native_validation_refuse_the_same_batch(
+        self, client, batch, changes, field, label
+    ):
+        campaign, _, _ = batch
+        before = campaign.events.count()
+        native = post(client, batch, **changes)
+        assert native.status_code == 200
+        errors = list(native.context["form"].errors[field])
+        command = post(client, batch, accept="application/json", **changes)
+        assert command.status_code == 422
+        assert command.json()["errors"][field] == [
+            f"{label}: {error}" for error in errors
+        ]
+        assert not campaign.campaign_assets.exists()
+        assert campaign.events.count() == before
+
     def test_the_selected_assets_are_added_together_and_unclaimed(
         self, client, batch, endpoint_result
     ):
