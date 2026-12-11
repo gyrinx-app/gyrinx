@@ -24,10 +24,10 @@ def test_is_active(make_context):
 
 
 def test_credits_tag_formats_cost_values():
-    """The tag forwards to format_cost_display.
+    """One case of each sign the tag can produce.
 
-    Repeated magnitudes (1500, a second negative, a second positive with a
-    sign) and string inputs live in test_cost_display.py.
+    format_cost_display's own matrix, including string inputs, is in
+    test_cost_display.py.
     """
     assert credits(100) == "100¢"
     assert credits(0) == "0¢"
