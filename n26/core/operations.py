@@ -297,6 +297,14 @@ class Refusal(UserFacingError):
     """
 
 
+class FieldRefusal(Refusal):
+    """A refused action the player can correct by editing one field."""
+
+    def __init__(self, field, public_message):
+        self.field = field
+        super().__init__(public_message)
+
+
 class LibraryError(Exception):
     """Content requires an operation that cannot be performed.
 

@@ -79,6 +79,16 @@ discovery excludes the gitignored Vite output, `generated/`, `node_modules`,
 directories. Do not
 run `npm audit fix` unless the task is the audit itself.
 
+## Form validation
+
+Return correctable errors under the submitted field name. Render each message
+beside the input or choice group using its design-system adapter so the control
+exposes its invalid state and error description. Pass the number of current
+field errors to `FormActions` through `issueCount`. The temporary summary sits
+before Cancel and Submit. Clear a field’s stale error when edited and keep the
+other errors visible. Explain failures that apply to the entire save separately.
+The custom asset and asset type forms demonstrate this pattern.
+
 ## Saving workflow forms
 
 The shared `http/command.ts` posts form data with same-origin credentials and a

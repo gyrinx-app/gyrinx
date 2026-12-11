@@ -1820,10 +1820,12 @@ def _campaign_form_login(view):
     return authenticated
 
 
-def _campaign_form_errors(form, *, status=422):
+def _campaign_form_errors(form, *, status=422, inline=False):
     errors = {
         name: [
-            f"{form[name].label}: {error}" if name in form.fields else str(error)
+            f"{form[name].label}: {error}"
+            if name in form.fields and not inline
+            else str(error)
             for error in messages
         ]
         for name, messages in form.errors.items()
@@ -2347,7 +2349,7 @@ def _addition_page(
     from django.http import Http404
 
     from n26.core.campaigns import campaign_operation
-    from n26.core.operations import Refusal
+    from n26.core.operations import FieldRefusal, Refusal
 
     key = None
     digest = None
@@ -2411,7 +2413,10 @@ def _addition_page(
                         else act(op, form.cleaned_data)
                     )
         except Refusal as refused:
-            form.add_error(None, str(refused))
+            form.add_error(
+                refused.field if isinstance(refused, FieldRefusal) else None,
+                refused.public_message,
+            )
         else:
             if valid:
                 _addition_feedback(request, key, said)
@@ -2419,7 +2424,7 @@ def _addition_page(
                     JsonResponse({"nextUrl": back}) if json_command else redirect(back)
                 )
     if command_kind and _campaign_form_json(request):
-        return _campaign_form_errors(form)
+        return _campaign_form_errors(form, inline=True)
     _badge_a_redrawn_page(request, campaign)
     if island is not None:
         context["addition"] = island()

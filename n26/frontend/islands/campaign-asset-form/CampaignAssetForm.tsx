@@ -204,7 +204,15 @@ function Catalogue(
 export function CampaignAssetWorkflow(page: CampaignAssetFormProps) {
     const workflow = useWorkflowForm({
         values: { request_key: page.requestKey },
-        errors: {},
+        errors:
+            page.kind === "catalogue"
+                ? {}
+                : Object.fromEntries(
+                      [...page.inputs, page.radios].map((field) => [
+                          field.name,
+                          field.errors,
+                      ]),
+                  ),
         commandHref: page.action,
         recoveryKey: page.recoveryKey,
         csrfToken: page.csrfToken,
@@ -261,6 +269,7 @@ export function CampaignAssetWorkflow(page: CampaignAssetFormProps) {
     }
     const inputs = page.inputs.map((input) => ({
         ...input,
+        errors: workflow.errors[input.name] ?? [],
         value: recovered?.get(input.name) ?? input.value,
     }));
     const radios = recovered
@@ -277,7 +286,7 @@ export function CampaignAssetWorkflow(page: CampaignAssetFormProps) {
             {...page}
             {...frame}
             inputs={inputs}
-            radios={radios}
+            radios={{ ...radios, errors: workflow.errors[radios.name] ?? [] }}
         />
     );
 }
@@ -288,6 +297,13 @@ function CampaignAssetForm(
 ) {
     const frame = {
         workflow: props.workflow,
+        inlineFields:
+            props.kind === "catalogue"
+                ? []
+                : [
+                      ...props.inputs.map((field) => field.name),
+                      props.radios.name,
+                  ],
         onReview: props.onReview,
         action: props.action,
         cancelUrl:

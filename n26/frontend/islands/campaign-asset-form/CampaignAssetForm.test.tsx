@@ -100,6 +100,9 @@ it("keeps the ownership choice when the asset type label is refused", async () =
     render(
         <CampaignAssetForm
             {...props}
+            inputs={[
+                { ...props.inputs[0], name: "label_singular", label: "Label" },
+            ]}
             kind="type"
             title="Add an asset type"
             submitLabel="Add asset type"
@@ -134,8 +137,17 @@ it("keeps the ownership choice when the asset type label is refused", async () =
     }).form!;
     fireEvent.submit(form);
     expect((await screen.findByRole("alert")).textContent).toContain(
-        "This label exists.",
+        "Please fix 1 issue in the form.",
     );
+    const invalid = screen.getByLabelText("Label");
+    expect(invalid.getAttribute("aria-invalid")).toBe("true");
+    expect(
+        document.getElementById(invalid.getAttribute("aria-describedby")!)
+            ?.textContent,
+    ).toContain("This label exists.");
+    fireEvent.change(invalid, { target: { value: "Fresh name" } });
+    expect(screen.queryByRole("alert")).toBeNull();
+    expect(invalid.hasAttribute("aria-invalid")).toBe(false);
     expect(option).toHaveProperty("checked", true);
     expect(fetch.mock.calls[0][1].body.get("ownership")).toBe("held-one-each");
 });
@@ -270,14 +282,17 @@ it("keeps the catalogue selection after a rejected batch", async () => {
 });
 
 it("retains the custom asset name and income after a refused save", async () => {
-    const fetch = vi
-        .fn()
-        .mockResolvedValue(
-            Response.json(
-                { errors: { name: ["This name is in use."] } },
-                { status: 422 },
-            ),
-        );
+    const fetch = vi.fn().mockResolvedValue(
+        Response.json(
+            {
+                errors: {
+                    name: ["This name is in use."],
+                    income: ["Check the income."],
+                },
+            },
+            { status: 422 },
+        ),
+    );
     vi.stubGlobal("fetch", fetch);
     render(<CampaignAssetForm {...props} />);
     fireEvent.change(screen.getByLabelText("Income"), {
@@ -285,8 +300,20 @@ it("retains the custom asset name and income after a refused save", async () => 
     });
     fireEvent.click(screen.getByRole("button", { name: "Create" }));
     expect((await screen.findByRole("alert")).textContent).toContain(
-        "This name is in use.",
+        "Please fix 2 issues in the form.",
     );
+    const invalid = screen.getByLabelText("Name *");
+    expect(invalid.getAttribute("aria-invalid")).toBe("true");
+    expect(
+        document.getElementById(invalid.getAttribute("aria-describedby")!)
+            ?.textContent,
+    ).toContain("This name is in use.");
+    fireEvent.change(invalid, { target: { value: "Fresh name" } });
+    expect(screen.getByRole("alert").textContent).toContain(
+        "Please fix 1 issue in the form.",
+    );
+    expect(screen.getByText("Check the income.")).toBeTruthy();
+    expect(invalid.hasAttribute("aria-invalid")).toBe(false);
     expect(screen.getByLabelText("Income")).toHaveProperty("value", "25");
     expect(fetch.mock.calls[0][1].body.get("asset_type")).toBe("territory");
     expect(fetch.mock.calls[0][1].body.get("name")).toBe("Sump Bridge");

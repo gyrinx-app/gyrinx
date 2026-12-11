@@ -1661,7 +1661,10 @@ GROUPS: list[Group] = [
                     "default slot, between Cancel and the submit, and a second "
                     "submit there needs its own name and value, because only the "
                     "clicked one is sent. c-n26.form-page draws its footer with "
-                    "this, so a page form and a dialog end the same way."
+                    "this, so a page form and a dialog end the same way. Pass issue_count "
+                    "for correctable field errors. Show each error beside its input or "
+                    "choice group and associate it with the control. Clear a field’s "
+                    "stale error when edited and update the count beside Cancel."
                 ),
             ),
             Component(

@@ -142,14 +142,30 @@ export function ButtonLink({
 }
 
 export function FormActions({
+    issueCount = 0,
+    issueRef,
     children,
     className = "",
 }: {
     children: ReactNode;
     className?: string;
+    issueCount?: number;
+    issueRef?: ComponentProps<"div">["ref"];
 }) {
     return (
-        <div className={`${cotton.formActions} ${className}`}>{children}</div>
+        <div className={`${cotton.formActions} ${className}`}>
+            {issueCount > 0 && (
+                <FieldErrorSummary
+                    ref={issueRef}
+                    aria-label="Form issues"
+                    className={cotton.field.error}
+                >
+                    Please fix {issueCount}{" "}
+                    {issueCount === 1 ? "issue" : "issues"} in the form.
+                </FieldErrorSummary>
+            )}
+            {children}
+        </div>
     );
 }
 

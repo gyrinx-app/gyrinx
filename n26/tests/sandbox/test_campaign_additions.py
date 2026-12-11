@@ -1042,7 +1042,7 @@ class TestTheArbitratorsControlsOnThePage:
             HTTP_ACCEPT="application/json",
         )
         assert rejected.status_code == 422
-        assert "already" in rejected.json()["errors"]["__all__"][0]
+        assert "already" in rejected.json()["errors"]["name"][0]
         assert (
             CampaignAsset.objects.filter(
                 campaign=campaign, asset__name="Exchange"
@@ -1104,7 +1104,7 @@ class TestTheArbitratorsControlsOnThePage:
         )
         assert (
             refused.status_code == 422
-            and "already" in refused.json()["errors"]["__all__"][0]
+            and "already" in refused.json()["errors"]["label_singular"][0]
         )
         kind = AssetType.objects.get(
             campaign_type=campaign.additions, label_singular="Salvage"

@@ -299,6 +299,15 @@ export function useWorkflowForm<
         values,
         setValues,
         errors,
+        clearFieldError(name: string) {
+            if (!errors[name]?.length || pending || uncertain || conflicted)
+                return;
+            setErrors((current) => {
+                const remaining = { ...current };
+                delete remaining[name];
+                return remaining;
+            });
+        },
         conflicted,
         pending,
         uncertain,
