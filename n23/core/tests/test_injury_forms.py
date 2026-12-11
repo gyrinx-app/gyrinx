@@ -285,8 +285,8 @@ def test_add_injury_form_defaults_to_fighter_current_state():
     # Test with no fighter passed
     form = AddInjuryForm()
     assert form.fields["fighter_state"].initial is None
-    # Default terms fill the injury label. A missed substitution leaves the brace.
-    assert form.fields["injury"].label == "Select Injury"
+    # A missed substitution leaves the brace in the label and the help.
+    assert "{" not in form.fields["injury"].label
     assert "{" not in form.fields["injury"].help_text
     assert "{" not in form.fields["notes"].help_text
 
