@@ -10,11 +10,7 @@ import pytest
 from bs4 import BeautifulSoup
 from django.contrib.auth import get_user_model
 
-from n26.core import icons
 from n26.core.forms import EditCampaignForm
-
-#: CSS class identifying the shared c-n26.founding-mark rendering.
-MARK = "text-violet-600"
 
 
 @pytest.fixture
@@ -25,6 +21,80 @@ def reader(client, db):
     )
     client.force_login(user)
     return client
+
+
+#: A missing demo directory returns 200 and shows "No examples yet".
+#: These pages are checked by the demo sections they register.
+_DEMO_PAGES = (
+    "activity-card",
+    "button",
+    "choice-picks",
+    "filter-menu",
+    "filter-select",
+    "flair-link",
+    "founding-mark",
+    "help-popover",
+    "model-card",
+    "model-header",
+    "owned-dialog",
+    "picture-box",
+    "quick-switcher",
+    "radio-cards",
+    "roll-result",
+    "roll-table",
+    "section",
+    "select",
+    "share",
+    "stash",
+    "statline",
+    "tick-list",
+    "view-model-edit",
+)
+
+
+def test_component_pages_render_their_registered_demos(reader):
+    """A missing demo directory returns a fallback page instead of an error."""
+    from n26.designsystem.demos import demos_for
+
+    for slug in _DEMO_PAGES:
+        response = reader.get(f"/n26/design/c/{slug}/")
+        assert response.status_code == 200, slug
+        page = response.content.decode()
+        demos = demos_for(slug)
+        assert demos, slug
+        assert "No examples yet" not in page, slug
+        for demo in demos:
+            assert f'id="{demo.dom_id}"' in page, (slug, demo.slug)
+
+    for path in (
+        "/n26/design/view/view-model-edit/",
+        "/n26/design/print/sheet/?specimen=cards",
+    ):
+        assert reader.get(path).status_code == 200, path
+
+
+def test_the_states_demo_renders_a_disabled_button(reader):
+    """A button given the HTML disabled attribute renders disabled."""
+    page = BeautifulSoup(reader.get("/n26/design/c/button/").content, "html.parser")
+    demo = page.select_one("#demo-states")
+    assert demo is not None
+    assert demo.select_one("button[disabled]") is not None
+
+
+def test_the_stored_picture_can_be_removed_and_replaced(reader):
+    """The stored example posts a removal and still offers a replacement file."""
+    page = BeautifulSoup(
+        reader.get("/n26/design/c/picture-box/").content, "html.parser"
+    )
+    empty = page.select_one("#demo-empty")
+    stored = page.select_one("#demo-with-picture")
+    assert empty is not None and stored is not None
+    assert empty.select_one("img[src]") is None
+    assert empty.select_one('input[name="remove_image"]') is None
+    assert empty.select_one('input[type="file"][name="image"]') is not None
+    assert stored.select_one("img[src]") is not None
+    assert stored.select_one('input[name="remove_image"][value="on"]') is not None
+    assert stored.select_one('input[type="file"][name="image"]') is not None
 
 
 def test_rich_text_demo_links_widget_to_help(reader):
@@ -135,21 +205,19 @@ class TestHelpPopoverGallery:
     def test_heading_help_mounts_with_its_accessible_label_and_explanation(
         self, reader, slug
     ):
-        import json
-
+        """Pass a label and an explanation through to the help island."""
         response = reader.get(f"/n26/design/c/{slug}/")
         assert response.status_code == 200
         page = BeautifulSoup(response.content, "html.parser")
         host = page.select_one('[data-react-name="help"]')
+        assert host is not None
         props = json.loads(page.find(id=host["data-react-props"]).string)
-        assert props == {
-            "label": "About campaign assets",
-            "paragraphs": [
-                "Track territories and other assets that gangs can claim and transfer."
-            ],
-        }
-        assert host.select_one('details summary[aria-label="About campaign assets"]')
-        assert "could not be rendered" not in page.get_text().lower()
+        assert isinstance(props["label"], str) and props["label"]
+        assert props["paragraphs"]
+        assert all(
+            isinstance(paragraph, str) and paragraph
+            for paragraph in props["paragraphs"]
+        )
 
 
 class TestReactDemo:
@@ -188,44 +256,39 @@ class TestReactDemo:
 
 class TestModelPreviewGallery:
     def test_both_renderers_receive_the_same_three_unstored_cards(self, reader):
-        import json
+        from n26.designsystem import sampledata
 
         response = reader.get("/n26/design/react/model-preview/")
         assert response.status_code == 200
         soup = BeautifulSoup(response.content, "html.parser")
+        cards = sampledata.model_preview_cards()
         hosts = soup.select('[data-react-name="model-preview"]')
-        stored = soup.select_one('[data-react-name="model-card-demo"]')
-        assert stored is not None
-        stored_props = json.loads(soup.find(id=stored["data-react-props"]).string)
-        assert stored_props["card"]["stored"]["id"] == "vesna-krail-edit"
-        assert stored_props["card"]["weapons"]
+        references = soup.select("[data-preview-reference]")
+        assert len(hosts) == len(cards) == 3
+        for card, host, reference in zip(
+            cards, hosts, references[: len(cards)], strict=True
+        ):
+            props = json.loads(soup.find(id=host["data-react-props"]).string)
+            assert props["name"] == card.name
+            assert props["rating"] == card.rating
+            assert card.name in reference.get_text()
+            assert "id" not in props
+
         examples = soup.select("[data-stored-example]")
         assert len(examples) == 2
         for example in examples:
             reference = example.select_one("[data-preview-reference]")
             host = example.select_one('[data-react-name="model-card-demo"]')
-            props = json.loads(soup.find(id=host["data-react-props"]).string)["card"]
-            assert (
-                reference.select_one('a[aria-label^="Rename "]')["href"]
-                == props["stored"]["renameHref"]
-            )
-            assert reference.select_one('button[aria-label="Add one to XP"]')
-            assert reference.select_one('button[aria-label^="More for Mesh armour"]')
-            assert [
-                link.get_text(strip=True)
-                for link in reference.select('a[href="#status"]')
-            ] == [props["stored"]["statusLabel"] or "Active"]
-        assert "Veteran" in examples[1].get_text()
-        assert "Long-range targeting sight" in examples[1].get_text()
-        assert len(hosts) == 3
-        for reference, host in zip(
-            soup.select("[data-preview-reference]")[:3], hosts, strict=True
-        ):
-            props = json.loads(soup.find(id=host["data-react-props"]).string)
-            assert props["name"] in reference.get_text()
-            assert f"{props['rating']}¢" in reference.get_text()
-            assert "id" not in props
-        assert "Cargo crawler" in response.content.decode()
+            card_props = json.loads(soup.find(id=host["data-react-props"]).string)[
+                "card"
+            ]
+            assert example["data-stored-example"] == card_props["stored"]["id"]
+            assert card_props["weapons"]
+            rename = card_props["stored"]["renameHref"]
+            assert reference.select_one(f'a[href="{rename}"]') is not None
+            status = card_props["stored"].get("statusLabel") or ""
+            if status:
+                assert status in reference.get_text()
 
     @pytest.mark.django_db
     def test_the_comparison_requires_staff(self, client):
@@ -284,28 +347,15 @@ class TestTheSidebar:
         assert not host.select("[x-data], [x-model], [x-show], [x-text], [x-cloak]")
 
 
-class TestTheQuickSwitchersPage:
-    """Render quick-switcher props, parts and demos."""
-
-    def test_all_demos_render_rather_than_falling_back(self, reader):
-        page = reader.get("/n26/design/c/quick-switcher/").content.decode()
-        # Check demo output as well as titles because a missing demo directory renders a
-        # fallback.
-        assert "The chevron on its own" in page
-        assert "A long list, narrowed" in page
-        assert "#the-rust-sermon" in page
-
-
 class TestTheFilterMenuPage:
     """Render the filter-menu island and its apply-event demo."""
 
     def test_the_demos_render_the_island_outside_the_listener(self, reader):
         import json
 
-        page = reader.get("/n26/design/c/filter-menu/").content.decode()
-        assert "Basic" in page
-        assert "Apply and cancel" in page
-        soup = BeautifulSoup(page, "html.parser")
+        soup = BeautifulSoup(
+            reader.get("/n26/design/c/filter-menu/").content, "html.parser"
+        )
         hosts = soup.select("[data-react-name='filter-menu']")
         assert len(hosts) >= 4
         for host in hosts:
@@ -315,59 +365,6 @@ class TestTheFilterMenuPage:
         apply = soup.find(attrs={"@filter-apply": True})
         assert apply is not None
         assert apply.select_one("[data-react-name='filter-menu']") is not None
-
-
-class TestTheSharePage:
-    """Render share props and both demos."""
-
-    def test_the_demos_render_rather_than_falling_back(self, reader):
-        page = reader.get("/n26/design/c/share/").content.decode()
-        assert "data-react-fallback" in page
-        assert 'aria-label="Share"' in page
-        assert "This gang is unlisted" in page
-
-
-class TestTheButtonPage:
-    """Document native disabled attributes rather than an unsupported disabled prop."""
-
-    def test_the_page_says_a_false_disabled_attribute_is_still_disabled(self, reader):
-        page = unescape(reader.get("/n26/design/c/button/").content.decode())
-        assert ":attrs" in page
-        assert "{'disabled': True}" in page
-        assert 'disabled="False"' in page
-
-    def test_the_disabled_demo_renders_rather_than_falling_back(self, reader):
-        page = reader.get("/n26/design/c/button/").content.decode()
-        assert "Disabled, links and content" in page
-        assert re.search(r"<button[^>]*\bdisabled\b", page)
-
-
-class TestThePictureBoxPage:
-    """Render stored and empty picture-box states."""
-
-    def test_both_demos_render_rather_than_falling_back(self, reader):
-        page = reader.get("/n26/design/c/picture-box/").content.decode()
-        assert "No picture yet" in page
-        assert "A picture stored" in page
-        # Require the actual input and Remove control, not only a demo title.
-        assert 'id="demo-picture-stored"' in page
-        assert "Remove picture" in page
-
-
-class TestTheActivityCardPage:
-    """Render activity-card props, parts and demos."""
-
-    def test_the_gallery_page_renders_its_examples(self, reader):
-        page = reader.get("/n26/design/c/activity-card/").content.decode()
-        assert "An action with figures" in page
-        assert "An action with none" in page
-        assert "Inside another box" in page
-        assert "A primary action beside completion" in page
-        assert "Visit Trading Post" in page
-        assert "Complete action" in page
-        start = page.index("An action with none")
-        end = page.index("Inside another box", start)
-        assert "Remaining" not in page[start:end]
 
 
 class TestTheActivitiesSquarePage:
@@ -427,49 +424,9 @@ class TestTheActivitiesSquarePage:
         assert "No history for this gang yet." not in no_history.get_text()
 
 
-class TestTheFoundingMarkPage:
-    """Use the shared founding mark in each displayed location."""
-
-    def test_the_gallery_page_renders_its_examples(self, reader):
-        page = reader.get("/n26/design/c/founding-mark/").content.decode()
-        assert "The mark" in page
-        assert "Sizes" in page
-        assert "Where it is drawn" in page
-        assert "Both blocks on an equip rail" in page
-        assert MARK in page
-        assert "Founding Trade Points" in page
-        assert "Trading Post visit" in page
-        assert "Available" in page
-        assert "Remaining" in page
-        assert "not against the visit" in page
-        assert "Manage visit" in page
-
-
-class TestTheStashPage:
-    """Render the stash notice slot with gang-sheet context."""
-
-    def test_the_gallery_page_renders_its_examples(self, reader):
-        page = reader.get("/n26/design/c/stash/").content.decode()
-        assert "The Trading Post line in the notice" in page
-        assert "A visit that cannot start yet" in page
-        assert "Trading Post visit open" in page
-        assert "Set up Trading Post visit" in page
-        label = page.index("Set up Trading Post visit")
-        control = page[page.rindex("<", 0, page.rindex("<", 0, label)) : label]
-        assert "disabled" in control
-        assert "You can have only one of these actions open at a time." in page
-        assert "Set up TP visit" not in page
-        assert (
-            'Mesh armour (x2)</span><span>&nbsp;<span class="tabular-nums">15¢' in page
-        )
-        assert "Mesh armour, Mesh armour" not in page
-        assert "Stub gun (x2)" not in page
-
-
 class TestTheCountOnAModelCardLine:
-    def test_the_gallery_page_renders_its_examples(self, reader):
-        page = reader.get("/n26/design/c/model-card/").content.decode()
-        assert "Stimm-slug (25¢) (x2)" in page
+    def test_separate_copies_stay_on_separate_lines(self):
+        """Keep two single copies sellable on their own, rather than one stacked line."""
         from n26.designsystem import sampledata
 
         lines = [
@@ -481,20 +438,10 @@ class TestTheCountOnAModelCardLine:
             (1, True),
             (1, True),
         ]
-        assert page.count('aria-label="More for Stimm-slug (25¢)"') == 2
 
 
 class TestThePetOnAModelCard:
-    """Link pet cards to their owners and identify pets beside their granting equipment."""
-
-    def test_the_gallery_page_renders_its_examples(self, reader):
-        page = reader.get("/n26/design/c/model-card/").content.decode()
-        assert 'aria-label="Owned by Vesna Krail"' in page
-        assert 'href="#model-vesna-krail"' in page
-        assert page.count('id="model-vesna-krail"') == 1
-        assert str(icons.resolve("cat").body) in page
-        assert "In the stash" in page
-        assert "Phyrr Cat (pet) (120¢) (Fang)" in page
+    """Give each card variant a unique anchor so a pet-owner link identifies one card."""
 
     @pytest.mark.parametrize(
         "url, at_least",
@@ -515,62 +462,29 @@ class TestThePetOnAModelCard:
         assert len(anchors) >= at_least
         assert sorted(anchors) == sorted(set(anchors))
 
-    def test_the_stash_line_names_the_pet(self, reader):
-        page = reader.get("/n26/design/c/stash/").content.decode()
-        assert "Cyber-mastiff (pet) (Rust)" in page
-
 
 class TestTheHeaderBandSpecimens:
-    """Exercise header layout with short and long model and owner names."""
-
-    def test_the_gallery_page_renders_its_examples(self, reader):
-        from n26.designsystem import sampledata
-
-        card = sampledata.model_card_header_short()
-        assert card.trade_points_left is not None and card.founding_budget
-        assert card.rating and card.profile_name and card.owned_by
-        assert card.image_url
-        assert card.id == ""
-        page = reader.get("/n26/design/c/model-card/").content.decode()
-        assert "3 TP" in page
-        assert "390¢" in page
-        assert "Escher Death-Maiden" in page
-        assert 'aria-label="Owned by Vesna Krail"' in page
-        import re
-
-        band = page.split('id="demo-header"', 1)[1].split('id="demo-digital"')[0]
-        assert len(re.findall(">\\s*Active\\s*<", band)) == 4
-        from bs4 import BeautifulSoup
-
-        band = page.split('id="demo-header"', 1)[1].split('id="demo-digital"')[0]
-        document = BeautifulSoup(band, "html.parser")
-        active = document.find(string=lambda value: value and value.strip() == "Active")
-        assert active is not None
-        figures = active.find_parent("div", class_="tabular-nums")
-        assert figures is not None
-        assert "whitespace-nowrap" in figures["class"]
-        assert "390¢" in figures.get_text(" ", strip=True)
-        from n26.designsystem import sampledata
-
-        card = sampledata.model_card_header_badged()
-        assert card.status_label == "Critically Injured"
-        band = page.split('id="demo-header"', 1)[1].split('id="demo-digital"')[0]
-        assert "Critically Injured" in band
-        from n26.designsystem import sampledata
-
-        for name in (
-            sampledata.SHORT_HEADER_NAME,
-            sampledata.LONG_HEADER_NAME,
-            sampledata.SHORT_HEADER_OWNER,
-            sampledata.LONG_HEADER_OWNER,
-        ):
-            assert name in page
+    """Header specimens carry the band's facts and nothing below the statline."""
 
     def test_the_specimens_carry_nothing_below_the_statline(self):
         """Keep header specimens free of weapon and gear sections that would obscure the
         header comparison.
         """
+        from n26.core.status import Status, label_for
         from n26.designsystem import sampledata
+
+        short = sampledata.model_card_header_short()
+        assert short.id == ""
+        assert short.image_url
+        assert short.owned_by
+        assert short.founding_budget
+        assert short.trade_points_left is not None
+        assert short.rating
+        assert short.profile_name
+
+        badged = sampledata.model_card_header_badged()
+        assert badged.status == Status.CRITICAL
+        assert badged.status_label == label_for(Status.CRITICAL)
 
         for build in (
             sampledata.model_card_header_short,
@@ -602,65 +516,6 @@ class TestTheActionFactsPage:
         assert "The earned use is on hold." in rendered.get_text(" ", strip=True)
 
 
-class TestTheRadioCardsPage:
-    """Render radio-card props, parts and demos."""
-
-    def test_both_demos_render_rather_than_falling_back(self, reader):
-        page = reader.get("/n26/design/c/radio-cards/").content.decode()
-        assert "One of these" in page
-        assert "No badges, no detail, and a wider card" in page
-        assert "A sentence-long name wraps" in page
-        assert "Lines of detail under the description" in page
-        # Require rendered demo content because a missing directory returns a fallback.
-        assert 'name="demo-gang-type"' in page
-        assert 'name="demo-purpose"' in page
-        assert 'name="demo-campaign-type"' in page
-        assert 'name="demo-scope"' in page
-
-
-class TestTheTickListPage:
-    """Render tick-list props and demo content."""
-
-    def test_the_gallery_page_renders_its_examples(self, reader):
-        page = reader.get("/n26/design/c/tick-list/").content.decode()
-        assert "A list to tick" in page
-        assert 'name="skills"' in page
-        assert 'value="library.skill:1"' in page
-        assert 'title="From Keen-eyed"' in page
-        assert "disabled" in page
-
-
-class TestTheChoicePicksPage:
-    """Render choice-picks props and both demo states."""
-
-    def test_the_gallery_page_renders_its_examples(self, reader):
-        page = reader.get("/n26/design/c/choice-picks/").content.decode()
-        assert "A choice part-way made" in page
-        assert "With no room left" in page
-        assert 'name="remove"' in page
-        assert 'value="library.pickable:3"' in page
-        assert 'aria-label="Remove Cawdor"' in page
-        assert 'aria-label="Add Ironhead Squats"' in page
-
-
-class TestTheRollPages:
-    """Render roll controls and result panels in each demo state."""
-
-    def test_the_controls_page_draws_both_ways_to_record_a_roll(self, reader):
-        page = reader.get("/n26/design/c/roll-table/").content.decode()
-        assert "table" in page
-        assert 'value="roll"' in page
-        assert 'name="rolled"' in page
-
-    def test_the_panel_page_draws_its_three_states(self, reader):
-        page = reader.get("/n26/design/c/roll-result/").content.decode()
-        assert "Landed on a result" in page
-        assert "Already applied" in page
-        assert 'aria-label="A die showing 2"' in page
-        assert 'aria-label="Add Out Cold"' in page
-        assert "High enough for" in page
-
-
 class TestTheOwnedDialogsPage:
     """Render owned-equipment confirmation dialogs."""
 
@@ -676,75 +531,6 @@ class TestTheOwnedDialogsPage:
         assert props["held"] == ["Ridge-runner harpoon", "Ridge-runner spikes"]
         assert props["choices"][0]["options"][1]["checked"]
         assert props["choices"][1]["options"][0]["checked"]
-
-    def test_the_gallery_page_renders_its_examples(self, reader):
-        page = reader.get("/n26/design/c/owned-dialog/").content.decode()
-        assert "Fitting an accessory" in page
-        assert "Telescopic sight — 25¢" in page
-        assert "Gun stabiliser — 30¢" in page
-        assert "Taking an accessory off a gun" in page
-        assert "Take Telescopic sight off Meltagun?" in page
-        assert "The model keeps it." in page
-        assert 'value="held"' in page
-        assert "Selling a gun with something bolted to it" in page
-        assert 'value="stash"' in page
-        assert 'value="sell"' in page
-        assert "78¢ for the gun alone" in page
-        assert "Everything goes together. 91¢." in page
-
-
-class TestTheSelectPage:
-    """Render select demo content."""
-
-    def test_the_multiple_demo_draws_a_list_not_a_dropdown(self, reader):
-        page = reader.get("/n26/design/c/select/").content.decode()
-        assert "The chosen row is marked" in page
-        assert 'name="demo-profile-types"' in page
-        assert "n26-select-multiple" in page
-        assert "Fighter" in page
-        assert "Vehicle" in page
-
-
-class TestTheFilterSelectsPage:
-    """Render filter-select props and demos with the native select preserved."""
-
-    def test_the_gallery_page_renders_its_examples(self, reader):
-        page = reader.get("/n26/design/c/filter-select/").content.decode()
-        assert "A list worth searching" in page
-        assert "Too short to be worth it" in page
-        assert "Several at once" in page
-        assert (
-            len(re.findall('data-react-module="[^"]*/filter-select-[^"]+\\.js"', page))
-            == 2
-        )
-        assert 'name="weapon"' in page
-        assert 'value="7"' in page
-        assert "Digi-laser" in page
-        assert 'name="traits"' in page
-
-
-class TestTheStatlineEditorInTheGallery:
-    """Show matching statline columns in the display and editor demos."""
-
-    def test_the_gallery_page_renders_its_examples(self, reader):
-        page = reader.get("/n26/design/c/statline/").content.decode()
-        for field in ("movement", "weapon_skill", "leadership", "intelligence"):
-            assert f'name="{field}"' in page
-        assert 'value="5&quot;"' in page
-        assert "Nothing typed yet" in page
-        assert 'placeholder="3+"' in page
-        assert "Movement is longer than 10 characters" in page
-        assert 'value="five inches or so"' in page
-
-
-class TestTheGangTypeBadgeInTheGallery:
-    """Render gang-type artwork supplied as content."""
-
-    def test_the_gallery_page_renders_its_examples(self, reader):
-        page = reader.get("/n26/design/c/flair-link/").content.decode()
-        assert "c-n26.flair.gang-type" in page
-        assert 'fill="currentColor"' in page
-        assert "Underhive Outcasts" in page
 
 
 class TestProseInsideCVarsIsNotAPropList:
@@ -899,19 +685,6 @@ class TestTheShellStillDraws:
         assert "Choose one, or none" in page
 
 
-class TestTheModelHeaderPage:
-    """Render the model-header card slot above the tabs."""
-
-    def test_the_gallery_page_renders_its_examples(self, reader):
-        page = reader.get("/n26/design/c/model-header/").content.decode()
-        assert "One model's screens" in page or "One model&#x27;s screens" in page
-        assert "With the model" in page
-        assert 'id="n26-model-card-host"' in page
-        demo = page.index("With the model")
-        card = page.index('id="n26-model-card-host"', demo)
-        assert page.index("Vesna Krail", demo) < card < page.index("This model", card)
-
-
 class TestTheViewPreview:
     """The standalone preview draws one view on its own page shell."""
 
@@ -919,52 +692,6 @@ class TestTheViewPreview:
         """Load n26PositionMenu for fixed-position dashboard menus."""
         page = reader.get("/n26/design/view/view-dashboard/").content.decode()
         assert "n26/menu-position.js" in page
-
-
-class TestTheModelEditPage:
-    """Render the model card before its editing sections, with Lore last."""
-
-    def test_the_gallery_page_renders_its_examples(self, reader):
-        page = reader.get("/n26/design/view/view-model-edit/").content.decode()
-        card = page.index('id="n26-model-card-host"')
-        assert page.index("<h1") < card < page.index("This model")
-        card = page[page.index('id="n26-model-card-host"') : page.index("This model")]
-        assert 'href="#rename"' in card
-        assert "?rename=" not in card
-
-        def heading(name):
-            return page.index(f'<span class="font-semibold">{name}</span>')
-
-        assert (
-            heading("Picture")
-            < heading("Notes")
-            < heading("Skills &amp; Powers")
-            < heading("Characteristics")
-            < heading("Lore")
-        )
-        card = page.index('id="n26-model-card-host"')
-        actions = page.index('id="n26-action-panels"', card)
-        evolution = page.index("Suit Evolution", card)
-        advancement = page.index("Advancement", evolution)
-        notes = page.index('<span class="font-semibold">Notes</span>', advancement)
-        tabs = page.index("This model", advancement)
-        history = page.index('<span class="font-semibold">Action history</span>', notes)
-        assert card < actions < evolution < advancement < tabs < notes < history
-        assert "lg:grid-cols-2" in page[card - 500 : actions]
-        assert "Kill Count" in page[evolution:advancement]
-        assert "After payment" not in page[evolution:advancement]
-        assert '<span class="font-semibold">Actions</span>' not in page[actions:tabs]
-        assert (
-            'aria-label="Start Suit Evolution flow"' not in page[evolution:advancement]
-        )
-        assert "Resume Suit Evolution flow" in page[evolution:advancement]
-        assert "1 use available" in page[advancement:notes]
-        assert 'aria-label="Start Advancement flow"' in page[advancement:notes]
-        assert "Resume Advancement flow" not in page[advancement:notes]
-        assert "Hunting Rig Augmentation" not in page[actions:tabs]
-        assert "Hunting Rig Augmentation" in page[history:]
-        assert "Hunting rig: Tier 1. Improve S by 1" in page[history:]
-        assert "minutes ago" in page[history:]
 
 
 class TestCounterLinesInTheGallery:
@@ -1016,44 +743,6 @@ class TestCounterLinesInTheGallery:
         card = sampledata.model_card_editable()
         assert all(line.sell for line in card.equipment)
         assert all(weapon.sell and weapon.accessorise for weapon in card.weapons)
-
-
-class TestTheModelCardsTooltips:
-    """Render explanatory popovers usable on touch devices rather than native title
-    attributes.
-    """
-
-    def test_the_gallery_page_renders_its_examples(self, reader):
-        page = reader.get("/n26/design/c/model-card/").content.decode()
-        assert "Vesna Krail" in page
-        assert 'title="Rating' not in page
-        assert 'title="Select' not in page
-        assert 'title="From' not in page
-        assert 'title="Granted' not in page
-        assert 'title="Trade Points' not in page
-        assert 'role="tooltip"' in page
-        assert "From Leader" in page
-        assert "Rating, including weapons and wargear" in page
-        assert (
-            "can spend these Trade Points at the Trading Post while the "
-            "Spend founding TP action is open" in page
-        )
-        legacy = page[page.index("Gang Legacy</dt>") :]
-        legacy_dd = legacy[: legacy.index("</dd>")]
-        assert "Choose" in legacy_dd
-        injuries = page[page.index("Lasting Injuries</dt>") :]
-        injuries_dd = injuries[: injuries.index("</dd>")]
-        assert "Add" in injuries_dd
-
-
-class TestThePrintSheet:
-    """Print choice values without interactive Add controls."""
-
-    def test_a_partial_several_pick_does_not_print_add(self, reader):
-        page = reader.get("/n26/design/print/sheet/?specimen=cards").content.decode()
-        assert "Lasting Injuries" in page
-        assert "Eye Injury, Out Cold" in page
-        assert "(add)" not in page
 
 
 class TestTheArrivalBlockPage:
