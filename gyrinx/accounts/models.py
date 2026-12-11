@@ -33,12 +33,6 @@ class PatreonStatus(models.TextChoices):
 
 
 class Badge(Base, Archived):
-    """An admin-created badge whose eligibility comes from BadgeGrant records.
-
-    Uploaded artwork is untrusted and is sanitised when rendered. Archiving
-    removes eligibility without deleting grant history.
-    """
-
     objects: ModelObjects[Self]
 
     slug = models.SlugField(
@@ -101,15 +95,12 @@ class Badge(Base, Archived):
 
     def clean(self):
         super().clean()
-        # The two kinds of badge share one slug namespace, because a profile
-        # stores its selection as a bare slug and cannot say which kind it meant.
         if self.slug in code_badge_slugs():
             raise ValidationError(
                 {"slug": f'"{self.slug}" is the name of a built-in badge.'}
             )
 
     def as_def(self) -> BadgeDef:
-        """Return the immutable display definition for this badge."""
         return BadgeDef(
             slug=self.slug,
             title=self.title,
@@ -122,13 +113,6 @@ class Badge(Base, Archived):
 
 
 class BadgeGrant(Base):
-    """Grant a badge to one user or to all users.
-
-    Deleting a grant revokes eligibility and preserves its history. Display
-    selection is resolved on read, so a stored ineligible slug falls back to
-    another eligible badge.
-    """
-
     objects: ModelObjects[Self]
 
     class Audience(models.TextChoices):
@@ -216,15 +200,10 @@ class BadgeGrant(Base):
 @receiver(post_save, sender=BadgeGrant)
 @receiver(post_delete, sender=BadgeGrant)
 def _clear_badge_cache(sender, **kwargs):
-    """Invalidate the local badge cache after badge or grant writes."""
     invalidate_granted_badges()
 
 
 class UserProfile(Base):
-    """
-    UserProfile stores additional information about users.
-    """
-
     objects: ModelObjects[Self]
 
     user = models.OneToOneField(
@@ -277,7 +256,6 @@ class UserProfile(Base):
         "account page.",
     )
 
-    # Keep the existing data and history tables when using the accounts app label.
     history = HistoricalRecords(table_name="core_historicaluserprofile")
 
     class Meta:
@@ -289,26 +267,17 @@ class UserProfile(Base):
         return f"{self.user.username} profile"
 
     def record_tos_agreement(self):
-        """Record that the user has agreed to the ToS."""
         self.tos_agreed_at = timezone.now()
         self.save()
 
-    # Derive supporter eligibility from current account state. A stored Patreon
-    # tier may remain after membership lapses, so it also requires ACTIVE status.
-
     @property
     def current_tier_rank(self) -> int:
-        """Rank of the user's current badge-eligible tier (0 if none).
-
-        Returns 0 unless the user is an active Patreon supporter at a paid tier.
-        """
         if self.patreon_status != PatreonStatus.ACTIVE:
             return 0
         return rank_for_tier_title(self.patreon_tier)
 
     @property
     def unlocked_badges(self) -> list[BadgeDef]:
-        """Patreon badges the user is allowed to display (tiers up to theirs)."""
         rank = self.current_tier_rank
         if rank <= 0:
             return []
@@ -316,45 +285,16 @@ class UserProfile(Base):
 
     @cached_property
     def _own_badge_grant_ids(self) -> set[uuid.UUID]:
-        """Ids of the badges granted to this person by name.
-
-        The one part of working out a badge that reaches the database per user,
-        so it is cached on the instance: ``available_badges`` is read twice on
-        the way to ``display_badge`` — once directly, once through
-        ``eligible_badge_slugs`` — and every page that draws a username does
-        that. Call sites rendering many users should still ``prefetch_related``
-        the grants, or each user costs a query.
-
-        Cached for the life of the instance, alongside ``display_badge``.
-        Granting or revoking a badge and then drawing it again means reloading
-        the profile, which is what every write path here already does.
-        """
         return {grant.badge_id for grant in self.user.badge_grants.all()}
 
     @property
     def granted_badges(self) -> list[BadgeDef]:
-        """Badges this user holds because somebody granted them one.
-
-        Two sources, both read from the cached badge table rather than the
-        database: the grants naming this person, and the grants naming
-        everybody. Grants are looked up by ``badge_id`` so this needs no join.
-        The grants naming everybody are read here rather than cached with the
-        rest, so retiring a badge still takes effect on the shared cache's terms.
-        """
         badges = granted_badges_by_id()
         held = self._own_badge_grant_ids | set(everyone_badge_ids())
         return [badges[badge_id] for badge_id in held if badge_id in badges]
 
     @property
     def available_badges(self) -> list[BadgeDef]:
-        """Every badge the user may display.
-
-        Three sources: the Patreon tiers they have unlocked, the staff badge if
-        they are staff, and anything granted to them or to everybody. Staff is
-        just another badge here (opt-out, shown by default like the Patreon
-        ones), gated on ``User.is_staff`` so it retracts automatically when
-        staff access is removed.
-        """
         badges = list(self.unlocked_badges)
         if self.user.is_staff:
             badges.append(STAFF_BADGE)
@@ -363,29 +303,10 @@ class UserProfile(Base):
 
     @property
     def eligible_badge_slugs(self) -> set[str]:
-        """Slugs of every badge currently available to the user."""
         return {b.slug for b in self.available_badges}
 
     @cached_property
     def display_badge(self) -> BadgeDef | None:
-        """The badge to render, or ``None``.
-
-        Eligible users display a badge by default — the highest-ranked one they
-        have — without having to choose. The rules, in order:
-
-        * No available badges → nothing (lapsed supporters / ex-staff).
-        * Explicit ``HIDE_BADGE`` opt-out → nothing.
-        * An explicit, still-available selection → that badge (e.g. an Uphiver
-          who prefers to show the Scummer badge, or a staff member showing a
-          Patreon tier instead). A badge that does not show automatically can
-          still be picked; choosing it is the whole point of it being there.
-        * Otherwise (no choice, or a stale selection) → the highest-ranked
-          available badge that shows automatically. Staff outranks the Patreon
-          tiers, which outrank granted badges, so a supporter who is also a
-          playtester keeps showing their supporter badge.
-        * If nothing available shows automatically → nothing. Somebody whose
-          only badge is opt-in has not opted in yet.
-        """
         available = self.available_badges
         if not available:
             return None
@@ -396,6 +317,4 @@ class UserProfile(Base):
         automatic = [badge for badge in available if badge.auto_display]
         if not automatic:
             return None
-        # Select by rank rather than list position so it doesn't depend on
-        # registry ordering.
         return max(automatic, key=lambda b: b.rank)

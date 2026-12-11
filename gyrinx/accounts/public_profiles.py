@@ -1,9 +1,3 @@
-"""Public account presentation supplied by each edition.
-
-Edition readers own visibility and queries. The platform owns the account,
-canonical address and shared page, and receives only prepared display data.
-"""
-
 from collections.abc import Callable
 from dataclasses import dataclass
 from urllib.parse import urlencode
@@ -59,7 +53,6 @@ def register_profile_source(source: ProfileSource):
 
 
 def profile_person(username):
-    """An exact active username wins; a case fallback must be unambiguous."""
     people = (
         get_user_model()
         .objects.filter(is_active=True)
@@ -88,7 +81,6 @@ def profile_redirect(request, person, default_tab=None):
 
 
 def user_profile(request, username):
-    """Public edition listings, with owner-only records filtered by readers."""
     person = profile_person(username)
     tab = request.GET.get("tab")
     if tab not in EDITIONS:

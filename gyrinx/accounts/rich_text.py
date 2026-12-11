@@ -1,5 +1,3 @@
-"""Turn sanitised notification content into React-renderable text and elements."""
-
 from html.parser import HTMLParser
 
 from gyrinx.site.templatetags.platform_tags import safe_rich_text
@@ -14,7 +12,7 @@ def rich_text_nodes(value):
 
         def handle_starttag(self, tag, attrs):
             attributes = dict(attrs)
-            # React requires a style object; the sanitizer already filtered CSS.
+            # React requires a style object.
             style = {}
             for declaration in attributes.pop("style", "").split(";"):
                 if ":" in declaration:

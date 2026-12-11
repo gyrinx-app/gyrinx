@@ -1,5 +1,3 @@
-"""Combined platform account screens; allauth owns authentication operations."""
-
 from allauth.account.internal.flows import manage_email
 from allauth.account.views import EmailView, PasswordChangeView, PasswordSetView
 from allauth.mfa.base.views import IndexView
@@ -75,7 +73,6 @@ class SettingsView(EmailView):
             if form.is_valid():
                 return self.form_valid(form)
             return self.form_invalid(form)
-        # Resending and cancelling a pending email retain allauth's contracts.
         return super().post(request, *args, **kwargs)
 
     def form_valid(self, form):

@@ -18,7 +18,6 @@ from django.utils.translation import gettext as _
 from gyrinx import artwork
 from gyrinx.accounts.models import Badge, BadgeGrant, UserProfile
 
-#: Where uploaded badge artwork lands in the site's storage.
 BADGE_UPLOAD_PREFIX = "badges/"
 
 
@@ -247,11 +246,6 @@ def add_profiles_to_group(modeladmin, request, queryset):
 
 
 def _grant_badge(modeladmin, request, users, selected, action_name):
-    """Confirm and grant one badge to users selected through users or profiles.
-
-    Preserve existing grants and report their count so repeated submissions
-    can add recipients without failing on duplicates.
-    """
     if request.POST.get("post") == "yes":
         badge = Badge.objects.filter(pk=request.POST.get("badge")).first()
         if badge is None:
@@ -263,7 +257,6 @@ def _grant_badge(modeladmin, request, users, selected, action_name):
         reason = (request.POST.get("reason") or "").strip()
         granted = 0
         for user in users:
-            # Match the grant's unique key so existing grants are counted without an integrity error.
             _, created = BadgeGrant.objects.get_or_create(
                 badge=badge,
                 user=user,
@@ -308,11 +301,6 @@ def grant_badge_to_profiles(modeladmin, request, queryset):
 
 
 class BadgeForm(forms.ModelForm):
-    """Upload badge artwork or use a stored artwork address.
-
-    The upload helper stores the file and writes its URL to artwork_url.
-    """
-
     artwork_upload = forms.FileField(
         required=False,
         label="Upload a drawing",
@@ -340,11 +328,6 @@ class BadgeForm(forms.ModelForm):
 
 
 def resolve_people(text):
-    """Resolve comma-separated or line-separated usernames and email addresses.
-
-    Match case-insensitively, deduplicate accounts and return unmatched inputs
-    separately so the admin can correct missing recipients.
-    """
     identifiers = [
         part.strip()
         for line in (text or "").splitlines()
@@ -387,7 +370,6 @@ class BadgeAdmin(admin.ModelAdmin):
         ]
 
     def grant_to_list_view(self, request):
-        """Grant a badge to accounts resolved from pasted usernames or email addresses."""
         granted, already, missing, people = 0, 0, [], []
         pasted = ""
 
@@ -428,13 +410,12 @@ class BadgeAdmin(admin.ModelAdmin):
 
     @admin.display(description="Badge")
     def preview(self, obj):
-        """Render the badge's inline artwork for the admin list."""
         svg = obj.as_def().inline_svg()
         if not svg:
             return "—"
         return format_html(
             '<span style="display:inline-block;width:1.5rem;height:1.5rem">{}</span>',
-            mark_safe(svg),  # nosec B308 B703 - sanitised by as_def().inline_svg()
+            mark_safe(svg),  # nosec B308 B703
         )
 
     @admin.display(description="Granted to")
@@ -510,10 +491,6 @@ class GroupAdmin(BaseGroupAdmin):
 
 @admin.action(description="Show verification links for selected email addresses")
 def show_verification_links(modeladmin, request, queryset):
-    """
-    Show email verification links for unverified email addresses.
-    This allows manual sending of verification emails when automatic emails are blocked.
-    """
     selected = queryset.values_list("pk", flat=True)
 
     if request.POST.get("download_csv"):
@@ -575,5 +552,4 @@ class EmailAddressAdmin(AllauthEmailAddressAdmin):
     actions = AllauthEmailAddressAdmin.actions + [show_verification_links]
 
     def has_add_permission(self, request):
-        # Email creation must use the verification flow.
         return False
