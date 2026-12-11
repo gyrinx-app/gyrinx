@@ -6,9 +6,11 @@
     python scripts/rule_checks.py cotton
     python scripts/rule_checks.py alpine
     python scripts/rule_checks.py microcopy
+    python scripts/rule_checks.py safe
     python scripts/rule_checks.py --self-test
     python scripts/rule_checks.py raw-markup --update
     python scripts/rule_checks.py alpine --update
+    python scripts/rule_checks.py safe --update
     python scripts/rule_checks.py raw-markup --list btn
     python scripts/rule_checks.py --hook
     python scripts/rule_checks.py microcopy --hook
@@ -246,7 +248,7 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument(
         "--update",
         action="store_true",
-        help="Rewrite ceiling baselines. The hook and CI do not pass this.",
+        help="Rewrite baselines. The hook and CI do not pass this.",
     )
     parser.add_argument(
         "--hook",

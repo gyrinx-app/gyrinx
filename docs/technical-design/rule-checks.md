@@ -5,7 +5,7 @@ pull request. The guidance is the `AGENTS.md` files, `.agents/skills/`,
 `.github/instructions/`, and `.github/copilot-instructions.md`. This
 document is the target shape: one catalogue, the tool that already expresses
 each kind of rule, and one small runner for what those tools cannot say.
-Steps 1, 2, and 4 through 6 have landed; the inventory records what is wired now.
+Steps 1, 2, and 4 through 7 have landed; the inventory records what is wired now.
 
 ## Inventory
 
@@ -26,6 +26,7 @@ is still custom code; it is one program instead of a new script per rule.
 | `scripts/check_n26_design.mjs` | rolldown AST of island source; ESLint React Hooks rules via `scripts/check_n26_react_hooks.mjs` | ci-checks `lint:n26-design` and `test:n26-design` | Reactor's script. Leave it. |
 | `scripts/check_n26_endpoints.py` | Python `ast` of player routes; rolldown scan in `scripts/n26_endpoint_sites.mjs` | ci-checks "Check N26 workflow endpoints" (`node --test scripts/n26_endpoint_sites.test.mjs`); `gyrinx/tests/test_check_n26_endpoints.py`; baseline `n26/frontend/tooling/endpoint-baseline.json` | No. Contracts and the baseline stay custom. |
 | `scripts/rule_checks.py` `microcopy` | regex plus `tokenize` on Python strings | pre-commit `rule-checks` via `scripts/rule_checks.sh`; ci-checks; Claude PostToolUse `scripts/rule_checks.sh microcopy --hook`; `gyrinx/tests/test_rule_checks.py`; diff base in `test_microcopy_diff_base.py` | Landed. Severity warn. CLI exits 0. `--hook` exits 2. The word list is data. |
+| `scripts/rule_checks.py` `safe` | regex for the `\|safe` filter and `{% filter safe %}`, skipping template comments | pre-commit `rule-checks` via `scripts/rule_checks.sh`; ci-checks; `gyrinx/tests/test_rule_checks.py` | Landed. Known-set baseline `scripts/rule_checks/baseline/safe.json`. A removed call may leave a stale entry. |
 | `scripts/check_core_suite_bounds.py` | integer bounds on a collected count | `test.yaml` after `pytest -m core --collect-only` | No. Suite budget. |
 | `scripts/check_flatpages_browser.py` | Playwright against a running Help page | manual | No. Not a lint. |
 | `scripts/check_security_mermaid.mjs` | mermaid parser on `docs/security` | pre-commit; `npm run fmt-check` inside ci-checks | No. Doc syntax. |
@@ -67,11 +68,14 @@ print, and exit on their own. Baselines do not share a shape:
 `scripts/rule_checks/baseline/alpine.json` (per-template ceilings and kit
 weights), `n26/frontend/tooling/design-baseline.json` (per-rule counts, and
 ci-checks diffs it against the pull-request base),
-`bandit/bandit-baseline.json`. Cotton suppressions are
+`bandit/bandit-baseline.json`,
+`scripts/rule_checks/baseline/safe.json` (known-set of `|safe` calls; a
+stale entry does not fail). Cotton suppressions are
 `scripts/rule_checks/allow/cotton.json`. Alpine's uncharged kit caps
 (`UNCHARGED_TAGS`, `UNCHARGED_PATHS`) stay constants in
 `scripts/rule_checks/rules/alpine.py`. Raw-markup path exclusions are
-`scripts/rule_checks/allow/raw-markup.json`. Django checks share
+`scripts/rule_checks/allow/raw-markup.json`. Safe scratch-template
+exclusions are `scripts/rule_checks/allow/safe.json`. Django checks share
 `django.core.checks.Error` and an id.
 
 ## Pattern classes
@@ -123,9 +127,12 @@ imports stay with Reactor.
 - Cotton component files must not end in a newline. Enforced by pytest
   because djlint and `end-of-file-fixer` exclude those directories on
   purpose.
-- `|safe` on user content is forbidden; `safe_rich_text` is the filter.
-  Stated in root `AGENTS.md` and `n23/core/templates/AGENTS.md`. The XSS
-  tests cover the filter. No check walks call sites.
+- `|safe` is the `safe` rule (`python scripts/rule_checks.py safe`). A new
+  call fails. Current calls are the known-set in
+  `scripts/rule_checks/baseline/safe.json`; removing one may leave a stale
+  entry. Rich text uses `safe_rich_text`, which already returns a safe
+  string. `{# ... #}` and `{% comment %}` are not calls. Scratch templates
+  are path exclusions in `scripts/rule_checks/allow/safe.json`.
 - Alpine in N26 templates must not rise (`python scripts/rule_checks.py alpine`).
 - N26 island design utilities are a separate ratchet (Reactor).
 - `scripts/lint_templates.py` flags old class names and is not run.
@@ -407,8 +414,18 @@ scripts it deletes. Do not combine them.
    `scripts/rule_checks.sh microcopy --hook`.
    `gyrinx/tests/test_rule_checks.py` covers the warn exit codes.
    `gyrinx/tests/test_microcopy_diff_base.py` still locks the diff base.
-7. **`|safe`** as a `known-set` baseline, so current call sites do not
-   turn the build red. New ones fail.
+7. **`|safe`.** Done. `safe` (`scripts/rule_checks/rules/safe.py`) is a
+   known-set. `scripts/rule_checks/baseline/safe.json` lists each current
+   call as the path plus the normalised expression (`{{ value|safe }}`,
+   `{% filter safe %}`). A new call fails. A removed call may leave a
+   stale entry; the known-set does not demand that the file shrink.
+   `{# ... #}` and `{% comment %}` are not calls. `| safe` is the same
+   filter. `safe_rich_text` without a following `|safe` is not a match.
+   Pytest scratch templates are path exclusions in
+   `scripts/rule_checks/allow/safe.json`. `--update` rewrites the
+   baseline; the hook and CI do not pass it. `--self-test` uses
+   `scripts/rule_checks/examples/safe/`. The same `rule-checks` hook
+   and ci-checks step run it.
 8. **Cotton newline** as a file rule in the runner. The pytest in
    `test_cotton_badge.py` stays until Pruner removes it.
 

@@ -81,7 +81,9 @@ not work — so they will not show up in manual testing.
   `.claude/notes/cotton-whitespace-and-toolchain-decisions.md`.
 - **No client-side form mutation.** Variant pickers are server-rendered links with
   the state in the query string, not JS that rewrites the form.
-- **`|safe` never touches user content.** Use `safe_rich_text`.
+- **A new `|safe` fails `safe`.** `python scripts/rule_checks.py` keeps the
+  calls in `scripts/rule_checks/baseline/safe.json`. Use `safe_rich_text` or
+  auto-escaping.
 - One `<h1>` per page; heading levels do not skip. Use `.h3`/`.h5` to change size.
 - Icons are hyphenated Bootstrap Icons (`bi-pencil`, not `bi bi-pencil`) and
   decorative ones need `aria-hidden="true"`. Icon-only controls need an accessible

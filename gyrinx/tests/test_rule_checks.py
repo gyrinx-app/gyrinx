@@ -51,9 +51,12 @@ def test_rule_checks_self_test_and_repo_scan():
     assert "alpine ok: passed" in self_test.stdout
     assert "microcopy fail: passed" in self_test.stdout
     assert "microcopy ok: passed" in self_test.stdout
+    assert "safe fail: passed" in self_test.stdout
+    assert "safe ok: passed" in self_test.stdout
     assert "raw-markup: ok" in repo.stdout
     assert "cotton: ok" in repo.stdout
     assert "alpine: ok" in repo.stdout
+    assert "safe: ok" in repo.stdout
 
 
 def test_microcopy_warn_exits_0_and_hook_exits_2(tmp_path, monkeypatch, capsys):
@@ -122,3 +125,71 @@ def test_microcopy_hook_scans_an_unquoted_python_fragment(
 
     assert runner.main(["microcopy", "--hook"]) == 2
     assert "successfully" in capsys.readouterr().err
+
+
+def test_safe_known_set_fails_a_new_call_and_keeps_a_stale_entry(
+    tmp_path, monkeypatch, capsys
+):
+    """A new |safe fails. Comments, safe_rich_text, and a removed call do not.
+
+    --update rewrites the known-set, including dropping the stale entry.
+    The hook and CI do not pass --update.
+    """
+    runner = _load_runner()
+    page = tmp_path / "gyrinx" / "templates" / "page.html"
+    page.parent.mkdir(parents=True)
+    page.write_text(
+        "{# {{ hidden | safe }} #}\n"
+        "{% comment %}{{ hidden_block|safe }}{% endcomment %}\n"
+        "<p>{{ note|safe_rich_text }}</p>\n"
+        "<p>{{ kept | safe }}</p>\n"
+        "<p>{{ fresh | safe }}</p>\n"
+        "{% filter safe %}trusted{% endfilter %}\n",
+        encoding="utf-8",
+    )
+    baseline = tmp_path / "scripts" / "rule_checks" / "baseline" / "safe.json"
+    baseline.parent.mkdir(parents=True)
+    baseline.write_text(
+        json.dumps(
+            {
+                "policy": "known-set",
+                "sites": [
+                    "gyrinx/templates/page.html {{ kept|safe }}",
+                    "gyrinx/templates/retired.html {{ gone|safe }}",
+                ],
+            },
+            indent=2,
+        )
+        + "\n",
+        encoding="utf-8",
+    )
+    monkeypatch.setattr(runner, "repo_root", lambda: tmp_path)
+    monkeypatch.setattr(runner.sys, "stdin", io.StringIO(""))
+
+    assert runner.main(["safe"]) == 1
+    failed = capsys.readouterr()
+    assert "safe: error: gyrinx/templates/page.html:5:" in failed.out
+    assert "{{ fresh|safe }}" in failed.out
+    assert "safe: error: gyrinx/templates/page.html:6:" in failed.out
+    assert "{% filter safe %}" in failed.out
+    assert "safe_rich_text, which returns a safe string" in failed.out
+    assert "auto-escaping" in failed.out
+    assert "scripts/rule_checks/baseline/safe.json" in failed.out
+    assert "hidden" not in failed.out
+    assert "note|safe_rich_text" not in failed.out
+    assert "gone|safe" not in failed.out
+    assert "{{ kept|safe }}" not in failed.out
+
+    assert runner.main(["safe", "--update"]) == 0
+    written = json.loads(baseline.read_text(encoding="utf-8"))
+    assert written["policy"] == "known-set"
+    assert written["sites"] == [
+        "gyrinx/templates/page.html {% filter safe %}",
+        "gyrinx/templates/page.html {{ fresh|safe }}",
+        "gyrinx/templates/page.html {{ kept|safe }}",
+    ]
+    assert "gone|safe" not in baseline.read_text(encoding="utf-8")
+    capsys.readouterr()
+
+    assert runner.main(["safe"]) == 0
+    assert "safe: ok" in capsys.readouterr().out

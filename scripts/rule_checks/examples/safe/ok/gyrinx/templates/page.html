@@ -1,0 +1,7 @@
+{# {{ commented|safe }} #}
+{% comment %}
+{{ commented_block|safe }}
+{% filter safe %}hidden{% endfilter %}
+{% endcomment %}
+<p>{{ note|safe_rich_text }}</p>
+<p>{{ known | safe }}</p>

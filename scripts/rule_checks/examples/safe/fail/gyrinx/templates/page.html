@@ -1,0 +1,7 @@
+{# {{ commented|safe }} #}
+{% comment %}
+{{ commented_block|safe }}
+{% endcomment %}
+<p>{{ note|safe_rich_text }}</p>
+<p>{{ fresh | safe }}</p>
+{% filter safe %}trusted{% endfilter %}

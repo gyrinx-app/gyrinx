@@ -1,0 +1,14 @@
+[
+  {
+    "path": "gyrinx/templates/_cotton_test",
+    "snippet": "",
+    "violation": "",
+    "reason": "Pytest writes and deletes throwaway templates here during the run. They are not product call sites and can vanish mid-scan."
+  },
+  {
+    "path": "n23/core/templates/cotton_test/",
+    "snippet": "",
+    "violation": "",
+    "reason": "Pytest writes and deletes throwaway templates here during the run. They are not product call sites and can vanish mid-scan."
+  }
+]

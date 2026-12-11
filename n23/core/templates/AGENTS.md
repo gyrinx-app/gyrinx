@@ -77,9 +77,9 @@ the gate, fix the call site.
 - Feedback goes in `<c-callout>`; neutral grouped content goes in `<c-box>`. Don't reach for
   `alert` classes or hand-write a bordered box. Bootstrap `card` stays reserved for fighter
   grids and equipment categories.
-- Never apply `|safe` directly to user-supplied content. Sanitize first — the project ships
-  the `safe_rich_text` template filter (in `gyrinx/site/templatetags/platform_tags.py`) for this.
-  Only use `|safe` on values you control or that have already been sanitized.
+- A new `|safe` fails the `safe` rule (`python scripts/rule_checks.py`). Use
+  `safe_rich_text`, which returns a safe string, or leave the value auto-escaped.
+  Current calls are listed in `scripts/rule_checks/baseline/safe.json`.
 - **No client-side form mutation.** Variant pickers (kind/mode switches that
   change which fields are visible, which options a `<select>` has, or which
   fields are required) are server-rendered `<a>` links pointing at the same
