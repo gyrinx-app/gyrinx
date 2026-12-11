@@ -422,7 +422,9 @@ scripts it deletes. Do not combine them.
    stale entry; the known-set does not demand that the file shrink.
    `{# ... #}` and `{% comment %}` are not calls, including a note on
    the comment tag. A `{# #}` comment that contains `{% comment %}` does
-   not open a block. `|safe` inside a quoted argument is not a call.
+   not open a block. `{% verbatim %}` is raw text until the matching
+   `{% endverbatim %}` (or the same name). `|safe` inside a quoted
+   argument is not a call.
    `| safe` is the same filter. `safe_rich_text` without a following
    `|safe` is not a match.
    Pytest scratch templates are path exclusions in

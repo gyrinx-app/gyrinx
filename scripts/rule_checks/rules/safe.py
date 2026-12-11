@@ -12,8 +12,10 @@ pytest scratch templates.
 follows it. ``{# ... #}`` and ``{% comment %}`` are not calls, including a
 note on the comment tag (``{% comment "retired" %}``). A ``{# #}`` comment
 is not a block comment even when it contains the words ``{% comment %}``.
-``|safe`` inside a quoted argument is not a call. ``{% filter safe %}`` is
-the same filter in tag form.
+``|safe`` inside a quoted argument is not a call. ``{% verbatim %}`` is
+raw text until the matching ``{% endverbatim %}`` (or the same name), so a
+``{% comment %}`` inside it does not stay open and a ``|safe`` inside it
+is not a call. ``{% filter safe %}`` is the same filter in tag form.
 
 Scan roots are ``gyrinx``, ``n23``, and ``n26``. ``scripts/rule_checks/examples/``
 is outside those roots.
@@ -116,18 +118,31 @@ def _safe_hits(token: str) -> int:
 def _calls(text: str) -> list[tuple[int, str]]:
     """Live ``|safe`` calls as ``(offset, normalised token)``.
 
-    Tokens are read in order. ``{# #}`` is skipped, so a comment that
+    Tokens are read in order. ``{% verbatim %}`` is handled first, the way
+    Django's lexer does: only ``{% endverbatim %}`` or
+    ``{% endverbatim <same name> %}`` closes it, and tags inside it are
+    not comments or filters. ``{# #}`` is skipped, so a comment that
     contains ``{% comment %}`` does not open a block. ``{% comment "note" %}``
     through the matching ``{% endcomment %}`` is skipped. The recorded
     expression is the original token, not the unquoted slice.
     """
     calls: list[tuple[int, str]] = []
     in_comment = False
+    # Django stores the exact closing-tag content, e.g. "endverbatim name".
+    verbatim_end: str | None = None
     for match in _TOKEN.finditer(text):
         token = match.group(0)
         if token.startswith("{#"):
             continue
         if token.startswith("{%"):
+            content = token[2:-2].strip()
+            if verbatim_end is not None:
+                if content == verbatim_end:
+                    verbatim_end = None
+                continue
+            if content[:9] in ("verbatim", "verbatim "):
+                verbatim_end = "end" + content
+                continue
             body = _tag_body(token)
             word = body.split(None, 1)[0] if body else ""
             if in_comment:
@@ -137,7 +152,7 @@ def _calls(text: str) -> list[tuple[int, str]]:
             if word == "comment":
                 in_comment = True
                 continue
-        elif in_comment:
+        elif in_comment or verbatim_end is not None:
             continue
         hits = _safe_hits(token)
         if not hits:

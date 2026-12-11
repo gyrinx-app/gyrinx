@@ -8,4 +8,8 @@
 <p>{{ value|default:"{%"|safe }}</p>
 <p>{{ note|safe_rich_text }}</p>
 <p>{{ fresh | safe }}</p>
+{% verbatim %}
+    {% comment %}
+{% endverbatim %}
+<p>{{ live | safe }}</p>
 {% filter safe %}trusted{% endfilter %}

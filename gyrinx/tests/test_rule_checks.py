@@ -203,6 +203,8 @@ def test_safe_rule_tokenises_comments_and_quoted_arguments(
     {% comment "note" %} is a real block comment. A {# #} comment that
     contains the words {% comment %} does not open one. |safe inside a
     quoted filter argument is text. |safe after a quoted {% is a call.
+    {% verbatim %} is raw text until the matching endverbatim tag, so a
+    comment tag inside it does not stay open.
     """
     runner = _load_runner()
     page = tmp_path / "gyrinx" / "templates" / "page.html"
@@ -221,7 +223,11 @@ def test_safe_rule_tokenises_comments_and_quoted_arguments(
         "{# {% endcomment %} #}\n"
         "{{ still_buried|safe }}\n"
         "{% endcomment %}\n"
-        "{{ kept|safe }}\n",
+        "{{ kept|safe }}\n"
+        "{% verbatim %}{% comment %}{% endverbatim %}{{ live | safe }}\n"
+        "{% verbatim %}{{ literal|safe }}{% endverbatim %}\n"
+        "{% verbatim block %}{{ named|safe }}{% endverbatim %}"
+        "{{ still_named|safe }}{% endverbatim block %}{{ after_named | safe }}\n",
         encoding="utf-8",
     )
     baseline = tmp_path / "scripts" / "rule_checks" / "baseline" / "safe.json"
@@ -251,3 +257,10 @@ def test_safe_rule_tokenises_comments_and_quoted_arguments(
     assert "buried|safe" not in failed
     assert "still_buried|safe" not in failed
     assert "{{ kept|safe }}" not in failed
+    assert "gyrinx/templates/page.html:14:" in failed
+    assert "{{ live|safe }}" in failed
+    assert "gyrinx/templates/page.html:16:" in failed
+    assert "{{ after_named|safe }}" in failed
+    assert "{{ literal|safe }}" not in failed
+    assert "{{ named|safe }}" not in failed
+    assert "still_named" not in failed
