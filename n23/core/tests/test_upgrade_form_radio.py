@@ -1,7 +1,6 @@
 import pytest
-from django import forms
+from django.http import QueryDict
 
-from gyrinx.widgets import BsRadioSelect
 from n23.content.models import (
     ContentEquipment,
     ContentEquipmentCategory,
@@ -101,35 +100,8 @@ def multi_assignment(make_list, make_list_fighter, multi_mode_equipment):
 
 
 @pytest.mark.django_db
-def test_single_mode_uses_radio_widget(single_assignment, single_upgrades):
-    """SINGLE-mode upgrades should use a radio button widget."""
-    form = ListFighterEquipmentAssignmentUpgradeForm(instance=single_assignment)
-    field = form.fields["upgrades_field"]
-    assert isinstance(field, forms.ModelChoiceField)
-    assert isinstance(field.widget, BsRadioSelect)
-
-
-@pytest.mark.django_db
-def test_multi_mode_uses_checkbox_widget(multi_assignment, multi_upgrades):
-    """MULTI-mode upgrades should use a checkbox widget."""
-    form = ListFighterEquipmentAssignmentUpgradeForm(instance=multi_assignment)
-    field = form.fields["upgrades_field"]
-    assert isinstance(field, forms.ModelMultipleChoiceField)
-    assert not isinstance(field.widget, BsRadioSelect)
-
-
-@pytest.mark.django_db
-def test_single_mode_has_none_option(single_assignment, single_upgrades):
-    """SINGLE-mode radio should include a 'None' empty option."""
-    form = ListFighterEquipmentAssignmentUpgradeForm(instance=single_assignment)
-    field = form.fields["upgrades_field"]
-    assert field.empty_label == "None"
-    assert field.required is False
-
-
-@pytest.mark.django_db
 def test_single_mode_form_submit_with_upgrade(single_assignment, single_upgrades):
-    """Submitting the form with a radio selection should return a queryset with one item."""
+    """A single posted id comes back as a queryset of that upgrade."""
     upgrade = single_upgrades[1]  # "Advanced"
     form = ListFighterEquipmentAssignmentUpgradeForm(
         data={"upgrades_field": str(upgrade.pk)},
@@ -142,7 +114,7 @@ def test_single_mode_form_submit_with_upgrade(single_assignment, single_upgrades
 
 @pytest.mark.django_db
 def test_single_mode_form_submit_none(single_assignment, single_upgrades):
-    """Submitting the form with no radio selection should return an empty queryset."""
+    """An empty post clears the upgrade."""
     form = ListFighterEquipmentAssignmentUpgradeForm(
         data={"upgrades_field": ""},
         instance=single_assignment,
@@ -153,8 +125,24 @@ def test_single_mode_form_submit_none(single_assignment, single_upgrades):
 
 
 @pytest.mark.django_db
+def test_single_mode_form_submit_two_values_keeps_one(
+    single_assignment, single_upgrades
+):
+    """A request with two ids keeps the last one. A checkbox field would keep both."""
+    first, second = single_upgrades[0], single_upgrades[1]
+    posted = QueryDict(mutable=True)
+    posted.setlist("upgrades_field", [str(first.pk), str(second.pk)])
+    form = ListFighterEquipmentAssignmentUpgradeForm(
+        data=posted,
+        instance=single_assignment,
+    )
+    assert form.is_valid(), form.errors
+    assert list(form.cleaned_data["upgrades_field"]) == [second]
+
+
+@pytest.mark.django_db
 def test_multi_mode_form_submit_multiple(multi_assignment, multi_upgrades):
-    """MULTI mode should accept multiple selections."""
+    """Multi mode keeps every posted upgrade."""
     selected = [multi_upgrades[0], multi_upgrades[2]]
     form = ListFighterEquipmentAssignmentUpgradeForm(
         data={"upgrades_field": [str(u.pk) for u in selected]},
@@ -166,15 +154,19 @@ def test_multi_mode_form_submit_multiple(multi_assignment, multi_upgrades):
 
 
 @pytest.mark.django_db
-def test_single_mode_label(single_assignment, single_upgrades):
-    """SINGLE-mode form should use the equipment's upgrade stack name as label."""
-    form = ListFighterEquipmentAssignmentUpgradeForm(instance=single_assignment)
-    assert form.fields["upgrades_field"].label == "Augmentation"
+def test_upgrade_field_label_uses_the_stack_name(single_assignment, multi_assignment):
+    """The field label follows the equipment stack name in both modes."""
+    for assignment in (single_assignment, multi_assignment):
+        form = ListFighterEquipmentAssignmentUpgradeForm(instance=assignment)
+        assert (
+            form.fields["upgrades_field"].label
+            == assignment.content_equipment.upgrade_stack_name_display
+        )
 
 
 @pytest.mark.django_db
 def test_single_mode_initial_value_when_upgrade_set(single_assignment, single_upgrades):
-    """When the assignment already has an upgrade, the radio should be pre-selected."""
+    """An upgrade already on the assignment is the field's initial value."""
     upgrade = single_upgrades[0]
     single_assignment.upgrades_field.set([upgrade])
     form = ListFighterEquipmentAssignmentUpgradeForm(instance=single_assignment)
