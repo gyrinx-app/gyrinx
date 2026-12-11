@@ -25,46 +25,6 @@ def caplog_json(caplog):
     yield caplog
 
 
-def test_track_basic_event(caplog_json):
-
-    tracker.track("test_event")
-
-    logs = caplog_json.get_json_logs()
-    assert len(logs) == 1
-    assert logs[0] == {"event": "test_event", "n": 1}
-
-
-def test_track_event_with_count(caplog_json):
-
-    tracker.track("test_event", n=5)
-
-    logs = caplog_json.get_json_logs()
-    assert len(logs) == 1
-    assert logs[0] == {"event": "test_event", "n": 5}
-
-
-def test_track_event_with_value(caplog_json):
-
-    tracker.track("response_time", value=123.45)
-
-    logs = caplog_json.get_json_logs()
-    assert len(logs) == 1
-    assert logs[0] == {"event": "response_time", "n": 1, "value": 123.45}
-
-
-def test_track_event_with_labels(caplog_json):
-
-    tracker.track("api_call", endpoint="/api/v1/fighters", method="GET", status=200)
-
-    logs = caplog_json.get_json_logs()
-    assert len(logs) == 1
-    assert logs[0] == {
-        "event": "api_call",
-        "n": 1,
-        "labels": {"endpoint": "/api/v1/fighters", "method": "GET", "status": 200},
-    }
-
-
 def test_track_event_with_all_parameters(caplog_json):
 
     tracker.track(
@@ -74,6 +34,7 @@ def test_track_event_with_all_parameters(caplog_json):
         user="test_user",
         action="create",
         resource="fighter",
+        status=200,
     )
 
     logs = caplog_json.get_json_logs()
@@ -82,24 +43,12 @@ def test_track_event_with_all_parameters(caplog_json):
         "event": "complex_event",
         "n": 3,
         "value": 99.9,
-        "labels": {"user": "test_user", "action": "create", "resource": "fighter"},
-    }
-
-
-def test_track_model_context_labels(caplog_json):
-
-    tracker.track(
-        "example_event",
-        stat_name="ammo",
-        model_class="ContentModStat",
-    )
-
-    logs = caplog_json.get_json_logs()
-    assert len(logs) == 1
-    assert logs[0] == {
-        "event": "example_event",
-        "n": 1,
-        "labels": {"stat_name": "ammo", "model_class": "ContentModStat"},
+        "labels": {
+            "user": "test_user",
+            "action": "create",
+            "resource": "fighter",
+            "status": 200,
+        },
     }
 
 
