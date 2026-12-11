@@ -36,9 +36,10 @@ or another introductory block. Review the shell as well as its examples.
    subcomponents, `needs=(…)` for runtime dependencies. Do not restate
    props here.
 3. Create `templates/designsystem/demos/<slug>/` with at least one
-   `NN-name.html`. The directory name must match the catalog slug
-   exactly — nothing checks this, and a mismatch silently yields a
-   "No examples yet" page.
+   `NN-name.html`. The numeric prefix sets display order.
+   `python scripts/rule_checks.py gallery-demos` checks the directory
+   against the catalog slug. `demos/refinement/` is not a catalog
+   component: `refinement.py` loads it with `demos_for("refinement")`.
 4. If the component takes domain objects, add fixed sample data to
    `sampledata.py` — real dataclasses built by the real functions, no
    database (the gallery must render on an empty database).
@@ -88,10 +89,10 @@ beyond its summary, source documentation and prop table has no notes.
 
 ## Traps
 
-- Most failures here are silent by design: a missing demo directory, a
-  catalog path that doesn't resolve, and an undeclared prop all render
-  soft fallbacks, not errors. After any change, load the component's
-  gallery page and check the props table and demos actually appear.
+- A catalog path that doesn't resolve, and an undeclared prop, still
+  render soft fallbacks, not errors. After any change, load the
+  component's gallery page and check the props table and demos
+  actually appear.
 - A demo that raises takes the whole component page down with it.
 - Print styling has its own rules: read the header comment in
   `assets/print.css` before touching anything print-shaped, and use
