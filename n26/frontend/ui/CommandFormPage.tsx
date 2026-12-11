@@ -23,23 +23,37 @@ type Props = Pick<
     csrfToken: string;
     cancelUrl: string;
     submitLabel: string;
+    workflow?: {
+        save: (event: FormEvent<HTMLFormElement>) => Promise<void>;
+        errors: Record<string, string[]>;
+        notice: string;
+        pending: boolean;
+        frozen: boolean;
+    };
 };
 
 export function CommandFormPage({
     csrfToken,
     cancelUrl,
     submitLabel,
+    workflow,
     children,
     ...page
 }: Props) {
     const locked = useRef(false);
-    const [pending, setPending] = useState(false);
+    const [localPending, setPending] = useState(false);
     const [uncertain, setUncertain] = useState(false);
-    const [errors, setErrors] = useState<string[]>([]);
+    const [localErrors, setErrors] = useState<string[]>([]);
+    const pending = workflow?.pending ?? localPending;
+    const errors = workflow
+        ? [workflow.notice, ...Object.values(workflow.errors).flat()].filter(
+              Boolean,
+          )
+        : localErrors;
     const summary = useRef<HTMLDivElement>(null);
     useEffect(() => {
-        if (errors.length) summary.current?.focus();
-    }, [errors]);
+        summary.current?.focus();
+    }, [workflow?.errors, workflow?.notice, localErrors]);
     useEffect(() => {
         function restore(event: PageTransitionEvent) {
             if (event.persisted && !uncertain) {
@@ -52,6 +66,7 @@ export function CommandFormPage({
     }, [uncertain]);
 
     async function submit(event: FormEvent<HTMLFormElement>) {
+        if (workflow) return workflow.save(event);
         event.preventDefault();
         if (locked.current) return;
         const fields = new FormData(event.currentTarget);
@@ -130,7 +145,10 @@ export function CommandFormPage({
                     <FieldErrors errors={errors} />
                 </FieldErrorSummary>
             )}
-            <fieldset disabled={pending || uncertain} className="contents">
+            <fieldset
+                disabled={workflow?.frozen ?? (pending || uncertain)}
+                className="contents"
+            >
                 {children}
             </fieldset>
         </WorkflowPage>

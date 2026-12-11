@@ -77,6 +77,7 @@ def asset_catalogue_page(
         "selection": selection,
         "selectionErrors": list(form["asset"].errors),
         "requestKey": str(form["request_key"].value() or ""),
+        "recoveryKey": f"catalogue-assets:{request.user.pk}:{campaign.pk}:{request.GET.get('type', '')}",
         "income": _input(form, "income", "asset-income-override", number=True),
         "empty": f"This campaign has no {noun} to add.",
         "emptyNext": empty_next,

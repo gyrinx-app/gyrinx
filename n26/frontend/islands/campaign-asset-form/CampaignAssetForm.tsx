@@ -15,7 +15,9 @@ import {
     Stack,
     Text,
     UserLink,
+    useWorkflowForm,
 } from "../../ui";
+import { fieldErrors } from "../../http/command";
 import { CommandFormPage } from "../../ui/CommandFormPage";
 import { NativeFormPage } from "../../ui/NativeFormPage";
 import { AssetSelection, type AssetSelectionProps } from "./AssetSelection";
@@ -69,6 +71,7 @@ export type CampaignAssetFormProps = {
           selection: AssetSelectionProps;
           selectionErrors: string[];
           requestKey: string;
+          recoveryKey: string;
           income: InputField;
           empty: string;
           emptyNext: { href: string; label: string };
@@ -200,8 +203,67 @@ function Catalogue(
     );
 }
 
-export function CampaignAssetForm(props: CampaignAssetFormProps) {
+export function CampaignAssetWorkflow(props: CampaignAssetFormProps) {
+    if (props.kind === "catalogue") return <CatalogueCommand page={props} />;
+    return <CampaignAssetForm {...props} />;
+}
+
+function CatalogueCommand({
+    page,
+}: {
+    page: Extract<CampaignAssetFormProps, { kind: "catalogue" }>;
+}) {
+    const workflow = useWorkflowForm({
+        values: { request_key: page.requestKey },
+        errors: {},
+        commandHref: page.action,
+        recoveryKey: page.recoveryKey,
+        csrfToken: page.csrfToken,
+        interpret(status, data) {
+            if (
+                status === 200 &&
+                typeof data.nextUrl === "string" &&
+                data.nextUrl.startsWith("/") &&
+                new URL(data.nextUrl, location.href).origin === location.origin
+            )
+                return { kind: "saved", nextUrl: data.nextUrl };
+            if (status === 422 && fieldErrors(data.errors))
+                return { kind: "invalid", errors: data.errors };
+            return null;
+        },
+    });
+    const recovered = workflow.recoveredSubmission?.body;
+    const selection = recovered
+        ? {
+              ...page.selection,
+              selected: recovered.getAll("asset"),
+              options: page.selection.options.map((option) => ({
+                  ...option,
+                  name: recovered.get("name_" + option.value) ?? "",
+              })),
+          }
+        : page.selection;
+    return (
+        <CampaignAssetForm
+            {...page}
+            workflow={workflow}
+            submitLabel={workflow.uncertain ? "Retry save" : page.submitLabel}
+            selection={selection}
+            requestKey={workflow.values.request_key}
+            income={{
+                ...page.income,
+                value: recovered?.get("income") ?? page.income.value,
+            }}
+        />
+    );
+}
+
+function CampaignAssetForm(
+    props: CampaignAssetFormProps &
+        Pick<ComponentProps<typeof CommandFormPage>, "workflow">,
+) {
     const frame = {
+        workflow: props.workflow,
         action: props.action,
         cancelUrl:
             props.kind === "custom" && props.source

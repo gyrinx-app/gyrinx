@@ -7,7 +7,8 @@
     "client_sites": [
       "n26/frontend/ui/CommandFormPage.tsx#CommandFormPage form WorkflowPage submit",
       "n26/frontend/ui/CommandFormPage.tsx#CommandFormPage.submit postForm",
-      "n26/frontend/islands/campaign-asset-form/CampaignAssetForm.tsx#CampaignAssetForm form CommandFormPage command"
+      "n26/frontend/islands/campaign-asset-form/CampaignAssetForm.tsx#CampaignAssetForm form CommandFormPage command",
+      "n26/frontend/islands/campaign-asset-form/CampaignAssetForm.tsx#CatalogueCommand useWorkflowForm"
     ],
     "django_test": "n26/tests/test_campaign_asset_batches.py::TestBatchSelection::test_the_selected_assets_are_added_together_and_unclaimed",
     "react_test": "n26/frontend/islands/campaign-asset-form/CampaignAssetForm.test.tsx::keeps the catalogue selection after a rejected batch"
