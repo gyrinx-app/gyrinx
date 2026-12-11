@@ -1,4 +1,5 @@
 import json
+from typing import Protocol
 
 from django import forms
 from django.contrib.auth import get_user_model
@@ -237,6 +238,12 @@ class EditCampaignForm(forms.ModelForm):
         return instance
 
 
+class _NamedUser(Protocol):
+    """An account with the username the arbitrator page records."""
+
+    username: str
+
+
 class AddArbitratorForm(forms.Form):
     """Grant a user shared admin (arbitrator) rights on a campaign, by username."""
 
@@ -282,6 +289,13 @@ class AddArbitratorForm(forms.Form):
                 )
         self.user_to_add = user
         return username
+
+    def chosen_user(self) -> _NamedUser:
+        """Return the account selected while cleaning a valid form."""
+        user = self.user_to_add
+        if user is None:
+            raise RuntimeError("A valid arbitrator form has no chosen account.")
+        return user
 
 
 class CampaignAssetTypeForm(forms.ModelForm):

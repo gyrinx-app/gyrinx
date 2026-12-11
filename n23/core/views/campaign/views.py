@@ -161,9 +161,12 @@ class CampaignDetailView(generic.DetailView):
     template_name = "core/campaign/campaign.html"
     context_object_name = "campaign"
 
-    def get_object(self):
+    def get_object(self, queryset=None):
         """
         Retrieve the :model:`core.Campaign` by its `id` with prefetched lists and admins.
+
+        ``queryset`` matches ``SingleObjectMixin.get_object``. This view builds
+        its own query, so a passed queryset is not used.
         """
         return get_object_or_404(
             Campaign.objects.select_related(

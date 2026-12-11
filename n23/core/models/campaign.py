@@ -7,6 +7,7 @@ from django.contrib.auth import get_user_model
 from django.core import validators
 from django.core.exceptions import ObjectDoesNotExist, ValidationError
 from django.db import models, transaction
+from django.db.models.options import Options
 from simple_history.models import HistoricalRecords
 
 from gyrinx.base_models import AppBase
@@ -20,6 +21,9 @@ pylist = list  # Alias for type hinting JSONField to use list type
 
 
 class Campaign(AppBase):
+    # Django's metaclass installs ``_meta``. The annotation is for type checkers.
+    _meta: ClassVar[Options]
+
     # Status choices
     PRE_CAMPAIGN = "pre_campaign"
     IN_PROGRESS = "in_progress"
