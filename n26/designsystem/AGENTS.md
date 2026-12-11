@@ -34,7 +34,11 @@ or another introductory block. Review the shell as well as its examples.
 2. Register it in `catalog.py` in the right `Group` — slug, tag,
    template path, summary, notes, `Part(...)` entries for
    subcomponents, `needs=(…)` for runtime dependencies. Do not restate
-   props here.
+   props here. `python scripts/rule_checks.py gallery-template` checks
+   that each non-empty `template` names a file under
+   `n26/core/templates/cotton/` (including `cotton/ui/`) or the installed
+   django-cotton-ui `templates/cotton/ui/` tree. An empty path is not a
+   file check.
 3. Create `templates/designsystem/demos/<slug>/` with at least one
    `NN-name.html`. The numeric prefix sets display order.
    `python scripts/rule_checks.py gallery-demos` checks the directory
@@ -89,10 +93,9 @@ beyond its summary, source documentation and prop table has no notes.
 
 ## Traps
 
-- A catalog path that doesn't resolve, and an undeclared prop, still
-  render soft fallbacks, not errors. After any change, load the
-  component's gallery page and check the props table and demos
-  actually appear.
+- An undeclared prop still renders a soft fallback, not an error.
+  After any change, load the component's gallery page and check the
+  props table and demos actually appear.
 - A demo that raises takes the whole component page down with it.
 - Print styling has its own rules: read the header comment in
   `assets/print.css` before touching anything print-shaped, and use

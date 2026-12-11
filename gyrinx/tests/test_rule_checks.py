@@ -58,6 +58,8 @@ def test_rule_checks_self_test_and_repo_scan():
     assert "cotton-newline ok: passed" in self_test.stdout
     assert "gallery-demos fail: passed" in self_test.stdout
     assert "gallery-demos ok: passed" in self_test.stdout
+    assert "gallery-template fail: passed" in self_test.stdout
+    assert "gallery-template ok: passed" in self_test.stdout
     assert "n26-apps fail: passed" in self_test.stdout
     assert "n26-apps ok: passed" in self_test.stdout
     assert "raw-markup: ok" in repo.stdout
@@ -66,6 +68,7 @@ def test_rule_checks_self_test_and_repo_scan():
     assert "safe: ok" in repo.stdout
     assert "cotton-newline: ok" in repo.stdout
     assert "gallery-demos: ok" in repo.stdout
+    assert "gallery-template: ok" in repo.stdout
     assert "n26-apps: ok" in repo.stdout
 
 
@@ -368,6 +371,117 @@ def test_gallery_demos_rejects_a_directory_that_is_not_a_slug(
         'no .html demo, so the gallery page says "No examples yet"' in empty
     )
     assert "refinement" not in empty
+
+
+def _write_gallery_template(tmp_path: Path, catalog: str, files: dict[str, str]):
+    catalog_path = tmp_path / "n26" / "designsystem" / "catalog.py"
+    catalog_path.parent.mkdir(parents=True, exist_ok=True)
+    catalog_path.write_text(catalog, encoding="utf-8")
+    for relative, body in files.items():
+        path = tmp_path / relative
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(body, encoding="utf-8")
+
+
+def test_gallery_template_requires_a_resolved_file(tmp_path, monkeypatch, capsys):
+    """A missing path exits 1. An empty path, a local file, and a kit file do not.
+
+    ``..`` is not a path inside the template roots, even when joining it
+    would land on a file that exists.
+    """
+    runner = _load_runner()
+    monkeypatch.setattr(runner, "repo_root", lambda: tmp_path)
+    present = {
+        "n26/core/templates/cotton/n26/badge.html": "<p>badge</p>\n",
+        "n26/core/templates/cotton/ui/button.html": "<p>button</p>\n",
+        "n26/core/templates/cotton/n26/badge/mark.html": "<p>mark</p>\n",
+    }
+    _write_gallery_template(
+        tmp_path,
+        "Component(\n"
+        '    slug="badge",\n'
+        '    tag="c-n26.badge",\n'
+        '    template="n26/badge.html",\n'
+        '    summary="A badge.",\n'
+        ")\n"
+        "Component(\n"
+        '    slug="button",\n'
+        '    tag="c-ui.button",\n'
+        '    template="button.html",\n'
+        '    summary="A button.",\n'
+        ")\n"
+        "Component(\n"
+        '    slug="island",\n'
+        '    tag="c-n26.island",\n'
+        '    template="",\n'
+        '    summary="No cotton file.",\n'
+        ")\n"
+        "Component(\n"
+        '    slug="adapter",\n'
+        '    tag="c-n26.adapter",\n'
+        "    template=None,\n"
+        '    summary="React only.",\n'
+        ")\n"
+        'Part("c-n26.badge.mark", "n26/badge/mark.html", "A mark.")\n',
+        present,
+    )
+
+    assert runner.main(["gallery-template"]) == 0
+    assert "gallery-template: ok" in capsys.readouterr().out
+
+    _write_gallery_template(
+        tmp_path,
+        "Component(\n"
+        '    slug="badge",\n'
+        '    tag="c-n26.badge",\n'
+        '    template="n26/missing.html",\n'
+        '    summary="Missing.",\n'
+        ")\n"
+        'Part("c-n26.badge.mark", "n26/also-missing.html", "Missing.")\n',
+        {},
+    )
+    assert runner.main(["gallery-template"]) == 1
+    failed = capsys.readouterr().out
+    assert (
+        "gallery-template: error: n26/designsystem/catalog.py:4: "
+        "template 'n26/missing.html' does not resolve, so the gallery "
+        "cannot read its props" in failed
+    )
+    assert (
+        "gallery-template: error: n26/designsystem/catalog.py:7: "
+        "template 'n26/also-missing.html' does not resolve" in failed
+    )
+
+    _write_gallery_template(
+        tmp_path,
+        'Component(slug="island", tag="c-n26.island", template="", summary="No file.")\n'
+        'Component(slug="adapter", tag="c-n26.adapter", template=None, summary="React.")\n',
+        {},
+    )
+    assert runner.main(["gallery-template"]) == 0
+    assert "gallery-template: ok" in capsys.readouterr().out
+
+    _write_gallery_template(
+        tmp_path,
+        'Component(slug="composer", tag="c-ui.composer", template="composer.html", summary="Kit.")\n',
+        {},
+    )
+    assert runner.main(["gallery-template"]) == 0
+    assert "gallery-template: ok" in capsys.readouterr().out
+
+    _write_gallery_template(
+        tmp_path,
+        "Component(\n"
+        '    slug="badge",\n'
+        '    tag="c-n26.badge",\n'
+        '    template="../../../designsystem/catalog.py",\n'
+        '    summary="Escapes.",\n'
+        ")\n",
+        {},
+    )
+    assert runner.main(["gallery-template"]) == 1
+    escaped = capsys.readouterr().out
+    assert "template '../../../designsystem/catalog.py' does not resolve" in escaped
 
 
 _APPS = {
