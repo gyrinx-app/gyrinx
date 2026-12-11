@@ -5,7 +5,7 @@ pull request. The guidance is the `AGENTS.md` files, `.agents/skills/`,
 `.github/instructions/`, and `.github/copilot-instructions.md`. This
 document is the target shape: one catalogue, the tool that already expresses
 each kind of rule, and one small runner for what those tools cannot say.
-Steps 1, 2, and 4 through 10 have landed; the inventory records what is wired now.
+Steps 1, 2, and 4 through 11 have landed; the inventory records what is wired now.
 
 ## Inventory
 
@@ -34,6 +34,7 @@ is still custom code; it is one program instead of a new script per rule.
 | `n26/tests/sandbox/test_money_words.py` | discovers model fields and dataclass fields | pytest | No. Needs the Django app registry. |
 | `scripts/rule_checks.py` `cotton-newline` | file bytes of `gyrinx/templates/cotton/` end without `\n` | pre-commit `rule-checks` via `scripts/rule_checks.sh`; ci-checks; `gyrinx/tests/test_rule_checks.py` | Landed. `n26/core/templates/cotton/` is mixed, so it is not scanned. The pytest `test_component_files_have_no_trailing_newline` in `n23/core/tests/test_cotton_badge.py` stays until Pruner removes it. |
 | `scripts/rule_checks.py` `gallery-demos` | AST of `Component(slug=...)` literals in `n26/designsystem/catalog.py` against directory names under `templates/designsystem/demos/` | pre-commit `rule-checks` via `scripts/rule_checks.sh`; ci-checks; `gyrinx/tests/test_rule_checks.py` | Landed. `demos/refinement/` is the refinement lab, not a catalog slug. |
+| `scripts/rule_checks.py` `gallery-template` | AST of non-empty `template` string literals on `Component` and `Part` in `n26/designsystem/catalog.py`, checked as files | pre-commit `rule-checks` via `scripts/rule_checks.sh`; ci-checks; `gyrinx/tests/test_rule_checks.py` | Landed. Roots match `designsystem.introspect`: `n26/core/templates/cotton/ui/`, `n26/core/templates/cotton/`, and installed `django-cotton-ui` `templates/cotton/ui/`. An empty path is not a file. |
 | `scripts/rule_checks.py` `n26-apps` | AST of `AppConfig.name` and `label` in the three `n26/*/apps.py` files, and of `INSTALLED_APPS` in `gyrinx/settings.py` | pre-commit `rule-checks` via `scripts/rule_checks.sh`; ci-checks; `gyrinx/tests/test_rule_checks.py` | Landed. Labels `n26`, `library`, and `designsystem`. `n26.core` before `django_cotton_ui`. |
 | `performance_view_queries.json` | exact query-count snapshot | pytest `n23/core/tests/test_performance_view_queries.py` | No. Needs a request. |
 | N26 query-growth tests | count stays flat as the gang grows | pytest under `n26/tests/` | No. |
@@ -149,8 +150,12 @@ Formatter pins, mermaid fences, migration leaves, and "do not commit
 generated CSS" (`n23/core/static/core/css/`). The cotton newline is
 `cotton-newline` in the runner. Gallery demo directory names are
 `gallery-demos` (`python scripts/rule_checks.py gallery-demos`).
-`demos/refinement/` is the refinement lab, not a catalog slug. Stock
-pre-commit already covers large files, private keys, and merge markers.
+`demos/refinement/` is the refinement lab, not a catalog slug. Catalog
+template paths are `gallery-template`
+(`python scripts/rule_checks.py gallery-template`). A non-empty
+`template` on a `Component` or `Part` must name a file. An empty path
+is not checked. Stock pre-commit already covers large files, private
+keys, and merge markers.
 Do not reimplement those.
 
 ### App wiring
@@ -270,7 +275,8 @@ the pulls below.
 One entry point, `scripts/rule_checks.py`, for rules the tools cannot express:
 count ratchets, the Cotton parser, the Alpine weights, microcopy's warn
 scan, `cotton-newline` (a component file's trailing byte), the `|safe`
-scan, gallery demo directory names, and N26 app labels plus Cotton UI order.
+scan, gallery demo directory names, catalog template paths, and N26 app
+labels plus Cotton UI order.
 
 ```python
 # scripts/rule_checks/rules/raw_markup.py
@@ -362,7 +368,7 @@ pytest). Keep both so skipping the hook still fails CI.
 | Import and seam bans | `[tool.importlinter]` in `pyproject.toml` |
 | Scoped API ban | `n26/core/ruff.toml` extending the root Ruff config |
 | Structural Python | `scripts/rule_checks/ast-grep/<id>.yml` |
-| Ratchet, Cotton, Alpine, microcopy, bytes, `\|safe`, gallery demo paths | `scripts/rule_checks/rules/<id>.py` |
+| Ratchet, Cotton, Alpine, microcopy, bytes, `\|safe`, gallery demo paths, catalog template paths | `scripts/rule_checks/rules/<id>.py` |
 | Registry agreement | the app's `checks.py`, id kept (`n26.E001`) |
 | Request query budget | the pytest that already owns it |
 
@@ -487,6 +493,21 @@ scripts it deletes. Do not combine them.
     `--self-test` uses `scripts/rule_checks/examples/n26-apps/`. The same
     `rule-checks` hook and ci-checks step run it. The hook's `files`
     pattern includes those `apps.py` files and `gyrinx/settings.py`.
+11. **Gallery template paths.** Done. `gallery-template`
+    (`scripts/rule_checks/rules/gallery_template.py`) reads non-empty
+    `template` string literals from `Component` and `Part` calls in
+    `n26/designsystem/catalog.py`. Each path must be a file under
+    `n26/core/templates/cotton/ui/`, `n26/core/templates/cotton/`, or the
+    installed django-cotton-ui `templates/cotton/ui/` directory — the
+    same roots `designsystem.introspect.api_for` searches. An empty
+    string or `None` is not a path. A path containing `..` does not
+    resolve. `--self-test` uses
+    `scripts/rule_checks/examples/gallery-template/`. The same
+    `rule-checks` hook and ci-checks step run it. The hook's `files`
+    pattern already includes `n26/designsystem/catalog.py` and `*.html`,
+    so a catalog edit or a cotton template edit runs it.
+    `test_every_registered_component_and_part_has_readable_source` still
+    loads those templates through Django. It stays.
 
 Reactor, separately: island and tooling imports, and any change to
 `check_n26_design.mjs`.
