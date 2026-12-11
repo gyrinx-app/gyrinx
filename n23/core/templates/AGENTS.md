@@ -70,9 +70,11 @@ the gate, fix the call site.
   no label, no help text and **no errors**. Always `:field="form.x"`.
 - **Multi-line comments must use `{% comment %}`** — Django's `{# #}` is single-line only,
   and a multi-line one renders into the page as visible text.
-- **Files in `gyrinx/templates/cotton/` are byte-significant**: dense, no trailing newline,
-  excluded from djlint and `end-of-file-fixer` because a newline there renders as a stray
-  space between inline elements. Don't reformat them.
+- **Files in `gyrinx/templates/cotton/` stay dense.** `python scripts/rule_checks.py cotton-newline`
+  fails when one ends with a newline. django-cotton emits that byte as a space between inline
+  elements. djlint and `end-of-file-fixer` exclude the directory, so do not reformat these files.
+  A few inline components in `n26/core/templates/cotton/` omit the newline for the same reason;
+  that directory is mixed, and this rule does not list them.
 - Mobile-first; responsive utilities scale up. Left-aligned content typically `col-12 col-xl-6`.
 - Feedback goes in `<c-callout>`; neutral grouped content goes in `<c-box>`. Don't reach for
   `alert` classes or hand-write a bordered box. Bootstrap `card` stays reserved for fighter

@@ -31,9 +31,9 @@ repos:
       # paths pre-commit passes, so the exclusion is repeated here. logs/ is
       # the same: a saved HTTP capture must not be reformatted on commit.
       - id: djlint-reformat-django
-        exclude: ^((gyrinx|n26/core)/templates/cotton/|design/exploration/|logs/)
+        exclude: ^((gyrinx|n26/core)/templates/cotton/|design/exploration/|logs/|scripts/rule_checks/examples/cotton-newline/ok/)
       - id: djlint-django
-        exclude: ^((gyrinx|n26/core)/templates/cotton/|design/exploration/|logs/)
+        exclude: ^((gyrinx|n26/core)/templates/cotton/|design/exploration/|logs/|scripts/rule_checks/examples/cotton-newline/ok/)
 
   - repo: https://github.com/kynan/nbstripout
     rev: 0.9.2
@@ -100,8 +100,8 @@ repos:
 
       # Rules the stock linters cannot express: the raw-markup ceiling,
       # the Cotton call-site contract, the Alpine ceiling, microcopy
-      # warnings, and the safe known-set. The wrapper runs
-      # python scripts/rule_checks.py with the worktree interpreter.
+      # warnings, the safe known-set, and cotton-newline. The wrapper
+      # runs python scripts/rule_checks.py with the worktree interpreter.
       - id: rule-checks
         name: rule-checks
         entry: ./scripts/rule_checks.sh
@@ -137,7 +137,9 @@ repos:
         # the closing tag and collapses to a rendered space between adjacent
         # inline elements -- e.g. the dice-result badges butted together in
         # core/campaign/campaign_action_outcome.html:22.
-        exclude: ^((gyrinx|n26/core)/templates/cotton/|design/exploration/)
+        # cotton-newline's ok fixture is the same byte. The product directory
+        # is what the rule scans; the fixture lives under scripts/.
+        exclude: ^((gyrinx|n26/core)/templates/cotton/|design/exploration/|scripts/rule_checks/examples/cotton-newline/ok/)
       - id: fix-byte-order-marker
       - id: forbid-new-submodules
       - id: forbid-submodules
