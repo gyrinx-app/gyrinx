@@ -33,6 +33,7 @@ const options = {
         // tools/canvas-viewer/node_modules would be linted without this pattern.
         "**/node_modules/**",
         "node_modules",
+        "**/node_modules",
         "CHANGELOG.md",
         ".claude",
         "staticfiles",
