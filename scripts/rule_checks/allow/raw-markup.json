@@ -1,0 +1,74 @@
+[
+  {
+    "path": "gyrinx/templates/cotton/",
+    "snippet": "",
+    "violation": "",
+    "reason": "Component internals: this is where the class strings are supposed to live."
+  },
+  {
+    "path": "n23/core/templates/core/debug/design_system.html",
+    "snippet": "",
+    "violation": "",
+    "reason": "The design-system page documents the raw classes it renders."
+  },
+  {
+    "path": "gyrinx/templates/errors/",
+    "snippet": "",
+    "violation": "",
+    "reason": "Error pages must render even when component resolution fails."
+  },
+  {
+    "path": "gyrinx/templates/404.html",
+    "snippet": "",
+    "violation": "",
+    "reason": "Error pages must render even when component resolution fails."
+  },
+  {
+    "path": "gyrinx/templates/500.html",
+    "snippet": "",
+    "violation": "",
+    "reason": "Error pages must render even when component resolution fails."
+  },
+  {
+    "path": "n23/core/templates/cotton_test/",
+    "snippet": "",
+    "violation": "",
+    "reason": "Scratch templates the component harness writes and deletes during pytest. They contain these shapes and can vanish mid-scan."
+  },
+  {
+    "path": "gyrinx/templates/_cotton_test_host/",
+    "snippet": "",
+    "violation": "",
+    "reason": "Scratch templates the component harness writes and deletes during pytest. They contain these shapes and can vanish mid-scan."
+  },
+  {
+    "path": "gyrinx/templates/admin/",
+    "snippet": "",
+    "violation": "",
+    "reason": "Django admin vocabulary (form-row, submit-row, default), not Bootstrap."
+  },
+  {
+    "path": "n23/core/templates/admin/",
+    "snippet": "",
+    "violation": "",
+    "reason": "Django admin vocabulary (form-row, submit-row, default), not Bootstrap."
+  },
+  {
+    "path": "n23/content/templates/content/",
+    "snippet": "",
+    "violation": "",
+    "reason": "Django admin vocabulary (form-row, submit-row, default), not Bootstrap."
+  },
+  {
+    "path": "gyrinx/maintenance/templates/admin/",
+    "snippet": "",
+    "violation": "",
+    "reason": "Django admin vocabulary (form-row, submit-row, default), not Bootstrap."
+  },
+  {
+    "path": "gyrinx/analytics/templates/analytics/admin/",
+    "snippet": "",
+    "violation": "",
+    "reason": "Django admin vocabulary (form-row, submit-row, default), not Bootstrap."
+  }
+]

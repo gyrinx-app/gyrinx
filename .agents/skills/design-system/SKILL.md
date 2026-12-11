@@ -13,7 +13,7 @@ your plan, or explain the gap. Keep this to one line for small changes.
   Cotton primitives, `n26/designsystem/AGENTS.md`, and `n26/designsystem/assets/app.css`.
   Extend the existing React adapters in `n26/frontend/ui/`. They derive classes
   from Cotton. Use [n26-react](../n26-react/SKILL.md) for interactions.
-  Run `./scripts/check_raw_markup.sh` when changing covered templates.
+  Run `python scripts/rule_checks.py raw-markup` when changing covered templates.
 - **N23:** Use [the spec](../../../docs/DESIGN-SYSTEM.md) and
   [living examples](../../../n23/core/templates/core/debug/design_system.html).
   Document new patterns in both.
