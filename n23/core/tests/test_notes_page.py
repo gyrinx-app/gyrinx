@@ -296,7 +296,9 @@ def test_fighter_notes_edit_shows_validation_errors(
         {"save_roll": "x" * 11},
     )
     assert response.status_code == 200
-    assert "save_roll" in response.context["form"].errors
+    errors = response.context["form"].errors
+    assert "save_roll" in errors
+    assert errors["save_roll"][0] in response.content.decode()
 
 
 @pytest.mark.django_db
