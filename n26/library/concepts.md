@@ -553,3 +553,16 @@ Each **weapon improvement** describes the required and excluded traits, the
 attached-weapon modifiers and any ordered trait ranks. The player's choice
 applies across that copy's profiles. Its rating increase belongs to the
 weapon, including when it moves into or out of the gang stash.
+
+## Fitted equipment changes
+
+An action can change one item carried by its fighter. Its outcome sets which
+equipment can receive fittings, which fittings qualify, and which collection
+supplies purchases. The gang stash supplies owned copies. A weapon uses the
+compatibility recorded on each accessory. A fitting limit applies to the number
+attached after the change, including built-in fittings.
+
+Players can remove one detachable fitting, attach one fitting, or do both.
+Removal returns the same copy to the gang stash. Moving an owned copy preserves
+its value. Buying a fitting uses the collection price. The action receipt shows
+what moved, the final fittings and the effect on credits and fighter rating.

@@ -2223,7 +2223,9 @@ def perform(plan, *, staged=False):
             from n26.library.enhance_weapon import (
                 grant_imported as grant_weapon_improvements,
             )
+            from n26.library.modify_mount import grant_imported as grant_fittings
 
+            grant_fittings(result.created.values())
             grant_weapon_improvements(result.created.values())
             grant_imported_bionics(result.created.values())
             grant_imported_territory_actions(result.created.values())
@@ -2764,6 +2766,7 @@ def _imported(pack=None):
 
     from n26.library.models import (
         Category,
+        ChangeFittings,
         DefaultAssignmentSet,
         GangType,
         HasSubtypes,
@@ -2855,6 +2858,9 @@ def _imported(pack=None):
     # Authored weapon outcomes survive catalogue refreshes with their references.
     weapon_outcomes = ModifyWeaponProfile.objects.all()
     from n26.library.enhance_weapon import foundation_grants
+    from n26.library.modify_mount import foundation_grants as fitting_grants
+
+    spared |= Q(pk__in=fitting_grants().values("pk"))
     from n26.library.models import (
         TargetsWeapons,
         WeaponImprovement,
@@ -2901,8 +2907,12 @@ def _imported(pack=None):
         ("built-in sets", DefaultAssignmentSet.objects.filter(**scope)),
         (
             "collections",
-            Collection.objects.filter(**scope).exclude(
-                name__in=[SKILLS_COLLECTION, TRADING_POST_COLLECTION]
+            Collection.objects.filter(**scope)
+            .exclude(name__in=[SKILLS_COLLECTION, TRADING_POST_COLLECTION])
+            .exclude(
+                pk__in=ChangeFittings.objects.exclude(collection=None).values(
+                    "collection"
+                )
             ),
         ),
         ("weapon profiles", WeaponProfile.objects.filter(**scope)),
@@ -2969,6 +2979,16 @@ def _imported(pack=None):
         (
             "categories",
             Category.objects.filter(**scope)
+            .exclude(
+                pk__in=ChangeFittings.objects.exclude(host_category=None).values(
+                    "host_category"
+                )
+            )
+            .exclude(
+                pk__in=ChangeFittings.objects.exclude(fitting_category=None).values(
+                    "fitting_category"
+                )
+            )
             .exclude(
                 pk__in=stored_scopes.filter(
                     in_categories__categories__isnull=False

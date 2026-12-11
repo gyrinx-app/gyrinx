@@ -14,7 +14,7 @@ from dataclasses import dataclass
 from django.core.exceptions import ValidationError
 from django.db import transaction
 
-from n26.library import enhance_weapon
+from n26.library import enhance_weapon, modify_mount
 from n26.library.models.profile import TYPE_NAMES
 from n26.write_pause import guarded_write
 
@@ -4281,6 +4281,13 @@ STANDARD_CONTENT = {
             help="Give an Arthromite Herder the action to treat an eligible creature.",
             check=_check_tend,
             create=_create_tend,
+        ),
+        StandardContent(
+            key="modify-mount",
+            name=modify_mount.NAME,
+            help="Give Outrider fighters the action to change mount upgrades. Add available purchases and prices to the Mount upgrades collection.",
+            create=modify_mount.create,
+            check=modify_mount.check,
         ),
         StandardContent(
             key="enhance-weapon",

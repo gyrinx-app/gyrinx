@@ -10,6 +10,7 @@ from n26.library.forms import cross_pack_refusal
 from n26.library.models import (
     Action,
     Category,
+    Collection,
     Counter,
     DefaultAssignment,
     DefaultAssignmentSet,
@@ -253,6 +254,26 @@ def _outcome(spec):
                 MedicalCare, spec["medicalCare"], "critical care rules"
             )
             if spec.get("medicalCare")
+            else None,
+        )
+    elif kind == "change_fittings":
+        operation = authoring.change_fittings(
+            name,
+            host_category=_choice(Category, spec["hostCategory"], "equipment category")
+            if spec.get("hostCategory")
+            else None,
+            fitting_category=_choice(
+                Category, spec["fittingCategory"], "fitting category"
+            )
+            if spec.get("fittingCategory")
+            else None,
+            collection=_choice(
+                Collection, spec["purchaseCollection"], "purchase collection"
+            )
+            if spec.get("purchaseCollection")
+            else None,
+            maximum=_integer(spec["fittingLimit"], "fitting limit", minimum=1)
+            if spec.get("fittingLimit") not in (None, "")
             else None,
         )
     elif kind == "improve_weapon":

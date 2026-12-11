@@ -1733,3 +1733,68 @@ test("medical decisions update the receipt before choosing what happens to equip
     expect(due()).toBe("0¢");
     expect(screen.getByLabelText("Equipment")).toBeTruthy();
 });
+
+test("submits a fitting swap and requires an exception only above the final limit", async () => {
+    const user = userEvent.setup();
+    const part = {
+        key: "rack",
+        name: "Cargo rack",
+        source: "Fitted",
+        value: 12,
+        notes: [],
+    };
+    const { container } = render(
+        <ActionWorkflow
+            {...props}
+            fields={["selection"]}
+            hiddenFields={["selection"]}
+            facts={{
+                ...props.facts,
+                stage: "choose",
+                submit_label: "Review",
+                fittings: {
+                    credits: 50,
+                    maximum: 1,
+                    hosts: [
+                        {
+                            key: "mount",
+                            name: "Ridge runner",
+                            parts: [part],
+                            options: [
+                                {
+                                    ...part,
+                                    key: "stash:lamp",
+                                    source: "Gang stash",
+                                    name: "Trail lamp",
+                                },
+                                {
+                                    ...part,
+                                    key: "buy:kit",
+                                    source: "Purchase",
+                                    name: "Workshop kit",
+                                    value: 75,
+                                },
+                            ],
+                        },
+                    ],
+                },
+            }}
+        />,
+    );
+    const review = screen.getByRole("button", { name: "Review" });
+    await user.click(screen.getByRole("radio", { name: "Trail lamp" }));
+    expect(review).toHaveProperty("disabled", true);
+    await user.click(screen.getByRole("checkbox", { name: /Continue above/ }));
+    expect(review).toHaveProperty("disabled", false);
+    await user.click(screen.getByRole("radio", { name: "Cargo rack" }));
+    expect(screen.queryByRole("checkbox")).toBeNull();
+    const fields = new FormData(container.querySelector("form")!);
+    expect(JSON.parse(String(fields.get("selection")))).toEqual({
+        host: "mount",
+        remove: "rack",
+        fit: "stash:lamp",
+        override: false,
+    });
+    await user.click(screen.getByRole("radio", { name: "Workshop kit" }));
+    expect(review).toHaveProperty("disabled", true);
+});

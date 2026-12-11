@@ -1,3 +1,4 @@
+import { choiceTable, choiceRadioCell, choiceRadioRow } from "./choiceTable";
 import {
     type FormEvent,
     type ComponentProps,
@@ -47,6 +48,12 @@ import {
 } from "../../ui";
 import type { AdvancementRollProps } from "./rollTypes";
 
+import {
+    FittingChoices,
+    canReviewFittings,
+    type FittingOptions,
+} from "./FittingChoices";
+
 type Values = Record<string, string>;
 type Roll = AdvancementRollProps;
 type WeaponProfileChoice = {
@@ -93,6 +100,7 @@ type Facts = ActionFactsData & {
         balance: number | null;
     } | null;
     wholeWeapons?: boolean;
+    fittings?: FittingOptions | null;
     weaponProfiles?: WeaponProfileChoice[] | null;
     modelChoices?: FighterChoice[] | null;
     tacticTables?:
@@ -233,13 +241,6 @@ type SavedFacts = {
         is_available: boolean;
     } | null;
 };
-const weaponTable =
-    "w-full text-left [overflow-wrap:anywhere] [&_th]:px-2 [&_td]:px-2 [&_thead_th]:py-2 [&_tbody_td]:py-2 [&_tbody_td]:align-top";
-const weaponRadioRow =
-    "relative has-checked:bg-accent/10 hover:bg-accent/5 has-checked:hover:bg-accent/10 has-focus-visible:outline-2 has-focus-visible:-outline-offset-2 has-focus-visible:outline-accent";
-const weaponRadioCell =
-    "align-top py-2 [&_label]:py-0 [&_label]:after:absolute [&_label]:after:inset-0 [&_input]:relative [&_input]:z-1";
-
 function ImprovementChanges({ choice }: { choice: WeaponProfileChoice }) {
     const groups = choice.profileDetails ?? [];
     if (choice.reason && groups.every((group) => !group.reason))
@@ -310,7 +311,7 @@ function OwnedWeaponChoices({
         <Stack>
             <FormSection title="Choose a weapon" boxed>
                 {weapons.length ? (
-                    <Table density="compact" className={weaponTable}>
+                    <Table density="compact" className={choiceTable}>
                         <thead>
                             <tr>
                                 <th>Weapon</th>
@@ -327,9 +328,9 @@ function OwnedWeaponChoices({
                             {weapons.map((row) => (
                                 <tr
                                     key={row.weaponKey}
-                                    className={weaponRadioRow}
+                                    className={choiceRadioRow}
                                 >
-                                    <td className={weaponRadioCell}>
+                                    <td className={choiceRadioCell}>
                                         <RadioOption
                                             name="weapon"
                                             label={
@@ -391,7 +392,7 @@ function OwnedWeaponChoices({
             </FormSection>
             {selected && (
                 <FormSection title="Choose an improvement" boxed>
-                    <Table density="compact" className={weaponTable}>
+                    <Table density="compact" className={choiceTable}>
                         <thead>
                             <tr>
                                 <th>Improvement</th>
@@ -400,8 +401,8 @@ function OwnedWeaponChoices({
                         </thead>
                         <tbody>
                             {choices.map((row) => (
-                                <tr key={row.value} className={weaponRadioRow}>
-                                    <td className={weaponRadioCell}>
+                                <tr key={row.value} className={choiceRadioRow}>
+                                    <td className={choiceRadioCell}>
                                         <RadioOption
                                             name="selection"
                                             label={row.profile}
@@ -481,7 +482,7 @@ function WeaponProfiles({
                 {!!available.length && (
                     <Table
                         density="compact"
-                        className={`${weaponTable} table-fixed`}
+                        className={`${choiceTable} table-fixed`}
                     >
                         <caption className="sr-only">Weapon profiles</caption>
                         <thead>
@@ -513,11 +514,11 @@ function WeaponProfiles({
                                     {group.map((row) => (
                                         <tr
                                             key={row.value}
-                                            className={weaponRadioRow}
+                                            className={choiceRadioRow}
                                         >
                                             <th
                                                 scope="row"
-                                                className={weaponRadioCell}
+                                                className={choiceRadioCell}
                                             >
                                                 <RadioOption
                                                     name="selection"
@@ -1543,6 +1544,12 @@ export function ActionWorkflow(props: ActionWorkflowProps) {
                             disabled={
                                 frozen ||
                                 (f.stage === "choose" &&
+                                    !!f.fittings &&
+                                    !canReviewFittings(
+                                        f.fittings,
+                                        values.selection,
+                                    )) ||
+                                (f.stage === "choose" &&
                                     !!f.weaponProfiles &&
                                     !values.selection) ||
                                 (f.stage === "choose" &&
@@ -1996,7 +2003,19 @@ export function ActionWorkflow(props: ActionWorkflowProps) {
                                         }
                                     />
                                 )}
-                                {!f.weaponProfiles &&
+                                {f.stage === "choose" && f.fittings && (
+                                    <FittingChoices
+                                        options={f.fittings}
+                                        value={values.selection}
+                                        disabled={frozen}
+                                        errors={errors.selection}
+                                        onChange={(value) =>
+                                            change("selection", value)
+                                        }
+                                    />
+                                )}
+                                {!f.fittings &&
+                                    !f.weaponProfiles &&
                                     !f.effectSelection &&
                                     !f.tacticTables &&
                                     !f.modelChoices &&
