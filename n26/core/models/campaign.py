@@ -1,3 +1,4 @@
+import datetime
 from typing import Self
 
 from django.db import models
@@ -398,6 +399,8 @@ class CampaignAsset(Base):
 
     objects: ModelObjects[Self]
 
+    # Inherited column. The annotation is the instance value.
+    modified: datetime.datetime
     campaign: Campaign
     campaign_id: object
     holder: CampaignMembership | None
@@ -496,6 +499,8 @@ class Battle(Base, Archived):
     )
     #: The date the battle was played, as the players enter it, not when it
     #: was recorded.
+    # Instance value. The assignment below is the column.
+    date: datetime.date
     date = models.DateField()
     # An unnamed record is valid; entry forms require a scenario name.
     scenario = models.CharField(max_length=200, blank=True, default="")

@@ -10,6 +10,7 @@ when it validates a purchase.
 """
 
 from dataclasses import dataclass, field
+from typing import Protocol
 
 from django.utils.text import slugify
 
@@ -154,6 +155,16 @@ class PickGroup:
     nothing_taken: bool = True
 
 
+class _SlotRow(Protocol):
+    """A catalogue row with a bare name and a library slot count."""
+
+    slots: int
+    name: str
+
+    @property
+    def slot_mark(self) -> str: ...
+
+
 class SlotMarked:
     """A row that draws the book's asterisk after a two-slot weapon's name.
 
@@ -164,11 +175,11 @@ class SlotMarked:
     """
 
     @property
-    def slot_mark(self):
+    def slot_mark(self: _SlotRow):
         return slot_mark(self.slots)
 
     @property
-    def marked_name(self):
+    def marked_name(self: _SlotRow):
         return f"{self.name}{self.slot_mark}"
 
 

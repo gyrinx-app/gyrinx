@@ -573,6 +573,8 @@ class ChangelogEntryTag(Base):
         PINK = "pink", "Pink"
         ROSE = "rose", "Rose"
 
+    # Instance value. The assignment below is the column.
+    name: str
     name = models.CharField(
         max_length=100,
         unique=True,
