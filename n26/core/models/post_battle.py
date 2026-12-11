@@ -103,8 +103,9 @@ class PostBattleReport(Base):
     reference = models.CharField(max_length=200, blank=True)
     request_key = models.UUIDField()
     state = models.CharField(max_length=12, choices=State, default=State.DRAFT)
-    draft: PostBattleDraft
-    draft = models.JSONField(default=dict, blank=True)  # ty: ignore[invalid-assignment]  # descriptor; the annotation is the stored document
+    # Not PostBattleDraft: a correction copies gameplay inputs, which can
+    # hold integers. The posted editor document is PostBattleDraft.
+    draft = models.JSONField(default=dict, blank=True)
     generation = models.UUIDField(default=uuid4)
     draft_revision: int
     draft_revision = models.PositiveIntegerField(default=0)  # ty: ignore[invalid-assignment]  # descriptor; the annotation is the stored int
