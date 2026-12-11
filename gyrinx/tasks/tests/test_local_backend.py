@@ -162,6 +162,22 @@ def test_eager_records_failure_without_raising():
 
 
 @pytest.mark.django_db
+def test_get_result_errors_are_task_errors():
+    from django.tasks.base import TaskError, TaskResultStatus
+
+    result = _boom_task.enqueue()
+    stored = _boom_task.get_result(result.id)
+
+    assert stored.status == TaskResultStatus.FAILED
+    assert len(stored.errors) == 1
+    error = stored.errors[0]
+    assert isinstance(error, TaskError)
+    assert error.exception_class_path == "builtins.RuntimeError"
+    assert error.exception_class is RuntimeError
+    assert "boom" in error.traceback
+
+
+@pytest.mark.django_db
 def test_redelivery_of_completed_task_does_not_raise():
     """Rerun business logic while preserving the successful execution and its finish time."""
     from gyrinx.tasks.executor import run_task

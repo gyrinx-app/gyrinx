@@ -13,6 +13,7 @@ their transport (Pub/Sub returns 500 to nack; the local worker reschedules with
 backoff; ImmediateBackend-style eager execution just records it).
 """
 
+import builtins
 import json
 import logging
 import traceback
@@ -151,6 +152,30 @@ def build_task_result(
             )
 
     return result
+
+
+def task_error_from_failure(error_message: str, error_traceback: str) -> TaskError:
+    """Rebuild the ``TaskError`` stored for a failed execution.
+
+    Signals keep the formatted traceback and the message from its last line
+    (``Qualname: message``). A builtin qualname is restored to
+    ``builtins.<Qualname>``, the path Django records. Any other qualname is
+    kept as written, because the module path is not stored. With no
+    traceback, the stored message is the only text; signals put the
+    exception's import path there in that case.
+    """
+    class_path = error_message
+    if error_traceback:
+        qualname = error_traceback.rstrip().splitlines()[-1].split(": ", 1)[0].strip()
+        builtin = getattr(builtins, qualname, None)
+        if isinstance(builtin, type) and issubclass(builtin, BaseException):
+            class_path = f"builtins.{qualname}"
+        elif qualname:
+            class_path = qualname
+    return TaskError(
+        exception_class_path=class_path,
+        traceback=error_traceback,
+    )
 
 
 def run_task(

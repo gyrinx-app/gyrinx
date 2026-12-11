@@ -19,14 +19,20 @@ def client():
     return Client()
 
 
-def make_pubsub_message(task_name, task_id="test-123", args=None, kwargs=None):
+def make_pubsub_message(
+    task_name,
+    task_id="test-123",
+    args=None,
+    kwargs=None,
+    enqueued_at="2025-01-01T00:00:00Z",
+):
     """Create a Pub/Sub push message envelope."""
     data = {
         "task_id": task_id,
         "task_name": task_name,
         "args": args or [],
         "kwargs": kwargs or {},
-        "enqueued_at": "2025-01-01T00:00:00Z",
+        "enqueued_at": enqueued_at,
     }
     data_b64 = base64.b64encode(json.dumps(data).encode()).decode()
     return {
@@ -393,6 +399,45 @@ def task_execution():
         kwargs={},
         enqueued_at=datetime.now(UTC),
     )
+
+
+@pytest.mark.django_db
+@pytest.mark.parametrize(
+    ("raw_enqueued_at", "expected"),
+    [
+        ("2025-01-01T15:04:05+00:00", datetime(2025, 1, 1, 15, 4, 5, tzinfo=UTC)),
+        ("2025-01-01T00:00:00Z", datetime(2025, 1, 1, tzinfo=UTC)),
+    ],
+)
+def test_handler_parses_enqueued_at(
+    client, bypass_oidc, task_execution, raw_enqueued_at, expected
+):
+    from django.tasks.signals import task_started
+
+    captured = {}
+
+    def capture(sender, task_result, **kwargs):
+        captured["enqueued_at"] = task_result.enqueued_at
+
+    task_started.connect(capture)
+    try:
+        routes = [TaskRoute(_test_task)]
+        with patch("gyrinx.tasks.registry._tasks", routes):
+            envelope = make_pubsub_message(
+                "_test_task",
+                task_id=task_execution.task_id,
+                enqueued_at=raw_enqueued_at,
+            )
+            response = client.post(
+                reverse("tasks:pubsub"),
+                data=json.dumps(envelope),
+                content_type="application/json",
+            )
+    finally:
+        task_started.disconnect(capture)
+
+    assert response.status_code == 200
+    assert captured["enqueued_at"] == expected
 
 
 @pytest.mark.django_db

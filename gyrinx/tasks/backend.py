@@ -13,9 +13,10 @@ from datetime import UTC, datetime
 from django.conf import settings
 from django.tasks import TaskResult
 from django.tasks.backends.base import BaseTaskBackend
-from django.tasks.base import TaskResultStatus
+from django.tasks.base import TaskError, TaskResultStatus
 from django.tasks.signals import task_enqueued
 
+from gyrinx.tasks.executor import task_error_from_failure
 from gyrinx.tasks.registry import get_registered_task, get_task
 from gyrinx.tracker import track
 
@@ -162,9 +163,14 @@ class PubSubBackend(BaseTaskBackend):
             "FAILED": TaskResultStatus.FAILED,
         }
 
-        errors = []
+        errors: list[TaskError] = []
         if execution.is_failed and execution.error_message:
-            errors = [execution.error_message]
+            errors.append(
+                task_error_from_failure(
+                    execution.error_message,
+                    execution.error_traceback,
+                )
+            )
 
         return TaskResult(
             task=get_registered_task(execution.task_name),

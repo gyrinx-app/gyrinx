@@ -6,7 +6,7 @@ from unittest.mock import MagicMock, patch
 
 import pytest
 from django.tasks import task
-from django.tasks.base import TaskResultStatus
+from django.tasks.base import TaskError, TaskResultStatus
 
 from gyrinx.tasks import TaskRoute
 from gyrinx.tasks.backend import PubSubBackend
@@ -375,4 +375,45 @@ def test_get_result_includes_error_message(pubsub_backend, stored_result_task):
 
     result = pubsub_backend.get_result(task_id)
 
-    assert "Something went wrong" in result.errors
+    assert len(result.errors) == 1
+    error = result.errors[0]
+    assert isinstance(error, TaskError)
+    assert error.exception_class_path == "Something went wrong"
+    assert error.traceback == ""
+
+
+@pytest.mark.django_db
+def test_get_result_failed_task_errors_are_task_errors(
+    pubsub_backend, stored_result_task
+):
+    from gyrinx.tasks.executor import run_task
+
+    task_id = make_task_id()
+    TaskExecution.objects.create(
+        task_id=task_id,
+        task_name="_stored_result_task",
+        enqueued_at=datetime.now(UTC),
+    )
+
+    def fail():
+        raise RuntimeError("Something went wrong")
+
+    ok, _return_value, raised = run_task(
+        fail,
+        task_name="_stored_result_task",
+        task_id=task_id,
+        args=[],
+        kwargs={},
+    )
+    assert ok is False
+    assert isinstance(raised, RuntimeError)
+
+    result = pubsub_backend.get_result(task_id)
+
+    assert result is not None
+    assert len(result.errors) == 1
+    error = result.errors[0]
+    assert isinstance(error, TaskError)
+    assert error.exception_class_path == "builtins.RuntimeError"
+    assert error.exception_class is RuntimeError
+    assert "Something went wrong" in error.traceback
