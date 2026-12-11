@@ -4,13 +4,14 @@ All views require sign-in; each write checks its own campaign role.
 """
 
 from dataclasses import dataclass
+from functools import wraps
 
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required
 from django.core.paginator import Paginator
 from django.db.models import Count, OuterRef, Subquery
 from django.db.models.functions import Coalesce
-from django.http import HttpResponse
+from django.http import HttpResponse, JsonResponse
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
 
@@ -1797,17 +1798,54 @@ def _asset_type_asked_for(campaign, value):
         return None
 
 
-@login_required
+def _campaign_form_json(request):
+    return (
+        request.method == "POST"
+        and request.get_preferred_type(["text/html", "application/json"])
+        == "application/json"
+    )
+
+
+def _campaign_form_login(view):
+    html_login = login_required(view)
+
+    @wraps(view)
+    def authenticated(request, *args, **kwargs):
+        if not request.user.is_authenticated and _campaign_form_json(request):
+            return JsonResponse(
+                {"error": "Sign in again to save this change."}, status=401
+            )
+        return html_login(request, *args, **kwargs)
+
+    return authenticated
+
+
+def _campaign_form_errors(form):
+    errors = {
+        name: [
+            f"{form[name].label}: {error}" if name in form.fields else str(error)
+            for error in messages
+        ]
+        for name, messages in form.errors.items()
+    }
+    return JsonResponse({"errors": errors}, status=422)
+
+
+@_campaign_form_login
 def add_asset(request, pk):
     """Add unclaimed catalogue assets, optionally filtered by ?type=."""
     if request.GET.get("source") == "custom":
         return new_asset(request, pk)
 
+    from uuid import UUID
+
+    from django.http import Http404
     from django.urls import reverse
 
     from n26.core.asset_form_pages import asset_catalogue_page
     from n26.core.campaigns import campaign_operation
     from n26.core.forms import AddAssetForm
+    from n26.core.models import CampaignEvent
     from n26.library.income import income_of, with_income
     from n26.library.models import AssetType
 
@@ -1821,9 +1859,26 @@ def add_asset(request, pk):
         offered = offered.filter(asset_type=asset_type)
 
     if request.method == "POST":
-        form = AddAssetForm(request.POST, offered=offered)
-        if form.is_valid():
-            with campaign_operation(found, actor=request.user) as act:
+        json_command = _campaign_form_json(request)
+        try:
+            key = UUID(request.POST.get("request_key", ""))
+        except ValueError:
+            key = None
+        with campaign_operation(found, actor=request.user) as act:
+            if found.archived or found.owner_id != request.user.pk:
+                raise Http404
+            if (
+                json_command
+                and key
+                and found.events.filter(
+                    actor=request.user, kind=CampaignEvent.Kind.ASSET_ADDED, batch=key
+                ).exists()
+            ):
+                return JsonResponse({"nextUrl": back})
+            form = AddAssetForm(request.POST, offered=offered)
+            form.fields["request_key"].required = json_command
+            valid = form.is_valid()
+            if valid:
                 made = act.add_assets(
                     form.cleaned_data["asset"],
                     name=form.cleaned_data["name"],
@@ -1831,6 +1886,7 @@ def add_asset(request, pk):
                     income=form.cleaned_data["income"],
                     request_key=form.cleaned_data["request_key"],
                 )
+        if valid:
             if not made:
                 messages.info(request, "That selection was already added.")
             elif len(form.cleaned_data["asset"]) == 1:
@@ -1844,7 +1900,11 @@ def add_asset(request, pk):
                 messages.success(
                     request, f"Added {len(form.cleaned_data['asset'])} {label}."
                 )
+            if _campaign_form_json(request):
+                return JsonResponse({"nextUrl": back})
             return redirect(back)
+        if _campaign_form_json(request):
+            return _campaign_form_errors(form)
     else:
         form = AddAssetForm(offered=offered)
 
@@ -2286,7 +2346,7 @@ def _addition_page(
     )
 
 
-@login_required
+@_campaign_form_login
 def add_asset_type(request, pk):
     """Declare a new asset type for this campaign alone."""
     from n26.core.asset_form_pages import add_asset_type_page
@@ -2346,7 +2406,7 @@ def _ownership_cards(chosen):
     ]
 
 
-@login_required
+@_campaign_form_login
 def new_asset(request, pk):
     """Create an asset under a campaign type and add Holdings to the unclaimed pool.
 
@@ -3430,7 +3490,7 @@ def answer_invitation(request, pk):
     )
 
 
-@login_required
+@_campaign_form_login
 def campaign_grouping(request, pk):
     """Only the arbitrator sets shared grouping and colours."""
     from n26.core.campaign_grouping_page import campaign_grouping_page

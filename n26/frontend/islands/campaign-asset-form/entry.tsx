@@ -1,9 +1,9 @@
 import { mount as mountRoot } from "../../runtime/mount";
 import {
-    CampaignAssetForm,
+    CampaignAssetWorkflow,
     type CampaignAssetFormProps,
 } from "./CampaignAssetForm";
 
 export function mount(element: HTMLElement, props: CampaignAssetFormProps) {
-    return mountRoot(element, CampaignAssetForm, props);
+    return mountRoot(element, CampaignAssetWorkflow, props);
 }

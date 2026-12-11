@@ -30,7 +30,7 @@ def batch(client, campaign_type):
     return campaign, kind, assets
 
 
-def post(client, batch, **changes):
+def post(client, batch, *, accept="text/html", **changes):
     campaign, kind, assets = batch
     return client.post(
         reverse("n26-campaign-add-asset", args=[campaign.pk]) + f"?type={kind.pk}",
@@ -39,13 +39,59 @@ def post(client, batch, **changes):
             "request_key": str(uuid4()),
             **changes,
         },
+        HTTP_ACCEPT=accept,
     )
 
 
+@pytest.mark.parametrize(
+    "route",
+    [
+        "n26-campaign-add-asset",
+        "n26-campaign-new-asset",
+        "n26-campaign-add-asset-type",
+        "n26-campaign-grouping",
+    ],
+)
+def test_campaign_editor_returns_a_json_sign_in_refusal(client, batch, route):
+    campaign, _, _ = batch
+    client.logout()
+    url = reverse(route, args=[campaign.pk])
+    refused = client.post(url, HTTP_ACCEPT="application/json")
+    assert refused.status_code == 401
+    assert "Sign in" in refused.json()["error"]
+    assert client.post(url).status_code == 302
+
+
 class TestBatchSelection:
-    def test_the_selected_assets_are_added_together_and_unclaimed(self, client, batch):
-        response = post(client, batch)
-        assert response.status_code == 302
+    @pytest.mark.parametrize(
+        "changes,field,label",
+        [
+            ({"asset": []}, "asset", "Assets"),
+            ({"name": "Both places"}, "name", "Name in this campaign"),
+            ({"income": "-1"}, "income", "Income override"),
+        ],
+    )
+    def test_json_and_native_validation_refuse_the_same_batch(
+        self, client, batch, changes, field, label
+    ):
+        campaign, _, _ = batch
+        before = campaign.events.count()
+        native = post(client, batch, **changes)
+        assert native.status_code == 200
+        errors = list(native.context["form"].errors[field])
+        command = post(client, batch, accept="application/json", **changes)
+        assert command.status_code == 422
+        assert command.json()["errors"][field] == [
+            f"{label}: {error}" for error in errors
+        ]
+        assert not campaign.campaign_assets.exists()
+        assert campaign.events.count() == before
+
+    def test_the_selected_assets_are_added_together_and_unclaimed(
+        self, client, batch, endpoint_result
+    ):
+        response = post(client, batch, accept="application/json")
+        assert endpoint_result(response)["nextUrl"].endswith("#assets")
         campaign, _, assets = batch
         holdings = list(CampaignAsset.objects.filter(campaign=campaign))
         assert {holding.asset_id for holding in holdings} == {
@@ -57,6 +103,39 @@ class TestBatchSelection:
         )
         assert events.count() == 2
         assert len(set(events.values_list("batch", flat=True))) == 1
+
+    def test_correcting_a_legacy_form_keeps_a_batch_key_through_archive_and_retry(
+        self, client, batch
+    ):
+        from uuid import UUID
+
+        campaign, _, assets = batch
+        url = reverse("n26-campaign-add-asset", args=[campaign.pk])
+        invalid = client.post(url, {"name": "Missing selection"})
+        key = invalid.context["asset_form"]["requestKey"]
+        assert UUID(key)
+        fields = {"asset": [str(a.pk) for a in assets]}
+        refused = client.post(url, fields, HTTP_ACCEPT="application/json")
+        assert refused.status_code == 422 and "request_key" in refused.json()["errors"]
+        assert not campaign.campaign_assets.exists()
+        fields["request_key"] = key
+        saved = client.post(url, fields, HTTP_ACCEPT="application/json")
+        assert saved.status_code == 200
+        assets[0].archived = True
+        assets[0].save(update_fields=["archived"])
+        retried = client.post(url, fields, HTTP_ACCEPT="application/json")
+        assert retried.status_code == 200 and retried.json() == saved.json()
+        assert campaign.campaign_assets.count() == 2
+        assert (
+            campaign.events.filter(
+                batch=key, kind=CampaignEvent.Kind.ASSET_ADDED
+            ).count()
+            == 2
+        )
+        fields["request_key"] = str(uuid4())
+        assert (
+            client.post(url, fields, HTTP_ACCEPT="application/json").status_code == 422
+        )
 
     def test_a_repeated_post_does_not_add_or_record_a_second_batch(self, client, batch):
         key = str(uuid4())

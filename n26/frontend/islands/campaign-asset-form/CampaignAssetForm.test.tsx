@@ -1,9 +1,14 @@
 import { fireEvent, render, screen } from "@testing-library/react";
-import { expect, it } from "vitest";
+import { expect, it, vi, afterEach } from "vitest";
 import {
-    CampaignAssetForm,
+    CampaignAssetWorkflow as CampaignAssetForm,
     type CampaignAssetFormProps,
 } from "./CampaignAssetForm";
+
+afterEach(() => {
+    vi.unstubAllGlobals();
+    sessionStorage.clear();
+});
 
 const source = {
     catalogueHref: "/assets/add/?type=territory&group=faction",
@@ -118,6 +123,50 @@ it("keeps full ownership descriptions and posts the new selection", () => {
     expect(new FormData(form).get("ownership")).toBe("held-one-each");
 });
 
+it("retries the same holdings and request key after remount with fresh CSRF", async () => {
+    const page = {
+        ...props,
+        kind: "catalogue" as const,
+        source,
+        requestKey: "old-key",
+        recoveryKey: "actor:campaign:catalogue",
+        selection: {
+            selected: ["a", "b"],
+            options: [
+                { value: "a", label: "Mine", description: "" },
+                { value: "b", label: "Bridge", description: "" },
+            ],
+        },
+        income: props.inputs[1],
+        selectionErrors: [],
+        empty: "",
+        emptyNext: { label: "Back", href: "/" },
+    };
+    const fetch = vi.fn().mockRejectedValue(new TypeError("lost reply"));
+    vi.stubGlobal("fetch", fetch);
+    const first = render(<CampaignAssetForm {...page} />);
+    fireEvent.click(screen.getByRole("button", { name: "Create" }));
+    await screen.findByRole("button", { name: "Retry save" });
+    first.unmount();
+    render(
+        <CampaignAssetForm
+            {...page}
+            csrfToken="fresh"
+            requestKey="new-key"
+            selection={{ ...page.selection, selected: [] }}
+        />,
+    );
+    expect(
+        screen.getByRole<HTMLInputElement>("checkbox", { name: "Mine" })
+            .checked,
+    ).toBe(true);
+    fireEvent.click(screen.getByRole("button", { name: "Retry save" }));
+    const body = fetch.mock.calls[1][1].body;
+    expect(body.getAll("asset")).toEqual(["a", "b"]);
+    expect(body.get("request_key")).toBe("old-key");
+    expect(body.get("csrfmiddlewaretoken")).toBe("fresh");
+});
+
 it("carries the current checked assets and catalogue settings into custom creation", () => {
     const href =
         "/assets/add/?type=territory&sort=-wealth&group=faction&source=custom";
@@ -133,6 +182,7 @@ it("carries the current checked assets and catalogue settings into custom creati
                     { value: "b", label: "Bridge", description: "" },
                 ],
             }}
+            recoveryKey="test-catalogue"
             requestKey="request"
             selectionErrors={[]}
             income={props.inputs[1]}
@@ -158,4 +208,46 @@ it("carries the current checked assets and catalogue settings into custom creati
     check(["a", "b"]);
     fireEvent.click(screen.getByRole("button", { name: "None" }));
     check([]);
+});
+
+it("keeps the catalogue selection after a rejected batch", async () => {
+    const fetch = vi
+        .fn()
+        .mockResolvedValue(
+            Response.json(
+                { errors: { asset: ["Review this selection."] } },
+                { status: 422 },
+            ),
+        );
+    vi.stubGlobal("fetch", fetch);
+    render(
+        <CampaignAssetForm
+            {...props}
+            kind="catalogue"
+            source={source}
+            selection={{
+                selected: ["a", "b"],
+                options: [
+                    { value: "a", label: "Mine", description: "" },
+                    { value: "b", label: "Bridge", description: "" },
+                ],
+            }}
+            recoveryKey="test-catalogue"
+            requestKey="batch-key"
+            selectionErrors={[]}
+            income={props.inputs[1]}
+            empty=""
+            emptyNext={{ href: "/", label: "Back" }}
+        />,
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Create" }));
+    expect((await screen.findByRole("alert")).textContent).toContain(
+        "Review this selection.",
+    );
+    expect(fetch.mock.calls[0][1].body.getAll("asset")).toEqual(["a", "b"]);
+    expect(fetch.mock.calls[0][1].body.get("request_key")).toBe("batch-key");
+    expect(
+        screen.getByRole<HTMLInputElement>("checkbox", { name: "Bridge" })
+            .checked,
+    ).toBe(true);
 });
