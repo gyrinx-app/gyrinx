@@ -1,94 +1,43 @@
-from n23.core.templatetags.color_tags import (
-    list_with_theme,
-    theme_square,
-)
+"""Theme colour tags escape gang names and class attributes."""
+
+from n23.core.templatetags.color_tags import list_with_theme, theme_square
+
+NAME = "<script>alert(1)</script>"
+ESCAPED_NAME = "&lt;script&gt;alert(1)&lt;/script&gt;"
+COLOR = "#386b33"
+PAYLOAD = '"><script>alert(1)</script>'
+ESCAPED_PAYLOAD = "&quot;&gt;&lt;script&gt;alert(1)&lt;/script&gt;"
 
 
-def test_theme_square_with_color():
-    class MockList:
-        theme_color = "#386b33"
+def _gang(name="Test Gang", theme_color=COLOR):
+    return type("Gang", (), {"name": name, "theme_color": theme_color})()
 
-    square = theme_square(MockList())
+
+def test_colored_gang_shows_its_color_and_escaped_name():
+    square = theme_square(_gang())
+    display = list_with_theme(_gang(name=NAME))
+
+    assert COLOR in square
     assert "background-color" in square
-    assert "#386b33" in square
+    assert COLOR in display
+    assert ESCAPED_NAME in display
+    assert "<script>" not in display
 
 
-def test_theme_square_without_color():
-    """Test theme square with no color returns empty."""
+def test_gang_without_a_color_has_no_square():
+    assert theme_square(_gang(theme_color=None)) == ""
 
-    class MockList:
-        name = "Test Gang"
-        theme_color = None
-
-    square = theme_square(MockList())
-    assert square == ""
-
-
-def test_list_with_theme_colored():
-    class MockList:
-        name = "Test Gang"
-        theme_color = "#386b33"
-
-    display = list_with_theme(MockList())
-    assert "Test Gang" in display
-    assert "#386b33" in display
-
-
-def test_list_with_theme_no_color():
-    class MockList:
-        name = "Test Gang"
-        theme_color = None
-
-    display = list_with_theme(MockList())
-    assert "Test Gang" in display
+    display = list_with_theme(_gang(name=NAME, theme_color=None))
+    assert ESCAPED_NAME in display
+    assert "<script>" not in display
     assert "background-color" not in display
 
 
-def test_list_with_theme_escapes_name():
-    """A malicious list name must be HTML-escaped, not rendered as markup."""
+def test_extra_classes_are_escaped_in_place():
+    square = theme_square(_gang(), extra_classes=PAYLOAD)
+    display = list_with_theme(_gang(theme_color=None), extra_classes=PAYLOAD)
 
-    class MockList:
-        name = "<script>alert(1)</script>"
-        theme_color = "#386b33"
-
-    display = list_with_theme(MockList())
-    assert "<script>" not in display
-    assert "&lt;script&gt;alert(1)&lt;/script&gt;" in display
-
-
-def test_list_with_theme_escapes_name_no_color():
-    """Name escaping also applies on the no-theme-color branch."""
-
-    class MockList:
-        name = "<script>alert(1)</script>"
-        theme_color = None
-
-    display = list_with_theme(MockList())
-    assert "<script>" not in display
-    assert "&lt;script&gt;alert(1)&lt;/script&gt;" in display
-
-
-def test_list_with_theme_escapes_extra_classes():
-    """extra_classes is interpolated into markup and must be escaped."""
-
-    class MockList:
-        name = "Test Gang"
-        theme_color = None
-
-    display = list_with_theme(MockList(), extra_classes='"><script>alert(1)</script>')
-    assert "<script>" not in display
-    # The payload must be escaped in place, not silently dropped.
-    assert "&quot;&gt;&lt;script&gt;alert(1)&lt;/script&gt;" in display
-
-
-def test_theme_square_escapes_extra_classes():
-    """extra_classes on theme_square must be escaped."""
-
-    class MockList:
-        name = "Test Gang"
-        theme_color = "#386b33"
-
-    square = theme_square(MockList(), extra_classes='"><script>alert(1)</script>')
+    assert ESCAPED_PAYLOAD in square
+    assert ESCAPED_PAYLOAD in display
     assert "<script>" not in square
-    # The payload must be escaped in place, not silently dropped.
-    assert "&quot;&gt;&lt;script&gt;alert(1)&lt;/script&gt;" in square
+    assert "<script>" not in display
