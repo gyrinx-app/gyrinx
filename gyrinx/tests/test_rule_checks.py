@@ -287,6 +287,7 @@ def test_cotton_rejects_a_comment_inside_c_vars(tmp_path, monkeypatch, capsys):
 
     A quoted default may contain an apostrophe. A comment outside the tag,
     including one that shows a <c-vars> example, is not part of the tag.
+    {% comment "note" %} and {%- comment -%} count as comments.
     """
     runner = _load_runner()
     path = tmp_path / "n26" / "core" / "templates" / "cotton" / "n26" / "widget.html"
@@ -328,6 +329,37 @@ def test_cotton_rejects_a_comment_inside_c_vars(tmp_path, monkeypatch, capsys):
     assert "contains an angle bracket." in failed
     assert "widget.html:6:" in failed
     assert failed.count("comment inside <c-vars>") == 5
+
+    path.write_text(
+        '{% comment "example" %}\n'
+        '<c-vars label="don\'t" />\n'
+        "{% endcomment %}\n"
+        "{%- comment -%}\n"
+        "<c-vars {# don't #} />\n"
+        "{%- endcomment -%}\n"
+        '<c-vars class="" />\n',
+        encoding="utf-8",
+    )
+    assert runner.main(["cotton"]) == 0
+    assert "comment inside <c-vars>" not in capsys.readouterr().out
+
+    path.write_text(
+        "<c-vars\n"
+        '    {% comment "don\'t" %}\n'
+        "    kept\n"
+        "    {% endcomment %}\n"
+        "    {%- comment -%}\n"
+        "    don't\n"
+        "    {%- endcomment -%}\n"
+        '    class=""\n'
+        "/>\n",
+        encoding="utf-8",
+    )
+    assert runner.main(["cotton"]) == 1
+    failed = capsys.readouterr().out
+    assert "widget.html:2:" in failed
+    assert "widget.html:5:" in failed
+    assert failed.count("comment inside <c-vars>") == 2
 
 
 def test_cotton_newline_exits_1_for_a_trailing_newline(tmp_path, monkeypatch, capsys):

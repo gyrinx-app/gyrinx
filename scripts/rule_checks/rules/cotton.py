@@ -277,8 +277,10 @@ def line_of(src, pos):
 # the tag. A quote, apostrophe, or angle bracket in the comment drops
 # later declarations and the component renders empty.
 _CVARS_OPEN = "<c-vars"
-_BLOCK_COMMENT_OPEN = re.compile(r"\{%\s*comment\s*%\}")
-_BLOCK_COMMENT_CLOSE = re.compile(r"\{%\s*endcomment\s*%\}")
+# Same forms as the safe rule: a note ({% comment "..." %}) and a
+# whitespace-control dash ({%- comment -%}). The tag does not cross a line.
+_BLOCK_COMMENT_OPEN = re.compile(r"\{%-?\s*comment\b.*?%\}")
+_BLOCK_COMMENT_CLOSE = re.compile(r"\{%-?\s*endcomment\b.*?%\}")
 
 
 def _comment_char_phrase(found):
