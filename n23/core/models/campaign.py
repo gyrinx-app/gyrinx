@@ -21,7 +21,6 @@ pylist = list  # Alias for type hinting JSONField to use list type
 
 
 class Campaign(AppBase):
-    # Django's metaclass installs ``_meta``. The annotation is for type checkers.
     _meta: ClassVar[Options]
 
     # Status choices

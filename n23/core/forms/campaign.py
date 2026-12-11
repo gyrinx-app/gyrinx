@@ -239,8 +239,6 @@ class EditCampaignForm(forms.ModelForm):
 
 
 class _NamedUser(Protocol):
-    """An account with the username the arbitrator page records."""
-
     username: str
 
 
@@ -291,7 +289,6 @@ class AddArbitratorForm(forms.Form):
         return username
 
     def chosen_user(self) -> _NamedUser:
-        """Return the account selected while cleaning a valid form."""
         user = self.user_to_add
         if user is None:
             raise RuntimeError("A valid arbitrator form has no chosen account.")
