@@ -7,7 +7,7 @@ Options in one choice share a name. The whole label can be clicked.
 Use grouped for options in a stacked group that supplies its own row spacing.
 {% endcomment %}
 <c-vars name="" value="" label="" description="" :checked="False" :disabled="False" :grouped="False" class="" />
-<label class="flex min-w-0 cursor-pointer items-start gap-3 {% if not grouped %}py-2{% endif %} {{ class }}">
+<label class="flex min-w-0 cursor-pointer items-start gap-3 has-[:disabled]:cursor-not-allowed dark:has-[:disabled]:opacity-50 {% if not grouped %}py-2{% endif %} {{ class }}">
     <input type="radio" name="{{ name }}" value="{{ value }}" {% if checked %}checked{% endif %} {% if disabled %}disabled{% endif %}
            class="{% if grouped %}mt-1{% else %}mt-0.5{% endif %} size-4 shrink-0 accent-[var(--color-accent)] focus-ring">
     <span class="min-w-0 space-y-1">
