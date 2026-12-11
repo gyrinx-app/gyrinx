@@ -302,19 +302,19 @@ def test_precommit_script_hooks_resolve_worktree_python():
     for relative in (
         "scripts/check_migrations.sh",
         "scripts/check_migration_conflicts.sh",
-        "scripts/check_cotton.sh",
         "scripts/rule_checks.sh",
     ):
         text = (REPO_ROOT / relative).read_text()
         assert "worktree_python" in text, relative
     precommit = (REPO_ROOT / ".pre-commit-config.yaml").read_text()
     assert "rule_checks.sh" in precommit
+    assert "check_cotton.sh" not in precommit
     assert "check_raw_markup.sh" not in precommit
     assert "python3 scripts/rule_checks.py" not in precommit
     assert "python3 scripts/check_raw_markup.py" not in precommit
 
 
-def test_check_cotton_sh_ignores_a_broken_python_on_path(tmp_path):
+def test_rule_checks_sh_ignores_a_broken_python_on_path(tmp_path):
     bin_dir = tmp_path / "bin"
     bin_dir.mkdir()
     for name in ("python", "python3"):
@@ -323,7 +323,7 @@ def test_check_cotton_sh_ignores_a_broken_python_on_path(tmp_path):
         executable.chmod(0o755)
 
     result = subprocess.run(
-        ["/bin/bash", str(REPO_ROOT / "scripts" / "check_cotton.sh")],
+        ["/bin/bash", str(REPO_ROOT / "scripts" / "rule_checks.sh")],
         cwd=REPO_ROOT,
         text=True,
         capture_output=True,

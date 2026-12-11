@@ -50,7 +50,7 @@ not work — so they will not show up in manual testing.
   a bare path and passes a string, so a dataclass, form, or user arrives with
   no attributes and the page still returns 200. Repeat the whole component in
   `{% if %}` branches and pass each original dotted path. Rendered text uses
-  `attr="{{ name }}"` without the colon. `scripts/check_cotton.py` rejects the
+  `attr="{{ name }}"` without the colon. `python scripts/rule_checks.py cotton` rejects the
   colon form.
 - **A `{% if %}` in attribute position renders as literal text.**
   `<c-btn {% if x %}disabled{% endif %}>` does not error; the braces land in the
@@ -58,7 +58,7 @@ not work — so they will not show up in manual testing.
 - **`:disabled="False"` still disables the control.** HTML boolean attributes
   are live when present. Do not interpolate `disabled="{{ flag }}"`. For kit
   controls that passthrough `{{ attrs }}` (including `<c-ui.button>`), pass
-  `:attrs` with `{'disabled': True}` or `{}`. `scripts/check_cotton.py` scans
+  `:attrs` with `{'disabled': True}` or `{}`. `python scripts/rule_checks.py cotton` scans
   N26 as well as N23.
 - **A `:prop` the component does not declare skips escaping.** Undeclared
   attributes go out through `{{ attrs }}`, which is `mark_safe`'d — `:id="value"`

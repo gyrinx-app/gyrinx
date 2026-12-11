@@ -1,0 +1,14 @@
+[
+  {
+    "path": "n26/core/templates/cotton/n26/view/create_gang.html",
+    "snippet": "<c-n26.form-page action=\"{{ action }}\" :form=\"form\" {{ attrs }} title=\"{{ heading }}\" lead=\"Required fields are marked with an asterisk (*).\" submit_label=\"{{ submit_label }}\" class=\"{{ class }}\">",
+    "violation": "template tag in attribute position",
+    "reason": "This component wrapper forwards the caller's attributes with an unquoted {{ attrs }} in its opening tag."
+  },
+  {
+    "path": "n26/core/templates/cotton/n26/view/fighter_hire.html",
+    "snippet": "<c-n26.form-page action=\"{{ action }}\" :form=\"form\" {{ attrs }} title=\"{{ heading }}\" lead=\"Pick a profile and click Hire, then name the fighter. The options under each one change what you get and what you pay, and you can hire as many as you like without leaving this page.\" class=\"{{ class }}\">",
+    "violation": "template tag in attribute position",
+    "reason": "This component wrapper forwards the caller's attributes with an unquoted {{ attrs }} in its opening tag."
+  }
+]

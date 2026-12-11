@@ -44,7 +44,7 @@ Working rules:
 
 Cotton renders something plausible, djlint lints it clean, and the page returns 200 with a
 control that doesn't work — so none of these show up in manual testing. Static gates
-(`scripts/check_cotton.py`, `test_cotton_call_site_gates.py`) catch them; don't work around
+(`python scripts/rule_checks.py cotton`, `test_cotton_call_site_gates.py`) catch them; don't work around
 the gate, fix the call site.
 
 - **A filter or expression inside a `:prop` resolves to nothing.** `:url="a|default:b"` and
@@ -55,7 +55,7 @@ the gate, fix the call site.
   bare path and passes a string, so a dataclass, form, or user arrives with no
   attributes and the page still returns 200. Repeat the whole component in
   `{% if %}` branches and pass each original dotted path. Rendered text uses
-  `attr="{{ name }}"` without the colon. `scripts/check_cotton.py` rejects the
+  `attr="{{ name }}"` without the colon. `python scripts/rule_checks.py cotton` rejects the
   colon form.
 - **A `{% if %}` in attribute position renders as literal text**, and the browser parses the
   braces as junk attributes. `<c-btn {% if x %}disabled{% endif %}>` ships enabled.

@@ -3,8 +3,11 @@
 
     python scripts/rule_checks.py
     python scripts/rule_checks.py raw-markup
+    python scripts/rule_checks.py cotton
+    python scripts/rule_checks.py alpine
     python scripts/rule_checks.py --self-test
     python scripts/rule_checks.py raw-markup --update
+    python scripts/rule_checks.py alpine --update
     python scripts/rule_checks.py raw-markup --list btn
 
 Error findings exit 1. Warnings print and exit 0. ``--hook`` exits 2 when

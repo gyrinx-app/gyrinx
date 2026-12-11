@@ -1,4 +1,6 @@
+import importlib.util
 import json
+import sys
 from collections import Counter
 from pathlib import Path
 
@@ -7,7 +9,23 @@ from django.template import TemplateDoesNotExist
 from django.template.loader import get_template
 from django_cotton.templatetags._component import CottonComponentNode
 
-from scripts import check_n26_alpine as guard
+
+def _load_guard():
+    path = (
+        Path(__file__).resolve().parents[2]
+        / "scripts"
+        / "rule_checks"
+        / "rules"
+        / "alpine.py"
+    )
+    spec = importlib.util.spec_from_file_location("rule_checks_rule_alpine", path)
+    module = importlib.util.module_from_spec(spec)
+    sys.modules[spec.name] = module
+    spec.loader.exec_module(module)
+    return module
+
+
+guard = _load_guard()
 
 pytestmark = pytest.mark.core
 

@@ -98,26 +98,15 @@ repos:
         types_or: [scss, javascript, json, markdown, yaml]
         pass_filenames: false
 
-      # Rules the stock linters cannot express. Today this is the raw-markup
-      # ceiling in scripts/rule_checks/baseline/raw-markup.json. The wrapper
+      # Rules the stock linters cannot express: the raw-markup ceiling,
+      # the Cotton call-site contract, and the Alpine ceiling. The wrapper
       # runs python scripts/rule_checks.py with the worktree interpreter.
-      # Cotton stays on check-cotton until that rule moves here.
       - id: rule-checks
         name: rule-checks
         entry: ./scripts/rule_checks.sh
         language: script
         pass_filenames: false
         files: (\.html$|^scripts/rule_checks)
-
-      # Component call-site contract: props that must be passed with a colon,
-      # conditional attributes cotton silently drops, undeclared props that skip
-      # escaping. Also run by test_cotton_call_site_gates.py in CI.
-      - id: check-cotton
-        name: check-cotton
-        entry: ./scripts/check_cotton.sh
-        language: script
-        types: [html]
-        pass_filenames: false
 
   - repo: https://github.com/pre-commit/pre-commit-hooks
     rev: v6.0.0

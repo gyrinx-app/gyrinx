@@ -1,5 +1,10 @@
 """Keep the Alpine in each N26 template from increasing.
 
+The wired command is ``python scripts/rule_checks.py alpine``.
+``python scripts/rule_checks.py alpine --update`` records lower ceilings
+and changed kit weights. It still fails when a template has more direct
+Alpine or more kit tag uses.
+
 Each template has two ceilings in the baseline:
 
 - direct: Alpine attributes written in the template itself.
@@ -15,7 +20,7 @@ It still fails when a template has more direct Alpine or more kit tag uses.
 An override is scanned as a template too, so Alpine added to one fails as
 direct Alpine.
 
-This script must not import Django: CI runs it without settings.
+This module must not import Django: CI runs it without settings.
 """
 
 import argparse
@@ -23,10 +28,12 @@ import importlib.util
 import json
 import re
 from collections import Counter
+from dataclasses import dataclass
 from pathlib import Path
 
-ROOT = Path(__file__).resolve().parents[1]
-BASELINE_PATH = "n26/frontend/tooling/alpine-baseline.json"
+ROOT = Path(__file__).resolve().parents[3]
+BASELINE_PATH = "scripts/rule_checks/baseline/alpine.json"
+ID = "alpine"
 FORMAT = 2
 SCAN_DIR = "n26"
 KIT_PACKAGE = "django_cotton_ui"
@@ -290,35 +297,45 @@ def dump(weights, templates):
     )
 
 
-def print_over(over_by_path):
-    for path, over in over_by_path.items():
-        for label, (count, ceiling) in over.items():
-            print(f"{path}: {count} {label} (ceiling {ceiling})")
+@dataclass(frozen=True)
+class Report:
+    """One Alpine run. ``main`` prints notes and error lines, then exits."""
+
+    errors: tuple[tuple[str, str], ...]
+    exit_message: str
+    notes: tuple[str, ...]
+    sites: int | None
 
 
-def main(argv=None):
-    parser = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
-    parser.add_argument(
-        "--update",
-        action="store_true",
-        help="lower the ceilings and accept changed kit weights",
+def _over_lines(over_by_path):
+    return tuple(
+        (path, f"{count} {label} (ceiling {ceiling})")
+        for path, over in over_by_path.items()
+        for label, (count, ceiling) in over.items()
     )
-    parser.add_argument("--root", type=Path, default=ROOT, help=argparse.SUPPRESS)
-    parser.add_argument("--kit-templates", type=Path, help=argparse.SUPPRESS)
-    parser.add_argument("--baseline", type=Path, help=argparse.SUPPRESS)
-    args = parser.parse_args(argv)
 
-    root = args.root.resolve()
-    baseline_path = args.baseline or root / BASELINE_PATH
-    kit = Kit(root, args.kit_templates)
+
+def evaluate(root, *, update, kit_templates=None, baseline_path=None):
+    """Return the Alpine result without printing or exiting.
+
+    A new direct directive or a new kit use is an error, including when
+    ``update`` is set. A kit-weight change is an error until ``update``
+    records it. A fall with unchanged weights is a note, not an error.
+    """
+    root = Path(root).resolve()
+    baseline_path = Path(baseline_path) if baseline_path else root / BASELINE_PATH
+    kit = Kit(root, kit_templates)
     counts, uses = inventory(root, kit)
     for tag in UNCHARGED_TAGS:
         kit.weight(tag)
     if kit.unresolved:
-        raise SystemExit(
+        return Report(
+            (),
             "No template found for kit tags: "
             + ", ".join(sorted(kit.unresolved))
-            + ". Check whether a kit upgrade renamed them."
+            + ". Check whether a kit upgrade renamed them.",
+            (),
+            None,
         )
     over_cap = {
         tag: (kit.weight(tag), cap)
@@ -326,23 +343,37 @@ def main(argv=None):
         if kit.weight(tag) > cap
     }
     if over_cap:
-        raise SystemExit(
+        return Report(
+            (),
             "Uncharged kit tags now carry more Alpine than their cap: "
             + ", ".join(f"{t} {w} (cap {c})" for t, (w, c) in over_cap.items())
-            + ". Charge them, or raise the cap in UNCHARGED_TAGS."
+            + ". Charge them, or raise the cap in UNCHARGED_TAGS.",
+            (),
+            None,
         )
     weights = {
         tag: kit.weight(tag) for tag in sorted({t for u in uses.values() for t in u})
     }
+    direct = sum(c["direct"] for c in counts.values())
+    kit_total = sum(c["kit"] for c in counts.values())
+    sites = direct + kit_total
+    summary = (
+        f"N26 Alpine: {direct} direct and {kit_total} from kit components "
+        f"in {len(counts)} templates; no increases."
+    )
 
     baseline = load_baseline(baseline_path)
+    notes = []
     if baseline is None:
-        if not args.update:
-            raise SystemExit(
+        if not update:
+            return Report(
+                (),
                 f"{baseline_path} is missing or predates format {FORMAT}. "
-                "Run with --update to write it."
+                "Run with --update to write it.",
+                (),
+                sites,
             )
-        print(
+        notes.append(
             f"Wrote a new format {FORMAT} baseline; it is not compared with the old one."
         )
     else:
@@ -358,41 +389,91 @@ def main(argv=None):
             if tag not in baseline["weights"]
         }
         if refused:
-            print_over(refused)
-            raise SystemExit(
+            return Report(
+                _over_lines(refused),
                 "Use a React island for new N26 interactions. "
-                "See docs/developing-gyrinx/react.md."
+                "See docs/developing-gyrinx/react.md.",
+                (),
+                sites,
             )
-        if changed and not args.update:
-            print_over(from_weights)
+        if changed and not update:
             moved = ", ".join(f"{t} {a}→{b}" for t, (a, b) in changed.items())
-            raise SystemExit(
+            return Report(
+                _over_lines(from_weights),
                 f"Kit component weights changed: {moved}. "
-                "Review the kit upgrade or override, then run with --update."
+                "Review the kit upgrade or override, then run with --update.",
+                (),
+                sites,
             )
-        if unrecorded and not args.update:
+        if unrecorded and not update:
             new = ", ".join(f"{t} {w}" for t, w in unrecorded.items())
-            raise SystemExit(
+            return Report(
+                (),
                 f"Kit tags with no recorded weight: {new}. "
-                "Run with --update to record them."
+                "Run with --update to record them.",
+                (),
+                sites,
             )
-        if args.update:
-            for line in decreases(baseline["templates"], counts):
-                print(line)
-            for tag, (a, b) in changed.items():
-                print(f"weight {tag} {a}→{b}")
+        if update:
+            notes.extend(decreases(baseline["templates"], counts))
+            for tag, (before, after) in changed.items():
+                notes.append(f"weight {tag} {before}→{after}")
             for tag, weight in unrecorded.items():
-                print(f"weight {tag} recorded as {weight}")
+                notes.append(f"weight {tag} recorded as {weight}")
 
-    if args.update:
+    if update:
         baseline_path.write_text(dump(weights, counts))
-    direct = sum(c["direct"] for c in counts.values())
-    kit_total = sum(c["kit"] for c in counts.values())
-    print(
-        f"N26 Alpine: {direct} direct and {kit_total} from kit components "
-        f"in {len(counts)} templates; no increases."
+    notes.append(summary)
+    return Report((), "", tuple(notes), sites)
+
+
+def main(argv=None):
+    parser = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
+    parser.add_argument(
+        "--update",
+        action="store_true",
+        help="lower the ceilings and accept changed kit weights",
     )
+    parser.add_argument("--root", type=Path, default=ROOT, help=argparse.SUPPRESS)
+    parser.add_argument("--kit-templates", type=Path, help=argparse.SUPPRESS)
+    parser.add_argument("--baseline", type=Path, help=argparse.SUPPRESS)
+    args = parser.parse_args(argv)
+
+    report = evaluate(
+        args.root,
+        update=args.update,
+        kit_templates=args.kit_templates,
+        baseline_path=args.baseline,
+    )
+    for line in report.notes:
+        print(line)
+    for path, text in report.errors:
+        print(f"{path}: {text}")
+    if report.exit_message:
+        raise SystemExit(report.exit_message)
 
 
-if __name__ == "__main__":
-    main()
+def run(root: Path, *, update: bool = False) -> list:
+    """Return one Finding per Alpine increase or unreviewed weight change."""
+    from rule_checks_finding import Finding
+
+    report = evaluate(root, update=update)
+    run.site_count = report.sites
+    findings = [
+        Finding(rule=ID, path=path, line=None, message=text, severity="error")
+        for path, text in report.errors
+    ]
+    if report.exit_message:
+        findings.append(
+            Finding(
+                rule=ID,
+                path="",
+                line=None,
+                message=report.exit_message,
+                severity="error",
+            )
+        )
+    if update:
+        for line in report.notes:
+            print(line)
+    return findings

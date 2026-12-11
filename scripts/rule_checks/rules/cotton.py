@@ -1,42 +1,21 @@
-"""Static safety gate for django-cotton call sites. See scripts/check_cotton.sh."""
+"""Cotton call-site contract.
+
+Colon props, HTML boolean attributes, undeclared props, and template tags
+in attribute position. Suppressions live in
+scripts/rule_checks/allow/cotton.json: one normalised call, one violation.
+A suppression that matches nothing fails. Other violations on that call
+still fail.
+
+Scan roots are gyrinx, n23, and n26. scripts/rule_checks/examples/ is
+outside those roots.
+"""
 
 import bisect
+import json
 import pathlib
 import re
-import sys
 
-ROOT = pathlib.Path(__file__).resolve().parent.parent
-# Scan every first-party template tree for Cotton calls.
-TEMPLATE_ROOTS = [ROOT / "gyrinx", ROOT / "n23", ROOT / "n26"]
-# Search first-party component definitions for declared props. Missing
-# definitions skip undeclared-prop checks, so include each component directory.
-COTTON_DIRS = [
-    ROOT / "gyrinx" / "templates" / "cotton",
-    ROOT / "n26" / "core" / "templates" / "cotton",
-]
-# What a PRE_EXISTING entry is known to fail on: the words that check's
-# message carries and no other check's does.
-IN_ATTRIBUTE_POSITION = "template tag in attribute position"
-
-# Suppress only the named violation on each exact, whitespace-normalised call.
-# Other violations on the call still fail. Changed or fixed calls invalidate
-# their suppression and require the entry to be updated or removed.
-PRE_EXISTING = {
-    (
-        "n26/core/templates/cotton/n26/view/create_gang.html",
-        '<c-n26.form-page action="{{ action }}" :form="form" {{ attrs }} '
-        'title="{{ heading }}" lead="Required fields are marked with an asterisk (*)." '
-        'submit_label="{{ submit_label }}" class="{{ class }}">',
-    ): IN_ATTRIBUTE_POSITION,
-    (
-        "n26/core/templates/cotton/n26/view/fighter_hire.html",
-        '<c-n26.form-page action="{{ action }}" :form="form" {{ attrs }} '
-        'title="{{ heading }}" lead="Pick a profile and click Hire, then name the '
-        "fighter. The options under each one change what you get and what you pay, "
-        'and you can hire as many as you like without leaving this page." '
-        'class="{{ class }}">',
-    ): IN_ATTRIBUTE_POSITION,
-}
+ID = "cotton"
 
 COMMENT = re.compile(r"\{%\s*comment\s*%\}.*?\{%\s*endcomment\s*%\}", re.S)
 TAG = re.compile(r"<c-([\w.-]+)((?:\"[^\"]*\"|'[^']*'|[^>\"'])*?)/?>", re.S)
@@ -265,12 +244,12 @@ def _firstof_message(rel, line, name, prop, value):
     )
 
 
-def declared_props(component):
+def declared_props(component, cotton_dirs):
     """Prop names declared in <c-vars> of cotton/<component>.html, or None if absent."""
     # Cotton maps hyphens to underscores. Search each root for a direct file
-    # before its directory index, using COTTON_DIRS order for root precedence.
+    # before its directory index, using cotton_dirs order for root precedence.
     rel = component.replace(".", "/").replace("-", "_")
-    for base in COTTON_DIRS:
+    for base in cotton_dirs:
         for path in (base / f"{rel}.html", base / rel / "index.html"):
             if not path.is_file():
                 continue
@@ -337,11 +316,66 @@ def _undeclared_boolean_message(rel, line, name, prop):
     )
 
 
-def main():
+def _default_dirs(root):
+    return [
+        root / "gyrinx" / "templates" / "cotton",
+        root / "n26" / "core" / "templates" / "cotton",
+    ]
+
+
+def _suppressions(root, pre_existing):
+    """Return ({(path, call): violation}, problems).
+
+    ``pre_existing`` replaces the allow file. Tests pass a scratch table.
+    """
+    if pre_existing is not None:
+        return pre_existing, []
+    from rule_checks_allow import load_allow
+
+    try:
+        entries = load_allow(root, ID)
+    except (OSError, ValueError, json.JSONDecodeError) as exc:
+        return {}, [f"scripts/rule_checks/allow/{ID}.json: {exc}"]
+    table = {}
     problems = []
+    for entry in entries:
+        if not str(entry.snippet).strip() or not str(entry.violation).strip():
+            problems.append(
+                f"scripts/rule_checks/allow/{ID}.json: {entry.path} needs a "
+                "snippet and a violation"
+            )
+            continue
+        table[(entry.path, " ".join(entry.snippet.split()))] = entry.violation
+    return table, problems
+
+
+def _as_finding(problem):
+    from rule_checks_finding import Finding
+
+    first, _, rest = problem.partition("\n")
+    pieces = first.split(": ", 1)
+    if len(pieces) != 2:
+        return Finding(ID, "", None, problem, "error")
+    loc, message = pieces
+    if rest:
+        message = f"{message}\n{rest}"
+    path, sep, line = loc.rpartition(":")
+    if sep and line.isdigit():
+        return Finding(ID, path, int(line), message, "error")
+    return Finding(ID, loc, None, message, "error")
+
+
+def collect(root, *, template_roots=None, cotton_dirs=None, pre_existing=None):
+    """Return one problem string per Cotton call-site violation under root."""
+    root = pathlib.Path(root)
+    if template_roots is None:
+        template_roots = [root / "gyrinx", root / "n23", root / "n26"]
+    if cotton_dirs is None:
+        cotton_dirs = _default_dirs(root)
+    suppressions, problems = _suppressions(root, pre_existing)
     used = set()
     cache = {}
-    for path in sorted(p for root in TEMPLATE_ROOTS for p in root.rglob("*.html")):
+    for path in sorted(p for base in template_roots for p in base.rglob("*.html")):
         # Test hosts deliberately contain invalid calls and may disappear
         # while parallel tests run.
         if "_cotton_test_host" in path.parts or path.name.startswith("_cotton_test"):
@@ -353,7 +387,7 @@ def main():
             # test fixture writes one per test). Nothing to check.
             continue
         src = blank_comments(raw)
-        rel = path.relative_to(ROOT)
+        rel = path.relative_to(root).as_posix()
         firstof_marks = firstof_scopes(src)
 
         for match in TAG.finditer(src):
@@ -361,7 +395,7 @@ def main():
             line = line_of(src, match.start())
             unquoted = re.sub(r"\"[^\"]*\"|'[^']*'", "", attrs)
             # What this one call fails on; kept apart from the page's problems
-            # until the call has been checked against PRE_EXISTING.
+            # until the call has been checked against its suppression.
             found = []
 
             # Template expressions in attribute position are emitted as raw source.
@@ -382,7 +416,7 @@ def main():
             # is a Python default; skip those. Bare `disabled` (no value) is
             # the documented always-off pattern for kit buttons.
             if name not in cache:
-                cache[name] = declared_props(name)
+                cache[name] = declared_props(name, cotton_dirs)
             declared = cache[name]
 
             flagged_bool = set()
@@ -481,8 +515,8 @@ def main():
                 )
 
             if found:
-                key = (rel.as_posix(), " ".join(match.group(0).split()))
-                expected = PRE_EXISTING.get(key)
+                key = (rel, " ".join(match.group(0).split()))
+                expected = suppressions.get(key)
                 if expected is not None and any(expected in f for f in found):
                     used.add(key)
                 # The entry covers the one violation it names; anything else
@@ -492,20 +526,15 @@ def main():
                 )
 
     # Require suppressions to match a current failing call exactly.
-    for rel, call in sorted(set(PRE_EXISTING) - used):
+    for rel, call in sorted(set(suppressions) - used):
         problems.append(
-            f"{rel}: PRE_EXISTING entry no longer matches a failing call "
+            f"{rel}: suppression entry no longer matches a failing call "
             f"({call[:60]}...). Delete the entry, or re-pin it to the call's "
             f"current source if the call is still knowingly wrong."
         )
-
-    if problems:
-        print("cotton checks FAILED:\n")
-        print("\n".join(problems))
-        return 1
-    print("cotton checks: OK")
-    return 0
+    return problems
 
 
-if __name__ == "__main__":
-    sys.exit(main())
+def run(root: pathlib.Path) -> list:
+    """Return one Finding per Cotton call-site violation."""
+    return [_as_finding(problem) for problem in collect(root)]
