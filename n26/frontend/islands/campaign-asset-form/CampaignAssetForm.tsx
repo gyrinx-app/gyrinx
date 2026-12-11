@@ -57,6 +57,8 @@ export type CampaignAssetFormProps = {
     title: string;
     lead: string;
     csrfToken: string;
+    requestKey: string;
+    recoveryKey: string;
     submitLabel: string;
     errors: string[];
     breadcrumbs: {
@@ -70,8 +72,6 @@ export type CampaignAssetFormProps = {
           source: Source;
           selection: AssetSelectionProps;
           selectionErrors: string[];
-          requestKey: string;
-          recoveryKey: string;
           income: InputField;
           empty: string;
           emptyNext: { href: string; label: string };
@@ -161,7 +161,6 @@ function Catalogue(
     );
     return (
         <>
-            <input type="hidden" name="request_key" value={props.requestKey} />
             {props.selection.options.length > 0 ? (
                 <>
                     <FormSection boxed>
@@ -204,15 +203,11 @@ function Catalogue(
 }
 
 export function CampaignAssetWorkflow(props: CampaignAssetFormProps) {
-    if (props.kind === "catalogue") return <CatalogueCommand page={props} />;
+    if (props.kind !== "type") return <AssetCommand page={props} />;
     return <CampaignAssetForm {...props} />;
 }
 
-function CatalogueCommand({
-    page,
-}: {
-    page: Extract<CampaignAssetFormProps, { kind: "catalogue" }>;
-}) {
+function AssetCommand({ page }: { page: CampaignAssetFormProps }) {
     const workflow = useWorkflowForm({
         values: { request_key: page.requestKey },
         errors: {},
@@ -233,27 +228,53 @@ function CatalogueCommand({
         },
     });
     const recovered = workflow.recoveredSubmission?.body;
-    const selection = recovered
+    const frame = {
+        workflow,
+        submitLabel: workflow.uncertain ? "Retry save" : page.submitLabel,
+        requestKey: workflow.values.request_key,
+    };
+    if (page.kind === "catalogue") {
+        const selection = recovered
+            ? {
+                  ...page.selection,
+                  selected: recovered.getAll("asset"),
+                  options: page.selection.options.map((option) => ({
+                      ...option,
+                      name: recovered.get("name_" + option.value) ?? "",
+                  })),
+              }
+            : page.selection;
+        return (
+            <CampaignAssetForm
+                {...page}
+                {...frame}
+                selection={selection}
+                income={{
+                    ...page.income,
+                    value: recovered?.get("income") ?? page.income.value,
+                }}
+            />
+        );
+    }
+    const inputs = page.inputs.map((input) => ({
+        ...input,
+        value: recovered?.get(input.name) ?? input.value,
+    }));
+    const radios = recovered
         ? {
-              ...page.selection,
-              selected: recovered.getAll("asset"),
-              options: page.selection.options.map((option) => ({
+              ...page.radios,
+              options: page.radios.options.map((option) => ({
                   ...option,
-                  name: recovered.get("name_" + option.value) ?? "",
+                  checked: option.value === recovered.get(page.radios.name),
               })),
           }
-        : page.selection;
+        : page.radios;
     return (
         <CampaignAssetForm
             {...page}
-            workflow={workflow}
-            submitLabel={workflow.uncertain ? "Retry save" : page.submitLabel}
-            selection={selection}
-            requestKey={workflow.values.request_key}
-            income={{
-                ...page.income,
-                value: recovered?.get("income") ?? page.income.value,
-            }}
+            {...frame}
+            inputs={inputs}
+            radios={radios}
         />
     );
 }
@@ -287,6 +308,7 @@ function CampaignAssetForm(
     };
     const fields = (
         <>
+            <input type="hidden" name="request_key" value={props.requestKey} />
             {props.errors.length > 0 && <FieldErrors errors={props.errors} />}
             {props.kind === "catalogue" ? (
                 <Catalogue {...props} />

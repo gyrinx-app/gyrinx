@@ -2319,7 +2319,7 @@ def _addition_page(
     back,
     *,
     island=None,
-    command=False,
+    command_kind=None,
     **context,
 ):
     """Validate and run a campaign-addition form through campaign_operation.
@@ -2328,21 +2328,57 @@ def _addition_page(
     ``island`` runs after the owner badge is loaded and is passed to the
     template as ``addition``.
     """
+    from uuid import UUID
+
+    from django.http import Http404
+
     from n26.core.campaigns import campaign_operation
     from n26.core.operations import Refusal
 
-    if request.method == "POST" and form.is_valid():
+    key = None
+    valid = request.method == "POST" and form.is_valid()
+    if (
+        command_kind
+        and request.method == "POST"
+        and (raw_key := request.POST.get("request_key"))
+    ):
+        try:
+            key = UUID(raw_key)
+        except ValueError:
+            form.add_error(
+                None, "The save key is invalid. Reopen the form to try again."
+            )
+            valid = False
+    if valid or key:
         try:
             with campaign_operation(campaign, actor=request.user) as op:
-                said = act(op, form.cleaned_data)
+                if campaign.owner_id != request.user.pk or campaign.archived:
+                    raise Http404
+                replay = (
+                    key
+                    and campaign.events.filter(
+                        batch=key, kind=command_kind, actor=request.user
+                    ).exists()
+                )
+                if replay:
+                    return (
+                        JsonResponse({"nextUrl": back})
+                        if _campaign_form_json(request)
+                        else redirect(back)
+                    )
+                if valid:
+                    if key:
+                        op.batch = key
+                    said = act(op, form.cleaned_data)
         except Refusal as refused:
             form.add_error(None, str(refused))
         else:
-            messages.success(request, said)
-            if command and _campaign_form_json(request):
-                return JsonResponse({"nextUrl": back})
-            return redirect(back)
-    if command and _campaign_form_json(request):
+            if valid:
+                messages.success(request, said)
+                if command_kind and _campaign_form_json(request):
+                    return JsonResponse({"nextUrl": back})
+                return redirect(back)
+    if command_kind and _campaign_form_json(request):
         return _campaign_form_errors(form)
     _badge_a_redrawn_page(request, campaign)
     if island is not None:
@@ -2428,6 +2464,7 @@ def new_asset(request, pk):
     from n26.core.asset_form_pages import new_asset_page
     from n26.core.campaign_table import table_view_href
     from n26.core.forms import NewAssetForm
+    from n26.core.models import CampaignEvent
 
     found = _own_campaign_or_404(request, pk, with_owner_badge=request.method == "GET")
     from n26.library.models import AssetType
@@ -2516,7 +2553,7 @@ def new_asset(request, pk):
         "n26/new_asset.html",
         act,
         back,
-        command=True,
+        command_kind=CampaignEvent.Kind.ASSET_CREATED,
         island=lambda: new_asset_page(
             request, found, form, back=back, types=types, source=source
         ),

@@ -986,7 +986,12 @@ class TestTheArbitratorsControlsOnThePage:
     ):
         client.force_login(campaign.owner)
         kind = core.asset_types.get(label_singular="Territory")
-        data = {"name": "Exchange", "income": "20", "asset_type": str(kind.pk)}
+        data = {
+            "name": "Exchange",
+            "income": "20",
+            "asset_type": str(kind.pk),
+            "request_key": str(uuid4()),
+        }
         direct = reverse("n26-campaign-new-asset", args=[campaign.pk])
         saved = endpoint_result(
             client.post(direct, data, HTTP_ACCEPT="application/json")
@@ -998,7 +1003,21 @@ class TestTheArbitratorsControlsOnThePage:
             reverse("n26-campaign-add-asset", args=[campaign.pk])
             + f"?source=custom&type={kind.pk}"
         )
-        rejected = client.post(picker, data, HTTP_ACCEPT="application/json")
+        replay = endpoint_result(
+            client.post(direct, data, HTTP_ACCEPT="application/json")
+        )
+        assert replay == saved
+        assert (
+            campaign.events.filter(
+                batch=data["request_key"], kind=CampaignEvent.Kind.ASSET_CREATED
+            ).count()
+            == 1
+        )
+        rejected = client.post(
+            picker,
+            {**data, "request_key": str(uuid4())},
+            HTTP_ACCEPT="application/json",
+        )
         assert rejected.status_code == 422
         assert "already" in rejected.json()["errors"]["__all__"][0]
         assert (
