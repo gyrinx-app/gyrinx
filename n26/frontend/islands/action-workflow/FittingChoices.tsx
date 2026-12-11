@@ -37,7 +37,23 @@ function selection(options: FittingOptions, value: string): Selection {
         override: false,
     };
     try {
-        return { ...initial, ...JSON.parse(value || "{}") };
+        const saved: Selection = JSON.parse(value || "{}");
+        const host = options.hosts.find((row) => row.key === saved?.host);
+        if (!host) return initial;
+        if (
+            (saved.remove &&
+                !host.parts.some(
+                    (p) => p.key === saved.remove && p.source === "Fitted",
+                )) ||
+            (saved.fit && !host.options.some((p) => p.key === saved.fit))
+        )
+            return { ...initial, host: host.key };
+        return {
+            host: host.key,
+            remove: saved.remove || "",
+            fit: saved.fit || "",
+            override: saved.override === true,
+        };
     } catch {
         return initial;
     }
@@ -94,7 +110,7 @@ function Parts({
                 <tr>
                     <th>Fitting</th>
                     <th>Source</th>
-                    <th>{name === "remove" ? "Value" : "Cost"}</th>
+                    <th>{name === "remove" ? "Value" : "Price"}</th>
                 </tr>
             </thead>
             <tbody>
@@ -106,7 +122,12 @@ function Parts({
                                 label={row.name}
                                 value={row.key}
                                 checked={row.key === value}
-                                disabled={disabled || row.source === "Built in"}
+                                disabled={
+                                    disabled ||
+                                    (name === "remove" &&
+                                        !!row.key &&
+                                        row.source !== "Fitted")
+                                }
                                 onChange={() => onChange(row.key)}
                             />
                             {row.notes.map((note) => (

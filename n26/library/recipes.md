@@ -1404,7 +1404,7 @@ Run **Modify Mount** in Foundations. A fighter in a gang with the **Outrider**
 archetype can use the action at the end of a cycle. Give the fighter equipment
 in **Wargear → Mounts**. Put eligible fittings in **Wargear → Mount upgrades**.
 Foundations fills the **Mount upgrades** collection from page 48 of *The House of Iron*.
-Glys Injector, Smoke Launcher and Wheel Scythes cost 20¢ each. Gun Harness costs 30¢.
+The list prices Gun Harness at 30¢ and Glys Injector, Smoke Launcher and Wheel Scythes at 20¢ each.
 Edit a collection entry to change its price for this action. A compatible fitting already in the gang stash is available
 even when the purchase list omits it.
 

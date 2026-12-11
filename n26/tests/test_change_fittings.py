@@ -3,7 +3,7 @@ import json
 import pytest
 
 from n26.core import fitting_actions
-from n26.core.models import ActionRecord
+from n26.core.models import ActionRecord, Assignment
 from n26.core.operations import Refusal, operation
 from n26.core.reconcile import assert_reconciled
 from n26.library import authoring, modify_mount
@@ -127,6 +127,68 @@ def test_final_count_override_and_invalid_sources(ended_sequence, workshop, play
         preview(fit="stash:" + str(removable.pk), override=True)
 
 
+def test_purchased_mount_counts_its_own_supplied_fittings(
+    ended_sequence, workshop, player
+):
+    gang, fighter, _ = ended_sequence
+    action, rule, original, _, _, spare = workshop
+    mount = authoring.create_wargear("Factory mount", category=rule.host_category)
+    for name in ("Factory rack", "Factory harness"):
+        authoring.add_built_in(
+            mount, authoring.create_wargear(name, category=rule.fitting_category)
+        )
+    with operation(gang, actor=player) as op:
+        purchased = op.buy(fighter, thing=mount, paid=0)
+    record = ActionRecord(gang=gang, fighter=fighter, action=action)
+    hosts = {h["key"]: h for h in fitting_actions.choices(record, rule)["hosts"]}
+    assert {p["name"] for p in hosts[str(original.pk)]["parts"]} == {"Test fitting"}
+    parts = hosts[str(purchased.pk)]["parts"]
+    assert sorted((p["name"], p["source"]) for p in parts) == [
+        ("Factory harness", "Built in"),
+        ("Factory rack", "Built in"),
+    ]
+    selection = {"host": str(purchased.pk), "fit": f"stash:{spare.pk}"}
+    with pytest.raises(Refusal, match="exception"):
+        fitting_actions.preview(record, rule, {"fittings": selection}, None)
+    with pytest.raises(Refusal, match="available fittings changed"):
+        fitting_actions.preview(
+            record, rule, {"fittings": {**selection, "remove": parts[0]["key"]}}, None
+        )
+
+
+def test_earned_fitting_stays_with_its_bearer(ended_sequence, workshop, player):
+    from n26.core.test_action_augmentations import ladder
+
+    gang, fighter, _ = ended_sequence
+    action, rule, host, _, _, _ = workshop
+    kit = authoring.create_wargear("Augmented rack", category=rule.fitting_category)
+    (tier,) = ladder(
+        kit, authoring.create_slot_type("Rack tiers"), [1], effective=False
+    )
+    with operation(gang, actor=player) as op:
+        fitted = op.buy(host, thing=kit, paid=0)
+        slot = Assignment.objects.get(caused_by=fitted, slot__isnull=False)
+        op.choose(slot, tier, miniature=fighter)
+    record = ActionRecord(gang=gang, fighter=fighter, action=action)
+    (row,) = fitting_actions.choices(record, rule)["hosts"]
+    assert (
+        next(p for p in row["parts"] if p["key"] == str(fitted.pk))["source"]
+        == "Bound to fighter"
+    )
+    with pytest.raises(Refusal, match="available fittings changed"):
+        fitting_actions.preview(
+            record,
+            rule,
+            {"fittings": {"host": row["key"], "remove": str(fitted.pk)}},
+            None,
+        )
+    with operation(gang, actor=player) as op:
+        # Lifecycle moves can leave earned equipment in the stash.
+        op.move(fitted, gang.stash)
+    (row,) = fitting_actions.choices(record, rule)["hosts"]
+    assert f"stash:{fitted.pk}" not in {p["key"] for p in row["options"]}
+
+
 def test_weapon_rule_uses_accessory_compatibility_without_a_purchase_list(
     ended_sequence, player
 ):
@@ -159,8 +221,15 @@ def test_weapon_rule_uses_accessory_compatibility_without_a_purchase_list(
         assert [p["name"] for p in rows()[0]["options"]] == ["Rifle sight"]
     with operation(gang, actor=player) as op:
         op.give_weapon(fighter, gear)
+        for i in range(4):
+            extra = authoring.create_weapon_accessory(
+                f"Accessory {i}", fits_category=rifle if i % 2 else other
+            )
+            op.assign(extra, stash=gang.stash)
     with CaptureQueriesContext(connection) as two:
-        assert len(rows()) == 2
+        both = rows()
+        assert len(both) == 2
+        assert all(len(h["options"]) == 3 for h in both)
     assert len(one) == len(two)
 
 

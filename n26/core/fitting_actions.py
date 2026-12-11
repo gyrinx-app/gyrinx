@@ -1,9 +1,11 @@
 """Choose equipment to attach to one carried copy, using the gang's stash or a collection."""
 
 import json
+from collections import defaultdict
 from dataclasses import dataclass
 
 from django import forms
+from django.db.models import prefetch_related_objects
 
 from n26.core.action_flow import ReceiptLine
 from n26.core.action_payments import Resource
@@ -11,6 +13,7 @@ from n26.core.browse import EQUIPMENT_LIST, browse, usability_for, with_use_note
 from n26.core.card import build_gang_card
 from n26.core.operations import Refusal
 from n26.core.owned import can_unbolt, is_detachable, thing_key
+from n26.core.tier_choices import augmentation_bound_items
 from n26.library.models import Weapon, WeaponAccessory
 
 
@@ -92,7 +95,31 @@ def roster(record, rule):
         view = browse(rule.collection, terms=EQUIPMENT_LIST)
         computed = compute(card, build_modifier_index(carriers(card)))
         lines = list(with_use_notes(view, usability_for(computed)).all_lines())
-    for host in card.all_nodes():
+    nodes = list(card.all_nodes())
+    stash_nodes = [node for root in gang.stash_roots for node in root.walk()]
+    bound = augmentation_bound_items(
+        node.assignment for node in (*nodes, *stash_nodes) if node.assignment
+    )
+    accessories = [
+        node.assignable
+        for node in (*nodes, *gang.stash_roots)
+        if isinstance(node.assignable, WeaponAccessory)
+    ]
+    accessories.extend(
+        line.thing for line in lines if isinstance(line.thing, WeaponAccessory)
+    )
+    prefetch_related_objects(accessories, "fits_category")
+    defaults = defaultdict(list)
+    for node in nodes:
+        assignment = node.assignment
+        # Purchased built-ins can share the carrier's bearer instead of its parent.
+        if (
+            assignment
+            and assignment.materialised_for_id
+            and assignment.materialised_for_id != assignment.parent_id
+        ):
+            defaults[assignment.materialised_for_id].append(node)
+    for host in nodes:
         if (
             not host.assignment
             or host.broadcast
@@ -107,7 +134,7 @@ def roster(record, rule):
         elif not isinstance(host.assignable, Weapon):
             continue
         fitted = []
-        for part in host.children:
+        for part in (*host.children, *defaults[host.key]):
             if (
                 part.suppressed
                 or not part.assignment
@@ -115,13 +142,16 @@ def roster(record, rule):
                 or not matches(rule, host.assignable, part.assignable)
             ):
                 continue
+            source = "Built in"
+            if can_unbolt(part.assignment):
+                source = "Bound to fighter" if part.key in bound else "Fitted"
             fitted.append(
                 Fitting(
                     str(part.key),
                     part.name,
                     part.rating_with_extras,
                     part.assignment,
-                    "Fitted" if can_unbolt(part.assignment) else "Built in",
+                    source,
                 )
             )
         additions = [
@@ -136,6 +166,7 @@ def roster(record, rule):
             if part.assignment
             and not part.suppressed
             and not part.assignment.removes
+            and part.key not in bound
             and not part.assignment.caused_by_id
             and matches(rule, host.assignable, part.assignable)
         ]
@@ -258,12 +289,12 @@ def prepare(op, record, rule, quote, reviewed):
 
     def apply():
         if remove:
-            op.move(remove.ref, record.gang.stash, action_record=record)
+            op.reassign(remove.ref, record.gang.stash, action_record=record)
         if fit:
             if fit.source == "Purchase":
                 op.buy(host.assignment, line=fit.ref, action_record=record)
             else:
-                op.move(fit.ref, host.assignment, action_record=record)
+                op.reassign(fit.ref, host.assignment, action_record=record)
 
     return apply
 
