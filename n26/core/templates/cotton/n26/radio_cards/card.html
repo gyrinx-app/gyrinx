@@ -41,7 +41,7 @@ has-[:checked] styles the card from the real input, so it is right with no scrip
            value="{{ value }}"
            {% if checked %}checked{% endif %}
            {% if disabled %}disabled{% endif %}
-           class="mt-0.5 size-5 shrink-0 accent-[var(--color-accent)] focus-ring">
+           class="mt-0.5 size-5 shrink-0 accent-[var(--color-accent)] dark:disabled:opacity-50 focus-ring">
     <span class="min-w-0 flex-1">
 
         <span class="block {% if not wrap %}truncate{% endif %} text-base font-semibold text-ink-900 dark:text-ink-100"><c-n26.flair-link text="{{ label }}" tone="current" :wrap="wrap">{{ flair }}</c-n26.flair-link></span>
