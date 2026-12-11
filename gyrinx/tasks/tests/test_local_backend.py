@@ -8,8 +8,6 @@ from gyrinx.tasks.local_backend import DatabaseBackend
 from gyrinx.tasks.models import QueuedTask, TaskExecution
 from gyrinx.tasks.worker import Outcome, compute_backoff, deliver
 
-pytestmark = pytest.mark.core
-
 # Register test tasks through the fixture so local delivery can resolve them.
 
 _side_effects: list = []
@@ -74,6 +72,7 @@ def _register_test_tasks(monkeypatch):
 
 
 @pytest.mark.django_db
+@pytest.mark.core
 def test_eager_runs_inline_on_enqueue():
 
     result = _record_task.enqueue("hello")
@@ -85,6 +84,7 @@ def test_eager_runs_inline_on_enqueue():
 
 
 @pytest.mark.django_db
+@pytest.mark.core
 def test_get_result_returns_the_enqueued_task():
     """Task.get_result reads result.task on the stored execution."""
     enqueued = _record_task.enqueue("hello")
@@ -103,6 +103,7 @@ def test_get_result_returns_the_enqueued_task():
 
 
 @pytest.mark.django_db
+@pytest.mark.core
 def test_get_result_rejects_a_different_task():
     from django.tasks.exceptions import TaskResultMismatch
 
@@ -113,6 +114,7 @@ def test_get_result_rejects_a_different_task():
 
 
 @pytest.mark.django_db
+@pytest.mark.core
 def test_get_result_requires_a_registered_task():
     from django.utils import timezone
 
@@ -130,6 +132,7 @@ def test_get_result_requires_a_registered_task():
 
 @pytest.mark.django_db
 @pytest.mark.parametrize("exclusive_write", [False, True])
+@pytest.mark.core
 def test_eager_retains_a_scoped_task_while_writes_are_paused(
     monkeypatch, exclusive_write
 ):
@@ -160,6 +163,7 @@ def test_eager_retains_a_scoped_task_while_writes_are_paused(
 
 
 @pytest.mark.django_db
+@pytest.mark.core
 def test_eager_records_failure_without_raising():
 
     result = _boom_task.enqueue()
@@ -202,6 +206,7 @@ def test_get_result_keeps_class_path_for_multiline_errors():
 
 
 @pytest.mark.django_db
+@pytest.mark.core
 def test_redelivery_of_completed_task_does_not_raise():
     """Rerun business logic while preserving the successful execution and its finish time."""
     from gyrinx.tasks.executor import run_task
@@ -227,6 +232,7 @@ def test_redelivery_of_completed_task_does_not_raise():
 
 
 @pytest.mark.django_db
+@pytest.mark.core
 def test_retry_after_failure_records_eventual_success():
     """Reset a failed execution for retry so the new attempt can record success."""
     from django.utils import timezone
@@ -260,6 +266,7 @@ def test_retry_after_failure_records_eventual_success():
 
 
 @pytest.mark.django_db
+@pytest.mark.core
 def test_manual_defers_until_delivered(task_queue):
 
     _record_task.enqueue("x")
@@ -274,6 +281,7 @@ def test_manual_defers_until_delivered(task_queue):
 
 @pytest.mark.django_db
 @pytest.mark.parametrize("exclusive_write", [False, True])
+@pytest.mark.core
 def test_manual_pause_deferral_does_not_spend_attempt_or_start_execution(
     task_queue, monkeypatch, exclusive_write
 ):
@@ -304,6 +312,7 @@ def test_manual_pause_deferral_does_not_spend_attempt_or_start_execution(
 
 
 @pytest.mark.django_db
+@pytest.mark.core
 def test_manual_duplicate_redelivery_obeys_pause(task_queue, monkeypatch):
     from gyrinx.site.models import WritePause
     from gyrinx.site.write_pause import pause_scope
@@ -324,6 +333,7 @@ def test_manual_duplicate_redelivery_obeys_pause(task_queue, monkeypatch):
 
 
 @pytest.mark.django_db
+@pytest.mark.core
 def test_manual_redelivery_reruns_function(task_queue):
 
     result = _record_task.enqueue("dup")
@@ -338,6 +348,7 @@ def test_manual_redelivery_reruns_function(task_queue):
 
 
 @pytest.mark.django_db
+@pytest.mark.core
 def test_manual_transient_failure_then_retry_succeeds(task_queue):
 
     result = _flaky_task.enqueue()
@@ -353,6 +364,7 @@ def test_manual_transient_failure_then_retry_succeeds(task_queue):
 
 
 @pytest.mark.django_db
+@pytest.mark.core
 def test_manual_real_exception_then_recovers(task_queue):
 
     result = _flaky_task.enqueue()
@@ -366,6 +378,7 @@ def test_manual_real_exception_then_recovers(task_queue):
 
 
 @pytest.mark.django_db
+@pytest.mark.core
 def test_manual_gives_up_after_max_attempts(task_queue):
 
     result = _boom_task.enqueue()
@@ -378,6 +391,7 @@ def test_manual_gives_up_after_max_attempts(task_queue):
 
 
 @pytest.mark.django_db
+@pytest.mark.core
 def test_manual_drop_loses_delivery(task_queue):
 
     _record_task.enqueue("gone")
@@ -391,6 +405,7 @@ def test_manual_drop_loses_delivery(task_queue):
 
 
 @pytest.mark.django_db
+@pytest.mark.core
 def test_manual_self_re_enqueue_chain(task_queue):
 
     _chain_task.enqueue(n=3)
@@ -401,6 +416,7 @@ def test_manual_self_re_enqueue_chain(task_queue):
     assert task_queue.pending() == 0
 
 
+@pytest.mark.core
 def test_compute_backoff_is_exponential_and_capped():
     from gyrinx.tasks.route import TaskRoute
 
@@ -411,11 +427,13 @@ def test_compute_backoff_is_exponential_and_capped():
     assert compute_backoff(r, 10).total_seconds() == 100
 
 
+@pytest.mark.core
 def test_backend_rejects_invalid_mode():
     with pytest.raises(ValueError):
         DatabaseBackend("default", {"OPTIONS": {"mode": "nonsense"}})
 
 
+@pytest.mark.core
 def test_worker_pool_stop_leaves_instance_restartable():
     """Clear stop and wake events so restarted threads can process work."""
     from gyrinx.tasks.worker import TaskWorkerPool
@@ -429,6 +447,7 @@ def test_worker_pool_stop_leaves_instance_restartable():
 
 
 @pytest.mark.django_db
+@pytest.mark.core
 def test_mode_override_flips_backend(task_queue):
 
     assert local_backend.get_mode_override() == "manual"
@@ -437,6 +456,7 @@ def test_mode_override_flips_backend(task_queue):
 
 
 @pytest.mark.django_db
+@pytest.mark.core
 def test_deliver_unknown_task_is_discarded():
 
     from django.utils import timezone
@@ -466,6 +486,7 @@ def test_deliver_unknown_task_is_discarded():
 
 
 @pytest.mark.django_db
+@pytest.mark.core
 def test_reclaim_does_not_clobber_completed_execution():
     """Preserve success when reclaiming a queue record left behind after task completion."""
     from django.utils import timezone

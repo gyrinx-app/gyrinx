@@ -11,7 +11,6 @@ from django.urls import reverse
 
 from gyrinx.tasks import TaskRoute
 
-pytestmark = pytest.mark.core
 
 
 @pytest.fixture
@@ -57,6 +56,7 @@ def bypass_oidc():
 
 
 @pytest.mark.django_db
+@pytest.mark.core
 def test_pubsub_handler_rejects_get(client, bypass_oidc):
 
     url = reverse("tasks:pubsub")
@@ -65,6 +65,7 @@ def test_pubsub_handler_rejects_get(client, bypass_oidc):
 
 
 @pytest.mark.django_db
+@pytest.mark.core
 def test_pubsub_handler_rejects_invalid_json(client, bypass_oidc):
 
     url = reverse("tasks:pubsub")
@@ -73,6 +74,7 @@ def test_pubsub_handler_rejects_invalid_json(client, bypass_oidc):
 
 
 @pytest.mark.django_db
+@pytest.mark.core
 def test_pubsub_invalid_json_emits_bounded_security_event(client, bypass_oidc):
     with patch("gyrinx.security_events.track") as telemetry:
         response = client.post(
@@ -92,6 +94,7 @@ def test_pubsub_invalid_json_emits_bounded_security_event(client, bypass_oidc):
 
 
 @pytest.mark.django_db
+@pytest.mark.core
 def test_pubsub_handler_rejects_missing_data(client, bypass_oidc):
 
     url = reverse("tasks:pubsub")
@@ -112,6 +115,7 @@ def test_pubsub_handler_rejects_missing_data(client, bypass_oidc):
         "couldn't get a connection after 5.00 sec",
     ],
 )
+@pytest.mark.core
 def test_pubsub_handler_returns_429_when_db_at_capacity(
     client, bypass_oidc, error_message
 ):
@@ -139,6 +143,7 @@ def test_pubsub_handler_returns_429_when_db_at_capacity(
 
 
 @pytest.mark.django_db
+@pytest.mark.core
 def test_pubsub_handler_rejects_unknown_task(client, bypass_oidc):
 
     url = reverse("tasks:pubsub")
@@ -154,6 +159,7 @@ def test_pubsub_handler_rejects_unknown_task(client, bypass_oidc):
 
 
 @pytest.mark.django_db
+@pytest.mark.core
 def test_pubsub_handler_rejects_missing_task_name(client, bypass_oidc):
 
     url = reverse("tasks:pubsub")
@@ -179,6 +185,7 @@ def test_pubsub_handler_rejects_missing_task_name(client, bypass_oidc):
 
 
 @pytest.mark.django_db
+@pytest.mark.core
 def test_pubsub_handler_executes_registered_task(client, bypass_oidc):
 
     url = reverse("tasks:pubsub")
@@ -197,6 +204,7 @@ def test_pubsub_handler_executes_registered_task(client, bypass_oidc):
 
 
 @pytest.mark.django_db
+@pytest.mark.core
 def test_pubsub_handler_defers_a_scoped_task_while_writes_are_paused(
     client, bypass_oidc
 ):
@@ -225,6 +233,7 @@ def test_pubsub_handler_defers_a_scoped_task_while_writes_are_paused(
 
 
 @pytest.mark.django_db
+@pytest.mark.core
 def test_pubsub_handler_returns_500_on_task_error(client, bypass_oidc):
 
     def failing_task():
@@ -246,6 +255,7 @@ def test_pubsub_handler_returns_500_on_task_error(client, bypass_oidc):
 
 
 @pytest.mark.django_db
+@pytest.mark.core
 def test_pubsub_handler_passes_args_and_kwargs(client, bypass_oidc):
 
     received = {}
@@ -280,6 +290,7 @@ def test_pubsub_handler_passes_args_and_kwargs(client, bypass_oidc):
 
 
 @override_settings(DEBUG=False)
+@pytest.mark.core
 def test_oidc_missing_bearer_token_emits_bounded_security_event():
     from gyrinx.tasks.views import _verify_oidc_token
 
@@ -307,6 +318,7 @@ def test_oidc_missing_bearer_token_emits_bounded_security_event():
         ),
     ],
 )
+@pytest.mark.core
 def test_oidc_sender_matches_provisioned_service_account(
     monkeypatch, configured, claim_email, expected
 ):
@@ -334,6 +346,7 @@ def test_oidc_sender_matches_provisioned_service_account(
     assert verify.call_args.kwargs["audience"] == "https://service.test"
 
 
+@pytest.mark.core
 def test_oidc_sender_fails_closed_without_identity(monkeypatch):
     from gyrinx.tasks.views import _verify_oidc_token
 
@@ -351,6 +364,7 @@ def test_oidc_sender_fails_closed_without_identity(monkeypatch):
 
 
 @pytest.mark.django_db
+@pytest.mark.core
 def test_pubsub_handler_rejects_when_oidc_fails(client):
 
     url = reverse("tasks:pubsub")
@@ -368,6 +382,7 @@ def test_pubsub_handler_rejects_when_oidc_fails(client):
 
 
 @pytest.mark.django_db
+@pytest.mark.core
 def test_pubsub_handler_allows_when_oidc_succeeds(client):
 
     url = reverse("tasks:pubsub")
@@ -441,6 +456,7 @@ def test_handler_parses_enqueued_at(
 
 
 @pytest.mark.django_db
+@pytest.mark.core
 def test_handler_transitions_to_running_on_start(client, bypass_oidc, task_execution):
 
     url = reverse("tasks:pubsub")
@@ -464,6 +480,7 @@ def test_handler_transitions_to_running_on_start(client, bypass_oidc, task_execu
 
 
 @pytest.mark.django_db
+@pytest.mark.core
 def test_handler_sets_started_at_on_start(client, bypass_oidc, task_execution):
 
     url = reverse("tasks:pubsub")
@@ -485,6 +502,7 @@ def test_handler_sets_started_at_on_start(client, bypass_oidc, task_execution):
 
 
 @pytest.mark.django_db
+@pytest.mark.core
 def test_handler_transitions_to_successful_on_success(
     client, bypass_oidc, task_execution
 ):
@@ -510,6 +528,7 @@ def test_handler_transitions_to_successful_on_success(
 
 
 @pytest.mark.django_db
+@pytest.mark.core
 def test_handler_sets_finished_at_on_success(client, bypass_oidc, task_execution):
 
     url = reverse("tasks:pubsub")
@@ -531,6 +550,7 @@ def test_handler_sets_finished_at_on_success(client, bypass_oidc, task_execution
 
 
 @pytest.mark.django_db
+@pytest.mark.core
 def test_handler_stores_return_value_on_success(client, bypass_oidc, task_execution):
 
     url = reverse("tasks:pubsub")
@@ -553,6 +573,7 @@ def test_handler_stores_return_value_on_success(client, bypass_oidc, task_execut
 
 
 @pytest.mark.django_db
+@pytest.mark.core
 def test_handler_transitions_to_failed_on_error(
     client, bypass_oidc, task_execution, caplog
 ):
@@ -597,6 +618,7 @@ def test_handler_transitions_to_failed_on_error(
 
 
 @pytest.mark.django_db
+@pytest.mark.core
 def test_handler_stores_error_message_on_failure(client, bypass_oidc, task_execution):
 
     def failing_task():
@@ -624,6 +646,7 @@ def test_handler_stores_error_message_on_failure(client, bypass_oidc, task_execu
 
 
 @pytest.mark.django_db
+@pytest.mark.core
 def test_handler_stores_error_traceback_on_failure(client, bypass_oidc, task_execution):
 
     def failing_task():
@@ -651,6 +674,7 @@ def test_handler_stores_error_traceback_on_failure(client, bypass_oidc, task_exe
 
 
 @pytest.mark.django_db
+@pytest.mark.core
 def test_handler_missing_task_execution_continues(client, bypass_oidc):
 
     url = reverse("tasks:pubsub")
@@ -671,6 +695,7 @@ def test_handler_missing_task_execution_continues(client, bypass_oidc):
 
 
 @pytest.mark.django_db
+@pytest.mark.core
 def test_handler_creates_transition_records(client, bypass_oidc, task_execution):
 
     url = reverse("tasks:pubsub")
@@ -692,6 +717,7 @@ def test_handler_creates_transition_records(client, bypass_oidc, task_execution)
 
 
 @pytest.mark.django_db
+@pytest.mark.core
 def test_full_task_lifecycle_success(client, bypass_oidc, task_execution):
 
     url = reverse("tasks:pubsub")
@@ -723,6 +749,7 @@ def test_full_task_lifecycle_success(client, bypass_oidc, task_execution):
 
 
 @pytest.mark.django_db
+@pytest.mark.core
 def test_full_task_lifecycle_failure(client, bypass_oidc, task_execution):
 
     def failing_task():
