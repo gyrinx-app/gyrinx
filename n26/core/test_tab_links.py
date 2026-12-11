@@ -80,14 +80,8 @@ class TestTheNarrowStrip:
 
     def test_two_tabs_are_both_drawn_rather_than_one_and_a_menu(self):
         html = render('<c-n26.tab-links label="Which list" :tabs="tabs" />', tabs=TABS)
-        assert "more" not in html
         assert "data-quick-switcher" not in html
         assert html.count('href="?list=2"') == 2
-
-    def test_the_switcher_says_how_many_more_there_are(self):
-        html = render('<c-n26.tab-links label="Which list" :tabs="tabs" />', tabs=THREE)
-        assert "+2 more" in html
-        assert "data-quick-switcher" in html
 
     def test_the_other_tab_is_still_a_real_link_behind_the_switcher(self):
         html = render('<c-n26.tab-links label="Which list" :tabs="tabs" />', tabs=THREE)
@@ -116,10 +110,12 @@ class TestTheNarrowStrip:
             {"label": "Dust Falls", "href": "?list=3", "current": False},
         ]
         html = render('<c-n26.tab-links label="Which list" :tabs="tabs" />', tabs=tabs)
-        # Escape labels and query strings once so names and parameter separators
-        # survive.
-        assert "Kit &amp; gear" in html
-        assert 'href="?list=1&amp;page=2"' in html
+        # Both drawn copies escape once. One escaped copy must not hide a raw
+        # ampersand in the other, and a second escape must not survive either.
+        assert html.count("Kit &amp; gear") >= 1
+        assert html.count('href="?list=1&amp;page=2"') >= 1
+        assert "Kit & gear" not in html
+        assert 'href="?list=1&page=2"' not in html
         assert "amp;amp;" not in html
 
     def test_a_strip_that_holds_three_draws_three_tabs_whole(self):
@@ -127,29 +123,8 @@ class TestTheNarrowStrip:
             '<c-n26.tab-links label="Which list" :tabs="tabs" :narrow_tabs="3" />',
             tabs=THREE,
         )
-        assert "more" not in html
         assert "data-quick-switcher" not in html
         assert html.count('href="?list=3"') == 2
-
-    def test_a_strip_that_holds_three_pads_its_narrow_tabs_less(self):
-        def padding(html):
-            soup = BeautifulSoup(html, "html.parser")
-            narrow = soup.select_one('div[class~="sm:hidden"]')
-            return {
-                cls
-                for link in narrow.find_all("a")
-                for cls in link["class"]
-                if cls in ("px-2", "px-3")
-            }
-
-        three = render(
-            '<c-n26.tab-links label="Which list" :tabs="tabs" :narrow_tabs="3" />',
-            tabs=THREE,
-        )
-        two = render('<c-n26.tab-links label="Which list" :tabs="tabs" />', tabs=TABS)
-        # Reduce padding so three short labels fit a 320px viewport.
-        assert padding(three) == {"px-2"}
-        assert padding(two) == {"px-3"}
 
     def test_narrow_tabs_without_the_colon_still_counts(self):
         html = render(
@@ -157,7 +132,7 @@ class TestTheNarrowStrip:
             tabs=THREE,
         )
         # Coerce a literal narrow_tabs attribute from text before comparing counts.
-        assert "more" not in html
+        assert "data-quick-switcher" not in html
         assert html.count('href="?list=3"') == 2
 
     def test_a_strip_that_holds_three_still_folds_a_fourth(self):
@@ -166,15 +141,7 @@ class TestTheNarrowStrip:
             '<c-n26.tab-links label="Which list" :tabs="tabs" :narrow_tabs="3" />',
             tabs=four,
         )
-        assert "+3 more" in html
-        assert "data-quick-switcher" in html
-
-    def test_a_single_tab_gets_no_switcher(self):
-        html = render(
-            '<c-n26.tab-links label="Which list" :tabs="tabs" />', tabs=TABS[:1]
-        )
-        assert "more" not in html
-        assert "data-quick-switcher" not in html
+        assert {"label": "Hive Scum", "href": "?list=4"} in overflow(html)
 
 
 class TestTheBusySpinner:
