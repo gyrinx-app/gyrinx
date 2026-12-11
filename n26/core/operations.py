@@ -374,11 +374,6 @@ CLEAN_HOUSE = "Clean House"
 
 
 def _fit_note(note):
-    """Keep a journal note inside the ledger column.
-
-    A tactics draw can re-roll many times, and the note lists every roll.
-    The column holds 255 characters, so a longer note is cut at the end.
-    """
     if not isinstance(note, str):
         return note
     limit = LedgerEvent._meta.get_field("note").max_length

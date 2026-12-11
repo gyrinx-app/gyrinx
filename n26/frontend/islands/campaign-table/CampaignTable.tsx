@@ -145,9 +145,7 @@ export function CampaignTable({
     const [pendingRemove, setPendingRemove] = useState<PendingRemove | null>(
         () => readPending(removeStore),
     );
-    // The unload prompt reads this ref. State is still the in-flight removal
-    // when a successful save starts navigation.
-    const removeOutstanding = useRef(pendingRemove !== null);
+    const warnOnUnload = useRef(pendingRemove !== null);
     const [removeNotice, setRemoveNotice] = useState(
         pendingRemove ? UNCONFIRMED : "",
     );
@@ -159,7 +157,7 @@ export function CampaignTable({
             !props.rows.some((row) => row.entry === pendingRemove.entry)
         ) {
             sessionStorage.removeItem(removeStore);
-            removeOutstanding.current = false;
+            warnOnUnload.current = false;
             setPendingRemove(null);
             setRemoveNotice("");
         }
@@ -167,7 +165,7 @@ export function CampaignTable({
 
     useEffect(() => {
         const warn = (event: BeforeUnloadEvent) => {
-            if (!removeOutstanding.current) return;
+            if (!warnOnUnload.current) return;
             event.preventDefault();
             event.returnValue = true;
         };
@@ -186,7 +184,7 @@ export function CampaignTable({
                       entry: row.entry,
                   };
         const retrying = pendingRemove !== null;
-        removeOutstanding.current = true;
+        warnOnUnload.current = true;
         setRemoveBusy(true);
         setRemoveNotice("");
         try {
@@ -210,7 +208,7 @@ export function CampaignTable({
             const result = interpret(status, data);
             if (result?.kind === "saved") {
                 sessionStorage.removeItem(removeStore);
-                removeOutstanding.current = false;
+                warnOnUnload.current = false;
                 setPendingRemove(null);
                 setRemoveNotice("");
                 setRemoveBusy(false);
@@ -222,7 +220,7 @@ export function CampaignTable({
             if (result?.kind === "invalid") {
                 if (!retrying) {
                     sessionStorage.removeItem(removeStore);
-                    removeOutstanding.current = false;
+                    warnOnUnload.current = false;
                     setPendingRemove(null);
                 }
                 setRemoveNotice(
@@ -241,10 +239,10 @@ export function CampaignTable({
             if (problem.outcome === "rejected" && !retrying) {
                 try {
                     sessionStorage.removeItem(removeStore);
-                } catch {
-                    // Storage blocked the write, so nothing was kept to clear.
+                } catch (failure) {
+                    if (!(failure instanceof DOMException)) throw failure;
                 }
-                removeOutstanding.current = false;
+                warnOnUnload.current = false;
                 setPendingRemove(null);
             }
             setRemoveNotice(problem.message);
