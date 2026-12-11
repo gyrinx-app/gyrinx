@@ -318,20 +318,61 @@ def _cvars_boundary(src, index):
     return index >= len(src) or src[index] in " \t\r\n/>"
 
 
+def _inline_comment_end(src, index):
+    """Index after a one-line `{# #}`, or None. It does not cross a newline."""
+    end = src.find("#}", index + 2)
+    newline = src.find("\n", index + 2)
+    if end < 0 or (newline >= 0 and newline < end):
+        return None
+    return end + 2
+
+
+def _block_comment_end(src, start):
+    """Index after the endcomment that closes a block, or the end of src.
+
+    `{# #}` and `<!-- -->` are not that tag, even when they contain the
+    letters `{% endcomment %}`.
+    """
+    index = start
+    limit = len(src)
+    while index < limit:
+        django = src.find("{#", index)
+        html = src.find("<!--", index)
+        tag = src.find("{%", index)
+        points = [point for point in (django, html, tag) if point >= 0]
+        if not points:
+            return limit
+        index = min(points)
+        if src.startswith("{#", index):
+            inline = _inline_comment_end(src, index)
+            index = inline if inline is not None else index + 2
+            continue
+        if src.startswith("<!--", index):
+            end = src.find("-->", index + 4)
+            index = limit if end < 0 else end + 3
+            continue
+        closer = _BLOCK_COMMENT_CLOSE.match(src, index)
+        if closer and closer.start() == index:
+            return closer.end()
+        index += 2
+    return limit
+
+
 def _scan_cvars_comment(src, index, rel, problems):
     """Read one comment at index. Return the index after it."""
     if src.startswith("{#", index):
-        end = src.find("#}", index + 2)
-        stop = len(src) if end < 0 else end + 2
+        inline = _inline_comment_end(src, index)
+        if inline is None:
+            return index + 2
+        stop = inline
     elif src.startswith("<!--", index):
         end = src.find("-->", index + 4)
         stop = len(src) if end < 0 else end + 3
     else:
         opener = _BLOCK_COMMENT_OPEN.match(src, index)
-        closer = _BLOCK_COMMENT_CLOSE.search(src, opener.end()) if opener else None
         if opener is None or opener.start() != index:
             return index + 1
-        stop = len(src) if closer is None else closer.end()
+        stop = _block_comment_end(src, opener.end())
     _flag_cvars_comment(src, index, stop, rel, problems)
     return stop
 
@@ -372,8 +413,8 @@ def _cvars_comment_problems(src, rel):
             break
         index = min(points)
         if src.startswith("{#", index):
-            end = src.find("#}", index + 2)
-            index = limit if end < 0 else end + 2
+            inline = _inline_comment_end(src, index)
+            index = index + 2 if inline is None else inline
             continue
         if src.startswith("<!--", index):
             end = src.find("-->", index + 4)
@@ -381,8 +422,7 @@ def _cvars_comment_problems(src, rel):
             continue
         opener = _BLOCK_COMMENT_OPEN.match(src, index)
         if opener and opener.start() == index:
-            closer = _BLOCK_COMMENT_CLOSE.search(src, opener.end())
-            index = limit if closer is None else closer.end()
+            index = _block_comment_end(src, opener.end())
             continue
         if src.startswith(_CVARS_OPEN, index) and _cvars_boundary(
             src, index + len(_CVARS_OPEN)

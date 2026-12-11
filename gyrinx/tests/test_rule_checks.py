@@ -361,6 +361,26 @@ def test_cotton_rejects_a_comment_inside_c_vars(tmp_path, monkeypatch, capsys):
     assert "widget.html:5:" in failed
     assert failed.count("comment inside <c-vars>") == 2
 
+    path.write_text(
+        '<c-vars {% comment %}{# {% endcomment %} #} don\'t {% endcomment %} class="" />\n',
+        encoding="utf-8",
+    )
+    assert runner.main(["cotton"]) == 1
+    failed = capsys.readouterr().out
+    assert "contains an apostrophe." in failed
+    assert "comment inside <c-vars>" in failed
+
+    path.write_text(
+        "{% comment %}\n"
+        "{# {% endcomment %} #}\n"
+        "<c-vars {# don't #} />\n"
+        "{% endcomment %}\n"
+        '<c-vars class="" />\n',
+        encoding="utf-8",
+    )
+    assert runner.main(["cotton"]) == 0
+    assert "comment inside <c-vars>" not in capsys.readouterr().out
+
 
 def test_cotton_newline_exits_1_for_a_trailing_newline(tmp_path, monkeypatch, capsys):
     """A trailing newline on an inline cotton component exits 1.
