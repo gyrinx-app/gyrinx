@@ -53,7 +53,8 @@ later in the same operation uses its own campaign context. Applied terms and
 payment receipts remain unchanged by subsequent schedule edits.
 
 Cycle selection grants no collection allowance or historical reward entitlement.
-Reward execution and the player post-cycle workflow are separate follow-up work.
+The post-cycle workflow collects cycle income on the open page
+(`n26/core/post_cycle.py`, `n26/core/views/post_cycle.py`).
 
 ## Initial setup and authored templates
 

@@ -16,13 +16,15 @@ is still custom code; it is one program instead of a new script per rule.
 | Check | Mechanism | Wiring | Config? |
 | --- | --- | --- | --- |
 | `scripts/check_formatter_versions.py` | `tomllib` on `uv.lock`, regex on `.pre-commit-config.yaml` | pre-commit `--config-only`; ci-checks; `gyrinx/tests/test_formatter_versions.py` | No. Two pins must agree. |
+| `scripts/update_package_lock.sh --check` | npm 11.x (`package.json` `devEngines`) regenerates the lockfile with `--package-lock-only` and compares it | ci-checks "Check the npm lockfile satisfies overrides"; `gyrinx/tests/test_update_package_lock.py` | No. The committed lockfile must match. |
 | `scripts/check_raw_markup.py` | regex counts of Bootstrap classes and includes | pre-commit via `check_raw_markup.sh`; pytest in `n23/core/tests/test_cotton_call_site_gates.py` | Runner. Patterns are data; the ceiling is a ratchet. |
 | `scripts/check_cotton.py` | regex over `<c-*>` tags; reads `<c-vars>` for declared props | pre-commit via `check_cotton.sh`; pytest in `test_cotton_call_site_gates.py`, `test_cotton_callouts.py`, `test_cotton_form.py` | No. The call-site contract needs this parser. |
 | `scripts/check_migrations.sh` | `makemigrations --check` | pre-commit `--pre-commit` (hides untracked migrations first) | No. Django command. |
 | `scripts/check_migration_conflicts.sh` | migration graph against `origin/main`, one new leaf per app | pre-commit; ci-checks; `migration-watch.yml` | No. |
 | `manage check_migration_overlap` | git diff of migration operations | `migration-watch.yml`; manual | No. |
 | `scripts/check_n26_alpine.py` | regex scan, largest `{% if %}` branch, kit-component weights | ci-checks; `gyrinx/tests/test_check_n26_alpine.py` | No. Weights and branch counting stay custom. |
-| `scripts/check_n26_design.mjs` | rolldown AST of island source | ci-checks `lint:n26-design` and `test:n26-design` | Reactor's script. Leave it. |
+| `scripts/check_n26_design.mjs` | rolldown AST of island source; ESLint React Hooks rules via `scripts/check_n26_react_hooks.mjs` | ci-checks `lint:n26-design` and `test:n26-design` | Reactor's script. Leave it. |
+| `scripts/check_n26_endpoints.py` | Python `ast` of player routes; rolldown scan in `scripts/n26_endpoint_sites.mjs` | ci-checks "Check N26 workflow endpoints" (`node --test scripts/n26_endpoint_sites.test.mjs`); `gyrinx/tests/test_check_n26_endpoints.py`; baseline `n26/frontend/tooling/endpoint-baseline.json` | No. Contracts and the baseline stay custom. |
 | `scripts/check_microcopy.py` | regex plus `tokenize` on Python strings | manual, `--diff`, `--hook` (CLI exits 0; the hook exits 2); `test_microcopy_diff_base.py` covers the diff base only | Runner, severity warn. The word list is data. |
 | `scripts/check_core_suite_bounds.py` | integer bounds on a collected count | `test.yaml` after `pytest -m core --collect-only` | No. Suite budget. |
 | `scripts/check_flatpages_browser.py` | Playwright against a running Help page | manual | No. Not a lint. |
@@ -207,15 +209,17 @@ banned reference. The queryset gap is the one this rule leaves, and it is
 not worth a custom walker.
 
 ast-grep does not parse Cotton or a Django `|filter`. Those stay in the
-runner. Reactor chooses later whether island import rules are ast-grep or
-eslint. This design does not add TypeScript rules.
+runner. `scripts/check_n26_design.mjs` enforces island import boundaries.
+This design does not add TypeScript rules.
 
 ### eslint `no-restricted-imports`
 
-The repo has no eslint. Typecheck, vitest, and `check_n26_design.mjs` are
-the frontend checks. `no-restricted-imports` matches "an island does not
-import another island" and "browser code does not import tooling". Reactor
-owns adding eslint or an equivalent. Do not add it in the pulls below.
+`eslint` and `eslint-plugin-react-hooks` are devDependencies.
+`scripts/check_n26_design.mjs` calls `scripts/check_n26_react_hooks.mjs`,
+which runs `react-hooks/rules-of-hooks` and `react-hooks/exhaustive-deps`.
+The same design check enforces N26 import boundaries and icon-only control
+names. `no-restricted-imports` is not the import check. Do not add it in
+the pulls below.
 
 ### The runner
 

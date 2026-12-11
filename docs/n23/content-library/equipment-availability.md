@@ -279,6 +279,8 @@ When a user navigates to the weapons or gear page for one of their fighters, the
 
 4. **Availability presets** -- When in Trading Post mode, the system looks up a `ContentAvailabilityPreset` to determine default filter values. If the house has `can_buy_any` enabled or the preset has `fighter_can_buy_any` set, the view defaults to Trading Post mode with the preset's availability filters applied.
 
+   Stash gear has its own rules: no Equipment List mode, and it never redirects to `filter=all`. Default availability adds Exclusive. The gang's own exclusive gear (items on its equipment list) is shown. Other gangs' exclusives stay hidden until "Show other gangs' exclusives" (`other_exclusives=1`) is on, and a purchase keeps that switch on. When the request omits `mal`, the maximum availability level is the preset's level.
+
 5. **Weapon profile filtering** -- For weapons, profiles are filtered by availability type and level. Profiles with zero cost (standard profiles) always appear. Profile-specific cost overrides from `ContentFighterEquipmentListItem` records with a `weapon_profile` set are applied.
 
 ### Cost display
