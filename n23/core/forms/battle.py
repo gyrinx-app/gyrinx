@@ -95,7 +95,9 @@ class BattleForm(forms.ModelForm):
             if campaign
             else List.objects.none()
         )
-        self.fields["participants"].queryset = campaign_lists
+        participants = self.fields["participants"]
+        assert isinstance(participants, forms.ModelMultipleChoiceField)
+        participants.queryset = campaign_lists
 
         if include_winners:
             self.fields["winners"] = forms.ModelMultipleChoiceField(
@@ -182,7 +184,9 @@ class BattleEndForm(forms.Form):
         self.order_fields(["result", "winners"])
 
         if battle is not None:
-            self.fields["winners"].queryset = battle.participants.all()
+            winners = self.fields["winners"]
+            assert isinstance(winners, forms.ModelMultipleChoiceField)
+            winners.queryset = battle.participants.all()
             # Someone may have already set winners via the edit form; carry
             # that through rather than making them pick again.
             existing_winners = battle.winners.all()
@@ -202,7 +206,7 @@ class BattleEndForm(forms.Form):
 class BattleRolesForm(forms.Form):
     """Assign a role (e.g. Attacker or Defender) to each battle participant."""
 
-    def __init__(self, *args, battle=None, **kwargs):
+    def __init__(self, *args, battle, **kwargs):
         super().__init__(*args, **kwargs)
         self.battle = battle
 
