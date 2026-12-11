@@ -332,8 +332,10 @@ export function CampaignTable({
                                     pendingRemove?.entry === row.entry;
                                 return (
                                     <tr key={row.entry}>
-                                        <td className="w-16 text-right tabular-nums text-muted">
-                                            {row.band}
+                                        <td className="w-16 text-right tabular-nums">
+                                            <Text as="span" variant="muted">
+                                                {row.band}
+                                            </Text>
                                         </td>
                                         <td>{row.label}</td>
                                         <td className="text-right">

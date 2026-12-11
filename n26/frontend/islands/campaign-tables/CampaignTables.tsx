@@ -210,25 +210,33 @@ export function CampaignTables({
                                         className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1 rounded-box border border-box-border p-4"
                                     >
                                         <span>
-                                            <span className="font-semibold text-ink-900 dark:text-ink-100">
+                                            <Text as="span" variant="name">
                                                 {table.name}
-                                            </span>
-                                            <span className="block text-sm text-muted">
+                                            </Text>
+                                            <Text
+                                                as="span"
+                                                variant="supporting"
+                                                className="block"
+                                            >
                                                 {table.detail}
-                                            </span>
+                                            </Text>
                                         </span>
-                                        <span className="text-sm text-muted">
+                                        <Text as="span" variant="supporting">
                                             {section.included}
-                                        </span>
+                                        </Text>
                                     </div>
                                 ))}
                             </div>
                         )}
                         {section.offered.length > 0 ? (
                             <fieldset className="min-w-0">
-                                <legend className="mb-1.5 block font-semibold text-ink-900 dark:text-ink-100">
+                                <Text
+                                    as="legend"
+                                    variant="name"
+                                    className="mb-1.5 block"
+                                >
                                     {section.legend}
-                                </legend>
+                                </Text>
                                 <Text variant="muted" className="mb-2">
                                     {section.ticksHelp}
                                 </Text>
@@ -249,11 +257,13 @@ export function CampaignTables({
                                             />
                                             {table.href && (
                                                 <div className="mt-1 pl-4">
-                                                    <Link
-                                                        href={table.href}
-                                                        className="text-sm"
-                                                    >
-                                                        {section.linkLabel}
+                                                    <Link href={table.href}>
+                                                        <Text
+                                                            as="span"
+                                                            variant="small"
+                                                        >
+                                                            {section.linkLabel}
+                                                        </Text>
                                                     </Link>
                                                 </div>
                                             )}
