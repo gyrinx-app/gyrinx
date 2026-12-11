@@ -62,7 +62,16 @@ class CampaignOperation:
         #: was written together stays recognisable as one submit.
         self.batch = uuid4()
 
-    def event(self, kind, note="", battle=None, about_user=None, roll=None):
+    def event(
+        self,
+        kind,
+        note="",
+        battle=None,
+        about_user=None,
+        roll=None,
+        *,
+        command_digest=None,
+    ):
         """Append to the log. Nothing already written is ever altered."""
         return CampaignEvent.objects.create(
             campaign=self.campaign,
@@ -73,6 +82,7 @@ class CampaignOperation:
             roll=roll,
             note=note[: CampaignEvent.NOTE_LENGTH],
             batch=self.batch,
+            command_digest=command_digest,
         )
 
     def created(self):
@@ -1541,7 +1551,13 @@ class CampaignOperation:
     # shared content remains unchanged.
 
     def add_asset_type(
-        self, label_singular, ownership, label_plural="", display_group=""
+        self,
+        label_singular,
+        ownership,
+        label_plural="",
+        display_group="",
+        *,
+        command_digest=None,
     ):
         """Create an asset type in this campaign's additions and pack.
 
@@ -1573,7 +1589,11 @@ class CampaignOperation:
             display_group=(display_group or "").strip(),
             pack=self.campaign.pack,
         )
-        self.event(CampaignEvent.Kind.ASSET_TYPE_ADDED, note=asset_type.label_singular)
+        self.event(
+            CampaignEvent.Kind.ASSET_TYPE_ADDED,
+            note=asset_type.label_singular,
+            command_digest=command_digest,
+        )
         return asset_type
 
     def edit_asset_type(
@@ -1642,7 +1662,9 @@ class CampaignOperation:
         self.event(CampaignEvent.Kind.ASSET_TYPE_EDITED, note=note)
         return asset_type
 
-    def create_asset(self, asset_type, name, annotation="", income=0):
+    def create_asset(
+        self, asset_type, name, annotation="", income=0, *, command_digest=None
+    ):
         """Create content in the campaign pack under a shared or owned asset type.
 
         Income becomes the asset's counter contribution. Possession assets are
@@ -1673,7 +1695,11 @@ class CampaignOperation:
             pack=self.campaign.pack,
             given_by=self.campaign.additions,
         )
-        self.event(CampaignEvent.Kind.ASSET_CREATED, note=str(asset))
+        self.event(
+            CampaignEvent.Kind.ASSET_CREATED,
+            note=str(asset),
+            command_digest=command_digest,
+        )
         return asset
 
     def add_counter(self, name, opening=0):

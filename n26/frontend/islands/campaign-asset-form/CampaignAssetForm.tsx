@@ -222,6 +222,8 @@ function AssetCommand({ page }: { page: CampaignAssetFormProps }) {
                 new URL(data.nextUrl, location.href).origin === location.origin
             )
                 return { kind: "saved", nextUrl: data.nextUrl };
+            if (status === 409 && fieldErrors(data.errors))
+                return { kind: "conflict", errors: data.errors };
             if (status === 422 && fieldErrors(data.errors))
                 return { kind: "invalid", errors: data.errors };
             return null;
@@ -230,7 +232,14 @@ function AssetCommand({ page }: { page: CampaignAssetFormProps }) {
     const recovered = workflow.recoveredSubmission?.body;
     const frame = {
         workflow,
-        submitLabel: workflow.uncertain ? "Retry save" : page.submitLabel,
+        onReview: workflow.conflicted
+            ? () => workflow.review(page.action)
+            : undefined,
+        submitLabel: workflow.conflicted
+            ? "Review current form"
+            : workflow.uncertain
+              ? "Retry save"
+              : page.submitLabel,
         requestKey: workflow.values.request_key,
     };
     if (page.kind === "catalogue") {
@@ -281,10 +290,11 @@ function AssetCommand({ page }: { page: CampaignAssetFormProps }) {
 
 function CampaignAssetForm(
     props: CampaignAssetFormProps &
-        Pick<ComponentProps<typeof CommandFormPage>, "workflow">,
+        Pick<ComponentProps<typeof CommandFormPage>, "workflow" | "onReview">,
 ) {
     const frame = {
         workflow: props.workflow,
+        onReview: props.onReview,
         action: props.action,
         cancelUrl:
             props.kind === "custom" && props.source

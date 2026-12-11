@@ -1013,6 +1013,29 @@ class TestTheArbitratorsControlsOnThePage:
             ).count()
             == 1
         )
+        for change in [
+            {"asset_type": ""},
+            {"name": "Depot"},
+            {"annotation": "Restored"},
+            {"income": "31"},
+        ]:
+            conflict = client.post(
+                direct, {**data, **change}, HTTP_ACCEPT="application/json"
+            )
+            assert (
+                conflict.status_code == 409
+                and "earlier save" in conflict.json()["errors"]["__all__"][0]
+            )
+
+        from django.contrib.messages import get_messages
+        from django.contrib.messages.storage.cookie import CookieStorage
+
+        client.cookies.pop(CookieStorage.cookie_name, None)
+        recovered = client.post(direct, data, HTTP_ACCEPT="application/json")
+        assert recovered.status_code == 200
+        assert [str(msg) for msg in get_messages(recovered.wsgi_request)] == [
+            "This change was already saved."
+        ]
         rejected = client.post(
             picker,
             {**data, "request_key": str(uuid4())},
