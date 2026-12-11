@@ -463,6 +463,51 @@ def test_a_suppression_covers_only_the_violation_it_names(tmp_path):
     assert "no longer matches" not in out
 
 
+def test_a_repeated_normalised_suppression_is_rejected(tmp_path):
+    """Two allow entries that normalise to one call must not overwrite.
+
+    A stale violation followed by a matching one would otherwise disappear,
+    and the stale-entry check would never see it."""
+    import json  # noqa: PLC0415
+
+    import scripts.rule_checks as checks  # noqa: PLC0415
+
+    gate = next(rule for rule in checks.discover() if rule.ID == "cotton")
+    call = "<c-btn {{ attrs }}>Save</c-btn>"
+    (tmp_path / "probe.html").write_text(call)
+    allow = tmp_path / "scripts" / "rule_checks" / "allow"
+    allow.mkdir(parents=True)
+    (allow / "cotton.json").write_text(
+        json.dumps(
+            [
+                {
+                    "path": "probe.html",
+                    "snippet": call,
+                    "violation": "not a current failure",
+                    "reason": "This entry would hide behind the next one.",
+                },
+                {
+                    "path": "probe.html",
+                    "snippet": "  ".join(call.split()),
+                    "violation": "template tag in attribute position",
+                    "reason": "The same call, with different spacing.",
+                },
+            ]
+        )
+    )
+    problems = gate.collect(
+        tmp_path,
+        template_roots=[tmp_path],
+        cotton_dirs=[
+            REPO_ROOT / "gyrinx" / "templates" / "cotton",
+            REPO_ROOT / "n26" / "core" / "templates" / "cotton",
+        ],
+    )
+    text = "\n".join(problems)
+    assert "same normalised call" in text
+    assert "no longer matches" in text
+
+
 def test_firstof_result_is_not_a_cotton_prop(tmp_path):
     """`{% firstof a b as name %}` stores rendered text. A colon prop of that
     name looks like a bare path and hands the component a string."""

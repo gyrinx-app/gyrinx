@@ -345,7 +345,14 @@ def _suppressions(root, pre_existing):
                 "snippet and a violation"
             )
             continue
-        table[(entry.path, " ".join(entry.snippet.split()))] = entry.violation
+        key = (entry.path, " ".join(entry.snippet.split()))
+        if key in table:
+            problems.append(
+                f"scripts/rule_checks/allow/{ID}.json: {entry.path} lists the "
+                "same normalised call more than once"
+            )
+            continue
+        table[key] = entry.violation
     return table, problems
 
 
