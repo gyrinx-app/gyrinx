@@ -1056,6 +1056,7 @@ class TestTheArbitratorsControlsOnThePage:
         client.force_login(campaign.owner)
         url = reverse("n26-campaign-add-asset-type", args=[campaign.pk])
         values = {
+            "request_key": str(uuid4()),
             "label_singular": "Salvage",
             "label_plural": "Salvages",
             "ownership": "pooled",
@@ -1066,7 +1067,19 @@ class TestTheArbitratorsControlsOnThePage:
         assert (
             saved["nextUrl"] == reverse("n26-campaign", args=[campaign.pk]) + "#assets"
         )
-        refused = client.post(url, values, HTTP_ACCEPT="application/json")
+        assert (
+            endpoint_result(client.post(url, values, HTTP_ACCEPT="application/json"))
+            == saved
+        )
+        assert (
+            campaign.events.filter(
+                batch=values["request_key"], kind=CampaignEvent.Kind.ASSET_TYPE_ADDED
+            ).count()
+            == 1
+        )
+        refused = client.post(
+            url, {**values, "request_key": str(uuid4())}, HTTP_ACCEPT="application/json"
+        )
         assert (
             refused.status_code == 422
             and "already" in refused.json()["errors"]["__all__"][0]

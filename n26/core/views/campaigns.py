@@ -2440,6 +2440,7 @@ def add_asset_type(request, pk):
     """Declare a new asset type for this campaign alone."""
     from n26.core.asset_form_pages import add_asset_type_page
     from n26.core.forms import AddAssetTypeForm
+    from n26.core.models import CampaignEvent
 
     found = _own_campaign_or_404(request, pk, with_owner_badge=request.method == "GET")
     form = AddAssetTypeForm(request.POST if request.method == "POST" else None)
@@ -2461,7 +2462,7 @@ def add_asset_type(request, pk):
         "n26/add_asset_type.html",
         act,
         back,
-        command=True,
+        command_kind=CampaignEvent.Kind.ASSET_TYPE_ADDED,
         island=lambda: add_asset_type_page(
             request,
             found,

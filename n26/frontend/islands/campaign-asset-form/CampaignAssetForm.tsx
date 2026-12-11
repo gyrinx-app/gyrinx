@@ -201,12 +201,7 @@ function Catalogue(
     );
 }
 
-export function CampaignAssetWorkflow(props: CampaignAssetFormProps) {
-    if (props.kind !== "type") return <AssetCommand page={props} />;
-    return <CampaignAssetForm {...props} />;
-}
-
-function AssetCommand({ page }: { page: CampaignAssetFormProps }) {
+export function CampaignAssetWorkflow(page: CampaignAssetFormProps) {
     const workflow = useWorkflowForm({
         values: { request_key: page.requestKey },
         errors: {},
