@@ -16,7 +16,7 @@ from n26.core.render import (
     numeric_characteristic,
     relative_weapon_value,
 )
-from n26.library.models import Modifier, Weapon, WeaponImprovementRank
+from n26.library.models import Modifier, Weapon, WeaponImprovementRank, WeaponProfile
 
 
 def improvements(rule):
@@ -264,7 +264,10 @@ def owned_weapons(record, rule):
                         if p.is_weapon_profile and not p.suppressed and p.assignment
                     ]
                     name = node.assignable.name
-                elif node.is_weapon_profile and node.assignment.parent_id is None:
+                elif (
+                    isinstance(node.assignable, WeaponProfile)
+                    and node.assignment.parent_id is None
+                ):
                     profiles = [fold.weapon(node)]
                     name = node.assignable.weapon.name
                 else:
