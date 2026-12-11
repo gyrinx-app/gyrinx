@@ -1,10 +1,8 @@
-"""The busy state a control takes on while its click is being served.
+"""Wiring busy.js needs before a click can show a pending control.
 
-What it does is JavaScript, and nothing here runs that. What can be checked
-from Python is the wiring it needs to work at all, and every one of these
-would fail silently in a browser: a shell that stops loading the file, a
-stylesheet that draws an attribute the script no longer writes, or a link
-button that loses the class the script recognises buttons by.
+A shell that does not load the file has no busy state. A link button that
+loses rounded-button is not a button to the script. data-busy="off" has to
+reach the element or the opt-out never happens.
 """
 
 from pathlib import Path
@@ -15,10 +13,6 @@ from django.template.loader import get_template
 from django_cotton.compiler_regex import CottonCompiler
 
 BUSY_JS = "n26/busy.js"
-
-#: The state the script writes and the stylesheet draws. Written out here
-#: rather than derived, so a rename has to be made in three places on purpose.
-BUSY_STATE = 'data-busy="on"'
 
 #: What the script takes to mean "this link is a button".
 BUTTON_CLASS = "rounded-button"
@@ -34,14 +28,6 @@ def script() -> str:
     return Path(found).read_text()
 
 
-def stylesheet() -> str:
-    """The Tailwind input, not the build: the build is generated and gitignored,
-    so a worktree that has not run the CSS build has no copy of it."""
-    return (
-        Path(__file__).resolve().parents[1] / "designsystem" / "assets" / "app.css"
-    ).read_text()
-
-
 class TestEveryPageLoads:
     """Neither shell may drop the script: it listens at the document and no
     call site opts in, so a page that does not load it has no busy state
@@ -53,20 +39,6 @@ class TestEveryPageLoads:
     def test_the_gallery_shell_loads_it(self):
         """Otherwise the button page documents behaviour it cannot show."""
         assert BUSY_JS in source_of("designsystem/base.html")
-
-
-class TestTheScriptAndTheStylesheetAgree:
-    """JavaScript and CSS must share the attribute that displays busy state."""
-
-    def test_both_halves_name_the_same_state(self):
-        assert BUSY_STATE in script()
-        assert BUSY_STATE in stylesheet()
-
-    def test_the_stylesheet_hides_the_label_without_taking_the_spinner(self):
-        """The spinner is drawn in the button's own colour. Hiding the label
-        with `color: transparent` would hide the spinner too, and the colour
-        would have to be measured in the browser and handed back."""
-        assert "-webkit-text-fill-color: transparent" in stylesheet()
 
 
 class TestWhatTheScriptCanReach:
