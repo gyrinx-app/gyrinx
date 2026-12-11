@@ -2268,6 +2268,96 @@ class TestTableCommands:
         endpoint_result(json_post(client, created["Location"], data))
         assert table.entries.count() == 1
 
+    def test_a_retry_returns_the_saved_row_after_the_asset_is_archived(
+        self, client, campaign, territory, arbitrator
+    ):
+        client.force_login(arbitrator)
+        created = client.post(
+            reverse("n26-campaign-new-table", args=[campaign.pk]),
+            {"asset_type": str(territory.pk), "name": "Dust Falls Turf", "dice": "d3"},
+        )
+        table = AssetTable.objects.get(name="Dust Falls Turf")
+        ruins = _holding_assets(campaign).get(name="Old Ruins")
+        data = {
+            "asset": str(ruins.pk),
+            "roll_low": "1",
+            "roll_high": "3",
+            "request_key": KEY,
+        }
+        assert json_post(client, created["Location"], data).status_code == 200
+        ruins.archived = True
+        ruins.save(update_fields=["archived"])
+        replay = json_post(client, created["Location"], data)
+        assert replay.status_code == 200
+        assert replay.json()["nextUrl"] == created["Location"]
+        assert table.entries.count() == 1
+
+    def test_the_same_add_key_on_another_table_is_refused(
+        self, client, campaign, territory, arbitrator
+    ):
+        client.force_login(arbitrator)
+        first = client.post(
+            reverse("n26-campaign-new-table", args=[campaign.pk]),
+            {"asset_type": str(territory.pk), "name": "Dust Falls Turf", "dice": "d3"},
+        )
+        second = client.post(
+            reverse("n26-campaign-new-table", args=[campaign.pk]),
+            {"asset_type": str(territory.pk), "name": "Other Turf", "dice": "d3"},
+        )
+        ruins = _holding_assets(campaign).get(name="Old Ruins")
+        data = {
+            "asset": str(ruins.pk),
+            "roll_low": "1",
+            "roll_high": "3",
+            "request_key": KEY,
+        }
+        assert json_post(client, first["Location"], data).status_code == 200
+        refused = json_post(client, second["Location"], data)
+        assert refused.status_code == 409
+        other = AssetTable.objects.get(name="Other Turf")
+        assert other.entries.count() == 0
+        assert AssetTable.objects.get(name="Dust Falls Turf").entries.count() == 1
+
+    def test_each_table_keeps_its_own_recovery_key(
+        self, client, campaign, territory, arbitrator
+    ):
+        client.force_login(arbitrator)
+        client.post(
+            reverse("n26-campaign-new-table", args=[campaign.pk]),
+            {"asset_type": str(territory.pk), "name": "Dust Falls Turf", "dice": "d3"},
+        )
+        client.post(
+            reverse("n26-campaign-new-table", args=[campaign.pk]),
+            {"asset_type": str(territory.pk), "name": "Other Turf", "dice": "d3"},
+        )
+        first = AssetTable.objects.get(name="Dust Falls Turf")
+        second = AssetTable.objects.get(name="Other Turf")
+        first_props = island_props(
+            client.get(reverse("n26-campaign-table", args=[campaign.pk, first.pk])),
+            "campaign-table",
+        )
+        second_props = island_props(
+            client.get(reverse("n26-campaign-table", args=[campaign.pk, second.pk])),
+            "campaign-table",
+        )
+        assert str(first.pk) in first_props["recoveryKey"]
+        assert str(second.pk) in second_props["recoveryKey"]
+        assert first_props["recoveryKey"] != second_props["recoveryKey"]
+
+    def test_a_retry_returns_the_saved_open_after_the_table_is_archived(
+        self, client, campaign, journal, arbitrator
+    ):
+        client.force_login(arbitrator)
+        address = reverse("n26-campaign-tables", args=[campaign.pk])
+        data = {"open": [str(journal.pk)], "request_key": KEY}
+        assert json_post(client, address, data).status_code == 200
+        journal.archived = True
+        journal.save(update_fields=["archived"])
+        replay = json_post(client, address, data)
+        assert replay.status_code == 200
+        assert replay.json()["nextUrl"] == address
+        assert campaign.events.filter(kind=CampaignEvent.Kind.TABLE_OPENED).count() == 1
+
     def test_json_remove_table_entry_saves_once_and_replays(
         self, client, campaign, territory, arbitrator, endpoint_result
     ):

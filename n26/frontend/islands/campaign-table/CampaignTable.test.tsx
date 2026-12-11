@@ -102,6 +102,10 @@ test("removes a row with its request key and opens the returned page", async () 
         screen.getByRole("button", { name: "Remove Old Ruins" }),
     );
     expect(navigate).toHaveBeenCalledWith(page.action);
+    const leaving = new Event("beforeunload", { cancelable: true });
+    window.dispatchEvent(leaving);
+    expect(leaving.defaultPrevented).toBe(false);
+    expect(sessionStorage.getItem(`${page.recoveryKey}:remove`)).toBeNull();
     expect(fetch.mock.calls[0][0]).toBe(page.rows[0].removeHref);
     const body = fetch.mock.calls[0][1].body as URLSearchParams;
     expect(body.get("request_key")).toBe(page.rows[0].requestKey);
@@ -120,10 +124,35 @@ test("retries a lost removal with the same request key", async () => {
         screen.getByRole("button", { name: "Remove Old Ruins" }),
     );
     const retry = await screen.findByRole("button", { name: "Retry save" });
+    const leaving = new Event("beforeunload", { cancelable: true });
+    window.dispatchEvent(leaving);
+    expect(leaving.defaultPrevented).toBe(true);
     await userEvent.click(retry);
     expect(navigate).toHaveBeenCalledWith(page.action);
     const first = fetch.mock.calls[0][1].body as URLSearchParams;
     const second = fetch.mock.calls[1][1].body as URLSearchParams;
     expect(second.get("request_key")).toBe(first.get("request_key"));
     expect(fetch.mock.calls[1][0]).toBe(page.rows[0].removeHref);
+    const gone = new Event("beforeunload", { cancelable: true });
+    window.dispatchEvent(gone);
+    expect(gone.defaultPrevented).toBe(false);
+});
+
+test("retries an unconfirmed add when nothing is left to choose", async () => {
+    sessionStorage.setItem(
+        page.recoveryKey,
+        new URLSearchParams({
+            request_key: page.values.request_key,
+            asset: "chem",
+            roll_low: "1",
+            roll_high: "3",
+        }).toString(),
+    );
+    const fetch = vi.fn().mockResolvedValue(json({ nextUrl: page.action }));
+    vi.stubGlobal("fetch", fetch);
+    render(<CampaignTable {...page} assets={[]} />);
+    await userEvent.click(screen.getByRole("button", { name: "Retry save" }));
+    const body = fetch.mock.calls[0][1].body as URLSearchParams;
+    expect(body.get("asset")).toBe("chem");
+    expect(body.get("request_key")).toBe(page.values.request_key);
 });
