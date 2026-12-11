@@ -16,10 +16,7 @@ plain foreign-key reference is insufficient.
 from dataclasses import dataclass
 from typing import ClassVar, Protocol
 
-from django.db import models
 from django.db.models import Q
-
-from gyrinx.typed_manager import ModelObjects
 
 
 def key(thing):
@@ -162,10 +159,14 @@ class _VerboseMeta(Protocol):
     verbose_name: str
 
 
+class _Listed(Protocol):
+    def filter(self, *args: object, **kwargs: object) -> object: ...
+
+
 class _Queryable(Protocol):
     """A model class a selector can list and name."""
 
-    objects: ClassVar[ModelObjects[models.Model]]
+    objects: ClassVar[_Listed]
     _meta: ClassVar[_VerboseMeta]
     __name__: str
 
