@@ -10,7 +10,7 @@ from django.urls import reverse
 
 from gyrinx import messages
 from gyrinx.analytics.models import EventVerb, log_event
-from gyrinx.models import QuerySetOf, is_valid_uuid
+from gyrinx.models import is_valid_uuid
 from gyrinx.querysets import search_queryset
 from n23.content.models import ContentRule
 from n23.core.events import EventNoun
@@ -79,7 +79,7 @@ def edit_list_fighter_rules(request, id, fighter_id):
     custom_rules = rules_qs.filter(custom_for_fighters=fighter)
 
     # Get all available rules for search
-    available_rules: QuerySetOf[ContentRule] = rules_qs
+    available_rules = rules_qs
 
     if search_query:
         available_rules = search_queryset(available_rules, search_query, ["name"])
@@ -266,10 +266,10 @@ def remove_list_fighter_rule(request, id, fighter_id, rule_id):
     )
     # Delete from the through table directly because the default ContentRule
     # manager excludes pack content, which causes the M2M remove() to silently
-    # skip pack rules.
-    ListFighter.custom_rules.through.objects.filter(
-        listfighter_id=fighter.id, contentrule_id=rule.id
-    ).delete()
+    # skip pack rules. ``through`` is set when the field is contributed.
+    through = getattr(ListFighter.custom_rules, "through", None)
+    assert through is not None
+    through.objects.filter(listfighter_id=fighter.id, contentrule_id=rule.id).delete()
 
     # Log the rule removal event
     log_event(

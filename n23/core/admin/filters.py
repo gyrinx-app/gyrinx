@@ -59,7 +59,11 @@ class AutocompleteRelatedFilter(admin.SimpleListFilter):
             widget=AutocompleteSelectMultiple(self.field, self.admin_site),
             required=False,
         )
-        return form_field.widget.render(
+        # The class attribute is the widget class; Field.__init__ stores an instance.
+        widget = form_field.widget
+        render = getattr(widget, "render", None)
+        assert render is not None
+        return render(
             name=f"{self.parameter_name}_select",
             value=self.selected_ids(),
             attrs={"id": self.widget_id(), "style": "width: 100%"},

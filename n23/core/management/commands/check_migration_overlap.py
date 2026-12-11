@@ -75,10 +75,11 @@ class Command(BaseCommand):
         base_keys = [key for key in base_keys if key not in shared]
         branch_keys = [key for key in branch_keys if key not in shared]
 
+        # MigrationLoader.__init__ assigns None, then build_graph replaces it.
+        disk_migrations = loader.disk_migrations
+        assert disk_migrations is not None
         missing = [
-            key
-            for key in [*base_keys, *branch_keys]
-            if key not in loader.disk_migrations
+            key for key in [*base_keys, *branch_keys] if key not in disk_migrations
         ]
         if missing:
             raise CommandError(
@@ -86,8 +87,8 @@ class Command(BaseCommand):
                 + ", ".join(f"{app}.{name}" for app, name in missing)
             )
 
-        base = {key: loader.disk_migrations[key] for key in base_keys}
-        branch = {key: loader.disk_migrations[key] for key in branch_keys}
+        base = {key: disk_migrations[key] for key in base_keys}
+        branch = {key: disk_migrations[key] for key in branch_keys}
         found = overlaps(base, branch)
 
         report = {

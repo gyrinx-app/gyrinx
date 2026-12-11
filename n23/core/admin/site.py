@@ -47,6 +47,7 @@ class BannerAdmin(admin.ModelAdmin):
         ),
     )
 
+    @admin.display(description="Banner")
     def get_banner_preview(self, obj):
         """Show a preview of the banner text (truncated)."""
         live = [name for name, flag in obj.LIVE_FLAGS.items() if getattr(obj, flag)]
@@ -56,8 +57,7 @@ class BannerAdmin(admin.ModelAdmin):
             "<strong>{}</strong><br><small>{}</small>", status, text_preview
         )
 
-    get_banner_preview.short_description = "Banner"
-
+    @admin.display(description="Banner Clicks")
     def get_click_count(self, obj):
         """Count the number of click events for this banner."""
         content_type = ContentType.objects.get_for_model(Banner)
@@ -68,8 +68,6 @@ class BannerAdmin(admin.ModelAdmin):
             object_type=content_type,
         ).count()
         return count
-
-    get_click_count.short_description = "Banner Clicks"
 
     def save_model(self, request, obj, form, change):
         """Override to ensure owner is set on new banners."""

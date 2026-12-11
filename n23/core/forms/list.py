@@ -82,7 +82,11 @@ class NewListForm(forms.ModelForm):
             pack_houses = ContentHouse.objects.all_content().filter(
                 id__in=all_pack_house_ids, generic=False
             )
-            base_qs = (base_qs | pack_houses).distinct()
+            # ContentQuery does not declare queryset ``|``. The operands are
+            # querysets at runtime; ``|`` is that operator.
+            combine = getattr(base_qs, "__or__", None)
+            assert combine is not None
+            base_qs = combine(pack_houses).distinct()
             # Only houses explicitly added to the pack get the "Content Pack" label
             self._pack_house_ids = set(str(h) for h in direct_house_ids)
         else:

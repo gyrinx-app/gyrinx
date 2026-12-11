@@ -32,6 +32,7 @@ class UploadedFileAdmin(BaseAdmin):
     date_hierarchy = "uploaded_at"
     ordering = ("-uploaded_at",)
 
+    @admin.display(description="Preview")
     def thumbnail(self, obj):
         """Display a thumbnail for image files."""
         if obj.content_type and obj.content_type.startswith("image/"):
@@ -41,14 +42,10 @@ class UploadedFileAdmin(BaseAdmin):
             )
         return "-"
 
-    thumbnail.short_description = "Preview"
-
+    @admin.display(description="Size", ordering="file_size")
     def file_size_display(self, obj):
         """Display file size in human-readable format."""
         return f"{obj.file_size_mb:.2f} MB"
-
-    file_size_display.short_description = "Size"
-    file_size_display.admin_order_field = "file_size"
 
     def has_add_permission(self, request):
         """Disable manual file uploads through admin."""

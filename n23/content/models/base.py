@@ -31,9 +31,12 @@ class ContentQuerySet(models.QuerySet):
         """
         from n23.core.models.pack import CustomContentPackItem
 
+        # QuerySet.model is None until the manager is contributed to a model.
+        model = self.model
+        assert model is not None
         return CustomContentPackItem.objects.filter(
-            content_type__app_label=self.model._meta.app_label,
-            content_type__model=self.model._meta.model_name,
+            content_type__app_label=model._meta.app_label,
+            content_type__model=model._meta.model_name,
         )
 
     def exclude_pack_content(self):

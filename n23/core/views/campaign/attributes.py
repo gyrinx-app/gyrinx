@@ -56,8 +56,12 @@ def campaign_attributes(request, id):
 
     user = request.user
     is_admin = campaign.is_admin(user)
-    user_lists = campaign.lists.filter(owner=user) if user.is_authenticated else []
-    user_list_ids = set(user_lists.values_list("id", flat=True))
+    if user.is_authenticated:
+        user_lists = campaign.lists.filter(owner=user)
+        user_list_ids = set(user_lists.values_list("id", flat=True))
+    else:
+        user_lists = []
+        user_list_ids = set()
 
     # Build assignment lookup: {attribute_type_id: {list_id: [assignment, ...]}}
     assignment_lookup = {}

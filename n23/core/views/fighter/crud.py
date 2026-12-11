@@ -5,7 +5,7 @@ from urllib.parse import urlencode
 from django.contrib.auth.decorators import login_required
 from django.contrib.auth.mixins import LoginRequiredMixin
 from django.core.exceptions import ValidationError as DjangoValidationError
-from django.http import HttpRequest, HttpResponseRedirect
+from django.http import HttpResponseRedirect
 from django.shortcuts import get_object_or_404, render
 from django.urls import reverse
 from django.views import generic
@@ -26,6 +26,7 @@ from n23.core.handlers.fighter import (
     handle_fighter_resurrect,
 )
 from n23.core.models.list import List, ListFighter
+from n23.core.views.auth import UserRequest
 from n23.core.views.fighter.permissions import get_list_and_fighter
 from n23.core.views.list.common import get_clean_list_or_404
 
@@ -183,7 +184,7 @@ def edit_list_fighter(request, id, fighter_id):
 
 
 @login_required
-def clone_list_fighter(request: HttpRequest, id, fighter_id):
+def clone_list_fighter(request: UserRequest, id, fighter_id):
     """
     Clone an existing :model:`core.ListFighter` to the same or another :model:`core.List`.
 
