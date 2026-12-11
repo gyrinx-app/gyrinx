@@ -2,6 +2,10 @@
 {% comment %}
 {{ commented_block|safe }}
 {% endcomment %}
+{# {% comment %} #}
+<p>{{ slipped | safe }}</p>
+{# {% endcomment %} #}
+<p>{{ value|default:"{%"|safe }}</p>
 <p>{{ note|safe_rich_text }}</p>
 <p>{{ fresh | safe }}</p>
 {% filter safe %}trusted{% endfilter %}

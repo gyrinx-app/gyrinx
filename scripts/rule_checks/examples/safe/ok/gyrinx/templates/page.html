@@ -3,5 +3,9 @@
 {{ commented_block|safe }}
 {% filter safe %}hidden{% endfilter %}
 {% endcomment %}
+{% comment "retired" %}{{ retired|safe }}{% endcomment %}
+{# {% endcomment %} #}
+<p>{{ value|default:"example|safe" }}</p>
+<p>{{ value|default:'example|safe' }}</p>
 <p>{{ note|safe_rich_text }}</p>
 <p>{{ known | safe }}</p>

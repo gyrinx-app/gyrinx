@@ -9,8 +9,11 @@ rejected so they are not silently ignored. Path exclusions there skip
 pytest scratch templates.
 
 ``| safe`` is the same filter. ``safe_rich_text`` is not, unless ``|safe``
-follows it. ``{# ... #}`` and ``{% comment %}`` are not calls. ``{% filter
-safe %}`` is the same filter in tag form.
+follows it. ``{# ... #}`` and ``{% comment %}`` are not calls, including a
+note on the comment tag (``{% comment "retired" %}``). A ``{# #}`` comment
+is not a block comment even when it contains the words ``{% comment %}``.
+``|safe`` inside a quoted argument is not a call. ``{% filter safe %}`` is
+the same filter in tag form.
 
 Scan roots are ``gyrinx``, ``n23``, and ``n26``. ``scripts/rule_checks/examples/``
 is outside those roots.
@@ -40,14 +43,11 @@ WHY = (
     f"scripts/rule_checks/baseline/{ID}.json."
 )
 
-_COMMENT_BLOCK = re.compile(
-    r"\{%\s*comment\s*%\}.*?\{%\s*endcomment\s*%\}",
-    re.DOTALL,
-)
-# Django's {# #} is single-line. A newline makes it text, not a comment.
-_HASH_COMMENT = re.compile(r"\{#.*?#\}")
-_PIPE = re.compile(r"\|\s*safe\b")
-_FILTER_TAG = re.compile(r"\{%-?\s*filter\s+safe\b.*?-?%\}", re.DOTALL)
+# Django's lexer, without DOTALL: a tag or {# #} comment does not cross a
+# newline, and the leftmost delimiter wins. That keeps {# {% comment %} #}
+# a comment instead of the start of a block.
+_TOKEN = re.compile(r"\{%.*?%\}|\{\{.*?\}\}|\{#.*?#\}")
+_SAFE_PIPE = re.compile(r"\|\s*safe\b")
 
 
 def _rel(root: Path, path: Path) -> str:
@@ -61,49 +61,90 @@ def _finding(path: str, line: int | None, message: str) -> Finding:
     return Finding(rule=ID, path=path, line=line, message=message, severity="error")
 
 
-def _blank(match: re.Match) -> str:
-    return re.sub(r"[^\n]", " ", match.group(0))
-
-
-def _visible(text: str) -> str:
-    """Comments become spaces so line numbers stay aligned with the file."""
-    text = _COMMENT_BLOCK.sub(_blank, text)
-    return _HASH_COMMENT.sub(_blank, text)
-
-
 def _normalize(expr: str) -> str:
     collapsed = re.sub(r"\s+", " ", expr).strip()
     return re.sub(r"\s*\|\s*", "|", collapsed)
 
 
-def _enclosing(text: str, start: int, end: int) -> str | None:
-    """The ``{{ }}`` or ``{% %}`` that contains the match, if it is a filter."""
-    var = text.rfind("{{", 0, start)
-    tag = text.rfind("{%", 0, start)
-    open_at = max(var, tag)
-    if open_at < 0:
-        return None
-    if var >= tag:
-        close = text.find("}}", open_at + 2)
-        closer = 2
-    else:
-        close = text.find("%}", open_at + 2)
-        closer = 2
-    if close < end:
-        return None
-    return _normalize(text[open_at : close + closer])
+def _mask_quotes(text: str) -> str:
+    """Spaces out quoted spans, including backslash escapes, same length."""
+    chars = list(text)
+    index = 0
+    limit = len(chars)
+    while index < limit:
+        quote = chars[index]
+        if quote not in "\"'":
+            index += 1
+            continue
+        chars[index] = " "
+        index += 1
+        while index < limit:
+            if chars[index] == "\\" and index + 1 < limit:
+                chars[index] = " "
+                chars[index + 1] = " "
+                index += 2
+                continue
+            if chars[index] == quote:
+                chars[index] = " "
+                index += 1
+                break
+            chars[index] = " "
+            index += 1
+    return "".join(chars)
 
 
-def _expressions(text: str) -> list[tuple[int, str]]:
-    found: list[tuple[int, str]] = []
-    for match in _PIPE.finditer(text):
-        expr = _enclosing(text, match.start(), match.end())
-        if expr is not None:
-            found.append((match.start(), expr))
-    for match in _FILTER_TAG.finditer(text):
-        found.append((match.start(), _normalize(match.group(0))))
-    found.sort()
-    return found
+def _tag_body(token: str) -> str:
+    """Inside of a ``{% %}`` tag, without whitespace-control dashes."""
+    return token[2:-2].strip().strip("-").strip()
+
+
+def _safe_hits(token: str) -> int:
+    """Unquoted ``|safe`` filters in one token, plus ``{% filter safe %}``."""
+    count = len(_SAFE_PIPE.findall(_mask_quotes(token)))
+    if not token.startswith("{%"):
+        return count
+    body = _mask_quotes(_tag_body(token))
+    head, _, rest = body.partition(" ")
+    if head != "filter":
+        return count
+    first = rest.split("|", 1)[0].strip().split(":", 1)[0].strip()
+    if first == "safe":
+        count += 1
+    return count
+
+
+def _calls(text: str) -> list[tuple[int, str]]:
+    """Live ``|safe`` calls as ``(offset, normalised token)``.
+
+    Tokens are read in order. ``{# #}`` is skipped, so a comment that
+    contains ``{% comment %}`` does not open a block. ``{% comment "note" %}``
+    through the matching ``{% endcomment %}`` is skipped. The recorded
+    expression is the original token, not the unquoted slice.
+    """
+    calls: list[tuple[int, str]] = []
+    in_comment = False
+    for match in _TOKEN.finditer(text):
+        token = match.group(0)
+        if token.startswith("{#"):
+            continue
+        if token.startswith("{%"):
+            body = _tag_body(token)
+            word = body.split(None, 1)[0] if body else ""
+            if in_comment:
+                if word == "endcomment":
+                    in_comment = False
+                continue
+            if word == "comment":
+                in_comment = True
+                continue
+        elif in_comment:
+            continue
+        hits = _safe_hits(token)
+        if not hits:
+            continue
+        expr = _normalize(token)
+        calls.extend((match.start(), expr) for _ in range(hits))
+    return calls
 
 
 def _load_entries(root: Path):
@@ -155,9 +196,8 @@ def _collect(root: Path, entries) -> list[tuple[str, str, int, str]]:
             # A cotton test deleted its scratch template between the glob
             # and this read. Named scratch is skipped; this covers the rest.
             continue
-        visible = _visible(text)
-        for index, expr in _expressions(visible):
-            line = visible.count("\n", 0, index) + 1
+        for index, expr in _calls(text):
+            line = text.count("\n", 0, index) + 1
             sites.append((f"{rel} {expr}", rel, line, expr))
     return sites
 

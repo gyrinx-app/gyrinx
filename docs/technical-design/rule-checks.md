@@ -131,7 +131,8 @@ imports stay with Reactor.
   call fails. Current calls are the known-set in
   `scripts/rule_checks/baseline/safe.json`; removing one may leave a stale
   entry. Rich text uses `safe_rich_text`, which already returns a safe
-  string. `{# ... #}` and `{% comment %}` are not calls. Scratch templates
+  string. `{# ... #}` and `{% comment %}` are not calls, and `|safe`
+  inside a quoted argument is not a call. Scratch templates
   are path exclusions in `scripts/rule_checks/allow/safe.json`.
 - Alpine in N26 templates must not rise (`python scripts/rule_checks.py alpine`).
 - N26 island design utilities are a separate ratchet (Reactor).
@@ -419,8 +420,11 @@ scripts it deletes. Do not combine them.
    call as the path plus the normalised expression (`{{ value|safe }}`,
    `{% filter safe %}`). A new call fails. A removed call may leave a
    stale entry; the known-set does not demand that the file shrink.
-   `{# ... #}` and `{% comment %}` are not calls. `| safe` is the same
-   filter. `safe_rich_text` without a following `|safe` is not a match.
+   `{# ... #}` and `{% comment %}` are not calls, including a note on
+   the comment tag. A `{# #}` comment that contains `{% comment %}` does
+   not open a block. `|safe` inside a quoted argument is not a call.
+   `| safe` is the same filter. `safe_rich_text` without a following
+   `|safe` is not a match.
    Pytest scratch templates are path exclusions in
    `scripts/rule_checks/allow/safe.json`. `--update` rewrites the
    baseline; the hook and CI do not pass it. `--self-test` uses

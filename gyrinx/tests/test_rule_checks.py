@@ -193,3 +193,61 @@ def test_safe_known_set_fails_a_new_call_and_keeps_a_stale_entry(
 
     assert runner.main(["safe"]) == 0
     assert "safe: ok" in capsys.readouterr().out
+
+
+def test_safe_rule_tokenises_comments_and_quoted_arguments(
+    tmp_path, monkeypatch, capsys
+):
+    """A fake comment block does not hide |safe, and a quoted |safe is not a call.
+
+    {% comment "note" %} is a real block comment. A {# #} comment that
+    contains the words {% comment %} does not open one. |safe inside a
+    quoted filter argument is text. |safe after a quoted {% is a call.
+    """
+    runner = _load_runner()
+    page = tmp_path / "gyrinx" / "templates" / "page.html"
+    page.parent.mkdir(parents=True)
+    page.write_text(
+        "{# {% comment %} #}\n"
+        "{{ slipped | safe }}\n"
+        "{# {% endcomment %} #}\n"
+        '{% comment "retired" %}{{ retired|safe }}{% endcomment %}\n'
+        '{{ value|default:"example|safe" }}\n'
+        "{{ value|default:'example|safe' }}\n"
+        '{{ value|default:"{%"'
+        "|safe }}\n"
+        '{% comment "retired" %}\n'
+        "{{ buried|safe }}\n"
+        "{# {% endcomment %} #}\n"
+        "{{ still_buried|safe }}\n"
+        "{% endcomment %}\n"
+        "{{ kept|safe }}\n",
+        encoding="utf-8",
+    )
+    baseline = tmp_path / "scripts" / "rule_checks" / "baseline" / "safe.json"
+    baseline.parent.mkdir(parents=True)
+    baseline.write_text(
+        json.dumps(
+            {
+                "policy": "known-set",
+                "sites": ["gyrinx/templates/page.html {{ kept|safe }}"],
+            },
+            indent=2,
+        )
+        + "\n",
+        encoding="utf-8",
+    )
+    monkeypatch.setattr(runner, "repo_root", lambda: tmp_path)
+    monkeypatch.setattr(runner.sys, "stdin", io.StringIO(""))
+
+    assert runner.main(["safe"]) == 1
+    failed = capsys.readouterr().out
+    assert "gyrinx/templates/page.html:2:" in failed
+    assert "{{ slipped|safe }}" in failed
+    assert "gyrinx/templates/page.html:7:" in failed
+    assert '{{ value|default:"{%"|safe }}' in failed
+    assert "retired|safe" not in failed
+    assert "example|safe" not in failed
+    assert "buried|safe" not in failed
+    assert "still_buried|safe" not in failed
+    assert "{{ kept|safe }}" not in failed
