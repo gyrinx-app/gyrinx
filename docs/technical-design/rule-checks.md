@@ -211,8 +211,10 @@ second toolchain.
 
 `no-full-clean-in-save` matches `full_clean` called inside a function named
 `save`. `no-assignment-queryset-update` matches `update` / `bulk_update` on
-`Assignment.objects`, including a filter chain. A queryset stored on
-another name is outside that pattern. The assignment rule ignores test
+`Assignment.objects`, including a filter chain. The walk follows the
+receiver only, so an `Assignment` lookup inside another model's
+arguments is not a match. A queryset stored on another name is outside
+that pattern. The assignment rule ignores test
 modules and `n26/library/merging.py`. Ruff `TID251` still fails a local
 `ModelForm` alias, because the import or the `forms.ModelForm` assignment
 is itself a banned reference. The queryset gap is the one this rule

@@ -31,6 +31,10 @@ class DefaultAssignment:
     objects = _Queryset()
 
 
+class Gang:
+    objects = _Queryset()
+
+
 def stored_queryset(rows):
     pending = Assignment.objects.filter(archived=False)
     pending.update(archived=True)
@@ -43,3 +47,6 @@ def other_models(rows):
     ListFighterEquipmentAssignment.objects.filter(pk=1).update(archived=True)
     DefaultAssignment.objects.filter(pk=1).update(hidden=None)
     DefaultAssignment.objects.using("default").filter(pk=1).update(hidden=None)
+    Gang.objects.filter(pk__in=Assignment.objects.values("gang_root_id")).update(
+        name="Renamed"
+    )
