@@ -1,7 +1,7 @@
 import logging
 import uuid
 from itertools import islice
-from typing import Self
+from typing import ClassVar, Protocol, Self
 
 from django.conf import settings
 from django.contrib.contenttypes.fields import GenericForeignKey
@@ -27,8 +27,16 @@ BANNER_CACHE_KEYS = {
 BANNER_CACHE_TIMEOUT = 300
 
 
+class _ModelTable(Protocol):
+    """The model ``_meta`` attributes callers read. Django builds the real ``_meta``."""
+
+    db_table: str
+
+
 class WritePause(Base):
     objects: ModelObjects[Self]
+    # Django's metaclass installs ``_meta``. The annotation is for type checkers.
+    _meta: ClassVar[_ModelTable]
 
     class State(models.TextChoices):
         OPEN = "OPEN", "Open"

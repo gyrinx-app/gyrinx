@@ -5,6 +5,10 @@ from polymorphic.admin import (
 
 
 class GyAdmin(admin.ModelAdmin):
+    # ModelAdmin.list_display is a tuple. __init__ assigns a list of field
+    # names. The annotation is for type checkers; nothing is assigned here.
+    list_display: list[str]
+
     def __init__(self, model, admin_site):
         self.list_display = [
             f.name
