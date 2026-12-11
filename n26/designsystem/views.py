@@ -2,6 +2,7 @@
 
 import json
 from pathlib import Path
+from typing import NotRequired, TypedDict
 
 from django.contrib import messages
 from django.contrib.admin.views.decorators import staff_member_required
@@ -144,10 +145,23 @@ def theming(request):
     )
 
 
+class _SampleWeapon(TypedDict):
+    """One synthetic weapon row on the React list demo."""
+
+    pk: str
+    label: str
+    qualifier: str
+    notes: list[str]
+    help: str
+    staged: bool
+    url: NotRequired[str]
+    search: NotRequired[str]
+
+
 @staff_member_required
 def react_demo(request):
     """A database-free comparison using the real list and Cotton primitives."""
-    rows = [
+    rows: list[_SampleWeapon] = [
         {
             "pk": "sample-lasgun",
             "label": "Lasgun",
