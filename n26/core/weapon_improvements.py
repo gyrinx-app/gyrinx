@@ -176,14 +176,24 @@ def profile_improvement(profile, option, source, acquired):
                     if select.key(t) in facts
                 )
             changes.append({"trait": str(following.pk)})
-            details.append(
-                (
-                    "Trait",
-                    f"{ranks[current]} → {following}"
-                    if current >= 0
-                    else f"Add {following}",
-                )
-            )
+            if current < 0:
+                details.append(("Add trait", str(following)))
+            else:
+                previous = ranks[current]
+                if (
+                    previous.name == following.name
+                    and previous.annotation
+                    and following.annotation
+                    and previous.qualifier == following.qualifier
+                ):
+                    details.append(
+                        (
+                            following.name,
+                            f"{previous.annotation} → {following.annotation}",
+                        )
+                    )
+                else:
+                    details.append(("Trait", f"{previous} → {following}"))
     return "", changes, details
 
 
@@ -244,27 +254,44 @@ def owned_weapons(record, rule):
 
 
 def evaluate(profiles, option, source, acquired):
-    writes, lines = [], []
+    writes, groups = [], []
     reason = ""
     for profile in profiles:
         blocked, changes, details = profile_improvement(
             profile, option, source, acquired
         )
-        title = profile.node.assignable.name or "Standard profile"
-        if blocked:
-            reason = f"{title}: {blocked}" if len(profiles) > 1 else blocked
-            break
-        writes.append({"assignment": str(profile.node.key), "changes": changes})
-        lines.extend(
-            {
-                "label": f"{title} · {label}" if len(profiles) > 1 else label,
-                "value": value,
-            }
-            for label, value in details
+        title = profile.node.assignable.name or (
+            "Standard profile" if len(profiles) > 1 else ""
         )
-    if not reason and not lines:
+        groups.append(
+            {
+                "name": title,
+                "traits": profile.trait_names,
+                "reason": blocked,
+                "changes": [
+                    {"label": label, "value": value} for label, value in details
+                ],
+            }
+        )
+        if blocked and not reason:
+            reason = f"{title}: {blocked}" if title else blocked
+        writes.append({"assignment": str(profile.node.key), "changes": changes})
+    if not reason and not any(group["changes"] for group in groups):
         reason = "This weapon already has the full improvement."
-    return reason, writes, lines
+    return reason, writes, groups
+
+
+def receipt_lines(groups):
+    return [
+        {
+            "label": f"{group['name']} · {line['label']}"
+            if group["name"]
+            else line["label"],
+            "value": line["value"],
+        }
+        for group in groups
+        for line in group["changes"]
+    ]
 
 
 def catalogue_preview(rule, weapon):
@@ -289,8 +316,10 @@ def catalogue_preview(rule, weapon):
         }
     rows = []
     for option in improvements(rule):
-        reason, _, lines = evaluate(profiles, option, rule.name, None)
-        rows.append({"name": option.name, "reason": reason, "lines": lines})
+        reason, _, groups = evaluate(profiles, option, rule.name, None)
+        rows.append(
+            {"name": option.name, "reason": reason, "lines": receipt_lines(groups)}
+        )
     return {"message": "", "rows": rows}
 
 
@@ -299,7 +328,7 @@ def roster(record, rule):
     acquired = timezone.now()
     for node, name, profiles, location, host_id in owned_weapons(record, rule):
         for option in options:
-            reason, writes, lines = evaluate(
+            reason, writes, groups = evaluate(
                 profiles, option, record.action.name, acquired
             )
             key = str(node.key)
@@ -312,10 +341,8 @@ def roster(record, rule):
                 "profile": option.name,
                 "wholeWeapon": True,
                 "weaponRating": node.rating_with_extras,
-                "traits": " · ".join(
-                    dict.fromkeys(trait for p in profiles for trait in p.trait_names)
-                ),
-                "stat_changes": lines,
+                "profileDetails": groups,
+                "stat_changes": receipt_lines(groups),
                 "trait_changes": [],
                 "reason": reason,
             }
@@ -332,6 +359,7 @@ def roster(record, rule):
 def preview(record, rule, terms):
     for row, data in roster(record, rule):
         if row["value"] == terms.get("profile") and not row["reason"]:
+            row.pop("profileDetails")
             return {
                 **row,
                 **data,

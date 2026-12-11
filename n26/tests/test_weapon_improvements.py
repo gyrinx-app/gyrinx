@@ -83,6 +83,12 @@ def test_a_paid_improvement_advances_each_profile_of_one_copy(
         for x in page["facts"]["weaponProfiles"]
         if x["weaponKey"] == str(chosen.pk) and x["profile"] == "Concussive"
     )
+    assert {
+        p["name"]: (p["traits"], p["changes"]) for p in option["profileDetails"]
+    } == {
+        "Swing": (["Concussive (5+)"], [{"label": "Concussive", "value": "5+ → 4+"}]),
+        "Strike": (["Concussive (6+)"], [{"label": "Concussive", "value": "6+ → 5+"}]),
+    }
     response = client.post(
         page["commandHref"], {**page["values"], "selection": option["value"]}
     )
@@ -101,8 +107,8 @@ def test_a_paid_improvement_advances_each_profile_of_one_copy(
     assert copy.ledger_entry.rating_contribution == 25
     target = record.review["target"]
     assert {r["value"] for r in target["stat_changes"]} == {
-        "Concussive (5+) → Concussive (4+)",
-        "Concussive (6+) → Concussive (5+)",
+        "5+ → 4+",
+        "6+ → 5+",
     }
     next_choice = weapon_improvements.preview(record, rule, record.terms)
     assert len(next_choice["stat_changes"]) == 1
@@ -153,7 +159,7 @@ def test_trait_prerequisites_caps_and_library_edits(ended_sequence, player):
     assert rows["Improve Strength"]["reason"] == "Already has Heavy."
     assert rows["Improve Armour Piercing"]["reason"]
     assert rows["Knockback"]["stat_changes"] == [
-        {"label": "Trait", "value": "Add Knockback (6+)"}
+        {"label": "Add trait", "value": "Knockback (6+)"}
     ]
     assert not rows["Improve Lethality"]["reason"]
     terms = {"profile": rows["Knockback"]["value"]}
@@ -165,7 +171,7 @@ def test_trait_prerequisites_caps_and_library_edits(ended_sequence, player):
         weapon_improvements.preview(sample, rule, terms)
     held.traits.add(Trait.objects.get(name="Knockback", annotation="5+"))
     assert choices()["Knockback"]["stat_changes"] == [
-        {"label": "Trait", "value": "Knockback (5+) → Knockback (4+)"}
+        {"label": "Knockback", "value": "5+ → 4+"}
     ]
     held.traits.set([traits["Melee"], authoring.create_trait("Paired", "2")])
     assert choices()["Improve Strength"]["reason"] == "Already has Paired."

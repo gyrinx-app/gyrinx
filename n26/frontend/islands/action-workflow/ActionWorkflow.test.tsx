@@ -1,4 +1,4 @@
-import { fireEvent, render, screen } from "@testing-library/react";
+import { fireEvent, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, expect, test, vi } from "vitest";
 import { ActionWorkflow, type ActionWorkflowProps } from "./ActionWorkflow";
@@ -1484,6 +1484,69 @@ test("changing patient clears the old selections and quotes the new treatment", 
     expect(
         new FormData(container.querySelector("form")!).get("selection"),
     ).toBe("v");
+});
+
+test("groups traits and improvement changes by the owned weapon profile", () => {
+    render(
+        <ActionWorkflow
+            {...props}
+            fields={["selection"]}
+            hiddenFields={[]}
+            facts={{
+                ...props.facts,
+                stage: "choose",
+                wholeWeapons: true,
+                weaponProfiles: [
+                    {
+                        value: "hammer:rank",
+                        fighter: "Gang stash",
+                        fighterKey: "stash",
+                        weapon: "Rivet hammer",
+                        weaponKey: "hammer",
+                        profile: "Concussive",
+                        weaponRating: 25,
+                        stat_changes: [],
+                        trait_changes: [],
+                        reason: "",
+                        profileDetails: [
+                            {
+                                name: "Swing",
+                                traits: ["Concussive (5+)", "Melee"],
+                                reason: "",
+                                changes: [
+                                    { label: "Concussive", value: "5+ → 4+" },
+                                ],
+                            },
+                            {
+                                name: "Strike",
+                                traits: ["Concussive (6+)", "Melee"],
+                                reason: "",
+                                changes: [
+                                    { label: "Concussive", value: "6+ → 5+" },
+                                ],
+                            },
+                        ],
+                    },
+                ],
+            }}
+        />,
+    );
+    const [weapons, improvements] = screen.getAllByRole("table");
+    expect(within(weapons).getByText("Swing:").parentElement?.textContent).toBe(
+        "Swing: Concussive (5+) · Melee",
+    );
+    expect(
+        within(weapons).getByText("Strike:").parentElement?.textContent,
+    ).toBe("Strike: Concussive (6+) · Melee");
+    for (const [name, value] of [
+        ["Swing", "5+ → 4+"],
+        ["Strike", "6+ → 5+"],
+    ]) {
+        const group = within(improvements).getByText(name).parentElement!;
+        expect(within(group).getByRole("listitem").textContent).toBe(
+            "Concussive: " + value,
+        );
+    }
 });
 
 test("selects a specific owned profile in a long table and clears a filtered-out choice", async () => {
