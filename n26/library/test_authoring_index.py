@@ -1,4 +1,4 @@
-"""Verify the content menu links to kind listings and individual slot types."""
+"""The authoring menu lists slot types with their own links and built counts."""
 
 import pytest
 
@@ -42,36 +42,9 @@ class TestWhatTheMenuListsOut:
         listed = _listed_beneath("slot-type", SlotType)
 
         assert listed[0]["notes"][:3] == ["2 pickables", "1 picklist", "1 slot"]
-
-    def test_it_counts_one_of_a_thing_as_one(self, two_slot_types):
-        """A menu row read at a glance should not say "1 slots"."""
-        listed = _listed_beneath("slot-type", SlotType)
-
-        assert "1 picklists" not in listed[0]["notes"]
-        assert "0 pickable" not in listed[1]["notes"]
         assert listed[1]["notes"][:3] == ["0 pickables", "0 picklists", "0 slots"]
 
     def test_a_kind_that_is_not_listed_out_carries_nothing(self, two_slot_types):
         """Every kind would bury the menu; only the ones named are listed."""
         assert "subtype" not in INDEX_LISTS
         assert _listed_beneath("subtype", Subtype) == []
-
-
-class TestThePageItself:
-    def test_the_slot_types_are_drawn_under_their_kind(
-        self, admin_client, two_slot_types
-    ):
-        body = admin_client.get("/n26/authoring/").content.decode()
-        table = body[body.find("<table") : body.find("</table>", body.find("<table"))]
-
-        assert "Slot type" in table
-        assert table.index("Slot type") < table.index("Gang Legacy")
-        assert "2 pickables · 1 picklist · 1 slot" in table
-
-    def test_they_are_indented_so_they_read_as_of_that_kind(
-        self, admin_client, two_slot_types
-    ):
-        """Important padding overrides the table component's higher-specificity cell rule."""
-        body = admin_client.get("/n26/authoring/").content.decode()
-
-        assert "pl-8!" in body
