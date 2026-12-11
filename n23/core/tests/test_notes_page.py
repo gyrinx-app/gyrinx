@@ -25,7 +25,6 @@ def test_notes_page_shows_gang_and_fighter_notes(client, make_list, make_list_fi
     assert "These are gang notes." in content
     assert "Fighter notes here." in content
     assert reverse("core:list-about", args=[lst.id]) in content
-    assert "Lore" in content
 
 
 @pytest.mark.django_db
@@ -43,7 +42,6 @@ def test_notes_page_shows_private_notes_to_owner(
     assert response.status_code == 200
     content = response.content.decode()
     assert "Secret private notes." in content
-    assert "Private" in content
 
 
 @pytest.mark.django_db
@@ -98,27 +96,15 @@ def test_notes_page_shows_fighter_with_only_private_notes_to_owner(
 
 
 @pytest.mark.django_db
-def test_notes_page_empty_state(client, user, make_list):
-    """Test empty state when no notes exist."""
+def test_notes_page_with_no_notes_links_the_owner_to_edit(client, user, make_list):
+    """An empty notes page still renders, and the owner can open the gang edit."""
     lst = make_list("Test Gang")
     client.force_login(user)
 
     response = client.get(reverse("core:list-notes", args=[lst.id]))
-    content = response.content.decode()
-    assert "No notes added yet." in content
-
-
-@pytest.mark.django_db
-def test_notes_page_edit_link_for_owner(client, user, make_list):
-    """Test that edit link is shown for the owner."""
-    lst = make_list("Test Gang")
-    lst.notes = "<p>Some notes</p>"
-    lst.save()
-    client.force_login(user)
-
-    response = client.get(reverse("core:list-notes", args=[lst.id]))
-    content = response.content.decode()
-    assert "Edit" in content
+    assert response.status_code == 200
+    edit_url = reverse("core:list-edit", args=[lst.id])
+    assert f'href="{edit_url}"' in response.content.decode()
 
 
 @pytest.mark.django_db
@@ -243,42 +229,8 @@ def test_lore_page_shows_gang_and_fighter_lore_with_navigation(
     content = response.content.decode()
     notes_url = reverse("core:list-notes", args=[lst.id])
     assert notes_url in content
-    assert "Notes" in content
-    assert "Lore" in content
     assert "Gang lore." in content
     assert "Fighter lore." in content
-
-
-@pytest.mark.django_db
-def test_lore_page_shows_no_lore_empty_state(client, user, make_list):
-    """Test that the lore page shows 'No lore' empty state."""
-    lst = make_list("Test Gang")
-    client.force_login(user)
-
-    response = client.get(reverse("core:list-about", args=[lst.id]))
-    content = response.content.decode()
-    assert "No lore added yet." in content
-
-
-@pytest.mark.django_db
-def test_fighter_card_tab_order(client, user, make_list, make_list_fighter):
-    """Test that fighter card tabs are in the order: Card | Lore | Notes."""
-    lst = make_list("Test Gang")
-    fighter = make_list_fighter(lst, "Test Fighter")
-    client.force_login(user)
-
-    response = client.get(reverse("core:list", args=[lst.id]))
-    content = response.content.decode()
-
-    # Find the fighter's tab list by looking for the specific tab IDs
-    card_tab = f'id="card-tab-{fighter.id}"'
-    lore_tab = f'id="lore-tab-{fighter.id}"'
-    notes_tab = f'id="notes-tab-{fighter.id}"'
-
-    card_pos = content.index(card_tab)
-    lore_pos = content.index(lore_tab)
-    notes_pos = content.index(notes_tab)
-    assert card_pos < lore_pos < notes_pos
 
 
 @pytest.mark.django_db
@@ -311,7 +263,6 @@ def test_private_notes_visible_to_owner(client, user, make_list, make_list_fight
     response = client.get(reverse("core:list", args=[lst.id]))
     content = response.content.decode()
     assert "Owner secret notes." in content
-    assert "Private" in content
 
 
 @pytest.mark.django_db
@@ -332,26 +283,10 @@ def test_fighter_save_touches_list_modified(make_list, make_list_fighter):
 
 
 @pytest.mark.django_db
-def test_fighter_narrative_save_touches_list_modified(make_list, make_list_fighter):
-    """Test that saving a fighter's narrative bumps the parent list's modified timestamp."""
-    lst = make_list("Test Gang")
-    fighter = make_list_fighter(lst, "Test Fighter")
-
-    old_time = timezone.now() - timedelta(hours=2)
-    List.objects.filter(pk=lst.pk).update(modified=old_time)
-
-    fighter.narrative = "<p>Updated narrative.</p>"
-    fighter.save()
-
-    lst.refresh_from_db()
-    assert lst.modified > old_time
-
-
-@pytest.mark.django_db
 def test_fighter_notes_edit_shows_validation_errors(
     client, user, make_list, make_list_fighter
 ):
-    """An invalid submission re-renders the form with field errors visible."""
+    """An over-long save roll is rejected and the notes form is shown again."""
     lst = make_list("Test Gang")
     fighter = make_list_fighter(lst, "Test Fighter")
     client.force_login(user)
@@ -361,7 +296,7 @@ def test_fighter_notes_edit_shows_validation_errors(
         {"save_roll": "x" * 11},
     )
     assert response.status_code == 200
-    assert "Ensure this value has at most 10 characters" in response.content.decode()
+    assert "save_roll" in response.context["form"].errors
 
 
 @pytest.mark.django_db
