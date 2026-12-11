@@ -204,7 +204,7 @@ Review migrated copy and comments, including copied text. Keep shared product
 strings in Python where both adapters use them. Each feature PR records one
 verified improvement to the skill or guide. Remove obsolete templates, scripts
 and entries only after searching all callers, and update the recorded Alpine usage counts with
-`scripts/check_n26_alpine.py --update` when Alpine code is removed.
+`python scripts/rule_checks.py alpine --update` when Alpine code is removed.
 
 Finish with current-head required CI green, actionable introduced review findings
 resolved, a readable PR dependency chain and one-click local test URLs. Report

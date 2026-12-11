@@ -115,7 +115,7 @@ Run in the project environment (`.codex/run.sh` locally):
 npm run build
 npm run typecheck
 npm run test:react
-python scripts/check_n26_alpine.py --update
+python scripts/rule_checks.py alpine --update
 python scripts/check_microcopy.py --diff
 ```
 

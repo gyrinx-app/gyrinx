@@ -30,4 +30,10 @@ def test_rule_checks_self_test_and_repo_scan():
     assert repo.returncode == 0, repo.stdout + repo.stderr
     assert "raw-markup fail: passed" in self_test.stdout
     assert "raw-markup ok: passed" in self_test.stdout
+    assert "cotton fail: passed" in self_test.stdout
+    assert "cotton ok: passed" in self_test.stdout
+    assert "alpine fail: passed" in self_test.stdout
+    assert "alpine ok: passed" in self_test.stdout
     assert "raw-markup: ok" in repo.stdout
+    assert "cotton: ok" in repo.stdout
+    assert "alpine: ok" in repo.stdout

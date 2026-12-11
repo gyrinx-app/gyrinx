@@ -648,7 +648,7 @@ judge workflow completeness, copy quality or shared domain behaviour.
 
 ### The Alpine baseline
 
-`n26/frontend/tooling/alpine-baseline.json` gives each N26 template two
+`scripts/rule_checks/baseline/alpine.json` gives each N26 template two
 ceilings:
 
 - **direct**: Alpine written in the template. That is `x-*` and `@event` on any
@@ -679,7 +679,7 @@ Counts are per file. A component that repeats on a page counts once, and
 **Kit upgrades.** The baseline also records each kit tag's weight. When a
 `django_cotton_ui` upgrade changes a weight, the check fails and names the
 change, for example `ui.dropdown 13→15`. Review the change, then run
-`--update`. `--update` accepts new weights, but it still fails when a template
+`python scripts/rule_checks.py alpine --update`. That command accepts new weights, but it still fails when a template
 has more direct Alpine or more kit tag uses. The first use of a kit tag with no
 recorded weight also needs `--update`, so its weight is in the baseline before
 an upgrade can change it. A kit tag with no template also fails the run, so a

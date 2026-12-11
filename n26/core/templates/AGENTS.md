@@ -37,7 +37,7 @@ local step counter unless the interaction has a documented exception.
 
 - A `{% block %}` inside a component attribute renders nothing. Use `<c-slot>`.
 - Write `&amp;`, not `&`, in attributes.
-- Pass form fields as `:field="form.x"`. `scripts/check_cotton.py` scans N26.
+- Pass form fields as `:field="form.x"`. `python scripts/rule_checks.py cotton` scans N26.
 - A `:prop` takes a bare dotted path, not a filter, comparison or negation.
   Compute the value in the view. `:disabled="True"` is a static off-state only
   on components that declare the prop.
@@ -45,7 +45,7 @@ local step counter unless the interaction has a documented exception.
   string, so a dataclass, form, or user arrives with no attributes and the page
   still returns 200. Repeat the component in `{% if %}` branches and pass each
   original dotted path. Rendered text uses `attr="{{ name }}"` without the
-  colon. `scripts/check_cotton.py` rejects the colon form.
+  colon. `python scripts/rule_checks.py cotton` rejects the colon form.
 - `<c-n26.share url="{{ share_url }}">` keeps a query string's `&`. Cotton
   hands the component an escaped string, and `share_props` decodes it once
   before the island JSON. `:url="share_url"` passes the Python string through

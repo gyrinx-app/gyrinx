@@ -602,11 +602,12 @@ def test_stringified_field_degrades_without_500ing_in_production():
 
 
 def test_static_gate_rejects_a_missing_colon():
-    """scripts/check_cotton.py is the pre-commit half of the same guard."""
-    import scripts.check_cotton as check  # noqa: PLC0415
+    """python scripts/rule_checks.py cotton is the pre-commit half of the same guard."""
+    import scripts.rule_checks as checks  # noqa: PLC0415
 
-    assert check.OBJECT_PROPS["form.field"] == "field"
-    assert check.main() == 0
+    cotton = next(rule for rule in checks.discover() if rule.ID == "cotton")
+    assert cotton.OBJECT_PROPS["form.field"] == "field"
+    assert cotton.run(checks.repo_root()) == []
 
 
 # --------------------------------------------------------------------------

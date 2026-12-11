@@ -367,7 +367,7 @@ drawn by `c-user-link` (`gyrinx/templates/cotton/user_link.html`):
 ```
 
 - Pass the user with the colon. `user="{{ list.owner }}"` stringifies it, the
-  link then has no username to build from, and `scripts/check_cotton.py` fails
+  link then has no username to build from, and `python scripts/rule_checks.py cotton` fails
   the call site.
 - `class` is the link style: `linked` (default), `linked-body` for names in
   body text, `linked-secondary` in metadata rows.
