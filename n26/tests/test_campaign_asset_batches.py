@@ -80,6 +80,39 @@ class TestBatchSelection:
         assert events.count() == 2
         assert len(set(events.values_list("batch", flat=True))) == 1
 
+    def test_correcting_a_legacy_form_keeps_a_batch_key_through_archive_and_retry(
+        self, client, batch
+    ):
+        from uuid import UUID
+
+        campaign, _, assets = batch
+        url = reverse("n26-campaign-add-asset", args=[campaign.pk])
+        invalid = client.post(url, {"name": "Missing selection"})
+        key = invalid.context["asset_form"]["requestKey"]
+        assert UUID(key)
+        fields = {"asset": [str(a.pk) for a in assets]}
+        refused = client.post(url, fields, HTTP_ACCEPT="application/json")
+        assert refused.status_code == 422 and "request_key" in refused.json()["errors"]
+        assert not campaign.campaign_assets.exists()
+        fields["request_key"] = key
+        saved = client.post(url, fields, HTTP_ACCEPT="application/json")
+        assert saved.status_code == 200
+        assets[0].archived = True
+        assets[0].save(update_fields=["archived"])
+        retried = client.post(url, fields, HTTP_ACCEPT="application/json")
+        assert retried.status_code == 200 and retried.json() == saved.json()
+        assert campaign.campaign_assets.count() == 2
+        assert (
+            campaign.events.filter(
+                batch=key, kind=CampaignEvent.Kind.ASSET_ADDED
+            ).count()
+            == 2
+        )
+        fields["request_key"] = str(uuid4())
+        assert (
+            client.post(url, fields, HTTP_ACCEPT="application/json").status_code == 422
+        )
+
     def test_a_repeated_post_does_not_add_or_record_a_second_batch(self, client, batch):
         key = str(uuid4())
         post(client, batch, request_key=key)

@@ -59,6 +59,8 @@ def _input(form, name, field_id, *, label=None, number=False):
 def asset_catalogue_page(
     request, campaign, form, *, back, noun, selection, source, empty_next
 ):
+    from uuid import uuid4
+
     page = _asset_form(
         request,
         campaign,
@@ -76,7 +78,11 @@ def asset_catalogue_page(
         "source": source,
         "selection": selection,
         "selectionErrors": list(form["asset"].errors),
-        "requestKey": str(form["request_key"].value() or ""),
+        "requestKey": str(
+            uuid4()
+            if form["request_key"].errors
+            else form["request_key"].value() or uuid4()
+        ),
         "recoveryKey": f"catalogue-assets:{request.user.pk}:{campaign.pk}:{request.GET.get('type', '')}",
         "income": _input(form, "income", "asset-income-override", number=True),
         "empty": f"This campaign has no {noun} to add.",

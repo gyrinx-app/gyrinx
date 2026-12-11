@@ -1837,11 +1837,15 @@ def add_asset(request, pk):
     if request.GET.get("source") == "custom":
         return new_asset(request, pk)
 
+    from uuid import UUID
+
+    from django.http import Http404
     from django.urls import reverse
 
     from n26.core.asset_form_pages import asset_catalogue_page
     from n26.core.campaigns import campaign_operation
     from n26.core.forms import AddAssetForm
+    from n26.core.models import CampaignEvent
     from n26.library.income import income_of, with_income
     from n26.library.models import AssetType
 
@@ -1855,9 +1859,26 @@ def add_asset(request, pk):
         offered = offered.filter(asset_type=asset_type)
 
     if request.method == "POST":
-        form = AddAssetForm(request.POST, offered=offered)
-        if form.is_valid():
-            with campaign_operation(found, actor=request.user) as act:
+        json_command = _campaign_form_json(request)
+        try:
+            key = UUID(request.POST.get("request_key", ""))
+        except ValueError:
+            key = None
+        with campaign_operation(found, actor=request.user) as act:
+            if found.archived or found.owner_id != request.user.pk:
+                raise Http404
+            if (
+                json_command
+                and key
+                and found.events.filter(
+                    actor=request.user, kind=CampaignEvent.Kind.ASSET_ADDED, batch=key
+                ).exists()
+            ):
+                return JsonResponse({"nextUrl": back})
+            form = AddAssetForm(request.POST, offered=offered)
+            form.fields["request_key"].required = json_command
+            valid = form.is_valid()
+            if valid:
                 made = act.add_assets(
                     form.cleaned_data["asset"],
                     name=form.cleaned_data["name"],
@@ -1865,6 +1886,7 @@ def add_asset(request, pk):
                     income=form.cleaned_data["income"],
                     request_key=form.cleaned_data["request_key"],
                 )
+        if valid:
             if not made:
                 messages.info(request, "That selection was already added.")
             elif len(form.cleaned_data["asset"]) == 1:
