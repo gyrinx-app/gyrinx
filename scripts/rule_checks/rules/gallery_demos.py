@@ -1,18 +1,3 @@
-"""Gallery demo directories must match a catalog component slug.
-
-The component page loads
-``n26/designsystem/templates/designsystem/demos/<slug>/`` using the
-``slug`` keyword on ``Component`` in ``n26/designsystem/catalog.py``.
-A directory with another name is never rendered, and the page says
-"No examples yet". A slug with no directory, or a directory with no
-``.html`` file, does the same.
-
-Slugs are string literals. A computed ``slug=`` is not read.
-
-``demos/refinement/`` is the refinement lab. ``refinement.py`` loads it
-with ``demos_for("refinement")``. It is not a catalog component.
-"""
-
 import ast
 from pathlib import Path
 
@@ -23,9 +8,7 @@ ID = "gallery-demos"
 CATALOG = Path("n26/designsystem/catalog.py")
 DEMOS = Path("n26/designsystem/templates/designsystem/demos")
 
-# refinement.py calls demos_for("refinement") for the lab's before/after
-# pairs. That directory is not a Component slug.
-EXCEPTIONS = frozenset({"refinement"})
+LOADED_OUTSIDE_CATALOG = frozenset({"refinement"})
 
 
 def _rel(root: Path, path: Path) -> str:
@@ -49,7 +32,6 @@ def _call_name(node: ast.Call) -> str | None:
 
 
 def _slugs(catalog: Path) -> dict[str, int]:
-    """First ``Component(slug="...")`` literal for each slug, with its line."""
     tree = ast.parse(catalog.read_text(encoding="utf-8"), filename=str(catalog))
     found: dict[str, int] = {}
     for node in ast.walk(tree):
@@ -78,7 +60,6 @@ def _directories(demos: Path) -> dict[str, Path]:
 
 
 def run(root: Path) -> list[Finding]:
-    """Return a Finding for a mismatched, missing, or empty demo directory."""
     catalog = root / CATALOG
     rel_catalog = _rel(root, catalog)
     if not catalog.is_file():
@@ -108,7 +89,7 @@ def run(root: Path) -> list[Finding]:
                     )
                 )
             continue
-        if name in EXCEPTIONS:
+        if name in LOADED_OUTSIDE_CATALOG:
             continue
         findings.append(
             _finding(

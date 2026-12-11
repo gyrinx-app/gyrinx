@@ -305,7 +305,6 @@ def test_cotton_newline_exits_1_for_a_library_file(tmp_path, monkeypatch, capsys
 
 
 def _write_gallery(tmp_path: Path, *, badge: str | None, extra: str | None) -> None:
-    """Rebuild a tiny catalog. ``badge`` is html text, "" for an empty dir, or None."""
     designsystem = tmp_path / "n26" / "designsystem"
     if designsystem.exists():
         shutil.rmtree(designsystem)
@@ -330,11 +329,6 @@ def _write_gallery(tmp_path: Path, *, badge: str | None, extra: str | None) -> N
 def test_gallery_demos_rejects_a_directory_that_is_not_a_slug(
     tmp_path, monkeypatch, capsys
 ):
-    """A matching slug and demos/refinement/ pass. A mismatched name exits 1.
-
-    A catalog slug with no directory, and a directory with no .html file,
-    also exit 1. Both render the gallery's "No examples yet" fallback.
-    """
     runner = _load_runner()
     monkeypatch.setattr(runner, "repo_root", lambda: tmp_path)
     _write_gallery(tmp_path, badge="<p>Solid</p>\n", extra=None)
