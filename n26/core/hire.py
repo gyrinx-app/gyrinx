@@ -25,6 +25,7 @@ def _read(value: object, name: str) -> object:
     """Read one attribute of an untyped profile or collection entry."""
     return getattr(value, name)
 
+
 #: Fallback option label keeps profiles without alternatives in the same
 #: preview structure.
 STANDARD_OPTION_NAME = "As standard"
