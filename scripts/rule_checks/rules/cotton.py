@@ -1,10 +1,11 @@
 """Cotton call-site contract.
 
-Colon props, HTML boolean attributes, undeclared props, and template tags
-in attribute position. Suppressions live in
+Colon props, HTML boolean attributes, undeclared props, template tags
+in attribute position, and comments inside ``<c-vars>``. Suppressions live in
 scripts/rule_checks/allow/cotton.json: one normalised call, one violation.
 A suppression that matches nothing fails. Other violations on that call
-still fail.
+still fail. A comment inside ``<c-vars>`` is not a call, so it is not
+suppressible.
 
 Scan roots are gyrinx, n23, and n26. scripts/rule_checks/examples/ is
 outside those roots.
@@ -270,6 +271,126 @@ def line_of(src, pos):
     return src.count("\n", 0, pos) + 1
 
 
+# django-cotton 2.9 copies `{# #}` and `{% comment %}` back into
+# `{% cotton:vars %}` after a `[^>]*` scan. The vars parser is not
+# comment-aware, and an HTML comment is not removed first, so `>` ends
+# the tag. A quote, apostrophe, or angle bracket in the comment drops
+# later declarations and the component renders empty.
+_CVARS_OPEN = "<c-vars"
+_BLOCK_COMMENT_OPEN = re.compile(r"\{%\s*comment\s*%\}")
+_BLOCK_COMMENT_CLOSE = re.compile(r"\{%\s*endcomment\s*%\}")
+
+
+def _comment_char_phrase(found):
+    parts = []
+    if "'" in found:
+        parts.append("an apostrophe")
+    if '"' in found:
+        parts.append("a quote")
+    if "<" in found or ">" in found:
+        parts.append("an angle bracket")
+    if len(parts) == 1:
+        return parts[0]
+    if len(parts) == 2:
+        return f"{parts[0]} and {parts[1]}"
+    return f"{', '.join(parts[:-1])}, and {parts[-1]}"
+
+
+def _cvars_comment_message(rel, line, found):
+    return (
+        f"{rel}:{line}: comment inside <c-vars> contains {_comment_char_phrase(found)}.\n"
+        "    django-cotton's tokenizer can swallow later declarations and "
+        "render the component empty.\n"
+        "    Fix: remove the quote, apostrophe, or angle bracket, or move "
+        "the comment outside <c-vars>."
+    )
+
+
+def _flag_cvars_comment(src, start, end, rel, problems):
+    found = {char for char in "'\"<>" if char in src[start:end]}
+    if found:
+        problems.append(_cvars_comment_message(rel, line_of(src, start), found))
+
+
+def _cvars_boundary(src, index):
+    return index >= len(src) or src[index] in " \t\r\n/>"
+
+
+def _scan_cvars_comment(src, index, rel, problems):
+    """Read one comment at index. Return the index after it."""
+    if src.startswith("{#", index):
+        end = src.find("#}", index + 2)
+        stop = len(src) if end < 0 else end + 2
+    elif src.startswith("<!--", index):
+        end = src.find("-->", index + 4)
+        stop = len(src) if end < 0 else end + 3
+    else:
+        opener = _BLOCK_COMMENT_OPEN.match(src, index)
+        closer = _BLOCK_COMMENT_CLOSE.search(src, opener.end()) if opener else None
+        if opener is None or opener.start() != index:
+            return index + 1
+        stop = len(src) if closer is None else closer.end()
+    _flag_cvars_comment(src, index, stop, rel, problems)
+    return stop
+
+
+def _scan_cvars(src, start, rel, problems):
+    """Scan one ``<c-vars>`` tag. Quotes hide comments; comments hide ``>``."""
+    index = start + len(_CVARS_OPEN)
+    limit = len(src)
+    while index < limit:
+        if src.startswith(("{#", "<!--"), index) or (
+            src.startswith("{%", index) and _BLOCK_COMMENT_OPEN.match(src, index)
+        ):
+            index = _scan_cvars_comment(src, index, rel, problems)
+            continue
+        char = src[index]
+        if char in "\"'":
+            end = src.find(char, index + 1)
+            index = limit if end < 0 else end + 1
+            continue
+        if char == ">":
+            return index + 1
+        index += 1
+    return limit
+
+
+def _cvars_comment_problems(src, rel):
+    """Comments inside ``<c-vars>`` whose text contains ``'``, ``"``, ``<``, or ``>``."""
+    problems = []
+    index = 0
+    limit = len(src)
+    while index < limit:
+        django = src.find("{#", index)
+        html = src.find("<!--", index)
+        block = src.find("{%", index)
+        tag = src.find(_CVARS_OPEN, index)
+        points = [point for point in (django, html, block, tag) if point >= 0]
+        if not points:
+            break
+        index = min(points)
+        if src.startswith("{#", index):
+            end = src.find("#}", index + 2)
+            index = limit if end < 0 else end + 2
+            continue
+        if src.startswith("<!--", index):
+            end = src.find("-->", index + 4)
+            index = limit if end < 0 else end + 3
+            continue
+        opener = _BLOCK_COMMENT_OPEN.match(src, index)
+        if opener and opener.start() == index:
+            closer = _BLOCK_COMMENT_CLOSE.search(src, opener.end())
+            index = limit if closer is None else closer.end()
+            continue
+        if src.startswith(_CVARS_OPEN, index) and _cvars_boundary(
+            src, index + len(_CVARS_OPEN)
+        ):
+            index = _scan_cvars(src, index, rel, problems)
+            continue
+        index += 1
+    return problems
+
+
 def _passes_through(declared, prop):
     """Does this prop land in {{ attrs }}? Unknown components count as yes."""
     return declared is None or (
@@ -395,6 +516,9 @@ def collect(root, *, template_roots=None, cotton_dirs=None, pre_existing=None):
             continue
         src = blank_comments(raw)
         rel = path.relative_to(root).as_posix()
+        # Raw text: blank_comments removes {% comment %} before the call-site
+        # scan, and that is the comment this check has to see.
+        problems.extend(_cvars_comment_problems(raw, rel))
         firstof_marks = firstof_scopes(src)
 
         for match in TAG.finditer(src):
