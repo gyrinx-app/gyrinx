@@ -89,7 +89,7 @@ class Suggest:
 
     label: str
     kind: type
-    named: str = None
+    named: str | None = None
     many: bool = False
 
 

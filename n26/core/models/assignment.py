@@ -14,10 +14,11 @@ Save derives gang, miniature and stash roots for indexed subtree reads.
 Membership assignments retain the miniature root set by the hiring operation.
 """
 
-from typing import TYPE_CHECKING, Self
+from typing import TYPE_CHECKING, ClassVar, Self
 
 from django.core.exceptions import ValidationError
 from django.db import models
+from django.db.models.options import Options
 
 from gyrinx.typed_manager import ModelObjects
 from n26.core.constraints import NamesAnAssignable, exactly_one_of
@@ -64,6 +65,9 @@ HOST_FIELDS = ("gang", "miniature", "parent", "stash")
 
 class Assignment(NamesAnAssignable, Base, Archived):
     objects: ModelObjects[Self]
+
+    # Django's metaclass installs ``_meta``. The annotation is for type checkers.
+    _meta: ClassVar[Options]
 
     # The ledger dates the clone itself. Card modifiers retain their original
     # acquisition order because characteristic limits apply after each change.

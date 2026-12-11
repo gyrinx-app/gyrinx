@@ -6,8 +6,18 @@ count depends on the model graph rather than the number of references.
 """
 
 from dataclasses import dataclass
+from typing import ClassVar, Protocol
 
 from django.db import models
+from django.db.models.options import Options
+
+
+class _StoredRow(Protocol):
+    """A model row. Django's metaclass installs ``_meta`` on its class."""
+
+    pk: object
+    _meta: ClassVar[Options]
+
 
 #: Relations needed to describe each referenced record without extra queries.
 #: Kinds whose labels use only local fields need no entry.
@@ -59,7 +69,7 @@ class Reference:
     to the same content kind.
     """
 
-    row: object
+    row: _StoredRow
     field: str
     #: Whether the database would refuse to delete the thing while this
     #: row stands. False for a part of the thing (a weapon's own firing
