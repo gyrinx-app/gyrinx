@@ -1,4 +1,15 @@
 {
+  "Campaign phase credits / settle award": {
+    "page": "n26-phase-credits",
+    "mount": "n26/core/templates/n26/phase_credits.html#phase-credits",
+    "endpoint": "n26-phase-credits#write",
+    "success": "in-place",
+    "client_sites": [
+      "n26/frontend/islands/phase-credits/PhaseCredits.tsx#AwardForm useWorkflowForm"
+    ],
+    "django_test": "n26/tests/test_campaign_cycles.py::TestPhaseCredits::test_join_during_downtime_then_collect_afterwards_once",
+    "react_test": "n26/frontend/islands/phase-credits/PhaseCredits.test.tsx::settling an award preserves the other draft and leaves the empty awards box"
+  },
   "Equip stash / buy": {
     "page": "n26-equip-gang",
     "mount": "n26/core/templates/n26/gang_equip.html#equip",
