@@ -404,7 +404,18 @@ def test_arbitrator_sets_shared_grouping_and_colours_with_viewer_override(
     response = client.get(url)
     assert response.status_code == 200
     payload = {"grouping": str(slot.pk), f"colour_{slot.pk}_{upper.pk}": "red"}
+    payload["revision"] = island_props(response, "campaign-grouping")["revision"]
     saved = endpoint_result(client.post(url, payload, HTTP_ACCEPT="application/json"))
+    assert (
+        endpoint_result(client.post(url, payload, HTTP_ACCEPT="application/json"))
+        == saved
+    )
+    stale = client.post(
+        url,
+        {**payload, f"colour_{slot.pk}_{upper.pk}": "blue"},
+        HTTP_ACCEPT="application/json",
+    )
+    assert stale.status_code == 409
     assert saved["nextUrl"] == reverse("n26-campaign", args=[campaign.pk]) + "#gangs"
     campaign.refresh_from_db()
     assert campaign.gang_grouping_id == slot.pk

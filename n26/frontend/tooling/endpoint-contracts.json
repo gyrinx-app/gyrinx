@@ -21,7 +21,8 @@
     "client_sites": [
       "n26/frontend/ui/CommandFormPage.tsx#CommandFormPage form WorkflowPage submit",
       "n26/frontend/ui/CommandFormPage.tsx#CommandFormPage.submit postForm",
-      "n26/frontend/islands/campaign-grouping/CampaignGrouping.tsx#CampaignGrouping form CommandFormPage command"
+      "n26/frontend/islands/campaign-grouping/CampaignGrouping.tsx#CampaignGrouping form CommandFormPage command",
+      "n26/frontend/islands/campaign-grouping/CampaignGrouping.tsx#CampaignGrouping useWorkflowForm"
     ],
     "django_test": "n26/tests/test_grouped_campaign_assets.py::test_arbitrator_sets_shared_grouping_and_colours_with_viewer_override",
     "react_test": "n26/frontend/islands/campaign-grouping/CampaignGrouping.test.tsx::keeps the selected grouping and colour when Django rejects the save"

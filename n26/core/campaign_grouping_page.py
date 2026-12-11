@@ -1,7 +1,15 @@
 """Display props for selecting a campaign's default grouping and colours."""
 
+import hashlib
+import json
+
 from django.middleware.csrf import get_token
 from django.urls import reverse
+
+
+def grouping_revision(campaign):
+    values = [str(campaign.gang_grouping_id or ""), campaign.group_colours]
+    return hashlib.sha256(json.dumps(values, sort_keys=True).encode()).hexdigest()
 
 
 def campaign_grouping_page(request, campaign, form, back):
@@ -10,6 +18,8 @@ def campaign_grouping_page(request, campaign, form, back):
         "action": reverse("n26-campaign-grouping", args=[campaign.pk]),
         "cancelUrl": back,
         "csrfToken": get_token(request),
+        "revision": grouping_revision(campaign),
+        "recoveryKey": f"gang-grouping:{request.user.pk}:{campaign.pk}",
         "errors": list(form.non_field_errors()),
         "grouping": {
             "label": grouping.label,

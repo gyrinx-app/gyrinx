@@ -23,6 +23,7 @@ type Props = Pick<
     csrfToken: string;
     cancelUrl: string;
     submitLabel: string;
+    onReview?: () => void;
     workflow?: {
         save: (event: FormEvent<HTMLFormElement>) => Promise<void>;
         errors: Record<string, string[]>;
@@ -37,6 +38,7 @@ export function CommandFormPage({
     cancelUrl,
     submitLabel,
     workflow,
+    onReview,
     children,
     ...page
 }: Props) {
@@ -128,7 +130,8 @@ export function CommandFormPage({
                     </ButtonLink>
                     {submitLabel && (
                         <Button
-                            type="submit"
+                            type={onReview ? "button" : "submit"}
+                            onClick={onReview}
                             variant="success"
                             busy={pending}
                             disabled={pending || uncertain}
