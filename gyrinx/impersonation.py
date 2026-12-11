@@ -4,6 +4,8 @@ Only superusers may impersonate. Middleware replaces request.user for each
 request while leaving the authenticated session user unchanged.
 """
 
+from typing import Protocol, TypeGuard
+
 # Session keys.
 IMPERSONATE_KEY = "impersonate_user_id"  # target user id (int)
 IMPERSONATE_STARTED_KEY = "impersonate_started_at"  # ISO-8601 start timestamp
@@ -20,7 +22,15 @@ IMPERSONATE_SESSION_KEYS = (
 IMPERSONATE_MAX_AGE_SECONDS = 3 * 60 * 60  # 3 hours
 
 
-def can_impersonate(user) -> bool:
+class _Impersonator(Protocol):
+    """A signed-in superuser. A true ``can_impersonate`` result narrows to this."""
+
+    is_authenticated: bool
+    is_superuser: bool
+    pk: object
+
+
+def can_impersonate(user) -> TypeGuard[_Impersonator]:
     """Whether ``user`` is allowed to impersonate other users."""
     return bool(user is not None and user.is_authenticated and user.is_superuser)
 
