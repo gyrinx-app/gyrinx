@@ -1,10 +1,9 @@
 {% extends "n26/layouts/base.html" %}
-{% load navigation %}
+{% load navigation react %}
 {% comment %}
-Create a holding-asset table in the campaign pack and grant it through the campaign
-type. The next page edits its entries.
+Create a holding-asset table. The next page edits what it contains. The island posts this view.
 {% endcomment %}
-{% block head_title %}Create a table in {{ campaign.name }}{% endblock head_title %}
+{% block head_title %}Create a table in {{ campaign.name }}{% endblock %}
 {% block nav_switcher %}
     {% campaign_switcher campaign as campaign_switcher_ %}
     <c-n26.quick-switcher.of :switcher="campaign_switcher_" hotkey="f" />
@@ -13,60 +12,5 @@ type. The next page edits its entries.
     {% include "n26/_nav.html" with here="campaigns" %}
 {% endblock %}
 {% block content %}
-    <c-n26.form-page action="{% url 'n26-campaign-new-table' campaign.pk %}"
-                     title="Create a table"
-                     lead="Give it a name and choose its die. You add what it contains next."
-                     :form="form"
-                     submit_label="Create table"
-                     cancel_url="{{ back }}">
-        <c-slot name="breadcrumb">
-            <c-ui.breadcrumbs>
-                <c-ui.breadcrumbs.item>
-                    <c-n26.user-link :user="campaign.owner" tone="current" />
-                </c-ui.breadcrumbs.item>
-                <c-ui.breadcrumbs.item href="{% url 'n26-campaigns' %}">Campaigns</c-ui.breadcrumbs.item>
-                <c-ui.breadcrumbs.item href="{% url 'n26-campaign' campaign.pk %}">{{ campaign.name }}</c-ui.breadcrumbs.item>
-                <c-ui.breadcrumbs.item href="{% url 'n26-campaign-tables' campaign.pk %}">Tables</c-ui.breadcrumbs.item>
-                <c-ui.breadcrumbs.item :current="True">
-                    Create a table
-                </c-ui.breadcrumbs.item>
-            </c-ui.breadcrumbs>
-        </c-slot>
-        {% csrf_token %}
-        <c-n26.form-section title="What it contains" :boxed="True">
-            <c-n26.radio-cards label="Asset type"
-                               description="What the table contains."
-                               :form="form"
-                               name="asset_type"
-                               min="min(14rem, 100%)">
-                {% for asset_type in asset_types %}
-                    <c-n26.radio-cards.card name="asset_type"
-                                            value="{{ asset_type.value }}"
-                                            label="{{ asset_type.label }}"
-                                            description="{{ asset_type.description }}"
-                                            :checked="asset_type.checked" />
-                {% endfor %}
-            </c-n26.radio-cards>
-        </c-n26.form-section>
-        <c-n26.form-section title="Name and die" :boxed="True">
-            <c-ui.field label="Name *" error="x" :form="form" name="name" for="table-name">
-                <c-ui.input id="table-name"
-                            name="name"
-                            autocomplete="off"
-                            value="{{ form.name.value|default:'' }}" />
-            </c-ui.field>
-            <c-n26.radio-cards label="Dice"
-                               description="Choose Not rolled for a plain list."
-                               :form="form"
-                               name="dice"
-                               min="8rem">
-                {% for die in dice %}
-                    <c-n26.radio-cards.card name="dice"
-                                            value="{{ die.value }}"
-                                            label="{{ die.label }}"
-                                            :checked="die.checked" />
-                {% endfor %}
-            </c-n26.radio-cards>
-        </c-n26.form-section>
-    </c-n26.form-page>
+    {% react_island "new-table" page %}
 {% endblock content %}

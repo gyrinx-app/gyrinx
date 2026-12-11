@@ -16,6 +16,12 @@ from django.urls import reverse
 
 from n26.core.listing import DANGER, LINK, SECONDARY, Action
 from n26.core.post_cycle import links as post_cycle_links
+from n26.core.views.campaign_table_pages import (
+    campaign_table_page,
+    campaign_tables_page,
+    new_table_page,
+    remove_table_entry_page,
+)
 from n26.core.views.permissions import (
     _any_campaign_or_404,
     _own_campaign_or_404,
@@ -2695,82 +2701,6 @@ def unarchive_addition(request, pk, member_pk, kind):
     )
 
 
-def _tables_offered(campaign, *, include_staged=False):
-    """Offer unarchived tables from system packs or this campaign's pack.
-
-    Limit them to the campaign's asset types and the reader's staged-content access.
-    """
-    from django.db.models import Q
-
-    from n26.library.models import AssetTable
-
-    offered = (
-        AssetTable.objects.filter(
-            asset_type__campaign_type_id__in=(
-                campaign.campaign_type_id,
-                campaign.additions_id,
-            )
-        )
-        .filter(Q(pack__owner__isnull=True) | Q(pack=campaign.pack))
-        .unarchived()
-        .annotate(entry_count=Count("entries"))
-        .select_related("asset_type")
-        .order_by("asset_type__position", "name")
-    )
-    return offered if include_staged else offered.live()
-
-
-def _given_tables(campaign):
-    """Return tables granted by the shared campaign type, which cannot be closed here."""
-    from n26.library.models import DefaultAssignment
-
-    return set(
-        DefaultAssignment.objects.filter(
-            default_set_id=campaign.campaign_type.built_ins_id,
-            archived=False,
-            asset_table__isnull=False,
-        ).values_list("asset_table_id", flat=True)
-    )
-
-
-def _open_tables(campaign):
-    """Return tables granted by this campaign's active built-in additions."""
-    from n26.library.models import DefaultAssignment
-
-    return set(
-        DefaultAssignment.objects.filter(
-            default_set_id=campaign.additions.built_ins_id,
-            archived=False,
-            asset_table__isnull=False,
-        ).values_list("asset_table_id", flat=True)
-    )
-
-
-def _table_said(table):
-    """Summarise a table's die and entry count using its asset type's labels."""
-    asset_type = table.asset_type
-    count = table.entry_count
-    if count == 0:
-        contains = f"no {asset_type.plural.lower()} yet"
-    elif count == 1:
-        contains = f"1 {asset_type.label_singular.lower()}"
-    else:
-        contains = f"{count} {asset_type.plural.lower()}"
-    if table.dice:
-        return f"{table.get_dice_display()} · {contains}"
-    return contains
-
-
-def _tables_lead(asset_types):
-    """Use Territory wording for a single Territory type, or generic asset wording."""
-    from n26.library.territory_table import TERRITORY
-
-    holding = [t for t in asset_types if t.is_holding]
-    if len(holding) == 1 and holding[0].label_singular == TERRITORY:
-        return "These are roll options. Generate the unclaimed pool separately with Roll territories."
-    return "These are roll options. Generate unclaimed assets separately on the campaign page."
-
-
 @login_required
 def campaign_tables(request, pk):
     """Open or close tables for every gang, grouped by Holding asset type.
@@ -2778,192 +2708,13 @@ def campaign_tables(request, pk):
     Shared built-in tables remain read-only. Apply changes only where the
     submitted selection differs from the campaign's current additions.
     """
-    from n26.core.campaigns import campaign_operation
-    from n26.core.forms import OpenTablesForm
-    from n26.core.operations import Refusal
-
-    found = _own_campaign_or_404(request, pk, with_owner_badge=request.method == "GET")
-    offered = _tables_offered(found, include_staged=sees_staged(request.user))
-    given = _given_tables(found)
-    was_open = _open_tables(found)
-    openable = offered.exclude(pk__in=given)
-
-    if request.method == "POST":
-        form = OpenTablesForm(request.POST, tables=openable)
-        if form.is_valid():
-            wanted = {table.pk: table for table in form.cleaned_data["open"]}
-            by_pk = {table.pk: table for table in openable}
-            opened, closed = [], []
-            try:
-                with campaign_operation(found, actor=request.user) as act:
-                    for table_pk, table in wanted.items():
-                        if table_pk not in was_open and act.open_table(table):
-                            opened.append(str(table))
-                    for table_pk in was_open - set(wanted):
-                        table = by_pk.get(table_pk)
-                        if table is not None and act.close_table(table):
-                            closed.append(str(table))
-            except Refusal as refused:
-                messages.error(request, str(refused))
-            else:
-                said = []
-                if opened:
-                    said.append(f"Made {', '.join(opened)} available to every gang.")
-                if closed:
-                    said.append(f"Withdrew {', '.join(closed)}.")
-                messages.success(request, " ".join(said) or "Nothing changed.")
-            return redirect("n26-campaign-tables", pk=found.pk)
-        messages.error(request, _first_error(form))
-        return redirect("n26-campaign-tables", pk=found.pk)
-
-    asset_types = list(_campaign_asset_types(found))
-    sections = []
-    for asset_type in asset_types:
-        if not asset_type.is_holding:
-            continue
-        tables = [t for t in offered if t.asset_type_id == asset_type.pk]
-        label = asset_type.label_singular.lower()
-        plural = asset_type.plural.lower()
-        sections.append(
-            {
-                "asset_type": asset_type,
-                "label": label,
-                "plural": plural,
-                "intro": (
-                    f"Use these tables for starting rolls or to generate unclaimed {plural}."
-                ),
-                "ticks_help": (
-                    "Tick a table to make it available to every gang. Untick to "
-                    f"withdraw it. {asset_type.plural} already rolled stay in the "
-                    "campaign."
-                ),
-                "empty": (
-                    f"No tables of {plural} yet. Create one and add {plural} to it."
-                ),
-                "given": [
-                    {
-                        "name": str(t),
-                        "said": _table_said(t),
-                        "href": _table_href(found, t),
-                    }
-                    for t in tables
-                    if t.pk in given
-                ],
-                "offered": [
-                    {
-                        "value": str(t.pk),
-                        "name": str(t),
-                        "said": _table_said(t),
-                        "checked": t.pk in was_open,
-                        "href": _table_href(found, t),
-                    }
-                    for t in tables
-                    if t.pk not in given
-                ],
-            }
-        )
-    from django.urls import reverse
-
-    return render(
-        request,
-        "n26/campaign_tables.html",
-        {
-            "campaign": found,
-            "sections": sections,
-            "lead": _tables_lead(asset_types),
-            "tables_title": "Available territory tables"
-            if [t.label_singular for t in asset_types if t.is_holding] == ["Territory"]
-            else "Available tables",
-            "back": _assets_anchor(found),
-            "new_href": reverse("n26-campaign-new-table", args=[found.pk]),
-        },
-    )
-
-
-def _table_href(campaign, table):
-    """Link to editable campaign-owned tables; shared tables have no page here."""
-    from django.urls import reverse
-
-    if table.pack_id != campaign.pack_id:
-        return ""
-    return reverse("n26-campaign-table", args=[campaign.pk, table.pk])
+    return campaign_tables_page(request, pk)
 
 
 @login_required
 def new_table(request, pk):
     """Create a campaign table and redirect to its entry editor."""
-    from django.urls import reverse
-
-    from n26.core.campaigns import campaign_operation
-    from n26.core.forms import NewTableForm
-    from n26.core.operations import Refusal
-    from n26.library.models import AssetType
-
-    found = _own_campaign_or_404(request, pk, with_owner_badge=request.method == "GET")
-    asset_types = _campaign_asset_types(found).filter(
-        ownership=AssetType.Ownership.HOLDING
-    )
-    form = NewTableForm(request.POST or None, asset_types=asset_types)
-    if request.method == "POST" and form.is_valid():
-        try:
-            with campaign_operation(found, actor=request.user) as act:
-                table = act.create_table(
-                    form.cleaned_data["asset_type"],
-                    form.cleaned_data["name"],
-                    dice=form.cleaned_data["dice"],
-                )
-        except Refusal as refused:
-            form.add_error(None, str(refused))
-        else:
-            messages.success(
-                request,
-                f"Created the table {table}. Add "
-                f"{table.asset_type.plural.lower()} to it next.",
-            )
-            return redirect("n26-campaign-table", pk=found.pk, table_pk=table.pk)
-
-    picked = str(form["asset_type"].value() or request.GET.get("type", ""))
-    chosen = str(form["dice"].value() or "")
-    _badge_a_redrawn_page(request, found)
-    return render(
-        request,
-        "n26/new_table.html",
-        {
-            "form": form,
-            "campaign": found,
-            "back": reverse("n26-campaign-tables", args=[found.pk]),
-            "asset_types": [
-                {
-                    "value": str(asset_type.pk),
-                    "label": asset_type.label_singular,
-                    "description": f"A table of {asset_type.plural.lower()}.",
-                    "checked": str(asset_type.pk) == picked,
-                }
-                for asset_type in asset_types
-            ],
-            "dice": [
-                {"value": value, "label": label, "checked": value == chosen}
-                for value, label in form.fields["dice"].choices
-            ],
-        },
-    )
-
-
-def _own_table_or_404(campaign, table_pk):
-    """Load a table from this campaign's pack with its asset type; reject bad keys."""
-    from django.core.exceptions import ValidationError
-    from django.http import Http404
-
-    from n26.library.models import AssetTable
-
-    try:
-        return get_object_or_404(
-            AssetTable.objects.select_related("asset_type"),
-            pk=table_pk,
-            pack=campaign.pack,
-        )
-    except ValidationError:
-        raise Http404("No such table in this campaign") from None
+    return new_table_page(request, pk)
 
 
 @login_required
@@ -2973,107 +2724,13 @@ def campaign_table(request, pk, table_pk):
     Offer only addable assets of the table's type and display entry validation
     errors on the form.
     """
-    from django.core.exceptions import ValidationError
-    from django.db.models import F
-    from django.urls import reverse
-
-    from n26.core.campaigns import campaign_operation
-    from n26.core.forms import TableEntryForm
-    from n26.library.views import _coverage_context
-
-    found = _own_campaign_or_404(request, pk, with_owner_badge=request.method == "GET")
-    table = _own_table_or_404(found, table_pk)
-    offered = _holding_assets(found, include_staged=sees_staged(request.user)).filter(
-        asset_type=table.asset_type
-    )
-    form = TableEntryForm(request.POST or None, offered=offered, table=table)
-    if request.method == "POST" and form.is_valid():
-        try:
-            with campaign_operation(found, actor=request.user) as act:
-                entry = act.add_table_entry(
-                    table,
-                    form.cleaned_data["asset"],
-                    roll_low=form.cleaned_data["roll_low"],
-                    roll_high=form.cleaned_data["roll_high"],
-                )
-        except ValidationError as refused:
-            for message in refused.messages:
-                form.add_error(None, message)
-        else:
-            messages.success(request, f"Added {entry.label} to {table}.")
-            return redirect("n26-campaign-table", pk=found.pk, table_pk=table.pk)
-
-    entries = list(
-        table.entries.select_related("asset").order_by(
-            F("roll_low").asc(nulls_last=True), "position", "asset__name"
-        )
-    )
-    coverage = (
-        _coverage_context(table.coverage(entries), lambda entry: entry.label)
-        if table.dice
-        else None
-    )
-    submitted = str(form["asset"].value() or "")
-    _badge_a_redrawn_page(request, found)
-    return render(
-        request,
-        "n26/campaign_table.html",
-        {
-            "form": form,
-            "campaign": found,
-            "table": table,
-            "entries": [
-                {
-                    "band": entry.band,
-                    "label": entry.label,
-                    "remove_href": reverse(
-                        "n26-campaign-table-entry-remove",
-                        args=[found.pk, table.pk, entry.pk],
-                    ),
-                }
-                for entry in entries
-            ],
-            "coverage": coverage,
-            "assets": [
-                {
-                    "value": str(asset.pk),
-                    "label": asset.name,
-                    "checked": str(asset.pk) == submitted,
-                }
-                for asset in offered
-            ],
-            "label": table.asset_type.label_singular.lower(),
-            "plural": table.asset_type.plural.lower(),
-            "back": reverse("n26-campaign-tables", args=[found.pk]),
-        },
-    )
+    return campaign_table_page(request, pk, table_pk)
 
 
 @login_required
 def remove_table_entry(request, pk, table_pk, entry_pk):
     """Remove a campaign table entry on POST; redirect GET without changing it."""
-    from django.core.exceptions import ValidationError
-    from django.http import Http404
-
-    from n26.core.campaigns import campaign_operation
-    from n26.library.models import AssetTableEntry
-
-    found = _own_campaign_or_404(request, pk, with_owner_badge=False)
-    table = _own_table_or_404(found, table_pk)
-    if request.method == "POST":
-        try:
-            entry = get_object_or_404(
-                AssetTableEntry.objects.select_related("asset"),
-                pk=entry_pk,
-                table=table,
-            )
-        except ValidationError:
-            raise Http404("No such entry on this table") from None
-        label = entry.label
-        with campaign_operation(found, actor=request.user) as act:
-            act.remove_table_entry(entry)
-        messages.success(request, f"Removed {label} from {table}.")
-    return redirect("n26-campaign-table", pk=found.pk, table_pk=table.pk)
+    return remove_table_entry_page(request, pk, table_pk, entry_pk)
 
 
 def invitations_for(user):

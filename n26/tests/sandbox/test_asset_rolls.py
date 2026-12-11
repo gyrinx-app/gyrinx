@@ -23,7 +23,12 @@ from django.urls import reverse
 from gyrinx.site.models import Availability, FeatureFlag
 from n26.core.campaigns import tables_held_by, tables_in_play
 from n26.core.history import campaign_history
-from n26.core.models import CampaignAsset, CampaignEvent, LedgerEvent
+from n26.core.models import (
+    CampaignAsset,
+    CampaignEvent,
+    LedgerEvent,
+    TableCommandReceipt,
+)
 from n26.core.operations import ROLL_ENTERED, Refusal
 from n26.core.reconcile import assert_reconciled
 from n26.core.render import render_campaign, render_gang
@@ -58,6 +63,7 @@ from n26.tests.sandbox.actions import (
     roll_asset,
     targets_gang_alone,
 )
+from n26.tests.test_react_helpers import island_props
 
 pytestmark = pytest.mark.django_db
 
@@ -1345,23 +1351,22 @@ class TestThePages:
     ):
         client.force_login(arbitrator)
         address = reverse("n26-campaign-tables", args=[campaign.pk])
-        page = client.get(address).content.decode()
-        soup = BeautifulSoup(page, "html.parser")
-        cards = []
-        for host in soup.select("[data-react-name='checkbox-card']"):
-            card_props = json.loads(soup.find(id=host["data-react-props"]).string)
-            box = host.find("input", attrs={"name": "open"})
-            assert box is not None
-            assert box["value"] == card_props["value"]
-            assert "x-data" not in host.decode_contents()
-            cards.append(card_props)
-        assert str(journal.pk) in [card["value"] for card in cards]
-        assert "Territory Selection Table" in page
+        response = client.get(address)
+        page = response.content.decode()
+        props = island_props(response, "campaign-tables")
+        offered = [row for section in props["sections"] for row in section["offered"]]
+        given = [row for section in props["sections"] for row in section["given"]]
+        assert str(journal.pk) in [row["value"] for row in offered]
+        assert 'data-react-name="checkbox-card"' not in page
+        assert any(row["name"] == "Territory Selection Table" for row in given)
+        assert any(row["detail"] == "D66 · 18 territories" for row in given), given
+        assert any(row["detail"] == "D6 · 6 territories" for row in offered)
         assert "Included with Territory campaign. Available to every gang." in page
-        assert "D66 · 18 territories" in page
-        assert "D6 · 6 territories" in page
         assert "Goliath Territories" in page
-        assert "Optional territory tables</legend>" in page
+        assert any(
+            section["legend"] == "Optional territory tables"
+            for section in props["sections"]
+        )
         assert "Available to every gang</legend>" not in page
         assert (
             "These are roll options. Generate the unclaimed pool separately with Roll territories."
@@ -2174,3 +2179,242 @@ def test_allocation_counts_only_pool_assets_a_table_roll_can_reach(
     )
     assert campaign.campaign_assets.count() == 1
     assert not campaign.campaign_assets.filter(holder__isnull=False).exists()
+
+
+KEY = "46ebdbaa-4618-45b6-8d27-e25ca7c2b200"
+
+
+def json_post(client, url, data):
+    return client.post(url, data, HTTP_ACCEPT="application/json")
+
+
+class TestTableCommands:
+    def test_json_open_tables_saves_once_and_replays(
+        self, client, campaign, journal, arbitrator, endpoint_result
+    ):
+        client.force_login(arbitrator)
+        address = reverse("n26-campaign-tables", args=[campaign.pk])
+        data = {"open": [str(journal.pk)], "request_key": KEY}
+        saved = endpoint_result(json_post(client, address, data))
+        assert saved["nextUrl"] == address
+        assert journal in tables_in_play(campaign)
+        assert campaign.events.filter(kind=CampaignEvent.Kind.TABLE_OPENED).count() == 1
+        replay = endpoint_result(json_post(client, address, data))
+        assert replay["nextUrl"] == address
+        assert campaign.events.filter(kind=CampaignEvent.Kind.TABLE_OPENED).count() == 1
+        assert TableCommandReceipt.objects.filter(campaign=campaign).count() == 1
+
+    def test_json_create_table_saves_once_and_replays(
+        self, client, campaign, territory, arbitrator, endpoint_result
+    ):
+        client.force_login(arbitrator)
+        address = reverse("n26-campaign-new-table", args=[campaign.pk])
+        data = {
+            "asset_type": str(territory.pk),
+            "name": "Dust Falls Turf",
+            "dice": "d3",
+            "request_key": KEY,
+        }
+        saved = endpoint_result(json_post(client, address, data))
+        table = AssetTable.objects.get(name="Dust Falls Turf")
+        assert saved["nextUrl"] == reverse(
+            "n26-campaign-table", args=[campaign.pk, table.pk]
+        )
+        replay = endpoint_result(json_post(client, address, data))
+        assert replay["nextUrl"] == saved["nextUrl"]
+        assert AssetTable.objects.filter(name="Dust Falls Turf").count() == 1
+
+    def test_a_changed_create_does_not_replace_the_saved_table(
+        self, client, campaign, territory, arbitrator
+    ):
+        client.force_login(arbitrator)
+        address = reverse("n26-campaign-new-table", args=[campaign.pk])
+        data = {
+            "asset_type": str(territory.pk),
+            "name": "Dust Falls Turf",
+            "dice": "d3",
+            "request_key": KEY,
+        }
+        assert json_post(client, address, data).status_code == 200
+        changed = json_post(client, address, {**data, "name": "Other Turf"})
+        assert changed.status_code == 409
+        assert not AssetTable.objects.filter(name="Other Turf").exists()
+        assert AssetTable.objects.filter(name="Dust Falls Turf").count() == 1
+
+    def test_json_add_table_entry_saves_once_and_replays(
+        self, client, campaign, territory, arbitrator, endpoint_result
+    ):
+        client.force_login(arbitrator)
+        created = client.post(
+            reverse("n26-campaign-new-table", args=[campaign.pk]),
+            {"asset_type": str(territory.pk), "name": "Dust Falls Turf", "dice": "d3"},
+        )
+        table = AssetTable.objects.get(name="Dust Falls Turf")
+        assert created["Location"].endswith(
+            reverse("n26-campaign-table", args=[campaign.pk, table.pk])
+        )
+        ruins = _holding_assets(campaign).get(name="Old Ruins")
+        data = {
+            "asset": str(ruins.pk),
+            "roll_low": "1",
+            "roll_high": "3",
+            "request_key": KEY,
+        }
+        saved = endpoint_result(json_post(client, created["Location"], data))
+        assert saved["nextUrl"] == created["Location"]
+        assert table.entries.count() == 1
+        endpoint_result(json_post(client, created["Location"], data))
+        assert table.entries.count() == 1
+
+    def test_a_retry_returns_the_saved_row_after_the_asset_is_archived(
+        self, client, campaign, territory, arbitrator
+    ):
+        client.force_login(arbitrator)
+        created = client.post(
+            reverse("n26-campaign-new-table", args=[campaign.pk]),
+            {"asset_type": str(territory.pk), "name": "Dust Falls Turf", "dice": "d3"},
+        )
+        table = AssetTable.objects.get(name="Dust Falls Turf")
+        ruins = _holding_assets(campaign).get(name="Old Ruins")
+        data = {
+            "asset": str(ruins.pk),
+            "roll_low": "1",
+            "roll_high": "3",
+            "request_key": KEY,
+        }
+        assert json_post(client, created["Location"], data).status_code == 200
+        ruins.archived = True
+        ruins.save(update_fields=["archived"])
+        replay = json_post(client, created["Location"], data)
+        assert replay.status_code == 200
+        assert replay.json()["nextUrl"] == created["Location"]
+        assert table.entries.count() == 1
+
+    def test_the_same_add_key_on_another_table_is_refused(
+        self, client, campaign, territory, arbitrator
+    ):
+        client.force_login(arbitrator)
+        first = client.post(
+            reverse("n26-campaign-new-table", args=[campaign.pk]),
+            {"asset_type": str(territory.pk), "name": "Dust Falls Turf", "dice": "d3"},
+        )
+        second = client.post(
+            reverse("n26-campaign-new-table", args=[campaign.pk]),
+            {"asset_type": str(territory.pk), "name": "Other Turf", "dice": "d3"},
+        )
+        ruins = _holding_assets(campaign).get(name="Old Ruins")
+        data = {
+            "asset": str(ruins.pk),
+            "roll_low": "1",
+            "roll_high": "3",
+            "request_key": KEY,
+        }
+        assert json_post(client, first["Location"], data).status_code == 200
+        refused = json_post(client, second["Location"], data)
+        assert refused.status_code == 409
+        other = AssetTable.objects.get(name="Other Turf")
+        assert other.entries.count() == 0
+        assert AssetTable.objects.get(name="Dust Falls Turf").entries.count() == 1
+
+    def test_each_table_keeps_its_own_recovery_key(
+        self, client, campaign, territory, arbitrator
+    ):
+        client.force_login(arbitrator)
+        client.post(
+            reverse("n26-campaign-new-table", args=[campaign.pk]),
+            {"asset_type": str(territory.pk), "name": "Dust Falls Turf", "dice": "d3"},
+        )
+        client.post(
+            reverse("n26-campaign-new-table", args=[campaign.pk]),
+            {"asset_type": str(territory.pk), "name": "Other Turf", "dice": "d3"},
+        )
+        first = AssetTable.objects.get(name="Dust Falls Turf")
+        second = AssetTable.objects.get(name="Other Turf")
+        first_props = island_props(
+            client.get(reverse("n26-campaign-table", args=[campaign.pk, first.pk])),
+            "campaign-table",
+        )
+        second_props = island_props(
+            client.get(reverse("n26-campaign-table", args=[campaign.pk, second.pk])),
+            "campaign-table",
+        )
+        assert str(first.pk) in first_props["recoveryKey"]
+        assert str(second.pk) in second_props["recoveryKey"]
+        assert first_props["recoveryKey"] != second_props["recoveryKey"]
+
+    def test_a_retry_returns_the_saved_open_after_the_table_is_archived(
+        self, client, campaign, journal, arbitrator
+    ):
+        client.force_login(arbitrator)
+        address = reverse("n26-campaign-tables", args=[campaign.pk])
+        data = {"open": [str(journal.pk)], "request_key": KEY}
+        assert json_post(client, address, data).status_code == 200
+        journal.archived = True
+        journal.save(update_fields=["archived"])
+        replay = json_post(client, address, data)
+        assert replay.status_code == 200
+        assert replay.json()["nextUrl"] == address
+        assert campaign.events.filter(kind=CampaignEvent.Kind.TABLE_OPENED).count() == 1
+
+    def test_json_remove_table_entry_saves_once_and_replays(
+        self, client, campaign, territory, arbitrator, endpoint_result
+    ):
+        client.force_login(arbitrator)
+        client.post(
+            reverse("n26-campaign-new-table", args=[campaign.pk]),
+            {"asset_type": str(territory.pk), "name": "Dust Falls Turf", "dice": "d3"},
+        )
+        table = AssetTable.objects.get(name="Dust Falls Turf")
+        ruins = _holding_assets(campaign).get(name="Old Ruins")
+        client.post(
+            reverse("n26-campaign-table", args=[campaign.pk, table.pk]),
+            {"asset": str(ruins.pk), "roll_low": "1", "roll_high": "3"},
+        )
+        entry = table.entries.get()
+        address = reverse(
+            "n26-campaign-table-entry-remove",
+            args=[campaign.pk, table.pk, entry.pk],
+        )
+        data = {"request_key": KEY}
+        saved = endpoint_result(json_post(client, address, data))
+        assert saved["nextUrl"] == reverse(
+            "n26-campaign-table", args=[campaign.pk, table.pk]
+        )
+        assert not AssetTableEntry.objects.filter(pk=entry.pk).exists()
+        endpoint_result(json_post(client, address, data))
+        assert TableCommandReceipt.objects.filter(campaign=campaign).count() == 1
+
+    def test_a_json_save_without_a_request_key_writes_nothing(
+        self, client, campaign, territory, arbitrator
+    ):
+        client.force_login(arbitrator)
+        response = json_post(
+            client,
+            reverse("n26-campaign-new-table", args=[campaign.pk]),
+            {
+                "asset_type": str(territory.pk),
+                "name": "Dust Falls Turf",
+                "dice": "d3",
+            },
+        )
+        assert response.status_code == 422
+        assert not AssetTable.objects.filter(name="Dust Falls Turf").exists()
+
+    def test_an_empty_json_post_is_not_reported_as_saved(
+        self, client, campaign, territory, arbitrator
+    ):
+        client.force_login(arbitrator)
+        created = client.post(
+            reverse("n26-campaign-new-table", args=[campaign.pk]),
+            {"asset_type": str(territory.pk), "name": "Dust Falls Turf", "dice": "d3"},
+        )
+        for address in (
+            reverse("n26-campaign-new-table", args=[campaign.pk]),
+            created["Location"],
+        ):
+            response = json_post(client, address, {})
+            assert response.status_code == 422
+            body = response.json()
+            assert body["errors"]
+            assert "nextUrl" not in body
+        assert AssetTable.objects.filter(name="Dust Falls Turf").count() == 1

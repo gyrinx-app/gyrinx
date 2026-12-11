@@ -404,11 +404,13 @@ test("saves a note in place and restores focus to its card", async () => {
     );
     vi.stubGlobal("fetch", fetch);
     editNote();
-    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    await waitFor(() => {
+        expect(screen.queryByRole("dialog")).toBeNull();
+        expect(document.activeElement).toBe(
+            screen.getByRole("button", { name: "Edit notes for Chem Queen" }),
+        );
+    });
     expect(screen.getByText("My draft")).toBeTruthy();
-    expect(document.activeElement).toBe(
-        screen.getByRole("button", { name: "Edit notes for Chem Queen" }),
-    );
     const [url, request] = fetch.mock.calls[0];
     expect(url).toBe("/tactics/one/notes/");
     expect(request.body.get("revision")).toBe("0");

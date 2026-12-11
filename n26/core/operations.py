@@ -373,13 +373,22 @@ ROLL_ENTERED_BEFORE = "Rolled at the table and entered here."
 CLEAN_HOUSE = "Clean House"
 
 
+def _fit_note(note):
+    if not isinstance(note, str):
+        return note
+    limit = LedgerEvent._meta.get_field("note").max_length
+    if len(note) <= limit:
+        return note
+    if limit < 1:
+        return ""
+    return note[: limit - 1] + "…"
+
+
 def _movement_note(moved, reason):
     """Combine a counter movement and reason within the event note limit.
 
     Truncate the reason first so the recorded numeric movement remains intact.
     """
-    from n26.core.models import LedgerEvent
-
     if not reason:
         return moved
     room = LedgerEvent._meta.get_field("note").max_length - len(moved) - len(": ")
@@ -772,6 +781,8 @@ class Operation:
         from n26.request_context import current_request_correlation
 
         correlation = current_request_correlation()
+        if "note" in deltas:
+            deltas["note"] = _fit_note(deltas["note"])
         return LedgerEvent.objects.create(
             assignment=assignment,
             miniature=about if isinstance(about, Miniature) else None,
