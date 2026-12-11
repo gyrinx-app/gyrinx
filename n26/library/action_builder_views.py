@@ -7,6 +7,7 @@ from django.contrib.admin.views.decorators import staff_member_required
 from django.core.exceptions import ValidationError
 from django.db import IntegrityError
 from django.db.models import Q
+from django.http import JsonResponse
 from django.shortcuts import get_object_or_404, redirect, render
 
 from n26.library.action_builder import (
@@ -18,6 +19,7 @@ from n26.library.action_builder import (
 from n26.library.forms import cross_pack_refusal
 from n26.library.models import (
     Action,
+    Category,
     Counter,
     MedicalCare,
     Modifier,
@@ -31,6 +33,7 @@ from n26.library.models import (
     Stat,
     Subtype,
     Trait,
+    Weapon,
 )
 
 
@@ -50,6 +53,175 @@ def _options(model, *conditions, **filters):
             **filters,
         )
     ]
+
+
+def weapon_options():
+    return {
+        "weaponCategories": [
+            {"value": str(c.pk), "label": f"{c.section} · {c.name}"}
+            for c in Category.objects.outside_campaign_packs()
+            .selectable()
+            .filter(pack__owner__isnull=True, pack__archived=False)
+            .select_related("section")
+        ],
+        "weaponTraits": _options(Trait),
+        "stats": _options(Stat),
+        "weaponModifiers": _options(
+            Modifier,
+            Q(changes_stat__isnull=False) | Q(adds_assignable__trait__isnull=False),
+            targets_attached_weapon__isnull=False,
+        ),
+    }
+
+
+def _weapon_group_fields(rule):
+    groups = []
+    scopes = list(
+        rule.selectors.prefetch_related(
+            "in_categories__categories", "has_traits__traits", "is_one_of__weapons"
+        )
+    )
+    for scope in scopes:
+        categories = list(scope.in_categories.all())
+        traits = list(scope.has_traits.all())
+        required = [t for group in traits for t in group.traits.all()]
+        if (
+            scope.is_one_of.all()
+            or len(categories) != 1
+            or not categories[0].categories.all()
+            or len(traits) > 1
+            or len(required) > 1
+        ):
+            return [], [str(s) for s in scopes]
+        groups.extend(
+            {"category": str(cat.pk), "trait": str(required[0].pk) if required else ""}
+            for cat in categories[0].categories.all()
+        )
+    return groups, [] if scopes else ["All weapons"]
+
+
+def _improvement_draft(rule, groups=None):
+    if groups is None:
+        groups, _ = _weapon_group_fields(rule)
+    options = []
+    for row in rule.improvements.prefetch_related(
+        "modifiers", "required_traits", "excluded_traits", "ranks"
+    ):
+        options.append(
+            {
+                "name": row.name,
+                "required": [str(t.pk) for t in row.required_traits.all()],
+                "excluded": [str(t.pk) for t in row.excluded_traits.all()],
+                "ranks": [str(r.trait_id) for r in row.ranks.all()],
+                "firstRequires": str(row.first_rank_requires_id or ""),
+                "minimumStat": str(row.minimum_stat_id or ""),
+                "minimum": str(row.minimum_value),
+                "modifiers": [
+                    {
+                        "existing": str(m.pk),
+                        "kind": "",
+                        "target": "",
+                        "amount": "1",
+                        "mode": "improve",
+                    }
+                    for m in row.modifiers.all()
+                ],
+            }
+        )
+    return {
+        "operation": "improve_weapon",
+        "name": rule.name,
+        "includeStash": rule.include_stash,
+        "ratingGain": str(rule.rating_gain),
+        "weaponGroups": groups,
+        "improvements": options,
+    }
+
+
+def weapon_improvement_editor(request, outcome):
+    from hashlib import sha256
+
+    from django.db import transaction
+
+    from n26.library.action_builder import build_improvements
+    from n26.library.models import ImproveWeapon
+
+    catalogue = (
+        Weapon.objects.outside_campaign_packs()
+        .selectable()
+        .filter(pack__archived=False, pack__owner__isnull=True)
+    )
+    if request.method == "GET" and (key := request.GET.get("preview_weapon")):
+        from n26.core.weapon_improvements import catalogue_preview
+
+        try:
+            weapon = catalogue.get(pk=key)
+        except Weapon.DoesNotExist, ValidationError, ValueError:
+            return JsonResponse(
+                {"message": "Choose a library weapon.", "rows": []}, status=404
+            ), None
+        return JsonResponse(catalogue_preview(outcome.improve_weapon, weapon)), None
+
+    saving = (
+        request.method == "POST" and request.POST.get("act") == "weapon-improvements"
+    )
+    with transaction.atomic():
+        rules = (
+            ImproveWeapon.objects.select_for_update()
+            if saving
+            else ImproveWeapon.objects
+        )
+        rule = rules.get(pk=outcome.improve_weapon_id)
+        groups, fixed_scopes = _weapon_group_fields(rule)
+        current = _improvement_draft(rule, groups)
+        version = sha256(
+            json.dumps([current, fixed_scopes], sort_keys=True).encode()
+        ).hexdigest()
+        draft = current
+        error = ""
+        if saving:
+            try:
+                if request.POST.get("version") != version:
+                    raise ValidationError(
+                        "The improvements changed. Review them again."
+                    )
+                data = json.loads(request.POST.get("draft", ""))
+                if not isinstance(data, dict):
+                    raise ValidationError("Choose valid improvements.")
+                draft = data
+                data = {key: data.get(key) for key in current}
+                if fixed_scopes and data["weaponGroups"] != groups:
+                    draft["weaponGroups"] = groups
+                    raise ValidationError(
+                        "This editor cannot change the saved weapon restrictions."
+                    )
+                if data != current:
+                    build_improvements(
+                        rule.name,
+                        data,
+                        rule=rule,
+                        keep_selectors=data["weaponGroups"] == current["weaponGroups"],
+                    )
+            except (ValueError, ValidationError, IntegrityError) as exc:
+                error = (
+                    exc.messages[0]
+                    if isinstance(exc, ValidationError)
+                    else "Choose valid improvements."
+                )
+            else:
+                messages.success(request, "Saved weapon improvements.")
+                return redirect("authoring-detail", kind="outcome", pk=outcome.pk), None
+    return None, {
+        **weapon_options(),
+        "draft": json.dumps(draft),
+        "catalogue": [
+            {"value": str(w.pk), "label": w.authoring_label}
+            for w in catalogue.only("name", "qualifier", "annotation")
+        ],
+        "version": version,
+        "fixedScopes": fixed_scopes,
+        "error": error,
+    }
 
 
 def outcome_choice_editor(request, outcome):
@@ -87,6 +259,8 @@ def outcome_choice_editor(request, outcome):
 def _outcome_detail(row):
     if row.treat_model_id:
         return f"Treat another fighter’s {row.treat_model.slot_type} on a {row.treat_model.threshold}+"
+    if row.improve_weapon_id:
+        return "Improve every profile on one owned weapon"
     if row.modify_weapon_profile_id:
         return f"Modify one equipped profile · {row.modify_weapon_profile.get_duration_display()}"
     if row.model_check_id:
@@ -174,7 +348,6 @@ def new_action(request):
                 "slotTypes": _options(SlotType),
                 "medicalCare": _options(MedicalCare),
                 "profiles": _options(Profile),
-                "stats": _options(Stat),
                 "subtypes": _options(Subtype),
                 "equippedRanged": {
                     "weaponSection": str(preset_section.pk),
@@ -183,13 +356,7 @@ def new_action(request):
                 if preset_section and preset_bearer
                 else None,
                 "weaponSections": _options(Section),
-                "weaponTraits": _options(Trait),
-                "weaponModifiers": _options(
-                    Modifier,
-                    Q(changes_stat__isnull=False)
-                    | Q(adds_assignable__trait__isnull=False),
-                    targets_attached_weapon__isnull=False,
-                ),
+                **weapon_options(),
                 "modelTypes": _options(ProfileType),
                 "effectTypes": _options(SlotType, is_lasting_effect=True),
                 "slots": _options(Slot),

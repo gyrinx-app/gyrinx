@@ -1588,6 +1588,7 @@ class TestTheFoundationsBackfill:
             "post-cycle-trading-post": (4, 5),
             "fit-bionics": (3, 4),
             "overcharge": (1, 2),
+            "enhance-weapon": (1, 2),
             "auguries": (1, 2),
             "tend-arthromite": (1, 6),
             "medical-escort": (3, 6),

@@ -2244,7 +2244,7 @@ class TestClearing:
                 assert seed.check() == (3, 6)
             elif key == "tend-arthromite":
                 assert seed.check() == (1, 6)
-            elif key == "overcharge":
+            elif key in {"overcharge", "enhance-weapon"}:
                 assert seed.check() == (1, 2)
             elif key == "auguries":
                 assert seed.check() == (1, 2)  # The Shivver grant follows its profile.
@@ -2260,7 +2260,18 @@ class TestClearing:
         assert Weapon.objects.count() == 0
         assert Wargear.objects.count() == 0
         assert Profile.objects.count() == 0
-        assert list(Trait.objects.values_list("name", flat=True)) == ["Unstable"]
+        assert set(Trait.objects.values_list("name", "annotation")) == {
+            ("Unstable", ""),
+            ("Melee", ""),
+            ("Heavy", ""),
+            ("Paired", ""),
+            ("Unwieldy", ""),
+            *(
+                (name, rank)
+                for name in ("Knockback", "Concussive")
+                for rank in ("6+", "5+", "4+")
+            ),
+        }
         assert CollectionEntry.objects.count() == 0
         assert not Collection.objects.filter(name__endswith="Equipment List").exists()
         assert gone["weapons"] == 6
@@ -2331,12 +2342,23 @@ class TestClearing:
 
         clear_imported()
 
-        assert list(Trait.objects.values_list("name", flat=True)) == ["Unstable"]
+        assert set(Trait.objects.values_list("name", "annotation")) == {
+            ("Unstable", ""),
+            ("Melee", ""),
+            ("Heavy", ""),
+            ("Paired", ""),
+            ("Unwieldy", ""),
+            *(
+                (name, rank)
+                for name in ("Knockback", "Concussive")
+                for rank in ("6+", "5+", "4+")
+            ),
+        }
         assert not Modifier.objects.filter(pk=custom_grant.pk).exists()
         repair = chop_shop_grants().get()
         assert repair.library_gangtype_set.filter(name="Escher").exists()
         standing = Modifier.objects.exclude(pk=repair.pk).filter(
-            modifyweaponprofile__isnull=True
+            modifyweaponprofile__isnull=True, weaponimprovement__isnull=True
         )
         assert sorted(
             standing.exclude(

@@ -55,8 +55,15 @@ type WeaponProfileChoice = {
     fighterKey: string;
     weapon: string;
     weaponKey: string;
+    weaponRating?: number;
     profile: string;
-    traits: string;
+    traits?: string;
+    profileDetails?: {
+        name: string;
+        traits: string[];
+        reason: string;
+        changes: { label: string; value: string }[];
+    }[];
     stat_changes: { label: string; value: string }[];
     trait_changes: string[];
     reason: string;
@@ -85,6 +92,7 @@ type Facts = ActionFactsData & {
         suppliers: { key: string; label: string }[];
         balance: number | null;
     } | null;
+    wholeWeapons?: boolean;
     weaponProfiles?: WeaponProfileChoice[] | null;
     modelChoices?: FighterChoice[] | null;
     tacticTables?:
@@ -225,6 +233,198 @@ type SavedFacts = {
         is_available: boolean;
     } | null;
 };
+const weaponTable =
+    "w-full text-left [overflow-wrap:anywhere] [&_th]:px-2 [&_td]:px-2 [&_thead_th]:py-2 [&_tbody_td]:py-2 [&_tbody_td]:align-top";
+const weaponRadioRow =
+    "relative has-checked:bg-accent/10 hover:bg-accent/5 has-checked:hover:bg-accent/10 has-focus-visible:outline-2 has-focus-visible:-outline-offset-2 has-focus-visible:outline-accent";
+const weaponRadioCell =
+    "align-top py-2 [&_label]:py-0 [&_label]:after:absolute [&_label]:after:inset-0 [&_input]:relative [&_input]:z-1";
+
+function ImprovementChanges({ choice }: { choice: WeaponProfileChoice }) {
+    const groups = choice.profileDetails ?? [];
+    if (choice.reason && groups.every((group) => !group.reason))
+        return <>{choice.reason}</>;
+    return (
+        <Stack spacing="compact">
+            {groups.map((profile, index) => (
+                <div key={index}>
+                    {profile.name && <div>{profile.name}</div>}
+                    {profile.reason ? (
+                        profile.reason
+                    ) : choice.reason ? (
+                        "Eligible"
+                    ) : profile.changes.length ? (
+                        <ul className="list-disc pl-5">
+                            {profile.changes.map((line, j) => (
+                                <li key={j}>
+                                    {line.label}:{" "}
+                                    <span className="inline-block">
+                                        {line.value}
+                                    </span>
+                                </li>
+                            ))}
+                        </ul>
+                    ) : (
+                        "No change"
+                    )}
+                </div>
+            ))}
+        </Stack>
+    );
+}
+
+function OwnedWeaponChoices({
+    rows,
+    value,
+    frozen,
+    errors,
+    onChange,
+}: {
+    rows: WeaponProfileChoice[];
+    value: string;
+    frozen: boolean;
+    errors?: string[];
+    onChange: (value: string) => void;
+}) {
+    const weapons = Array.from(
+        new Map(rows.map((row) => [row.weaponKey, row])).values(),
+    );
+    const availableWeapons = weapons.filter((weapon) =>
+        rows.some((row) => row.weaponKey === weapon.weaponKey && !row.reason),
+    );
+    const [selected, setSelected] = useState(
+        rows.find((row) => row.value === value)?.weaponKey ??
+            (availableWeapons.length === 1
+                ? availableWeapons[0].weaponKey
+                : ""),
+    );
+    const choices = rows.filter((row) => row.weaponKey === selected);
+    function chooseWeapon(key: string) {
+        setSelected(key);
+        const eligible = rows.filter(
+            (row) => row.weaponKey === key && !row.reason,
+        );
+        onChange(eligible.length === 1 ? eligible[0].value : "");
+    }
+    return (
+        <Stack>
+            <FormSection title="Choose a weapon" boxed>
+                {weapons.length ? (
+                    <Table density="compact" className={weaponTable}>
+                        <thead>
+                            <tr>
+                                <th>Weapon</th>
+                                <th className="hidden sm:table-cell">
+                                    Location
+                                </th>
+                                <th>Traits</th>
+                                <th className="w-px whitespace-nowrap">
+                                    Value
+                                </th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            {weapons.map((row) => (
+                                <tr
+                                    key={row.weaponKey}
+                                    className={weaponRadioRow}
+                                >
+                                    <td className={weaponRadioCell}>
+                                        <RadioOption
+                                            name="weapon"
+                                            label={
+                                                <>
+                                                    {row.weapon}
+                                                    <span className="sr-only sm:hidden">
+                                                        {" "}
+                                                        · {row.fighter}
+                                                    </span>
+                                                </>
+                                            }
+                                            value={row.weaponKey}
+                                            checked={row.weaponKey === selected}
+                                            disabled={frozen}
+                                            onChange={() =>
+                                                chooseWeapon(row.weaponKey)
+                                            }
+                                        />
+                                        <Text
+                                            as="span"
+                                            variant="caption"
+                                            className="block pl-7 sm:hidden"
+                                        >
+                                            {row.fighter}
+                                        </Text>
+                                    </td>
+                                    <td className="hidden sm:table-cell">
+                                        {row.fighter}
+                                    </td>
+                                    <td>
+                                        <Stack spacing="tight">
+                                            {row.profileDetails?.map(
+                                                (profile, i) => (
+                                                    <div key={i}>
+                                                        {profile.name && (
+                                                            <span>
+                                                                {profile.name}
+                                                                :{" "}
+                                                            </span>
+                                                        )}
+                                                        {profile.traits.join(
+                                                            " · ",
+                                                        ) || "—"}
+                                                    </div>
+                                                ),
+                                            )}
+                                        </Stack>
+                                    </td>
+                                    <td className="whitespace-nowrap">
+                                        {row.weaponRating}¢
+                                    </td>
+                                </tr>
+                            ))}
+                        </tbody>
+                    </Table>
+                ) : (
+                    <Text variant="body">No eligible weapons.</Text>
+                )}
+            </FormSection>
+            {selected && (
+                <FormSection title="Choose an improvement" boxed>
+                    <Table density="compact" className={weaponTable}>
+                        <thead>
+                            <tr>
+                                <th>Improvement</th>
+                                <th>Profile changes</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            {choices.map((row) => (
+                                <tr key={row.value} className={weaponRadioRow}>
+                                    <td className={weaponRadioCell}>
+                                        <RadioOption
+                                            name="selection"
+                                            label={row.profile}
+                                            value={row.value}
+                                            checked={value === row.value}
+                                            disabled={!!row.reason || frozen}
+                                            onChange={() => onChange(row.value)}
+                                        />
+                                    </td>
+                                    <td>
+                                        <ImprovementChanges choice={row} />
+                                    </td>
+                                </tr>
+                            ))}
+                        </tbody>
+                    </Table>
+                </FormSection>
+            )}
+            {errors?.length ? <FieldErrors errors={errors} /> : null}
+        </Stack>
+    );
+}
+
 function WeaponProfiles({
     rows,
     value,
@@ -281,7 +481,7 @@ function WeaponProfiles({
                 {!!available.length && (
                     <Table
                         density="compact"
-                        className="w-full table-fixed text-left [overflow-wrap:anywhere] [&_th]:px-2 [&_td]:px-2 [&_td]:py-2"
+                        className={`${weaponTable} table-fixed`}
                     >
                         <caption className="sr-only">Weapon profiles</caption>
                         <thead>
@@ -313,11 +513,11 @@ function WeaponProfiles({
                                     {group.map((row) => (
                                         <tr
                                             key={row.value}
-                                            className="relative has-checked:bg-accent/10 hover:bg-accent/5 has-checked:hover:bg-accent/10 has-focus-visible:outline-2 has-focus-visible:-outline-offset-2 has-focus-visible:outline-accent"
+                                            className={weaponRadioRow}
                                         >
                                             <th
                                                 scope="row"
-                                                className="[&_label]:after:absolute [&_label]:after:inset-0 [&_input]:relative [&_input]:z-1"
+                                                className={weaponRadioCell}
                                             >
                                                 <RadioOption
                                                     name="selection"
@@ -366,12 +566,7 @@ function WeaponProfiles({
                                                 ].join(" · ") || "—"}
                                             </td>
                                             <td className="hidden sm:table-cell">
-                                                <Text
-                                                    as="span"
-                                                    variant="caption"
-                                                >
-                                                    {row.traits || "—"}
-                                                </Text>
+                                                {row.traits || "—"}
                                             </td>
                                         </tr>
                                     ))}
@@ -953,6 +1148,8 @@ function readable(
 
 export function ActionWorkflow(props: ActionWorkflowProps) {
     const f = props.facts;
+    const WeaponChoices = f.wholeWeapons ? OwnedWeaponChoices : WeaponProfiles;
+
     const formRef = useRef<HTMLFormElement>(null);
     const submittedDraft = useRef(props.draftKey);
     const [initial] = useState(() => draftValues(props));
@@ -1789,7 +1986,7 @@ export function ActionWorkflow(props: ActionWorkflowProps) {
                                     </FormSection>
                                 )}
                                 {f.stage === "choose" && f.weaponProfiles && (
-                                    <WeaponProfiles
+                                    <WeaponChoices
                                         rows={f.weaponProfiles}
                                         value={values.selection || ""}
                                         frozen={frozen}

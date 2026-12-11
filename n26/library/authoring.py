@@ -1155,6 +1155,7 @@ def create_outcome(
     treat_model=None,
     model_check=None,
     modify_weapon_profile=None,
+    improve_weapon=None,
     generate_gang_tactic=None,
     remove_selected_effects=None,
     augment_carried_item=None,
@@ -1170,6 +1171,7 @@ def create_outcome(
         "TreatModel": "treat_model",
         "ModelCheck": "model_check",
         "ModifyWeaponProfile": "modify_weapon_profile",
+        "ImproveWeapon": "improve_weapon",
         "GenerateGangTactic": "generate_gang_tactic",
         "RemoveSelectedEffects": "remove_selected_effects",
         "AugmentCarriedItem": "augment_carried_item",
@@ -1180,6 +1182,7 @@ def create_outcome(
         "treat_model": treat_model,
         "model_check": model_check,
         "modify_weapon_profile": modify_weapon_profile,
+        "improve_weapon": improve_weapon,
         "generate_gang_tactic": generate_gang_tactic,
         "remove_selected_effects": remove_selected_effects,
         "augment_carried_item": augment_carried_item,
@@ -1286,6 +1289,53 @@ def treat_model(
     config.save()
     config.profiles.set(profiles)
     return config
+
+
+@guarded_write
+def improve_weapon(name, rating_gain=0, include_stash=True):
+    from n26.library.models import ImproveWeapon
+
+    return ImproveWeapon.objects.create(
+        name=name, rating_gain=rating_gain, include_stash=include_stash
+    )
+
+
+@guarded_write
+def weapon_improvement(
+    rule,
+    name,
+    position=0,
+    modifiers=(),
+    required_traits=(),
+    excluded_traits=(),
+    first_rank_requires=None,
+    minimum_stat=None,
+    minimum_value=0,
+):
+    from n26.library.models import WeaponImprovement
+
+    row = WeaponImprovement.objects.create(
+        rule=rule,
+        name=name,
+        position=position,
+        first_rank_requires=first_rank_requires,
+        minimum_stat=minimum_stat,
+        minimum_value=minimum_value,
+    )
+    row.required_traits.set(required_traits)
+    row.excluded_traits.set(excluded_traits)
+    if modifiers:
+        set_weapon_profile_modifiers(row, modifiers=modifiers)
+    return row
+
+
+@guarded_write
+def weapon_improvement_rank(improvement, trait, position):
+    from n26.library.models import WeaponImprovementRank
+
+    return WeaponImprovementRank.objects.create(
+        improvement=improvement, trait=trait, position=position
+    )
 
 
 @guarded_write

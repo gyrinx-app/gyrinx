@@ -163,6 +163,16 @@ class TestWhatTheLimitsLeaveAlone:
             == "-6"
         )
 
+    @pytest.mark.parametrize("heading", ["Str", "S"])
+    def test_relative_weapon_strength_uses_either_seeded_heading(self, heading):
+        strength = stat(heading, "Strength")
+        assert (
+            apply_changes(
+                strength, "S−1", [change(strength, "improve")], weapon_profile=True
+            )[0]
+            == "S"
+        )
+
     def test_a_value_that_is_not_a_number_passes_through(self):
         value, sources, held = apply_changes(
             STRENGTH, "S+1", [change(STRENGTH, "improve")]

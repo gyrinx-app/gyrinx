@@ -9,6 +9,7 @@ from n26.library import authoring
 from n26.library.forms import cross_pack_refusal
 from n26.library.models import (
     Action,
+    Category,
     Counter,
     DefaultAssignment,
     DefaultAssignmentSet,
@@ -111,6 +112,110 @@ def _weapon_modifier(spec):
     return authoring.modifier(name, authoring.targets_attached_weapon(), effect)
 
 
+def _choices(model, keys, label):
+    if (
+        not isinstance(keys, list)
+        or len(keys) > 100
+        or any(not isinstance(k, str) for k in keys)
+        or len(set(keys)) != len(keys)
+    ):
+        raise ValidationError(f"Select distinct values for {label}.")
+    return [_choice(model, key, label) for key in keys]
+
+
+@transaction.atomic
+def build_improvements(name, spec, *, rule=None, keep_selectors=False):
+    rules = spec.get("improvements")
+    groups = spec.get("weaponGroups")
+    if (
+        not isinstance(rules, list)
+        or not 1 <= len(rules) <= 30
+        or not isinstance(groups, list)
+        or (not keep_selectors and not 1 <= len(groups) <= 20)
+    ):
+        raise ValidationError("Add a weapon category and at least one improvement.")
+    stash = spec.get("includeStash", True)
+    if not isinstance(stash, bool):
+        raise ValidationError("Choose whether to include the gang stash.")
+    gain = _integer(spec.get("ratingGain", 0), "weapon value increase")
+    if rule is None:
+        config = authoring.improve_weapon(name, gain, stash)
+    else:
+        config = rule
+        config.rating_gain = gain
+        config.include_stash = stash
+        config.save(update_fields=["rating_gain", "include_stash", "modified"])
+        config.improvements.all().delete()
+    if rule and not keep_selectors:
+        old_scopes = list(config.selectors.all())
+        config.selectors.clear()
+        for scope in old_scopes:
+            if not scope.improveweapon_set.exists() and not hasattr(scope, "modifier"):
+                scope.delete()
+    for group in [] if keep_selectors else groups:
+        if not isinstance(group, dict):
+            raise ValidationError("Choose a weapon category.")
+        conditions = [
+            authoring.in_categories(
+                _choice(Category, group.get("category"), "weapon category")
+            )
+        ]
+        if group.get("trait"):
+            conditions.append(
+                authoring.has_traits(_choice(Trait, group["trait"], "required trait"))
+            )
+        config.selectors.add(authoring.targets_weapons(*conditions))
+    for position, item in enumerate(rules):
+        if (
+            not isinstance(item, dict)
+            or not isinstance(item.get("name"), str)
+            or not 1 <= len(item["name"].strip()) <= 200
+        ):
+            raise ValidationError("Name each improvement using up to 200 characters.")
+        mods = item.get("modifiers", [])
+        if not isinstance(mods, list) or len(mods) > 20:
+            raise ValidationError("Choose up to twenty modifiers.")
+        ranks = _choices(Trait, item.get("ranks", []), "trait ranks")
+        if not mods and not ranks:
+            raise ValidationError("Choose a modifier or add a trait rank.")
+        required = _choices(Trait, item.get("required", []), "required traits")
+        excluded = _choices(Trait, item.get("excluded", []), "excluded traits")
+        if set(required) & set(excluded):
+            raise ValidationError("A trait cannot be both required and excluded.")
+        built = [_weapon_modifier(m) for m in mods]
+        if len(set(built)) != len(built):
+            raise ValidationError("Select each modifier once.")
+        stat = (
+            _choice(Stat, item["minimumStat"], "limited characteristic")
+            if item.get("minimumStat")
+            else None
+        )
+        if stat and not any(
+            m.changes_stat_id and m.changes_stat.stat_id == stat.pk for m in built
+        ):
+            raise ValidationError(
+                "Choose a limit for a characteristic this improvement changes."
+            )
+        option = authoring.weapon_improvement(
+            config,
+            item["name"].strip(),
+            position,
+            built,
+            required,
+            excluded,
+            _choice(Trait, item["firstRequires"], "first rank requirement")
+            if ranks and item.get("firstRequires")
+            else None,
+            stat,
+            _integer(item.get("minimum", 0), "minimum value", minimum=-2147483648)
+            if stat
+            else 0,
+        )
+        for index, trait in enumerate(ranks):
+            authoring.weapon_improvement_rank(option, trait, index)
+    return config
+
+
 def _outcome(spec):
     if not isinstance(spec, dict):
         raise ValidationError("Choose a valid outcome.")
@@ -150,6 +255,8 @@ def _outcome(spec):
             if spec.get("medicalCare")
             else None,
         )
+    elif kind == "improve_weapon":
+        operation = build_improvements(name, spec)
     elif kind == "modify_weapon_profile":
         mods = spec.get("weaponModifiers")
         if not isinstance(mods, list) or not 1 <= len(mods) <= 20:

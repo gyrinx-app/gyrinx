@@ -7,6 +7,7 @@ a fixed query count as its roster and equipment grow; see ``render_gang``
 and ``n26/tests/sandbox/test_render.py``.
 """
 
+import re
 from dataclasses import dataclass, field, replace
 from datetime import date, datetime
 
@@ -55,6 +56,7 @@ from n26.library.models import (
     RankTable,
     Rule,
     Slot,
+    Stat,
     Subtype,
     Weapon,
     WeaponProfile,
@@ -1974,7 +1976,7 @@ class CampaignSheet:
         return sum(1 for line in self.gangs if line.over_budget)
 
 
-def apply_changes(stat, raw, changes):
+def apply_changes(stat, raw, changes, *, weapon_profile=False):
     """Apply sets, then shifts in carrier acquisition order, respecting stat limits.
 
     Clamp each shift separately through ``Stat.shift``. A later improvement
@@ -2005,9 +2007,17 @@ def apply_changes(stat, raw, changes):
     if not shifts:
         return raw, sources, ""
 
-    number = stat._as_int(str(raw).rstrip('"+').lstrip("+"))
-    if number is None:
-        number = _none_of_it(stat, raw)
+    relative = relative_weapon_value(stat, raw) if weapon_profile else None
+    if relative is not None:
+        symbol, offset = relative
+        amount = offset + sum(
+            change.amount
+            if (change.mode == "worsen") == stat.is_inverted
+            else -change.amount
+            for change in shifts
+        )
+        return symbol + (f"{amount:+}" if amount else ""), sources, ""
+    number = numeric_characteristic(stat, raw)
     if number is None:
         return raw, sources, ""  # not a number — leave it, but say it was touched
 
@@ -2029,6 +2039,22 @@ def apply_changes(stat, raw, changes):
     return str(number), sources, held
 
 
+def relative_weapon_value(stat: Stat, raw: str) -> tuple[str, int] | None:
+    match = re.fullmatch(r"([A-Za-z]+)([+-]\d+)?", str(raw).replace("−", "-"))
+    if match:
+        symbol, offset = match.groups()
+        if symbol == stat.short_name or (
+            symbol == "S" and stat.full_name == "Strength"
+        ):
+            return symbol, int(offset or 0)
+    return None
+
+
+def numeric_characteristic(stat, raw):
+    number = stat._as_int(str(raw).replace("−", "-").rstrip('"+').lstrip("+"))
+    return _none_of_it(stat, raw) if number is None else number
+
+
 def _none_of_it(stat, raw):
     """Interpret a dash as zero only for quantities that can meaningfully be absent.
 
@@ -2047,11 +2073,15 @@ def _none_of_it(stat, raw):
 SET_BY_THE_OWNER = Provenance(source="the owner")
 
 
-def effective_cell_value(column, stored, changes_for, stat_overrides):
+def effective_cell_value(
+    column, stored, changes_for, stat_overrides, *, weapon_profile=False
+):
     """Return a characteristic after the owner's override and effective modifiers."""
     hand_set = stat_overrides.get(column.pk, "")
     changes = changes_for(column.stat.field_name) if changes_for else []
-    raw, sources, held_at = apply_changes(column.stat, hand_set or stored, changes)
+    raw, sources, held_at = apply_changes(
+        column.stat, hand_set or stored, changes, weapon_profile=weapon_profile
+    )
     if hand_set:
         sources = [SET_BY_THE_OWNER, *sources]
     return raw, sources, held_at
@@ -2078,7 +2108,11 @@ def build_statline(owner, changes_for=None, stat_overrides=None):
     for type_stat in _shape_of(owner, statline):
         stat = type_stat.stat
         raw, sources, held_at = effective_cell_value(
-            type_stat, stored.get(type_stat.pk, ""), changes_for, stat_overrides
+            type_stat,
+            stored.get(type_stat.pk, ""),
+            changes_for,
+            stat_overrides,
+            weapon_profile=isinstance(owner, WeaponProfile),
         )
         cells.append(
             StatCell(

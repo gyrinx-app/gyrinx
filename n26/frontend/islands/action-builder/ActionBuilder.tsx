@@ -43,7 +43,22 @@ type WeaponModifier = {
     amount: string;
     mode: string;
 };
+type WeaponGroup = { category: string; trait: string };
+type Improvement = {
+    name: string;
+    required: string[];
+    excluded: string[];
+    ranks: string[];
+    firstRequires: string;
+    minimumStat: string;
+    minimum: string;
+    modifiers: WeaponModifier[];
+};
 type Outcome = {
+    ratingGain?: string;
+    includeStash?: boolean;
+    weaponGroups?: WeaponGroup[];
+    improvements?: Improvement[];
     weaponModifiers?: WeaponModifier[];
     weaponSection?: string;
     bearerType?: string;
@@ -60,6 +75,7 @@ type Outcome = {
         | "remove_effects"
         | "treat_model"
         | "modify_weapon_profile"
+        | "improve_weapon"
         | "model_check"
         | "generate_tactic";
     fighterDetails?: string[];
@@ -110,6 +126,7 @@ export type ActionBuilderProps = {
     modelTypes?: Option[];
     equippedRanged?: { weaponSection: string; bearerType: string } | null;
     weaponSections?: Option[];
+    weaponCategories?: Option[];
     weaponTraits?: Option[];
     weaponModifiers?: Option[];
     slotTypes: Option[];
@@ -156,7 +173,9 @@ function WeaponOutcome({
     outcome,
     options,
     onChange,
+    modifiersOnly = false,
 }: {
+    modifiersOnly?: boolean;
     outcome: Outcome;
     options: ActionBuilderProps;
     onChange: (fields: Partial<Outcome>) => void;
@@ -177,76 +196,93 @@ function WeaponOutcome({
         });
     return (
         <Stack>
-            {preset && (
-                <Field label="Weapon selection" htmlFor={id + "-preset"}>
-                    <NativeSelect
-                        id={id + "-preset"}
-                        value={custom ? "custom" : "ranged"}
-                        onChange={(event) => {
-                            const customise = event.target.value === "custom";
-                            setCustom(customise);
-                            if (!customise) onChange(preset);
-                        }}
-                    >
-                        <option value="ranged">Equipped ranged weapons</option>
-                        <option value="custom">
-                            Choose a section and bearer
-                        </option>
-                    </NativeSelect>
-                </Field>
-            )}
-            {custom && (
+            {!modifiersOnly && (
                 <>
+                    {preset && (
+                        <Field
+                            label="Weapon selection"
+                            htmlFor={id + "-preset"}
+                        >
+                            <NativeSelect
+                                id={id + "-preset"}
+                                value={custom ? "custom" : "ranged"}
+                                onChange={(event) => {
+                                    const customise =
+                                        event.target.value === "custom";
+                                    setCustom(customise);
+                                    if (!customise) onChange(preset);
+                                }}
+                            >
+                                <option value="ranged">
+                                    Equipped ranged weapons
+                                </option>
+                                <option value="custom">
+                                    Choose a section and bearer
+                                </option>
+                            </NativeSelect>
+                        </Field>
+                    )}
+                    {custom && (
+                        <>
+                            <Field
+                                label="Equipped weapon section"
+                                htmlFor={id + "-section"}
+                            >
+                                <Select
+                                    id={id + "-section"}
+                                    labelText="Equipped weapon section"
+                                    value={outcome.weaponSection || ""}
+                                    options={options.weaponSections || []}
+                                    onChange={(weaponSection) =>
+                                        onChange({ weaponSection })
+                                    }
+                                />
+                            </Field>
+                            <Field label="Equipped by" htmlFor={id + "-bearer"}>
+                                <Select
+                                    id={id + "-bearer"}
+                                    labelText="Bearer type in the same gang"
+                                    value={outcome.bearerType || ""}
+                                    options={options.modelTypes || []}
+                                    onChange={(bearerType) =>
+                                        onChange({ bearerType })
+                                    }
+                                />
+                            </Field>
+                        </>
+                    )}
                     <Field
-                        label="Equipped weapon section"
-                        htmlFor={id + "-section"}
+                        label="Exclude weapons that have this trait"
+                        htmlFor={id + "-excluded"}
                     >
                         <Select
-                            id={id + "-section"}
-                            labelText="Equipped weapon section"
-                            value={outcome.weaponSection || ""}
-                            options={options.weaponSections || []}
-                            onChange={(weaponSection) =>
-                                onChange({ weaponSection })
+                            id={id + "-excluded"}
+                            labelText="Excluded weapon trait"
+                            placeholder="No exclusion"
+                            value={outcome.excludedTrait || ""}
+                            options={options.weaponTraits || []}
+                            onChange={(excludedTrait) =>
+                                onChange({ excludedTrait })
                             }
                         />
                     </Field>
-                    <Field label="Equipped by" htmlFor={id + "-bearer"}>
+                    <Field label="Duration" htmlFor={id + "-duration"}>
                         <Select
-                            id={id + "-bearer"}
-                            labelText="Bearer type in the same gang"
-                            value={outcome.bearerType || ""}
-                            options={options.modelTypes || []}
-                            onChange={(bearerType) => onChange({ bearerType })}
+                            id={id + "-duration"}
+                            labelText="Modifier duration"
+                            value={outcome.duration || "next_cycle"}
+                            options={[
+                                {
+                                    value: "next_cycle",
+                                    label: "End of next cycle",
+                                },
+                                { value: "permanent", label: "Permanent" },
+                            ]}
+                            onChange={(duration) => onChange({ duration })}
                         />
                     </Field>
                 </>
             )}
-            <Field
-                label="Exclude weapons that have this trait"
-                htmlFor={id + "-excluded"}
-            >
-                <Select
-                    id={id + "-excluded"}
-                    labelText="Excluded weapon trait"
-                    placeholder="No exclusion"
-                    value={outcome.excludedTrait || ""}
-                    options={options.weaponTraits || []}
-                    onChange={(excludedTrait) => onChange({ excludedTrait })}
-                />
-            </Field>
-            <Field label="Duration" htmlFor={id + "-duration"}>
-                <Select
-                    id={id + "-duration"}
-                    labelText="Modifier duration"
-                    value={outcome.duration || "next_cycle"}
-                    options={[
-                        { value: "next_cycle", label: "End of next cycle" },
-                        { value: "permanent", label: "Permanent" },
-                    ]}
-                    onChange={(duration) => onChange({ duration })}
-                />
-            </Field>
             {rows.map((row, i) => (
                 <div
                     key={i}
@@ -383,6 +419,347 @@ function WeaponOutcome({
                     }
                 >
                     Add modifier
+                </Button>
+            </div>
+        </Stack>
+    );
+}
+
+function ReferenceList({
+    label,
+    values,
+    choices,
+    change,
+}: {
+    label: string;
+    values: string[];
+    choices: Option[];
+    change: (v: string[]) => void;
+}) {
+    const id = useId();
+    return (
+        <Stack spacing="compact">
+            {values.map((value, i) => (
+                <InlineGroup key={i}>
+                    <Field label={label + " " + (i + 1)} htmlFor={id + i}>
+                        <Select
+                            id={id + i}
+                            labelText={label + " " + (i + 1)}
+                            value={value}
+                            options={choices}
+                            onChange={(v) =>
+                                change(
+                                    values.map((old, j) => (j === i ? v : old)),
+                                )
+                            }
+                        />
+                    </Field>
+                    <Button
+                        type="button"
+                        variant="default"
+                        onClick={() => change(values.filter((_, j) => j !== i))}
+                    >
+                        Remove
+                    </Button>
+                </InlineGroup>
+            ))}
+            <div>
+                <Button
+                    type="button"
+                    variant="default"
+                    onClick={() => change([...values, ""])}
+                >
+                    Add {label.toLowerCase()}
+                </Button>
+            </div>
+        </Stack>
+    );
+}
+
+export function ImprovementFields({
+    outcome,
+    options,
+    fixedScopes,
+    onChange,
+}: {
+    outcome: Outcome;
+    options: ActionBuilderProps;
+    fixedScopes?: string[];
+    onChange: (v: Partial<Outcome>) => void;
+}) {
+    const id = useId(),
+        groups = outcome.weaponGroups || [],
+        improvements = outcome.improvements || [],
+        traits = options.weaponTraits || [];
+    const patch = (index: number, changes: Partial<Improvement>) =>
+        onChange({
+            improvements: improvements.map((row, i) =>
+                i === index ? { ...row, ...changes } : row,
+            ),
+        });
+    return (
+        <Stack>
+            <Field label="Increase weapon value (¢)" htmlFor={id + "gain"}>
+                <Input
+                    id={id + "gain"}
+                    type="number"
+                    min="0"
+                    value={outcome.ratingGain ?? "0"}
+                    onChange={(e) => onChange({ ratingGain: e.target.value })}
+                />
+            </Field>
+            <label>
+                <Checkbox
+                    checked={outcome.includeStash !== false}
+                    onChange={(e) =>
+                        onChange({ includeStash: e.target.checked })
+                    }
+                />{" "}
+                Include weapons in the gang stash
+            </label>
+            <SectionHeading level={4}>Eligible weapons</SectionHeading>
+            {fixedScopes?.length ? (
+                <Stack spacing="tight">
+                    {fixedScopes.map((scope, i) => (
+                        <Text variant="body" key={i}>
+                            {scope}
+                        </Text>
+                    ))}
+                    <Text variant="caption">
+                        These weapon restrictions are read-only in this editor.
+                    </Text>
+                </Stack>
+            ) : (
+                <>
+                    {" "}
+                    {groups.map((g, i) => (
+                        <div className={panel} key={i}>
+                            <Stack>
+                                <Field
+                                    label="Weapon category"
+                                    htmlFor={id + "category" + i}
+                                >
+                                    <Select
+                                        id={id + "category" + i}
+                                        labelText="Weapon category"
+                                        options={options.weaponCategories || []}
+                                        value={g.category}
+                                        onChange={(category) =>
+                                            onChange({
+                                                weaponGroups: groups.map(
+                                                    (r, j) =>
+                                                        j === i
+                                                            ? { ...r, category }
+                                                            : r,
+                                                ),
+                                            })
+                                        }
+                                    />
+                                </Field>
+                                <Field
+                                    label="Required trait"
+                                    htmlFor={id + "required" + i}
+                                >
+                                    <Select
+                                        id={id + "required" + i}
+                                        labelText="Required trait for category"
+                                        placeholder="Any trait"
+                                        options={traits}
+                                        value={g.trait}
+                                        onChange={(trait) =>
+                                            onChange({
+                                                weaponGroups: groups.map(
+                                                    (r, j) =>
+                                                        j === i
+                                                            ? { ...r, trait }
+                                                            : r,
+                                                ),
+                                            })
+                                        }
+                                    />
+                                </Field>
+                                <div>
+                                    <Button
+                                        type="button"
+                                        variant="default"
+                                        onClick={() =>
+                                            onChange({
+                                                weaponGroups: groups.filter(
+                                                    (_, j) => i !== j,
+                                                ),
+                                            })
+                                        }
+                                    >
+                                        Remove category
+                                    </Button>
+                                </div>
+                            </Stack>
+                        </div>
+                    ))}
+                    <div>
+                        <Button
+                            type="button"
+                            variant="default"
+                            onClick={() =>
+                                onChange({
+                                    weaponGroups: [
+                                        ...groups,
+                                        { category: "", trait: "" },
+                                    ],
+                                })
+                            }
+                        >
+                            Add weapon category
+                        </Button>
+                    </div>
+                </>
+            )}
+            <SectionHeading level={4}>Improvements</SectionHeading>
+            {improvements.map((row, i) => (
+                <details className={panel} key={i}>
+                    <Text
+                        as="summary"
+                        variant="small-label"
+                        className="cursor-pointer"
+                    >
+                        {i + 1}. {row.name || "New improvement"}
+                    </Text>
+                    <div className="mt-3">
+                        <Stack>
+                            <Field
+                                label={"Improvement " + (i + 1)}
+                                htmlFor={id + "name" + i}
+                            >
+                                <Input
+                                    id={id + "name" + i}
+                                    value={row.name}
+                                    onChange={(e) =>
+                                        patch(i, { name: e.target.value })
+                                    }
+                                />
+                            </Field>
+                            <ReferenceList
+                                label="Required trait"
+                                values={row.required}
+                                choices={traits}
+                                change={(required) => patch(i, { required })}
+                            />
+                            <ReferenceList
+                                label="Excluded trait"
+                                values={row.excluded}
+                                choices={traits}
+                                change={(excluded) => patch(i, { excluded })}
+                            />
+                            <WeaponOutcome
+                                modifiersOnly
+                                outcome={{
+                                    ...outcome,
+                                    weaponModifiers: row.modifiers,
+                                }}
+                                options={options}
+                                onChange={(v) =>
+                                    patch(i, {
+                                        modifiers: v.weaponModifiers || [],
+                                    })
+                                }
+                            />
+                            <ReferenceList
+                                label="Trait rank"
+                                values={row.ranks}
+                                choices={traits}
+                                change={(ranks) => patch(i, { ranks })}
+                            />
+                            {!!row.ranks.length && (
+                                <Field
+                                    label="Trait required for the first rank"
+                                    htmlFor={id + "first" + i}
+                                >
+                                    <Select
+                                        id={id + "first" + i}
+                                        labelText="Trait required for the first rank"
+                                        placeholder="None"
+                                        value={row.firstRequires}
+                                        options={traits}
+                                        onChange={(firstRequires) =>
+                                            patch(i, { firstRequires })
+                                        }
+                                    />
+                                </Field>
+                            )}
+                            <Field
+                                label="Limit a characteristic"
+                                htmlFor={id + "stat" + i}
+                            >
+                                <Select
+                                    id={id + "stat" + i}
+                                    labelText="Limited characteristic"
+                                    placeholder="No limit"
+                                    value={row.minimumStat}
+                                    options={options.stats || []}
+                                    onChange={(minimumStat) =>
+                                        patch(i, { minimumStat })
+                                    }
+                                />
+                            </Field>
+                            {row.minimumStat && (
+                                <Field
+                                    label="Minimum value"
+                                    htmlFor={id + "min" + i}
+                                >
+                                    <Input
+                                        type="number"
+                                        id={id + "min" + i}
+                                        value={row.minimum}
+                                        onChange={(e) =>
+                                            patch(i, {
+                                                minimum: e.target.value,
+                                            })
+                                        }
+                                    />
+                                </Field>
+                            )}
+                            <div>
+                                <Button
+                                    type="button"
+                                    variant="default"
+                                    onClick={() =>
+                                        onChange({
+                                            improvements: improvements.filter(
+                                                (_, j) => j !== i,
+                                            ),
+                                        })
+                                    }
+                                >
+                                    Remove improvement
+                                </Button>
+                            </div>
+                        </Stack>
+                    </div>
+                </details>
+            ))}
+            <div>
+                <Button
+                    type="button"
+                    variant="default"
+                    onClick={() =>
+                        onChange({
+                            improvements: [
+                                ...improvements,
+                                {
+                                    name: "",
+                                    required: [],
+                                    excluded: [],
+                                    ranks: [],
+                                    firstRequires: "",
+                                    minimumStat: "",
+                                    minimum: "0",
+                                    modifiers: [],
+                                },
+                            ],
+                        })
+                    }
+                >
+                    Add improvement
                 </Button>
             </div>
         </Stack>
@@ -554,7 +931,7 @@ function readChange(value: unknown): Change | null {
     };
 }
 
-function readOutcome(value: unknown): Outcome | null {
+export function readOutcome(value: unknown): Outcome | null {
     const outcome = record(value);
     if (!outcome) return null;
     return {
@@ -563,6 +940,7 @@ function readOutcome(value: unknown): Outcome | null {
         eligibilityCounter: string(outcome.eligibilityCounter),
         additionalUse: outcome.additionalUse === true,
         operation:
+            outcome.operation === "improve_weapon" ||
             outcome.operation === "modify_weapon_profile" ||
             outcome.operation === "treat_model" ||
             outcome.operation === "model_check" ||
@@ -577,6 +955,26 @@ function readOutcome(value: unknown): Outcome | null {
                   (v): v is string => typeof v === "string",
               )
             : undefined,
+        includeStash: outcome.includeStash !== false,
+        ratingGain: string(outcome.ratingGain) || "0",
+        weaponGroups: Array.isArray(outcome.weaponGroups)
+            ? outcome.weaponGroups.filter(
+                  (x) =>
+                      record(x) &&
+                      typeof x.category === "string" &&
+                      typeof x.trait === "string",
+              )
+            : [],
+        improvements: Array.isArray(outcome.improvements)
+            ? outcome.improvements.filter(
+                  (x) =>
+                      record(x) &&
+                      typeof x.name === "string" &&
+                      [x.required, x.excluded, x.ranks, x.modifiers].every(
+                          Array.isArray,
+                      ),
+              )
+            : [],
         weaponSection: string(outcome.weaponSection),
         bearerType: string(outcome.bearerType),
         excludedTrait: string(outcome.excludedTrait),
@@ -699,6 +1097,8 @@ function outcomeDetail(outcome: Outcome, props: ActionBuilderProps): string {
         );
     if (outcome.operation === "treat_model")
         return "Treat a fighter’s lasting effects and put them into Recovery.";
+    if (outcome.operation === "improve_weapon")
+        return "Improve every profile on one owned weapon";
     if (outcome.operation === "modify_weapon_profile")
         return `Modify one equipped weapon profile · ${outcome.duration === "permanent" ? "Permanent" : "End of next cycle"}`;
     if (outcome.operation === "model_check")
@@ -775,6 +1175,11 @@ function issues(draft: Draft): string[] {
             found.push(
                 `Choose the effect type and enter credits per effect for outcome ${index + 1}.`,
             );
+        if (
+            outcome.operation === "improve_weapon" &&
+            (!outcome.weaponGroups?.length || !outcome.improvements?.length)
+        )
+            found.push("Add an eligible category and a weapon improvement.");
         if (outcome.operation === "modify_weapon_profile") {
             if (
                 !outcome.weaponSection ||
@@ -1650,6 +2055,10 @@ export function ActionBuilder(props: ActionBuilderProps) {
                                                             label: "Treat another fighter",
                                                         },
                                                         {
+                                                            value: "improve_weapon",
+                                                            label: "Improve an owned weapon",
+                                                        },
+                                                        {
                                                             value: "modify_weapon_profile",
                                                             label: "Modify an equipped weapon profile",
                                                         },
@@ -1690,6 +2099,16 @@ export function ActionBuilder(props: ActionBuilderProps) {
                                                     }
                                                 />
                                             </Field>
+                                            {outcome.operation ===
+                                                "improve_weapon" && (
+                                                <ImprovementFields
+                                                    outcome={outcome}
+                                                    options={props}
+                                                    onChange={(v) =>
+                                                        editOutcome(index, v)
+                                                    }
+                                                />
+                                            )}
                                             {outcome.operation ===
                                                 "modify_weapon_profile" && (
                                                 <WeaponOutcome

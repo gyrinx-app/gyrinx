@@ -23,6 +23,7 @@ from n26.core.operations import LibraryError, Refusal
 from n26.library.fighter_action_content import TRAIN, is_standard_action
 from n26.library.models import (
     GenerateGangTactic,
+    ImproveWeapon,
     ModelCheck,
     ModifyWeaponProfile,
     RemoveSelectedEffects,
@@ -284,6 +285,7 @@ def eligible_outcomes(action, fighter):
             "outcome__apply_changes",
             "outcome__remove_selected_effects",
             "outcome__modify_weapon_profile",
+            "outcome__improve_weapon",
             "outcome__model_check",
             "outcome__treat_model",
             "outcome__generate_gang_tactic",
@@ -314,6 +316,7 @@ def _content_snapshot(action):
         "outcome__apply_changes",
         "outcome__remove_selected_effects",
         "outcome__modify_weapon_profile",
+        "outcome__improve_weapon",
         "outcome__model_check",
         "outcome__treat_model",
         "outcome__generate_gang_tactic",
@@ -362,7 +365,7 @@ def _content_snapshot(action):
 def _operation_snapshot(configured):
     from n26.library.models import ApplyChanges, AugmentCarriedItem, ResolveAdvancement
 
-    if isinstance(configured, ModifyWeaponProfile):
+    if isinstance(configured, (ModifyWeaponProfile, ImproveWeapon)):
         from n26.core import weapon_profile_actions
 
         return weapon_profile_actions.definition(configured)
@@ -448,10 +451,17 @@ def _target_snapshot(record, configured, terms, *, quote=None):
     """Exact player state a typed outcome will read when it writes."""
     from n26.library.models import ApplyChanges, AugmentCarriedItem, ResolveAdvancement
 
-    if isinstance(configured, ModifyWeaponProfile):
+    if isinstance(configured, (ModifyWeaponProfile, ImproveWeapon)):
         from n26.core import weapon_profile_actions
 
-        return weapon_profile_actions.preview(record, configured, terms)
+        return weapon_profile_actions.preview(
+            record,
+            configured,
+            terms,
+            counter_balances=post_payment_counters(quote)
+            if quote is not None
+            else None,
+        )
     if isinstance(configured, (ModelCheck, TreatModel)):
         return model_checks.preview(record, configured, terms)
     if isinstance(configured, GenerateGangTactic):
@@ -950,11 +960,14 @@ def save_action_choices(op, record, *, outcome, terms):
     record.revision += 1
     record.review = {}
     record.save(update_fields=["outcome", "terms", "revision", "review", "modified"])
-    if isinstance(outcome.operation, ModifyWeaponProfile) and not terms:
-        from n26.core.weapon_profile_actions import roster
+    if (
+        isinstance(outcome.operation, (ModifyWeaponProfile, ImproveWeapon))
+        and not terms
+    ):
+        from n26.core import weapon_profile_actions
 
         choices = [
-            row for row, _ in roster(record, outcome.operation) if not row["reason"]
+            row for row in weapon_profile_actions.choices(record) if not row["reason"]
         ]
         if len(choices) == 1:
             return review_action(
@@ -1087,9 +1100,13 @@ def _prepare_outcome(op, record, configured, quote, target):
     """Validate one typed outcome and return its transactional writer."""
     from n26.library.models import ApplyChanges, AugmentCarriedItem, ResolveAdvancement
 
-    if isinstance(configured, ModifyWeaponProfile):
+    if isinstance(configured, (ModifyWeaponProfile, ImproveWeapon)):
         from n26.core import weapon_profile_actions
 
+        if isinstance(configured, ImproveWeapon):
+            from n26.core import weapon_improvements
+
+            return lambda: weapon_improvements.apply(op, record, target)
         return lambda: weapon_profile_actions.apply(record, target)
     if isinstance(configured, (ModelCheck, TreatModel)):
         return lambda: model_checks.apply(op, record, configured, target)
@@ -1240,6 +1257,7 @@ def complete_action(op, record, *, revision, review, outcome):
                 ApplyChanges,
                 RemoveSelectedEffects,
                 GenerateGangTactic,
+                ImproveWeapon,
                 ModifyWeaponProfile,
                 ModelCheck,
                 TreatModel,
@@ -1258,6 +1276,7 @@ def complete_action(op, record, *, revision, review, outcome):
             "outcome__apply_changes",
             "outcome__remove_selected_effects",
             "outcome__modify_weapon_profile",
+            "outcome__improve_weapon",
             "outcome__model_check",
             "outcome__treat_model",
             "outcome__generate_gang_tactic",

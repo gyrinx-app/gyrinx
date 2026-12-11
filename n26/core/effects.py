@@ -735,7 +735,13 @@ def compute(card, index, *, proposed_profile=None, proposed_changes=()):
                     )
                 )
             elif change.trait_id:
-                state.added_traits.append(Contribution(change.trait, change.source))
+                added, removed = state.added_traits, state.removed_traits
+                if change.mode == "remove":
+                    added, removed = removed, added
+                removed[:] = [
+                    item for item in removed if item.thing.pk != change.trait_id
+                ]
+                added.append(Contribution(change.trait, change.source))
 
     # Two views of the card's own lines, taken in one pass: whether a thing
     # is written down, and the lines by their own identity — the latter

@@ -380,6 +380,7 @@ def _build_registry():
         HasTraits,
         Hidden,
         HidesCategories,
+        ImproveWeapon,
         InCategories,
         Interstitial,
         InterstitialSlot,
@@ -1325,6 +1326,16 @@ def _build_registry():
             identity=None,
         ),
         Spec(
+            authoring.improve_weapon,
+            {
+                "name": Text(source=(ImproveWeapon, "name")),
+                "rating_gain": Int(source=(ImproveWeapon, "rating_gain")),
+                "include_stash": Bool(source=(ImproveWeapon, "include_stash")),
+            },
+            model=ImproveWeapon,
+            identity="name",
+        ),
+        Spec(
             authoring.modify_weapon_profile,
             {
                 "section": One(model=Section, source=(ModifyWeaponProfile, "section")),
@@ -1521,6 +1532,11 @@ def _build_registry():
                 "name": Text(source=(Outcome, "name")),
                 "treat_model": One(
                     model=TreatModel, source=(Outcome, "treat_model"), optional=True
+                ),
+                "improve_weapon": One(
+                    model=ImproveWeapon,
+                    source=(Outcome, "improve_weapon"),
+                    optional=True,
                 ),
                 "modify_weapon_profile": One(
                     model=ModifyWeaponProfile,

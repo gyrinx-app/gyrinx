@@ -2220,6 +2220,11 @@ def perform(plan, *, staged=False):
             grant_imported_tend(result.created.values())
             grant_imported_auguries(result.created.values())
             grant_imported_overcharge(result.created.values())
+            from n26.library.enhance_weapon import (
+                grant_imported as grant_weapon_improvements,
+            )
+
+            grant_weapon_improvements(result.created.values())
             grant_imported_bionics(result.created.values())
             grant_imported_territory_actions(result.created.values())
             grant_imported_visit_actions(result.created.values())
@@ -2849,7 +2854,20 @@ def _imported(pack=None):
     spared |= visit_foundation_modifiers()
     # Authored weapon outcomes survive catalogue refreshes with their references.
     weapon_outcomes = ModifyWeaponProfile.objects.all()
-    spared |= Q(pk__in=weapon_outcomes.values("modifiers"))
+    from n26.library.enhance_weapon import foundation_grants
+    from n26.library.models import (
+        TargetsWeapons,
+        WeaponImprovement,
+        WeaponImprovementRank,
+    )
+
+    improvements = WeaponImprovement.objects.all()
+    stored_scopes = TargetsWeapons.objects.filter(improveweapon__isnull=False)
+    spared |= (
+        Q(pk__in=weapon_outcomes.values("modifiers"))
+        | Q(pk__in=improvements.filter(modifiers__isnull=False).values("modifiers"))
+        | Q(pk__in=foundation_grants().values("pk"))
+    )
     # Conditions on retained modifiers must keep the subtype identities they name.
     kept_subtypes = HasSubtypes.objects.filter(
         scope__modifier__in=Modifier.objects.filter(spared),
@@ -2866,14 +2884,12 @@ def _imported(pack=None):
     parts = []
     for field_name in (*SCOPE_FIELDS, *EFFECT_FIELDS):
         model = Modifier._meta.get_field(field_name).related_model
-        parts.append(
-            (
-                "modifiers",
-                model.objects.filter(
-                    Q(modifier__pk__in=doomed) | Q(modifier__isnull=True)
-                ),
-            )
+        unused_parts = model.objects.filter(
+            Q(modifier__pk__in=doomed) | Q(modifier__isnull=True)
         )
+        if model is TargetsWeapons:
+            unused_parts = unused_parts.exclude(pk__in=stored_scopes.values("pk"))
+        parts.append(("modifiers", unused_parts))
 
     section = apps.get_model("library", "Section")
     return parts + [
@@ -2898,6 +2914,32 @@ def _imported(pack=None):
             "weapon traits",
             Trait.objects.filter(**scope).exclude(
                 Q(
+                    pk__in=improvements.filter(required_traits__isnull=False).values(
+                        "required_traits"
+                    )
+                )
+                | Q(
+                    pk__in=improvements.filter(excluded_traits__isnull=False).values(
+                        "excluded_traits"
+                    )
+                )
+                | Q(pk__in=WeaponImprovementRank.objects.values("trait"))
+                | Q(
+                    pk__in=improvements.filter(
+                        first_rank_requires__isnull=False
+                    ).values("first_rank_requires")
+                )
+                | Q(
+                    pk__in=improvements.filter(
+                        modifiers__adds_assignable__trait__isnull=False
+                    ).values("modifiers__adds_assignable__trait")
+                )
+                | Q(
+                    pk__in=stored_scopes.filter(
+                        has_traits__traits__isnull=False
+                    ).values("has_traits__traits")
+                )
+                | Q(
                     pk__in=weapon_outcomes.exclude(excluded_trait=None).values(
                         "excluded_trait"
                     )
@@ -2926,7 +2968,13 @@ def _imported(pack=None):
         ),
         (
             "categories",
-            Category.objects.filter(**scope).exclude(
+            Category.objects.filter(**scope)
+            .exclude(
+                pk__in=stored_scopes.filter(
+                    in_categories__categories__isnull=False
+                ).values("in_categories__categories")
+            )
+            .exclude(
                 section__name=SKILLS_SECTION,
                 name__in=[*SKILL_SETS, INHERENT_SET],
             ),
@@ -2960,10 +3008,23 @@ def clear_imported(pack=None):
     Raise ProtectedError if referenced content prevents deletion. Roll back every
     deletion on failure. Return the number deleted for each content type.
     """
+    from django.db.models import ProtectedError
+
+    from n26.library.models import ImproveWeapon
     from n26.write_pause import write_guard
 
     gone = TallyCounter()
     with transaction.atomic(), write_guard():
+        named = ImproveWeapon.objects.filter(
+            selectors__is_one_of__weapons__isnull=False
+        )
+        if pack is not None:
+            named = named.filter(selectors__is_one_of__weapons__pack=pack)
+        protected = list(named.distinct())
+        if protected:
+            raise ProtectedError(
+                "Weapon improvements reference weapons in this catalogue.", protected
+            )
         for label, rows in _imported(pack):
             found = rows.count()
             if found:

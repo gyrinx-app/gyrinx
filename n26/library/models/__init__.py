@@ -12,6 +12,7 @@ from n26.library.models.actions import (
     FighterChoiceDetail,
     GenerateGangTactic,
     GiveGangCredits,
+    ImproveWeapon,
     MedicalCare,
     ModelCheck,
     ModifyWeaponProfile,
@@ -24,6 +25,8 @@ from n26.library.models.actions import (
     RemoveSelectedEffects,
     ResolveAdvancement,
     TreatModel,
+    WeaponImprovement,
+    WeaponImprovementRank,
 )
 from n26.library.models.assignable import (
     Affiliation,
@@ -147,6 +150,9 @@ __all__ = [
     "TreatModel",
     "ModelCheck",
     "ModifyWeaponProfile",
+    "ImproveWeapon",
+    "WeaponImprovement",
+    "WeaponImprovementRank",
     "RemoveSelectedEffects",
     "ContributeTradePoints",
     "GiveGangCredits",
