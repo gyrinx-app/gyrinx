@@ -15,6 +15,32 @@ from n26.core.operations import Refusal
 from n26.core.views.permissions import _any_campaign_or_404, _any_gang_or_404
 
 
+def _payment_choices(campaign, gang):
+    return [
+        {
+            "id": str(p.pk),
+            "label": f"{p.created:%Y-%m-%d} · {-p.credits_delta}¢ · {p.note or 'Credit adjustment'}",
+        }
+        for p in phase_credits.adjustments(campaign, gang)
+    ]
+
+
+def _receipt_data(receipt):
+    return {
+        "paymentId": str(receipt.payment_id),
+        "amount": -receipt.payment.credits_delta,
+        "method": receipt.method,
+        "actor": receipt.actor.get_username() if receipt.actor else "",
+        "rolls": receipt.rolls,
+        "note": receipt.note,
+        "adjustment": (
+            f"{receipt.payment.created:%Y-%m-%d} · {receipt.payment.note or 'Credit adjustment'}"
+            if receipt.method == "paid"
+            else ""
+        ),
+    }
+
+
 @login_required
 @never_cache
 @require_http_methods(["GET", "POST"])
@@ -30,7 +56,7 @@ def phase_awards(request, pk, gang_pk):
         except CampaignCycleTransition.DoesNotExist, ValidationError:
             raise Http404 from None
         try:
-            phase_credits.settle(
+            receipt = phase_credits.settle(
                 campaign,
                 gang,
                 actor,
@@ -41,7 +67,17 @@ def phase_awards(request, pk, gang_pk):
             )
         except Refusal as exc:
             return JsonResponse({"error": exc.public_message}, status=422)
-        return JsonResponse({"saved": True})
+        return JsonResponse(
+            {
+                "saved": True,
+                "entry": str(entry.pk),
+                "cycle": entry.receipt.get("current_cycle", ""),
+                "receipt": _receipt_data(receipt),
+                "payments": _payment_choices(campaign, gang)
+                if actor.pk == campaign.owner_id
+                else [],
+            }
+        )
 
     arbitrator = actor.pk == campaign.owner_id
     receipts = {
@@ -76,31 +112,12 @@ def phase_awards(request, pk, gang_pk):
                 "cycle": cycle,
                 "terms": offer.amount_label,
                 "eligible": offer.eligible,
-                "receipt": {
-                    "amount": -receipt.payment.credits_delta,
-                    "method": receipt.method,
-                    "actor": receipt.actor.get_username() if receipt.actor else "",
-                    "rolls": receipt.rolls,
-                    "note": receipt.note,
-                    "adjustment": (
-                        f"{receipt.payment.created:%Y-%m-%d} · {receipt.payment.note or 'Credit adjustment'}"
-                        if receipt.method == "paid"
-                        else ""
-                    ),
-                }
-                if receipt
-                else None,
+                "receipt": _receipt_data(receipt) if receipt else None,
             }
         )
     payments = []
     if arbitrator and any(not a["receipt"] for a in awards):
-        payments = [
-            {
-                "id": str(p.pk),
-                "label": f"{p.created:%Y-%m-%d} · {-p.credits_delta}¢ · {p.note or 'Credit adjustment'}",
-            }
-            for p in phase_credits.adjustments(campaign, gang)
-        ]
+        payments = _payment_choices(campaign, gang)
     props = {
         "awards": awards,
         "payments": payments,

@@ -141,3 +141,78 @@ test.each([
     );
     expect(screen.getByLabelText("Reason")).toHaveProperty("value", expected);
 });
+
+test("settling an award preserves the other draft and leaves the empty awards box", async () => {
+    const user = userEvent.setup();
+    const grant = { ...props.awards[0], entry: "grant", name: "Occupation" };
+    const receipt = {
+        amount: 250,
+        method: "paid",
+        actor: "arbitrator",
+        paymentId: "adjustment",
+        rolls: [],
+        adjustment: "Downtime payment",
+        note: "Linked",
+    };
+    const response = (entry: string, savedReceipt = receipt) =>
+        Response.json({
+            saved: true,
+            entry,
+            cycle: "Cycle 4",
+            receipt: savedReceipt,
+            payments: [],
+        });
+    const fetch = vi
+        .fn()
+        .mockRejectedValueOnce(new TypeError("Connection lost"))
+        .mockResolvedValueOnce(response("entry"))
+        .mockResolvedValueOnce(
+            response("grant", {
+                ...receipt,
+                method: "grant",
+                paymentId: "grant-payment",
+                adjustment: "",
+                note: "Occupation credits for Cycle 4",
+            }),
+        );
+    vi.stubGlobal("fetch", fetch);
+    render(<PhaseCredits {...props} awards={[props.awards[0], grant]} />);
+    for (const toggle of screen.getAllByRole("button", {
+        name: "Already paid?",
+    }))
+        await user.click(toggle);
+    for (const radio of screen.getAllByRole("radio")) await user.click(radio);
+    const [first, second] = screen.getAllByLabelText("Reason");
+    await user.type(first, "Linked");
+    await user.type(second, "Already paid at the table");
+    await user.click(
+        screen.getAllByRole("button", { name: "Mark as already paid" })[0],
+    );
+    await user.click(await screen.findByRole("button", { name: "Retry save" }));
+    expect(fetch.mock.calls[1][1].body.toString()).toBe(
+        fetch.mock.calls[0][1].body.toString(),
+    );
+    expect(
+        await screen.findByText("Payment linked by arbitrator"),
+    ).toBeTruthy();
+    expect(screen.getByText("No unused payments are available.")).toBeTruthy();
+    expect(screen.getByLabelText("Reason")).toBe(second);
+    expect(second).toHaveProperty("value", "Already paid at the table");
+    await user.click(screen.getByRole("button", { name: "Cancel" }));
+    await user.click(
+        screen.getByRole("button", { name: "Grant Occupation credits" }),
+    );
+    expect(await screen.findByText("No open awards.")).toBeTruthy();
+    expect(
+        screen.getByRole("heading", { name: "Open awards" }).closest("section")
+            ?.textContent,
+    ).toContain("No open awards.");
+});
+test("keeps the explanation inside Open awards for a gang with no awards", () => {
+    render(<PhaseCredits {...props} awards={[]} />);
+    expect(
+        screen.getByRole("heading", { name: "Open awards" }).closest("section")
+            ?.textContent,
+    ).toContain("Phase awards appear here when Ash Choir");
+    expect(screen.queryByRole("heading", { name: "Receipts" })).toBeNull();
+});

@@ -1553,7 +1553,7 @@ class TestPhaseCredits:
         return before
 
     def test_join_during_downtime_then_collect_afterwards_once(
-        self, downtime, campaign, owner, player, gang_type, client
+        self, downtime, campaign, owner, player, gang_type, client, endpoint_result
     ):
         from django.urls import reverse
 
@@ -1570,13 +1570,19 @@ class TestPhaseCredits:
         player_props = client.get(url).context["props"]
         assert player_props["awards"][0]["eligible"]
         data = {"entry": str(award.entry.pk), "method": "collect"}
-        assert client.post(url, data).status_code == 200
+        result = endpoint_result(client.post(url, data))
+        assert result["entry"] == data["entry"]
+        assert result["payments"] == []
+        assert (
+            result["receipt"]
+            == client.get(url).context["props"]["awards"][0]["receipt"]
+        )
         client.force_login(owner)
         assert (
             client.get(url).context["props"]["recoveryKey"]
             != player_props["recoveryKey"]
         )
-        assert client.post(url, data).status_code == 200
+        assert endpoint_result(client.post(url, data))["receipt"] == result["receipt"]
         receipt = PhaseCreditReceipt.objects.get()
         assert receipt.actor == player and sum(receipt.rolls) == 2
         amount = 25 + sum(n * i for i, n in enumerate(receipt.rolls, 1)) * 10
