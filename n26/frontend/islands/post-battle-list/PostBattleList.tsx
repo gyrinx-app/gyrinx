@@ -182,9 +182,11 @@ export function PostBattleList(props: PostBattleListProps) {
         },
     });
     const [starting, setStarting] = useState("");
+    const [startUncertain, setStartUncertain] = useState(false);
     const [failedStart, setFailedStart] = useState("");
     const [startError, setStartError] = useState("");
     const started = useRef(false);
+    const campaignUnresolved = useRef(false);
     const navigate =
         props.onNavigate ?? ((url: string) => window.location.assign(url));
     const reload = props.onReload;
@@ -198,10 +200,26 @@ export function PostBattleList(props: PostBattleListProps) {
         window.addEventListener("pageshow", restore);
         return () => window.removeEventListener("pageshow", restore);
     }, [reload]);
+    useEffect(() => {
+        function warn(event: BeforeUnloadEvent) {
+            if (!campaignUnresolved.current) return;
+            event.preventDefault();
+            event.returnValue = true;
+        }
+        window.addEventListener("beforeunload", warn);
+        return () => window.removeEventListener("beforeunload", warn);
+    }, []);
 
     async function begin(entry: CampaignEntry) {
-        if (starting || form.pending || form.uncertain) return;
+        if (form.pending || form.uncertain) return;
+        if (
+            campaignUnresolved.current &&
+            (starting !== entry.startUrl || !startUncertain)
+        )
+            return;
+        campaignUnresolved.current = true;
         setStarting(entry.startUrl);
+        setStartUncertain(false);
         setStartError("");
         setFailedStart("");
         try {
@@ -210,15 +228,24 @@ export function PostBattleList(props: PostBattleListProps) {
                 entry.requestKey,
                 props.csrfToken,
             );
+            campaignUnresolved.current = false;
             started.current = true;
             navigate(next);
         } catch (error) {
+            const unknown =
+                !(error instanceof CommandError) || error.outcome === "unknown";
             setFailedStart(entry.startUrl);
             setStartError(
                 error instanceof CommandError
                     ? error.message
                     : "The save could not be confirmed. Retry this save before making another change.",
             );
+            if (unknown) {
+                setStartUncertain(true);
+                return;
+            }
+            campaignUnresolved.current = false;
+            setStartUncertain(false);
             setStarting("");
         }
     }
@@ -297,11 +324,18 @@ export function PostBattleList(props: PostBattleListProps) {
                                 ) : entry.startUrl ? (
                                     <Button
                                         variant="primary"
-                                        busy={starting === entry.startUrl}
+                                        busy={
+                                            starting === entry.startUrl &&
+                                            !startUncertain
+                                        }
                                         disabled={
-                                            Boolean(starting) ||
                                             form.pending ||
-                                            form.uncertain
+                                            form.uncertain ||
+                                            (Boolean(starting) &&
+                                                !(
+                                                    startUncertain &&
+                                                    starting === entry.startUrl
+                                                ))
                                         }
                                         onClick={() => void begin(entry)}
                                     >

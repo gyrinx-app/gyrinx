@@ -175,6 +175,81 @@ test("does not start a draft while recording results", async () => {
     finish(json({ outcome: "saved", nextUrl: editor }));
 });
 
+test("retries only the unconfirmed campaign start", async () => {
+    const other = {
+        ...props.campaign.entries[0],
+        title: "Ambush",
+        startUrl: "/n26/campaigns/dust/battles/ambush/report/choir/",
+        requestKey: "aaaaaaaa-4618-45b6-8d27-e25ca7c2b200",
+    };
+    const fetch = vi.fn().mockResolvedValue({
+        status: 500,
+        headers: new Headers({ "content-type": "text/plain" }),
+        json: async () => ({}),
+    });
+    vi.stubGlobal("fetch", fetch);
+    render(
+        <PostBattleList
+            {...props}
+            campaign={{
+                ...props.campaign,
+                entries: [props.campaign.entries[0], other],
+            }}
+            onNavigate={vi.fn()}
+        />,
+    );
+    const user = userEvent.setup();
+    const [first, second] = screen.getAllByRole<HTMLButtonElement>("button", {
+        name: "Record results",
+    });
+    await user.click(first);
+    expect(await screen.findByText(/Retry this save to check/)).toBeTruthy();
+    expect(first.disabled).toBe(false);
+    expect(second.disabled).toBe(true);
+    expect(
+        screen.getByRole<HTMLButtonElement>("button", { name: "Start draft" })
+            .disabled,
+    ).toBe(true);
+    const leaving = new Event("beforeunload", { cancelable: true });
+    window.dispatchEvent(leaving);
+    expect(leaving.defaultPrevented).toBe(true);
+    await user.click(second);
+    await user.click(screen.getByRole("button", { name: "Start draft" }));
+    expect(fetch).toHaveBeenCalledTimes(1);
+    await user.click(first);
+    await waitFor(() => expect(fetch).toHaveBeenCalledTimes(2));
+    expect(fetch.mock.calls[0][0]).toBe(props.campaign.entries[0].startUrl);
+    expect(fetch.mock.calls[1][0]).toBe(fetch.mock.calls[0][0]);
+    expect(fetch.mock.calls[0][1].body.get("request_key")).toBe(
+        props.campaign.entries[0].requestKey,
+    );
+    expect(fetch.mock.calls[1][1].body.get("request_key")).toBe(
+        props.campaign.entries[0].requestKey,
+    );
+});
+
+test("a refused campaign start can be left for another report", async () => {
+    vi.stubGlobal(
+        "fetch",
+        vi
+            .fn()
+            .mockResolvedValue(
+                json({ errors: { __all__: ["This battle is closed."] } }, 422),
+            ),
+    );
+    render(<PostBattleList {...props} onNavigate={vi.fn()} />);
+    const user = userEvent.setup();
+    await user.click(screen.getByRole("button", { name: "Record results" }));
+    expect(await screen.findByText("This battle is closed.")).toBeTruthy();
+    expect(
+        screen.getByRole<HTMLButtonElement>("button", { name: "Start draft" })
+            .disabled,
+    ).toBe(false);
+    const leaving = new Event("beforeunload", { cancelable: true });
+    window.dispatchEvent(leaving);
+    expect(leaving.defaultPrevented).toBe(false);
+});
+
 test("retries an unconfirmed standalone save", async () => {
     const fetch = vi.fn().mockResolvedValue({
         status: 500,
