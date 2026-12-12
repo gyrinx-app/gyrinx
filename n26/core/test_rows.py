@@ -49,6 +49,53 @@ def card_html(card, mode="edit"):
     )
 
 
+class TestChoiceControls:
+    def test_an_open_choice_and_its_dismiss_share_one_tinted_group(self):
+        card = card_with(
+            skill_choices=[
+                ChoiceLine(
+                    "Primary skill",
+                    None,
+                    href="/skills/",
+                    dismiss_href="/dismiss-skill/",
+                    back="/back/",
+                )
+            ],
+            choices=[
+                ChoiceLine(
+                    "Gang Legacy",
+                    None,
+                    href="/legacy/",
+                    dismiss_href="/dismiss-legacy/",
+                    back="/back/",
+                ),
+                ChoiceLine("Archetype", "Brawler", href="/archetype/", is_full=True),
+            ],
+        )
+        html = card_html(card, "edit")
+        skill = html.find("a", href="/skills/")
+        legacy = html.find("a", href="/legacy/")
+        held = html.find("a", href="/archetype/")
+        assert skill.get_text(strip=True) == "Choose primary skill"
+        assert "bg-ink-100" in skill["class"]
+        assert "bg-transparent" not in skill["class"]
+        group = skill.find_parent(class_="n26-choice-actions")
+        assert group.name == "span"
+        assert group["role"] == "group"
+        assert "py-0.5!" in skill["class"]
+        dismiss = group.find("button")
+        assert dismiss["aria-label"] == "Dismiss Primary skill"
+        assert "n26-button-tint" in dismiss["class"]
+        assert "py-0.5!" in dismiss["class"]
+        assert "bg-transparent" not in dismiss["class"]
+        legacy_group = legacy.find_parent(class_="n26-choice-actions")
+        assert legacy_group.find("form", action="/dismiss-legacy/")
+        assert "bg-ink-100" in legacy["class"]
+        assert "bg-transparent" in held["class"]
+        assert "px-0!" in held["class"]
+        assert held.find_parent(class_="n26-choice-actions") is None
+
+
 class TestGearRowBaseline:
     def test_wrapped_gear_keeps_its_baseline_on_the_first_line(self):
         card = card_with(

@@ -239,7 +239,13 @@ function Information({
     );
 }
 
-export function ChoiceDismiss({ choice }: { choice: CardChoiceControl }) {
+export function ChoiceDismiss({
+    choice,
+    variant = "ghost",
+}: {
+    choice: CardChoiceControl;
+    variant?: "ghost" | "tint";
+}) {
     const controls = useContext(CardControlsContext);
     const href = choice.restoreHref || choice.dismissHref;
     if (!controls || !href) return null;
@@ -266,9 +272,10 @@ export function ChoiceDismiss({ choice }: { choice: CardChoiceControl }) {
             <input type="hidden" name="back" value={choice.back} />
             <Button
                 size="xs"
-                variant="ghost"
+                variant={variant}
                 type="submit"
                 disabled={controls.frozen}
+                className={variant === "tint" ? "py-0.5!" : ""}
                 aria-label={`${choice.restoreHref ? "Restore" : "Dismiss"} ${choice.label}`}
             >
                 {choice.restoreHref ? (
@@ -280,6 +287,52 @@ export function ChoiceDismiss({ choice }: { choice: CardChoiceControl }) {
                 )}
             </Button>
         </form>
+    );
+}
+function ChoicePrompt({
+    prompt,
+    control,
+}: {
+    prompt: string;
+    control?: CardChoiceControl;
+}) {
+    const dismiss = control ? (
+        <ChoiceDismiss
+            choice={control}
+            variant={control.href ? "tint" : "ghost"}
+        />
+    ) : null;
+    if (!control?.href) {
+        return (
+            <>
+                <span className={recipe.prompt}>{prompt}</span>
+                {dismiss}
+            </>
+        );
+    }
+    return (
+        // Not the joined button group: that overlaps its children, and this pair needs a gap.
+        <span className="n26-choice-actions" role="group">
+            <ButtonLink
+                href={control.href}
+                variant="tint"
+                size="xs"
+                className="py-0.5!"
+            >
+                {control.followsStatus && prompt === "Resolve" ? (
+                    <span className="inline-flex items-center gap-1">
+                        Resolve{" "}
+                        <Icon
+                            name="arrow-right"
+                            className="size-3.5 shrink-0"
+                        />
+                    </span>
+                ) : (
+                    prompt
+                )}
+            </ButtonLink>
+            {dismiss}
+        </span>
     );
 }
 function TierControls({ choices }: { choices?: CardChoiceControl[] }) {
@@ -526,30 +579,12 @@ function DetailPart({ part }: { part: Part }) {
                         <span>{part.chosen}</span>
                     ))}
                 {part.chosen !== null && part.prompt && " "}
-                {part.prompt &&
-                    (part.control?.href ? (
-                        <ButtonLink
-                            href={part.control.href}
-                            variant="ghost"
-                            size="xs"
-                        >
-                            {part.control.followsStatus &&
-                            part.prompt === "Resolve" ? (
-                                <span className="inline-flex items-center gap-1">
-                                    Resolve{" "}
-                                    <Icon
-                                        name="arrow-right"
-                                        className="size-3.5 shrink-0"
-                                    />
-                                </span>
-                            ) : (
-                                part.prompt
-                            )}
-                        </ButtonLink>
-                    ) : (
-                        <span className={recipe.prompt}>{part.prompt}</span>
-                    ))}
-                {part.control && <ChoiceDismiss choice={part.control} />}
+                {part.prompt && (
+                    <ChoicePrompt prompt={part.prompt} control={part.control} />
+                )}
+                {!part.prompt && part.control && (
+                    <ChoiceDismiss choice={part.control} />
+                )}
             </span>
         );
     if (part.kind === "names")
