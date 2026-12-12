@@ -42,7 +42,7 @@ from n26.library.authoring import (
 from n26.library.income import income_modifiers, income_of
 from n26.library.models import AssetType
 from n26.library.territory_boons import seed_all as seed_standing
-from n26.tests.fixtures import library_setup
+from n26.tests.fixtures import island_props, library_setup
 from n26.tests.sandbox.actions import (
     add_asset,
     assign,
@@ -359,9 +359,8 @@ class TestSelectableHoldingDisplay:
             (effect.name, effect.value) for effect in context["boons"][0].effects
         ] == [("Income", 10)]
         detail = render_to_string("n26/includes/campaign_asset_detail.html", context)
-        detail_body = BeautifulSoup(detail, "html.parser")
-        assert detail_body.select_one('[data-react-name="territory-boon-choices"]')
-        editor = context["boon_editor"]
+        editor = island_props(detail, "campaign-asset")["editor"]
+        assert editor == context["boon_editor"]
         assert editor["effects"] == []
         assert any(
             part["label"] == "Boon" and part["amount"] == 10
