@@ -9,6 +9,7 @@ from typing import Self
 from django.core.exceptions import ValidationError
 from django.db import models
 from django.urls import reverse
+from ulid import ULID
 
 from gyrinx.typed_manager import ModelObjects
 from n26.core.models.abstract import Archived, Base, Owned
@@ -80,6 +81,8 @@ class CampaignPhaseOccurrence(Base, Archived):
     phase = models.ForeignKey(
         CampaignPhase, on_delete=models.RESTRICT, related_name="occurrences"
     )
+    # Django creates this column from the foreign key. Nothing is assigned here.
+    phase_id: ULID
     position = models.PositiveIntegerField()
     continues_pattern = models.BooleanField(default=False)
 
@@ -142,6 +145,8 @@ class CampaignCycle(Base, Archived):
     phase = models.ForeignKey(
         CampaignPhase, on_delete=models.RESTRICT, related_name="cycles"
     )
+    # Django creates this column from the foreign key. Nothing is assigned here.
+    phase_id: ULID
     phase_occurrence = models.ForeignKey(
         CampaignPhaseOccurrence,
         on_delete=models.RESTRICT,
@@ -149,6 +154,8 @@ class CampaignCycle(Base, Archived):
         null=True,
         blank=True,
     )
+    # Django creates this column from the foreign key. Nothing is assigned here.
+    phase_occurrence_id: ULID | None
     order = models.PositiveIntegerField()
     custom_name = models.CharField(max_length=200, blank=True, default="")
     starts_on = models.DateField(null=True, blank=True)
@@ -242,6 +249,8 @@ class CampaignSchedule(Base):
     active_plan = models.ForeignKey(
         CampaignPlan, on_delete=models.RESTRICT, related_name="active_in"
     )
+    # Django creates this column from the foreign key. Nothing is assigned here.
+    active_plan_id: ULID
     continuation_occurrence = models.ForeignKey(
         CampaignPhaseOccurrence,
         on_delete=models.RESTRICT,
@@ -249,6 +258,8 @@ class CampaignSchedule(Base):
         null=True,
         blank=True,
     )
+    # Django creates this column from the foreign key. Nothing is assigned here.
+    continuation_occurrence_id: ULID | None
     next_position = models.PositiveIntegerField(default=0)
     revision = models.PositiveIntegerField(default=0)
     date_settings = models.JSONField(default=dict)

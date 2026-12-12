@@ -8,6 +8,7 @@ SETTING_GROUPS. New setting kinds require a model and migration.
 from typing import TYPE_CHECKING, Self
 
 from django.db import models
+from ulid import ULID
 
 from gyrinx.typed_manager import ModelObjects
 from n26.core.models.abstract import Base
@@ -96,6 +97,8 @@ class CounterValue(Base):
     assignment = models.OneToOneField(
         "n26.Assignment", on_delete=models.CASCADE, related_name="counter_value"
     )
+    # Django creates this column from the foreign key. Nothing is assigned here.
+    assignment_id: ULID
     value = models.PositiveIntegerField(default=0)
 
     class Meta:

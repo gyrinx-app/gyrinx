@@ -1,5 +1,6 @@
 import logging
 from typing import Self
+from uuid import UUID
 
 from django.core.exceptions import ValidationError
 from django.core.validators import MinValueValidator
@@ -189,6 +190,8 @@ class ListSkillTreeAssignment(Base, Archived):
         on_delete=models.CASCADE,
         help_text="The skill tree chosen for this slot.",
     )
+    # Django creates this column from the foreign key. Nothing is assigned here.
+    skill_category_id: UUID
 
     history = HistoricalRecords()
 

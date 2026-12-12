@@ -11,6 +11,7 @@ kind for hire-time activities, to keep purchase attribution unambiguous.
 from typing import Self
 
 from django.db import models
+from ulid import ULID
 
 from gyrinx.typed_manager import ModelObjects
 from n26.core.models.abstract import Base
@@ -49,6 +50,8 @@ class Activity(Base):
         blank=True,
         related_name="+",
     )
+    # Django creates this column from the foreign key. Nothing is assigned here.
+    closed_id: ULID | None
     trade_points = models.PositiveIntegerField(
         null=True,
         blank=True,

@@ -8,6 +8,7 @@ reusing a completed or failed task. See n26.core.propagation.
 from typing import Self
 
 from django.db import models
+from ulid import ULID
 
 from gyrinx.state_machine import StateMachine, StateMachineAccessor
 from gyrinx.typed_manager import ModelObjects
@@ -25,6 +26,8 @@ class BuiltInPropagationTask(Base):
         on_delete=models.CASCADE,
         related_name="+",
     )
+    # Django creates this column from the foreign key. Nothing is assigned here.
+    default_set_id: ULID
 
     # Instance access returns the accessor. The assignment is the descriptor
     # Django installs; the annotation is the type-checker contract.

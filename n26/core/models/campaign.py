@@ -68,6 +68,8 @@ class Campaign(Base, Owned, Archived):
         db_index=True,
         related_name="n26_campaigns",
     )
+    # Django creates this column from the foreign key. Nothing is assigned here.
+    owner_id: int | None
     name = models.CharField(max_length=200)
     #: What the campaign was founded on. Shared with every other campaign of
     #: the type and edited by staff, so a fix to it reaches running campaigns.

@@ -17,6 +17,8 @@ class EquipReceipt(Base):
     actor = models.ForeignKey(
         "auth.User", on_delete=models.SET_NULL, null=True, related_name="+"
     )
+    # Django creates this column from the foreign key. Nothing is assigned here.
+    actor_id: int | None
     request_key = models.UUIDField(editable=False)
     payload = models.JSONField()
     result = models.JSONField()

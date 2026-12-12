@@ -19,6 +19,7 @@ from typing import TYPE_CHECKING, ClassVar, Self
 from django.core.exceptions import ValidationError
 from django.db import models
 from django.db.models.options import Options
+from ulid import ULID
 
 from gyrinx.typed_manager import ModelObjects
 from n26.core.constraints import NamesAnAssignable, exactly_one_of
@@ -132,6 +133,8 @@ class Assignment(NamesAnAssignable, Base, Archived):
         blank=True,
         related_name="assignments",
     )
+    # Django creates this column from the foreign key. Nothing is assigned here.
+    weapon_profile_id: ULID | None
     weapon_accessory = models.ForeignKey(
         "library.WeaponAccessory",
         on_delete=models.PROTECT,
@@ -195,6 +198,8 @@ class Assignment(NamesAnAssignable, Base, Archived):
         blank=True,
         related_name="assignments",
     )
+    # Django creates this column from the foreign key. Nothing is assigned here.
+    affiliation_id: ULID | None
     hidden = models.ForeignKey(
         "library.Hidden",
         on_delete=models.PROTECT,
@@ -237,6 +242,8 @@ class Assignment(NamesAnAssignable, Base, Archived):
         blank=True,
         related_name="assignments",
     )
+    # Django creates this column from the foreign key. Nothing is assigned here.
+    counter_id: ULID | None
     slot = models.ForeignKey(
         "library.Slot",
         on_delete=models.PROTECT,
@@ -251,6 +258,8 @@ class Assignment(NamesAnAssignable, Base, Archived):
         blank=True,
         related_name="assignments",
     )
+    # Django creates this column from the foreign key. Nothing is assigned here.
+    pickable_id: ULID | None
 
     # Exactly one host must be set.
     gang = models.ForeignKey(
@@ -282,6 +291,8 @@ class Assignment(NamesAnAssignable, Base, Archived):
     caused_by = models.ForeignKey(
         "self", on_delete=models.CASCADE, null=True, blank=True, related_name="caused"
     )
+    # Django creates this column from the foreign key. Nothing is assigned here.
+    caused_by_id: ULID | None
 
     # Treat this as an owner-authored removal, not a grant or visible card line.
     # Assembly applies it as an unconditional suppression. Archiving the removal
@@ -294,6 +305,8 @@ class Assignment(NamesAnAssignable, Base, Archived):
     chosen_for = models.ForeignKey(
         "self", on_delete=models.CASCADE, null=True, blank=True, related_name="picks"
     )
+    # Django creates this column from the foreign key. Nothing is assigned here.
+    chosen_for_id: ULID | None
 
     # Distinguish multiple slots offered by the same anchor. PROTECT retains
     # the authored slot while a player pick references it.
@@ -342,6 +355,8 @@ class Assignment(NamesAnAssignable, Base, Archived):
         blank=True,
         related_name="picks",
     )
+    # Django creates this column from the foreign key. Nothing is assigned here.
+    roll_id: ULID | None
 
     # Record the DefaultAssignment member and carrier that produced a built-in
     # copy. Explicit provenance prevents inferring grants from reason or creation
@@ -354,6 +369,8 @@ class Assignment(NamesAnAssignable, Base, Archived):
         blank=True,
         related_name="+",
     )
+    # Django creates this column from the foreign key. Nothing is assigned here.
+    materialised_from_id: ULID | None
     materialised_for = models.ForeignKey(
         "self",
         on_delete=models.CASCADE,

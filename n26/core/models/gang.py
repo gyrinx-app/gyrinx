@@ -3,6 +3,7 @@ from typing import Protocol, Self
 from django.db import models
 from django.db.models import OuterRef, Subquery, Value
 from django.db.models.functions import Coalesce
+from ulid import ULID
 
 from gyrinx.typed_manager import ModelObjects
 from n26.core.models.abstract import Archived, Base, Owned, Rated
@@ -62,6 +63,8 @@ class Gang(Base, Owned, Archived, Rated):
             "its gang-wide modifiers."
         ),
     )
+    # Django creates this column from the foreign key. Nothing is assigned here.
+    founding_id: ULID | None
     starting_credits = models.PositiveIntegerField(
         null=True,
         blank=True,
