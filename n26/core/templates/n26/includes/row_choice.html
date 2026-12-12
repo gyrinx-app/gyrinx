@@ -2,19 +2,24 @@
 One independently addressable question within a composed heading.
 Named prompts stay beside their Skills or Powers facts. Other questions retain
 their own pick, add and dismissal controls, even when several share a heading.
+An open choice with an address shares one tinted group with its dismiss.
+The group is a span: it sits inside the row's span, and c-n26.button-group is a div.
 {% endcomment %}
 {% if named_prompt %}
     <c-n26.model-card.mode when="gang view edit">
-        <span class="inline-flex items-center gap-0">
-            {% if choice.href %}
-                <c-ui.button href="{{ choice.href }}" variant="ghost" size="xs">
+        {% if choice.href %}
+            <span class="n26-button-group inline-flex items-stretch" role="group">
+                <c-ui.button href="{{ choice.href }}" variant="tint" size="xs">
                     Choose {{ choice.kind_label|lower }}
                 </c-ui.button>
-            {% else %}
+                <c-n26.choice-dismiss :choice="choice" variant="tint" />
+            </span>
+        {% else %}
+            <span class="inline-flex items-center gap-0">
                 <span class="text-xs text-muted">Choose {{ choice.kind_label|lower }}</span>
-            {% endif %}
-            <c-n26.choice-dismiss :choice="choice" />
-        </span>
+                <c-n26.choice-dismiss :choice="choice" />
+            </span>
+        {% endif %}
     </c-n26.model-card.mode>
 {% else %}
     {% if mode == "readonly" %}
@@ -32,13 +37,38 @@ their own pick, add and dismissal controls, even when several share a heading.
                 {{ choice.chosen }}
             {% endif %}
         {% endif %}
-        {% if not choice.is_full %}
-            {% if choice.takes_several %}
-                {% if choice.href %}<c-ui.button href="{{ choice.href }}" variant="ghost" size="xs">Add</c-ui.button>{% else %}<span class="text-xs text-muted">Add</span>{% endif %}
-            {% elif not choice.is_resolved %}
-                {% if choice.href %}<c-ui.button href="{{ choice.href }}" variant="ghost" size="xs">{% if choice.follows_status %}<span class="inline-flex items-center gap-1">Resolve <c-n26.icon name="arrow-right" class="size-3.5 shrink-0" /></span>{% else %}Choose{% endif %}</c-ui.button>{% else %}<span class="text-xs text-muted">Choose</span>{% endif %}
+        {% if not choice.is_full and choice.href %}
+            {% if choice.takes_several or not choice.is_resolved %}
+                <span class="n26-button-group inline-flex items-stretch" role="group">
+                    {% if choice.takes_several %}
+                        <c-ui.button href="{{ choice.href }}" variant="tint" size="xs">
+                            Add
+                        </c-ui.button>
+                    {% else %}
+                        <c-ui.button href="{{ choice.href }}" variant="tint" size="xs">
+                            {% if choice.follows_status %}
+                                <span class="inline-flex items-center gap-1">Resolve
+                                    <c-n26.icon name="arrow-right" class="size-3.5 shrink-0" />
+                                </span>
+                            {% else %}
+                                Choose
+                            {% endif %}
+                        </c-ui.button>
+                    {% endif %}
+                    <c-n26.choice-dismiss :choice="choice" variant="tint" />
+                </span>
+            {% else %}
+                <c-n26.choice-dismiss :choice="choice" />
             {% endif %}
+        {% elif not choice.is_full %}
+            {% if choice.takes_several %}
+                <span class="text-xs text-muted">Add</span>
+            {% elif not choice.is_resolved %}
+                <span class="text-xs text-muted">Choose</span>
+            {% endif %}
+            <c-n26.choice-dismiss :choice="choice" />
+        {% else %}
+            <c-n26.choice-dismiss :choice="choice" />
         {% endif %}
-        <c-n26.choice-dismiss :choice="choice" />
     {% endif %}
 {% endif %}

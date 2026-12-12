@@ -269,3 +269,16 @@ test("cards outside Equip submit counter steps as independent native forms", () 
         ).disabled,
     ).toBe(true);
 });
+
+test("an open choice and its dismiss share one tinted group", () => {
+    render(<ModelCard card={card} csrfToken="fresh" frozen={false} />);
+    const choose = screen.getByRole("link", { name: "Choose skills" });
+    const dismiss = screen.getByRole("button", { name: "Dismiss Skills" });
+    const group = choose.parentElement;
+    expect(group?.getAttribute("role")).toBe("group");
+    expect(group?.className).toContain("n26-button-group");
+    expect(dismiss.closest("[role=group]")).toBe(group);
+    expect(choose.className).toContain("bg-ink-100");
+    expect(choose.className).not.toContain("bg-transparent");
+    expect(dismiss.className).toContain("n26-button-tint");
+});
