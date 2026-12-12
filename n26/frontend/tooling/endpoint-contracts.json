@@ -152,7 +152,13 @@
       "n26/frontend/islands/post-battle-list/PostBattleList.tsx#startCampaign postForm"
     ],
     "django_test": "n26/tests/test_views_post_battle.py::TestRecordResultsEntry::test_json_list_starts_the_campaign_report",
-    "react_test": "n26/frontend/islands/post-battle-list/PostBattleList.test.tsx::records a campaign battle with its request key"
+    "react_test": "n26/frontend/islands/post-battle-list/PostBattleList.test.tsx::records a campaign battle with its request key",
+    "recovery_sites": [
+      {
+        "site": "n26/frontend/islands/post-battle-list/PostBattleList.tsx#PostBattleList.restore reload",
+        "react_test": "n26/frontend/islands/post-battle-list/PostBattleList.test.tsx::reloads a restored list after recording results"
+      }
+    ]
   },
   "Post-battle list / start standalone report": {
     "page": "n26-gang-post-battle",
