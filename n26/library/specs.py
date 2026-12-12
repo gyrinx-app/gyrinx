@@ -357,6 +357,7 @@ def _build_registry():
         BuiltInAction,
         CampaignType,
         Category,
+        ChangeFittings,
         ChangesCategory,
         ChangesStat,
         Collection,
@@ -1326,6 +1327,31 @@ def _build_registry():
             identity=None,
         ),
         Spec(
+            authoring.change_fittings,
+            {
+                "name": Text(source=(ChangeFittings, "name")),
+                "host_category": One(
+                    model=Category,
+                    source=(ChangeFittings, "host_category"),
+                    optional=True,
+                ),
+                "fitting_category": One(
+                    model=Category,
+                    source=(ChangeFittings, "fitting_category"),
+                    optional=True,
+                ),
+                "collection": One(
+                    model=Collection,
+                    source=(ChangeFittings, "collection"),
+                    optional=True,
+                    filters={"prices_its_entries": True},
+                ),
+                "maximum": Int(source=(ChangeFittings, "maximum")),
+            },
+            model=ChangeFittings,
+            identity="name",
+        ),
+        Spec(
             authoring.improve_weapon,
             {
                 "name": Text(source=(ImproveWeapon, "name")),
@@ -1532,6 +1558,11 @@ def _build_registry():
                 "name": Text(source=(Outcome, "name")),
                 "treat_model": One(
                     model=TreatModel, source=(Outcome, "treat_model"), optional=True
+                ),
+                "change_fittings": One(
+                    model=ChangeFittings,
+                    source=(Outcome, "change_fittings"),
+                    optional=True,
                 ),
                 "improve_weapon": One(
                     model=ImproveWeapon,

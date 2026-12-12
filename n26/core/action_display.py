@@ -110,6 +110,7 @@ def page_data(request, page, target, *, errors=None, conflict=False):
             if "tactic_tables" in context
             else None,
             "medicalOptions": context.get("medical_options"),
+            "fittings": context.get("fittings"),
             "weaponProfiles": context.get("weapon_profiles"),
             "wholeWeapons": context.get("whole_weapons", False),
             "modelChoices": context.get("model_choices"),

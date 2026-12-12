@@ -20,6 +20,7 @@ from n26.library.forms import cross_pack_refusal
 from n26.library.models import (
     Action,
     Category,
+    Collection,
     Counter,
     MedicalCare,
     Modifier,
@@ -259,6 +260,8 @@ def outcome_choice_editor(request, outcome):
 def _outcome_detail(row):
     if row.treat_model_id:
         return f"Treat another fighter’s {row.treat_model.slot_type} on a {row.treat_model.threshold}+"
+    if row.change_fittings_id:
+        return "Change fitted equipment"
     if row.improve_weapon_id:
         return "Improve every profile on one owned weapon"
     if row.modify_weapon_profile_id:
@@ -332,6 +335,7 @@ def new_action(request):
             "builder": {
                 "draft": draft,
                 "counters": _options(Counter),
+                "purchaseCollections": _options(Collection, prices_its_entries=True),
                 "rankTables": [
                     {
                         "value": str(row.pk),

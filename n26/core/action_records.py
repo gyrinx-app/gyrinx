@@ -22,6 +22,7 @@ from n26.core.models.action_record import RESERVING_STATES
 from n26.core.operations import LibraryError, Refusal
 from n26.library.fighter_action_content import TRAIN, is_standard_action
 from n26.library.models import (
+    ChangeFittings,
     GenerateGangTactic,
     ImproveWeapon,
     ModelCheck,
@@ -285,6 +286,7 @@ def eligible_outcomes(action, fighter):
             "outcome__apply_changes",
             "outcome__remove_selected_effects",
             "outcome__modify_weapon_profile",
+            "outcome__change_fittings",
             "outcome__improve_weapon",
             "outcome__model_check",
             "outcome__treat_model",
@@ -316,6 +318,7 @@ def _content_snapshot(action):
         "outcome__apply_changes",
         "outcome__remove_selected_effects",
         "outcome__modify_weapon_profile",
+        "outcome__change_fittings",
         "outcome__improve_weapon",
         "outcome__model_check",
         "outcome__treat_model",
@@ -365,6 +368,10 @@ def _content_snapshot(action):
 def _operation_snapshot(configured):
     from n26.library.models import ApplyChanges, AugmentCarriedItem, ResolveAdvancement
 
+    if isinstance(configured, ChangeFittings):
+        from n26.core import fitting_actions
+
+        return fitting_actions.definition(configured)
     if isinstance(configured, (ModifyWeaponProfile, ImproveWeapon)):
         from n26.core import weapon_profile_actions
 
@@ -447,10 +454,14 @@ def post_payment_counters(quote):
     }
 
 
-def _target_snapshot(record, configured, terms, *, quote=None):
+def _target_snapshot(record, configured, terms, *, quote=None, actor=None):
     """Exact player state a typed outcome will read when it writes."""
     from n26.library.models import ApplyChanges, AugmentCarriedItem, ResolveAdvancement
 
+    if isinstance(configured, ChangeFittings):
+        from n26.core import fitting_actions
+
+        return fitting_actions.preview(record, configured, terms, quote, actor=actor)
     if isinstance(configured, (ModifyWeaponProfile, ImproveWeapon)):
         from n26.core import weapon_profile_actions
 
@@ -916,14 +927,16 @@ def review_action(op, record, *, outcome, terms=None):
     record.review = {
         "price": quote.snapshot(),
         "content": _content_snapshot(record.action),
-        "target": _target_snapshot(record, configured, record.terms, quote=quote),
+        "target": _target_snapshot(
+            record, configured, record.terms, quote=quote, actor=op.actor
+        ),
         "terms": record.terms,
     }
     record.save(update_fields=["outcome", "revision", "terms", "review", "modified"])
     return record
 
 
-def preview_changes_review(record, *, target=None):
+def preview_changes_review(record, *, target=None, actor=None):
     """Read current balances and targets without changing a saved draft."""
     quote = _outcome_quote(record, record.outcome, record.terms)
     return {
@@ -932,7 +945,7 @@ def preview_changes_review(record, *, target=None):
         "target": target
         if target is not None
         else _target_snapshot(
-            record, record.outcome.operation, record.terms, quote=quote
+            record, record.outcome.operation, record.terms, quote=quote, actor=actor
         ),
         "terms": deepcopy(record.terms),
     }
@@ -1100,6 +1113,14 @@ def _prepare_outcome(op, record, configured, quote, target):
     """Validate one typed outcome and return its transactional writer."""
     from n26.library.models import ApplyChanges, AugmentCarriedItem, ResolveAdvancement
 
+    if isinstance(configured, ChangeFittings):
+        from n26.core import fitting_actions
+
+        return fitting_actions.prepare(op, record, configured, quote, target)
+    if not _review_target_matches(
+        record, configured, record.terms, target, quote=quote
+    ):
+        raise Refusal("The fighter changed. Review this action again.")
     if isinstance(configured, (ModifyWeaponProfile, ImproveWeapon)):
         from n26.core import weapon_profile_actions
 
@@ -1257,6 +1278,7 @@ def complete_action(op, record, *, revision, review, outcome):
                 ApplyChanges,
                 RemoveSelectedEffects,
                 GenerateGangTactic,
+                ChangeFittings,
                 ImproveWeapon,
                 ModifyWeaponProfile,
                 ModelCheck,
@@ -1276,6 +1298,7 @@ def complete_action(op, record, *, revision, review, outcome):
             "outcome__apply_changes",
             "outcome__remove_selected_effects",
             "outcome__modify_weapon_profile",
+            "outcome__change_fittings",
             "outcome__improve_weapon",
             "outcome__model_check",
             "outcome__treat_model",
@@ -1297,11 +1320,9 @@ def complete_action(op, record, *, revision, review, outcome):
     configured = outcome.operation
     if configured is None:
         raise LibraryError(f"{outcome} has no operation.")
-    if not _review_target_matches(
-        record, configured, record.terms, review.get("target"), quote=quote
-    ):
-        raise Refusal("The fighter changed. Review this action again.")
-    apply_outcome = _prepare_outcome(op, record, configured, quote, review["target"])
+    apply_outcome = _prepare_outcome(
+        op, record, configured, quote, review.get("target")
+    )
     rating_before = record.fighter.recompute_rating()
     _pay(op, record, quote)
     applied = apply_outcome()

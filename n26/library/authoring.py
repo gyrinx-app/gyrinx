@@ -1155,6 +1155,7 @@ def create_outcome(
     treat_model=None,
     model_check=None,
     modify_weapon_profile=None,
+    change_fittings=None,
     improve_weapon=None,
     generate_gang_tactic=None,
     remove_selected_effects=None,
@@ -1171,6 +1172,7 @@ def create_outcome(
         "TreatModel": "treat_model",
         "ModelCheck": "model_check",
         "ModifyWeaponProfile": "modify_weapon_profile",
+        "ChangeFittings": "change_fittings",
         "ImproveWeapon": "improve_weapon",
         "GenerateGangTactic": "generate_gang_tactic",
         "RemoveSelectedEffects": "remove_selected_effects",
@@ -1182,6 +1184,7 @@ def create_outcome(
         "treat_model": treat_model,
         "model_check": model_check,
         "modify_weapon_profile": modify_weapon_profile,
+        "change_fittings": change_fittings,
         "improve_weapon": improve_weapon,
         "generate_gang_tactic": generate_gang_tactic,
         "remove_selected_effects": remove_selected_effects,
@@ -1289,6 +1292,24 @@ def treat_model(
     config.save()
     config.profiles.set(profiles)
     return config
+
+
+@guarded_write
+def change_fittings(
+    name, host_category=None, fitting_category=None, collection=None, maximum=None
+):
+    from n26.library.models import ChangeFittings
+
+    rule = ChangeFittings(
+        name=name,
+        host_category=host_category,
+        fitting_category=fitting_category,
+        collection=collection,
+        maximum=maximum,
+    )
+    rule.full_clean()
+    rule.save()
+    return rule
 
 
 @guarded_write

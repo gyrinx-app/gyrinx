@@ -1733,3 +1733,148 @@ test("medical decisions update the receipt before choosing what happens to equip
     expect(due()).toBe("0¢");
     expect(screen.getByLabelText("Equipment")).toBeTruthy();
 });
+
+test.each([
+    "",
+    JSON.stringify({
+        host: "old mount",
+        remove: "old rack",
+        fit: "old kit",
+        override: true,
+    }),
+    JSON.stringify({ host: "mount", fit: "old kit", override: true }),
+])(
+    "recovers fitting selection %s and submits a swap at the final limit",
+    async (selection) => {
+        const user = userEvent.setup();
+        const part = {
+            key: "rack",
+            name: "Cargo rack",
+            source: "Fitted",
+            value: 12,
+            notes: [],
+        };
+        const { container } = render(
+            <ActionWorkflow
+                {...props}
+                values={{ ...props.values, selection }}
+                fields={["selection"]}
+                hiddenFields={["selection"]}
+                facts={{
+                    ...props.facts,
+                    stage: "choose",
+                    submit_label: "Review",
+                    fittings: {
+                        credits: 50,
+                        maximum: 1,
+                        hosts: [
+                            {
+                                key: "mount",
+                                name: "Ridge runner",
+                                parts: [part],
+                                options: [
+                                    {
+                                        ...part,
+                                        key: "stash:lamp",
+                                        source: "Gang stash",
+                                        name: "Trail lamp",
+                                    },
+                                    {
+                                        ...part,
+                                        key: "buy:kit",
+                                        source: "Purchase",
+                                        name: "Workshop kit",
+                                        value: 75,
+                                    },
+                                ],
+                            },
+                        ],
+                    },
+                }}
+            />,
+        );
+        const review = screen.getByRole("button", { name: "Review" });
+        expect(review).toHaveProperty("disabled", true);
+        await user.click(screen.getByRole("radio", { name: "Trail lamp" }));
+        expect(review).toHaveProperty("disabled", true);
+        await user.click(
+            screen.getByRole("checkbox", { name: /Continue above/ }),
+        );
+        expect(review).toHaveProperty("disabled", false);
+        await user.click(screen.getByRole("radio", { name: "Cargo rack" }));
+        expect(screen.queryByRole("checkbox")).toBeNull();
+        const fields = new FormData(container.querySelector("form")!);
+        expect(JSON.parse(String(fields.get("selection")))).toEqual({
+            host: "mount",
+            remove: "rack",
+            fit: "stash:lamp",
+            override: false,
+        });
+        await user.click(screen.getByRole("radio", { name: "Workshop kit" }));
+        expect(review).toHaveProperty("disabled", true);
+    },
+);
+
+test.each(["choose", "review"])(
+    "retains the fitting and price after a lost %s response and reload",
+    async (stage) => {
+        vi.stubGlobal("fetch", vi.fn().mockRejectedValue(new Error("lost")));
+        const choose = stage === "choose";
+        const flow = {
+            ...reviewProps,
+            fields: choose ? ["selection"] : reviewProps.fields,
+            hiddenFields: choose ? ["selection"] : reviewProps.hiddenFields,
+            values: {
+                ...reviewProps.values,
+                target_step: stage,
+                selection: JSON.stringify({ host: "bike", fit: "buy:kit" }),
+            },
+            facts: {
+                ...reviewProps.facts,
+                stage,
+                submit_label: choose ? "Review" : "Confirm",
+                receipt: choose
+                    ? []
+                    : [
+                          { label: "Equipment", value: "Bike" },
+                          { label: "Buy and fit", value: "Harness" },
+                          { label: "Purchase price", value: "30¢" },
+                      ],
+                fittings: choose
+                    ? {
+                          credits: 50,
+                          maximum: 2,
+                          hosts: [
+                              {
+                                  key: "bike",
+                                  name: "Bike",
+                                  parts: [],
+                                  options: [
+                                      {
+                                          key: "buy:kit",
+                                          name: "Harness",
+                                          value: 30,
+                                          source: "Purchase",
+                                          notes: [],
+                                      },
+                                  ],
+                              },
+                          ],
+                      }
+                    : undefined,
+            },
+        };
+        const page = render(<ActionWorkflow {...flow} />);
+        await userEvent.click(
+            screen.getByRole("button", { name: flow.facts.submit_label }),
+        );
+        page.unmount();
+        render(<ActionWorkflow {...flow} />);
+        expect(screen.getByText(/Buy and fit: Harness/).textContent).toMatch(
+            /30¢/,
+        );
+        expect(screen.getByText(/Buy and fit: Harness/).textContent).toMatch(
+            /Bike/,
+        );
+    },
+);

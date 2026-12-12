@@ -389,6 +389,7 @@ Equipment List,Escher,Wargear,Personal equipment,Respirator,,12,
     def test_importing_lands_the_preview_then_reloads_and_repeats_without_duplicates(
         self, author, client, foundation
     ):
+        initial_wargear = Wargear.objects.count()
         hold_all(client)
         client.get(PREVIEW_URL)
 
@@ -396,7 +397,7 @@ Equipment List,Escher,Wargear,Personal equipment,Respirator,,12,
         body = response.content.decode()
 
         assert Weapon.objects.count() == 6
-        assert Wargear.objects.count() == 2
+        assert Wargear.objects.count() == initial_wargear + 2
         assert Profile.objects.count() == 3
         assert Collection.objects.filter(name="Escher Equipment List").exists()
         assert "Created" in body
@@ -408,6 +409,7 @@ Equipment List,Escher,Wargear,Personal equipment,Respirator,,12,
         client.post(PREVIEW_URL, follow=True)
 
         assert Weapon.objects.count() == weapons
+        assert Wargear.objects.count() == initial_wargear + 2
 
     def test_a_stale_append_returns_to_the_preview_without_reporting_success(
         self, author, client, foundation, monkeypatch
