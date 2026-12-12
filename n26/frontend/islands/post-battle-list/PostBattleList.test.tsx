@@ -142,3 +142,60 @@ test("keeps a refused date beside the field", async () => {
         "2026-09-20",
     );
 });
+
+test("keeps report links out of the shared busy handler", () => {
+    render(<PostBattleList {...props} />);
+    expect(
+        document.getElementById("campaign-battles")?.getAttribute("data-busy"),
+    ).toBe("off");
+    expect(
+        document
+            .getElementById("standalone-reports")
+            ?.getAttribute("data-busy"),
+    ).toBe("off");
+});
+
+test("does not start a draft while recording results", async () => {
+    let finish: (value: unknown) => void = () => {};
+    const fetch = vi.fn().mockReturnValue(
+        new Promise((resolve) => {
+            finish = resolve;
+        }),
+    );
+    vi.stubGlobal("fetch", fetch);
+    render(<PostBattleList {...props} onNavigate={vi.fn()} />);
+    const user = userEvent.setup();
+    await user.click(screen.getByRole("button", { name: "Record results" }));
+    const start = screen.getByRole<HTMLButtonElement>("button", {
+        name: "Start draft",
+    });
+    expect(start.disabled).toBe(true);
+    await user.click(start);
+    expect(fetch).toHaveBeenCalledTimes(1);
+    finish(json({ outcome: "saved", nextUrl: editor }));
+});
+
+test("retries an unconfirmed standalone save", async () => {
+    const fetch = vi.fn().mockResolvedValue({
+        status: 500,
+        headers: new Headers({ "content-type": "text/plain" }),
+        json: async () => ({}),
+    });
+    vi.stubGlobal("fetch", fetch);
+    render(<PostBattleList {...props} onNavigate={vi.fn()} />);
+    const user = userEvent.setup();
+    const start = screen.getByRole<HTMLButtonElement>("button", {
+        name: "Start draft",
+    });
+    await user.click(start);
+    expect(await screen.findByText(/Retry this save/)).toBeTruthy();
+    expect(start.disabled).toBe(false);
+    expect((screen.getByLabelText("Date") as HTMLInputElement).disabled).toBe(
+        true,
+    );
+    await user.click(start);
+    await waitFor(() => expect(fetch).toHaveBeenCalledTimes(2));
+    expect(fetch.mock.calls[0][1].body.toString()).toBe(
+        fetch.mock.calls[1][1].body.toString(),
+    );
+});

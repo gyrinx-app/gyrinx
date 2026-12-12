@@ -137,6 +137,7 @@ function ReportSection({
     return (
         <section
             id={id}
+            data-busy="off"
             className="border border-box-border bg-surface p-4 sm:p-6"
         >
             <Stack spacing="compact">
@@ -199,7 +200,7 @@ export function PostBattleList(props: PostBattleListProps) {
     }, [reload]);
 
     async function begin(entry: CampaignEntry) {
-        if (starting || form.pending) return;
+        if (starting || form.pending || form.uncertain) return;
         setStarting(entry.startUrl);
         setStartError("");
         setFailedStart("");
@@ -223,6 +224,10 @@ export function PostBattleList(props: PostBattleListProps) {
     }
 
     function onSubmit(event: FormEvent<HTMLFormElement>) {
+        if (starting) {
+            event.preventDefault();
+            return;
+        }
         void form.save(event);
     }
 
@@ -293,7 +298,11 @@ export function PostBattleList(props: PostBattleListProps) {
                                     <Button
                                         variant="primary"
                                         busy={starting === entry.startUrl}
-                                        disabled={Boolean(starting)}
+                                        disabled={
+                                            Boolean(starting) ||
+                                            form.pending ||
+                                            form.uncertain
+                                        }
                                         onClick={() => void begin(entry)}
                                     >
                                         {entry.label}
@@ -407,7 +416,7 @@ export function PostBattleList(props: PostBattleListProps) {
                         type="submit"
                         variant="success"
                         busy={form.pending}
-                        disabled={form.pending || form.uncertain}
+                        disabled={form.pending || Boolean(starting)}
                     >
                         Start draft
                     </Button>
