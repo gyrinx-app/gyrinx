@@ -2,17 +2,17 @@
 One independently addressable question within a composed heading.
 Named prompts stay beside their Skills or Powers facts. Other questions retain
 their own pick, add and dismissal controls, even when several share a heading.
-An open choice with an address shares one tinted group with its dismiss.
-The group is a span: it sits inside the row's span, and c-n26.button-group is a div.
+An open choice with an address sits in n26-choice-actions with its dismiss.
+That span is not c-n26.button-group: the group component overlaps its children, and this row needs a gap.
 {% endcomment %}
 {% if named_prompt %}
     <c-n26.model-card.mode when="gang view edit">
         {% if choice.href %}
-            <span class="n26-button-group inline-flex items-stretch" role="group">
-                <c-ui.button href="{{ choice.href }}" variant="tint" size="xs">
+            <span class="n26-choice-actions" role="group">
+                <c-ui.button href="{{ choice.href }}" variant="tint" size="xs" class="py-0.5!">
                     Choose {{ choice.kind_label|lower }}
                 </c-ui.button>
-                <c-n26.choice-dismiss :choice="choice" variant="tint" />
+                <c-n26.choice-dismiss :choice="choice" variant="tint" button_class="py-0.5!" />
             </span>
         {% else %}
             <span class="inline-flex items-center gap-0">
@@ -39,13 +39,13 @@ The group is a span: it sits inside the row's span, and c-n26.button-group is a 
         {% endif %}
         {% if not choice.is_full and choice.href %}
             {% if choice.takes_several or not choice.is_resolved %}
-                <span class="n26-button-group inline-flex items-stretch" role="group">
+                <span class="n26-choice-actions" role="group">
                     {% if choice.takes_several %}
-                        <c-ui.button href="{{ choice.href }}" variant="tint" size="xs">
+                        <c-ui.button href="{{ choice.href }}" variant="tint" size="xs" class="py-0.5!">
                             Add
                         </c-ui.button>
                     {% else %}
-                        <c-ui.button href="{{ choice.href }}" variant="tint" size="xs">
+                        <c-ui.button href="{{ choice.href }}" variant="tint" size="xs" class="py-0.5!">
                             {% if choice.follows_status %}
                                 <span class="inline-flex items-center gap-1">Resolve
                                     <c-n26.icon name="arrow-right" class="size-3.5 shrink-0" />
@@ -55,7 +55,7 @@ The group is a span: it sits inside the row's span, and c-n26.button-group is a 
                             {% endif %}
                         </c-ui.button>
                     {% endif %}
-                    <c-n26.choice-dismiss :choice="choice" variant="tint" />
+                    <c-n26.choice-dismiss :choice="choice" variant="tint" button_class="py-0.5!" />
                 </span>
             {% else %}
                 <c-n26.choice-dismiss :choice="choice" />

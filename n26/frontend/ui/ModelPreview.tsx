@@ -275,6 +275,7 @@ export function ChoiceDismiss({
                 variant={variant}
                 type="submit"
                 disabled={controls.frozen}
+                className={variant === "tint" ? "py-0.5!" : ""}
                 aria-label={`${choice.restoreHref ? "Restore" : "Dismiss"} ${choice.label}`}
             >
                 {choice.restoreHref ? (
@@ -310,9 +311,14 @@ function ChoicePrompt({
         );
     }
     return (
-        // A span, not a div: this sits inside the row's span.
-        <span className={cotton.buttonGroup} role="group">
-            <ButtonLink href={control.href} variant="tint" size="xs">
+        // Not the joined button group: that overlaps its children, and this pair needs a gap.
+        <span className="n26-choice-actions" role="group">
+            <ButtonLink
+                href={control.href}
+                variant="tint"
+                size="xs"
+                className="py-0.5!"
+            >
                 {control.followsStatus && prompt === "Resolve" ? (
                     <span className="inline-flex items-center gap-1">
                         Resolve{" "}

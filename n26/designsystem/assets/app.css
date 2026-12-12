@@ -1413,6 +1413,18 @@ dialog:modal {
 }
 
 /*
+ * A choice and its dismiss sit in a sentence. One pixel between them keeps the
+ * dismiss associated without painting the two fills into one block. The leading
+ * margin keeps that fill off the words before it.
+ */
+.n26-choice-actions {
+    display: inline-flex;
+    align-items: stretch;
+    gap: 1px;
+    margin-inline-start: 0.25rem;
+}
+
+/*
  * Keep joined-button overrides unlayered to outrank rounded-button utilities. Include
  * wrapped dropdown triggers while excluding menu items and scriptless action lists;
  * preserve selector specificity so end-button rounding still wins.

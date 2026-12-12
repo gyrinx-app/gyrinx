@@ -276,7 +276,9 @@ test("an open choice and its dismiss share one tinted group", () => {
     const dismiss = screen.getByRole("button", { name: "Dismiss Skills" });
     const group = choose.parentElement;
     expect(group?.getAttribute("role")).toBe("group");
-    expect(group?.className).toContain("n26-button-group");
+    expect(group?.className).toContain("n26-choice-actions");
+    expect(choose.className).toContain("py-0.5!");
+    expect(dismiss.className).toContain("py-0.5!");
     expect(dismiss.closest("[role=group]")).toBe(group);
     expect(choose.className).toContain("bg-ink-100");
     expect(choose.className).not.toContain("bg-transparent");

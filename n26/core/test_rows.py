@@ -79,19 +79,21 @@ class TestChoiceControls:
         assert skill.get_text(strip=True) == "Choose primary skill"
         assert "bg-ink-100" in skill["class"]
         assert "bg-transparent" not in skill["class"]
-        group = skill.find_parent(class_="n26-button-group")
+        group = skill.find_parent(class_="n26-choice-actions")
         assert group.name == "span"
         assert group["role"] == "group"
+        assert "py-0.5!" in skill["class"]
         dismiss = group.find("button")
         assert dismiss["aria-label"] == "Dismiss Primary skill"
         assert "n26-button-tint" in dismiss["class"]
+        assert "py-0.5!" in dismiss["class"]
         assert "bg-transparent" not in dismiss["class"]
-        legacy_group = legacy.find_parent(class_="n26-button-group")
+        legacy_group = legacy.find_parent(class_="n26-choice-actions")
         assert legacy_group.find("form", action="/dismiss-legacy/")
         assert "bg-ink-100" in legacy["class"]
         assert "bg-transparent" in held["class"]
         assert "px-0!" in held["class"]
-        assert held.find_parent(class_="n26-button-group") is None
+        assert held.find_parent(class_="n26-choice-actions") is None
 
 
 class TestGearRowBaseline:
