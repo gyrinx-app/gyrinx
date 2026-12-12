@@ -70,6 +70,38 @@ describe("model preview", () => {
         expect(xp.textContent).toContain("/");
     });
 
+    it("keeps several gear names in one shrinking child of the flex box", () => {
+        const details = sample.details.map((row) =>
+            row.label === "Gear"
+                ? {
+                      ...row,
+                      parts: [
+                          {
+                              kind: "gear" as const,
+                              lines: [
+                                  line,
+                                  {
+                                      text: "Archaic displacer",
+                                      explanation: "",
+                                      choices: [],
+                                  },
+                              ],
+                          },
+                      ],
+                  }
+                : row,
+        );
+        render(<ModelPreview {...sample} details={details} />);
+        const mesh = screen.getByText(/Mesh armour/);
+        const displacer = screen.getByText("Archaic displacer");
+        const shrink = mesh.closest(".min-w-0");
+        expect(shrink).toBe(displacer.closest(".min-w-0"));
+        expect(shrink?.parentElement?.className).toContain("inline-flex");
+        expect(shrink?.parentElement?.className).toContain("items-baseline");
+        expect(shrink?.parentElement?.contains(mesh)).toBe(true);
+        expect(shrink?.parentElement?.contains(displacer)).toBe(true);
+    });
+
     it("preserves formatted stats, weapons, choices and zero values", () => {
         render(<ModelPreview {...sample} />);
         const stats = screen.getByRole("table", { name: "Characteristics" });

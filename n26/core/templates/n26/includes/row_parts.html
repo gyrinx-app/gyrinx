@@ -4,18 +4,23 @@ Typed members of a composed row. Grouping happens in Python; every source keeps
 its own name, provenance and controls. slot_style retains the gang detail-list
 choice presentation. Card mode and htmx are supplied by the surrounding card.
 Keep each separator with its source so it cannot wrap onto a line on its own.
+Gear and asset groups use an inline flex box, and the value sits in a child
+that can shrink. An inline-block's baseline is its last line. The card grid
+aligns the label to that baseline, so wrapped text is drawn across the row above.
 {% endcomment %}
 {% visible_row_parts parts mode as displayed_parts %}
 {% for part in displayed_parts %}
     {% if part.kind == "gear" %}
-        <div class="inline-block max-w-full align-baseline">
-            {% include "n26/includes/gear_lines.html" with lines=part.value has_actions=part.has_actions %}
-            {% if not forloop.last %}<span class="me-2">,</span>{% endif %}
+        <div class="inline-flex max-w-full items-baseline gap-0">
+            <div class="min-w-0">
+                {% include "n26/includes/gear_lines.html" with lines=part.value has_actions=part.has_actions %}
+            </div>
+            {% if not forloop.last %}<span class="me-2 shrink-0">,</span>{% endif %}
         </div>
     {% elif part.kind == "asset_group" %}
-        <div class="inline-block max-w-full align-baseline">
-            {% include "n26/includes/row_asset_names.html" %}
-            {% if not forloop.last %}<span class="me-2">,</span>{% endif %}
+        <div class="inline-flex max-w-full items-baseline gap-0">
+            <div class="min-w-0">{% include "n26/includes/row_asset_names.html" %}</div>
+            {% if not forloop.last %}<span class="me-2 shrink-0">,</span>{% endif %}
         </div>
     {% else %}
         <span class="inline-flex max-w-full items-baseline gap-0">
