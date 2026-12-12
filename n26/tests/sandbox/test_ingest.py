@@ -2244,6 +2244,8 @@ class TestClearing:
                 assert seed.check() == (3, 6)
             elif key == "tend-arthromite":
                 assert seed.check() == (1, 6)
+            elif key == "modify-mount":
+                assert seed.check() == (5, 6)
             elif key in {"overcharge", "enhance-weapon"}:
                 assert seed.check() == (1, 2)
             elif key == "auguries":
@@ -2258,7 +2260,9 @@ class TestClearing:
                 assert seed.status() == "complete", key
 
         assert Weapon.objects.count() == 0
-        assert Wargear.objects.count() == 0
+        from n26.library.modify_mount import UPGRADES
+
+        assert set(Wargear.objects.values_list("name", flat=True)) == set(UPGRADES)
         assert Profile.objects.count() == 0
         assert set(Trait.objects.values_list("name", "annotation")) == {
             ("Unstable", ""),
@@ -2272,7 +2276,9 @@ class TestClearing:
                 for rank in ("6+", "5+", "4+")
             ),
         }
-        assert CollectionEntry.objects.count() == 0
+        assert sorted(
+            CollectionEntry.objects.values_list("wargear__name", flat=True)
+        ) == sorted(UPGRADES)
         assert not Collection.objects.filter(name__endswith="Equipment List").exists()
         assert gone["weapons"] == 6
 

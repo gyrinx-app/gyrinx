@@ -3519,7 +3519,11 @@ class Operation:
         return held
 
     def reassign(
-        self, assignment: Assignment, to: Miniature | Assignment | Stash
+        self,
+        assignment: Assignment,
+        to: Miniature | Assignment | Stash,
+        *,
+        action_record: ActionRecord | None = None,
     ) -> Assignment:
         """Redistribute equipment without transferring earned augmentations.
 
@@ -3543,7 +3547,7 @@ class Operation:
                 "It has earned augmentations that cannot be transferred."
             )
 
-        return self.move(assignment, to)
+        return self.move(assignment, to, action_record=action_record)
 
     def move(
         self,

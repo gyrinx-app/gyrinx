@@ -1397,3 +1397,21 @@ are each applied once. Open the outcome in the library to edit its improvements.
 Under **Try a weapon**, choose a library weapon to see what the saved
 improvements do to each of its printed profiles. An unannotated prerequisite
 such as Paired also matches its numbered variants.
+
+### Modify Mount
+
+Run **Modify Mount** in Foundations. A fighter in a gang with the **Outrider**
+archetype can use the action at the end of a cycle. Give the fighter equipment
+in **Wargear → Mounts**. Put eligible fittings in **Wargear → Mount upgrades**.
+Foundations fills the **Mount upgrades** collection from page 48 of *The House of Iron*.
+The list prices Gun Harness at 30¢ and Glys Injector, Smoke Launcher and Wheel Scythes at 20¢ each.
+Edit a collection entry to change its price for this action. A compatible fitting already in the gang stash is available
+even when the purchase list omits it.
+
+To build a variant, choose **Change fitted equipment** in the action builder.
+Set the equipment category, allowed fittings and purchase list. Leave the list
+blank for a stash-only action. For a weapon accessory action, choose **Equipped
+weapons** to use each accessory’s existing compatibility rules. Enter a number
+under **Warn above this many fittings** if players should record an exception
+when they exceed it. Modify Mount uses two. Replacing one of two fittings keeps
+the mount within that limit.

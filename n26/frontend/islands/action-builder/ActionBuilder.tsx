@@ -75,9 +75,14 @@ type Outcome = {
         | "remove_effects"
         | "treat_model"
         | "modify_weapon_profile"
+        | "change_fittings"
         | "improve_weapon"
         | "model_check"
         | "generate_tactic";
+    hostCategory?: string;
+    fittingCategory?: string;
+    purchaseCollection?: string;
+    fittingLimit?: string;
     fighterDetails?: string[];
     medicalCare?: string;
     threshold?: string;
@@ -126,6 +131,7 @@ export type ActionBuilderProps = {
     modelTypes?: Option[];
     equippedRanged?: { weaponSection: string; bearerType: string } | null;
     weaponSections?: Option[];
+    purchaseCollections?: Option[];
     weaponCategories?: Option[];
     weaponTraits?: Option[];
     weaponModifiers?: Option[];
@@ -472,6 +478,71 @@ function ReferenceList({
                     Add {label.toLowerCase()}
                 </Button>
             </div>
+        </Stack>
+    );
+}
+
+function FittingFields({
+    outcome,
+    options,
+    onChange,
+}: {
+    outcome: Outcome;
+    options: ActionBuilderProps;
+    onChange: (patch: Partial<Outcome>) => void;
+}) {
+    const id = useId();
+    const categories = options.weaponCategories ?? [];
+    return (
+        <Stack>
+            <Field label="Equipment to change" htmlFor={id + "host"}>
+                <Select
+                    id={id + "host"}
+                    labelText="Equipment to change"
+                    placeholder="Equipped weapons"
+                    value={outcome.hostCategory || ""}
+                    options={categories}
+                    onChange={(hostCategory) => onChange({ hostCategory })}
+                />
+            </Field>
+            <Field label="Allowed fittings" htmlFor={id + "parts"}>
+                <Select
+                    id={id + "parts"}
+                    labelText="Allowed fittings"
+                    placeholder={
+                        outcome.hostCategory
+                            ? "Choose a category"
+                            : "All compatible weapon accessories"
+                    }
+                    value={outcome.fittingCategory || ""}
+                    options={categories}
+                    onChange={(fittingCategory) =>
+                        onChange({ fittingCategory })
+                    }
+                />
+            </Field>
+            <Field label="Purchase list" htmlFor={id + "collection"}>
+                <Select
+                    id={id + "collection"}
+                    labelText="Purchase list"
+                    placeholder="Gang stash only"
+                    value={outcome.purchaseCollection || ""}
+                    options={options.purchaseCollections || []}
+                    onChange={(purchaseCollection) =>
+                        onChange({ purchaseCollection })
+                    }
+                />
+            </Field>
+            <Field label="Warn above this many fittings" htmlFor={id + "limit"}>
+                <Input
+                    id={id + "limit"}
+                    type="number"
+                    min="1"
+                    placeholder="No limit"
+                    value={outcome.fittingLimit || ""}
+                    onChange={(e) => onChange({ fittingLimit: e.target.value })}
+                />
+            </Field>
         </Stack>
     );
 }
@@ -939,7 +1010,12 @@ export function readOutcome(value: unknown): Outcome | null {
         name: string(outcome.name),
         eligibilityCounter: string(outcome.eligibilityCounter),
         additionalUse: outcome.additionalUse === true,
+        hostCategory: string(outcome.hostCategory),
+        fittingCategory: string(outcome.fittingCategory),
+        purchaseCollection: string(outcome.purchaseCollection),
+        fittingLimit: string(outcome.fittingLimit),
         operation:
+            outcome.operation === "change_fittings" ||
             outcome.operation === "improve_weapon" ||
             outcome.operation === "modify_weapon_profile" ||
             outcome.operation === "treat_model" ||
@@ -1097,6 +1173,8 @@ function outcomeDetail(outcome: Outcome, props: ActionBuilderProps): string {
         );
     if (outcome.operation === "treat_model")
         return "Treat a fighter’s lasting effects and put them into Recovery.";
+    if (outcome.operation === "change_fittings")
+        return "Change fitted equipment";
     if (outcome.operation === "improve_weapon")
         return "Improve every profile on one owned weapon";
     if (outcome.operation === "modify_weapon_profile")
@@ -1180,6 +1258,19 @@ function issues(draft: Draft): string[] {
             (!outcome.weaponGroups?.length || !outcome.improvements?.length)
         )
             found.push("Add an eligible category and a weapon improvement.");
+        if (
+            outcome.operation === "change_fittings" &&
+            outcome.hostCategory &&
+            !outcome.fittingCategory
+        )
+            found.push("Choose a fitting category for this equipment.");
+        if (
+            outcome.operation === "change_fittings" &&
+            outcome.fittingLimit &&
+            (!Number.isInteger(Number(outcome.fittingLimit)) ||
+                Number(outcome.fittingLimit) < 1)
+        )
+            found.push("Enter a positive fitting limit or leave it blank.");
         if (outcome.operation === "modify_weapon_profile") {
             if (
                 !outcome.weaponSection ||
@@ -2055,6 +2146,10 @@ export function ActionBuilder(props: ActionBuilderProps) {
                                                             label: "Treat another fighter",
                                                         },
                                                         {
+                                                            value: "change_fittings",
+                                                            label: "Change fitted equipment",
+                                                        },
+                                                        {
                                                             value: "improve_weapon",
                                                             label: "Improve an owned weapon",
                                                         },
@@ -2099,6 +2194,19 @@ export function ActionBuilder(props: ActionBuilderProps) {
                                                     }
                                                 />
                                             </Field>
+                                            {outcome.operation ===
+                                                "change_fittings" && (
+                                                <FittingFields
+                                                    outcome={outcome}
+                                                    options={props}
+                                                    onChange={(patch) =>
+                                                        editOutcome(
+                                                            index,
+                                                            patch,
+                                                        )
+                                                    }
+                                                />
+                                            )}
                                             {outcome.operation ===
                                                 "improve_weapon" && (
                                                 <ImprovementFields

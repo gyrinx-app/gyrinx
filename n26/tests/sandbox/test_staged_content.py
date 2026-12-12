@@ -874,14 +874,17 @@ class TestAnImportCanHoldBackWhatItMakes:
     def test_what_it_creates_is_staged_and_what_it_reaches_through_is_not(self, sheets):
         from n26.library.ingest import perform, plan_ingest
 
+        existing = set(CollectionEntry.objects.live().values_list("pk", flat=True))
         result = perform(plan_ingest(pack=None, **sheets), staged=True)
 
         assert result.staged is True
         assert Profile.objects.exists() and not Profile.objects.live().exists()
         assert Weapon.objects.exists() and not Weapon.objects.live().exists()
         # New collection entries are staged with their equipment.
-        assert CollectionEntry.objects.exists()
-        assert not CollectionEntry.objects.live().exists()
+        assert CollectionEntry.objects.exclude(pk__in=existing).exists()
+        assert (
+            set(CollectionEntry.objects.live().values_list("pk", flat=True)) == existing
+        )
         # Referenced collections and categories retain their existing publication state.
         assert Collection.objects.exists()
         assert not Collection.objects.filter(staged=True).exists()

@@ -297,6 +297,54 @@ class ModifyWeaponProfile(Content):
         return f"Modify a profile from {self.section}"
 
 
+class ChangeFittings(Content):
+    """Move or buy detachable equipment for an item carried by the acting fighter."""
+
+    family = Family.FOUNDATION
+    name = models.CharField(max_length=200)
+    host_category = models.ForeignKey(
+        "library.Category",
+        on_delete=models.PROTECT,
+        null=True,
+        blank=True,
+        related_name="+",
+        help_text="Choose an equipment category, or leave blank for equipped weapons.",
+    )
+    fitting_category = models.ForeignKey(
+        "library.Category",
+        on_delete=models.PROTECT,
+        null=True,
+        blank=True,
+        related_name="+",
+        help_text="Restrict eligible fittings to this category. Equipped weapons can use all compatible accessories.",
+    )
+    collection = models.ForeignKey(
+        "library.Collection",
+        on_delete=models.PROTECT,
+        null=True,
+        blank=True,
+        related_name="+",
+        help_text="Choose a priced collection for purchases, or leave blank to use the gang stash only.",
+    )
+    maximum = models.PositiveSmallIntegerField(
+        null=True,
+        blank=True,
+        help_text="Warn above this number of matching fittings after changes. Leave blank for no warning.",
+    )
+
+    def clean(self):
+        super().clean()
+        if self.host_category_id and not self.fitting_category_id:
+            raise ValidationError("Choose a fitting category for this equipment.")
+        if self.collection_id and not self.collection.prices_its_entries:
+            raise ValidationError("Choose a collection that offers purchases.")
+        if self.maximum == 0:
+            raise ValidationError("Enter a positive fitting limit or leave it blank.")
+
+    def __str__(self):
+        return self.name
+
+
 class ImproveWeapon(Content):
     """Set which weapons qualify and which permanent improvements a player can choose."""
 
@@ -377,6 +425,13 @@ class Outcome(Content):
         blank=True,
         related_name="outcome",
     )
+    change_fittings = models.OneToOneField(
+        ChangeFittings,
+        on_delete=models.PROTECT,
+        null=True,
+        blank=True,
+        related_name="outcome",
+    )
     improve_weapon = models.OneToOneField(
         ImproveWeapon,
         on_delete=models.PROTECT,
@@ -449,6 +504,7 @@ class Outcome(Content):
                         "treat_model",
                         "model_check",
                         "modify_weapon_profile",
+                        "change_fittings",
                         "improve_weapon",
                         "generate_gang_tactic",
                         "remove_selected_effects",
@@ -469,6 +525,7 @@ class Outcome(Content):
             or self.apply_changes
             or self.treat_model
             or self.model_check
+            or self.change_fittings
             or self.improve_weapon
             or self.modify_weapon_profile
             or self.generate_gang_tactic
