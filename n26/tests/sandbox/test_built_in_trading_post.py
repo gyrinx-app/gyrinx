@@ -23,6 +23,7 @@ from n26.library.authoring import (
 )
 from n26.library.models import BuiltInAction, HasSubtypes, Subtype
 from n26.library.standard_content import STANDARD_CONTENT
+from n26.tests.fixtures import island_props
 from n26.tests.sandbox.actions import found_gang, hire
 
 pytestmark = pytest.mark.django_db
@@ -157,7 +158,14 @@ class TestOwnerDiscovery:
         other = reverse("n26-gang-other-actions", args=[gang.pk])
         assert other in body
         assert f'href="{visit_url(gang)}"' not in body
-        assert visit_url(gang) in client.get(other).content.decode()
+        opened = client.get(other)
+        props = island_props(opened.content, "other-actions")
+        assert props["visit"]["href"] == visit_url(gang)
+        assert props["visit"]["title"] == "Visit Trading Post"
+        assert props["visit"]["label"] == "Set up Trading Post visit →"
+        assert str(gang.gang_type) in props["visit"]["body"]
+        assert "house rules or an exception" in props["visit"]["body"]
+        assert visit_url(gang) in opened.content.decode()
         assert (
             "house rules or an exception"
             in client.get(visit_url(gang)).content.decode()
