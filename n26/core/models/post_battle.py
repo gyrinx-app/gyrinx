@@ -6,6 +6,7 @@ from uuid import uuid4
 from django.core.exceptions import ValidationError
 from django.db import models
 from django.utils import timezone
+from ulid import ULID
 
 from gyrinx.typed_manager import ModelObjects
 from n26.core.models.abstract import Base
@@ -141,12 +142,16 @@ class PostBattleRevision(Base):
     report = models.ForeignKey(
         PostBattleReport, on_delete=models.CASCADE, related_name="revisions"
     )
+    # Django creates this column from the foreign key. Nothing is assigned here.
+    report_id: ULID
     sequence: int
     sequence = models.PositiveIntegerField()  # ty: ignore[invalid-assignment]  # descriptor; the annotation is the stored int
     submission_key = models.UUIDField(unique=True)
     actor = models.ForeignKey(
         "auth.User", on_delete=models.SET_NULL, null=True, related_name="+"
     )
+    # Django creates this column from the foreign key. Nothing is assigned here.
+    actor_id: int | None
     batch = models.UUIDField(default=uuid4, unique=True)
     inputs = models.JSONField(default=dict)
     receipt = models.JSONField(default=dict)
@@ -179,9 +184,13 @@ class PostBattleCommandReceipt(Base):
     report = models.ForeignKey(
         PostBattleReport, on_delete=models.CASCADE, related_name="command_receipts"
     )
+    # Django creates this column from the foreign key. Nothing is assigned here.
+    report_id: ULID
     actor = models.ForeignKey(
         "auth.User", on_delete=models.SET_NULL, null=True, related_name="+"
     )
+    # Django creates this column from the foreign key. Nothing is assigned here.
+    actor_id: int | None
     request_key = models.UUIDField(unique=True)
     inputs: PostBattleCommandInputs
     inputs = models.JSONField()  # ty: ignore[invalid-assignment]  # descriptor; the annotation is the stored command

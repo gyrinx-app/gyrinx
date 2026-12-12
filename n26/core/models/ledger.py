@@ -17,6 +17,7 @@ from typing import ClassVar, Self
 
 from django.db import models
 from django.db.models.options import Options
+from ulid import ULID
 
 from gyrinx.typed_manager import ModelObjects
 from n26.core.fields import ULIDField
@@ -281,6 +282,8 @@ class LedgerEvent(Base):
         blank=True,
         related_name="ledger_events",
     )
+    # Django creates this column from the foreign key. Nothing is assigned here.
+    assignment_id: ULID | None
     #: The model a journal-only event is about, if any. Never set with
     #: ``assignment``: the assignment already identifies its model, and two
     #: subjects could disagree.
@@ -311,6 +314,8 @@ class LedgerEvent(Base):
     gang = models.ForeignKey(
         "n26.Gang", on_delete=models.CASCADE, related_name="ledger_events"
     )
+    # Django creates this column from the foreign key. Nothing is assigned here.
+    gang_id: ULID
     #: Pin the current campaign from the gang's membership at write time.
     #: SET_NULL preserves gang history when the campaign is deleted.
     campaign = models.ForeignKey(
@@ -370,6 +375,8 @@ class LedgerEvent(Base):
         blank=True,
         help_text="Who did this — whoever acted, for the audit trail.",
     )
+    # Django creates this column from the foreign key. Nothing is assigned here.
+    actor_id: int | None
     credits_delta = models.IntegerField(default=0)
     trade_points_delta = models.IntegerField(default=0)
     rating_delta = models.IntegerField(default=0)
@@ -382,6 +389,8 @@ class LedgerEvent(Base):
         blank=True,
         related_name="ledger_events",
     )
+    # Django creates this column from the foreign key. Nothing is assigned here.
+    action_record_id: ULID | None
     #: Every debit accepted together carries one payment id. An action with no
     #: payment has no group, and unfinished actions write no payment events.
     payment_id = models.UUIDField(null=True, blank=True, db_index=True)
@@ -399,6 +408,8 @@ class LedgerEvent(Base):
         blank=True,
         related_name="reversals",
     )
+    # Django creates this column from the foreign key. Nothing is assigned here.
+    reversal_of_id: ULID | None
     #: Exact tier or result assignments before and after a recorded change.
     #: Archiving preserves the link; deletion requires this event to go too.
     before_pick = models.ForeignKey(
@@ -408,6 +419,8 @@ class LedgerEvent(Base):
         blank=True,
         related_name="ledger_events_before_pick",
     )
+    # Django creates this column from the foreign key. Nothing is assigned here.
+    before_pick_id: ULID | None
     after_pick = models.ForeignKey(
         "n26.Assignment",
         on_delete=models.RESTRICT,
@@ -415,6 +428,8 @@ class LedgerEvent(Base):
         blank=True,
         related_name="ledger_events_after_pick",
     )
+    # Django creates this column from the foreign key. Nothing is assigned here.
+    after_pick_id: ULID | None
     note = models.CharField(max_length=255, blank=True)
     #: The rolled result a table is read by: 24 on a D66, 8 on a 2D6. Null
     #: on other kinds. Stored as a column so nothing has to parse the note

@@ -17,6 +17,7 @@ from dataclasses import dataclass
 from django.core.exceptions import ValidationError
 from django.db import models
 from django.db.models.functions import Lower
+from ulid import ULID
 
 from n26.core.constraints import NamesAnAssignable, exactly_one_of
 from n26.library.models.assignable import (
@@ -333,6 +334,8 @@ class CollectionSection(Content):
     collection = models.ForeignKey(
         Collection, on_delete=models.CASCADE, related_name="sections"
     )
+    # Django creates this column from the foreign key. Nothing is assigned here.
+    collection_id: ULID
     name = models.CharField(
         max_length=200, help_text='This collection\'s own heading — "Primary".'
     )

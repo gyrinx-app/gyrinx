@@ -11,6 +11,7 @@ from typing import Self
 
 from django.core.exceptions import ValidationError
 from django.db import models
+from ulid import ULID
 
 from gyrinx.typed_manager import ModelObjects
 from n26.core.models.abstract import Base
@@ -192,12 +193,16 @@ class ActionRecord(Base):
         blank=True,
         related_name="action_records",
     )
+    # Django creates this column from the foreign key. Nothing is assigned here.
+    cycle_id: ULID | None
     fighter = models.ForeignKey(
         "n26.Miniature", on_delete=models.CASCADE, related_name="action_records"
     )
     action = models.ForeignKey(
         "library.Action", on_delete=models.PROTECT, related_name="records"
     )
+    # Django creates this column from the foreign key. Nothing is assigned here.
+    action_id: ULID
     allowance = models.ForeignKey(
         ActionAllowance,
         on_delete=models.RESTRICT,
@@ -205,6 +210,8 @@ class ActionRecord(Base):
         blank=True,
         related_name="records",
     )
+    # Django creates this column from the foreign key. Nothing is assigned here.
+    allowance_id: ULID | None
     outcome = models.ForeignKey(
         "library.Outcome",
         on_delete=models.PROTECT,
@@ -352,6 +359,8 @@ class AdvancementSelection(Base):
         blank=True,
         related_name="action_advancement_slots",
     )
+    # Django creates this column from the foreign key. Nothing is assigned here.
+    slot_assignment_id: ULID | None
     roll_event = models.ForeignKey(
         "n26.LedgerEvent",
         on_delete=models.SET_NULL,

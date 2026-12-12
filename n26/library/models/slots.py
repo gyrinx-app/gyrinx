@@ -34,6 +34,7 @@ from dataclasses import dataclass
 from django.core.exceptions import ValidationError
 from django.db import models
 from django.db.models.functions import Lower
+from ulid import ULID
 
 from n26.library.models.assignable import (
     Assignable,
@@ -490,6 +491,8 @@ class PicklistMember(Content):
         on_delete=models.PROTECT,
         related_name="listed_on",
     )
+    # Django creates this column from the foreign key. Nothing is assigned here.
+    pickable_id: ULID
     label_override = models.CharField(
         max_length=200,
         blank=True,

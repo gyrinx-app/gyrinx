@@ -23,6 +23,7 @@ from django.core.validators import MaxValueValidator
 from django.db import models
 from django.db.models.functions import Lower
 from django.db.models.options import Options
+from ulid import ULID
 
 from n26.library.models.base import Content
 from n26.library.models.modifier import Modifier
@@ -196,6 +197,8 @@ class Assignable(models.Model):
             "is an option, not a built-in."
         ),
     )
+    # Django creates this column from the foreign key. Nothing is assigned here.
+    built_ins_id: ULID | None
 
     #: Additional attachment fields by through-model context; see library/offers.py.
     #: Purchasable kinds accept catalogue price overrides and no extra built-in fields.

@@ -3,6 +3,7 @@
 from django.core.exceptions import ValidationError
 from django.db import models
 from django.db.models.functions import Lower
+from ulid import ULID
 
 from gyrinx.typed_manager import ModelObjects
 from n26.core.constraints import exactly_one_of
@@ -27,6 +28,8 @@ class RankTable(Content, Assignable):
     counter = models.ForeignKey(
         "library.Counter", on_delete=models.PROTECT, related_name="rank_tables"
     )
+    # Django creates this column from the foreign key. Nothing is assigned here.
+    counter_id: ULID
     # Django creates this from RankThreshold.rank_table. Nothing is assigned here.
     thresholds: ModelObjects[RankThreshold]
 

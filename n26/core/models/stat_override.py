@@ -12,6 +12,7 @@ use plain saves.
 from typing import Self
 
 from django.db import models
+from ulid import ULID
 
 from gyrinx.typed_manager import ModelObjects
 from n26.core.models.abstract import Base
@@ -27,12 +28,16 @@ class StatOverride(Base):
     miniature = models.ForeignKey(
         "n26.Miniature", on_delete=models.CASCADE, related_name="stat_overrides"
     )
+    # Django creates this column from the foreign key. Nothing is assigned here.
+    miniature_id: ULID
     #: The statline characteristic this overrides. It is the same
     #: ``StatlineTypeStat`` a library statline uses, so an override and a
     #: profile value fill the same cell.
     statline_type_stat = models.ForeignKey(
         "library.StatlineTypeStat", on_delete=models.PROTECT, related_name="+"
     )
+    # Django creates this column from the foreign key. Nothing is assigned here.
+    statline_type_stat_id: ULID
     #: As wide as a library statline cell, because it stands in for one.
     value = models.CharField(
         max_length=10, help_text="""The raw value, e.g. '5"', '12', '4+', '-'."""

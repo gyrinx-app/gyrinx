@@ -4,6 +4,7 @@ from typing import Self, cast
 
 from django.db import models
 from django.db.models import Q
+from ulid import ULID
 
 from gyrinx.typed_manager import ModelObjects
 from n26.core.models.abstract import Archived, Base
@@ -78,12 +79,16 @@ class GangTacticNotes(Base):
     gang = models.ForeignKey(
         "n26.Gang", on_delete=models.CASCADE, related_name="tactic_notes"
     )
+    # Django creates this column from the foreign key. Nothing is assigned here.
+    gang_id: ULID
     pickable = models.ForeignKey(
         "library.Pickable",
         on_delete=models.PROTECT,
         related_name="gang_tactic_notes",
         help_text="The tactic these notes are about.",
     )
+    # Django creates this column from the foreign key. Nothing is assigned here.
+    pickable_id: ULID
     notes = models.TextField(blank=True, default="")
 
     class Meta:
