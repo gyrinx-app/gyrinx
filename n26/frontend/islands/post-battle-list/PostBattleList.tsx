@@ -1,4 +1,10 @@
-import { useState, type FormEvent, type ReactNode } from "react";
+import {
+    useEffect,
+    useRef,
+    useState,
+    type FormEvent,
+    type ReactNode,
+} from "react";
 import { CommandError, fieldErrors, postForm } from "../../http/command";
 import {
     Alert,
@@ -75,6 +81,7 @@ export type PostBattleListProps = {
         referenceErrors: string[];
     };
     onNavigate?: (url: string) => void;
+    onReload?: () => void;
 };
 
 export async function startCampaign(
@@ -176,8 +183,20 @@ export function PostBattleList(props: PostBattleListProps) {
     const [starting, setStarting] = useState("");
     const [failedStart, setFailedStart] = useState("");
     const [startError, setStartError] = useState("");
+    const started = useRef(false);
     const navigate =
         props.onNavigate ?? ((url: string) => window.location.assign(url));
+    const reload = props.onReload;
+
+    useEffect(() => {
+        function restore(event: PageTransitionEvent) {
+            // Back restores the busy button and the old Record results label.
+            if (event.persisted && started.current)
+                (reload ?? (() => window.location.reload()))();
+        }
+        window.addEventListener("pageshow", restore);
+        return () => window.removeEventListener("pageshow", restore);
+    }, [reload]);
 
     async function begin(entry: CampaignEntry) {
         if (starting || form.pending) return;
@@ -185,13 +204,13 @@ export function PostBattleList(props: PostBattleListProps) {
         setStartError("");
         setFailedStart("");
         try {
-            navigate(
-                await startCampaign(
-                    entry.startUrl,
-                    entry.requestKey,
-                    props.csrfToken,
-                ),
+            const next = await startCampaign(
+                entry.startUrl,
+                entry.requestKey,
+                props.csrfToken,
             );
+            started.current = true;
+            navigate(next);
         } catch (error) {
             setFailedStart(entry.startUrl);
             setStartError(

@@ -1,4 +1,4 @@
-import { render, screen, waitFor } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, expect, test, vi } from "vitest";
 import { PostBattleList, type PostBattleListProps } from "./PostBattleList";
@@ -105,6 +105,24 @@ test("records a campaign battle with its request key", async () => {
         props.campaign.entries[0].requestKey,
     );
     expect(call[1].headers["X-CSRFToken"]).toBe("csrf");
+});
+
+test("reloads a restored list after recording results", async () => {
+    const fetch = vi
+        .fn()
+        .mockResolvedValue(json({ outcome: "saved", nextUrl: editor }));
+    vi.stubGlobal("fetch", fetch);
+    const reload = vi.fn();
+    render(
+        <PostBattleList {...props} onNavigate={vi.fn()} onReload={reload} />,
+    );
+    fireEvent(window, new PageTransitionEvent("pageshow", { persisted: true }));
+    expect(reload).not.toHaveBeenCalled();
+    const user = userEvent.setup();
+    await user.click(screen.getByRole("button", { name: "Record results" }));
+    await waitFor(() => expect(fetch).toHaveBeenCalled());
+    fireEvent(window, new PageTransitionEvent("pageshow", { persisted: true }));
+    expect(reload).toHaveBeenCalledTimes(1);
 });
 
 test("keeps a refused date beside the field", async () => {
