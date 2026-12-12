@@ -70,6 +70,15 @@ describe("model preview", () => {
         expect(xp.textContent).toContain("/");
     });
 
+    it("keeps wrapped gear in a flex box aligned to the first line", () => {
+        render(<ModelPreview {...sample} />);
+        const gear = screen
+            .getByText("Mesh armour")
+            .closest("[class*='items-baseline']");
+        expect(gear?.className).toContain("inline-flex");
+        expect(gear?.className).toContain("max-w-full");
+    });
+
     it("preserves formatted stats, weapons, choices and zero values", () => {
         render(<ModelPreview {...sample} />);
         const stats = screen.getByRole("table", { name: "Characteristics" });

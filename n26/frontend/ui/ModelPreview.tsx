@@ -1017,7 +1017,14 @@ export function ModelCardBody(props: ModelPreviewProps) {
                                                 : recipe.part
                                         }
                                     >
-                                        <DetailPart part={part} />
+                                        {part.kind === "gear" ? (
+                                            // The value is the flex item, so the box baseline stays on its first line.
+                                            <div className={recipe.names}>
+                                                <DetailPart part={part} />
+                                            </div>
+                                        ) : (
+                                            <DetailPart part={part} />
+                                        )}
                                         {partIndex < row.parts.length - 1 && (
                                             <span className={recipe.separator}>
                                                 ,

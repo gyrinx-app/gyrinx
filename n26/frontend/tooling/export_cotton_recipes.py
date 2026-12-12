@@ -672,7 +672,7 @@ def model_preview_recipe():
         "detailValue": find("dd"),
         "part": find("span", "max-w-full", "items-baseline"),
         "names": find("span", "min-w-0", without=("flex",)),
-        "gearPart": find("div", "max-w-full", "align-baseline"),
+        "gearPart": find("div", "inline-flex", "max-w-full", "items-baseline"),
         "separator": find("span", "me-2"),
         "prompt": find("span", "text-xs", "text-muted"),
         "counter": find("span", "tabular-nums"),

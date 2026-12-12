@@ -49,6 +49,30 @@ def card_html(card, mode="edit"):
     )
 
 
+class TestGearRowBaseline:
+    def test_wrapped_gear_keeps_its_baseline_on_the_first_line(self):
+        card = card_with(
+            powers=[
+                AssignableLine("Flaming Weapon"),
+                AssignableLine("Force Blast"),
+            ],
+            equipment=[
+                AssignableLine("Aranthian beauty plating"),
+                AssignableLine("Archaic displacer"),
+                AssignableLine("Caryatid-Servitor"),
+            ],
+        )
+        html = card_html(card)
+        gear = next(dt for dt in html.select("dt") if dt.get_text(strip=True) == "Gear")
+        box = gear.find_next_sibling("dd").find("div", recursive=False)
+        assert "inline-flex" in box["class"]
+        assert "items-baseline" in box["class"]
+        assert "inline-block" not in box["class"]
+        assert "align-baseline" not in box["class"]
+        assert "min-w-0" in box.find("div", recursive=False)["class"]
+        assert "Archaic displacer" in box.get_text()
+
+
 class TestHeadingComposition:
     def test_equal_headings_combine_without_discarding_duplicate_values_or_controls(
         self,
