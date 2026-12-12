@@ -143,6 +143,28 @@
     "django_test": "n26/tests/test_views_credits.py::test_json_save_validates_its_return_url",
     "react_test": "n26/frontend/islands/manage-credits/ManageCredits.test.tsx::saves the selected direction, note, request key and exact return URL"
   },
+  "Post-battle list / record campaign results": {
+    "page": "n26-gang-post-battle",
+    "mount": "n26/core/templates/n26/post_battle_list.html#post-battle-list",
+    "endpoint": "n26-battle-report#write",
+    "success": "navigate",
+    "client_sites": [
+      "n26/frontend/islands/post-battle-list/PostBattleList.tsx#startCampaign postForm"
+    ],
+    "django_test": "n26/tests/test_views_post_battle.py::TestRecordResultsEntry::test_json_list_starts_the_campaign_report",
+    "react_test": "n26/frontend/islands/post-battle-list/PostBattleList.test.tsx::records a campaign battle with its request key"
+  },
+  "Post-battle list / start standalone report": {
+    "page": "n26-gang-post-battle",
+    "mount": "n26/core/templates/n26/post_battle_list.html#post-battle-list",
+    "endpoint": "n26-gang-post-battle#write",
+    "success": "navigate",
+    "client_sites": [
+      "n26/frontend/islands/post-battle-list/PostBattleList.tsx#PostBattleList useWorkflowForm"
+    ],
+    "django_test": "n26/tests/test_views_post_battle.py::TestStartingAndResuming::test_json_standalone_start_opens_the_editor",
+    "react_test": "n26/frontend/islands/post-battle-list/PostBattleList.test.tsx::starts a standalone report with the date, reference and request key"
+  },
   "Post-cycle sequence / collect income": {
     "page": "n26-post-cycle",
     "mount": "n26/core/templates/n26/post_cycle.html#post-cycle",
