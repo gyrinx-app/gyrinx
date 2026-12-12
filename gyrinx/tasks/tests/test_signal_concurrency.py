@@ -1,9 +1,3 @@
-"""Concurrent task lifecycle signals must record each transition once.
-
-Hold the execution lock across status checks and transitions, including
-the FAILED-to-READY reset before retries.
-"""
-
 import threading
 
 import pytest
@@ -20,8 +14,6 @@ TRANSITIONS = TaskExecution.states.transition_model
 
 
 class _Delivery:
-    """The fields the lifecycle handlers read off a TaskResult."""
-
     def __init__(self, task_id, status=None, return_value=None, errors=()):
         self.id = task_id
         self.status = status
@@ -30,17 +22,11 @@ class _Delivery:
 
 
 class _Error:
-    """Stands in for a TaskError; the handler reads the traceback off it."""
-
     def __init__(self, traceback):
         self.traceback = traceback
 
 
 def _run_concurrently(target, *, n=2, timeout=15):
-    """Release n delivery threads together and return their raised exceptions.
-
-    The barrier increases the chance that delivery handlers overlap.
-    """
     errors = []
     start = threading.Barrier(n, timeout=timeout)
 
@@ -48,10 +34,9 @@ def _run_concurrently(target, *, n=2, timeout=15):
         try:
             start.wait()
             target()
-        except Exception as e:  # noqa: BLE001 - surface, don't swallow
+        except Exception as e:
             errors.append(e)
         finally:
-            # Close each delivery thread's database connection when it finishes.
             connection.close()
 
     threads = [threading.Thread(target=wrapped) for _ in range(n)]
@@ -117,7 +102,6 @@ def test_concurrent_first_deliveries_start_once():
 
 @pytest.mark.django_db(transaction=True)
 def test_concurrent_finishes_record_one_success():
-    """Concurrent successful finishes must settle once without an invalid second transition."""
     execution = _make_execution(task_id="finish-ok")
     execution.mark_running()
     before = TRANSITIONS.objects.filter(instance=execution).count()

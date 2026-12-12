@@ -1,5 +1,3 @@
-"""Task-group progress, enqueue tagging and the public status endpoint."""
-
 from unittest import mock
 
 import pytest
@@ -13,7 +11,6 @@ pytestmark = pytest.mark.core
 
 
 def _mk(task_id, group_key, *, status="READY", label=""):
-    """Create a TaskExecution row directly, in a chosen state."""
     return TaskExecution.objects.create(
         task_id=task_id,
         task_name="test_task",
@@ -54,7 +51,6 @@ def test_group_status_counts_and_incomplete_while_pending():
     }
     assert data["complete"] is False
     assert {u["label"] for u in data["units"]} == {"A", "B", "C"}
-    # Exclude arguments and tracebacks from publicly readable status.
     assert all(set(u) == {"task_id", "label", "status"} for u in data["units"])
 
 
@@ -123,6 +119,5 @@ def test_group_status_view_is_public_and_returns_json(client):
     assert data["group"] == g
     assert data["counts"]["total"] == 2
     assert data["complete"] is False
-    # Exclude arguments and tracebacks from publicly readable status.
     for unit in data["units"]:
         assert set(unit) == {"task_id", "label", "status"}

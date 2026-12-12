@@ -1,5 +1,3 @@
-"""Task routing, retry settings and optional schedules."""
-
 import re
 import zoneinfo
 from collections.abc import Callable
@@ -10,16 +8,11 @@ from django.conf import settings
 from django.tasks import Task
 from typing_extensions import TypedDict
 
-# Five numeric cron fields support wildcards, ranges, lists and steps.
 CRON_FIELD_PATTERN = r"(\*|[0-9]+(-[0-9]+)?(,[0-9]+(-[0-9]+)?)*)(\/[0-9]+)?"
 CRON_PATTERN = re.compile(rf"^{CRON_FIELD_PATTERN}(\s+{CRON_FIELD_PATTERN}){{4}}$")
 
 
 def validate_cron_expression(schedule: str) -> None:
-    """Validate five-field numeric cron syntax, raising ValueError on a format mismatch.
-
-    This checks syntax, not each field's permitted numeric range.
-    """
     if not CRON_PATTERN.match(schedule):
         raise ValueError(
             f"Invalid cron expression: '{schedule}'. "
@@ -29,7 +22,6 @@ def validate_cron_expression(schedule: str) -> None:
 
 
 def validate_timezone(timezone: str) -> None:
-    """Resolve an IANA timezone, raising ValueError if the zone is unknown."""
     try:
         zoneinfo.ZoneInfo(timezone)
     except zoneinfo.ZoneInfoNotFoundError:
@@ -41,19 +33,11 @@ def validate_timezone(timezone: str) -> None:
 
 @dataclass
 class PausedTaskConsumer:
-    """Keywords carrying a task's exact paused-run authorisation."""
-
     run_id_kwarg: str = "backfill_id"
     generation_kwarg: str = "pause_generation"
 
 
 class _TaskRouteOptionFields(TypedDict, total=False):
-    """Delivery fields shared by the closed route-option dictionaries.
-
-    Open, so this is not a constructor contract. Callers unpack
-    ScopedTaskRouteOptions or PausedTaskRouteOptions, which close the set.
-    """
-
     ack_deadline: int
     min_retry_delay: int
     max_retry_delay: int
@@ -64,13 +48,11 @@ class _TaskRouteOptionFields(TypedDict, total=False):
 
 
 class ScopedTaskRouteOptions(_TaskRouteOptionFields, total=False, closed=True):
-    """Keywords a wrapper accepts when that wrapper sets write_scope."""
-
     paused_consumer: PausedTaskConsumer | None
 
 
 class PausedTaskRouteOptions(_TaskRouteOptionFields, total=False, closed=True):
-    """Keywords a wrapper accepts when that wrapper sets the paused consumer."""
+    pass
 
 
 type TaskRouteFunction = Task | Callable[..., object]
@@ -91,10 +73,6 @@ def _has_module_name(func: object) -> TypeIs[_TaskFunction]:
 
 
 def _named_function(func: object) -> _TaskFunction:
-    """Return func when its module and name are strings.
-
-    A missing attribute raises AttributeError, as reading it would.
-    """
     if _has_module_name(func):
         return func
     for attr in ("__name__", "__module__"):
@@ -108,15 +86,6 @@ def _named_function(func: object) -> _TaskFunction:
 
 @dataclass
 class TaskRoute:
-    """Routing and delivery configuration for a task.
-
-    Use schedule and schedule_timezone for periodic delivery. A paused_consumer
-    or exclusive_write requires write_scope. Exclusive delivery drains that
-    scope and holds admission across the task's transactions.
-    Set confirm_publish for replay-safe chains that require Pub/Sub to accept
-    their next delivery before the current one is acknowledged.
-    """
-
     func: TaskRouteFunction
     ack_deadline: int = 300
     min_retry_delay: int = 10
@@ -129,7 +98,6 @@ class TaskRoute:
     confirm_publish: bool = False
 
     def __post_init__(self):
-        """Validate schedules and require a scope for write-admission options."""
         if self.schedule is not None:
             validate_cron_expression(self.schedule)
             validate_timezone(self.schedule_timezone)
@@ -140,7 +108,6 @@ class TaskRoute:
 
     @property
     def _underlying_func(self) -> _TaskFunction:
-        """Unwrap a Django Task to its function, or return a raw function unchanged."""
         func = self.func
         if isinstance(func, Task):
             func = func.func
@@ -148,27 +115,20 @@ class TaskRoute:
 
     @property
     def name(self) -> str:
-        """Task function name (e.g., 'send_welcome_email')."""
         return self._underlying_func.__name__
 
     @property
     def path(self) -> str:
-        """Full module path (e.g., 'n23.core.tasks.send_welcome_email')."""
         func = self._underlying_func
         return f"{func.__module__}.{func.__name__}"
 
     @property
     def topic_name(self) -> str:
-        """Build the Pub/Sub topic as {environment}--gyrinx.tasks--{function path}."""
         env = getattr(settings, "TASKS_ENVIRONMENT", "dev")
         return f"{env}--gyrinx.tasks--{self.path}"
 
     @property
     def scheduler_job_name(self) -> str:
-        """Build the environment-prefixed Scheduler job name with dots replaced by hyphens.
-
-        Raise ValueError when the route has no schedule.
-        """
         if not self.schedule:
             raise ValueError(f"Task {self.name} has no schedule configured")
         env = getattr(settings, "TASKS_ENVIRONMENT", "dev")
@@ -177,7 +137,6 @@ class TaskRoute:
 
     @property
     def is_scheduled(self) -> bool:
-        """Return True if this task has a schedule configured."""
         return self.schedule is not None
 
     def __repr__(self) -> str:
@@ -192,5 +151,4 @@ def route_with_scope(
     write_scope: str,
     **options: Unpack[ScopedTaskRouteOptions],
 ) -> TaskRoute:
-    """Build a route for one write scope from the closed keyword contract."""
     return TaskRoute(func, write_scope=write_scope, **options)

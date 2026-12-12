@@ -1,10 +1,3 @@
-"""Provision registered task topics, subscriptions and Scheduler jobs.
-
-docker/entrypoint.sh runs this separately from request workers. Skip
-execution outside Cloud Run unless --force is passed. Existing resources
-are updated to the current route configuration.
-"""
-
 import os
 
 from django.core.management.base import BaseCommand

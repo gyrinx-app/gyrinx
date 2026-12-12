@@ -1,17 +1,3 @@
-"""Durable in-process task backend for development and tests.
-
-Production uses PubSubBackend. This backend supports three modes:
-
-* eager normally runs inline and is the test default. Write pauses defer
-  registered tasks to the durable queue.
-* worker persists QueuedTask records for daemon threads, with leases, retries,
-  backoff and optional fault injection.
-* manual persists records for explicit delivery by gyrinx.tasks.testing.
-
-Persisted tasks survive server restarts and can be reclaimed after their
-leases expire.
-"""
-
 import logging
 import threading
 import uuid
@@ -30,8 +16,6 @@ logger = logging.getLogger(__name__)
 
 VALID_MODES = ("eager", "worker", "manual")
 
-# The test task_queue fixture overrides the process-wide mode because Django
-# does not reset cached task backends when TASKS changes.
 _mode_override: str | None = None
 _override_lock = threading.Lock()
 
@@ -48,8 +32,6 @@ def get_mode_override() -> str | None:
     return _mode_override
 
 
-# The worker pool is a per-process singleton so every enqueue in `worker` mode
-# feeds the same set of threads.
 _pool = None
 _pool_lock = threading.Lock()
 
@@ -72,7 +54,6 @@ def get_worker_pool(*, num_workers, lease_seconds, poll_interval, fault):
 
 
 def reset_worker_pool() -> None:
-    """Stop and clear the singleton pool (test/teardown helper)."""
     global _pool
     with _pool_lock:
         if _pool is not None:
@@ -82,7 +63,7 @@ def reset_worker_pool() -> None:
 
 class DatabaseBackend(BaseTaskBackend):
     supports_get_result = True
-    supports_defer = True  # run_after → QueuedTask.available_at
+    supports_defer = True
     supports_async_task = False
     supports_priority = False
 
@@ -99,7 +80,6 @@ class DatabaseBackend(BaseTaskBackend):
         self.lease_seconds = int(opts.get("lease_seconds", 300))
         self.poll_interval = float(opts.get("poll_interval", 1.0))
         self.default_max_attempts = int(opts.get("max_attempts", 5))
-        # Fault knobs come from OPTIONS if given, else from env (dev-server chaos).
         if "faults" in opts:
             self.fault = FaultConfig.from_options(opts.get("faults"))
         else:
@@ -181,7 +161,6 @@ class DatabaseBackend(BaseTaskBackend):
 
         task_enqueued.send(sender=type(self), task_result=task_result)
 
-        # worker / manual: persist a durable queue row.
         from gyrinx.tasks.models import QueuedTask
 
         available_at = getattr(task, "run_after", None) or enqueued_at
@@ -205,7 +184,6 @@ class DatabaseBackend(BaseTaskBackend):
             pool.ensure_started()
             pool.notify()
 
-        # manual: leave the row for the test driver to deliver.
         return task_result
 
     def get_result(self, result_id):

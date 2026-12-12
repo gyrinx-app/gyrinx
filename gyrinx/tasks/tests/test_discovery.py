@@ -1,5 +1,3 @@
-"""Discover app task routes with stable ordering and unique task names."""
-
 import pytest
 from django.core.exceptions import ImproperlyConfigured
 from django.tasks import task
@@ -32,7 +30,6 @@ def test_first_party_task_modules_covers_edition_namespaces(monkeypatch):
             _StubAppConfig("thirdparty.app"),
         ],
     )
-    # Treat all candidate modules as importable to isolate namespace filtering.
     monkeypatch.setattr(discovery.importlib.util, "find_spec", lambda name: object())
 
     modules = discovery.first_party_task_modules()
@@ -63,12 +60,11 @@ def test_discovery_finds_the_real_declarations():
 
     names = {route.name for route in get_all_tasks()}
 
-    assert "hello_world" in names  # n23.core.tasks
-    assert "trigger_discord_issue_action" in names  # gyrinx.api.tasks
+    assert "hello_world" in names
+    assert "trigger_discord_issue_action" in names
 
 
 def test_discovery_preserves_per_task_config():
-    """Preserve the longer acknowledgement deadlines required by maintenance tasks."""
     routes = {route.name: route for route in get_all_tasks()}
 
     assert routes["backfill_pins"].ack_deadline == 600
@@ -85,7 +81,6 @@ def test_discovery_is_deterministically_ordered():
 
 
 def test_topic_names_derive_from_the_declaring_module():
-    """Derive topics from task function modules, independently of where routes are declared."""
     routes = {route.name: route for route in get_all_tasks()}
 
     assert routes["hello_world"].path == "n23.core.tasks.hello_world"
@@ -110,7 +105,6 @@ def test_non_taskroute_entry_is_rejected(monkeypatch):
 
 
 def test_duplicate_task_name_across_apps_is_rejected(monkeypatch):
-    """Reject duplicate names because enqueue resolves routes by bare function name."""
     module = type(
         "_M", (), {discovery.ROUTES_ATTR: [TaskRoute(_discovery_sample_task)]}
     )

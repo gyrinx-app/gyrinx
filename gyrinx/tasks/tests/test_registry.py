@@ -1,5 +1,3 @@
-"""Task lookup and enumeration through the registered route list."""
-
 from unittest.mock import patch
 
 import pytest

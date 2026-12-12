@@ -1,5 +1,3 @@
-"""Task execution monitoring, transition history and local queue cleanup."""
-
 from django.contrib import admin
 from django.http import HttpRequest
 from django.urls import NoReverseMatch, reverse
@@ -15,8 +13,6 @@ from gyrinx.tasks.models import (
 
 @admin.register(TaskExecution)
 class TaskExecutionAdmin(admin.ModelAdmin):
-    """Admin view for task executions."""
-
     list_display = [
         "id_short",
         "task_name",
@@ -93,34 +89,29 @@ class TaskExecutionAdmin(admin.ModelAdmin):
     )
 
     def has_add_permission(self, request: HttpRequest) -> bool:
-        """Disable adding tasks through admin."""
         return False
 
     def has_change_permission(
         self, request: HttpRequest, obj: TaskExecution | None = None
     ) -> bool:
-        """Disable editing tasks through admin."""
         return False
 
     def has_delete_permission(
         self, request: HttpRequest, obj: TaskExecution | None = None
     ) -> bool:
-        """Allow deletion for cleanup purposes."""
         return True
 
     @admin.display(description="ID")
     def id_short(self, obj: TaskExecution) -> str:
-        """Display shortened UUID."""
         return str(obj.id)[:8]
 
     @admin.display(description="Status")
     def status_badge(self, obj: TaskExecution) -> SafeString:
-        """Display status with color-coded badge."""
         colors = {
-            "READY": "#6c757d",  # gray
-            "RUNNING": "#0d6efd",  # blue
-            "SUCCESSFUL": "#198754",  # green
-            "FAILED": "#dc3545",  # red
+            "READY": "#6c757d",
+            "RUNNING": "#0d6efd",
+            "SUCCESSFUL": "#198754",
+            "FAILED": "#dc3545",
         }
         color = colors.get(obj.status, "#6c757d")
         return format_html(
@@ -132,7 +123,6 @@ class TaskExecutionAdmin(admin.ModelAdmin):
 
     @admin.display(description="Duration")
     def duration_display(self, obj: TaskExecution) -> str:
-        """Display task duration if available."""
         duration = obj.duration
         if duration:
             total_seconds = duration.total_seconds()
@@ -148,13 +138,7 @@ class TaskExecutionAdmin(admin.ModelAdmin):
 
     @admin.display(description="Related objects")
     def related_links(self, obj: TaskExecution) -> SafeString | str:
-        """Link supported task keyword IDs to their admin objects.
-
-        The task-specific mapping supplies each keyword, admin route and label.
-        Omit absent IDs and routes that are not installed.
-        """
         kwargs = obj.kwargs or {}
-        # (kwargs key, admin change-view name, label)
         specs_by_task = {
             "complete_campaign_list_clone": [
                 ("campaign_id", "admin:core_campaign_change", "Campaign"),
@@ -181,12 +165,6 @@ class TaskExecutionAdmin(admin.ModelAdmin):
 
 @admin.register(QueuedTask)
 class QueuedTaskAdmin(admin.ModelAdmin):
-    """Inspect undelivered and retrying local queue records.
-
-    Successful or exhausted deliveries remove their queue record. Production
-    uses Pub/Sub rather than this local queue.
-    """
-
     list_display = [
         "id_short",
         "task_name",
@@ -226,7 +204,6 @@ class QueuedTaskAdmin(admin.ModelAdmin):
     def has_delete_permission(
         self, request: HttpRequest, obj: QueuedTask | None = None
     ) -> bool:
-        """Allow deletion so a stuck/poison row can be cleared by hand."""
         return True
 
     @admin.display(description="ID")
@@ -240,8 +217,6 @@ class QueuedTaskAdmin(admin.ModelAdmin):
 
 @admin.register(TaskExecutionStateTransition)
 class TaskExecutionStateTransitionAdmin(admin.ModelAdmin):
-    """Admin view for task execution state transitions."""
-
     list_display = [
         "id_short",
         "instance_short",
@@ -262,34 +237,28 @@ class TaskExecutionStateTransitionAdmin(admin.ModelAdmin):
     date_hierarchy = "transitioned_at"
 
     def has_add_permission(self, request: HttpRequest) -> bool:
-        """Disable adding transitions through admin."""
         return False
 
     def has_change_permission(
         self, request: HttpRequest, obj: TaskExecutionStateTransition | None = None
     ) -> bool:
-        """Disable editing transitions through admin."""
         return False
 
     def has_delete_permission(
         self, request: HttpRequest, obj: TaskExecutionStateTransition | None = None
     ) -> bool:
-        """Disable deleting transitions through admin."""
         return False
 
     @admin.display(description="ID")
     def id_short(self, obj: TaskExecutionStateTransition) -> str:
-        """Display shortened UUID."""
         return str(obj.id)[:8]
 
     @admin.display(description="Task")
     def instance_short(self, obj: TaskExecutionStateTransition) -> str:
-        """Display shortened task ID."""
         return str(obj.instance_id)[:8]
 
     @admin.display(description="Transition")
     def transition_display(self, obj: TaskExecutionStateTransition) -> str:
-        """Display transition as arrow."""
         if obj.from_status:
             return f"{obj.from_status} → {obj.to_status}"
         return f"(initial) → {obj.to_status}"

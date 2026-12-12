@@ -1,10 +1,3 @@
-"""Drive the local durable task queue deterministically in tests.
-
-The task_queue fixture selects manual mode. Capture on_commit callbacks
-when triggering enqueues, then call deliver_all, fail_next, drop_next or
-redeliver_last to test retry and duplicate-delivery behaviour.
-"""
-
 import logging
 from datetime import timedelta
 
@@ -20,11 +13,6 @@ _MANUAL_LEASE = timedelta(seconds=300)
 
 
 class ManualTaskQueue:
-    """Deliver queued tasks in the test's own thread and transaction.
-
-    This makes uncommitted test data visible to tasks, unlike worker-pool threads.
-    """
-
     def __init__(self, capture):
         self._capture = capture
         self._fail_countdown = 0
@@ -33,34 +21,22 @@ class ManualTaskQueue:
         self._last: dict | None = None
 
     def capture(self, execute: bool = True):
-        """Run captured on_commit callbacks on context exit when execute=True.
-
-        Transactional tests do not normally commit, so deferred enqueues require
-        this capture around the triggering code.
-        """
         return self._capture(execute=execute)
 
     def fail_next(self, n: int = 1) -> ManualTaskQueue:
-        """Fail the next n deliveries, allowing retry with backoff."""
         self._fail_countdown += n
         return self
 
     def drop_next(self, n: int = 1) -> ManualTaskQueue:
-        """Discard the next n deliveries without running their tasks."""
         self._drop_countdown += n
         return self
 
     def pending(self) -> int:
-        """Count undelivered and retrying queue records."""
         from gyrinx.tasks.models import QueuedTask
 
         return QueuedTask.objects.count()
 
     def deliver_next(self):
-        """Claim and deliver one task, or return None when none can be claimed.
-
-        Ignore scheduled delivery times while retaining visibility-lease checks.
-        """
         from gyrinx.tasks.models import QueuedTask
 
         qt = QueuedTask.objects.claim_one(
@@ -95,11 +71,6 @@ class ManualTaskQueue:
         return outcome
 
     def deliver_all(self, max_rounds: int = 1000) -> int:
-        """Deliver tasks until the queue drains or one is deferred.
-
-        Retries run immediately, but a paused task remains queued for a later call.
-        Returns the number of delivery attempts made.
-        """
         count = 0
         for _ in range(max_rounds):
             outcome = self.deliver_next()
@@ -114,12 +85,6 @@ class ManualTaskQueue:
         )
 
     def redeliver_last(self, task_name: str | None = None):
-        """Run a previously delivered task again without changing its execution record.
-
-        Reuse its arguments and task ID. With task_name, select the most recent
-        delivery of that named task; otherwise select the latest delivery.
-        Write-admission checks still apply.
-        """
         if task_name is not None:
             payload = next(
                 (d for d in reversed(self.delivered) if d["task_name"] == task_name),
@@ -159,7 +124,6 @@ class ManualTaskQueue:
 
 @pytest.fixture
 def task_queue(db, django_capture_on_commit_callbacks):
-    """Select manual mode and yield a queue driver, clearing queue records before and after."""
     from gyrinx.tasks.models import QueuedTask
 
     local_backend.set_mode_override("manual")

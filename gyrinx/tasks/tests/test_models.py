@@ -1,5 +1,3 @@
-"""TaskExecution fields, lifecycle transitions and stored results."""
-
 import uuid
 from datetime import timedelta
 
@@ -13,7 +11,6 @@ pytestmark = pytest.mark.core
 
 
 def make_task_id():
-    """Generate a unique task ID for tests."""
     return f"test-task-{uuid.uuid4()}"
 
 

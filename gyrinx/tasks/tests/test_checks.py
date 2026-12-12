@@ -1,5 +1,3 @@
-"""System checks for task declarations and registered routes."""
-
 import pytest
 from django.tasks import task
 
@@ -10,8 +8,6 @@ from gyrinx.tasks.route import TaskRoute
 pytestmark = pytest.mark.core
 
 
-# Django tasks require module-level functions. These test declarations are
-# outside discovered task modules and enter the check only through test fixtures.
 @task
 def sample_registered():
     pass
@@ -37,7 +33,6 @@ def test_unregistered_declared_task_is_flagged(monkeypatch):
     e001 = [e for e in errors if e.id == "gyrinx.tasks.E001"]
     assert len(e001) == 1
     assert "hello_world" in e001[0].msg
-    # Point the registration hint at the task's declaring module.
     assert "task_routes" in e001[0].hint
     assert "n23/core/tasks.py" in e001[0].hint
 
@@ -63,15 +58,11 @@ def test_app_discovery_reaches_conventional_task_modules(monkeypatch):
     assert "n23.core.tasks" in paths
 
 
-# Prefix filtering is covered in test_discovery.py.
-
-
 def test_registry_entry_that_isnt_a_task_is_flagged(monkeypatch):
 
     def not_a_task():
         pass
 
-    # Disable declaration scanning to isolate invalid registry entries.
     monkeypatch.setattr(checks, "_task_module_paths", lambda routes: set())
     monkeypatch.setattr(checks, "get_all_tasks", lambda: [TaskRoute(not_a_task)])
 
