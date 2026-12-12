@@ -591,7 +591,7 @@ class ListFighterQuerySet(models.QuerySet):
                             "stats__statline_type_stat__is_first_of_group"
                         ),
                     ),
-                    ordering=F("stats__statline_type_stat__position").asc(),
+                    order_by=F("stats__statline_type_stat__position").asc(),
                 )
             )
             .values("stats_array")[:1]
