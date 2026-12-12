@@ -282,6 +282,6 @@ Tasks are tracked via the `TaskExecution` model with a state machine for lifecyc
 - **READY**: Task enqueued, waiting to run
 - **RUNNING**: Task currently executing
 - **SUCCESSFUL**: Task completed successfully (result stored in `return_value`)
-- **FAILED**: Task raised an exception (error stored in `error_message`, `error_traceback`)
+- **FAILED**: Task raised an exception (error stored in `error_message`, `error_traceback`, and `exception_class_path`; `get_result()` rebuilds a `TaskError` from them)
 
 See [State Machine Reference](state-machine.md) for details on the state machine pattern.
