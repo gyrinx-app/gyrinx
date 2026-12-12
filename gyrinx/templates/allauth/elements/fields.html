@@ -15,7 +15,6 @@
                     <label for="{{ field.id_for_label }}"
                            class="font-semibold text-ink-900 dark:text-ink-100">{{ field.label }}</label>
                 </div>
-                {# Indented by the box and gap so the text lines up with the label. #}
                 {% if field.help_text or field.errors %}
                     <div class="pl-6">
                         {% if field.help_text %}<c-ui.description id="{{ field.auto_id }}_helptext"

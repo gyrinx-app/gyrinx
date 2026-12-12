@@ -1,10 +1,3 @@
-"""Inject delivery faults into the local task worker.
-
-FaultConfig supplies probabilistic delays, failures, duplicates and drops.
-The manual driver in gyrinx.tasks.testing scripts deterministic faults
-through the same worker delivery function.
-"""
-
 import os
 import random
 import threading
@@ -14,20 +7,14 @@ from dataclasses import dataclass
 
 @dataclass
 class FaultConfig:
-    """Per-delivery fault probabilities and delays.
-
-    Use probabilities from zero to one. Zero defaults disable fault injection.
-    """
-
-    duplicate_rate: float = 0.0  # chance a successful delivery is redelivered once
-    failure_rate: float = 0.0  # chance a delivery fails (nack → retry with backoff)
-    drop_rate: float = 0.0  # chance a delivery is silently lost (never runs)
-    latency_seconds: float = 0.0  # fixed delay added before each delivery
-    latency_jitter: float = 0.0  # extra uniform-random delay in [0, jitter)
+    duplicate_rate: float = 0.0
+    failure_rate: float = 0.0
+    drop_rate: float = 0.0
+    latency_seconds: float = 0.0
+    latency_jitter: float = 0.0
     seed: int | None = None
 
     def __post_init__(self):
-        # nosec B311 - fault scheduling, not security; deterministic seed wanted.
         self._rng = random.Random(self.seed)  # nosec B311
         self._lock = threading.Lock()
 
@@ -44,7 +31,6 @@ class FaultConfig:
         )
 
     def _roll(self) -> float:
-        # random.Random isn't thread-safe; the worker pool shares one config.
         with self._lock:
             return self._rng.random()
 
@@ -72,7 +58,6 @@ class FaultConfig:
 
     @classmethod
     def from_options(cls, options: dict | None) -> FaultConfig:
-        """Build from a backend ``OPTIONS["faults"]`` dict (unknown keys ignored)."""
         if not options:
             return cls.disabled()
         allowed = {
@@ -87,7 +72,6 @@ class FaultConfig:
 
     @classmethod
     def from_env(cls, prefix: str = "TASKS_FAULT_") -> FaultConfig:
-        """Read fault rates and delays from prefixed environment variables."""
 
         def _f(name: str, default: float = 0.0) -> float:
             raw = os.getenv(prefix + name)

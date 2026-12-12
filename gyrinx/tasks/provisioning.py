@@ -1,10 +1,3 @@
-"""Provision per-task Pub/Sub resources and optional Cloud Scheduler jobs.
-
-All push subscriptions deliver to /tasks/pubsub/ and task_name selects the
-handler. Scheduled jobs publish to those topics. Remove managed Scheduler
-jobs whose routes are no longer scheduled.
-"""
-
 import json
 import logging
 import os
@@ -26,24 +19,16 @@ logger = logging.getLogger(__name__)
 
 SCHEDULER_JOB_PREFIX = "gyrinx-scheduler"
 
-# Provision independent task resources concurrently to avoid serial network waits.
 PROVISION_MAX_WORKERS = 8
 
-# Concurrent container startup can conflict when updating the same subscription.
 CONFLICT_RETRIES = 2
 
 
 def get_service_url() -> str:
-    """Return CLOUD_RUN_SERVICE_URL, falling back to localhost for development."""
     return os.getenv("CLOUD_RUN_SERVICE_URL", "http://localhost:8000")
 
 
 def provision_task_infrastructure():
-    """Create or update registered task topics, subscriptions and Scheduler jobs.
-
-    Skip provisioning without GCP_PROJECT_ID. Handle each route independently
-    and remove orphaned managed Scheduler jobs.
-    """
     project_id = getattr(settings, "GCP_PROJECT_ID", None)
     if not project_id:
         logger.warning("GCP_PROJECT_ID not set, skipping task provisioning")
@@ -53,7 +38,6 @@ def provision_task_infrastructure():
     service_url = get_service_url()
     push_endpoint = f"{service_url}/tasks/pubsub/"
 
-    # Service account for Pub/Sub to authenticate push requests
     service_account = expected_push_service_account()
     if not service_account:
         logger.error("No task push service account configured; skipping provisioning")
@@ -81,7 +65,6 @@ def provision_task_infrastructure():
             logger.error(f"Failed to provision {route.name}: {e}", exc_info=True)
             track("task_provisioning_failed", task_name=route.name, error=str(e))
 
-    # Per-task failures are logged so the pool drains and other tasks still provision.
     with ThreadPoolExecutor(max_workers=PROVISION_MAX_WORKERS) as pool:
         list(pool.map(_run, tasks))
 
@@ -97,7 +80,6 @@ def _provision_task(
     service_url: str,
     service_account: str,
 ):
-    """Provision topic and subscription for a single task."""
     topic_path = publisher.topic_path(project_id, route.topic_name)
     subscription_name = f"{route.topic_name}-sub"
     subscription_path = subscriber.subscription_path(project_id, subscription_name)
@@ -108,7 +90,6 @@ def _provision_task(
     except AlreadyExists:
         logger.debug(f"Topic exists: {route.topic_name}")
 
-    # Use the base service URL as the OIDC audience to match push-token verification.
     push_config = pubsub_v1.types.PushConfig(
         push_endpoint=push_endpoint,
         oidc_token=pubsub_v1.types.PushConfig.OidcToken(
@@ -147,11 +128,6 @@ def _update_subscription_tolerating_conflict(
     push_config,
     route: TaskRoute,
 ):
-    """Retry concurrent subscription updates with exponential backoff and jitter.
-
-    After retries, compare live configuration with this revision's desired
-    fields. Log unresolved conflicts and track divergent configuration separately.
-    """
     desired = {
         "name": subscription_path,
         "push_config": push_config,
@@ -181,16 +157,10 @@ def _update_subscription_tolerating_conflict(
                     error=e,
                 )
                 return
-            # nosec B311 - backoff jitter to decorrelate two containers retrying
-            # in lockstep; nothing security-sensitive depends on it.
             time.sleep(0.25 * (2**attempt) + random.uniform(0, 0.25))  # nosec B311
 
 
 def _diff_against_live(desired: dict, live) -> list[str]:
-    """Compare only subscription fields this update controls.
-
-    Ignore server-populated defaults outside those fields to avoid false differences.
-    """
     want_push = desired["push_config"]
     want_retry = desired["retry_policy"]
     live_push, live_retry = live.push_config, live.retry_policy
@@ -222,10 +192,6 @@ def _report_unsettled_conflict(
     route: TaskRoute,
     error: Exception,
 ):
-    """Read back a conflicted subscription and report whether its configuration matches.
-
-    Track divergence separately from matching updates or an unverifiable read.
-    """
     try:
         live = subscriber.get_subscription(request={"subscription": subscription_path})
     except Exception as read_error:
@@ -240,8 +206,6 @@ def _report_unsettled_conflict(
     divergent = _diff_against_live(desired, live)
 
     if divergent:
-        # Concurrent revisions can temporarily apply different configurations during deployment.
-        # Track persistent divergence separately from expected provisioning conflicts.
         logger.warning(
             f"Subscription {subscription_name} was written concurrently by another "
             f"process and now differs from this revision's config in "
@@ -264,7 +228,6 @@ def _report_unsettled_conflict(
 
 
 def route_retry_policy(route: TaskRoute) -> pubsub_v1.types.RetryPolicy:
-    """Build the Pub/Sub retry policy for a route's backoff settings."""
     return pubsub_v1.types.RetryPolicy(
         minimum_backoff=duration_pb2.Duration(seconds=route.min_retry_delay),
         maximum_backoff=duration_pb2.Duration(seconds=route.max_retry_delay),
@@ -276,7 +239,6 @@ def _provision_scheduled_tasks(
     publisher: pubsub_v1.PublisherClient,
     tasks: list[TaskRoute],
 ):
-    """Provision scheduled routes and clean up orphaned managed jobs."""
     location = getattr(settings, "SCHEDULER_LOCATION", "europe-west2")
     env = getattr(settings, "TASKS_ENVIRONMENT", "dev")
     scheduled_tasks = [t for t in tasks if t.is_scheduled]
@@ -325,7 +287,6 @@ def _cleanup_orphaned_scheduler_jobs(
     env: str,
     scheduled_tasks: list[TaskRoute],
 ):
-    """Delete jobs with this environment's managed prefix that have no scheduled route."""
     parent = f"projects/{project_id}/locations/{location}"
     job_prefix = f"{env}--{SCHEDULER_JOB_PREFIX}--"
 
@@ -369,7 +330,6 @@ def _provision_scheduler_job(
     location: str,
     route: TaskRoute,
 ):
-    """Create or update a route's Scheduler job with a push-handler-compatible payload."""
     job_name = (
         f"projects/{project_id}/locations/{location}/jobs/{route.scheduler_job_name}"
     )

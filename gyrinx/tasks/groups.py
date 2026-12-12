@@ -1,9 +1,3 @@
-"""Group task executions for progress reporting.
-
-Pass a shared group_key to enqueue_in_group and poll /tasks/status.
-Use an unguessable key because the status endpoint is public.
-"""
-
 import logging
 
 from gyrinx.tasks.models import TaskExecution
@@ -14,11 +8,6 @@ TERMINAL_STATUSES = ("SUCCESSFUL", "FAILED")
 
 
 def enqueue_in_group(task, *, group_key, label="", **kwargs):
-    """Enqueue a task, tag its execution with group_key and label, and return its result.
-
-    The task_enqueued signal creates the execution synchronously. Log tagging
-    failures without interrupting delivery; untagged tasks do not appear in progress.
-    """
     result = task.enqueue(**kwargs)
     task_id = getattr(result, "id", None)
     if task_id:
@@ -27,7 +16,6 @@ def enqueue_in_group(task, *, group_key, label="", **kwargs):
                 group_key=group_key, label=label
             )
             if not updated:
-                # A missing execution cannot be tagged, but its task is still enqueued.
                 logger.warning(
                     "No TaskExecution row for task %s to tag with group_key=%s "
                     "(it won't show in group status)",
@@ -42,12 +30,6 @@ def enqueue_in_group(task, *, group_key, label="", **kwargs):
 
 
 def group_status(group_key):
-    """Return group identity, counts, completion and per-task status.
-
-    A group is complete only when it has executions and all are successful or
-    failed. Expose IDs, labels and states, excluding arguments and tracebacks
-    because knowledge of the group key grants access.
-    """
     units = list(
         TaskExecution.objects.filter(group_key=group_key)
         .order_by("enqueued_at")

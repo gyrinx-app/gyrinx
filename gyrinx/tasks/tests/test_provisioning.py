@@ -1,5 +1,3 @@
-"""Task provisioning configuration, conflict handling and startup isolation."""
-
 import inspect
 from types import SimpleNamespace
 from unittest.mock import MagicMock, patch
@@ -16,9 +14,8 @@ pytestmark = pytest.mark.core
 
 
 def _route(name="a_task"):
-    """A TaskRoute whose function is irrelevant — only its config is read here."""
 
-    def fn():  # pragma: no cover - never called
+    def fn():  # pragma: no cover
         pass
 
     fn.__name__ = name
@@ -26,7 +23,6 @@ def _route(name="a_task"):
 
 
 def test_ready_does_not_provision():
-    """Inspect ready() source so an environment guard cannot hide a blocking provisioning call."""
     source = inspect.getsource(TasksConfig.ready)
     assert "provision_task_infrastructure" not in source
     assert "K_SERVICE" not in source
@@ -37,8 +33,6 @@ def test_provision_tasks_command_is_a_noop_outside_cloud_run(monkeypatch):
     from django.core.management import call_command
 
     monkeypatch.delenv("K_SERVICE", raising=False)
-    # Patch the command's imported binding, not the original provisioning module,
-    # so a regressed guard cannot call the real service from this test.
     with patch(
         "gyrinx.tasks.management.commands.provision_tasks.provision_task_infrastructure"
     ) as provision:
@@ -58,7 +52,6 @@ def test_provision_tasks_command_provisions_in_cloud_run(monkeypatch):
 
 
 def _subscriber_conflicting_with(live_config):
-    """Always raise a conflict on updates and return live_config on read-back."""
     subscriber = MagicMock()
     subscriber.update_subscription.side_effect = Conflict("raced with another request")
     subscriber.get_subscription.return_value = live_config
@@ -77,7 +70,6 @@ def _push_config(endpoint="https://svc.test/tasks/pubsub/", **extra):
 
 
 def test_update_subscription_retries_then_warns_when_config_matches(caplog):
-    """Ignore provider-added defaults when checking whether a conflicted update matches."""
     route = _route()
     wanted = _push_config()
     live = SimpleNamespace(
@@ -106,7 +98,6 @@ def test_update_subscription_retries_then_warns_when_config_matches(caplog):
 
 
 def test_update_subscription_names_the_settings_the_winner_changed(caplog):
-    """Report differing fields at warning level when a concurrent revision changes configuration."""
     route = _route()
     live = SimpleNamespace(
         push_config=_push_config(
@@ -215,7 +206,6 @@ def test_provisioning_uses_expected_push_sender(
 
 
 def test_one_failing_task_does_not_stop_the_others(settings, caplog):
-    """Keep provisioning independent routes after one task fails."""
     settings.GCP_PROJECT_ID = "p"
     routes = [_route("first"), _route("second"), _route("third")]
     calls = []
@@ -239,7 +229,6 @@ def test_one_failing_task_does_not_stop_the_others(settings, caplog):
 
 @pytest.mark.parametrize("path", ["/healthz"])
 def test_healthz_is_served_without_django_routing(path):
-    """Answer readiness without host validation, middleware or database access."""
     from gyrinx.wsgi import make_application
 
     inner = MagicMock()

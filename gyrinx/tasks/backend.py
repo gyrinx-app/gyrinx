@@ -1,10 +1,3 @@
-"""
-Pub/Sub backend for Django Tasks.
-
-This backend publishes tasks to per-task Google Cloud Pub/Sub topics.
-Push subscriptions deliver messages back to the same Cloud Run service.
-"""
-
 import json
 import logging
 import uuid
@@ -24,14 +17,6 @@ logger = logging.getLogger(__name__)
 
 
 class PubSubBackend(BaseTaskBackend):
-    """Publish tasks to per-task topics with optional confirmation.
-
-    Each route has independent retry and acknowledgement settings. A callback
-    records publish results. Most routes return a READY TaskResult before
-    confirmation; confirm_publish routes wait before returning.
-    Configure project_id in backend OPTIONS or GCP_PROJECT_ID.
-    """
-
     supports_defer = False
     supports_async_task = False
     supports_get_result = True
@@ -47,7 +32,6 @@ class PubSubBackend(BaseTaskBackend):
 
     @property
     def publisher(self):
-        """Create the Pub/Sub publisher on first access and reuse it."""
         if self._publisher is None:
             from google.cloud import pubsub_v1
 
@@ -55,12 +39,6 @@ class PubSubBackend(BaseTaskBackend):
         return self._publisher
 
     def enqueue(self, task, args, kwargs):
-        """Publish task arguments and return a READY result.
-
-        Create TaskExecution through task_enqueued before publishing. Track the
-        publish result in a callback. Confirmed routes wait for publication.
-        Raise ValueError for unregistered tasks or non-JSON arguments.
-        """
         task_id = str(uuid.uuid4())
         task_name = task.func.__name__
 
@@ -74,7 +52,6 @@ class PubSubBackend(BaseTaskBackend):
 
         topic_path = self.publisher.topic_path(self.project_id, route.topic_name)
 
-        # Use one timestamp for the message and its execution record.
         enqueued_at = datetime.now(UTC)
 
         message_data = {
@@ -114,7 +91,6 @@ class PubSubBackend(BaseTaskBackend):
         future = self.publisher.publish(topic_path, data)
 
         def on_publish_complete(f):
-            """Track publish success or log and track failure."""
             try:
                 message_id = f.result()
                 track(
@@ -139,16 +115,12 @@ class PubSubBackend(BaseTaskBackend):
 
         future.add_done_callback(on_publish_complete)
 
-        # A failed continuation must leave the current task unacknowledged.
-        # Confirmation can time out after a publish succeeds, so these routes
-        # must also tolerate duplicate deliveries.
         if route.confirm_publish:
             future.result(timeout=10)
 
         return task_result
 
     def get_result(self, result_id):
-        """Build a TaskResult from its external task ID, or return None when absent."""
         from gyrinx.tasks.models import TaskExecution
 
         try:

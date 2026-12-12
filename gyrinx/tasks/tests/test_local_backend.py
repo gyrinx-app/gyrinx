@@ -1,5 +1,3 @@
-"""Local task delivery in eager and manual modes, including failures and redelivery."""
-
 import pytest
 from django.tasks import task
 
@@ -7,8 +5,6 @@ from gyrinx.tasks import local_backend
 from gyrinx.tasks.local_backend import DatabaseBackend
 from gyrinx.tasks.models import QueuedTask, TaskExecution
 from gyrinx.tasks.worker import Outcome, compute_backoff, deliver
-
-# Register test tasks through the fixture so local delivery can resolve them.
 
 _side_effects: list = []
 
@@ -45,7 +41,6 @@ def _flaky_task():
 
 @task
 def _chain_task(n: int):
-    """Enqueue a follow-up task until n reaches zero."""
     _side_effects.append(n)
     if n > 0:
         _chain_task.enqueue(n=n - 1)
@@ -53,8 +48,6 @@ def _chain_task(n: int):
 
 @pytest.fixture(autouse=True)
 def _register_test_tasks(monkeypatch):
-    """Register the module's test tasks in the registry for the duration of a test
-    and reset shared side-effect state."""
     from gyrinx.tasks import registry, route
 
     routes = [
@@ -86,7 +79,6 @@ def test_eager_runs_inline_on_enqueue():
 @pytest.mark.django_db
 @pytest.mark.core
 def test_get_result_returns_the_enqueued_task():
-    """Task.get_result reads result.task on the stored execution."""
     enqueued = _record_task.enqueue("hello")
     backend = _record_task.get_backend()
 
@@ -208,10 +200,9 @@ def test_get_result_keeps_class_path_for_multiline_errors():
 @pytest.mark.django_db
 @pytest.mark.core
 def test_redelivery_of_completed_task_does_not_raise():
-    """Rerun business logic while preserving the successful execution and its finish time."""
     from gyrinx.tasks.executor import run_task
 
-    result = _record_task.enqueue("once")  # eager: runs inline, records SUCCESSFUL
+    result = _record_task.enqueue("once")
     execution = TaskExecution.objects.get(task_id=result.id)
     assert execution.status == "SUCCESSFUL"
     finished_at = execution.finished_at
@@ -224,17 +215,16 @@ def test_redelivery_of_completed_task_does_not_raise():
         kwargs={},
     )
 
-    assert ok is True and err is None  # did not raise
-    assert _side_effects == ["once", "once"]  # business logic ran again
+    assert ok is True and err is None
+    assert _side_effects == ["once", "once"]
     execution.refresh_from_db()
-    assert execution.status == "SUCCESSFUL"  # canonical record untouched
+    assert execution.status == "SUCCESSFUL"
     assert execution.finished_at == finished_at
 
 
 @pytest.mark.django_db
 @pytest.mark.core
 def test_retry_after_failure_records_eventual_success():
-    """Reset a failed execution for retry so the new attempt can record success."""
     from django.utils import timezone
 
     from gyrinx.tasks.executor import run_task
@@ -261,8 +251,8 @@ def test_retry_after_failure_records_eventual_success():
     assert ok is True and err is None
     assert _side_effects == ["r"]
     execution.refresh_from_db()
-    assert execution.status == "SUCCESSFUL"  # reflects the successful retry
-    assert execution.error_message == ""  # prior failure cleared
+    assert execution.status == "SUCCESSFUL"
+    assert execution.error_message == ""
 
 
 @pytest.mark.django_db
@@ -353,10 +343,9 @@ def test_manual_transient_failure_then_retry_succeeds(task_queue):
 
     result = _flaky_task.enqueue()
 
-    task_queue.fail_next(1)  # first *delivery* fails (injected, task not run)
+    task_queue.fail_next(1)
     task_queue.deliver_all()
 
-    # The injected failure consumes a delivery without calling the task function.
     assert _side_effects == ["flaky-ok-1"]
     execution = TaskExecution.objects.get(task_id=result.id)
     assert execution.status == "SUCCESSFUL"
@@ -368,7 +357,7 @@ def test_manual_transient_failure_then_retry_succeeds(task_queue):
 def test_manual_real_exception_then_recovers(task_queue):
 
     result = _flaky_task.enqueue()
-    _flaky_state["fail_until_attempt"] = 2  # raise on attempt 1, succeed on attempt 2
+    _flaky_state["fail_until_attempt"] = 2
 
     task_queue.deliver_all()
 
@@ -435,11 +424,10 @@ def test_backend_rejects_invalid_mode():
 
 @pytest.mark.core
 def test_worker_pool_stop_leaves_instance_restartable():
-    """Clear stop and wake events so restarted threads can process work."""
     from gyrinx.tasks.worker import TaskWorkerPool
 
     pool = TaskWorkerPool(num_workers=1)
-    pool.stop()  # exercises the event reset directly, without starting threads
+    pool.stop()
 
     assert not pool._stop.is_set()
     assert not pool._wake.is_set()
@@ -488,7 +476,6 @@ def test_deliver_unknown_task_is_discarded():
 @pytest.mark.django_db
 @pytest.mark.core
 def test_reclaim_does_not_clobber_completed_execution():
-    """Preserve success when reclaiming a queue record left behind after task completion."""
     from django.utils import timezone
 
     execution = TaskExecution.objects.create(
@@ -509,12 +496,12 @@ def test_reclaim_does_not_clobber_completed_execution():
         kwargs={},
         enqueued_at=timezone.now(),
         available_at=timezone.now(),
-        attempts=2,  # a reclaim
+        attempts=2,
     )
     outcome = deliver(qt)
 
     assert outcome == Outcome.SUCCESS
     execution.refresh_from_db()
-    assert execution.status == "SUCCESSFUL"  # not reset to READY / regenerated
+    assert execution.status == "SUCCESSFUL"
     assert execution.finished_at == finished_at
     assert QueuedTask.objects.count() == 0

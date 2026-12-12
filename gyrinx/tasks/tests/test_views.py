@@ -1,5 +1,3 @@
-"""Pub/Sub request validation, task execution and lifecycle bookkeeping."""
-
 import base64
 import json
 from datetime import UTC, datetime
@@ -24,7 +22,6 @@ def make_pubsub_message(
     kwargs=None,
     enqueued_at="2025-01-01T00:00:00Z",
 ):
-    """Create a Pub/Sub push message envelope."""
     data = {
         "task_id": task_id,
         "task_name": task_name,
@@ -43,13 +40,11 @@ def make_pubsub_message(
 
 
 def _test_task(name: str = "World"):
-    """A simple test task function."""
     return f"Hello, {name}!"
 
 
 @pytest.fixture
 def bypass_oidc():
-    """Fixture to bypass OIDC verification for tests."""
     with patch("gyrinx.tasks.views._verify_oidc_token", return_value=True):
         yield
 
@@ -153,7 +148,6 @@ def test_pubsub_handler_rejects_unknown_task(client, bypass_oidc):
         content_type="application/json",
     )
     assert response.status_code == 400
-    # Keep unknown task names out of public errors.
     assert response.content == b"Unknown task"
 
 
@@ -283,11 +277,6 @@ def test_pubsub_handler_passes_args_and_kwargs(client, bypass_oidc):
     assert received["kwargs"] == {"key1": "value1", "key2": 42}
 
 
-# =============================================================================
-# OIDC Token Verification Tests
-# =============================================================================
-
-
 @override_settings(DEBUG=False)
 @pytest.mark.core
 def test_oidc_missing_bearer_token_emits_bounded_security_event():
@@ -403,7 +392,6 @@ def test_pubsub_handler_allows_when_oidc_succeeds(client):
 
 @pytest.fixture
 def task_execution():
-    """Create a TaskExecution record for testing."""
     from gyrinx.tasks.models import TaskExecution
 
     return TaskExecution.objects.create(

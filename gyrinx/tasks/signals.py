@@ -1,11 +1,3 @@
-"""
-Signal handlers for Django task lifecycle events.
-
-These handlers manage TaskExecution records based on task lifecycle
-signals from Django's task framework. This makes TaskExecution tracking
-work with any backend (ImmediateBackend, PubSubBackend, etc.).
-"""
-
 import logging
 
 from django.db import transaction
@@ -69,13 +61,6 @@ def log_task_finished_bounded(
 def handle_task_enqueued(
     sender: type[object] | None, task_result: TaskResult, **kwargs: object
 ) -> None:
-    """
-    Create TaskExecution record when a task is enqueued.
-
-    Args:
-        sender: The backend class that enqueued the task
-        task_result: TaskResult instance with task metadata
-    """
     task_name = _task_name(task_result.task)
 
     TaskExecution.objects.create(
@@ -99,19 +84,11 @@ def handle_task_enqueued(
 def handle_task_started(
     sender: type[object] | None, task_result: TaskResult, **kwargs: object
 ) -> None:
-    """Lock TaskExecution and start an eligible attempt.
-
-    The lock covers both status checks and transitions. Without it, two
-    retries could each reset FAILED to READY and start the same execution.
-    Keep RUNNING and SUCCESSFUL records unchanged on duplicate signals.
-    """
     try:
         execution = TaskExecution.objects.select_for_update().get(
             task_id=task_result.id
         )
 
-        # Duplicate deliveries must preserve SUCCESSFUL and overlapping RUNNING
-        # records. Reset FAILED to READY so a retry can record a new result.
         if execution.status in ("RUNNING", "SUCCESSFUL"):
             logger.debug(
                 "Task %s already %s, skipping task_started (task_id=%s)",
@@ -122,7 +99,6 @@ def handle_task_started(
             return
 
         if execution.status == "FAILED":
-            # Reset the failed record before the state machine permits READY to RUNNING.
             TaskExecution.objects.filter(pk=execution.pk).update(
                 status="READY",
                 started_at=None,
@@ -154,25 +130,11 @@ def handle_task_started(
 def handle_task_finished(
     sender: type[object] | None, task_result: TaskResult, **kwargs: object
 ) -> None:
-    """
-    Update TaskExecution to SUCCESSFUL or FAILED when task finishes.
-
-    Locked for the same reason as task_started: the terminal-state guard below
-    is check-then-act. Two concurrent finishes that both passed it would have
-    the second raise InvalidStateTransition, now that transition_to() validates
-    against the committed row — and via the Pub/Sub push handler that raise is a
-    500, which is the redelivery storm the guard exists to prevent.
-
-    Args:
-        sender: The backend class that executed the task
-        task_result: TaskResult instance with task metadata and results
-    """
     try:
         execution = TaskExecution.objects.select_for_update().get(
             task_id=task_result.id
         )
 
-        # Skip if already completed (idempotency)
         if execution.status in ("SUCCESSFUL", "FAILED"):
             logger.debug(
                 "Task %s already %s, skipping (task_id=%s)",
@@ -183,7 +145,6 @@ def handle_task_finished(
             return
 
         if task_result.status == TaskResultStatus.SUCCESSFUL:
-            # Extract return value from TaskResult
             return_value = getattr(task_result, "_return_value", None)
             execution.mark_successful(return_value=return_value)
             logger.debug(
@@ -193,21 +154,17 @@ def handle_task_finished(
             )
 
         elif task_result.status == TaskResultStatus.FAILED:
-            # Extract error information from TaskResult
             error_message = ""
             error_traceback = ""
             exception_class_path = ""
 
             if task_result.errors:
                 error = task_result.errors[0]
-                # TaskError has exception_class_path and traceback attributes
                 error_traceback = getattr(error, "traceback", "")
                 stored_path = getattr(error, "exception_class_path", "")
                 if isinstance(stored_path, str):
                     exception_class_path = stored_path
 
-                # Extract actual error message from traceback's last line
-                # Format: "ExceptionType: error message"
                 if error_traceback:
                     last_line = error_traceback.strip().split("\n")[-1]
                     if ": " in last_line:
@@ -215,7 +172,6 @@ def handle_task_finished(
                     else:
                         error_message = last_line
                 else:
-                    # Fall back to exception class path
                     error_message = getattr(error, "exception_class_path", str(error))
 
             execution.mark_failed(

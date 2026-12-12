@@ -1,5 +1,3 @@
-"""Load the number-input wheel guard in every page shell."""
-
 from pathlib import Path
 
 from django.contrib.staticfiles import finders

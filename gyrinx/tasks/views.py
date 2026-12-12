@@ -1,5 +1,3 @@
-"""Pub/Sub delivery and public task-group progress endpoints."""
-
 import base64
 import json
 import logging
@@ -42,11 +40,6 @@ def _reject(request, action, reason, status, *, outcome="rejected"):
 
 @require_GET
 def task_group_status(request):
-    """Return progress for ?group= without requiring authentication.
-
-    Knowledge of the unguessable group key grants access. Return only task
-    IDs, labels, states and aggregate counts.
-    """
     group_key = request.GET.get("group", "").strip()
     if not group_key:
         return HttpResponseBadRequest("Missing required 'group' query parameter.")
@@ -54,11 +47,6 @@ def task_group_status(request):
 
 
 def _verify_oidc_token(request) -> bool:
-    """Validate a Google-signed token for this service, unless DEBUG is enabled.
-
-    Require CLOUD_RUN_SERVICE_URL as the audience and the configured or
-    project-derived sender email. Return False on any failure.
-    """
     if settings.DEBUG:
         return True
 
@@ -97,7 +85,6 @@ def _verify_oidc_token(request) -> bool:
             )
             return False
 
-        # Verify token signature, audience and sender identity.
         claim = id_token.verify_oauth2_token(
             token,
             google_requests.Request(),
@@ -123,19 +110,12 @@ def _verify_oidc_token(request) -> bool:
 @require_POST
 @traced("pubsub_task_handler")
 def pubsub_push_handler(request):
-    """Validate a Pub/Sub envelope and execute its registered task.
-
-    Return 200 on success, 400 for malformed or unknown tasks, 403 for failed
-    authentication, 429 for database capacity, 503 for denied delivery admission
-    and 500 for task failure. Pub/Sub retries non-success responses, including 400.
-    """
     if not _verify_oidc_token(request):
         return HttpResponseForbidden("Unauthorized")
 
     try:
         connection.ensure_connection()
     except OperationalError as e:
-        # Recognise both PostgreSQL capacity errors and psycopg pool checkout timeouts.
         msg = str(e).lower()
         if (
             "connection slots" in msg
@@ -282,7 +262,6 @@ def pubsub_push_handler(request):
                 },
             )
             _reject(request, "service_payload", "unknown_task", 400)
-            # Keep the unknown task name out of the public response.
             return HttpResponseBadRequest("Unknown task")
 
     with span("execute_task", task_name=task_name, task_id=task_id):
@@ -292,11 +271,8 @@ def pubsub_push_handler(request):
             try:
                 enqueued_at = datetime.fromisoformat(raw_enqueued_at)
             except ValueError:
-                # A timestamp that is not ISO-8601 must not fail the push.
                 pass
 
-        # Use the same lifecycle signals and execution records as local delivery.
-        # Map task exceptions returned by run_task to a retryable response.
         from gyrinx.site.write_pause import task_delivery_gate
 
         with task_delivery_gate(route, kwargs) as admission:

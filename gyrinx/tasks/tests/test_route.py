@@ -1,5 +1,3 @@
-"""Task route names, delivery settings and schedule validation."""
-
 import pytest
 from django.test import override_settings
 
@@ -10,7 +8,6 @@ pytestmark = pytest.mark.core
 
 
 def sample_task():
-    """A sample task function for testing."""
     pass
 
 
@@ -139,10 +136,10 @@ def test_task_route_rejects_invalid_cron():
         TaskRoute(sample_task, schedule="invalid")
 
     with pytest.raises(ValueError, match="Invalid cron expression"):
-        TaskRoute(sample_task, schedule="* * *")  # Only 3 fields
+        TaskRoute(sample_task, schedule="* * *")
 
     with pytest.raises(ValueError, match="Invalid cron expression"):
-        TaskRoute(sample_task, schedule="* * * * * *")  # 6 fields
+        TaskRoute(sample_task, schedule="* * * * * *")
 
 
 def test_task_route_repr_without_schedule():

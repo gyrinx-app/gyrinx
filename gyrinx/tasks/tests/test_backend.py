@@ -1,5 +1,3 @@
-"""PubSubBackend execution persistence and TaskResult reconstruction."""
-
 import uuid
 from datetime import UTC, datetime
 from unittest.mock import MagicMock, patch
@@ -14,24 +12,20 @@ from gyrinx.tasks.models import TaskExecution
 
 
 def make_task_id():
-    """Generate a unique task ID for tests."""
     return f"test-task-{uuid.uuid4()}"
 
 
 def _test_task(name: str = "World"):
-    """A simple test task function."""
     return f"Hello, {name}!"
 
 
 @task
 def _stored_result_task():
-    """Registered task whose stored results must rebuild a real Task."""
     return "stored"
 
 
 @pytest.fixture
 def pubsub_backend():
-    """Create a PubSubBackend instance for testing."""
     return PubSubBackend(
         "default",
         {"OPTIONS": {"project_id": "test-project"}},
@@ -40,14 +34,12 @@ def pubsub_backend():
 
 @pytest.fixture
 def mock_publisher():
-    """Mock the Pub/Sub publisher."""
     with patch.object(PubSubBackend, "publisher", new_callable=MagicMock):
         yield
 
 
 @pytest.fixture
 def stored_result_task():
-    """Register the task stored result rows refer to by function name."""
     with patch("gyrinx.tasks.registry._tasks", [TaskRoute(_stored_result_task)]):
         yield _stored_result_task
 
@@ -220,7 +212,6 @@ def test_confirmed_route_propagates_publish_failure(pubsub_backend, mock_publish
 @pytest.mark.django_db
 @pytest.mark.core
 def test_get_result_returns_the_registered_task(pubsub_backend, mock_publisher):
-    """PubSubBackend.get_result must attach the Task Django later dereferences."""
     mock_future = MagicMock()
     pubsub_backend.publisher.publish.return_value = mock_future
     pubsub_backend.publisher.topic_path.return_value = "projects/test/topics/test"

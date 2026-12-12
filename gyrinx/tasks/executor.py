@@ -1,18 +1,3 @@
-"""
-Shared task-execution core.
-
-Both the production Pub/Sub push handler (``gyrinx.tasks.views``) and the local
-``DatabaseBackend`` (``gyrinx.tasks.local_backend``) run a task's underlying
-function through :func:`run_task`. That way dev/test and prod fire *identical*
-``task_started`` / ``task_finished`` signals and drive the same ``TaskExecution``
-bookkeeping — the two delivery paths can't quietly diverge.
-
-``run_task`` never re-raises a task's own exception: it captures it into a FAILED
-``TaskResult`` and returns ``ok=False``. Callers decide what a failure means for
-their transport (Pub/Sub returns 500 to nack; the local worker reschedules with
-backoff; ImmediateBackend-style eager execution just records it).
-"""
-
 import builtins
 import json
 import logging
@@ -47,10 +32,7 @@ class TaskTrackLabels(TypedDict, total=False):
 
 
 class TaskExecutionSender:
-    """Sentinel ``sender`` for task lifecycle signals when a backend doesn't pass
-    its own. The lifecycle receivers key off the ``TaskResult``, not the sender,
-    so any stable class works — this just avoids importing a concrete backend
-    (and its heavy deps) into the executor."""
+    pass
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
@@ -97,12 +79,6 @@ def build_task_result(
     return_value: object | None = None,
     error: Exception | None = None,
 ) -> TaskResult:
-    """Construct a ``TaskResult`` for firing task lifecycle signals.
-
-    Mirrors the object Django's own backends build. ``_return_value`` is only
-    attached for a successful, JSON-serialisable result (matching what the
-    signal handler persists onto ``TaskExecution``).
-    """
     now = timezone.now()
 
     errors = []
@@ -159,14 +135,6 @@ def task_error_from_failure(
     error_traceback: str,
     exception_class_path: str = "",
 ) -> TaskError:
-    """Rebuild the ``TaskError`` stored for a failed execution.
-
-    New rows keep Django's ``exception_class_path``. Older rows only have the
-    formatted traceback. Its last line is usually ``Qualname: message``, and a
-    builtin qualname is restored to ``builtins.<Qualname>``. A multiline
-    message or an exception note can occupy that last line, so this fallback
-    is only for rows recorded before the path was stored.
-    """
     class_path = exception_class_path or error_message
     if not exception_class_path and error_traceback:
         qualname = error_traceback.rstrip().splitlines()[-1].split(": ", 1)[0].strip()
@@ -193,15 +161,6 @@ def run_task(
     track_extra: TaskTrackLabels | None = None,
     emit_signals: bool = True,
 ) -> tuple[bool, object | None, BaseException | None]:
-    """Run func with task lifecycle signals and return (ok, return_value, error).
-
-    Task exceptions return ok=False and the exception instead of propagating,
-    allowing each transport to apply its retry policy.
-
-    With emit_signals=False, run the function without changing TaskExecution.
-    Local duplicate deliveries use this to preserve an existing successful
-    result while exercising the task's idempotency.
-    """
     sender = sender or TaskExecutionSender
     labels: TaskTrackLabels = track_extra or {}
 
