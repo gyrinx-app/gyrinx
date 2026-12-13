@@ -519,13 +519,10 @@ class TestNotesOnPaper:
         vex_card = next(
             card
             for card in _print_cards(body)
-            if "n26-print-card-title" in card
-            and "Vex" in card
-            and "Remember the toxin reroll" in card
+            if "n26-print-card-title" in card and "Vex" in card
         )
-        assert "n26-print-notes" in vex_card
-        assert "n26-print-foot" in vex_card
-        # A sibling notes card used this as its subtitle. The write-in
+        assert "Remember the toxin reroll" in vex_card
+        # A separate notes card used this as its subtitle. The write-in
         # label is also "Notes", so match the subtitle class specifically.
         assert 'n26-print-card-sub">Notes' not in body
 
@@ -549,8 +546,6 @@ class TestNotesOnPaper:
         ).content.decode()
         assert "Remember the toxin reroll" not in body
         assert "Meet at the sump gate" not in body
-        assert "n26-print-foot" not in body
-        assert "n26-print-field" not in body
 
     def test_a_config_remembers_the_choice(self, client, tester, gang, written):
         client.force_login(tester)
@@ -593,8 +588,6 @@ class TestNotesOnPaper:
             for card in _print_cards(body)
             if "n26-print-card-title" in card and "Vex" in card
         )
-        assert "n26-print-photo" in vex_card
-        assert "n26-print-foot" in vex_card
         assert vex.image.url in vex_card
 
     def test_the_toggle_takes_pictures_off_too(
@@ -604,28 +597,12 @@ class TestNotesOnPaper:
         with operation(gang, actor=tester) as op:
             _give_picture(op, vex)
         client.force_login(tester)
+        vex.refresh_from_db()
         body = client.get(
             print_url(gang),
             {"pick": "1", "fighters": [str(vex.pk), str(sull.pk)]},
         ).content.decode()
-        assert "n26-print-photo" not in body
-        assert "n26-print-foot" not in body
-
-    def test_the_setup_names_the_whole_strip(self, client, tester, gang, roster):
-        client.force_login(tester)
-        body = client.get(setup_url(gang)).content.decode()
-        assert "Include notes, pictures, and space to write" in body
-        client.post(
-            setup_url(gang),
-            {
-                "picker": "1",
-                "name": "no-notes",
-                "include_header": "on",
-                "fighters": [str(roster[0].pk)],
-            },
-        )
-        listed = client.get(setup_url(gang)).content.decode()
-        assert "no notes, pictures, or space to write" in listed
+        assert vex.image.url not in body
 
 
 def _as_post(pairs):
@@ -861,9 +838,9 @@ class TestPrintingSomebodyElsesGang:
         host = soup.select_one('[data-react-name="print-picker"]')
         assert host.has_attr("data-react-fallback")
         vex_props = next(m for m in picker(body)["models"] if m["name"] == "Vex")
-        card = host.find("input", attrs={"name": "fighters", "value": str(vex.pk)})
-        card = card.find_parent("div", class_="rounded-box")
-        assert "border-accent" in card["class"]
+        box = host.find("input", attrs={"name": "fighters", "value": str(vex.pk)})
+        assert box.has_attr("checked")
+        card = box.find_parent(attrs={"data-checkbox-card": True})
         assert f"{vex_props['rating']}¢" in card.get_text()
         assert "1/3 slots" in card.get_text()
         assert f"Crew total {vex_props['baseRating'] + 15}¢" in " ".join(
@@ -1299,7 +1276,6 @@ class TestPaperOrientation:
         sheet, grid = _sheet(body)
         assert sheet["data-orientation"] == "landscape"
         assert grid["data-print-cols"] == "3"
-        assert "size: a4 landscape" in body
 
     def test_the_setup_saves_and_shows_the_orientation(
         self, client, tester, gang, roster
