@@ -1,4 +1,3 @@
-/* Card presentation, collection controls and responsive layouts. Print page geometry lives in print.css. */
 .n26-tactic-grid {
     display: grid;
     grid-template-columns: repeat(auto-fill, minmax(min(100%, 14rem), 1fr));
@@ -77,7 +76,6 @@
     position: absolute;
     inset: 0 0 calc(-3px * var(--tactic-unit));
     background: var(--tactic-plate);
-    /* Fill the top of the original paper mask to leave only its torn lower edge. */
     mask:
         linear-gradient(#000 0 0) top / 100% calc(100% - 6px) no-repeat,
         url("./print/nameplate.png") center / 100% 100% no-repeat;
@@ -548,8 +546,6 @@
     }
 }
 
-/* The reference-only disclaimer under the last card: set well apart from
-   the cards so it reads as a note about all of them. */
 .n26-tactics-disclaimer {
     margin-top: 2.5rem;
 }

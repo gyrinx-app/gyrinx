@@ -213,14 +213,15 @@ class Command(BaseCommand):
         seen = set()
         quote = connection.ops.quote_name
         for model in apps.get_models():
-            if model._meta.model_name.startswith("historical"):
+            model_name = model._meta.model_name
+            if model_name is None or model_name.startswith("historical"):
                 continue
             for field in model._meta.many_to_many:
                 through = field.remote_field.through
-                if not through._meta.auto_created:
+                if through is None or not through._meta.auto_created:
                     continue
                 target = field.remote_field.model
-                if model not in present and target not in present:
+                if target is None or (model not in present and target not in present):
                     continue
                 table = through._meta.db_table
                 if table in seen:
@@ -228,8 +229,17 @@ class Command(BaseCommand):
                 seen.add(table)
                 source_col = field.m2m_column_name()
                 target_col = field.m2m_reverse_name()
-                source_pk = model._meta.pk.column
-                target_pk = target._meta.pk.column
+                source_pk_field = model._meta.pk
+                target_pk_field = target._meta.pk
+                if (
+                    source_pk_field is None
+                    or target_pk_field is None
+                    or source_pk_field.column is None
+                    or target_pk_field.column is None
+                ):
+                    continue
+                source_pk = source_pk_field.column
+                target_pk = target_pk_field.column
                 sql = (
                     f"DELETE FROM {quote(table)} "  # nosec B608
                     f"WHERE NOT EXISTS ("

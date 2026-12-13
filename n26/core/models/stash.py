@@ -1,8 +1,5 @@
-from typing import Self
-
 from django.db import models
 
-from gyrinx.typed_manager import ModelObjects
 from n26.core.models.abstract import Base, Rated
 
 
@@ -13,8 +10,6 @@ class Stash(Base, Rated):
     rating is one term of the gang's wealth: stashed gear counts toward
     what the gang is worth, not toward its rating.
     """
-
-    objects: ModelObjects[Self]
 
     gang = models.OneToOneField(
         "n26.Gang", on_delete=models.CASCADE, related_name="stash"

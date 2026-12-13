@@ -29,7 +29,6 @@ class is not declared. A caller class= lands in attrs and the browser drops the 
   :scriptless="False"
 />
 
-{# Replacing positionDropdown covers reopen, scroll, and resize. A one-shot call would leave the menu behind. #}
 <div
   x-data="dropdownMenu()"
   x-init="position = '{{ position }}'; align = '{{ align }}'; offset = {{ offset }}; responsive = {{ auto_position|lower }}; collapsible = {{ collapsible|lower }} || !!$root.closest('[data-dropdown-collapse]');{% if strategy == 'fixed' %} positionDropdown = () => window.n26PositionMenu($refs.trigger, $refs.content, { position, align, offset, flip: responsive, collapsible });{% endif %} $watch('dropdownMenu', value => { if (value) positionDropdown() })"
@@ -89,7 +88,6 @@ class is not declared. A caller class= lands in attrs and the browser drops the 
     {{ slot }}
   </div>
 </div>
-{# Direct children only: the selector is >. Wrap the trigger or panel and the fallback never shows. #}
 {% if scriptless %}
   <noscript>
     <style>

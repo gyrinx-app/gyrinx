@@ -79,6 +79,7 @@ class ListSkillTreeForm(forms.Form):
 
     def clean(self):
         cleaned_data = super().clean()
+        assert cleaned_data is not None
 
         if self.list_obj.archived:
             raise ValidationError("Cannot modify skill trees for an archived list.")

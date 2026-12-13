@@ -13,7 +13,6 @@ This module contains:
 import logging
 import math
 from dataclasses import dataclass, field, replace
-from typing import Self
 
 from django.core.exceptions import ValidationError
 from django.db import models
@@ -23,11 +22,6 @@ from django.utils.functional import cached_property
 from simple_history.models import HistoricalRecords
 from simpleeval import simple_eval
 
-from gyrinx.typed_manager import (
-    ContentObjects,
-    ContentWeaponAccessoryObjects,
-    ContentWeaponProfileObjects,
-)
 from n23.models import FighterCostMixin, format_cost_display
 
 from .base import Content, ContentManager, ContentQuerySet, StatlineDisplay
@@ -40,8 +34,6 @@ class ContentWeaponTrait(Content):
     Represents a trait that can be associated with a weapon, such as 'Knockback'
     or 'Rapid Fire'.
     """
-
-    objects: ContentObjects[Self]
 
     name = models.CharField(max_length=255)
     description = models.TextField(
@@ -125,6 +117,9 @@ class ContentWeaponProfileManager(ContentManager):
         return self._annotate_default(
             super().with_packs(packs, include_archived_items=include_archived_items)
         )
+
+    def with_cost_for_fighter(self, content_fighter):
+        return self.get_queryset().with_cost_for_fighter(content_fighter)
 
 
 class ContentWeaponProfileQuerySet(ContentQuerySet):
@@ -251,23 +246,25 @@ class ContentWeaponProfile(FighterCostMixin, Content):
         Returns a list of dictionaries describing the weapon profile's stats,
         including range, accuracy, strength, and so forth.
         """
-        stats = [
-            self._meta.get_field(field)
-            for field in [
-                "range_short",
-                "range_long",
-                "accuracy_short",
-                "accuracy_long",
-                "strength",
-                "armour_piercing",
-                "damage",
-                "ammo",
-            ]
-        ]
+        stats = []
+        for field_name in [
+            "range_short",
+            "range_long",
+            "accuracy_short",
+            "accuracy_long",
+            "strength",
+            "armour_piercing",
+            "damage",
+            "ammo",
+        ]:
+            field = self._meta.get_field(field_name)
+            # These names are concrete columns, not relations.
+            assert isinstance(field, models.Field)
+            stats.append(field)
         return [
             StatlineDisplay(
                 **{
-                    "name": field.verbose_name,
+                    "name": str(field.verbose_name),
                     "field_name": field.name,
                     "classes": (
                         "border-start"
@@ -379,7 +376,6 @@ class ContentWeaponProfile(FighterCostMixin, Content):
 
         bulk_mark_assignments_dirty(assignments)
 
-    objects: ContentWeaponProfileObjects[Self]
     objects = ContentWeaponProfileManager.from_queryset(ContentWeaponProfileQuerySet)()
 
 
@@ -389,7 +385,13 @@ class ContentWeaponAccessoryManager(ContentManager):
     for future extensions.
     """
 
-    pass
+    def with_cost_for_fighter(self, content_fighter):
+        # ``from_queryset`` installs the accessory queryset. ``get_queryset``
+        # is still typed as the content base queryset.
+        method = getattr(self.get_queryset(), "with_cost_for_fighter", None)
+        if not callable(method):
+            raise AttributeError("queryset is missing with_cost_for_fighter")
+        return method(content_fighter)
 
 
 class ContentWeaponAccessoryQuerySet(ContentQuerySet):
@@ -563,7 +565,6 @@ class ContentWeaponAccessory(FighterCostMixin, Content):
         verbose_name_plural = "Weapon Accessories"
         ordering = ["name"]
 
-    objects: ContentWeaponAccessoryObjects[Self]
     objects = ContentWeaponAccessoryManager.from_queryset(
         ContentWeaponAccessoryQuerySet
     )()

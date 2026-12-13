@@ -127,6 +127,7 @@ class BattleForm(forms.ModelForm):
 
     def clean(self):
         cleaned_data = super().clean()
+        assert cleaned_data is not None
         participants = cleaned_data.get("participants")
         winners = cleaned_data.get("winners")
 
@@ -191,6 +192,7 @@ class BattleEndForm(forms.Form):
 
     def clean(self):
         cleaned_data = super().clean()
+        assert cleaned_data is not None
         validate_result_and_winners(
             cleaned_data.get("result"), cleaned_data.get("winners"), self.add_error
         )

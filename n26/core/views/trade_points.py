@@ -84,7 +84,7 @@ def hire_time_context(gang, miniature, computed):
             equip_at = reverse("n26-equip", args=[miniature.pk]) + f"?list={post.pk}"
         budget = budget_for(gang, miniature, computed)
         card = ActivityCard(
-            title=Activity.Kind.HIRE_TIME.label,
+            title=str(Activity.Kind.HIRE_TIME.label),
             action=at,
             about="Spend these Trade Points at the Trading Post.",
             help="Complete when you have finished equipping. Unspent Trade Points become unavailable.",

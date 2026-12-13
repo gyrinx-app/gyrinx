@@ -13,13 +13,12 @@ corrections also affect spending totals. Reconciliation sums their credit
 deltas alongside events linked to assignments.
 """
 
-from typing import ClassVar, Self
+from typing import ClassVar
 
 from django.db import models
 from django.db.models.options import Options
 from ulid import ULID
 
-from gyrinx.typed_manager import ModelObjects
 from n26.core.fields import ULIDField
 from n26.core.models.abstract import Base
 
@@ -40,8 +39,6 @@ class Reason(models.TextChoices):
 class LedgerEntry(Base):
     """One entry per assignment: what it was for and what was paid."""
 
-    objects: ModelObjects[Self]
-
     list_price: int
     discount: int
     paid: int
@@ -51,18 +48,20 @@ class LedgerEntry(Base):
     assignment = models.OneToOneField(
         "n26.Assignment", on_delete=models.CASCADE, related_name="ledger_entry"
     )
-    list_price = models.IntegerField(
+    list_price = models.IntegerField(  # ty: ignore[invalid-assignment]  # descriptor; the annotation is the stored int
         default=0, help_text="The price at the time, before any discount."
     )
-    discount = models.IntegerField(default=0)
-    paid = models.IntegerField(default=0)
-    trade_points = models.IntegerField(
+    discount = models.IntegerField(default=0)  # ty: ignore[invalid-assignment]  # descriptor; the annotation is the stored int
+    paid = models.IntegerField(default=0)  # ty: ignore[invalid-assignment]  # descriptor; the annotation is the stored int
+    trade_points = models.IntegerField(  # ty: ignore[invalid-assignment]  # descriptor; the annotation is the stored int
         default=0, help_text="Trade Points spent, for Trading Post purchases."
     )
-    rating_contribution = models.IntegerField(
+    rating_contribution = models.IntegerField(  # ty: ignore[invalid-assignment]  # descriptor; the annotation is the stored int
         default=0, help_text="What this adds to rating. May differ from paid."
     )
-    reason = models.CharField(max_length=20, choices=Reason, default=Reason.BOUGHT)
+    reason = models.CharField(
+        max_length=20, choices=Reason.choices, default=Reason.BOUGHT
+    )
     bought_from = models.ForeignKey(
         "library.CollectionEntry",
         on_delete=models.SET_NULL,
@@ -157,8 +156,6 @@ class LedgerEvent(Base):
     # Django's model metaclass installs ``_meta``. The annotation is for
     # type checkers; nothing is assigned at runtime.
     _meta: ClassVar[Options]
-
-    objects: ModelObjects[Self]
 
     def clean(self):
         from django.core.exceptions import ValidationError
@@ -359,7 +356,7 @@ class LedgerEvent(Base):
         related_name="ledger_events",
     )
     post_battle_occurrence = models.UUIDField(null=True, blank=True, db_index=True)
-    kind = models.CharField(max_length=20, choices=Kind)
+    kind = models.CharField(max_length=20, choices=Kind.choices)
     #: Group related operation events in history by their shared batch.
     #: Without a batch, history displays each event separately.
     batch = models.UUIDField(null=True, blank=True, editable=False)

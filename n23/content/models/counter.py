@@ -5,14 +5,17 @@ This module contains:
 - ContentCounter: Named counter that can be attached to specific content fighters
 """
 
-from typing import Self
+from typing import TYPE_CHECKING
 
 from django.db import models
 from simple_history.models import HistoricalRecords
 
-from gyrinx.typed_manager import ContentObjects
-
 from .base import Content
+
+if TYPE_CHECKING:
+    from django.db.models.fields.related_descriptors import RelatedManager
+
+    from n23.content.models.roll_table import ContentRollFlow
 
 
 class ContentCounter(Content):
@@ -23,7 +26,7 @@ class ContentCounter(Content):
     The actual per-fighter values are stored in ListFighterCounter (core app).
     """
 
-    objects: ContentObjects[Self]
+    flows: RelatedManager[ContentRollFlow]
 
     help_text = "A named counter attached to specific fighter types."
 

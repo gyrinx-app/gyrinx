@@ -202,7 +202,14 @@ def _handle_discord_command(interaction: dict, signature: str) -> JsonResponse:
     guild_id = interaction.get("guild_id")
     interaction_token = interaction.get("token")
 
-    if not all([target_id, channel_id, interaction_token]):
+    if (
+        not isinstance(target_id, str)
+        or not target_id
+        or not isinstance(channel_id, str)
+        or not channel_id
+        or not isinstance(interaction_token, str)
+        or not interaction_token
+    ):
         logger.error("Missing required fields in Discord interaction")
         return JsonResponse(
             {

@@ -1,5 +1,5 @@
 import datetime
-from typing import Self
+from typing import TYPE_CHECKING, Self
 
 from django.db import models
 from django.utils.dateformat import format as format_date
@@ -8,9 +8,12 @@ from gyrinx.typed_manager import ModelObjects
 from n26.core.models.abstract import Archived, Base, Owned
 from n26.core.models.assignment import Assignment
 
+if TYPE_CHECKING:
+    from django.db.models.fields.related_descriptors import RelatedManager
 
-class CampaignQuerySet(models.QuerySet):
-    def involving(self, user):
+
+class CampaignQuerySet[ModelT: models.Model](models.QuerySet[ModelT]):
+    def involving(self, user) -> Self:
         """Every campaign this person arbitrates or has accepted an invitation to.
 
         Pending invitations are excluded. Archived campaigns are included;
@@ -25,6 +28,15 @@ class CampaignQuerySet(models.QuerySet):
                 participants__state=CampaignParticipant.State.ACCEPTED,
             )
         ).distinct()
+
+
+class CampaignManager[ModelT: models.Model](
+    models.Manager[ModelT, CampaignQuerySet[ModelT]]
+):
+    _queryset_class = CampaignQuerySet
+
+    def involving(self, user) -> CampaignQuerySet[ModelT]:
+        return self.get_queryset().involving(user)
 
 
 class Campaign(Base, Owned, Archived):
@@ -47,6 +59,9 @@ class Campaign(Base, Owned, Archived):
     names it, and authoring lists exclude it.
     """
 
+    # Reverse relation created by CampaignMembership.campaign.
+    memberships: RelatedManager[CampaignMembership]
+
     class Status(models.TextChoices):
         PRE_CAMPAIGN = "pre_campaign", "Pre-campaign"
         IN_PROGRESS = "in_progress", "In progress"
@@ -54,7 +69,7 @@ class Campaign(Base, Owned, Archived):
 
     status = models.CharField(
         max_length=20,
-        choices=Status,
+        choices=Status.choices,
         default=Status.PRE_CAMPAIGN,
         help_text="The campaign's current status, set by its arbitrator.",
     )
@@ -130,7 +145,8 @@ class Campaign(Base, Owned, Archived):
         help_text="Allocate starting territories from the existing unclaimed pool.",
     )
 
-    objects = CampaignQuerySet.as_manager()
+    objects: CampaignManager[Self]
+    objects = CampaignManager()
 
     class Meta:
         verbose_name = "campaign"
@@ -153,8 +169,6 @@ class CampaignEvent(Base):
     kind and the note, so the wording can change and the log can be
     filtered by kind.
     """
-
-    objects: ModelObjects[Self]
 
     #: Fits both versions of a scenario with six side jobs identified by
     #: their table keys. Events are never rewritten.
@@ -228,7 +242,7 @@ class CampaignEvent(Base):
         on_delete=models.CASCADE,
         related_name="events",
     )
-    kind = models.CharField(max_length=20, choices=Kind)
+    kind = models.CharField(max_length=20, choices=Kind.choices)
     #: Who made the change. SET_NULL so deleting an account keeps the
     #: campaign's history.
     actor = models.ForeignKey(
@@ -303,8 +317,6 @@ class CampaignMembership(Base):
     at once.
     """
 
-    objects: ModelObjects[Self]
-
     # Assets this membership holds. ``CampaignAsset.holder`` creates it.
     held: ModelObjects[CampaignAsset]
     # Declaring ``gang`` would hide the generated id, which departure checks.
@@ -313,8 +325,11 @@ class CampaignMembership(Base):
     campaign_id: object
     type_carrier: Assignment | None
     additions_carrier: Assignment | None
+    # Django creates these columns from the one-to-one fields.
+    type_carrier_id: object | None
+    additions_carrier_id: object | None
 
-    campaign = models.ForeignKey(
+    campaign = models.ForeignKey(  # ty: ignore[invalid-assignment]  # string FK; the annotation is the campaign
         "n26.Campaign",
         on_delete=models.CASCADE,
         related_name="memberships",
@@ -329,7 +344,7 @@ class CampaignMembership(Base):
     left = models.DateTimeField(null=True, blank=True)
     #: The gang-hosted assignment naming the campaign's shared type.
     #: What the type gives every member gang is caused by it.
-    type_carrier = models.OneToOneField(
+    type_carrier = models.OneToOneField(  # ty: ignore[invalid-assignment]  # string FK; the annotation is the type carrier
         "n26.Assignment",
         on_delete=models.SET_NULL,
         null=True,
@@ -342,7 +357,7 @@ class CampaignMembership(Base):
     )
     #: The gang-hosted assignment naming the campaign's additions type.
     #: What the arbitrator adds is caused by it.
-    additions_carrier = models.OneToOneField(
+    additions_carrier = models.OneToOneField(  # ty: ignore[invalid-assignment]  # string FK; the annotation is the additions carrier
         "n26.Assignment",
         on_delete=models.SET_NULL,
         null=True,
@@ -401,10 +416,6 @@ class CampaignAsset(Base):
     decided by the code that makes assignments.
     """
 
-    objects: ModelObjects[Self]
-
-    # Inherited column. The annotation is the instance value.
-    modified: datetime.datetime
     campaign: Campaign
     campaign_id: object
     holder: CampaignMembership | None
@@ -415,7 +426,7 @@ class CampaignAsset(Base):
     #: library asset it stands for, supplemented by an optional income override.
     carries_modifiers_of = "asset"
 
-    campaign = models.ForeignKey(
+    campaign = models.ForeignKey(  # ty: ignore[invalid-assignment]  # string FK; the annotation is the campaign
         "n26.Campaign",
         on_delete=models.CASCADE,
         related_name="campaign_assets",
@@ -428,7 +439,7 @@ class CampaignAsset(Base):
     )
     #: SET_NULL when the membership is deleted. Apart from unassigning, that
     #: is the only way ``holder`` becomes null.
-    holder = models.ForeignKey(
+    holder = models.ForeignKey(  # ty: ignore[invalid-assignment]  # string FK; the annotation is the holding membership
         "n26.CampaignMembership",
         on_delete=models.SET_NULL,
         null=True,
@@ -436,7 +447,7 @@ class CampaignAsset(Base):
         related_name="held",
         help_text="The gang holding this asset. Blank when nobody holds it.",
     )
-    ownership_revision = models.PositiveIntegerField(default=0)
+    ownership_revision = models.PositiveIntegerField(default=0)  # ty: ignore[invalid-assignment]  # descriptor; the annotation is the stored int
     name = models.CharField(
         max_length=200,
         blank=True,
@@ -482,8 +493,6 @@ class CampaignAsset(Base):
 class Battle(Base, Archived):
     """A campaign battle and its result, separate from changes to the gangs."""
 
-    objects: ModelObjects[Self]
-
     class Result(models.TextChoices):
         NOT_RECORDED = "not_recorded", "Not recorded"
         DRAW = "draw", "Draw"
@@ -505,7 +514,7 @@ class Battle(Base, Archived):
     #: was recorded.
     # Instance value. The assignment below is the column.
     date: datetime.date
-    date = models.DateField()
+    date = models.DateField()  # ty: ignore[invalid-assignment]  # descriptor; the annotation is the stored date
     # An unnamed record is valid; entry forms require a scenario name.
     scenario = models.CharField(max_length=200, blank=True, default="")
     #: What each scenario generator table landed on, as ``{key: roll}``,
@@ -514,7 +523,7 @@ class Battle(Base, Archived):
     #: looks each entry up through ``n26.core.scenarios``.
     scenario_rolls = models.JSONField(default=dict, blank=True)
     result = models.CharField(
-        max_length=20, choices=Result, default=Result.NOT_RECORDED
+        max_length=20, choices=Result.choices, default=Result.NOT_RECORDED
     )
     revision = models.PositiveIntegerField(default=0)
     gangs = models.ManyToManyField(
@@ -625,8 +634,6 @@ class CampaignParticipant(Base):
     what a member may do.
     """
 
-    objects: ModelObjects[Self]
-
     class State(models.TextChoices):
         INVITED = "invited", "Invited"
         ACCEPTED = "accepted", "Accepted"
@@ -642,7 +649,9 @@ class CampaignParticipant(Base):
         on_delete=models.CASCADE,
         related_name="n26_campaign_participations",
     )
-    state = models.CharField(max_length=20, choices=State, default=State.INVITED)
+    state = models.CharField(
+        max_length=20, choices=State.choices, default=State.INVITED
+    )
     #: The arbitrator's invitation message, shown to the invitee and never
     #: rewritten.
     message = models.TextField(blank=True, default="")

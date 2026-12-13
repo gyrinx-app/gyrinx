@@ -3,7 +3,7 @@
 import json
 
 from django.core.exceptions import ValidationError
-from django.db import transaction
+from django.db import models, transaction
 
 from n26.library import authoring
 from n26.library.forms import cross_pack_refusal
@@ -30,6 +30,13 @@ from n26.library.models import (
     Trait,
 )
 from n26.library.references import carrying_models
+
+
+def _char_max(model: type[models.Model], name: str) -> int:
+    field = model._meta.get_field(name)
+    assert isinstance(field, models.CharField)
+    assert field.max_length is not None
+    return field.max_length
 
 
 def _choice(model, pk, label):
@@ -106,7 +113,7 @@ def _weapon_modifier(spec):
     if not isinstance(supplied, str):
         raise ValidationError("Enter a modifier name.")
     name = supplied.strip() or name
-    if len(name) > Modifier._meta.get_field("name").max_length:
+    if len(name) > _char_max(Modifier, "name"):
         raise ValidationError("Modifier names cannot exceed 200 characters.")
     if Modifier.objects.in_default_pack().filter(name__iexact=name).exists():
         raise ValidationError(
@@ -239,12 +246,6 @@ def _fighter_result(spec):
     )
 
 
-def _choices(model, values, label):
-    if not isinstance(values, list):
-        raise ValidationError(f"Choose a valid {label}.")
-    return [_choice(model, key, label) for key in values]
-
-
 def _outcome(spec):
     if not isinstance(spec, dict):
         raise ValidationError("Choose a valid outcome.")
@@ -254,7 +255,7 @@ def _outcome(spec):
     name = raw_name.strip() if isinstance(raw_name, str) else ""
     if not name:
         raise ValidationError("Name every outcome.")
-    if len(name) > Outcome._meta.get_field("name").max_length:
+    if len(name) > _char_max(Outcome, "name"):
         raise ValidationError("Outcome names cannot exceed 200 characters.")
     kind = spec.get("operation")
     if kind == "augment":
@@ -471,7 +472,7 @@ def create_from_draft(raw):
     name = raw_name.strip() if isinstance(raw_name, str) else ""
     if not name:
         raise ValidationError("Name the action.")
-    if len(name) > Action._meta.get_field("name").max_length:
+    if len(name) > _char_max(Action, "name"):
         raise ValidationError("Action names cannot exceed 200 characters.")
     timing = draft.get("timing")
     if timing not in ("recruitment", "post_cycle"):

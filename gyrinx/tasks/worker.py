@@ -3,7 +3,7 @@ import logging
 import threading
 from collections.abc import Sequence
 from datetime import datetime, timedelta
-from typing import Protocol
+from typing import TYPE_CHECKING, Protocol
 
 from django.db import close_old_connections
 from django.utils import timezone
@@ -14,6 +14,9 @@ from gyrinx.tasks.registry import get_task
 from gyrinx.tasks.route import TaskRoute
 
 logger = logging.getLogger(__name__)
+
+if TYPE_CHECKING:
+    from gyrinx.tasks.models import QueuedTask
 
 DEFAULT_MIN_RETRY_DELAY = 10
 DEFAULT_MAX_RETRY_DELAY = 600
@@ -94,7 +97,7 @@ def _mark_execution_failed(task_id: str, error: str | BaseException | None) -> N
 
 
 def deliver(
-    qt: ClaimedQueuedTask,
+    qt: QueuedTask,
     *,
     force_fail: bool = False,
     drop: bool = False,
@@ -142,7 +145,7 @@ def deliver(
 
 
 def _deliver_admitted(
-    qt: ClaimedQueuedTask,
+    qt: QueuedTask,
     *,
     route: TaskRoute | None,
     func: TaskFunction,

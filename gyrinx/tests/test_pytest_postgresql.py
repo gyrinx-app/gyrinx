@@ -24,6 +24,13 @@ def test_non_test_database_tables_stay_logged(name):
     assert editor.sql_create_table == PostgreSQLSchemaEditor.sql_create_table
 
 
+def test_an_assigned_create_table_template_replaces_the_default():
+    editor = DatabaseSchemaEditor.__new__(DatabaseSchemaEditor)
+    editor.connection = SimpleNamespace(settings_dict={"NAME": "test_gyrinx"})
+    editor.sql_create_table = "CREATE TABLE custom (%(table)s)"
+    assert editor.sql_create_table == "CREATE TABLE custom (%(table)s)"
+
+
 @pytest.mark.django_db
 def test_the_test_schema_has_no_logged_tables():
     if not isinstance(connection.schema_editor(), DatabaseSchemaEditor):

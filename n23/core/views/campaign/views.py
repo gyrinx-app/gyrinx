@@ -120,7 +120,7 @@ class Campaigns(generic.ListView):
         # Mirror the main queryset so the shared row partial renders identically.
         if self.request.user.is_authenticated:
             context["pinned_campaigns"] = (
-                self.request.user.pinned_campaigns.filter(archived=False)
+                Campaign.objects.filter(pinned_by=self.request.user, archived=False)
                 .select_related("owner", "owner__profile")
                 .prefetch_related("lists", "owner__badge_grants")
                 .annotate(star_count=Count("starred_by", distinct=True))
@@ -161,9 +161,12 @@ class CampaignDetailView(generic.DetailView):
     template_name = "core/campaign/campaign.html"
     context_object_name = "campaign"
 
-    def get_object(self):
+    def get_object(self, queryset=None):
         """
         Retrieve the :model:`core.Campaign` by its `id` with prefetched lists and admins.
+
+        ``queryset`` matches ``SingleObjectMixin.get_object``. This view builds
+        its own query, so a passed queryset is not used.
         """
         return get_object_or_404(
             Campaign.objects.select_related(

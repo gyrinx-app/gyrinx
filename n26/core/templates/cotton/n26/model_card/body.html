@@ -18,7 +18,6 @@ Trait lines under a named weapon profile start with an empty cell so they sit un
                     type_line="{{ card.type_line }}"
                     xp="{{ card.xp }}" xp_target="{{ card.xp_target|default_if_none:'–' }}" />
 
-    {# items-baseline: grid items stretch, so a button would lift its label off the value line. #}
     <dl class="grid grid-cols-[minmax(7rem,min(35%,12rem))_minmax(0,1fr)] items-baseline gap-x-5 gap-y-2 border-t border-box-border px-4 py-3 text-sm">
 
         {% for row in card.detail_rows %}
@@ -44,13 +43,11 @@ Trait lines under a named weapon profile start with an empty cell so they sit un
                         </c-n26.statline.header>
                     </tr>
                 </thead>
-                {# A weapon with no profile draws only its name, with no bottom padding. The last row pads the card edge. #}
                 <tbody class="[&>tr:last-child>td]:pb-2">
                     {% for weapon in card.weapons %}
 
                         {% with own=weapon.own_line stats=weapon.own_stats %}
                         <tr class="{% if not forloop.first %}border-t border-box-border{% endif %}">
-                            {# own_stats, not an unnamed profile: a combi-weapon has one with no characteristics. #}
                             {% if stats %}
                                 <c-n26.statline.cells :cells="stats">
                                     <c-slot name="leading">
@@ -60,7 +57,6 @@ Trait lines under a named weapon profile start with an empty cell so they sit un
                                     </c-slot>
                                 </c-n26.statline.cells>
                             {% else %}
-                                {# 99 spans the table. It is not a column count. #}
                                 <td colspan="99" class="px-4 pt-2 text-ink-900 dark:text-ink-100">
                                     {% include "n26/includes/weapon_name.html" %}
                                 </td>
@@ -103,7 +99,6 @@ Trait lines under a named weapon profile start with an empty cell so they sit un
                             {% if profile.traits %}
                                 <tr>
 
-                                    {# Empty cell is the name column, so traits sit under the stats. #}
                                     <td></td>
                                     <td colspan="{{ profile.statline.cells|length }}"
                                         class="px-2 pb-2 text-xs text-ink-900 dark:text-ink-100">

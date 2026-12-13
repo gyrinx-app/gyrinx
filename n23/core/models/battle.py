@@ -1,4 +1,4 @@
-from typing import Self
+from typing import TYPE_CHECKING
 
 from django.contrib.auth import get_user_model
 from django.db import models
@@ -6,10 +6,13 @@ from django.utils.functional import cached_property
 from simple_history.models import HistoricalRecords
 
 from gyrinx.base_models import AppBase
-from gyrinx.state_machine import StateMachine
-from gyrinx.typed_manager import HistoryAwareObjects
+from gyrinx.state_machine import StateMachine, StateMachineDescriptor
+from n23.content.models.battle import ContentBattleRoleOption
 
 User = get_user_model()
+
+if TYPE_CHECKING:
+    from django.db.models.fields.related_descriptors import RelatedManager
 
 
 class Battle(AppBase):
@@ -21,7 +24,8 @@ class Battle(AppBase):
     state machine is forward-only.
     """
 
-    objects: HistoryAwareObjects[Self]
+    notes: RelatedManager[BattleNote]
+    participant_entries: RelatedManager[BattleParticipant]
 
     # Convenience constants for the state machine values.
     PRE_BATTLE = "pre_battle"
@@ -40,7 +44,10 @@ class Battle(AppBase):
         (RESULT_DRAW, "Draw"),
     ]
 
-    states = StateMachine(
+    # ``finalize`` replaces this with the descriptor. The annotation is that
+    # installed descriptor; instance access goes through ``__get__``.
+    states: StateMachineDescriptor
+    states = StateMachine(  # ty: ignore[invalid-assignment]
         states=[
             (PRE_BATTLE, "Pre-battle"),
             (IN_PROGRESS, "In progress"),
@@ -277,8 +284,10 @@ class Battle(AppBase):
         result = [groups[key] for key in order]
         result.sort(
             key=lambda g: (
-                g["role_option"] is None,
-                g["role_option"].name if g["role_option"] else "",
+                not isinstance(g["role_option"], ContentBattleRoleOption),
+                g["role_option"].name
+                if isinstance(g["role_option"], ContentBattleRoleOption)
+                else "",
             )
         )
         return result
@@ -289,8 +298,6 @@ class BattleParticipant(AppBase):
     Through model linking a :model:`core.Battle` to a participating gang
     (:model:`core.List`), with an optional role such as Attacker or Defender.
     """
-
-    objects: HistoryAwareObjects[Self]
 
     battle = models.ForeignKey(
         Battle,
@@ -331,8 +338,6 @@ class BattleNote(AppBase):
     """
     Notes added to a battle by different users.
     """
-
-    objects: HistoryAwareObjects[Self]
 
     battle = models.ForeignKey(
         Battle,

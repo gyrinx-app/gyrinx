@@ -9,6 +9,7 @@ from urllib.parse import urlencode
 
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
+from django.utils.formats import date_format
 
 #: Tag supplied by N26 dashboard and home links.
 CHANGELOG_TAG = "N26"
@@ -46,19 +47,10 @@ def changelog(request):
     """List live changelog entries under the optional tag filter."""
     tag = _requested_tag(request)
     entries = list(_page_entries(tag))
-    _attach_badges(entries)
     return render(
         request,
         "n26/changelog.html",
-        {
-            "entries": entries,
-            "sidebar": _sidebar(entries, tag=tag),
-            "filter_tags": _filter_tags(tag),
-            "active_tag": tag,
-            "tag_query": _tag_query(tag),
-            "lead": _lead(tag),
-            "empty": _empty(tag),
-        },
+        {"changelog": _index_page(tag, entries)},
     )
 
 
@@ -66,20 +58,10 @@ def changelog_entry(request, pk):
     """One complete entry. The tag query only narrows the menu beside it."""
     tag = _requested_tag(request)
     entry = get_object_or_404(_live_entries().prefetch_related("tags"), pk=pk)
-    _attach_badges([entry])
-    sidebar = _sidebar(
-        _menu_entries(tag),
-        current=entry,
-        tag=tag,
-    )
     return render(
         request,
-        "n26/changelog_entry.html",
-        {
-            "entry": entry,
-            "sidebar": sidebar,
-            "tag_query": _tag_query(tag),
-        },
+        "n26/changelog.html",
+        {"changelog": _entry_page(tag, entry)},
     )
 
 
@@ -162,7 +144,7 @@ def _filter_tags(active):
     return [
         {
             "name": tag.name,
-            "color": "ink" if tag.colour == "default" else tag.colour,
+            "color": _color(tag.colour),
             "href": changelog_href(tag.name),
             "current": active_key is not None and tag.name.casefold() == active_key,
         }
@@ -170,17 +152,48 @@ def _filter_tags(active):
     ]
 
 
-def _attach_badges(entries):
-    """Resolve tag badge colours and links before rendering."""
-    for entry in entries:
-        entry.tag_badges = [
-            {
-                "name": tag.name,
-                "color": "ink" if tag.colour == "default" else tag.colour,
-                "href": changelog_href(tag.name),
-            }
-            for tag in entry.tags.all()
-        ]
+def _filters(active):
+    return [
+        {
+            "name": "All",
+            "color": "ink",
+            "href": changelog_href(),
+            "current": active is None,
+        },
+        *_filter_tags(active),
+    ]
+
+
+def _color(colour):
+    return "ink" if colour == "default" else colour
+
+
+def _badges(entry):
+    return [
+        {
+            "name": tag.name,
+            "color": _color(tag.colour),
+            "href": changelog_href(tag.name),
+        }
+        for tag in entry.tags.all()
+    ]
+
+
+def _rich(value):
+    from n26.core.templatetags.richtext import rich_text_nodes
+
+    return rich_text_nodes(value)
+
+
+def _summary(entry, tag):
+    return {
+        "id": str(entry.pk),
+        "title": entry.title,
+        "date": date_format(entry.date, "j M Y"),
+        "href": changelog_href(tag, entry.pk),
+        "tags": _badges(entry),
+        "body": _rich(entry.body),
+    }
 
 
 def _sidebar(entries, current=None, tag=None):
@@ -188,7 +201,7 @@ def _sidebar(entries, current=None, tag=None):
     return [
         {
             "title": item.title,
-            "date": item.date,
+            "date": date_format(item.date, "j M Y"),
             "href": changelog_href(tag, item.pk),
             "current": current is not None and item.pk == current.pk,
         }
@@ -196,10 +209,39 @@ def _sidebar(entries, current=None, tag=None):
     ]
 
 
-def _tag_query(tag):
-    if not tag:
-        return ""
-    return f"?{urlencode({'tag': tag})}"
+def _index_page(tag, entries):
+    return {
+        "kind": "index",
+        "title": "Changelog",
+        "lead": _lead(tag),
+        "leadDate": "",
+        "breadcrumb": None,
+        "filters": _filters(tag),
+        "empty": "" if entries else _empty(tag),
+        "entries": [_summary(entry, tag) for entry in entries],
+        "body": [],
+        "tags": [],
+        "sidebar": _sidebar(entries, tag=tag),
+    }
+
+
+def _entry_page(tag, entry):
+    return {
+        "kind": "entry",
+        "title": entry.title,
+        "lead": date_format(entry.date, "j F Y"),
+        "leadDate": date_format(entry.date, "Y-m-d"),
+        "breadcrumb": [
+            {"label": "Changelog", "href": changelog_href(tag)},
+            {"label": entry.title},
+        ],
+        "filters": [],
+        "empty": "",
+        "entries": [],
+        "body": _rich(entry.body),
+        "tags": _badges(entry),
+        "sidebar": _sidebar(_menu_entries(tag), current=entry, tag=tag),
+    }
 
 
 def _lead(tag):

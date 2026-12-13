@@ -207,14 +207,11 @@ import pytest
 from django.contrib.auth.models import User
 from n23.core.models.campaign import Campaign
 
+
 @pytest.mark.django_db
 def test_campaign_creation():
     user = User.objects.create_user(username="testuser", password="testpass")
-    campaign = Campaign.objects.create(
-        name="Test Campaign",
-        owner=user,
-        public=True
-    )
+    campaign = Campaign.objects.create(name="Test Campaign", owner=user, public=True)
     assert campaign.name == "Test Campaign"
     assert campaign.owner == user
 ```
@@ -291,13 +288,10 @@ Use fixtures for common test data:
 def sample_user():
     return User.objects.create_user(username="testuser", password="testpass")
 
+
 @pytest.fixture
 def sample_campaign(sample_user):
-    return Campaign.objects.create(
-        name="Test Campaign",
-        owner=sample_user,
-        public=True
-    )
+    return Campaign.objects.create(name="Test Campaign", owner=sample_user, public=True)
 ```
 
 ## Writing Good Tests
@@ -355,23 +349,32 @@ changed-file filter.
 severities stay at ty's defaults. Fix a diagnostic in the file. The config
 does not use `ty: ignore` comments.
 
-Declare attributes Django creates, such as `objects` and `DoesNotExist`, as
-bare class-body annotations (`objects: ModelObjects[Self]`,
-`DoesNotExist: ClassVar[type[ObjectDoesNotExist]]`). Django ignores those
-annotations. Use `TYPE_CHECKING` only when a runtime import cycles.
+`ty` 1.4.0 reads the installed `django-stubs` 6.1.3 package directly. The
+mypy plugin is not configured. Field descriptors, `Manager`, and `QuerySet`
+come from those stubs. `get_object_or_404`, `Subquery`, and `Exists` accept
+a model class, a `Manager`, or a `QuerySet`.
 
-Models whose manager is `HistoryAwareManager` or `ContentManager` use
-`HistoryAwareObjects[Self]` or `ContentObjects[Self]` from
-`gyrinx.typed_manager`. `filter()` returns the queryset contract:
-`create_with_user` and `all_content` stay on the manager.
-`PolymorphicContentObjects` adds `instance_of` for `ContentMod` and
-expansion rules. A manager that adds methods uses a subclass
-(`NotificationObjects`, `ContentFighterObjects`, and the others in that
-module). Annotate the concrete model, not `AppBase` or `Content`. A base
-annotation hides a specialized manager on a subclass, and ty then treats
-field values as the field class (`CharField`, `ForeignKey`) because this
-project has no Django stubs. Leave a model unannotated when that surfaces in
-a module ty already checks.
+`HistoryAwareManager` and the content `ContentManager` classes are generic
+`Manager` subclasses. `HistoryAwareManager`'s second type parameter is the
+queryset `filter()` returns. A subclass passes its own queryset when that
+queryset extends `HistoryAwareQuerySet`, so the subclass methods stay
+visible. Their queryset helpers (`create_with_user`, `delete_with_user`,
+`in_default_pack`, `unarchived`, and the rest) are methods on the manager
+and return the matching `QuerySet`. A class-body `objects = SomeManager()`
+is a descriptor, and ty then rejects a subclass annotation of `objects`.
+Abstract bases therefore annotate `objects: Manager[Self]` and assign the
+manager only when `TYPE_CHECKING` is false, so each concrete model
+specialises `Self`. A model with its own manager annotates `objects` as
+that manager class.
+
+`gyrinx.typed_manager` still names contracts django-stubs does not infer on
+its own, including some reverse relations. Do not assign those classes as
+managers. Prefer a real `Manager` or `QuerySet` subclass, or
+`RelatedManager` under `TYPE_CHECKING`, when a queryset has to be passed to
+Django. `read_annotation` reads a `QuerySet.annotate` value from the
+instance dict, because that value is not a model field. django-stubs
+declares `DoesNotExist` as `Final` on `Model`, so a subclass must not
+annotate it again. Use `TYPE_CHECKING` only when a runtime import cycles.
 
 Every Django app in `INSTALLED_APPS` lives under `n26`, `n23`, or `gyrinx`
 (`n26.core`, `n26.library`, `n26.designsystem`, `n23.core`, `n23.content`, and
@@ -380,23 +383,24 @@ warehouse dashboard package. `scripts/` is tooling, so it is outside `include`.
 
 Three exclude groups come before the per-file backlog:
 
-- `**/migrations/**` — historical, generated migration modules. 547 files: 546
-  are clean on ty 1.1.0, and one is not. The group stays excluded.
-- `**/tests/**` and `**/test_*.py` — test modules. 702 files match. 356 fail
-  and 346 are clean. The failures are mostly Django model attributes such as
-  `.objects`, because the project has no Django stubs. Clean modules stay in
-  the group. A `tests.py` or `conftest.py` outside a `tests/` directory does
-  not match these patterns: a clean one is checked, and a failing one is a
+- `**/migrations/**` — historical, generated migration modules. The group
+  stays excluded.
+- `**/tests/**` and `**/test_*.py` — test modules. Clean modules stay in the
+  group. A `tests.py` or `conftest.py` outside a `tests/` directory does not
+  match these patterns: a clean one is checked, and a failing one is a
   backlog line.
 - `analytics` — third-party stub limits (streamlit, pandas, plotly). All 9
   modules fail. sqlalchemy does not resolve in that package either. This is
   the warehouse tree, not the `gyrinx.analytics` Django app.
 
 Every other file with a diagnostic is one path in `[tool.ty.src] exclude`,
-under the backlog comment (160 paths on ty 1.1.0). Those entries are files,
-not directory globs, so a new file is always checked. 559 modules are checked
-and clean (`uv run ty check -v` reports `Indexed 559 file(s)`). Fixing a
-backlog file means removing its line in the same pull request.
+under the backlog comment. Those entries are files, not directory globs, so
+a new file is always checked. On ty 1.4.0 with django-stubs 6.1.3,
+`uv run ty check -v` reports `Indexed 700 file(s)`: 340 under `n26`, 219
+under `n23`, and 141 under `gyrinx`. The per-file backlog is 24 paths
+(14 `n26`, 6 `n23`, 4 `gyrinx`). A warning fails the check, so a file
+with only a warning stays on the backlog. Fixing a backlog file means
+removing its line in the same pull request.
 
 ### Reading a failed job while the run is still going
 

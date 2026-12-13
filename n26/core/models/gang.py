@@ -1,11 +1,15 @@
-from typing import Protocol, Self
+from __future__ import annotations
+
+from typing import TYPE_CHECKING, Protocol
+
+if TYPE_CHECKING:
+    from n26.core.models.activity import Activity
 
 from django.db import models
 from django.db.models import OuterRef, Subquery, Value
 from django.db.models.functions import Coalesce
 from ulid import ULID
 
-from gyrinx.typed_manager import ModelObjects
 from n26.core.models.abstract import Archived, Base, Owned, Rated
 
 
@@ -42,12 +46,10 @@ def open_visit_points(gang="pk"):
 
 
 class Gang(Base, Owned, Archived, Rated):
-    objects: ModelObjects[Self]
-
     # Instance values. The assignments below are the columns.
     name: str
     gang_type: _NamedContent
-    name = models.CharField(max_length=200)
+    name = models.CharField(max_length=200)  # ty: ignore[invalid-assignment]  # descriptor; the annotation is the stored str
     gang_type = models.ForeignKey(
         "library.GangType", on_delete=models.PROTECT, related_name="gangs"
     )
@@ -97,7 +99,7 @@ class Gang(Base, Owned, Archived, Rated):
 
     #: Cache for ``open_activities``; None until it runs.
     _open_activities = None
-    _activity_history = None
+    _activity_history: list[Activity] | None = None
 
     class Meta:
         verbose_name = "gang"
@@ -194,6 +196,12 @@ class Gang(Base, Owned, Archived, Rated):
             }
         return self._open_activities
 
+    def _activity_rows(self) -> list[Activity]:
+        """Rows ``open_activities`` cached, including founding and hire-time history."""
+        self.open_activities()
+        rows: list[Activity] = self._activity_history  # ty: ignore[invalid-assignment]  # open_activities() assigned the list
+        return rows
+
     def forget_open_activities(self):
         """Clear cached activities, activity history and the annotated open-visit allocation."""
         self._open_activities = None
@@ -210,11 +218,10 @@ class Gang(Base, Owned, Archived, Rated):
 
     def open_activity(self, kind, miniature=None):
         if miniature is not None:
-            self.open_activities()
             return next(
                 (
                     a
-                    for a in self._activity_history
+                    for a in self._activity_rows()
                     if a.kind == kind and a.miniature_id == miniature.pk and a.is_open
                 ),
                 None,
@@ -225,11 +232,10 @@ class Gang(Base, Owned, Archived, Rated):
         """When founding was first completed: the recruitment boundary."""
         from n26.core.models import Activity
 
-        self.open_activities()
         return min(
             (
                 a.closed.created
-                for a in self._activity_history
+                for a in self._activity_rows()
                 if a.kind == Activity.Kind.FOUNDING and a.closed_id
             ),
             default=None,
@@ -239,11 +245,10 @@ class Gang(Base, Owned, Archived, Rated):
         """Return the latest founding activity, which a correction must identify before reopening."""
         from n26.core.models import Activity
 
-        self.open_activities()
         return next(
             (
                 a
-                for a in reversed(self._activity_history)
+                for a in reversed(self._activity_rows())
                 if a.kind == Activity.Kind.FOUNDING
             ),
             None,
@@ -253,10 +258,9 @@ class Gang(Base, Owned, Archived, Rated):
         """Each model's latest hire-time activity, loaded together for the roster."""
         from n26.core.models import Activity
 
-        self.open_activities()
         return {
             a.miniature_id: a
-            for a in self._activity_history
+            for a in self._activity_rows()
             if a.kind == Activity.Kind.HIRE_TIME
         }
 

@@ -306,7 +306,7 @@ def delete_list_fighter_equipment_set(request, id, fighter_id, set_id):
                 update_fields=["active_equipment_set", "modified"],
             )
         # Attribute the SimpleHistory delete record to the acting user.
-        equipment_set._history_user = request.user
+        setattr(equipment_set, "_history_user", request.user)  # noqa: B010
         equipment_set.delete()
 
     log_event(

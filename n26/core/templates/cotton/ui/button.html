@@ -76,7 +76,6 @@ There is no disabled prop. A static off control is the bare HTML attribute; a co
     {{ slot }}
 </a>
 {% else %}
-{# attrs first so a call-site type=submit wins over type=button. #}
 <button {{ attrs }} type="button" class="
     n26-button n26-button-{{ variant }}
     {% if outlined and variant != 'text' and variant != 'text-danger' %}n26-button-outlined{% endif %}

@@ -5,6 +5,7 @@ from allauth.account.internal.flows.email_verification import get_email_verifica
 from allauth.account.models import EmailAddress
 from django import forms
 from django.contrib import admin, messages
+from django.contrib.admin.exceptions import NotRegistered
 from django.contrib.auth.admin import GroupAdmin as BaseGroupAdmin
 from django.contrib.auth.admin import UserAdmin as BaseUserAdmin
 from django.contrib.auth.models import Group, User
@@ -213,13 +214,14 @@ def add_profiles_to_group(modeladmin, request, queryset):
         try:
             group = Group.objects.get(pk=group_pk)
             users = User.objects.filter(profile__pk__in=selected)
+            membership = getattr(group, "user_set")  # noqa: B009
             already_in = set(
-                group.user_set.filter(id__in=users).values_list("id", flat=True)
+                membership.filter(id__in=users).values_list("id", flat=True)
             )
             to_add = users.exclude(id__in=already_in)
             count = to_add.count()
             if count:
-                group.user_set.add(*to_add)
+                membership.add(*to_add)
             modeladmin.message_user(
                 request,
                 f"Added {count} user(s) to {group.name}"
@@ -318,6 +320,7 @@ class BadgeForm(forms.ModelForm):
 
     def clean(self):
         cleaned = super().clean()
+        assert cleaned is not None
         artwork.clean_onto(
             self,
             cleaned,
@@ -478,7 +481,8 @@ class UserProfileAdmin(admin.ModelAdmin):
 
 @admin.register(User)
 class UserAdmin(BaseUserAdmin):
-    actions = list(BaseUserAdmin.actions) + [
+    actions = [
+        *list(getattr(BaseUserAdmin, "actions", None) or []),  # noqa: B009
         add_users_to_group,
         remove_users_from_group,
         grant_badge_to_users,
@@ -544,13 +548,17 @@ def show_verification_links(modeladmin, request, queryset):
 
 try:
     admin.site.unregister(EmailAddress)
-except admin.sites.NotRegistered:
+except NotRegistered:
+    # allauth has not registered EmailAddress in this process.
     pass
 
 
 @admin.register(EmailAddress)
 class EmailAddressAdmin(AllauthEmailAddressAdmin):
-    actions = AllauthEmailAddressAdmin.actions + [show_verification_links]
+    actions = [
+        *list(getattr(AllauthEmailAddressAdmin, "actions", None) or []),  # noqa: B009
+        show_verification_links,
+    ]
 
     def has_add_permission(self, request):
         return False

@@ -7,6 +7,7 @@ from django.shortcuts import redirect, render
 from django.urls import path
 from django.utils.text import slugify
 
+from gyrinx.forms import choice_field
 from gyrinx.site.models import (
     ChangelogEntry,
     ChangelogEntryTag,
@@ -53,7 +54,9 @@ class BroadcastForm(forms.Form):
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
         audiences = broadcast_audiences()
-        self.fields["audience"].choices = [(a.key, a.label) for a in audiences]
+        choice_field(self.fields["audience"]).choices = [
+            (a.key, a.label) for a in audiences
+        ]
         qualifiers = []
         for audience in audiences:
             if audience.field_name and audience.field:
@@ -67,7 +70,11 @@ class BroadcastForm(forms.Form):
 
     def clean(self):
         cleaned = super().clean()
-        audience = get_broadcast_audience(cleaned.get("audience"))
+        assert cleaned is not None
+        audience_key = cleaned.get("audience")
+        audience = get_broadcast_audience(
+            audience_key if isinstance(audience_key, str) else ""
+        )
         if audience and audience.field_name and not cleaned.get(audience.field_name):
             self.add_error(audience.field_name, audience.field_required_error)
         return cleaned

@@ -15,7 +15,6 @@ The field has no visible label. Keep the aria-label. The placeholder is not enou
 
 <div {{ attrs }} class="flex flex-col gap-4 sm:flex-row sm:items-center sm:gap-5 {{ class }}">
 
-    {# This submit comes first so Enter in the number field posts enter, not roll. #}
     <button type="submit" name="act" value="enter" class="sr-only" tabindex="-1" aria-hidden="true">Enter</button>
     <c-ui.button type="submit" name="act" value="roll" variant="primary">
         Roll a {{ table.dice_label }}
@@ -23,7 +22,6 @@ The field has no visible label. Keep the aria-label. The placeholder is not enou
     <c-n26.divider label="or" class="sm:hidden" />
     <span class="hidden w-px self-stretch bg-box-border sm:block" aria-hidden="true"></span>
     <div class="flex items-center gap-2">
-        {# Put width on a wrapper. A class on the kit input prints a second class attribute and drops its styling. #}
         <div class="w-56">
             <c-ui.input name="rolled" type="number" inputmode="numeric"
                         placeholder="Your own roll ({{ table.lowest }}–{{ table.highest }})"

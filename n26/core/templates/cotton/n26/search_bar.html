@@ -27,14 +27,12 @@ The field fills narrow containers and stops at max-w-xl on wide pages.
     class=""
 />
 
-{# nested cannot be a form: this bar often sits inside one. #}
 <{% if nested %}div{% else %}form{% endif %}
       {% if not nested %}action="{{ action }}" method="{{ method }}"{% endif %}
       {% if live and not action and not nested %}@submit.prevent{% endif %}
       role="search" {{ attrs }}
       class="flex w-full max-w-xl items-center gap-2 {{ class }}">
 
-{# Focus ring is on the field group. On the form it would also light when the submit button is focused. #}
     <div class="flex min-w-0 flex-1 items-stretch overflow-hidden rounded-control
                 border border-box-border bg-[var(--color-input-bg)]
                 shadow-[var(--shadow-input)]
@@ -55,7 +53,6 @@ The field fills narrow containers and stops at max-w-xl on wide pages.
             value="{{ value }}"
             placeholder="{{ placeholder }}"
             autocomplete="off"
-            {# model is an Alpine path in the parent scope, not a Django form field. #}
             {% if live %}x-model="{{ model }}"{% endif %}
             {% if live %}{% if nested or not action %}@keydown.enter.prevent{% endif %}{% endif %}
             class="min-w-0 flex-1 bg-transparent px-3 py-2 text-sm text-ink-900 outline-none
@@ -73,7 +70,6 @@ The field fills narrow containers and stops at max-w-xl on wide pages.
         {% endif %}
     </div>
 
-    {# Two nested ifs. Django if has no parentheses, and flattening would let or put a submit inside the surrounding form. #}
     {% if not nested %}
         {% if not live or action %}
             <c-ui.button type="submit" variant="primary" class="shrink-0">

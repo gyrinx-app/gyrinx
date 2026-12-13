@@ -5,6 +5,7 @@ from uuid import UUID
 
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required
+from django.contrib.messages.storage.base import BaseStorage
 from django.core.exceptions import ValidationError
 from django.http import Http404, JsonResponse
 from django.middleware.csrf import get_token
@@ -113,6 +114,7 @@ def _feedback(request, campaign, action, submitted):
         )
     tag = f"cycle-command-{submitted.form.cleaned_data['request_key']}"
     storage = messages.get_messages(request)
+    assert isinstance(storage, BaseStorage)
     present = any(tag in (message.extra_tags or "").split() for message in storage)
     storage.used = False
     if not present:

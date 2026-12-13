@@ -3,12 +3,17 @@
 from django import forms
 
 
+def _choice(field: object) -> forms.ChoiceField:
+    assert isinstance(field, forms.ChoiceField)
+    return field
+
+
 class ActionOutcomeForm(forms.Form):
     outcome = forms.ChoiceField(label="Choose a result")
 
     def __init__(self, *args, outcomes, **kwargs):
         super().__init__(*args, **kwargs)
-        self.fields["outcome"].choices = [
+        _choice(self.fields["outcome"]).choices = [
             (str(item.pk), str(item)) for item in outcomes
         ]
 
@@ -31,7 +36,7 @@ class StartActionForm(ActionOutcomeForm):
 
     def __init__(self, *args, outcomes, allowances, **kwargs):
         super().__init__(*args, outcomes=outcomes, **kwargs)
-        self.fields["allowance"].choices = [
+        _choice(self.fields["allowance"]).choices = [
             (str(item.pk), str(item.threshold or "Recruitment")) for item in allowances
         ]
 
@@ -57,7 +62,7 @@ class ActionSelectionForm(forms.Form):
 
     def __init__(self, *args, choices, **kwargs):
         super().__init__(*args, **kwargs)
-        self.fields["selection"].choices = choices
+        _choice(self.fields["selection"]).choices = choices
 
 
 class MedicalSelectionForm(ActionSelectionForm):
@@ -116,6 +121,7 @@ class RecordedRollForm(ActionRollForm):
 
     def clean(self):
         data = super().clean()
+        assert data is not None
         if data.get("roll_mode") == "record" and data.get("rolled") is None:
             if "rolled" not in self.errors:
                 self.add_error("rolled", self.rolled_missing)
@@ -139,7 +145,7 @@ class AdvancementForm(forms.Form):
 
     def __init__(self, *args, options, **kwargs):
         super().__init__(*args, **kwargs)
-        self.fields["pickable_id"].choices = [
+        _choice(self.fields["pickable_id"]).choices = [
             (option.id, option.name) for option in options
         ]
 
@@ -151,7 +157,7 @@ class SkillSelectionForm(forms.Form):
         super().__init__(*args, **kwargs)
         if label:
             self.fields["skill_id"].label = label
-        self.fields["skill_id"].choices = [
+        _choice(self.fields["skill_id"]).choices = [
             (str(skill.pk), str(skill))
             for skills in groups.values()
             for skill in skills
@@ -172,7 +178,7 @@ class SkillRollForm(RecordedRollForm):
         super().__init__(*args, **kwargs)
         if label:
             self.fields["skill_set_id"].label = label
-        self.fields["skill_set_id"].choices = [
+        _choice(self.fields["skill_set_id"]).choices = [
             (str(group.pk), str(group)) for group in groups
         ]
 

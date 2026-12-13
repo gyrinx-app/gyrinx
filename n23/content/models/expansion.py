@@ -13,7 +13,7 @@ This module contains:
 
 import logging
 from dataclasses import dataclass
-from typing import TYPE_CHECKING, Self
+from typing import TYPE_CHECKING, TypedDict
 
 from django.core.exceptions import ValidationError
 from django.db import models
@@ -22,12 +22,13 @@ from multiselectfield import MultiSelectField
 from polymorphic.models import PolymorphicModel
 from simple_history.models import HistoricalRecords
 
-from gyrinx.typed_manager import ContentObjects, PolymorphicContentObjects
 from n23.models import FighterCategoryChoices, format_cost_display
 
 from .base import Content
 
 if TYPE_CHECKING:
+    from django.db.models.fields.related_descriptors import RelatedManager
+
     from n23.core.models.list import List, ListFighter
 
 logger = logging.getLogger(__name__)
@@ -49,13 +50,19 @@ class ExpansionRuleInputs:
     fighter_category: str | None = None
 
 
+class _ExpansionEquipment(TypedDict):
+    cost: object
+    profiles: dict[object, object]
+
+
 class ContentEquipmentListExpansion(Content):
     """
     Represents an expansion to equipment lists based on certain conditions.
     When all rules match for a fighter/list, the expansion items become available.
     """
 
-    objects: ContentObjects[Self]
+    # Reverse accessor from ContentEquipmentListExpansionItem.
+    items: RelatedManager[ContentEquipmentListExpansionItem]
 
     help_text = "An expansion to equipment lists that applies based on gang attributes, house, or fighter categories."
     name = models.CharField(
@@ -92,6 +99,7 @@ class ContentEquipmentListExpansion(Content):
         from .attribute import ContentAttribute  # noqa: F401
 
         input_list = rule_inputs.list
+        assert input_list is not None
         input_fighter = rule_inputs.fighter
         input_fighter_category = rule_inputs.fighter_category
 
@@ -182,7 +190,7 @@ class ContentEquipmentListExpansion(Content):
         expansions = cls.get_applicable_expansions(rule_inputs)
 
         # Get all equipment IDs and profile IDs from applicable expansions
-        equipment_data = {}  # Maps equipment_id -> {cost, profiles: {profile_id: cost}}
+        equipment_data: dict[object, _ExpansionEquipment] = {}
 
         # Prefetch items to avoid N+1 queries
         prefetched_expansions = cls.objects.filter(
@@ -249,8 +257,6 @@ class ContentEquipmentListExpansionItem(Content):
     """
     Represents a single equipment item that becomes available as part of an expansion.
     """
-
-    objects: ContentObjects[Self]
 
     help_text = "A piece of equipment that becomes available as part of an expansion."
     expansion = models.ForeignKey(
@@ -339,8 +345,6 @@ class ContentEquipmentListExpansionRule(PolymorphicModel, Content):
     Each subclass implements specific matching logic.
     """
 
-    objects: PolymorphicContentObjects[Self]
-
     help_text = "Base class for equipment list expansion rules."
     history = HistoricalRecords()
 
@@ -370,8 +374,6 @@ class ContentEquipmentListExpansionRuleByAttribute(ContentEquipmentListExpansion
     If no attribute values are specified, matches any value except "not set".
     """
 
-    objects: PolymorphicContentObjects[Self]
-
     help_text = (
         "Rule that matches based on gang attributes (e.g., affiliation, alignment)."
     )
@@ -389,6 +391,7 @@ class ContentEquipmentListExpansionRuleByAttribute(ContentEquipmentListExpansion
     def match(self, rule_inputs: ExpansionRuleInputs) -> bool:
         """Check if the list has the required attribute value."""
         list_obj = rule_inputs.list
+        assert list_obj is not None
 
         # Get the list's attribute values for this attribute
         list_values = list_obj.attributes.filter(
@@ -429,8 +432,6 @@ class ContentEquipmentListExpansionRuleByHouse(ContentEquipmentListExpansionRule
     Rule that matches based on the gang's house.
     """
 
-    objects: PolymorphicContentObjects[Self]
-
     help_text = "Rule that matches based on the gang's house (e.g., Delaque, Goliath)."
     house = models.ForeignKey(
         "ContentHouse",
@@ -456,8 +457,6 @@ class ContentEquipmentListExpansionRuleByFighterCategory(
     """
     Rule that matches based on fighter categories.
     """
-
-    objects: PolymorphicContentObjects[Self]
 
     help_text = "Rule that matches based on fighter categories (e.g., Leader, Champion, Vehicle)."
     fighter_categories = MultiSelectField(
@@ -485,7 +484,8 @@ class ContentEquipmentListExpansionRuleByFighterCategory(
 
     def __str__(self):
         categories = ", ".join(
-            FighterCategoryChoices(cat).label for cat in self.fighter_categories[:3]
+            str(FighterCategoryChoices(cat).label)
+            for cat in self.fighter_categories[:3]
         )
         if len(self.fighter_categories) > 3:
             categories += "..."

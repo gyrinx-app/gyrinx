@@ -1,4 +1,4 @@
-from typing import Self
+from typing import TYPE_CHECKING
 
 from django.conf import settings
 from django.contrib.contenttypes.fields import GenericForeignKey
@@ -10,9 +10,11 @@ from django.utils import timezone
 from simple_history.models import HistoricalRecords
 
 from gyrinx.base_models import AppBase
-from gyrinx.typed_manager import HistoryAwareObjects
 
 from .upload import upload_to
+
+if TYPE_CHECKING:
+    from django.db.models.fields.related_descriptors import RelatedManager
 
 
 class CustomContentPack(AppBase):
@@ -21,6 +23,11 @@ class CustomContentPack(AppBase):
     Content packs allow users to create collections of custom content
     (fighters, equipment, etc.) that can be shared and used across lists.
     """
+
+    # Reverse accessors. The string foreign keys do not install these names
+    # on this class for the checker.
+    items: RelatedManager[CustomContentPackItem]
+    permissions: RelatedManager[CustomContentPackPermission]
 
     name = models.CharField(max_length=255)
     summary = models.TextField(
@@ -83,8 +90,6 @@ class CustomContentPackItem(AppBase):
     to be associated with a pack via a single table.
     """
 
-    objects: HistoryAwareObjects[Self]
-
     pack = models.ForeignKey(
         CustomContentPack,
         on_delete=models.CASCADE,
@@ -121,11 +126,14 @@ class CustomContentPackItem(AppBase):
         super().clean()
         if self.content_type_id and self.object_id:
             model_class = self.content_type.model_class()
+            # A content type whose model is gone cannot be linked.
+            assert model_class is not None
             # Use all_content() to bypass pack filtering, since the object
             # we're linking may itself be pack content.
             manager = model_class._default_manager
-            if hasattr(manager, "all_content"):
-                qs = manager.all_content()
+            all_content = getattr(manager, "all_content", None)
+            if callable(all_content):
+                qs = all_content()
             else:
                 qs = manager.all()
             if not qs.filter(pk=self.object_id).exists():
@@ -142,8 +150,6 @@ class CustomContentPackItem(AppBase):
 
 class CustomContentPackPermission(AppBase):
     """Grants a user a role on a content pack (e.g. editor)."""
-
-    objects: HistoryAwareObjects[Self]
 
     ROLE_CHOICES = [
         ("editor", "Editor"),
@@ -227,8 +233,6 @@ class CustomContentPackAttachment(AppBase):
     Unlike :class:`CustomContentPackItem`, this is not a polymorphic link to
     a content model — it stores an uploaded file directly.
     """
-
-    objects: HistoryAwareObjects[Self]
 
     pack = models.ForeignKey(
         CustomContentPack,

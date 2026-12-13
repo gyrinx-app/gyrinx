@@ -603,6 +603,7 @@ class ContentFighterEquipmentCategoryLimitForm(forms.ModelForm):
             ValidationError: If trying to set limits on unrestricted categories.
         """
         cleaned_data = super().clean()
+        assert cleaned_data is not None
         equipment_category = cleaned_data.get("equipment_category")
 
         # Check if we have an equipment_category and this is an inline form
@@ -1202,6 +1203,7 @@ class ContentFighterForm(forms.ModelForm):
 
     def clean(self):
         cleaned = super().clean()
+        assert cleaned is not None
         for name in self.stat_fields:
             if name in cleaned:
                 try:
@@ -1596,6 +1598,7 @@ class ContentPromotionPathAdminForm(forms.ModelForm):
         # M2M rows can't be validated in model.clean() on unsaved instances, so the
         # explicit-targets vs dynamic-targets exclusivity is enforced here.
         cleaned_data = super().clean()
+        assert cleaned_data is not None
         if cleaned_data.get("dynamic_targets_category") and cleaned_data.get("targets"):
             raise forms.ValidationError(
                 "Choose either explicit targets or a dynamic target category, not both."
@@ -1693,6 +1696,7 @@ class ContentWeaponProfileAdminForm(forms.ModelForm):
     def clean(self):
         """Validate that no smart quotes are used in stat fields."""
         cleaned_data = super().clean()
+        assert cleaned_data is not None
 
         # Smart quotes to check for
         smart_quotes = SMART_QUOTES.values()

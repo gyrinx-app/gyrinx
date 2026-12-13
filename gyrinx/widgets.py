@@ -138,9 +138,9 @@ class BsRadioSelect(forms.RadioSelect):
 
 class BsClearableFileInput(forms.ClearableFileInput):
     template_name = "pages/forms/widgets/bs_clearable_file_input.html"
-    clear_checkbox_label = _("Clear image")
-    clear_checkbox_help_text = _("Check and click Save to clear the image.")
-    input_text = _("Replace image")
+    clear_checkbox_label = str(_("Clear image"))
+    clear_checkbox_help_text = str(_("Check and click Save to clear the image."))
+    input_text = str(_("Replace image"))
 
     def get_context(self, name, value, attrs):
         context = super().get_context(name, value, attrs)

@@ -30,9 +30,6 @@ fit() measures the [data-quick-switcher] root. Wrapping markup must leave that n
     <c-n26.button-group class="min-w-0 max-w-full">
 
         {% if label %}
-            {# min-w-0 overflow-hidden: the kit button is whitespace-nowrap, so without both the label pushes the chevron off the row. #}
-            {# Overflow is hidden on this half only. Hiding it around the chevron would clip the panel. #}
-            {# Padding is marked important. Two plain padding utilities are settled by the order Tailwind emitted them. #}
             <c-ui.button variant="ghost" size="sm" class="min-w-0 overflow-hidden px-2!" href="{{ href }}">
                 <span class="flex min-w-0 items-center gap-1.5">
                     {% if icon %}
@@ -47,7 +44,6 @@ fit() measures the [data-quick-switcher] root. Wrapping markup must leave that n
                        min_width="min({{ min_width }}, calc(100vw - 1rem))">
             <c-slot name="trigger">
 
-                {# Two colons pass this to Alpine. One colon would bind a cotton prop and the menu state would never reach the button. #}
                 <c-ui.button variant="ghost"
                              size="sm"
                              class="shrink-0 {% if trigger_words.strip %}inline-flex items-center gap-1.5 px-2!{% else %}px-1.5!{% endif %}"
@@ -68,7 +64,6 @@ fit() measures the [data-quick-switcher] root. Wrapping markup must leave that n
             </c-slot>
 
             <div x-id="['n26-switcher']"
-                 {# One x-id root so the filter box and the rows agree. $id otherwise counts per element and the box points at nothing. #}
                  x-data="{
                      query: '',
                      items: [],
@@ -88,8 +83,6 @@ fit() measures the [data-quick-switcher] root. Wrapping markup must leave that n
                          const q = this.query.trim().toLowerCase();
                          return !q || facets.search.includes(q);
                      },
-                     // The highlight walks the rows the filter lets through, never all of them.
-                     // A position in the whole list counts rows nobody can see and lands on one of them.
                      get visible() { return this.items.filter(row => this.matches(row)) },
                      get shown() { return this.visible.length },
                      highlight(id) { this.active = id },
@@ -99,49 +92,29 @@ fit() measures the [data-quick-switcher] root. Wrapping markup must leave that n
                          const at = rows.findIndex(row => row.id === this.active);
                          const to = at < 0 ? (step > 0 ? 0 : rows.length - 1) : (at + step + rows.length) % rows.length;
                          this.active = rows[to].id;
-                         // The list scrolls, so the row moved to is often
-                         // below the fold of it.
                          rows[to].el.scrollIntoView({ block: 'nearest' });
                      },
                      keys(event) {
                          if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
-                             // The panel around this box handles an arrow key
-                             // by putting real focus on a row.
-                             // That would take the caret out of the box mid-word.
-                             // Kept from it; the highlight moves instead.
                              event.preventDefault();
                              event.stopPropagation();
                              this.move(event.key === 'ArrowDown' ? 1 : -1);
                          } else if (event.key === 'Home' || event.key === 'End') {
-                             // Both belong to the caret while the box has
-                             // focus; the panel would spend them on the list.
                              event.stopPropagation();
                          } else if (event.key === 'Enter') {
                              const row = this.items.find(r => r.id === this.active);
                              if (!row) return;
                              event.preventDefault();
-                             // A real click on a real row, so the panel closes
-                             // and the browser navigates by the same path the
-                             // pointer takes.
                              row.el.click();
                          } else if (event.key === 'Escape') {
-                             // Kept from the window listener that closes the
-                             // panel. A filter with something in it is the
-                             // smaller thing to undo, and Escape again still
-                             // leaves.
                              event.stopPropagation();
                              if (this.query) { this.query = ''; this.active = '' } else { this.close() }
                          }
                      },
-                     // The panel is the dropdown's content box, the parent of
-                     // this scope. A scroll whose target lives inside it is
-                     // the list moving, not the page.
                      inside(node) {
                          const panel = this.$el.parentElement;
                          return !!(panel && node instanceof Node && panel.contains(node));
                      },
-                     // Keep native scrolling within the panel. At either
-                     // end, iOS can otherwise pan the page behind it.
                      startTouch(event) {
                          this.touchY = event.touches.length === 1 ? event.touches[0].clientY : null;
                          this.touchX = event.touches.length === 1 ? event.touches[0].clientX : null;
@@ -161,13 +134,6 @@ fit() measures the [data-quick-switcher] root. Wrapping markup must leave that n
                      },
                      fit() {
                          const panel = this.$el.parentElement;
-                         // A panel still opening has no width to measure.
-                         // Coming back next frame rather than giving up is
-                         // what places it the first time it opens.
-                         // Bounded, and only while open, so a panel that never
-                         // gains width cannot spin.
-                         // Invisible until placed, so the frames spent waiting
-                         // do not show it wherever the kit left it.
                          if (!panel.offsetWidth) {
                              if (this.dropdownMenu && this.tries < 30) {
                                  this.tries += 1;
@@ -186,37 +152,17 @@ fit() measures the [data-quick-switcher] root. Wrapping markup must leave that n
                          const room = viewport ? viewport.width : document.documentElement.clientWidth;
                          const drop = viewport ? viewport.height : document.documentElement.clientHeight;
                          const anchor = panel.closest('[data-quick-switcher]').getBoundingClientRect();
-                         // Fixed, so the window is the panel's containing
-                         // block. The width it is offered does not depend on
-                         // where it sits.
-                         // A box mid-placement cannot widen the page or add
-                         // a horizontal scrollbar.
                          panel.style.position = 'fixed';
-                         // The cap uses the same measured width as the clamp.
-                         // 100vw counts a scrollbar the window's usable width
-                         // does not.
-                         // The difference is a panel at full cap poking out
-                         // by a scrollbar.
                          panel.style.maxWidth = room - 2 * this.gutter + 'px';
-                         // A minimum beats a maximum, including when pinch
-                         // zoom makes the visual viewport narrower.
                          panel.style.minWidth = 'min(var(--dd-min), ' + (room - 2 * this.gutter) + 'px)';
                          panel.style.right = 'auto';
                          panel.style.bottom = 'auto';
                          panel.style.transform = '';
-                         // Parked at the gutter to be measured, where the
-                         // window offers all the room the clamp could ever
-                         // leave it.
-                         // The width read is the content's own, not an
-                         // artefact of the previous placement.
                          panel.style.left = left + this.gutter + 'px';
                          panel.style.top = '0px';
                          const width = panel.offsetWidth;
                          const at = '{{ align }}' === 'end' ? anchor.right - width : anchor.left;
                          panel.style.left = Math.max(left + this.gutter, Math.min(at, left + room - this.gutter - width)) + 'px';
-                         // One scrollport, capped to the larger side of the
-                         // trigger. The keyboard shrinks the visual viewport
-                         // without changing documentElement.clientHeight.
                          const below = Math.max(0, top + drop - this.gutter - anchor.bottom - gap);
                          const above = Math.max(0, anchor.top - gap - top - this.gutter);
                          const preferredHeight = 21.25 * parseFloat(getComputedStyle(document.documentElement).fontSize);
@@ -235,24 +181,14 @@ fit() measures the [data-quick-switcher] root. Wrapping markup must leave that n
                              this.active = '';
                              if (open) this.$nextTick(() => { this.$refs.filter.focus({ preventScroll: true }); this.fit(); });
                          });
-                         // A highlight the query has just hidden would send
-                         // Enter to a row nobody can see.
                          this.$watch('query', () => {
                              if (!this.visible.some(row => row.id === this.active)) this.active = '';
                          });
-                         // Scroll as well as resize: a fixed box stays put
-                         // while the switcher scrolls away from under it.
-                         // An inner scroll is the list moving. Refitting
-                         // would rewrite position:fixed and cancel it.
                          this.refit = (event) => {
                              if (!this.dropdownMenu) return;
                              if (event && event.type === 'scroll' && this.inside(event.target)) return;
                              requestAnimationFrame(() => this.fit());
                          };
-                         // The kit's own listeners write absolute offsets
-                         // that are wrong for a fixed box. They are removed
-                         // so an inner scroll that skips our write does not
-                         // leave theirs standing, which would jump the panel.
                          const kit = this._reposition;
                          if (typeof kit === 'function') {
                              window.removeEventListener('scroll', kit, true);
@@ -263,17 +199,6 @@ fit() measures the [data-quick-switcher] root. Wrapping markup must leave that n
                          window.addEventListener('resize', this.refit);
                          window.addEventListener('scroll', this.refit, true);
                          {% if hotkey %}
-                         // On the window, capture phase: the chord has to
-                         // reach this control from wherever focus is.
-                         // On the way up any handler could stop it first.
-                         // The letter is matched two ways because neither
-                         // covers everyone.
-                         // With Alt held, event.key is whatever glyph the
-                         // layout types.
-                         // event.code is the physical key, which a remapped
-                         // layout moves.
-                         // keyCode follows the letter wherever the layout
-                         // put it.
                          this.chord = (event) => {
                              if (!event.altKey || !event.shiftKey || event.metaKey || event.ctrlKey) return;
                              if (event.code !== 'Key{{ hotkey|upper }}' && event.keyCode !== '{{ hotkey|upper }}'.charCodeAt(0)) return;
@@ -300,7 +225,6 @@ fit() measures the [data-quick-switcher] root. Wrapping markup must leave that n
                  class="flex max-w-[calc(100vw-1rem)] flex-col">
 
                 <div x-ref="filterHeader" class="sticky top-0 z-10 border-b border-box-border bg-white p-2 dark:bg-ink-900">
-                    {# aria-controls makes aria-activedescendant legal. The row it names sits outside this box. #}
                     <c-ui.input type="search"
                                 size="sm"
                                 placeholder="{{ placeholder }}"

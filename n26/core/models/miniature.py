@@ -1,8 +1,5 @@
-from typing import Self
-
 from django.db import models
 
-from gyrinx.typed_manager import ModelObjects
 from n26.core.models.abstract import Base, Owned, Rated
 from n26.core.models.assignment import Assignment
 from n26.core.status import Status
@@ -18,7 +15,6 @@ class Miniature(Base, Owned, Rated):
     gang-hosted assignment whose assignable is the model's primary profile.
     """
 
-    objects: ModelObjects[Self]
     # Declaring the loaded assignment hides the generated membership_id.
     membership: Assignment | None
     membership_id: object | None
@@ -26,13 +22,15 @@ class Miniature(Base, Owned, Rated):
     status: str
     status_revision: int
 
-    name = models.CharField(max_length=200)
+    name = models.CharField(max_length=200)  # ty: ignore[invalid-assignment]  # descriptor; the annotation is the stored str
     #: The model's status between battles. Written only by
     #: ``Operation.set_status``, which journals every change. A dead model
     #: keeps its row and card and adds nothing to rating; removing a model
     #: from the roster archives its membership instead.
-    status = models.CharField(max_length=12, choices=Status, default=Status.ACTIVE)
-    status_revision = models.PositiveIntegerField(default=0)
+    status = models.CharField(  # ty: ignore[invalid-assignment]  # descriptor; the annotation is the stored status
+        max_length=12, choices=Status.choices, default=Status.ACTIVE
+    )
+    status_revision = models.PositiveIntegerField(default=0)  # ty: ignore[invalid-assignment]  # descriptor; the annotation is the stored int
     #: Shown on the card only when the model has no XP counter. Otherwise
     #: the counter's value is shown and ``tally`` changes it.
     xp = models.PositiveIntegerField(default=0)
@@ -57,7 +55,7 @@ class Miniature(Base, Owned, Rated):
     #: assignment cascades to the model; roster removal archives it instead.
     #: A nullable membership also permits unhosted models. Hire and clone create
     #: the membership first, then create the model pointing to it.
-    membership = models.OneToOneField(
+    membership = models.OneToOneField(  # ty: ignore[invalid-assignment]  # descriptor; the annotation is the membership assignment
         "n26.Assignment",
         on_delete=models.CASCADE,
         null=True,

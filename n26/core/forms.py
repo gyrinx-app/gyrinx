@@ -67,7 +67,7 @@ class CreateGangForm(forms.Form):
         super().__init__(*args, **kwargs)
         # Apply staged visibility to the validating queryset as well as the cards.
         if not include_staged:
-            self.fields["gang_type"].queryset = self.fields["gang_type"].queryset.live()
+            self.fields["gang_type"].queryset = self.fields["gang_type"].queryset.live()  # ty: ignore[missing-attribute]  # choice field; BaseForm.fields values are typed as Field
 
     def gang_type_choices(self):
         """Build gang-type cards from the same queryset used for field validation.
@@ -84,7 +84,7 @@ class CreateGangForm(forms.Form):
                 "description": _founding_budget(row.starting_credits),
                 "checked": str(row.pk) == submitted,
             }
-            for row in self.fields["gang_type"].queryset
+            for row in self.fields["gang_type"].queryset  # ty: ignore[missing-attribute]  # choice field; BaseForm.fields values are typed as Field
         ]
 
 
@@ -438,7 +438,7 @@ class FoundCampaignForm(CampaignForm):
         super().__init__(*args, **kwargs)
         # Use the same staged visibility for validation and campaign type cards.
         if not include_staged:
-            self.fields["campaign_type"].queryset = self.fields[
+            self.fields["campaign_type"].queryset = self.fields[  # ty: ignore[missing-attribute]  # choice field; BaseForm.fields values are typed as Field
                 "campaign_type"
             ].queryset.live()
 
@@ -452,7 +452,7 @@ class FoundCampaignForm(CampaignForm):
         submitted = str(self["campaign_type"].value() or "")
         return [
             summarise_campaign_type(row, checked=str(row.pk) == submitted)
-            for row in self.fields["campaign_type"].queryset
+            for row in self.fields["campaign_type"].queryset  # ty: ignore[missing-attribute]  # choice field; BaseForm.fields values are typed as Field
         ]
 
 
@@ -475,7 +475,7 @@ class BringGangForm(forms.Form):
 
     def __init__(self, *args, gangs, **kwargs):
         super().__init__(*args, **kwargs)
-        self.fields["gang"].queryset = gangs
+        self.fields["gang"].queryset = gangs  # ty: ignore[missing-attribute]  # choice field; BaseForm.fields values are typed as Field
 
 
 class StakeChoiceField(forms.ModelChoiceField):
@@ -537,7 +537,7 @@ class ScenarioComponentsMixin:
         self.scenario_keys = []
         for table in self.catalogue.tables:
             self.scenario_keys.append(table.key)
-            self.fields[table.key] = forms.TypedChoiceField(
+            self.fields[table.key] = forms.TypedChoiceField(  # ty: ignore[missing-attribute]  # mixin method; only combined with a Form
                 required=False,
                 coerce=int,
                 empty_value=None,
@@ -546,7 +546,7 @@ class ScenarioComponentsMixin:
             )
         for key in SIDE_JOB_KEYS:
             self.scenario_keys.append(key)
-            self.fields[key] = forms.CharField(
+            self.fields[key] = forms.CharField(  # ty: ignore[missing-attribute]  # mixin method; only combined with a Form
                 required=False, max_length=80, widget=forms.HiddenInput
             )
 
@@ -556,10 +556,10 @@ class ScenarioComponentsMixin:
         found, wrong = parse(
             {key: cleaned.get(key) for key in self.scenario_keys}, self.catalogue
         )
-        if wrong or any(key in self.errors for key in self.scenario_keys):
+        if wrong or any(key in self.errors for key in self.scenario_keys):  # ty: ignore[missing-attribute]  # mixin method; only combined with a Form
             for key in self.scenario_keys:
-                self.errors.pop(key, None)
-            self.add_error(
+                self.errors.pop(key, None)  # ty: ignore[missing-attribute]  # mixin method; only combined with a Form
+            self.add_error(  # ty: ignore[missing-attribute]  # mixin method; only combined with a Form
                 None,
                 "A scenario component is not on its table. Generate the scenario again.",
             )
@@ -612,13 +612,13 @@ class BattleForm(ScenarioComponentsMixin, forms.Form):
         from n26.core.models import Battle
 
         super().__init__(*args, **kwargs)
-        self.fields["gangs"].queryset = playing
-        self.fields["winners"].queryset = playing
+        self.fields["gangs"].queryset = playing  # ty: ignore[missing-attribute]  # choice field; BaseForm.fields values are typed as Field
+        self.fields["winners"].queryset = playing  # ty: ignore[missing-attribute]  # choice field; BaseForm.fields values are typed as Field
         for name in ("gangs", "winners"):
             self.fields[name].widget.attrs["class"] = (
                 "size-4 shrink-0 accent-[var(--color-accent)] focus-ring"
             )
-        self.fields["result"].choices = Battle.Result.choices
+        self.fields["result"].choices = Battle.Result.choices  # ty: ignore[missing-attribute]  # choice field; BaseForm.fields values are typed as Field
         self.fields["result"].initial = Battle.Result.NOT_RECORDED
         self.scenario_keys = []
         if battle is None:
@@ -646,8 +646,8 @@ class BattleForm(ScenarioComponentsMixin, forms.Form):
             del self.fields["stake_versions"]
             self.stake_label = ""
             return
-        self.fields["stake"].queryset = stakes
-        self._stake_salt = f"battle-stake:{battle.pk}"
+        self.fields["stake"].queryset = stakes  # ty: ignore[missing-attribute]  # choice field; BaseForm.fields values are typed as Field
+        self._stake_salt = f"battle-stake:{battle.pk}"  # ty: ignore[missing-union-attribute]  # stakes_offered returns only when the battle is set
         self.initial["stake_versions"] = signing.dumps(
             {str(stake.pk): stake.ownership_revision for stake in stakes},
             salt=self._stake_salt,
@@ -655,7 +655,7 @@ class BattleForm(ScenarioComponentsMixin, forms.Form):
         )
         # Every participant remains selectable when the stake changes to an
         # unclaimed asset in the same form submission.
-        self.fields["stake_awarded_to"].queryset = self._awardable(playing, battle)
+        self.fields["stake_awarded_to"].queryset = self._awardable(playing, battle)  # ty: ignore[missing-attribute]  # choice field; BaseForm.fields values are typed as Field
         from n26.core.campaigns import a_stake
 
         noun = stake_noun(stakes)
@@ -675,7 +675,7 @@ class BattleForm(ScenarioComponentsMixin, forms.Form):
         if not self.is_bound:
             return battle.gangs.order_by("name")
         try:
-            return playing.filter(pk__in=self.data.getlist("gangs")).order_by("name")
+            return playing.filter(pk__in=self.data.getlist("gangs")).order_by("name")  # ty: ignore[missing-attribute]  # bound form data is a QueryDict
         except ValidationError, ValueError:
             return playing.none()
 
@@ -683,6 +683,7 @@ class BattleForm(ScenarioComponentsMixin, forms.Form):
         from n26.core.models import Battle
 
         cleaned = super().clean()
+        assert cleaned is not None
         if self.is_bound and self.data.get("stake") and "stake" not in self.fields:
             self.add_error(
                 None, "The available stakes changed. Reload the battle before saving."
@@ -736,12 +737,12 @@ class BattleOutcomeForm(forms.Form):
 
         super().__init__(*args, **kwargs)
         self.battle = battle
-        self.fields["result"].choices = [
+        self.fields["result"].choices = [  # ty: ignore[missing-attribute]  # choice field; BaseForm.fields values are typed as Field
             choice
             for choice in Battle.Result.choices
             if choice[0] != Battle.Result.NOT_RECORDED
         ]
-        self.fields["winners"].queryset = battle.gangs.order_by("name")
+        self.fields["winners"].queryset = battle.gangs.order_by("name")  # ty: ignore[missing-attribute]  # choice field; BaseForm.fields values are typed as Field
         self.fields["winners"].widget.attrs["class"] = (
             "size-4 shrink-0 accent-[var(--color-accent)] focus-ring"
         )
@@ -751,6 +752,7 @@ class BattleOutcomeForm(forms.Form):
         from n26.core.models import Battle
 
         cleaned = super().clean()
+        assert cleaned is not None
         if "result" in cleaned and "winners" in cleaned:
             try:
                 Battle.validate_outcome(
@@ -794,7 +796,7 @@ class AddAssetForm(forms.Form):
 
     def __init__(self, *args, offered, **kwargs):
         super().__init__(*args, **kwargs)
-        self.fields["asset"].queryset = offered
+        self.fields["asset"].queryset = offered  # ty: ignore[missing-attribute]  # choice field; BaseForm.fields values are typed as Field
         if self.is_bound:
             for asset in offered.filter(pk__in=self["asset"].value() or []):
                 self.fields[f"name_{asset.pk}"] = forms.CharField(
@@ -808,6 +810,7 @@ class AddAssetForm(forms.Form):
         from uuid import uuid4
 
         data = super().clean()
+        assert data is not None
         data["request_key"] = data.get("request_key") or uuid4()
         assets = data.get("asset")
         if assets is not None and len(assets) > 1 and data.get("name"):
@@ -854,7 +857,7 @@ class AssignAssetForm(forms.Form):
 
     def __init__(self, *args, playing, **kwargs):
         super().__init__(*args, **kwargs)
-        self.fields["membership"].queryset = playing
+        self.fields["membership"].queryset = playing  # ty: ignore[missing-attribute]  # choice field; BaseForm.fields values are typed as Field
 
 
 # Campaign additions are written through CampaignOperation. These forms
@@ -882,7 +885,7 @@ class AddAssetTypeForm(forms.Form):
         required=False,
         max_length=200,
         label="Display group",
-        help_text=AssetType._meta.get_field("display_group").help_text,
+        help_text=AssetType._meta.get_field("display_group").help_text,  # ty: ignore[missing-union-attribute]  # get_field returns Field | relation; this name is a concrete field
     )
     ownership = forms.ChoiceField(
         choices=AssetType.Ownership.choices,
@@ -935,7 +938,7 @@ class NewAssetForm(forms.Form):
 
     def __init__(self, *args, asset_types, **kwargs):
         super().__init__(*args, **kwargs)
-        self.fields["asset_type"].queryset = asset_types
+        self.fields["asset_type"].queryset = asset_types  # ty: ignore[missing-attribute]  # choice field; BaseForm.fields values are typed as Field
 
 
 class AddCounterForm(forms.Form):
@@ -1016,7 +1019,7 @@ class RollAssetForm(forms.Form):
 
     def __init__(self, *args, tables, **kwargs):
         super().__init__(*args, **kwargs)
-        self.fields["table"].queryset = tables
+        self.fields["table"].queryset = tables  # ty: ignore[missing-attribute]  # choice field; BaseForm.fields values are typed as Field
         # One table offered is the table: nothing to select, so the field
         # settles on it whether or not the form names it.
         offered = list(tables)
@@ -1050,7 +1053,7 @@ class PoolRollForm(RollAssetForm):
         # Missing quantity is the single-roll request contract. An explicit
         # blank remains a required error.
         if self.is_bound and "count" not in self.data:
-            self.data = self.data.copy()
+            self.data = self.data.copy()  # ty: ignore[missing-union-attribute]  # bound form data is a QueryDict, which copies
             self.data["count"] = 1
         self.fields["request_key"].initial = uuid4
         self.fields[
@@ -1061,6 +1064,7 @@ class PoolRollForm(RollAssetForm):
         from uuid import uuid4
 
         data = super().clean()
+        assert data is not None
         data["request_key"] = data.get("request_key") or uuid4()
         if (data.get("count") or 0) > 1 and data.get("rolled") is not None:
             self.add_error("rolled", "Set the number to 1 to use your own roll.")
@@ -1183,7 +1187,7 @@ class ScenarioGeneratorForm(forms.Form):
                         )
                         and not (pick == selected or pick.startswith(f"{selected}-"))
                     ):
-                        self.data = self.data.copy()
+                        self.data = self.data.copy()  # ty: ignore[missing-union-attribute]  # bound form data is a QueryDict, which copies
                         self.data[name] = selected
             self.fields[name] = forms.ChoiceField(
                 required=False,
@@ -1216,7 +1220,7 @@ class ScenarioGeneratorForm(forms.Form):
         ]
         if not found or None in found:
             return
-        self.data = data = data.copy()
+        self.data = data = data.copy()  # ty: ignore[missing-union-attribute]  # bound form data is a QueryDict, which copies
         data[self.SIDE_JOBS] = str(len(found))
         for place, each in enumerate(found, start=1):
             data[f"{side_job_key(place)}_pick"] = each.key
@@ -1292,6 +1296,7 @@ class ScenarioGeneratorForm(forms.Form):
 
     def clean(self):
         cleaned = super().clean()
+        assert cleaned is not None
         if (
             not self.errors
             and not ("generate" not in self.data and self.referenced_side_job_sets)
@@ -1392,7 +1397,7 @@ class ScenarioGeneratorForm(forms.Form):
                     "value": pick,
                     "set_name": name.removesuffix("_pick") + "_set",
                     "set_id": f"id_{name.removesuffix('_pick')}_set",
-                    "set_value": (found or unavailable).key
+                    "set_value": (found or unavailable).key  # ty: ignore[missing-union-attribute]  # the condition requires found or unavailable
                     if found or unavailable
                     else ("" if pick == self.LEAVE_OUT else pick),
                     "set_options": [
@@ -1450,7 +1455,7 @@ class CampaignChoiceMixin:
     """
 
     def add_campaign_field(self, campaigns):
-        self.fields["campaign"] = forms.ModelChoiceField(
+        self.fields["campaign"] = forms.ModelChoiceField(  # ty: ignore[missing-attribute]  # mixin method; only combined with a Form
             queryset=campaigns,
             label="Campaign",
             empty_label="Select a campaign",
@@ -1527,7 +1532,7 @@ class OpenTablesForm(forms.Form):
 
     def __init__(self, *args, tables, **kwargs):
         super().__init__(*args, **kwargs)
-        self.fields["open"].queryset = tables
+        self.fields["open"].queryset = tables  # ty: ignore[missing-attribute]  # choice field; BaseForm.fields values are typed as Field
 
 
 class NewTableForm(forms.Form):
@@ -1553,8 +1558,8 @@ class NewTableForm(forms.Form):
         from n26.library.models import Dice
 
         super().__init__(*args, **kwargs)
-        self.fields["asset_type"].queryset = asset_types
-        self.fields["dice"].choices = [("", "Not rolled"), *Dice.choices]
+        self.fields["asset_type"].queryset = asset_types  # ty: ignore[missing-attribute]  # choice field; BaseForm.fields values are typed as Field
+        self.fields["dice"].choices = [("", "Not rolled"), *Dice.choices]  # ty: ignore[missing-attribute]  # choice field; BaseForm.fields values are typed as Field
 
 
 class TableEntryForm(forms.Form):
@@ -1588,7 +1593,7 @@ class TableEntryForm(forms.Form):
 
     def __init__(self, *args, offered, table=None, **kwargs):
         super().__init__(*args, **kwargs)
-        self.fields["asset"].queryset = offered
+        self.fields["asset"].queryset = offered  # ty: ignore[missing-attribute]  # choice field; BaseForm.fields values are typed as Field
         self.table = table
 
     def clean(self):
@@ -1596,6 +1601,7 @@ class TableEntryForm(forms.Form):
         from n26.library.models import Dice
 
         cleaned = super().clean()
+        assert cleaned is not None
         if self.table is None or not self.table.dice:
             return cleaned
         dice = Dice(self.table.dice)
@@ -1618,12 +1624,13 @@ class CampaignLogFilterForm(forms.Form):
 
     def __init__(self, *args, players, gangs, kinds, **kwargs):
         super().__init__(*args, **kwargs)
-        self.fields["player"].choices = [("", "Everyone"), *players]
-        self.fields["gang"].choices = [("", "All gangs"), *gangs]
-        self.fields["kind"].choices = [("", "All action types"), *kinds]
+        self.fields["player"].choices = [("", "Everyone"), *players]  # ty: ignore[missing-attribute]  # choice field; BaseForm.fields values are typed as Field
+        self.fields["gang"].choices = [("", "All gangs"), *gangs]  # ty: ignore[missing-attribute]  # choice field; BaseForm.fields values are typed as Field
+        self.fields["kind"].choices = [("", "All action types"), *kinds]  # ty: ignore[missing-attribute]  # choice field; BaseForm.fields values are typed as Field
 
     def clean(self):
         cleaned = super().clean()
+        assert cleaned is not None
         start, end = cleaned.get("from_date"), cleaned.get("to_date")
         if start and end and end < start:
             self.add_error("to_date", "Choose an end date on or after the start date.")
@@ -1651,7 +1658,7 @@ class CampaignBattlesForm(forms.Form):
 
     def __init__(self, *args, gangs, **kwargs):
         super().__init__(*args, **kwargs)
-        self.fields["gang"].choices = [("", "All gangs"), *gangs]
+        self.fields["gang"].choices = [("", "All gangs"), *gangs]  # ty: ignore[missing-attribute]  # choice field; BaseForm.fields values are typed as Field
 
 
 class CampaignRollForm(forms.Form):
@@ -1693,25 +1700,25 @@ class CampaignRollForm(forms.Form):
         from n26.core.models import CampaignRoll, Gang, Miniature
 
         super().__init__(*args, **kwargs)
-        self.fields["dice"].choices = CampaignRoll.Dice.choices
-        self.fields[
+        self.fields["dice"].choices = CampaignRoll.Dice.choices  # ty: ignore[missing-attribute]  # choice field; BaseForm.fields values are typed as Field
+        self.fields[  # ty: ignore[missing-attribute]  # choice field; BaseForm.fields values are typed as Field
             "modifier_application"
         ].choices = CampaignRoll.ModifierApplication.choices
         self.fields["request_key"].initial = uuid4()
-        self.fields["gang"].queryset = Gang.objects.filter(
+        self.fields["gang"].queryset = Gang.objects.filter(  # ty: ignore[missing-attribute]  # choice field; BaseForm.fields values are typed as Field
             campaign_memberships__campaign=campaign,
             campaign_memberships__left__isnull=True,
             archived=False,
         ).order_by("name")
-        self.fields["miniature"].queryset = (
+        self.fields["miniature"].queryset = (  # ty: ignore[missing-attribute]  # choice field; BaseForm.fields values are typed as Field
             Miniature.objects.filter(
-                membership__gang__in=self.fields["gang"].queryset,
+                membership__gang__in=self.fields["gang"].queryset,  # ty: ignore[missing-attribute]  # choice field; BaseForm.fields values are typed as Field
                 membership__archived=False,
             )
             .select_related("membership")
             .order_by("name", "pk")
         )
-        self.fields["battle"].queryset = campaign.battles.filter(
+        self.fields["battle"].queryset = campaign.battles.filter(  # ty: ignore[missing-attribute]  # choice field; BaseForm.fields values are typed as Field
             archived=False
         ).order_by("-date", "-created")
 
@@ -1719,6 +1726,7 @@ class CampaignRollForm(forms.Form):
         from n26.core.models import CampaignRoll
 
         cleaned = super().clean()
+        assert cleaned is not None
         miniature, gang = cleaned.get("miniature"), cleaned.get("gang")
         if miniature is not None and (
             gang is None or miniature.membership.gang_id != gang.pk
@@ -1779,7 +1787,7 @@ class CampaignGroupingForm(forms.Form):
 
     def __init__(self, *args, campaign, slots, options, **kwargs):
         super().__init__(*args, **kwargs)
-        self.fields["grouping"].choices = [
+        self.fields["grouping"].choices = [  # ty: ignore[missing-attribute]  # choice field; BaseForm.fields values are typed as Field
             ("", "No grouping"),
             *((str(slot.pk), slot.choice_label) for slot in slots),
         ]
@@ -1809,9 +1817,9 @@ class CampaignGroupingForm(forms.Form):
         colours = {}
         for group in self.groups:
             selected = {
-                row["option"]: self.cleaned_data[row["field"].name]
+                row["option"]: self.cleaned_data[row["field"].name]  # ty: ignore[invalid-argument-type, missing-union-attribute]  # row field is the BoundField stored on the group
                 for row in group["rows"]
-                if self.cleaned_data[row["field"].name]
+                if self.cleaned_data[row["field"].name]  # ty: ignore[invalid-argument-type, missing-union-attribute]  # row field is the BoundField stored on the group
             }
             if selected:
                 colours[group["slot"]] = selected
@@ -1859,13 +1867,14 @@ class RollTacticsForm(forms.Form):
 
     def __init__(self, *args, table_choices=(), to_generate=0, **kwargs):
         super().__init__(*args, **kwargs)
-        self.fields["table"].choices = [
+        self.fields["table"].choices = [  # ty: ignore[missing-attribute]  # choice field; BaseForm.fields values are typed as Field
             (choice.value, choice.label) for choice in table_choices if not choice.full
         ]
         self.to_generate = to_generate
 
     def clean(self):
         cleaned = super().clean()
+        assert cleaned is not None
         if self.to_generate < 1:
             raise forms.ValidationError("This gang has no tactics to roll for.")
         if cleaned.get("how") == "all":
@@ -1892,7 +1901,7 @@ class RerollTacticForm(forms.Form):
 
     def __init__(self, *args, table_choices=(), **kwargs):
         super().__init__(*args, **kwargs)
-        self.fields["table"].choices = [
+        self.fields["table"].choices = [  # ty: ignore[missing-attribute]  # choice field; BaseForm.fields values are typed as Field
             (choice.value, choice.label) for choice in table_choices if not choice.full
         ]
 
@@ -1916,6 +1925,6 @@ class BonusTacticsForm(forms.Form):
 
     def __init__(self, *args, table_choices=(), **kwargs):
         super().__init__(*args, **kwargs)
-        self.fields["table"].choices = [
+        self.fields["table"].choices = [  # ty: ignore[missing-attribute]  # choice field; BaseForm.fields values are typed as Field
             (choice.value, choice.label) for choice in table_choices if not choice.full
         ]

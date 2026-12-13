@@ -2,6 +2,7 @@
 
 import json
 from dataclasses import asdict, dataclass, replace
+from typing import TypedDict
 from uuid import UUID, uuid4
 
 from django.template.defaultfilters import pluralize
@@ -554,6 +555,56 @@ def purchase_payload(data, identity):
     }
 
 
+class _StoredFact(TypedDict):
+    label: str
+    value: str
+    sub: str
+    ruled: bool
+    strong: bool
+
+
+class _StoredAside(TypedDict):
+    lead: str
+    rest: str
+
+
+class _StoredCheckbox(TypedDict):
+    name: str
+    value: str
+    label: str
+    description: str
+    checked: bool
+
+
+class _StoredConfirmation(TypedDict):
+    """The ``asdict`` shape ``purchase_record`` stores for one confirmation."""
+
+    title: str
+    lead: str
+    heading: str
+    body: str
+    confirm_label: str
+    action: str
+    cancel_url: str
+    facts: list[_StoredFact]
+    aside: _StoredAside | None
+    carry: list[list[str]]
+    confirm_field: str
+    confirm_value: str
+    checkbox: _StoredCheckbox | None
+    variant: str
+
+
+class _PurchaseRecord(TypedDict):
+    """One settled purchase or confirmation, as ``EquipReceipt.result`` stores it."""
+
+    key: str
+    assignment: str
+    message: str
+    facts: dict | None
+    confirmation: _StoredConfirmation | None
+
+
 def purchase_record(result):
     return {
         "key": result.key,
@@ -566,23 +617,53 @@ def purchase_record(result):
     }
 
 
-def recall_purchase(record, *, action, back):
+def recall_purchase(
+    record: _PurchaseRecord, *, action: str, back: str
+) -> PurchaseResult:
     """Recall a decision without consulting mutable equipment or offer records."""
     from n26.core.confirm import Aside, Checkbox, Fact
 
     raw = record.get("confirmation")
     question = None
     if raw is not None:
+        aside = raw["aside"]
+        checkbox = raw["checkbox"]
         question = Confirmation(
-            **{
-                **raw,
-                "action": action,
-                "cancel_url": back,
-                "facts": tuple(Fact(**fact) for fact in raw["facts"]),
-                "aside": Aside(**raw["aside"]) if raw["aside"] else None,
-                "checkbox": Checkbox(**raw["checkbox"]) if raw["checkbox"] else None,
-                "carry": tuple(tuple(field) for field in raw["carry"]),
-            }
+            title=raw["title"],
+            lead=raw["lead"],
+            heading=raw["heading"],
+            body=raw["body"],
+            confirm_label=raw["confirm_label"],
+            action=action,
+            cancel_url=back,
+            facts=tuple(
+                Fact(
+                    label=fact["label"],
+                    value=fact["value"],
+                    sub=fact["sub"],
+                    ruled=fact["ruled"],
+                    strong=fact["strong"],
+                )
+                for fact in raw["facts"]
+            ),
+            aside=None
+            if aside is None
+            else Aside(lead=aside["lead"], rest=aside["rest"]),
+            checkbox=(
+                None
+                if checkbox is None
+                else Checkbox(
+                    name=checkbox["name"],
+                    value=checkbox["value"],
+                    label=checkbox["label"],
+                    description=checkbox["description"],
+                    checked=checkbox["checked"],
+                )
+            ),
+            carry=tuple((item[0], item[1]) for item in raw["carry"]),
+            confirm_field=raw["confirm_field"],
+            confirm_value=raw["confirm_value"],
+            variant=raw["variant"],
         )
     return PurchaseResult(
         key=record["key"],

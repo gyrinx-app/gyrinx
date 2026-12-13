@@ -1,17 +1,12 @@
-from typing import Self
-
 from django.contrib.auth.models import Group
 from django.contrib.flatpages.models import FlatPage
 from django.db import models
 from simple_history.models import HistoricalRecords
 
 from gyrinx.models import Base
-from gyrinx.typed_manager import ModelObjects
 
 
 class FlatPageVisibility(Base):
-    objects: ModelObjects[Self]
-
     page = models.ForeignKey(FlatPage, on_delete=models.CASCADE)
     groups = models.ManyToManyField(
         Group,
@@ -35,8 +30,6 @@ class FlatPageOptions(Base):
     A sidecar rather than a field on FlatPage, which is Django's own model:
     the same pattern as FlatPageVisibility.
     """
-
-    objects: ModelObjects[Self]
 
     page = models.OneToOneField(
         FlatPage, on_delete=models.CASCADE, related_name="options"

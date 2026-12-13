@@ -6,7 +6,7 @@ from django.db import transaction
 from django.urls import reverse
 from django.utils.html import format_html
 
-from gyrinx.forms import group_select
+from gyrinx.forms import group_select, model_choice
 from n23.core.admin.base import BaseAdmin
 from n23.core.admin.filters import (
     AutocompleteRelatedFilter,
@@ -29,9 +29,10 @@ from ..models.list import (
 logger = logging.getLogger(__name__)
 
 
-@admin.display(description="Cost")
-def cost(obj):
-    return obj.cost_display()
+class CostColumn:
+    @admin.display(description="Cost")
+    def cost(self, obj):
+        return obj.cost_display()
 
 
 class ListFighterInline(admin.TabularInline):
@@ -189,20 +190,24 @@ class ListFighterForm(forms.ModelForm):
             ("skills", "category"),
         ]:
             if field in self.fields:
-                self.fields[field].queryset = self.fields[
-                    field
-                ].queryset.select_related(related)
+                chosen = model_choice(self.fields[field])
+                assert chosen.queryset is not None
+                chosen.queryset = chosen.queryset.select_related(related)
 
         if hasattr(self.instance, "list"):
             if "disabled_default_assignments" in self.fields:
-                self.fields["disabled_default_assignments"].queryset = self.fields[
-                    "disabled_default_assignments"
-                ].queryset.filter(fighter=self.instance.content_fighter)
+                chosen = model_choice(self.fields["disabled_default_assignments"])
+                assert chosen.queryset is not None
+                chosen.queryset = chosen.queryset.filter(
+                    fighter=self.instance.content_fighter
+                )
 
             if "disabled_pskyer_default_powers" in self.fields:
-                self.fields["disabled_pskyer_default_powers"].queryset = self.fields[
-                    "disabled_pskyer_default_powers"
-                ].queryset.filter(fighter=self.instance.content_fighter)
+                chosen = model_choice(self.fields["disabled_pskyer_default_powers"])
+                assert chosen.queryset is not None
+                chosen.queryset = chosen.queryset.filter(
+                    fighter=self.instance.content_fighter
+                )
 
         if hasattr(self.instance, "content_fighter"):
             if not self.instance.content_fighter.can_take_legacy:
@@ -217,23 +222,30 @@ class ListFighterForm(forms.ModelForm):
         group_select(self, "skills", key=lambda x: x.category.name)
 
 
-@admin.display(description="Weapon Profiles")
-def weapon_profiles_list(obj: ListFighterEquipmentAssignment):
-    weapon_profiles = obj.weapon_profiles()
-    return ", ".join([f"{wp.name}" for wp in weapon_profiles])
+class WeaponColumns:
+    @admin.display(description="Weapon Profiles")
+    def weapon_profiles_list(self, obj: ListFighterEquipmentAssignment):
+        weapon_profiles = obj.weapon_profiles()
+        return ", ".join([f"{wp.name}" for wp in weapon_profiles])
+
+    @admin.display(description="Weapon Accessories")
+    def weapon_accessories_list(self, obj: ListFighterEquipmentAssignment):
+        weapon_accessories = obj.weapon_accessories()
+        return ", ".join([f"{wa.name}" for wa in weapon_accessories])
 
 
-@admin.display(description="Weapon Accessories")
-def weapon_accessories_list(obj: ListFighterEquipmentAssignment):
-    weapon_accessories = obj.weapon_accessories()
-    return ", ".join([f"{wa.name}" for wa in weapon_accessories])
-
-
-class ListFighterEquipmentAssignmentInline(admin.TabularInline):
+class ListFighterEquipmentAssignmentInline(
+    WeaponColumns, CostColumn, admin.TabularInline
+):
     model = ListFighterEquipmentAssignment
     extra = 1
-    fields = ["content_equipment", weapon_profiles_list, weapon_accessories_list, cost]
-    readonly_fields = [weapon_profiles_list, weapon_accessories_list, cost]
+    fields = [
+        "content_equipment",
+        "weapon_profiles_list",
+        "weapon_accessories_list",
+        "cost",
+    ]
+    readonly_fields = ["weapon_profiles_list", "weapon_accessories_list", "cost"]
     # Avoid rendering a <select> of the entire equipment catalogue per row.
     autocomplete_fields = ["content_equipment"]
     show_change_link = True
@@ -243,9 +255,9 @@ class ListFighterEquipmentAssignmentInline(admin.TabularInline):
 class ListFighterPsykerPowerAssignmentForm(forms.ModelForm):
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
-        self.fields["psyker_power"].queryset = self.fields[
-            "psyker_power"
-        ].queryset.select_related("discipline")
+        chosen = model_choice(self.fields["psyker_power"])
+        assert chosen.queryset is not None
+        chosen.queryset = chosen.queryset.select_related("discipline")
         group_select(self, "psyker_power", key=lambda x: x.discipline.name)
 
 
@@ -334,10 +346,11 @@ def recompute_cost_caches(modeladmin, request, queryset):
     _recompute_fighter_caches(request, queryset)
 
 
-@admin.display(description="List", ordering="list__name")
-def list_link(obj):
-    url = reverse("admin:core_list_change", args=[obj.list_id])
-    return format_html('<a href="{}">{}</a>', url, obj.list)
+class ListLinkColumn:
+    @admin.display(description="List", ordering="list__name")
+    def list_link(self, obj):
+        url = reverse("admin:core_list_change", args=[obj.list_id])
+        return format_html('<a href="{}">{}</a>', url, obj.list)
 
 
 class ListFilter(AutocompleteRelatedFilter):
@@ -347,7 +360,7 @@ class ListFilter(AutocompleteRelatedFilter):
 
 
 @admin.register(ListFighter)
-class ListFighterAdmin(BaseAdmin):
+class ListFighterAdmin(CostColumn, ListLinkColumn, BaseAdmin):
     form = ListFighterForm
     actions = [recompute_cost_caches]
     object_actions = ["recompute_cost_caches"]
@@ -359,13 +372,13 @@ class ListFighterAdmin(BaseAdmin):
         "list",
         "skills",
         "cost_override",
-        cost,
+        "cost",
         "narrative",
         "disabled_default_assignments",
         "disabled_pskyer_default_powers",
     ]
-    readonly_fields = [cost]
-    list_display = ["name", "content_fighter", list_link]
+    readonly_fields = ["cost"]
+    list_display = ["name", "content_fighter", "list_link"]
     list_filter = [ListFilter]
     list_select_related = ["content_fighter__house", "list"]
     # Fighter UUIDs are searchable via BaseAdmin.get_search_results.
@@ -398,9 +411,9 @@ class ListFighterEquipmentAssignmentForm(forms.ModelForm):
             ("content_equipment", ("category",)),
         ]:
             if field in self.fields:
-                self.fields[field].queryset = self.fields[
-                    field
-                ].queryset.select_related(*related)
+                chosen = model_choice(self.fields[field])
+                assert chosen.queryset is not None
+                chosen.queryset = chosen.queryset.select_related(*related)
 
         exists = ListFighterEquipmentAssignment.objects.filter(
             pk=self.instance.pk
@@ -457,7 +470,7 @@ class AssignmentUpgradeRowInline(admin.TabularInline):
 
 
 @admin.register(ListFighterEquipmentAssignment)
-class ListFighterEquipmentAssignmentAdmin(BaseAdmin):
+class ListFighterEquipmentAssignmentAdmin(WeaponColumns, CostColumn, BaseAdmin):
     form = ListFighterEquipmentAssignmentForm
 
     # The component M2Ms have explicit through models (cost-pinning
@@ -467,7 +480,7 @@ class ListFighterEquipmentAssignmentAdmin(BaseAdmin):
         "list_fighter",
         "content_equipment",
         "child_fighter",
-        cost,
+        "cost",
         "pinned_equipment_list_item",
         "pinned_expansion_item",
         "pinned_base_amount",
@@ -475,7 +488,7 @@ class ListFighterEquipmentAssignmentAdmin(BaseAdmin):
     ]
     readonly_fields = [
         "child_fighter",
-        cost,
+        "cost",
         "pinned_equipment_list_item",
         "pinned_expansion_item",
         "pinned_base_amount",
@@ -490,8 +503,8 @@ class ListFighterEquipmentAssignmentAdmin(BaseAdmin):
         "list_fighter",
         "list_fighter__list__name",
         "content_equipment",
-        weapon_profiles_list,
-        weapon_accessories_list,
+        "weapon_profiles_list",
+        "weapon_accessories_list",
         "child_fighter",
     ]
     search_fields = [

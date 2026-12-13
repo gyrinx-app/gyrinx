@@ -15,7 +15,6 @@ This module contains:
 """
 
 import logging
-from typing import Self
 
 from django.contrib.contenttypes.fields import GenericForeignKey
 from django.contrib.contenttypes.models import ContentType
@@ -25,7 +24,6 @@ from django.utils.functional import cached_property
 from polymorphic.models import PolymorphicModel
 from simple_history.models import HistoricalRecords
 
-from gyrinx.typed_manager import ContentObjects, PolymorphicContentObjects
 from n23.core.models.util import ModContext
 
 from .base import Content
@@ -44,6 +42,21 @@ def _plain_int(value):
         return None
 
 
+def _choice_labels(instance: models.Model, field_name: str) -> dict[str, str]:
+    """Labels for a concrete choice field on ``instance``.
+
+    ``get_field`` is typed as a field or a relation. These names are columns.
+    """
+    field = instance._meta.get_field(field_name)
+    assert isinstance(field, models.Field)
+    choices = field.choices
+    assert choices is not None
+    labels: dict[str, str] = {}
+    for value, label in choices:
+        labels[str(value)] = str(label)
+    return labels
+
+
 # Stat names already reported as having no ContentStat, so each is only
 # warned about once per process. See _get_stat_configuration.
 _undefined_stats_warned: set[str] = set()
@@ -53,8 +66,6 @@ class ContentMod(PolymorphicModel, Content):
     """
     Base class for all modifications.
     """
-
-    objects: PolymorphicContentObjects[Self]
 
     help_text = "Base class for all modifications."
     history = HistoricalRecords()
@@ -68,6 +79,11 @@ class ContentMod(PolymorphicModel, Content):
 
 
 class ContentModStatApplyMixin:
+    # Subclasses store these as columns. The mixin reads the values.
+    stat: str
+    mode: str
+    value: str
+
     def _get_stat_configuration(self, all_stats: dict[str, dict] | None = None):
         """
         Read this modification's stat classification from its ContentStat.
@@ -217,10 +233,8 @@ class ContentModStat(ContentMod, ContentModStatApplyMixin):
     Weapon stat modifier
     """
 
-    objects: PolymorphicContentObjects[Self]
-
     help_text = "A modification to a specific value in a weapon statline"
-    stat = models.CharField(
+    stat = models.CharField(  # ty: ignore[invalid-assignment]  # descriptor; the mixin annotation is the stored value
         max_length=50,
         choices=[
             ("strength", "Strength"),
@@ -233,15 +247,17 @@ class ContentModStat(ContentMod, ContentModStatApplyMixin):
             ("ammo", "Ammo"),
         ],
     )
-    mode = models.CharField(
+    mode = models.CharField(  # ty: ignore[invalid-assignment]  # descriptor; the mixin annotation is the stored value
         max_length=10,
         choices=[("improve", "Improve"), ("worsen", "Worsen"), ("set", "Set")],
     )
-    value = models.CharField(max_length=5)
+    value = models.CharField(  # ty: ignore[invalid-assignment]  # descriptor; the mixin annotation is the stored value
+        max_length=5
+    )
 
     def __str__(self):
-        mode_choices = dict(self._meta.get_field("mode").choices)
-        stat_choices = dict(self._meta.get_field("stat").choices)
+        mode_choices = _choice_labels(self, "mode")
+        stat_choices = _choice_labels(self, "stat")
         return f"{mode_choices[self.mode]} weapon {stat_choices[self.stat]} by {self.value}"
 
     class Meta:
@@ -264,19 +280,19 @@ class ContentModFighterStat(ContentMod, ContentModStatApplyMixin):
     from ContentStat objects to ensure consistency across the system.
     """
 
-    objects: PolymorphicContentObjects[Self]
-
     help_text = "A modification to a specific value in a fighter statline"
-    stat = models.CharField(
+    stat = models.CharField(  # ty: ignore[invalid-assignment]  # descriptor; the mixin annotation is the stored value
         max_length=50,
         # Choices are dynamically generated in ContentModFighterStatAdminForm
         # from ContentStat objects to ensure all defined stats are available
     )
-    mode = models.CharField(
+    mode = models.CharField(  # ty: ignore[invalid-assignment]  # descriptor; the mixin annotation is the stored value
         max_length=10,
         choices=[("improve", "Improve"), ("worsen", "Worsen"), ("set", "Set")],
     )
-    value = models.CharField(max_length=5)
+    value = models.CharField(  # ty: ignore[invalid-assignment]  # descriptor; the mixin annotation is the stored value
+        max_length=5
+    )
 
     @cached_property
     def stat_definition(self):
@@ -299,7 +315,7 @@ class ContentModFighterStat(ContentMod, ContentModStatApplyMixin):
             mod.__dict__["stat_definition"] = definitions.get(mod.stat)
 
     def __str__(self):
-        mode_choices = dict(self._meta.get_field("mode").choices)
+        mode_choices = _choice_labels(self, "mode")
         stat = self.stat_definition
         verb = "to" if self.mode == "set" else "by"
         return f"{mode_choices[self.mode]} fighter {stat.full_name if stat else f'`{self.stat}`'} {verb} {self.value}"
@@ -321,8 +337,6 @@ class ContentModTrait(ContentMod):
     Trait modifier
     """
 
-    objects: PolymorphicContentObjects[Self]
-
     help_text = "A modification to a weapon trait"
     trait = models.ForeignKey(
         "ContentWeaponTrait",
@@ -337,7 +351,7 @@ class ContentModTrait(ContentMod):
     )
 
     def __str__(self):
-        choices = dict(self._meta.get_field("mode").choices)
+        choices = _choice_labels(self, "mode")
         return f"{choices[self.mode]} {self.trait}"
 
     class Meta:
@@ -357,8 +371,6 @@ class ContentModFighterRule(ContentMod):
     Rule modifier
     """
 
-    objects: PolymorphicContentObjects[Self]
-
     help_text = "A modification to a fighter rule"
     rule = models.ForeignKey(
         "ContentRule",
@@ -373,7 +385,7 @@ class ContentModFighterRule(ContentMod):
     )
 
     def __str__(self):
-        choices = dict(self._meta.get_field("mode").choices)
+        choices = _choice_labels(self, "mode")
         return f"{choices[self.mode]} rule {self.rule}"
 
     class Meta:
@@ -393,8 +405,6 @@ class ContentModFighterSkill(ContentMod):
     Skill modifier
     """
 
-    objects: PolymorphicContentObjects[Self]
-
     help_text = "A modification to a fighter skills"
     skill = models.ForeignKey(
         "ContentSkill",
@@ -409,7 +419,7 @@ class ContentModFighterSkill(ContentMod):
     )
 
     def __str__(self):
-        choices = dict(self._meta.get_field("mode").choices)
+        choices = _choice_labels(self, "mode")
         return f"{choices[self.mode]} skill {self.skill}"
 
     class Meta:
@@ -428,8 +438,6 @@ class ContentModSkillTreeAccess(ContentMod):
     """
     Modifies fighter skill tree access (primary/secondary)
     """
-
-    objects: PolymorphicContentObjects[Self]
 
     help_text = "A modification to fighter skill tree access"
 
@@ -453,7 +461,7 @@ class ContentModSkillTreeAccess(ContentMod):
     )
 
     def __str__(self):
-        choices = dict(self._meta.get_field("mode").choices)
+        choices = _choice_labels(self, "mode")
         return f"{choices[self.mode]} - {self.skill_category}"
 
     class Meta:
@@ -474,8 +482,6 @@ class ContentModPsykerDisciplineAccess(ContentMod):
     Allows adding or removing psyker discipline access to fighters.
     """
 
-    objects: PolymorphicContentObjects[Self]
-
     help_text = "A modification to fighter psyker discipline access"
 
     discipline = models.ForeignKey(
@@ -495,7 +501,7 @@ class ContentModPsykerDisciplineAccess(ContentMod):
     )
 
     def __str__(self):
-        choices = dict(self._meta.get_field("mode").choices)
+        choices = _choice_labels(self, "mode")
         return f"{choices[self.mode]} - {self.discipline}"
 
     class Meta:
@@ -518,8 +524,6 @@ class ContentModApplication(Content):
     lookup and its modifier is applied wherever the target appears on the
     list — without modifying the targeted library content directly.
     """
-
-    objects: ContentObjects[Self]
 
     # Models that may be targeted by a house-rule application.
     TARGET_MODELS = ("contentweaponprofile", "contentfighter")
@@ -583,12 +587,14 @@ class ContentModApplication(Content):
         # are also valid (mirrors CustomContentPackItem.clean).
         if self.target_object_id:
             model_class = ct.model_class()
+            # A content type whose model is gone cannot be the target.
+            assert model_class is not None
             manager = model_class._default_manager
-            qs = (
-                manager.all_content()
-                if hasattr(manager, "all_content")
-                else manager.all()
-            )
+            all_content = getattr(manager, "all_content", None)
+            if callable(all_content):
+                qs = all_content()
+            else:
+                qs = manager.all()
             if not qs.filter(pk=self.target_object_id).exists():
                 raise ValidationError(
                     {

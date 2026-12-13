@@ -19,7 +19,7 @@ Nothing here stores rules text — see n26/library/models/AGENTS.md.
 """
 
 from dataclasses import dataclass
-from typing import ClassVar, Self
+from typing import TYPE_CHECKING, ClassVar
 
 from django.core.exceptions import ValidationError
 from django.db import models
@@ -27,10 +27,12 @@ from django.db.models.functions import Lower
 from django.db.models.options import Options
 from django.utils.text import capfirst
 
-from gyrinx.typed_manager import ModelObjects
 from n26.core.constraints import exactly_one_of
 from n26.core.status import Status
 from n26.library.models.base import Content
+
+if TYPE_CHECKING:
+    from django.db.models.fields.related_descriptors import RelatedManager
 
 #: The kinds of thing a scope can select.
 MODEL = "model"
@@ -168,6 +170,8 @@ class TargetsMiniature(models.Model):
     design/selectors.md.
     """
 
+    has_pickable: RelatedManager[HasPickable]
+
     # Django's metaclass installs ``_meta`` on each concrete scope.
     _meta: ClassVar[Options]
 
@@ -199,7 +203,7 @@ class TargetsMiniature(models.Model):
     #: ``TargetsAttachedWeapon``.
     reach = models.CharField(
         max_length=20,
-        choices=Reach,
+        choices=Reach,  # ty: ignore[invalid-argument-type]  # TextChoices class; stubs want an iterable of pairs
         default=Reach.BEARER,
         help_text=(
             "The model carrying it: only the model this is directly "
@@ -524,7 +528,9 @@ class HasStatus(models.Model):
         TargetsMiniature, on_delete=models.CASCADE, related_name="has_status"
     )
     status = models.CharField(
-        max_length=12, choices=Status, help_text="The model must have this status."
+        max_length=12,
+        choices=Status,  # ty: ignore[invalid-argument-type]  # TextChoices class; stubs want an iterable of pairs
+        help_text="The model must have this status.",
     )
 
     class Meta:
@@ -547,8 +553,6 @@ class CounterAtLeast(models.Model):
     leaf of the same name (``n26.core.select.CounterAtLeast``), which
     ``as_condition`` folds it into.
     """
-
-    objects: ModelObjects[Self]
 
     scope = models.ForeignKey(
         TargetsMiniature,
@@ -1197,8 +1201,6 @@ class AddsAssignable(AssignableChoice):
     of its own to remove.
     """
 
-    objects: ModelObjects[Self]
-
     #: The key ``Slot.ATTACHMENT_ASKS`` uses to say what granting it
     #: asks for beyond the slot itself (library/offers.py).
     attachment_context = "grant"
@@ -1365,7 +1367,8 @@ class OffersChoice(models.Model):
     resolve at read time.
     """
 
-    objects: ModelObjects[Self]
+    # Reverse one-to-one from Modifier.offers_choice. A missing row raises DoesNotExist.
+    modifier: Modifier
 
     is_stored = False
 
@@ -1375,7 +1378,7 @@ class OffersChoice(models.Model):
 
     mode = models.CharField(
         max_length=20,
-        choices=Mode,
+        choices=Mode,  # ty: ignore[invalid-argument-type]  # TextChoices class; stubs want an iterable of pairs
         default=Mode.SELECT,
         help_text=(
             "How the choice is resolved. Select lets the player choose; random "
@@ -1446,7 +1449,7 @@ class OffersChoice(models.Model):
 
     will_be_assigned_to = models.CharField(
         max_length=20,
-        choices=WillBeAssignedTo,
+        choices=WillBeAssignedTo,  # ty: ignore[invalid-argument-type]  # TextChoices class; stubs want an iterable of pairs
         default=WillBeAssignedTo.BEARER,
         help_text=(
             "Where the chosen thing's assignment will land. Almost always "
@@ -1891,7 +1894,7 @@ class OpChangesCounter(models.Model):
     )
     mode = models.CharField(
         max_length=10,
-        choices=Mode,
+        choices=Mode,  # ty: ignore[invalid-argument-type]  # TextChoices class; stubs want an iterable of pairs
         default=Mode.SET,
         help_text=(
             "How the amount is applied: added to the value, subtracted "
@@ -1977,7 +1980,7 @@ class OpSetsStatus(models.Model):
 
     status = models.CharField(
         max_length=12,
-        choices=Status,
+        choices=Status,  # ty: ignore[invalid-argument-type]  # TextChoices class; stubs want an iterable of pairs
         help_text="The status the model is put into when this arrives.",
     )
 
@@ -2108,7 +2111,11 @@ class ChangesStat(models.Model):
         SET = "set", "Set to"
 
     stat = models.ForeignKey("library.Stat", on_delete=models.PROTECT, related_name="+")
-    mode = models.CharField(max_length=20, choices=Mode, default=Mode.WORSEN)
+    mode = models.CharField(
+        max_length=20,
+        choices=Mode,  # ty: ignore[invalid-argument-type]  # TextChoices class; stubs want an iterable of pairs
+        default=Mode.WORSEN,
+    )
     amount = models.IntegerField(default=1)
 
     class Meta:

@@ -1,6 +1,6 @@
 import logging
 from functools import cached_property
-from typing import Self
+from typing import TYPE_CHECKING
 
 from django.contrib.auth import get_user_model
 from django.db import models
@@ -8,7 +8,6 @@ from simple_history.models import HistoricalRecords
 
 from gyrinx.base_models import AppBase
 from gyrinx.history_aware_manager import HistoryAwareManager
-from gyrinx.typed_manager import ListActionObjects
 
 logger = logging.getLogger(__name__)
 User = get_user_model()
@@ -48,7 +47,13 @@ class ListActionQuerySet(models.QuerySet):
 class ListActionManager(HistoryAwareManager):
     """Custom manager for ListAction model using ListActionQuerySet."""
 
-    pass
+    def latest_for_list(self, list_id):
+        # from_queryset would copy this onto the manager. Declaring it here
+        # keeps that copy from replacing this function. Both call the queryset.
+        method = getattr(self.get_queryset(), "latest_for_list", None)
+        if not callable(method):
+            raise AttributeError("ListAction queryset is missing latest_for_list")
+        return method(list_id)
 
 
 class ListAction(AppBase):
@@ -74,8 +79,11 @@ class ListAction(AppBase):
             )
         ]
 
-    objects: ListActionObjects[Self]
-    objects = ListActionManager.from_queryset(ListActionQuerySet)()
+    # HistoryAwareManager does not include latest_for_list. This names the
+    # subclass that does. The descriptor check rejects the override.
+    objects: ListActionManager  # ty: ignore[incompatible-attribute-override]
+    if not TYPE_CHECKING:
+        objects = ListActionManager.from_queryset(ListActionQuerySet)()
 
     # Core fields
 

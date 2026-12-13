@@ -8,6 +8,7 @@ from applying after its carrier or ownership period returns.
 
 from contextlib import ExitStack, contextmanager
 from dataclasses import dataclass, field
+from typing import NotRequired, TypedDict
 from uuid import uuid4
 
 from django import forms
@@ -22,6 +23,17 @@ from n26.core.owned import with_query
 from n26.library.staged import sees_staged
 
 FORMAT = "computed-choice-v1"
+
+
+class _ChoiceReceipt(TypedDict):
+    """The receipt ``change`` stores and reads back from ``ModelChoiceReceipt.result``."""
+
+    format: str
+    outcome: str
+    message: str
+    next_url: str
+    facts: dict
+    written: NotRequired[list[str]]
 
 
 class ChoiceForm(forms.Form):
@@ -236,6 +248,7 @@ def change(gang, actor, slot_key, data, *, here, back, campaign_dialog=False):
             previous = ModelChoiceReceipt.objects.filter(
                 gang=gang, request_key=values["request_key"]
             ).first()
+            stored: _ChoiceReceipt
             if previous is not None:
                 if previous.actor_id != actor.pk or (
                     previous.payload != payload
@@ -264,6 +277,18 @@ def change(gang, actor, slot_key, data, *, here, back, campaign_dialog=False):
                         "message": "This choice was removed before the save was applied. This save was not applied.",
                         "next_url": back,
                         "facts": {},
+                    }
+                elif found is None:
+                    # intent is restore. The slot is already gone, so the label is generic.
+                    DismissedOffer.objects.filter(gang=gang, slot_key=slot_key).delete()
+                    label = "the choice"
+                    stored = {
+                        "format": FORMAT,
+                        "outcome": "saved",
+                        "message": f"Restored {label}.",
+                        "next_url": back,
+                        "facts": {"action": intent, "offer": label},
+                        "written": [str(key) for key in op.written],
                     }
                 else:
                     if campaign_dialog and found is not None:
@@ -402,7 +427,9 @@ def change(gang, actor, slot_key, data, *, here, back, campaign_dialog=False):
             result.message = stored["message"]
             result.next_url = stored["next_url"]
             result.facts = stored["facts"]
-            if result.replayed and result.next_url.startswith(previous.payload["here"]):
+            if result.replayed and result.next_url.startswith(
+                previous.payload["here"]  # ty: ignore[missing-union-attribute]  # replayed is set only when previous is a receipt
+            ):
                 try:
                     find_slot(gang, slot_key)
                 except Http404:
@@ -617,6 +644,7 @@ def change_arrivals(gang, actor, keys, data, *, back):
             previous = ModelChoiceReceipt.objects.filter(
                 gang=gang, request_key=values["request_key"]
             ).first()
+            stored: _ChoiceReceipt
             if previous is not None:
                 if previous.actor_id != actor.pk or previous.payload != payload:
                     raise Refusal(
@@ -936,7 +964,11 @@ def _roll_table(found):
         return None
     dice = Dice(slot.picklist.dice)
     rolls = Dice.rolls(dice)
-    return RollTable(dice_label=dice.label, lowest=rolls[0], highest=rolls[-1])
+    return RollTable(
+        dice_label=dice.label,  # ty: ignore[invalid-argument-type]  # TextChoices.label is str | gettext Promise; these dice labels are plain strings
+        lowest=rolls[0],
+        highest=rolls[-1],
+    )
 
 
 def _roll_at(key, gang, found, select_related=()):
@@ -1006,7 +1038,7 @@ def _roll_result(event, found, offer, *, include_staged=False):
     result = RollResult(
         key=str(event.pk),
         total=event.roll,
-        dice_label=dice.label,
+        dice_label=dice.label,  # ty: ignore[invalid-argument-type]  # TextChoices.label is str | gettext Promise; these dice labels are plain strings
         faces=Dice.faces(dice, event.roll),
         landed=tuple(named.get(option_key(m.pickable), m.label) for m in landed),
         entered=event.note in (ROLL_ENTERED, ROLL_ENTERED_BEFORE),

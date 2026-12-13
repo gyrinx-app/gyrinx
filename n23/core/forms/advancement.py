@@ -6,7 +6,7 @@ from django import forms
 from django.core.exceptions import ValidationError
 from django.db.models import Q
 
-from gyrinx.forms import group_select
+from gyrinx.forms import choice_field, group_select, model_choice
 from n23.content.models import (
     ContentAdvancementAssignment,
     ContentAdvancementEquipment,
@@ -87,6 +87,7 @@ class AdvancementDiceChoiceForm(forms.Form):
 
     def clean(self):
         cleaned_data = super().clean()
+        assert cleaned_data is not None
         roll_action = cleaned_data.get("roll_action")
         d6_1 = cleaned_data.get("d6_1")
         d6_2 = cleaned_data.get("d6_2")
@@ -264,7 +265,7 @@ class AdvancementTypeForm(forms.Form):
             self.fields["advancement_choice"].widget = forms.RadioSelect(
                 attrs={"class": "form-check-input"}
             )
-            self.fields["advancement_choice"].choices = roll.choices
+            choice_field(self.fields["advancement_choice"]).choices = roll.choices
             self.fields[
                 "advancement_choice"
             ].help_text = "Choose an advancement for this roll."
@@ -379,7 +380,7 @@ class AdvancementTypeForm(forms.Form):
                         equip_key, equip_label
                     )
 
-        self.fields["advancement_choice"].choices = (
+        choice_field(self.fields["advancement_choice"]).choices = (
             additional_advancement_choices
             + equipment_choices
             + promotion_choices
@@ -471,6 +472,7 @@ class AdvancementTypeForm(forms.Form):
 
     def clean(self):
         cleaned_data = super().clean()
+        assert cleaned_data is not None
         xp_cost = cleaned_data.get("xp_cost", 0)
 
         if self.fighter and xp_cost > self.fighter.xp_current:
@@ -575,7 +577,7 @@ class SkillSelectionForm(forms.Form):
             if "primary" in skill_type:
                 # Primary skills - show all skills from primary categories
                 categories = fighter.get_primary_skill_categories()
-                self.fields["skill"].queryset = (
+                model_choice(self.fields["skill"]).queryset = (
                     base_skills_qs.filter(category__in=categories)
                     .exclude(id__in=existing_skill_ids)
                     .select_related("category")
@@ -584,7 +586,7 @@ class SkillSelectionForm(forms.Form):
             elif "secondary" in skill_type:
                 # Secondary skills - show all skills from secondary categories
                 categories = fighter.get_secondary_skill_categories()
-                self.fields["skill"].queryset = (
+                model_choice(self.fields["skill"]).queryset = (
                     base_skills_qs.filter(category__in=categories)
                     .exclude(id__in=existing_skill_ids)
                     .select_related("category")
@@ -592,7 +594,7 @@ class SkillSelectionForm(forms.Form):
                 )
             elif "any" in skill_type:
                 # Any skill - show all skills
-                self.fields["skill"].queryset = (
+                model_choice(self.fields["skill"]).queryset = (
                     base_skills_qs.exclude(id__in=existing_skill_ids)
                     .select_related("category")
                     .order_by("category__name", "name")
@@ -627,18 +629,18 @@ class SkillCategorySelectionForm(forms.Form):
             if "primary" in skill_type:
                 categories = fighter.get_primary_skill_categories()
                 category_ids = [cat.id for cat in categories]
-                self.fields["category"].queryset = base_cats_qs.filter(
+                model_choice(self.fields["category"]).queryset = base_cats_qs.filter(
                     id__in=category_ids
                 )
             elif "secondary" in skill_type:
                 categories = fighter.get_secondary_skill_categories()
                 category_ids = [cat.id for cat in categories]
-                self.fields["category"].queryset = base_cats_qs.filter(
+                model_choice(self.fields["category"]).queryset = base_cats_qs.filter(
                     id__in=category_ids
                 )
             else:
                 # For "any" skill type, show all categories
-                self.fields["category"].queryset = base_cats_qs
+                model_choice(self.fields["category"]).queryset = base_cats_qs
 
 
 class RandomSkillForm(forms.Form):
@@ -672,8 +674,9 @@ class RandomSkillForm(forms.Form):
 
             if available_skills.exists():
                 random_skill = available_skills.order_by("?").first()
-                self.initial["skill_id"] = random_skill.id
-                self.skill = random_skill
+                if random_skill is not None:
+                    self.initial["skill_id"] = random_skill.id
+                    self.skill = random_skill
 
 
 class OtherAdvancementForm(forms.Form):
@@ -714,7 +717,7 @@ class PromotionTargetSelectionForm(forms.Form):
 
         # resolve_targets covers both target modes: explicit rows, and dynamic
         # resolution against the fighter's gang house (e.g. 'Nominate as leader').
-        self.fields["target"].queryset = (
+        model_choice(self.fields["target"]).queryset = (
             path.resolve_targets(fighter)
             if path and fighter
             else ContentFighter.objects.none()
@@ -761,7 +764,7 @@ class EquipmentAssignmentSelectionForm(forms.Form):
                         upgrades_field__in=existing_upgrade_ids
                     ).distinct()
 
-            self.fields["assignment"].queryset = queryset
+            model_choice(self.fields["assignment"]).queryset = queryset
 
             # Check if there are no available assignments
             if not queryset.exists():
@@ -778,6 +781,8 @@ class EquipmentAssignmentSelectionForm(forms.Form):
 
     def clean(self):
         cleaned_data = super().clean()
+        assert cleaned_data is not None
         if self._no_options_available:
-            raise ValidationError(self._no_options_error_message)
+            message = self._no_options_error_message or "No available options."
+            raise ValidationError(message)
         return cleaned_data

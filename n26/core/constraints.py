@@ -58,7 +58,7 @@ class NamesAnAssignable(models.Model):
         """Which column holds this kind of assignable."""
         for name in cls.ASSIGNABLE_FIELDS:
             related = cls._meta.get_field(name).related_model
-            if isinstance(assignable, related):
+            if related is not None and isinstance(assignable, related):
                 return name
         allowed = ", ".join(cls.ASSIGNABLE_FIELDS)
         raise ValueError(

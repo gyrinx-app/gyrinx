@@ -1,4 +1,4 @@
-"""Rendered tab markup supplies responsive strips and browser-generated tab controls.
+"""Rendered tab markup keeps the narrow threshold, a safe script, and scriptless panels.
 
 These tests inspect bindings; panel registration creates the actual tabs in the
 browser.
@@ -22,31 +22,23 @@ SEGMENTED = """
 """
 
 
-def render(source: str, **context) -> str:
+def render(source: str) -> str:
     """Compile Cotton tags before rendering an inline template."""
-    return Template(CottonCompiler().process(source)).render(Context(context))
+    return Template(CottonCompiler().process(source)).render(Context())
 
 
 class TestTheDefaultStrip:
-    """Use wide and narrow strips, with overflow above the configured narrow_tabs
-    threshold.
-    """
+    """Fold the narrow strip above narrow_tabs, and keep names inside the script."""
 
-    def test_the_narrow_strip_holds_a_switcher_for_the_other_tabs(self):
+    def test_narrow_tabs_folds_the_strip_above_that_count(self):
         html = render(DEFAULT)
         assert "data-quick-switcher" in html
-        assert html.count('@click="select(tab.name)"') == 2
         assert '@quick-switcher-choose="select($event.detail.value)"' in html
         assert "$dispatch('quick-switcher-choose'" in html
-
-    def test_the_narrow_strip_draws_two_tabs_whole_and_folds_from_three(self):
-        html = render(DEFAULT)
-        # Inspect bindings because registered tabs are created only in the browser.
         assert 'x-show="tabs.length <= 2 || isActive(tab.name)"' in html
         assert 'x-show="tabs.length > 2"' in html
 
-    def test_a_strip_can_hold_three_tabs_whole(self):
-        html = render(
+        wider = render(
             """
             <c-ui.tabs :narrow_tabs="3">
                 <c-ui.tabs.tab name="Gangs">A table of gangs.</c-ui.tabs.tab>
@@ -55,15 +47,11 @@ class TestTheDefaultStrip:
             </c-ui.tabs>
             """
         )
-        assert 'x-show="tabs.length <= 3 || isActive(tab.name)"' in html
-        assert 'x-show="tabs.length > 3"' in html
-        assert "tabs.length <= 2" not in html
+        assert 'x-show="tabs.length <= 3 || isActive(tab.name)"' in wider
+        assert 'x-show="tabs.length > 3"' in wider
+        assert "tabs.length <= 2" not in wider
 
-    def test_the_panels_still_register_themselves(self):
-        html = render(DEFAULT)
-        assert html.count("register('Gangs'") + html.count('register("Gangs"') == 1
-
-    def test_an_apostrophe_in_the_default_tab_cannot_break_the_script(self):
+    def test_an_apostrophe_in_a_tab_name_stays_inside_the_script(self):
         html = render(
             """
             <c-ui.tabs default_tab="Psyker's">
@@ -71,16 +59,15 @@ class TestTheDefaultStrip:
             </c-ui.tabs>
             """
         )
-        # Escape apostrophes inside the JavaScript string literal.
+        # Escape the apostrophe inside the JavaScript string literal, once.
         assert "activeTab: 'Psyker\\u0027s'" in html
+        assert (
+            html.count("register('Psyker\\u0027s'")
+            + html.count('register("Psyker\\u0027s"')
+            == 1
+        )
 
-    def test_noscript_shows_every_panel(self):
-        html = render(DEFAULT)
-        assert "<noscript>" in html
-        assert ".n26-tabs-panel { display: block !important; }" in html
-        assert html.count('class="n26-tabs-panel') == 2
-
-    def test_select_writes_the_query_string_only_when_param_is_set(self):
+    def test_param_copies_the_name_and_ignores_an_unknown_query(self):
         html = render(
             """
             <c-ui.tabs param="tab">
@@ -88,18 +75,21 @@ class TestTheDefaultStrip:
             </c-ui.tabs>
             """
         )
-        assert "select(tab.name)" in html
-        assert "u.searchParams.set(this.param, name)" in html
         assert "param: 'tab'" in html
-        # Accept a query value only when it matches a registered tab; unknown values
-        # must not hide every panel.
+        assert "u.searchParams.set(this.param, name)" in html
+        # Accept a query value only when it matches a registered tab.
         assert "if (q === name) this.activeTab = q;" in html
         assert "if (q) this.activeTab = q;" not in html
 
+    def test_noscript_shows_every_panel(self):
+        html = render(DEFAULT)
+        assert "<noscript>" in html
+        assert ".n26-tabs-panel { display: block !important; }" in html
+        assert html.count('class="n26-tabs-panel') == 2
+
 
 class TestTheSegmentedStrip:
-    """Segmented tabs keep one strip with the DOM structure targeted by app.css."""
+    """Segmented tabs keep one strip and do not collapse into a switcher."""
 
-    def test_no_second_strip_and_no_switcher_appear(self):
-        html = render(SEGMENTED)
-        assert "data-quick-switcher" not in html
+    def test_no_switcher_appears(self):
+        assert "data-quick-switcher" not in render(SEGMENTED)

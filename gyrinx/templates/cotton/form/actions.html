@@ -1,5 +1,4 @@
 {% load form_tags %}
-{# djlint:off H026 #}
 <c-vars intent="save"
         submit="Save"
         icon=""
@@ -8,7 +7,6 @@
         size=""
         submit_class=""
         class="mt-3" />
-{# djlint:on #}
 {% submit_variant intent as variant %}
 <div{% if class %} class="{{ class }}"{% endif %}>
     {{ before }}

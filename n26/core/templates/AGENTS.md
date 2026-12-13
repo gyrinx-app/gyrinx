@@ -42,12 +42,22 @@ local step counter unless the interaction has a documented exception.
 
 ## Silent Cotton failures
 
-- A `{% block %}` inside a component attribute renders nothing. Use `<c-slot>`.
+- A `{% block %}` inside a component attribute is compiled as its own
+  template. A child template's block of the same name leaves the default
+  in place, and an empty block renders nothing. Put the block in `<c-slot>`.
+  `python scripts/rule_checks.py cotton` rejects it. `{% blocktrans %}` and
+  `{% blocktranslate %}` stay valid in a quoted value. A `{% block %}` inside
+  `{% verbatim %}` stays text.
 - Write `&amp;`, not `&`, in attributes.
 - Pass form fields as `:field="form.x"`. `python scripts/rule_checks.py cotton` scans N26.
-- A `:prop` takes a bare dotted path, not a filter, comparison or negation.
-  Compute the value in the view. `:disabled="True"` is a static off-state only
-  on components that declare the prop.
+- A `:prop` is a bare dotted path or a Python literal (a constant, list,
+  or dict — cotton evaluates those). `python scripts/rule_checks.py cotton`
+  rejects anything else on a call site, including a filter (`|`), a
+  comparison, or `not` / `and` / `or`. Cotton looks a name up, so the
+  expression arrives empty and the page still returns 200. Compute it
+  in the view. `:disabled="True"` is a static off-state only on
+  components that declare the prop. A `<c-vars>` default is Python, not
+  a call site. Alpine `::attr` and `x-bind:` are not cotton props.
 - `{% firstof a b as name %}` stores rendered text. `:prop="name"` passes that
   string, so a dataclass, form, or user arrives with no attributes and the page
   still returns 200. Repeat the component in `{% if %}` branches and pass each
@@ -65,6 +75,13 @@ local step counter unless the interaction has a documented exception.
   A static off control is the bare HTML attribute `disabled`.
 - Declare `class` in `<c-vars>` before passing it. An undeclared `class` can
   produce a second attribute that the browser drops with the component styles.
-- Comments inside `<c-vars>` must contain no quote marks, apostrophes or angle
-  brackets. The tokenizer can otherwise swallow later declarations and render
-  the component empty.
+- `python scripts/rule_checks.py cotton` rejects a `{# #}`, `{% comment %}`,
+  or `<!-- -->` inside `<c-vars>` when it contains a quote, an apostrophe, or
+  an angle bracket. Those characters can make the tokenizer drop later
+  declarations and render the component empty.
+- A `{# #}` comment stays on one line. djlint D058 fails when `{#` and `#}`
+  have a newline between them, because Django renders that text into the page.
+  This directory's Cotton components are outside djlint;
+  `python scripts/rule_checks.py hash-comment` checks them. A `{# #}` inside
+  `{% comment %}` does not render, and that check leaves it. Longer notes use
+  `{% comment %}`.

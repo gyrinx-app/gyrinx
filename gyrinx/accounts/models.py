@@ -1,5 +1,4 @@
 import uuid
-from typing import Self
 
 from django.conf import settings
 from django.core.exceptions import ValidationError
@@ -23,7 +22,6 @@ from gyrinx.badges import (
     rank_for_tier_title,
 )
 from gyrinx.models import Archived, Base
-from gyrinx.typed_manager import ModelObjects
 
 
 class PatreonStatus(models.TextChoices):
@@ -33,8 +31,6 @@ class PatreonStatus(models.TextChoices):
 
 
 class Badge(Base, Archived):
-    objects: ModelObjects[Self]
-
     slug = models.SlugField(
         max_length=50,
         unique=True,
@@ -113,8 +109,6 @@ class Badge(Base, Archived):
 
 
 class BadgeGrant(Base):
-    objects: ModelObjects[Self]
-
     class Audience(models.TextChoices):
         USER = "user", "A single person"
         EVERYONE = "everyone", "Everyone"
@@ -134,7 +128,9 @@ class BadgeGrant(Base):
             "unless the badge is set to show automatically."
         ),
     )
-    user = models.ForeignKey(
+    # settings.AUTH_USER_MODEL is not a str in the stubs, so the deprecated
+    # ``null: bool`` overload is the one that matches.
+    user = models.ForeignKey(  # ty: ignore[deprecated]
         settings.AUTH_USER_MODEL,
         null=True,
         blank=True,
@@ -142,7 +138,7 @@ class BadgeGrant(Base):
         related_name="badge_grants",
         help_text="The person granted the badge. Leave blank when granting to everyone.",
     )
-    granted_by = models.ForeignKey(
+    granted_by = models.ForeignKey(  # ty: ignore[deprecated]
         settings.AUTH_USER_MODEL,
         null=True,
         blank=True,
@@ -204,8 +200,6 @@ def _clear_badge_cache(sender, **kwargs):
 
 
 class UserProfile(Base):
-    objects: ModelObjects[Self]
-
     user = models.OneToOneField(
         settings.AUTH_USER_MODEL,
         on_delete=models.CASCADE,
@@ -216,8 +210,6 @@ class UserProfile(Base):
         blank=True,
         help_text="When the user agreed to the Terms of Service",
     )
-    # Instance values. The assignments below are the columns.
-    patreon_status: str
     patreon_status = models.CharField(
         max_length=20,
         choices=PatreonStatus.choices,
@@ -225,7 +217,6 @@ class UserProfile(Base):
         default="",
         help_text="Current Patreon membership status",
     )
-    patreon_tier: str
     patreon_tier = models.CharField(
         max_length=100,
         blank=True,

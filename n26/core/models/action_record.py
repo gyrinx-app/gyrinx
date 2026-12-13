@@ -13,7 +13,6 @@ from django.core.exceptions import ValidationError
 from django.db import models
 from ulid import ULID
 
-from gyrinx.typed_manager import ModelObjects
 from n26.core.models.abstract import Base
 
 #: Record states that use up an allowance: it cannot back another record.
@@ -23,7 +22,7 @@ RESERVING_STATES = ["started", "completed", "applied_by_hand"]
 SETTLED_STATES = ["completed", "applied_by_hand"]
 
 
-class ActionAllowanceQuerySet(models.QuerySet):
+class ActionAllowanceQuerySet[ModelT: models.Model](models.QuerySet[ModelT]):
     def with_progression_value(self):
         """Read the original rank counter in the same query as its earned use."""
         from n26.core.models import CounterValue
@@ -63,6 +62,24 @@ class ActionAllowanceQuerySet(models.QuerySet):
         return self.exclude(records__state__in=SETTLED_STATES)
 
 
+class ActionAllowanceManager[ModelT: models.Model](
+    models.Manager[ModelT, ActionAllowanceQuerySet[ModelT]]
+):
+    _queryset_class = ActionAllowanceQuerySet
+
+    def with_progression_value(self) -> ActionAllowanceQuerySet[ModelT]:
+        return self.get_queryset().with_progression_value()
+
+    def eligible(self) -> ActionAllowanceQuerySet[ModelT]:
+        return self.get_queryset().eligible()
+
+    def unused(self) -> ActionAllowanceQuerySet[ModelT]:
+        return self.get_queryset().unused()
+
+    def unsettled(self) -> ActionAllowanceQuerySet[ModelT]:
+        return self.get_queryset().unsettled()
+
+
 class ActionAllowance(Base):
     """One earned use of an action, tied to the model's membership."""
 
@@ -80,7 +97,7 @@ class ActionAllowance(Base):
     source = models.ForeignKey(
         "n26.Assignment", on_delete=models.CASCADE, related_name="action_allowances"
     )
-    source_kind = models.CharField(max_length=20, choices=Source)
+    source_kind = models.CharField(max_length=20, choices=Source.choices)
     threshold = models.PositiveIntegerField(null=True, blank=True)
     rank_table = models.ForeignKey(
         "library.RankTable",
@@ -106,7 +123,8 @@ class ActionAllowance(Base):
     )
     is_active = models.BooleanField(default=True)
 
-    objects = ActionAllowanceQuerySet.as_manager()
+    objects: ActionAllowanceManager[Self]
+    objects = ActionAllowanceManager()
 
     class Meta:
         verbose_name = "action allowance"
@@ -172,8 +190,6 @@ class ActionAllowance(Base):
 class ActionRecord(Base):
     """One started, completed, cancelled or applied-by-hand use of an action."""
 
-    objects: ModelObjects[Self]
-
     class State(models.TextChoices):
         STARTED = "started", "Started"
         COMPLETED = "completed", "Completed"
@@ -221,7 +237,7 @@ class ActionRecord(Base):
     )
     request_key = models.UUIDField()
     state = models.CharField(
-        max_length=20, choices=State, default=State.STARTED, db_index=True
+        max_length=20, choices=State.choices, default=State.STARTED, db_index=True
     )
     revision = models.PositiveIntegerField(default=0)
     source_assignment = models.ForeignKey(
@@ -277,9 +293,9 @@ class ActionRecord(Base):
                 )
         if self.allowance_id:
             errors = {}
-            if self.allowance.fighter_id != self.fighter_id:
+            if self.allowance.fighter_id != self.fighter_id:  # ty: ignore[missing-union-attribute]  # allowance_id is set, so the allowance row is present
                 errors["allowance"] = "This allowance belongs to another model."
-            elif self.allowance.action_id != self.action_id:
+            elif self.allowance.action_id != self.action_id:  # ty: ignore[missing-union-attribute]  # allowance_id is set, so the allowance row is present
                 errors["allowance"] = "This allowance belongs to another action."
             if errors:
                 raise ValidationError(errors)
@@ -287,8 +303,6 @@ class ActionRecord(Base):
 
 class SlotSelection(Base):
     """The slot and exact picks recorded for an action, with an optional item."""
-
-    objects: ModelObjects[Self]
 
     action_record = models.OneToOneField(
         ActionRecord, on_delete=models.CASCADE, related_name="slot_selection"
@@ -332,8 +346,6 @@ class SlotSelection(Base):
 
 class AdvancementSelection(Base):
     """The recorded roll and exact assignments for one advancement."""
-
-    objects: ModelObjects[Self]
 
     action_record = models.OneToOneField(
         ActionRecord, on_delete=models.CASCADE, related_name="advancement_selection"
@@ -387,8 +399,6 @@ class AdvancementSelection(Base):
 class SkillSelection(Base):
     """The mode, access, set and selected skill or power for an advancement."""
 
-    objects: ModelObjects[Self]
-
     class Mode(models.TextChoices):
         SELECT = "select", "Select"
         RANDOM = "random", "Random"
@@ -401,8 +411,8 @@ class SkillSelection(Base):
     action_record = models.OneToOneField(
         ActionRecord, on_delete=models.CASCADE, related_name="skill_selection"
     )
-    mode = models.CharField(max_length=20, choices=Mode)
-    access = models.CharField(max_length=20, choices=Access)
+    mode = models.CharField(max_length=20, choices=Mode.choices)
+    access = models.CharField(max_length=20, choices=Access.choices)
     skill_set = models.ForeignKey(
         "library.Category",
         on_delete=models.PROTECT,
@@ -458,8 +468,6 @@ class SkillSelection(Base):
 
 class WeaponProfileChange(Base):
     """An owned profile contribution. Clones retain permanent values without source action history."""
-
-    objects: ModelObjects[Self]
 
     cloned_acquired_at = models.DateTimeField(null=True, blank=True)
     record = models.ForeignKey(

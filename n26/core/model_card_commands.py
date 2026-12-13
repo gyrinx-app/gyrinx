@@ -131,7 +131,7 @@ def tally_step(
                     return CounterResult(refused=message, terminal=True)
                 raise UnavailableEquipment(refusal)
 
-            if amount and change < 0 and assignment.counter.minimum == 0:
+            if amount and change < 0 and assignment.counter.minimum == 0:  # ty: ignore[missing-union-attribute]  # refusal returns when assignment is None
                 from n26.core.models import CounterValue
 
                 if not CounterValue.objects.filter(
@@ -140,7 +140,7 @@ def tally_step(
                     raise Refusal(
                         "This counter is already 0. Enter a positive amount to increase it."
                     )
-            name = str(assignment.assignable)
+            name = str(assignment.assignable)  # ty: ignore[missing-union-attribute]  # refusal returns when assignment is None
             value = op.tally(assignment, change)
             if key:
                 op.record_equip_receipt(key, payload, {"value": value, "name": name})

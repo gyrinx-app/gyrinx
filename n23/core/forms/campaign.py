@@ -1,8 +1,10 @@
 import json
+from typing import Protocol, runtime_checkable
 
 from django import forms
 from django.contrib.auth import get_user_model
 
+from gyrinx.forms import choice_field, model_choice
 from gyrinx.widgets import (
     TINYMCE_EXTRA_ATTRS,
     BsCheckboxSelectMultiple,
@@ -98,14 +100,14 @@ class CampaignActionForm(forms.ModelForm):
             # excludes CLONING_IN_PROGRESS stubs (#1222) — you can't log an action against
             # a gang that's still joining.
             if user:
-                self.fields["list"].queryset = campaign.active_lists().filter(
-                    owner=user
-                )
+                model_choice(
+                    self.fields["list"]
+                ).queryset = campaign.active_lists().filter(owner=user)
             else:
-                self.fields["list"].queryset = campaign.active_lists()
+                model_choice(self.fields["list"]).queryset = campaign.active_lists()
 
             # Filter battles to only show those in the campaign
-            self.fields["battle"].queryset = campaign.battles.order_by(
+            model_choice(self.fields["battle"]).queryset = campaign.battles.order_by(
                 "-date", "-created"
             )
 
@@ -237,6 +239,11 @@ class EditCampaignForm(forms.ModelForm):
         return instance
 
 
+@runtime_checkable
+class _NamedUser(Protocol):
+    username: str
+
+
 class AddArbitratorForm(forms.Form):
     """Grant a user shared admin (arbitrator) rights on a campaign, by username."""
 
@@ -278,10 +285,16 @@ class AddArbitratorForm(forms.Form):
                 )
             if self.campaign.admins.filter(id=user.id).exists():
                 raise forms.ValidationError(
-                    f"{user.username} is already an arbitrator."
+                    f"{getattr(user, 'username', '')} is already an arbitrator."
                 )
         self.user_to_add = user
         return username
+
+    def chosen_user(self) -> _NamedUser:
+        user = self.user_to_add
+        if not isinstance(user, _NamedUser):
+            raise RuntimeError("A valid arbitrator form has no chosen account.")
+        return user
 
 
 class CampaignAssetTypeForm(forms.ModelForm):
@@ -493,11 +506,13 @@ class CampaignAssetForm(forms.ModelForm):
             # Limit holder choices to fully-joined gangs (active_lists() excludes
             # CLONING_IN_PROGRESS stubs, #1222 — a joining gang can't hold an asset).
             if self.asset_type:
-                self.fields["holder"].queryset = self.asset_type.campaign.active_lists()
+                model_choice(
+                    self.fields["holder"]
+                ).queryset = self.asset_type.campaign.active_lists()
             elif self.instance and self.instance.pk:
-                self.fields[
-                    "holder"
-                ].queryset = self.instance.asset_type.campaign.active_lists()
+                model_choice(
+                    self.fields["holder"]
+                ).queryset = self.instance.asset_type.campaign.active_lists()
 
         # Get existing properties from instance
         existing_properties = {}
@@ -602,7 +617,7 @@ class AssetTransferForm(forms.Form):
         campaign_lists = asset.asset_type.campaign.active_lists()
         if asset.holder:
             campaign_lists = campaign_lists.exclude(pk=asset.holder.pk)
-        self.fields["new_holder"].queryset = campaign_lists
+        model_choice(self.fields["new_holder"]).queryset = campaign_lists
 
 
 class CampaignSubAssetForm(forms.ModelForm):
@@ -822,17 +837,16 @@ class CampaignListAttributeAssignmentForm(forms.Form):
         ).values_list("attribute_value_id", flat=True)
 
         if self.attribute_type.is_single_select:
-            self.fields["values"] = forms.ModelChoiceField(
+            values_field = forms.ModelChoiceField(
                 queryset=values,
                 widget=forms.RadioSelect,
                 required=False,
                 initial=current_assignments.first() if current_assignments else None,
                 label="",
-                empty_label=None,
             )
-            self.fields["values"].choices = [("", "None")] + list(
-                self.fields["values"].choices
-            )
+            self.fields["values"] = values_field
+            # RadioSelect clears empty_label during construction.
+            values_field.empty_label = "None"
         else:
             self.fields["values"] = forms.ModelMultipleChoiceField(
                 queryset=values,
@@ -936,10 +950,10 @@ class CampaignCopyFromForm(forms.Form):
             self._populate_type_choices(self.source_campaign_obj)
         else:
             # Hide type selection until source is selected
-            self.fields["asset_types"].choices = []
-            self.fields["resource_types"].choices = []
-            self.fields["attribute_types"].choices = []
-            self.fields["packs"].choices = []
+            choice_field(self.fields["asset_types"]).choices = []
+            choice_field(self.fields["resource_types"]).choices = []
+            choice_field(self.fields["attribute_types"]).choices = []
+            choice_field(self.fields["packs"]).choices = []
 
     def _build_source_campaign_choices(self):
         """Build grouped choices for source campaign dropdown."""
@@ -979,8 +993,8 @@ class CampaignCopyFromForm(forms.Form):
                 choices.append((status_label, status_groups[status_label]))
 
         # Set as choices (not queryset) for grouped display
-        self.fields["source_campaign"].choices = choices
-        self.fields["source_campaign"].queryset = Campaign.objects.all()
+        choice_field(self.fields["source_campaign"]).choices = choices
+        model_choice(self.fields["source_campaign"]).queryset = Campaign.objects.all()
 
     def _populate_type_choices(self, source_campaign):
         """Populate asset, resource, and attribute type choices from source campaign."""
@@ -990,27 +1004,28 @@ class CampaignCopyFromForm(forms.Form):
         asset_types = source_campaign.asset_types.annotate(
             asset_count=Count("assets")
         ).all()
-        self.fields["asset_types"].choices = [
+        choice_field(self.fields["asset_types"]).choices = [
             (str(at.id), f"{at.name_plural} ({at.asset_count} assets)")
             for at in asset_types
         ]
-        self.fields["resource_types"].choices = [
+        choice_field(self.fields["resource_types"]).choices = [
             (str(rt.id), rt.name) for rt in source_campaign.resource_types.all()
         ]
         # Use annotate to count values in a single query (avoid N+1)
         attribute_types = source_campaign.attribute_types.annotate(
             value_count=Count("values")
         ).all()
-        self.fields["attribute_types"].choices = [
+        choice_field(self.fields["attribute_types"]).choices = [
             (str(at.id), f"{at.name} ({at.value_count} values)")
             for at in attribute_types
         ]
-        self.fields["packs"].choices = [
+        choice_field(self.fields["packs"]).choices = [
             (str(p.id), p.name) for p in source_campaign.packs.all()
         ]
 
     def clean(self):
         cleaned_data = super().clean()
+        assert cleaned_data is not None
         asset_types = cleaned_data.get("asset_types", [])
         resource_types = cleaned_data.get("resource_types", [])
         attribute_types = cleaned_data.get("attribute_types", [])
@@ -1076,21 +1091,21 @@ class CampaignCopyToForm(forms.Form):
         asset_types = self.source_campaign.asset_types.annotate(
             asset_count=Count("assets")
         ).all()
-        self.fields["asset_types"].choices = [
+        choice_field(self.fields["asset_types"]).choices = [
             (str(at.id), f"{at.name_plural} ({at.asset_count} assets)")
             for at in asset_types
         ]
-        self.fields["resource_types"].choices = [
+        choice_field(self.fields["resource_types"]).choices = [
             (str(rt.id), rt.name) for rt in self.source_campaign.resource_types.all()
         ]
         attribute_types = self.source_campaign.attribute_types.annotate(
             value_count=Count("values")
         ).all()
-        self.fields["attribute_types"].choices = [
+        choice_field(self.fields["attribute_types"]).choices = [
             (str(at.id), f"{at.name} ({at.value_count} values)")
             for at in attribute_types
         ]
-        self.fields["packs"].choices = [
+        choice_field(self.fields["packs"]).choices = [
             (str(p.id), p.name) for p in self.source_campaign.packs.all()
         ]
 
@@ -1121,11 +1136,12 @@ class CampaignCopyToForm(forms.Form):
                 choices.append((status_label, status_groups[status_label]))
 
         # Set as choices (not queryset) for grouped display
-        self.fields["target_campaign"].choices = choices
-        self.fields["target_campaign"].queryset = Campaign.objects.all()
+        choice_field(self.fields["target_campaign"]).choices = choices
+        model_choice(self.fields["target_campaign"]).queryset = Campaign.objects.all()
 
     def clean(self):
         cleaned_data = super().clean()
+        assert cleaned_data is not None
         asset_types = cleaned_data.get("asset_types", [])
         resource_types = cleaned_data.get("resource_types", [])
         attribute_types = cleaned_data.get("attribute_types", [])

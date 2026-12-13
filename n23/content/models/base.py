@@ -11,13 +11,14 @@ of pack-associated content by default.
 """
 
 from dataclasses import dataclass
+from typing import TYPE_CHECKING, Self
 
 from django.db import models
 
 from gyrinx.models import Base
 
 
-class ContentQuerySet(models.QuerySet):
+class ContentQuerySet[ModelT: models.Model](models.QuerySet[ModelT]):
     """Base QuerySet for content models with pack-awareness.
 
     Provides methods for filtering content based on pack membership.
@@ -72,7 +73,9 @@ class ContentQuerySet(models.QuerySet):
         return self.filter(not_in_any_pack | in_specified_packs)
 
 
-class ContentManager(models.Manager):
+class ContentManager[ModelT: models.Model](
+    models.Manager[ModelT, ContentQuerySet[ModelT]]
+):
     """Base manager for content models that excludes pack content by default.
 
     The default queryset filters out content that belongs to any pack.
@@ -80,10 +83,15 @@ class ContentManager(models.Manager):
     content from specific packs.
     """
 
-    def get_queryset(self):
+    _queryset_class = ContentQuerySet
+
+    def get_queryset(self) -> ContentQuerySet[ModelT]:
         return super().get_queryset().exclude_pack_content()
 
-    def all_content(self):
+    def exclude_pack_content(self) -> ContentQuerySet[ModelT]:
+        return self.get_queryset().exclude_pack_content()
+
+    def all_content(self) -> ContentQuerySet[ModelT]:
         """Return all content including pack items."""
         return super().get_queryset()
 
@@ -107,7 +115,9 @@ class Content(Base):
     models. Subclasses should inherit from this to store standard metadata.
     """
 
-    objects = ContentManager.from_queryset(ContentQuerySet)()
+    objects: ContentManager[Self]
+    if not TYPE_CHECKING:
+        objects = ContentManager.from_queryset(ContentQuerySet)()
 
     class Meta:
         abstract = True

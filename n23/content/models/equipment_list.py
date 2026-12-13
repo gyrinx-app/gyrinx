@@ -7,13 +7,10 @@ This module contains:
 - ContentFighterEquipmentListUpgrade: Equipment upgrades available to fighters
 """
 
-from typing import Self
-
 from django.core.exceptions import ValidationError
 from django.db import models
 from simple_history.models import HistoricalRecords
 
-from gyrinx.typed_manager import ContentObjects
 from n23.models import CostMixin
 
 from .base import Content
@@ -24,8 +21,6 @@ class ContentFighterEquipmentListItem(CostMixin, Content):
     Associates :model:`content.ContentEquipment` with a given fighter in the rulebook, optionally
     specifying a weapon profile and cost override.
     """
-
-    objects: ContentObjects[Self]
 
     help_text = "Captures the equipment list available to a fighter in the rulebook."
     fighter = models.ForeignKey(
@@ -109,8 +104,6 @@ class ContentFighterEquipmentListWeaponAccessory(CostMixin, Content):
     specifying a cost override.
     """
 
-    objects: ContentObjects[Self]
-
     help_text = (
         "Captures the weapon accessories available to a fighter in the rulebook."
     )
@@ -176,8 +169,6 @@ class ContentFighterEquipmentListUpgrade(CostMixin, Content):
     Associates ContentEquipmentUpgrade with a given fighter in the rulebook,
     specifying a cost override.
     """
-
-    objects: ContentObjects[Self]
 
     help_text = (
         "Captures the equipment upgrades available to a fighter with cost overrides."

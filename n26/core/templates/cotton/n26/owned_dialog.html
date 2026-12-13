@@ -40,7 +40,6 @@ A page that draws one panel per weapon must pass a distinct id. The accessory fi
 
     {{ slot }}
 
-    {# return, list, section, and dismissed keep the page and picker that opened this panel. #}
     <input type="hidden" name="return" value="{{ dialog.cancel_url }}">
     {% if dialog.list %}<input type="hidden" name="list" value="{{ dialog.list }}">{% endif %}
     {% if dialog.section %}<input type="hidden" name="section" value="{{ dialog.section }}">{% endif %}
@@ -58,8 +57,6 @@ A page that draws one panel per weapon must pass a distinct id. The accessory fi
 
         {% if dialog.accessories %}
             <c-ui.field label="Accessory" for="{{ id }}-what">
-                {# id from the panel: a repeated Accessory label would point at the first gun on the page. #}
-                {# Submit the accessory's identity, never its price. The server reads the price off the library. #}
                 <c-ui.select.native name="accessory" id="{{ id }}-what" placeholder="">
                     {% for accessory in dialog.accessories %}
                         <c-ui.select.option value="{{ accessory.pk }}">
@@ -103,12 +100,10 @@ A page that draws one panel per weapon must pass a distinct id. The accessory fi
                 </c-ui.select.native>
             </c-ui.field>
         {% elif dialog.kind == "fit" %}
-            {# Stay empty. Falling through would offer the model picker on a fit. #}
 
         {% elif dialog.models %}
 
             <c-ui.field label="To" for="reassign-to">
-                {# No placeholder option, so Move always submits a model. #}
                 <c-ui.select.native name="miniature" id="reassign-to" placeholder="">
                     {% for model in dialog.models %}
                         <c-ui.select.option value="{{ model.pk }}">{{ model.name }}</c-ui.select.option>
@@ -118,8 +113,6 @@ A page that draws one panel per weapon must pass a distinct id. The accessory fi
             {% if not dialog.stash_host %}
                 <c-slot name="actions">
 
-                    {# A named submit, not a hidden field: it overrides the miniature pick. #}
-                    {# type=submit must come first. The kit appends type=button, and HTML keeps the first type. #}
                     <c-ui.button type="submit" name="to" value="stash" size="md">
                         To the stash
                     </c-ui.button>

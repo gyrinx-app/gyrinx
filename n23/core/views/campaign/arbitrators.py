@@ -3,7 +3,7 @@
 from django.contrib.auth import get_user_model
 from django.contrib.auth.decorators import login_required
 from django.db import transaction
-from django.http import HttpResponseRedirect
+from django.http import Http404, HttpResponseRedirect
 from django.shortcuts import get_object_or_404, render
 from django.urls import reverse
 from django.views.decorators.http import require_POST
@@ -11,7 +11,7 @@ from django.views.decorators.http import require_POST
 from gyrinx import messages
 from gyrinx.analytics.models import EventVerb, log_event
 from n23.core.events import EventNoun
-from n23.core.forms.campaign import AddArbitratorForm
+from n23.core.forms.campaign import AddArbitratorForm, _NamedUser
 from n23.core.models.campaign import CampaignAction
 from n23.core.views.campaign.common import get_campaign_admin_or_404
 
@@ -49,7 +49,7 @@ def campaign_arbitrators(request, id):
     if request.method == "POST":
         form = AddArbitratorForm(request.POST, campaign=campaign)
         if form.is_valid():
-            new_admin = form.user_to_add
+            new_admin = form.chosen_user()
             # Granting admin is a trust-boundary change: the grant and its
             # audit record must land together.
             with transaction.atomic():
@@ -112,6 +112,8 @@ def campaign_arbitrator_remove(request, id, user_id):
         id=user_id,
         administered_campaigns=campaign,
     )
+    if not isinstance(admin_to_remove, _NamedUser):
+        raise Http404
     removing_self = admin_to_remove == request.user
 
     with transaction.atomic():

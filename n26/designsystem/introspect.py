@@ -1,7 +1,3 @@
-"""Read component props, documentation and slots from the templates selected by Django.
-Public props come from c-vars; the first comment block supplies displayed documentation.
-"""
-
 from __future__ import annotations
 
 import re
@@ -17,11 +13,8 @@ KIT_TEMPLATES = (
 )
 UI_ROOT = KIT_TEMPLATES / "ui"
 
-# BASE_DIR is the repository root; edition components live under the core template tree.
 LOCAL_ROOT = Path(settings.BASE_DIR) / "n26" / "core" / "templates" / "cotton"
 
-# Search local kit overrides before installed templates to match Django's template
-# resolution order.
 LOCAL_UI_ROOT = LOCAL_ROOT / "ui"
 
 ROOTS = (LOCAL_UI_ROOT, LOCAL_ROOT, UI_ROOT)
@@ -30,13 +23,10 @@ _CVARS = re.compile(r"<c-vars\b(.*?)/>", re.DOTALL)
 _COMMENT = re.compile(r"\{%\s*comment\s*%\}(.*?)\{%\s*endcomment\s*%\}", re.DOTALL)
 _PLACEHOLDER = re.compile(r"\{\{\s*([a-z_][a-z0-9_]*)\s*\}\}", re.IGNORECASE)
 
-# Exclude with and for bindings from slot detection: they use the same placeholder
-# syntax as public slots.
 _WITH = re.compile(r"\{%\s*with\s+([^%]*?)%\}")
 _WITH_NAME = re.compile(r"([a-z_][a-z0-9_]*)\s*=", re.IGNORECASE)
 _FOR = re.compile(r"\{%\s*for\s+(.+?)\s+in\s", re.DOTALL)
 
-# Names that appear as {{ ... }} but are Cotton machinery rather than a slot.
 _NOT_SLOTS = {"attrs", "class", "slot"}
 
 
@@ -44,10 +34,8 @@ _NOT_SLOTS = {"attrs", "class", "slot"}
 class Prop:
     name: str
     default: str
-    """Rendered default, or "" for a bare flag."""
 
     dynamic: bool
-    """Declared as ``:name=`` — the value is a Python literal, not a string."""
 
     @property
     def is_flag(self) -> bool:
@@ -55,12 +43,8 @@ class Prop:
 
     @property
     def choices(self) -> tuple[str, ...]:
-        """Top-level keys of a dictionary default. Nested dictionaries describe separate
-        dimensions and do not add choices here.
-        """
         if not (self.dynamic and self.default.startswith("{")):
             return ()
-        # Track nesting depth so only top-level dictionary keys become choices.
         keys: list[str] = []
         depth = 0
         for match in re.finditer(r"['\"]([\w-]+)['\"]\s*(:)|([{}\[\]])", self.default):
@@ -80,20 +64,15 @@ class ComponentApi:
 
     @property
     def is_local(self) -> bool:
-        """True for this project's own components, False for the kit's."""
         return self.path.is_relative_to(LOCAL_ROOT)
 
     @property
     def source_label(self) -> str:
-        """Template path displayed as the source of the component API."""
         root = LOCAL_ROOT if self.is_local else UI_ROOT
         return str(self.path.relative_to(root))
 
     @property
     def enums(self) -> dict[str, tuple[str, ...]]:
-        """Infer selector choices from dictionary defaults. Match each selector's default
-        value to a dictionary's top-level keys, independently of property naming.
-        """
         selectors = [
             p
             for p in self.props
@@ -112,9 +91,6 @@ class ComponentApi:
 
 
 def _split_attributes(text: str) -> list[tuple[str, str]]:
-    """Parse a c-vars body into name and raw-value pairs. Scan quoted values so nested
-    punctuation and the other quote character remain intact.
-    """
     pairs: list[tuple[str, str]] = []
     i, n = 0, len(text)
     while i < n:
@@ -150,7 +126,6 @@ def _split_attributes(text: str) -> list[tuple[str, str]]:
 
 
 def _normalise(value: str) -> str:
-    """Collapse whitespace in a default value for display."""
     return re.sub(r"\s+", " ", value).strip()
 
 
@@ -165,8 +140,6 @@ def _read(relative: str) -> ComponentApi | None:
 
     props: list[Prop] = []
     if match := _CVARS.search(raw):
-        # Strip comments before parsing c-vars; prose would create false props and hide
-        # slots with matching names.
         for name, value in _split_attributes(_COMMENT.sub("", match.group(1))):
             dynamic = name.startswith(":")
             props.append(
@@ -195,9 +168,6 @@ def _read(relative: str) -> ComponentApi | None:
 
 
 def api_for(relative: str) -> ComponentApi | None:
-    """Read the API for a relative template path, such as button.html or
-    accordion/index.html.
-    """
     if settings.DEBUG:
         _read.cache_clear()
     return _read(relative)
@@ -208,7 +178,6 @@ _COTTON_TAG = re.compile(r"<c-([\w.-]+)")
 
 
 def _tag_template(tag: str) -> str:
-    """``ui.switch.impl`` -> ``switch/impl``; ``n26.pick-list.box`` -> ``n26/pick_list/box``."""
     name = tag.removeprefix("ui.")
     return name.replace(".", "/").replace("-", "_")
 
@@ -223,8 +192,6 @@ def _mounts_react(relative: str) -> bool:
     source = path.read_text()
     if _REACT_TAG.search(source):
         return True
-    # Follow subcomponents only within this component's folder. The shared n26 directory
-    # contains unrelated components.
     parent = relative.rsplit("/", 1)[0] if "/" in relative else ""
     if parent in ("", "n26"):
         return False
@@ -240,7 +207,6 @@ def _mounts_react(relative: str) -> bool:
 
 
 def mounts_react(relative: str) -> bool:
-    """Whether the template that renders ``relative`` mounts a React island."""
     if settings.DEBUG:
         _mounts_react.cache_clear()
     return _mounts_react(relative)

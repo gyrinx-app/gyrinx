@@ -1,25 +1,37 @@
 import logging
 import random
-from typing import ClassVar, Self
+from typing import TYPE_CHECKING
 
 from django.conf import settings
 from django.contrib.auth import get_user_model
 from django.core import validators
-from django.core.exceptions import ObjectDoesNotExist, ValidationError
+from django.core.exceptions import ValidationError
 from django.db import models, transaction
 from simple_history.models import HistoricalRecords
 
 from gyrinx.base_models import AppBase
-from gyrinx.typed_manager import HistoryAwareObjects, ModelObjects
 from n23.core.validators import HTMLTextMaxLengthValidator
 
 logger = logging.getLogger(__name__)
 User = get_user_model()
 
+if TYPE_CHECKING:
+    from django.db.models.fields.related_descriptors import RelatedManager
+
+    from gyrinx.history_aware_manager import HistoryAwareQuerySet
+    from n23.core.models.battle import Battle
+
 pylist = list  # Alias for type hinting JSONField to use list type
 
 
 class Campaign(AppBase):
+    actions: RelatedManager[CampaignAction]
+    asset_types: RelatedManager[CampaignAssetType]
+    attribute_types: RelatedManager[CampaignAttributeType]
+    battles: RelatedManager[Battle]
+    pack_links: RelatedManager[CampaignContentPack]
+    resource_types: RelatedManager[CampaignResourceType]
+
     # Status choices
     PRE_CAMPAIGN = "pre_campaign"
     IN_PROGRESS = "in_progress"
@@ -482,11 +494,6 @@ class CampaignContentPack(models.Model):
     signals. If we ever want a `required`-flip audit trail, log a
     ``CampaignAction`` instead."""
 
-    # Bare ``models.Model``: Django creates ``objects`` and ``DoesNotExist``
-    # in the metaclass. The declarations are for type checkers only.
-    objects: ModelObjects[Self]
-    DoesNotExist: ClassVar[type[ObjectDoesNotExist]]
-
     campaign = models.ForeignKey(
         Campaign,
         related_name="pack_links",
@@ -586,7 +593,11 @@ class CampaignAction(AppBase):
         ordering = ["-created"]  # Most recent first
 
     def __str__(self):
-        return f"{self.user.username}: {self.description[:50]}..."
+        user = self.user
+        if user is None:
+            # SET_NULL allows a missing user. The old code raised AttributeError.
+            raise AttributeError("user")
+        return f"{user.get_username()}: {self.description[:50]}..."
 
     def roll_dice(self):
         """Roll the specified number of D6 dice and store results"""
@@ -607,7 +618,7 @@ class CampaignAction(AppBase):
 class CampaignAssetType(AppBase):
     """Type of asset that can be held in a campaign (e.g., Territory, Relic)"""
 
-    objects: HistoryAwareObjects[Self]
+    assets: RelatedManager[CampaignAsset, HistoryAwareQuerySet[CampaignAsset]]
 
     campaign = models.ForeignKey(
         Campaign,
@@ -657,6 +668,8 @@ class CampaignAssetType(AppBase):
 
 class CampaignAsset(AppBase):
     """An asset that can be held by a list in a campaign"""
+
+    sub_assets: RelatedManager[CampaignSubAsset, HistoryAwareQuerySet[CampaignSubAsset]]
 
     asset_type = models.ForeignKey(
         CampaignAssetType,
@@ -782,9 +795,8 @@ class CampaignAsset(AppBase):
 
 
 class CampaignResourceType(AppBase):
+    list_resources: RelatedManager[CampaignListResource]
     """Type of resource tracked in a campaign (e.g., Meat, Ammo, Credits)"""
-
-    objects: HistoryAwareObjects[Self]
 
     DEFAULT_NAME = "Reputation"
 
@@ -870,8 +882,6 @@ class CampaignResourceType(AppBase):
 
 class CampaignListResource(AppBase):
     """Tracks the amount of a resource that a list has in a campaign"""
-
-    objects: HistoryAwareObjects[Self]
 
     campaign = models.ForeignKey(
         Campaign,
@@ -970,8 +980,6 @@ class CampaignListResource(AppBase):
 class CampaignSubAsset(AppBase):
     """A sub-asset belonging to a campaign asset (e.g., Structure in a Settlement)"""
 
-    objects: HistoryAwareObjects[Self]
-
     parent_asset = models.ForeignKey(
         CampaignAsset,
         on_delete=models.CASCADE,
@@ -1042,9 +1050,8 @@ class CampaignSubAsset(AppBase):
 
 
 class CampaignAttributeType(AppBase):
+    values: RelatedManager[CampaignAttributeValue]
     """Type of attribute for campaign lists (e.g., Faction, Team, Alliance)"""
-
-    objects: HistoryAwareObjects[Self]
 
     campaign = models.ForeignKey(
         Campaign,
@@ -1080,9 +1087,8 @@ class CampaignAttributeType(AppBase):
 
 
 class CampaignAttributeValue(AppBase):
+    list_assignments: RelatedManager[CampaignListAttributeAssignment]
     """Value for a campaign attribute type (e.g., 'Order', 'Chaos' for Faction)"""
-
-    objects: HistoryAwareObjects[Self]
 
     attribute_type = models.ForeignKey(
         CampaignAttributeType,
@@ -1125,8 +1131,6 @@ class CampaignAttributeValue(AppBase):
 
 class CampaignListAttributeAssignment(AppBase):
     """Links a list to a campaign attribute value"""
-
-    objects: HistoryAwareObjects[Self]
 
     campaign = models.ForeignKey(
         Campaign,

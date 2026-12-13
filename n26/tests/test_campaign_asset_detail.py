@@ -77,11 +77,16 @@ def test_details_show_the_holding_name_income_holder_and_creation_time_without_w
     assert response.status_code == 200
     assert response.context["details"].income == 30
     assert response.context["details"].holder == first.gang.name
-    html = response.content.decode()
-    assert "Ruins by the sump" in html and "Old Ruins" in html
-    assert "Added to the campaign" in html
-    assert "Boons" not in BeautifulSoup(html, "html.parser").get_text()
-    assert "went to Rust Kings" in html
+    page = island_props(response.content, "campaign-asset")
+    assert page["title"] == "Ruins by the sump"
+    assert page["details"]["catalogue"] == "Old Ruins"
+    assert page["details"]["holder"] == first.gang.name
+    assert page["details"]["income"]["value"] == 30
+    assert page["details"]["created"]
+    assert page["editor"] is None
+    assert page["boons"] == []
+    assert page["history"][0]["text"].endswith("went to Rust Kings")
+    assert "Boons" not in BeautifulSoup(response.content, "html.parser").get_text()
     assert LedgerEvent.objects.count() == before
     assert client.post(address(campaign, holding)).status_code == 405
 
@@ -123,6 +128,12 @@ def test_held_actions_follow_existing_owner_and_arbitrator_permissions(
     client.force_login(viewer)
     response = client.get(address(campaign, holding))
     assert {action.label for action in response.context["actions"]} == labels
+    page = island_props(response.content, "campaign-asset")
+    assert {action["label"] for action in page["actions"]} == labels
+    for action in page["actions"]:
+        assert action["dialog"] == (action["label"] != "Edit")
+        if action["dialog"]:
+            assert "from=detail" in action["href"]
 
 
 @pytest.mark.parametrize("person", ["arbitrator", "player", "reader"])
@@ -168,6 +179,13 @@ def test_unclaimed_asset_offers_assign_remove_only_to_arbitrator(client, setup):
         "Edit",
         "Assign",
         "Remove",
+    }
+    page = island_props(response.content, "campaign-asset")
+    assert page["details"]["holder"] == ""
+    assert {action["label"]: action["dialog"] for action in page["actions"]} == {
+        "Edit": False,
+        "Assign": True,
+        "Remove": False,
     }
     client.force_login(player)
     assert client.get(address(campaign, holding)).context["actions"] == []
@@ -414,8 +432,10 @@ def test_the_holding_detail_opens_assignment_and_unassignment_dialogs(client, se
     )
     soup = BeautifulSoup(client.get(address(campaign, holding)).content, "html.parser")
     assert soup.find(id="n26-asset-dialog-host")
-    for action in soup.select("a[hx-get]"):
-        assert "from=detail" in action["href"]
+    page = island_props(str(soup), "campaign-asset")
+    dialogs = [action for action in page["actions"] if action["dialog"]]
+    assert dialogs
+    assert all("from=detail" in action["href"] for action in dialogs)
     url = (
         reverse("n26-campaign-asset-unassign", args=[campaign.pk, holding.pk])
         + "?from=detail"
@@ -440,10 +460,8 @@ def test_the_holding_detail_opens_assignment_and_unassignment_dialogs(client, se
     assert parse_qs(urlsplit(choice.href).query)["return"] == [
         address(campaign, holding)
     ]
-    soup = BeautifulSoup(response.content, "html.parser")
-    host = soup.select_one('[data-react-name="territory-boon-choices"]')
-    assert host is not None
-    editor = response.context["boon_editor"]
+    editor = island_props(response.content, "campaign-asset")["editor"]
+    assert editor == response.context["boon_editor"]
     assert editor["groups"][0]["options"][0]["label"] == "Extra income"
 
 
@@ -685,16 +703,11 @@ def inline_boons(client, setup):
 
 
 def editor_payload(client, campaign, holding):
-    import json
-
     response = client.get(address(campaign, holding))
     assert response.status_code == 200
-    soup = BeautifulSoup(response.content, "html.parser")
-    host = soup.select_one('[data-react-name="territory-boon-choices"]')
-    assert host is not None
-    props = json.loads(soup.find(id=host["data-react-props"]).string)
-    assert props == response.context["boon_editor"]
-    return props
+    editor = island_props(response.content, "campaign-asset")["editor"]
+    assert editor == response.context["boon_editor"]
+    return editor
 
 
 def changed_boons(editor, indices=(0, 1)):
@@ -932,8 +945,14 @@ def test_other_viewers_see_saved_choices_without_inline_editor_or_save_permissio
     )
     response = client.get(address(campaign, holding))
     assert response.context["boon_editor"] is None
+    page = island_props(response.content, "campaign-asset")
+    assert page["editor"] is None
+    assert any(
+        choice["chosen"] == "First"
+        for row in page["boons"]
+        for choice in row["choices"]
+    )
     assert b'data-react-name="territory-boon-choices"' not in response.content
-    assert "First" in BeautifulSoup(response.content, "html.parser").get_text()
     before = LedgerEvent.objects.count()
     assert client.post(editor["saveUrl"], changed_boons(editor)).status_code == 404
     assert LedgerEvent.objects.count() == before

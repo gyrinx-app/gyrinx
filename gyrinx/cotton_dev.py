@@ -139,7 +139,7 @@ def reset_engines():
     # mirrors what cotton's own wrap_loaders() does after rewriting the chain.
     with suppress(AttributeError):
         del django.template.engines.templates
-    django.template.engines._engines = {}
+    setattr(django.template.engines, "_engines", {})  # noqa: B010
 
 
 class DevCottonConfig(LoaderAppConfig):

@@ -16,13 +16,11 @@ Each row draws its own bottom rule. Filtering hides rows without removing them, 
         x-data="{ id: '', label: {{ label|json_dumps }}, value: {{ value|default:label|json_dumps }}, facets: { search: {{ label|lower|json_dumps }} } }"
         x-init="id = register($el, facets)"
         :id="id"
-        {# Ampersands in x-show must be written as entities. A raw && can break the attribute. #}
         x-show="matches(facets) &amp;&amp; ({{ available }})"
         x-cloak
         @click="$dispatch('quick-switcher-choose', { value: value }); close()"
         @mouseenter="highlight(id)"
         :aria-current="({{ current_value }}) === value ? 'true' : 'false'"
-        {# The highlight tint is marked important so it wins against the current row's hover colour. #}
         :class="{
             'bg-ink-200! dark:bg-ink-700!': active === id,
             'bg-ink-100 font-medium text-ink-900 dark:bg-ink-800 dark:text-ink-100': ({{ current_value }}) === value,

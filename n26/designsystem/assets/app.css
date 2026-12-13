@@ -1,27 +1,9 @@
-/*
- * N26 Tailwind source. Build with npm run css or npm run watch; scripts/dev.sh performs
- * the initial build. The compiled static/designsystem/app.css is generated and ignored.
- */
-
-/*
- * Disable automatic source detection to keep N23 Bootstrap class names out of this
- * edition's Tailwind output.
- */
 @import "tailwindcss" source(none);
 
-/*
- * Generated kit tokens and class sources from manage cotton_ui_sources. Regenerate after
- * upgrading django-cotton-ui; scanning the ignored virtualenv is unnecessary.
- */
 @import "./cotton-ui.sources.css";
 
-/* Scan local Cotton call sites alongside the imported kit class inventory. */
 @source "../templates";
 
-/*
- * Explicitly include each edition app's template directory; unmatched Tailwind source
- * paths produce no warning.
- */
 @source "../../core/templates";
 @source "../../library/templates";
 @source "../../frontend";
@@ -38,64 +20,31 @@
 @source "../../../n23/core/templates/core/badge_settings.html";
 @source "../../../n23/core/templates/core/timezone_settings.html";
 
-/*
- * Keep print overrides unlayered so they take precedence over screen utilities. See
- * print.css for fragmentation constraints.
- */
 @import "./print.css";
 @import "./tactics.css";
 
-/*
- * Emit the full palette because components can resolve arbitrary shades through CSS
- * variables at runtime.
- */
 @source inline("bg-{red,orange,amber,yellow,lime,green,emerald,teal,cyan,sky,blue,indigo,violet,purple,fuchsia,pink,rose,slate,gray,zinc,neutral,stone}-{50,100,200,300,400,500,600,700,800,900,950}");
 
-/*
- * Include classes used by Python-generated tab markers, which the template scan cannot
- * discover.
- */
 @source inline("inline-block size-2 rounded-full bg-accent align-middle");
 
 @utility n26-form-section-card {
     @apply rounded-box border border-box-border bg-white p-4 sm:p-6 dark:bg-surface;
 }
 
-/*
- * Set font-sans so the page, Tailwind utilities and kit components share Mynor and its
- * fallback stack. Leave the monospace token unchanged.
- */
 @theme {
     --font-sans:
         "mynor-variable", ui-sans-serif, system-ui, -apple-system, "Segoe UI",
         Roboto, "Helvetica Neue", Arial, sans-serif;
 
-    /*
-     * Use a separate accent text shade for contrast against the page. Declare it in
-     * theme to generate text-accent-text; dark mode overrides its value.
-     */
     --color-accent-text: var(--color-amber-700);
 }
 
-/*
- * Use unlayered token overrides to outrank the kit's theme layer independently of import
- * order. Theme-builder inline properties still take precedence.
- */
 :root {
     scrollbar-gutter: stable;
-    /*
-     * Pair amber fills with dark foreground text for contrast, including the amber-600
-     * hover fill. The separate accent-text token is declared above to generate its
-     * utility.
-     */
     --color-accent: var(--color-amber-500);
     --color-accent-content: var(--color-amber-600);
     --color-accent-foreground: var(--color-amber-950);
 
-    /*
-     * Map the complete ink scale to gray so borders, muted text and body text use the
-     * same neutral palette.
-     */
     --color-ink-50: var(--color-gray-50);
     --color-ink-100: var(--color-gray-100);
     --color-ink-200: var(--color-gray-200);
@@ -109,24 +58,15 @@
     --color-ink-950: var(--color-gray-950);
     --color-bg: var(--color-gray-50);
 
-    /*
-     * Set radii by component role; derived checkbox and pill shapes still follow these
-     * tokens.
-     */
     --radius-control: 0;
     --radius-box: 0;
     --focus-ring-width: 3px;
     --shadow-input: 0 1px 2px 0 rgb(0 0 0 / 0.05);
     --shadow-box: 0 1px 2px 0 rgb(0 0 0 / 0.05);
 
-    /*
-     * Declare color-scheme for native controls as well as theme tokens. Explicit light
-     * mode must override the device's preferred scheme.
-     */
     color-scheme: light;
 }
 
-/* Static dialog fallbacks stay in the page; only modal dialogs lock it. */
 html:has(dialog:modal) {
     overflow: hidden;
 }
@@ -136,18 +76,15 @@ dialog:modal {
 }
 
 .dark {
-    /* Use a lighter amber fill with a dark foreground on dark pages. */
     --color-accent: var(--color-amber-400);
     --color-accent-content: var(--color-amber-300);
     --color-accent-foreground: var(--color-amber-950);
-    /* Use a lighter accent text shade against the dark page background. */
     --color-accent-text: var(--color-amber-300);
     --color-bg: var(--color-gray-950);
     color-scheme: dark;
 }
 
 @layer base {
-    /* Apply shared theme tokens to the gallery page as well as its component previews. */
     body {
         background-color: var(--color-bg);
         color: var(--color-ink-800);
@@ -468,10 +405,6 @@ dialog:modal {
         }
     }
 
-    /*
-     * Map Pygments token classes to shared theme colours so demo source follows the
-     * active theme.
-     */
     .highlight .nt {
         color: var(--color-accent);
     }
@@ -503,10 +436,6 @@ dialog:modal {
         color: var(--color-ink-500);
     }
 
-    /*
-     * Style unclassed TinyMCE markup within a container because Tailwind preflight
-     * resets its heading and list styles.
-     */
     .rich-text {
         color: var(--color-ink-800);
         line-height: 1.65;
@@ -582,7 +511,6 @@ dialog:modal {
         text-underline-offset: 2px;
     }
 
-    /* Preserve heading appearance when its text is a self-link. */
     .rich-text :is(h1, h2, h3, h4) a {
         color: inherit;
         text-decoration: none;
@@ -591,12 +519,10 @@ dialog:modal {
         text-decoration: underline;
         text-underline-offset: 3px;
     }
-    /* Offset anchor scrolling below the fixed navigation. */
     .rich-text :is(h1, h2, h3, h4)[id] {
         scroll-margin-top: 5rem;
     }
 
-    /* The roster action marker scrolls to this section on narrow screens. */
     #n26-action-panels {
         scroll-margin-top: 5rem;
     }
@@ -645,10 +571,6 @@ dialog:modal {
         text-align: left;
     }
 
-    /*
-     * Match TinyMCE's outer frame to kit input tokens. Runtime skin changes separately
-     * theme its internal controls.
-     */
     .tox.tox-tinymce {
         border: 1px solid var(--color-box-border) !important;
         border-radius: var(--radius-control) !important;
@@ -662,10 +584,6 @@ dialog:modal {
         border-bottom: 1px solid var(--color-box-border) !important;
     }
 
-    /*
-     * Generate separators from item positions so permission-dependent links cannot leave
-     * orphaned dots. The separator remains inside its link's hit area.
-     */
     .n26-action-links > :not(:first-child)::before {
         content: "·";
         color: var(--color-muted);
@@ -674,28 +592,16 @@ dialog:modal {
         display: inline-block;
     }
 
-    /*
-     * A leading icon introduces the group and must not create a separator before its
-     * first link.
-     */
     .n26-action-links > .n26-action-links-icon + *::before {
         content: none;
     }
 
-    /*
-     * Give icon-only controls one line-height of height so they match text controls
-     * across button sizes.
-     */
     .n26-icon-only {
         display: flex;
         height: 1lh;
         align-items: center;
     }
 
-    /*
-     * Constrain the crop image so tall photographs cannot push confirmation controls
-     * outside the viewport.
-     */
     .n26-crop-stage {
         max-height: 60vh;
     }
@@ -706,10 +612,6 @@ dialog:modal {
         max-height: 60vh;
     }
 
-    /*
-     * Use native range inputs for keyboard support, with only their thumbs accepting
-     * pointer events. Match the kit's track and thumb dimensions.
-     */
     .n26-range-slider {
         --range-fill-color: var(--color-accent);
         --range-track-bg: var(--color-input-bg);
@@ -797,10 +699,6 @@ dialog:modal {
         outline-offset: 2px;
     }
 
-    /*
-     * Align inline icons to font cap height, with one size variable controlling both
-     * dimensions and the baseline offset.
-     */
     .n26-icon-inline {
         --n26-icon-size: 1.1em;
         display: inline-flex;
@@ -816,11 +714,6 @@ dialog:modal {
         shape-rendering: crispEdges;
     }
 
-    /*
-     * Use CSS for the current-navigation rail because nested content quotes do not
-     * survive template class extraction. Neutral text and fill remain readable
-     * independently of accent contrast.
-     */
     .nav-current {
         position: relative;
         background: color-mix(in oklab, var(--color-ink-500) 14%, transparent);
@@ -840,45 +733,27 @@ dialog:modal {
         background: var(--color-accent);
     }
 
-    /*
-     * Align disclosure controls at every catalogue nesting level and reserve the same
-     * gutter when a control is absent.
-     */
     .n26-cp-gutter {
         flex: none;
         display: flex;
         width: 1.125rem;
         align-items: center;
-        /*
-         * Centre the glyph within its rotated box so opening a disclosure cannot shift
-         * its horizontal position.
-         */
         justify-content: center;
     }
 
-    /*
-     * Catalogue entries reserve no disclosure gutter; nested content supplies its own
-     * indentation.
-     */
     .n26-cp-rail {
         flex: none;
         width: 0.25rem;
     }
 
-    /* Indent option controls, notes and previews relative to their parent entry. */
     .n26-cp-inset {
         padding-left: calc(1.125rem + var(--spacing) * 2);
     }
 
-    /* Indent options within named groups again so group boundaries remain visible. */
     .n26-cp-substep {
         padding-left: calc(var(--spacing) * 3);
     }
 
-    /*
-     * Hide the tab strip scrollbar while preserving horizontal scrolling on narrow
-     * screens.
-     */
     .no-scrollbar {
         scrollbar-width: none;
     }
@@ -886,18 +761,10 @@ dialog:modal {
         display: none;
     }
 
-    /*
-     * Remove the first breadcrumb separator box so neither its margin nor the flex gap
-     * indents the trail.
-     */
     nav[aria-label="Breadcrumb"] ol > li:first-child::before {
         display: none;
     }
 
-    /*
-     * Hide application navigation, banners and footers when printing. Remove screen
-     * container spacing so the print sheet controls its own physical dimensions.
-     */
     @media print {
         .n26-announcement,
         .n26-site-nav,
@@ -916,20 +783,12 @@ dialog:modal {
         }
     }
 
-    /*
-     * Stretch the name link over the row without nesting other interactive controls. The
-     * row and separately clickable buttons need relative positioning in their markup.
-     */
     .n26-row-link::after {
         content: "";
         position: absolute;
         inset: 0;
     }
 
-    /*
-     * Clamp changelog summaries to two lines; full entries remain available through
-     * their links.
-     */
     .n26-clamp-2 {
         display: -webkit-box;
         -webkit-box-orient: vertical;
@@ -940,14 +799,11 @@ dialog:modal {
         margin-bottom: 0;
     }
 
-    /* Keep prices and actions aligned independently of the number of price digits. */
     .n26-cp-price {
         min-width: 3.25rem;
         text-align: right;
         font-variant-numeric: tabular-nums;
     }
-
-    /* Share a container width across announcement bar, navigation and footer. */
 
     .n26-site-container {
         width: 100%;
@@ -956,7 +812,6 @@ dialog:modal {
         padding-inline: 1rem;
     }
 
-    /* Constrain both kit navigation rows to the same container as the footer. */
     .n26-site-nav > div {
         max-width: var(--n26-site-width, 75rem);
         margin-inline: auto;
@@ -975,9 +830,6 @@ dialog:modal {
         color: var(--color-ink-100);
     }
 
-    /* Announcement bar. */
-
-    /* Use one tone attribute to keep background, border and text colours paired. */
     .n26-announcement {
         --announce-bg: var(--color-blue-50);
         --announce-border: var(--color-blue-200);
@@ -1067,7 +919,6 @@ dialog:modal {
         font-size: 0.875rem;
     }
 
-    /* Let announcement text wrap while preserving button labels and control widths. */
     .n26-announcement-message {
         display: flex;
         flex: 1 1 auto;
@@ -1077,10 +928,6 @@ dialog:modal {
         min-width: 0;
     }
 
-    /*
-     * Use currentColor so the action border and text follow the announcement tone in
-     * both themes.
-     */
     .n26-announcement-cta {
         display: inline-flex;
         flex: none;
@@ -1110,7 +957,6 @@ dialog:modal {
         background: color-mix(in oklab, currentColor 12%, transparent);
     }
 
-    /* Reserve space for fixed controls even without JavaScript. */
     html:has([data-battle-actions]) {
         scroll-padding-top: calc(var(--n26-sticky-top, 3.5rem) + 1rem);
         scroll-padding-bottom: calc(
@@ -1197,8 +1043,6 @@ dialog:modal {
         }
     }
 
-    /* Footer. */
-
     .n26-site-footer {
         margin-top: 4rem;
         border-top: 1px solid var(--color-box-border);
@@ -1237,11 +1081,6 @@ dialog:modal {
         margin: 0;
     }
 
-    /*
-     * Animate the image while detecting hover on the stationary link target. Repeat the
-     * complete transform for active state because transforms do not compose between
-     * rules, and disable motion when requested.
-     */
     .n26-img-tilt img {
         transition:
             transform 0.2s ease,
@@ -1268,7 +1107,6 @@ dialog:modal {
         }
     }
 
-    /* Use a checkerboard preview background to reveal transparent component surfaces. */
     .demo-canvas {
         background-image:
             linear-gradient(
@@ -1304,10 +1142,6 @@ dialog:modal {
     }
 }
 
-/*
- * Keep card-tab overrides unlayered to beat kit spacing utilities. Match the strip-then-
- * panels structure without targeting deeper component internals.
- */
 .n26-card-tabs > div > div:first-child,
 .n26-model-card-panel-tabs > div:first-child {
     margin: 0;
@@ -1342,10 +1176,6 @@ dialog:modal {
     @apply outline-2 outline-offset-2 outline-accent;
 }
 
-/*
- * Stretch cards beside the stacked Actions and stash cell only in the first roster row.
- * Match the grid's two-column md and three-column xl breakpoints.
- */
 @media (min-width: 48rem) {
     .n26-roster-grid > :nth-child(-n + 2) {
         height: 100%;
@@ -1378,7 +1208,6 @@ dialog:modal {
     --button-purpose-ink: var(--color-red-400);
 }
 
-/* The busy controller temporarily disables controls while keeping their variant colours. */
 .n26-button:disabled:not([data-busy-disabled]) {
     cursor: not-allowed;
     color: color-mix(
@@ -1412,11 +1241,6 @@ dialog:modal {
     border-style: dashed;
 }
 
-/*
- * A choice and its dismiss sit in a sentence. One pixel between them keeps the
- * dismiss associated without painting the two fills into one block. The leading
- * margin keeps that fill off the words before it.
- */
 .n26-choice-actions {
     display: inline-flex;
     align-items: stretch;
@@ -1424,11 +1248,6 @@ dialog:modal {
     margin-inline-start: 0.25rem;
 }
 
-/*
- * Keep joined-button overrides unlayered to outrank rounded-button utilities. Include
- * wrapped dropdown triggers while excluding menu items and scriptless action lists;
- * preserve selector specificity so end-button rounding still wins.
- */
 .n26-button-group
     :is(button, a):not([role="menu"] *, [data-action-menu-list] *) {
     border-radius: 0;
@@ -1437,10 +1256,6 @@ dialog:modal {
 .n26-button-group > * + * {
     margin-inline-start: -1px;
 }
-/*
- * Propagate stretch through dropdown and React wrappers so their triggers match adjacent
- * buttons. Exclude props scripts and preload links from display overrides.
- */
 .n26-button-group > *:not(button):not(a),
 .n26-button-group
     > *:not(button):not(a)
@@ -1462,10 +1277,6 @@ dialog:modal {
     border-start-end-radius: var(--radius-button);
     border-end-end-radius: var(--radius-button);
 }
-/*
- * Raise the focused child above overlapping neighbours so its focus ring remains
- * visible.
- */
 .n26-button-group
     :is(button, a):hover:not([role="menu"] *, [data-action-menu-list] *),
 .n26-button-group
@@ -1476,59 +1287,32 @@ dialog:modal {
     z-index: 1;
 }
 
-/*
- * Use an opaque ink-900 header fill. Keep this unlayered to override kit background
- * utilities while retaining the active neutral palette.
- */
 .n26-site-nav {
     background-color: var(--color-ink-900);
 }
 
-/*
- * Checked segmented controls must inherit the label's foreground colour through nested
- * elements. Keep this unlayered to override explicit text utilities, including
- * unaccented controls.
- */
 [data-variant="segmented"] label:has(input:checked) :is(div, span) {
     color: inherit;
 }
 
-/*
- * busy.js marks pending controls with data-busy=on. Hide label glyphs with -webkit-text-
- * fill-color so currentColor remains available to the spinner and the control keeps its
- * width.
- */
 :is(button, a)[data-busy="on"] {
     position: relative;
     -webkit-text-fill-color: transparent;
     cursor: progress;
 }
 
-/*
- * Fade child elements visually with opacity so their accessible names remain available.
- * The pseudo-element spinner is unaffected.
- */
 :is(button, a)[data-busy="on"] > * {
     opacity: 0;
 }
 
-/* Suppress pointer activation of pending links; busy.js also guards keyboard clicks. */
 a[data-busy="on"] {
     pointer-events: none;
 }
 
-/*
- * Temporarily disabled submit controls retain their normal appearance; only the
- * initiating control displays a spinner.
- */
 :is(button, a)[data-busy-disabled] {
     opacity: 1;
 }
 
-/*
- * Size the spinner in em and draw with currentColor so it follows each button's size and
- * colour.
- */
 :is(button, a)[data-busy="on"]::after {
     content: "";
     position: absolute;
@@ -1542,7 +1326,6 @@ a[data-busy="on"] {
     animation: n26-busy-spin 0.85s linear infinite;
 }
 
-/* Slow the spinner under reduced-motion preference while retaining progress feedback. */
 @media (prefers-reduced-motion: reduce) {
     :is(button, a)[data-busy="on"]::after {
         animation-duration: 1.5s;
@@ -1555,10 +1338,6 @@ a[data-busy="on"] {
     }
 }
 
-/*
- * Pending replacement-navigation links retain their labels because the catalogue
- * destination displays the spinner.
- */
 [data-busy-replaces] a[data-busy="on"] {
     -webkit-text-fill-color: currentColor;
 }
@@ -1571,18 +1350,10 @@ a[data-busy="on"] {
     content: none;
 }
 
-/*
- * The kit's medium textarea uses text-base. Match medium inputs and selects
- * without replacing the kit's autoresize behaviour or its other size variants.
- */
 textarea.rounded-control.text-base {
     @apply text-sm;
 }
 
-/*
- * Colour single-select options and optgroup labels explicitly because grouped options
- * are not direct children. Multiple selects use the separate rules below.
- */
 select:not(.n26-select-multiple) option,
 select:not(.n26-select-multiple) optgroup {
     background-color: var(--color-white);
@@ -1595,11 +1366,6 @@ select:not(.n26-select-multiple) optgroup {
     color: var(--color-ink-100);
 }
 
-/*
- * Remove the dropdown chevron from multiple selects and restore selected-option
- * highlighting. Keep overrides unlayered and use the gradient form accepted for checked
- * options.
- */
 select.n26-select-multiple {
     appearance: auto;
     background-image: none;

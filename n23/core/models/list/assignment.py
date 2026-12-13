@@ -1,8 +1,8 @@
 import logging
-from typing import ClassVar, Self
+from typing import TYPE_CHECKING
 
 from django.contrib import admin
-from django.core.exceptions import ObjectDoesNotExist, ValidationError
+from django.core.exceptions import ValidationError
 from django.db import models, transaction
 from django.db.models import (
     Prefetch,
@@ -13,7 +13,6 @@ from simple_history.models import HistoricalRecords
 from gyrinx.history_mixin import HistoryMixin
 from gyrinx.models import Archived, Base
 from gyrinx.tracing import traced
-from gyrinx.typed_manager import AssignmentObjects, ModelObjects
 from n23.content.models import (
     ContentEquipment,
     ContentEquipmentUpgrade,
@@ -32,6 +31,26 @@ from n23.models import format_cost_display
 
 logger = logging.getLogger(__name__)
 pylist = list
+
+if TYPE_CHECKING:
+    from django.db.models import QuerySet
+    from django.db.models.fields.related_descriptors import (
+        ManyRelatedManager,
+        RelatedManager,
+    )
+
+    class UpgradeAssignmentManager(ManyRelatedManager[ContentEquipmentUpgrade]):
+        """``upgrades_field`` on an assignment.
+
+        Django builds the relation manager from ``ContentEquipmentUpgrade``'s
+        manager, so ``with_cost_for_fighter`` is present. ``ManyRelatedManager``
+        does not copy that method.
+        """
+
+        def with_cost_for_fighter(
+            self, content_fighter: object
+        ) -> QuerySet[ContentEquipmentUpgrade]:
+            raise NotImplementedError
 
 
 class ListFighterEquipmentAssignmentQuerySet(models.QuerySet):
@@ -108,6 +127,18 @@ class ListFighterEquipmentAssignmentQuerySet(models.QuerySet):
         return obj
 
 
+class ListFighterEquipmentAssignmentManager(
+    models.Manager.from_queryset(  # ty: ignore[unsupported-base]
+        ListFighterEquipmentAssignmentQuerySet
+    )
+):
+    def with_related_data(self) -> ListFighterEquipmentAssignmentQuerySet:
+        return self.get_queryset().with_related_data()
+
+    def create_with_facts(self, user=None, **kwargs):
+        return self.get_queryset().create_with_facts(user=user, **kwargs)
+
+
 class PinState(models.TextChoices):
     """Attribution state for a pinned component price (#1826, design §4.1).
 
@@ -134,6 +165,12 @@ class PinState(models.TextChoices):
 
 class ListFighterEquipmentAssignment(HistoryMixin, Base, Archived):
     """A ListFighterEquipmentAssignment is a link between a ListFighter and an Equipment."""
+
+    # Reverse accessors from the through models below. String foreign keys
+    # do not install those names on this class for the checker.
+    profile_rows: RelatedManager[ListFighterEquipmentAssignmentProfile]
+    accessory_rows: RelatedManager[ListFighterEquipmentAssignmentAccessory]
+    upgrade_rows: RelatedManager[ListFighterEquipmentAssignmentUpgrade]
 
     help_text = "A ListFighterEquipmentAssignment is a link between a ListFighter and an Equipment."
     list_fighter = models.ForeignKey(
@@ -229,7 +266,8 @@ class ListFighterEquipmentAssignment(HistoryMixin, Base, Archived):
         help_text="Select the weapon accessories to assign to this equipment.",
     )
 
-    upgrades_field = models.ManyToManyField(
+    upgrades_field: UpgradeAssignmentManager
+    upgrades_field = models.ManyToManyField(  # ty: ignore[invalid-assignment]  # descriptor; the annotation is the relation
         ContentEquipmentUpgrade,
         blank=True,
         related_name="fighter_equipment_assignments",
@@ -1005,8 +1043,7 @@ class ListFighterEquipmentAssignment(HistoryMixin, Base, Archived):
                     }
                 )
 
-    objects: AssignmentObjects[Self]
-    objects = ListFighterEquipmentAssignmentQuerySet.as_manager()
+    objects = ListFighterEquipmentAssignmentManager()
 
     class Meta:
         verbose_name = "Fighter Equipment Assignment"
@@ -1044,11 +1081,6 @@ class ListFighterEquipmentAssignmentProfile(models.Model):
     relationship. Plain M2M writes (`.add()`/`.set()`/`.remove()`) keep
     working because every extra field is nullable or defaulted.
     """
-
-    # Bare ``models.Model``: Django creates ``objects`` and ``DoesNotExist``
-    # in the metaclass. The declarations are for type checkers only.
-    objects: ModelObjects[Self]
-    DoesNotExist: ClassVar[type[ObjectDoesNotExist]]
 
     listfighterequipmentassignment = models.ForeignKey(
         "ListFighterEquipmentAssignment",
@@ -1152,9 +1184,6 @@ class ListFighterEquipmentAssignmentAccessory(models.Model):
     same purpose.
     """
 
-    objects: ModelObjects[Self]
-    DoesNotExist: ClassVar[type[ObjectDoesNotExist]]
-
     listfighterequipmentassignment = models.ForeignKey(
         "ListFighterEquipmentAssignment",
         on_delete=models.CASCADE,
@@ -1223,9 +1252,6 @@ class ListFighterEquipmentAssignmentUpgrade(models.Model):
     See ListFighterEquipmentAssignmentProfile — same in-place declaration,
     same purpose.
     """
-
-    objects: ModelObjects[Self]
-    DoesNotExist: ClassVar[type[ObjectDoesNotExist]]
 
     listfighterequipmentassignment = models.ForeignKey(
         "ListFighterEquipmentAssignment",

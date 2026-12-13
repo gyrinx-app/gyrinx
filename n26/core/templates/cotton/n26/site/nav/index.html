@@ -42,7 +42,6 @@ The drawer's root is display:contents, so the burger sits in this row. The panel
             {% if title %}<span class="hidden sm:inline">{{ title }}</span>{% endif %}
         </a>
 
-        {# An empty block still passes newlines, which Django treats as true. #}
         {% if heading.strip or switcher.strip %}
 
             <span class="flex min-w-0 items-center gap-2">
@@ -51,8 +50,6 @@ The drawer's root is display:contents, so the burger sits in this row. The panel
                 {% endif %}
 
                 {% if switcher.strip %}
-                    {# Hide a nested noscript. This bar already has one below. #}
-                    {# Keep overflow visible: a panel inside a truncated box is clipped to nothing. #}
                     <span class="min-w-0 [&_noscript]:hidden">{{ switcher }}</span>
                 {% endif %}
             </span>
@@ -64,7 +61,6 @@ The drawer's root is display:contents, so the burger sits in this row. The panel
             {% if account %}
                 {% react_host "account-menu" account %}
                     <span class="relative inline-block">
-                        {# The account-menu island reads this button's classes from the recipes. #}
                         <button type="button"
                                 aria-label="{{ menu_label }}{% if unread %} — {{ unread }} unread notification{{ unread|pluralize }}{% endif %}"
                                 title="{{ menu_label }}"
@@ -105,7 +101,6 @@ The drawer's root is display:contents, so the burger sits in this row. The panel
                 </c-slot>
                 <c-slot name="content">
 
-                    {# Same default slot as the noscript strip. Cotton does not consume it. #}
                     <nav class="-mx-2 flex flex-col
                                 [&>a]:flex [&>a]:items-center [&>a]:gap-3
                                 [&>a]:rounded-control [&>a]:px-3 [&>a]:py-2
@@ -130,7 +125,6 @@ The drawer's root is display:contents, so the burger sits in this row. The panel
     </div>
 
     <noscript>
-        {# Fallback when the drawer is off. Same links as the drawer slot. #}
         <nav class="flex flex-wrap items-center gap-x-4 gap-y-1 border-t border-ink-200 px-4 py-2
                     text-sm [&>a]:text-ink-600 [&>a:hover]:text-ink-900 [&>.is-current]:font-medium
                     [&>.is-current]:text-accent [&>span]:text-ink-400

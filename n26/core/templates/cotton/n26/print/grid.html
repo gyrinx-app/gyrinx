@@ -13,7 +13,6 @@ Cards inherit --print-cell-w. Set width on a card that must not follow the grid.
 
 <div {{ attrs }}
      class="n26-print-grid {{ class }}"
-     {# nth-child cannot read a custom property, so the gutter reset keys off this data attribute #}
      data-print-cols="{{ columns }}"
      style="--print-cols: {{ columns }}; --print-gutter: {{ gutter }}">
     {{ slot }}

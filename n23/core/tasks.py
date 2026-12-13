@@ -216,9 +216,8 @@ def propagate_content_cost_change(
     # (the default ContentManager excludes pack items); fall back to the default
     # manager for any sender without it.
     manager = model_class._default_manager
-    base_qs = (
-        manager.all_content() if hasattr(manager, "all_content") else manager.all()
-    )
+    all_content = getattr(manager, "all_content", None)
+    base_qs = all_content() if callable(all_content) else manager.all()
     try:
         instance = base_qs.get(pk=object_id)
     except model_class.DoesNotExist:
@@ -306,7 +305,7 @@ def propagate_default_child_fighter_assignment(default_assignment_id: str):
     )
 
     # Group by list so we create at most one action per affected gang.
-    fighters_by_list: dict[str, list] = defaultdict(list)
+    fighters_by_list = defaultdict(list)
     for fighter in affected:
         fighters_by_list[fighter.list_id].append(fighter)
 

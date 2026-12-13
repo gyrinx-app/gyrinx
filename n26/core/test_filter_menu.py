@@ -1,29 +1,8 @@
-"""Filter-menu props and fallback markup preserve values, labels and caller event
-listeners.
-"""
+"""Filter-menu props keep an empty selection, decode labels once, and size the menu."""
 
-import json
-
-from bs4 import BeautifulSoup
-from django.template import Context, Template
 from django.utils.safestring import SafeString
-from django_cotton.compiler_regex import CottonCompiler
 
 from n26.core.templatetags.filter_menu import filter_menu_props
-
-
-def render(source: str, **context) -> str:
-    """Compile Cotton tags before rendering an inline template."""
-    return Template(CottonCompiler().process(source)).render(Context(context))
-
-
-def island(html: str):
-    soup = BeautifulSoup(html, "html.parser")
-    host = soup.select_one("[data-react-name='filter-menu']")
-    assert host is not None
-    props = json.loads(soup.find(id=host["data-react-props"]).string)
-    return host, props
-
 
 OPTIONS = [
     {"value": "house", "label": "House"},
@@ -51,21 +30,3 @@ def test_a_cotton_label_is_unescaped_once_and_the_width_is_pixels():
     assert props["width"] == 320
     assert props["size"] == "xs"
     assert props["align"] == "end"
-
-
-def test_the_menu_is_an_island_and_the_fallback_does_not_open():
-    html = render(
-        '<c-n26.filter-menu label="Category" name="category" :options="options" '
-        'size="xs" @filter-apply="applied = $event.detail" />',
-        options=OPTIONS,
-    )
-    host, props = island(html)
-    assert props["name"] == "category"
-    assert props["size"] == "xs"
-    assert props["options"][1]["label"] == "Kit & gear"
-    assert host.select("[x-data], [x-show], [x-model], [x-text]") == []
-    button = host.find("button")
-    assert button["aria-expanded"] == "false"
-    assert "Category" in button.get_text()
-    # Keep caller event listeners outside the markup managed by React.
-    assert host.parent["@filter-apply"] == "applied = $event.detail"

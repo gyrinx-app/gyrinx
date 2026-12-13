@@ -386,11 +386,16 @@ def _movement_note(moved, reason):
 
     Truncate the reason first so the recorded numeric movement remains intact.
     """
+    from django.db import models
+
     from n26.core.models import LedgerEvent
 
     if not reason:
         return moved
-    room = LedgerEvent._meta.get_field("note").max_length - len(moved) - len(": ")
+    note = LedgerEvent._meta.get_field("note")
+    assert isinstance(note, models.CharField)
+    assert note.max_length is not None
+    room = note.max_length - len(moved) - len(": ")
     if len(reason) > room:
         reason = reason[: max(0, room - 1)] + "…"
     return f"{moved}: {reason}"
@@ -635,7 +640,7 @@ class Operation:
             LedgerEvent.Kind.GAINED,
             note=str(holding),
             # CampaignAsset.asset is a ForeignKey descriptor to the type checker.
-            received_asset_type=holding.asset.asset_type_id,  # ty: ignore[missing-attribute]
+            received_asset_type=holding.asset.asset_type_id,
             **deltas,
         )
         self._default_holding_picks(holding)
@@ -1228,11 +1233,11 @@ class Operation:
             left = fresh.trade_points - trade_points_spent_for(fresh)
         # Activity.miniature and Activity.closed are ForeignKey descriptors here.
         closed = self.event(
-            fresh.miniature,  # ty: ignore[invalid-argument-type]
+            fresh.miniature,
             LedgerEvent.Kind.ACTION_CLOSED,
             note=note_for(fresh.kind, left),
         )
-        fresh.closed = closed  # ty: ignore[invalid-assignment]
+        fresh.closed = closed
         fresh.save(update_fields=["closed", "modified"])
         self.gang.forget_open_activities()
         return fresh
@@ -2050,12 +2055,12 @@ class Operation:
             # PrintConfig is already checked. Annotating its many-to-many
             # fields as ManyRelatedObjects is an invalid assignment of
             # ManyToManyField, so the relation methods stay ignored here.
-            config.miniatures.set(  # ty: ignore[missing-attribute]
+            config.miniatures.set(
                 miniature_map[miniature.pk]
                 for miniature in source_config.miniatures.all()
                 if miniature.pk in miniature_map
             )
-            config.assignments.set(  # ty: ignore[missing-attribute]
+            config.assignments.set(
                 assignment_map[assignment.pk]
                 for assignment in source_config.assignments.all()
                 if assignment.pk in assignment_map
@@ -2498,10 +2503,9 @@ class Operation:
         from n26.core.models import Reason
         from n26.library.models import Weapon, WeaponProfile
 
-        narrowed = kinds if kinds is not None else kinds_for(carrier)
         omitted = set(omit)
         plan = plan_defaults(
-            carrier, kinds=narrowed, built_ins=built_ins, fresh=fresh, omit=omitted
+            carrier, kinds=kinds, built_ins=built_ins, fresh=fresh, omit=omitted
         )
 
         miniature = None if gang is not None else carrier.miniature_root
@@ -2629,7 +2633,12 @@ class Operation:
                 continue
             nested = self.reconcile_defaults(
                 assignment,
-                kinds=narrowed,
+                kinds=kinds
+                if kinds is not None
+                else kinds_for(
+                    carrier,
+                    entry_for[assignment.materialised_from_id].member.default_set_id,
+                ),
                 gang=gang,
                 strict=strict,
                 event_kind=event_kind,

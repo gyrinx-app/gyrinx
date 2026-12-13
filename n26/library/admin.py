@@ -91,6 +91,7 @@ class GangTypeForm(forms.ModelForm):
 
     def clean(self):
         cleaned = super().clean()
+        assert cleaned is not None
         artwork.clean_onto(self, cleaned, "icon_url", "icon_url_upload")
         return cleaned
 
@@ -355,6 +356,7 @@ class InterstitialSlotForm(forms.ModelForm):
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
         pack = self.fields["pack"]
+        assert isinstance(pack, forms.ModelChoiceField)
         pack.required = False
         pack.empty_label = "Same as the interstitial"
         if self.instance._state.adding:

@@ -24,6 +24,7 @@ from n26.library.specs import (
     Int,
     Many,
     One,
+    Spec,
     Text,
     Union,
     specs,
@@ -409,7 +410,7 @@ class DiagramField(forms.ImageField):
         value = super().to_python(data)
         if value is not None and (
             value.size > 5 * 1024 * 1024
-            or value.image.format not in {"PNG", "JPEG", "WEBP"}
+            or value.image.format not in {"PNG", "JPEG", "WEBP"}  # ty: ignore[missing-attribute]  # ImageField.to_python attaches a Pillow image; stubs type the file as File
         ):
             raise forms.ValidationError("Upload a PNG, JPEG or WebP image up to 5 MB.")
         return value
@@ -418,7 +419,8 @@ class DiagramField(forms.ImageField):
 class GeneratedForm(forms.Form):
     """Validate spec fields and compile their values into an authoring API call."""
 
-    spec = None
+    spec: Spec
+    spec = None  # ty: ignore[invalid-assignment]  # each generated subclass assigns its verb's spec
     #: ``{union field: {through column: (kinds that declare it)}}`` —
     #: which extra inputs ride each union, so clean() can keep only the
     #: chosen kind's and verb_data() can pass them on.
@@ -437,7 +439,7 @@ class GeneratedForm(forms.Form):
             return
         for name, kind in self.spec.fields.items():
             if isinstance(kind, One) and kind.within:
-                self.fields[name].queryset = getattr(carrier, kind.within).all()
+                self.fields[name].queryset = getattr(carrier, kind.within).all()  # ty: ignore[missing-attribute]  # choice field; BaseForm.fields values are typed as Field
             if isinstance(kind, Union) and kind.through is not None:
                 self._offer_the_carriers_kinds(name, kind, carrier)
 
@@ -452,10 +454,10 @@ class GeneratedForm(forms.Form):
             return
         offered = [option for option in offered if option in kind.over]
         kind_field = self.fields[f"{name}_kind"]
-        labels = dict(kind_field.choices)
+        labels = dict(kind_field.choices)  # ty: ignore[missing-attribute]  # choice field; BaseForm.fields values are typed as Field
         # In the carrier's order, so the default reads first in the list.
-        kind_field.choices = [("", labels[""])] if "" in labels else []
-        kind_field.choices += [(option, labels[option]) for option in offered]
+        kind_field.choices = [("", labels[""])] if "" in labels else []  # ty: ignore[missing-attribute]  # choice field; BaseForm.fields values are typed as Field
+        kind_field.choices += [(option, labels[option]) for option in offered]  # ty: ignore[missing-attribute]  # choice field; BaseForm.fields values are typed as Field
         kind_field.initial = offered[0] if offered else None
         for option in kind.over:
             if option not in offered:
@@ -464,6 +466,7 @@ class GeneratedForm(forms.Form):
 
     def clean(self):
         cleaned = super().clean()
+        assert cleaned is not None
         for name, kind in self.spec.fields.items():
             if isinstance(kind, One) and kind.within and self.carrier is not None:
                 picked = cleaned.get(name)
@@ -629,10 +632,10 @@ class GeneratedForm(forms.Form):
             if not (isinstance(kind, Choice) and name in initial):
                 continue
             current = str(initial[name])
-            offered = {str(value) for value, _label in form.fields[name].choices}
+            offered = {str(value) for value, _label in form.fields[name].choices}  # ty: ignore[missing-attribute]  # choice field; BaseForm.fields values are typed as Field
             if current not in offered:
-                form.fields[name].choices = [
-                    *form.fields[name].choices,
+                form.fields[name].choices = [  # ty: ignore[missing-attribute]  # choice field; BaseForm.fields values are typed as Field
+                    *form.fields[name].choices,  # ty: ignore[missing-attribute]  # choice field; BaseForm.fields values are typed as Field
                     (current, f"{current.replace('_', ' ')} (retired)"),
                 ]
         return form
@@ -746,13 +749,13 @@ def condition_chip_form(kinds):
 
     def clean(self):
         cleaned = forms.Form.clean(self)
-        chosen = cleaned.get("kind")
+        chosen = cleaned.get("kind")  # ty: ignore[missing-union-attribute]  # Form.clean returns cleaned_data; stubs include None
         if not chosen:
             return cleaned
         for field_name in specs()[chosen].fields:
             if field_name in self.errors:
                 continue
-            value = cleaned.get(field_name)
+            value = cleaned.get(field_name)  # ty: ignore[missing-union-attribute]  # Form.clean returns cleaned_data; stubs include None
             # Empty is none, blank, or an exhausted iterable (an empty
             # queryset) — but never a legitimate zero.
             empty = (
@@ -906,7 +909,7 @@ def suggestion_form_for(kind_model):
         cleaned = forms.Form.clean(self)
         picks = {}
         for suggestion in self.offer:
-            value = cleaned.get(suggestion.slug)
+            value = cleaned.get(suggestion.slug)  # ty: ignore[missing-union-attribute]  # Form.clean returns cleaned_data; stubs include None
             rows = list(value) if suggestion.many and value is not None else [value]
             picks[suggestion.slug] = [row for row in rows if isinstance(row, Content)]
         refuse_cross_pack_references(self, get_default_pack(), picks)
@@ -1220,7 +1223,7 @@ class ModifierComposerForm(forms.Form):
         """
         form = cls(data, attach_to=attach_to, editing=editing)
         form.full_clean()
-        form._errors.clear()
+        form._errors.clear()  # ty: ignore[missing-attribute]  # classmethod constructor is typed as the class; the instance has _errors
         for pane in (form.who_form, form.what_form):
             if pane is not None:
                 pane._errors.clear()
@@ -1234,6 +1237,7 @@ class ModifierComposerForm(forms.Form):
 
     def clean(self):
         cleaned = super().clean()
+        assert cleaned is not None
         scope_kind = cleaned.get("scope_kind")
         effect_kind = cleaned.get("effect_kind")
         if not scope_kind or not effect_kind:
@@ -1281,7 +1285,7 @@ class ModifierComposerForm(forms.Form):
 
         model = _model_class(EFFECT_MODELS[effect_kind])
         if effect_kind in ("ef_adds", "ef_removes"):
-            thing = self.what_form.cleaned_data.get("thing")
+            thing = self.what_form.cleaned_data.get("thing")  # ty: ignore[missing-union-attribute]  # clean assigns what_form before the compatibility check
             if isinstance(thing, PendingCreate):
                 # An unsaved Rule or Subtype needs only its prospective field value for accepts().
                 # Rules may target gangs; subtypes cannot.
@@ -1293,7 +1297,7 @@ class ModifierComposerForm(forms.Form):
             )
             return model(**{field: thing})
         if effect_kind == "ef_excludes_campaign_assets":
-            return model(asset_type=self.what_form.cleaned_data.get("asset_type"))
+            return model(asset_type=self.what_form.cleaned_data.get("asset_type"))  # ty: ignore[missing-union-attribute]  # clean assigns what_form before the compatibility check
         return model()
 
     def _written_name(self, scope, effect):
@@ -1316,8 +1320,8 @@ class ModifierComposerForm(forms.Form):
         # A derived name must fit its column by construction — the author
         # never typed it, so no field error can reach them, and the
         # database's refusal would land as a broken page.
-        limit = Modifier._meta.get_field("name").max_length
-        return Truncator(written).chars(limit)
+        limit = Modifier._meta.get_field("name").max_length  # ty: ignore[missing-union-attribute]  # get_field returns Field | relation; this name is a concrete field
+        return Truncator(written).chars(limit)  # ty: ignore[invalid-argument-type]  # CharField.max_length is int | None in stubs; the column sets it
 
     def save(self):
         """Create or recompose a modifier and attach it to the supplied carrier.
@@ -1338,8 +1342,8 @@ class ModifierComposerForm(forms.Form):
             )
             if chip.cleaned_data.get("kind")
         ]
-        scope = self.who_form.compile(conditions=payloads)
-        effect = self.what_form.compile()
+        scope = self.who_form.compile(conditions=payloads)  # ty: ignore[missing-union-attribute]  # clean assigns the pane before this call
+        effect = self.what_form.compile()  # ty: ignore[missing-union-attribute]  # clean assigns the pane before this call
         name = self.cleaned_data.get("name") or self._written_name(scope, effect)
         if self.editing is not None:
             return authoring.recompose_modifier(self.editing, name, scope, effect)
@@ -1386,10 +1390,10 @@ def statline_form_for(statline_type):
         # Call the base explicitly because this generated method lacks a __class__ cell.
         cleaned = forms.Form.clean(self)
         # Read the storage limit from the model field to keep validation consistent.
-        limit = StatlineStat._meta.get_field("value").max_length
+        limit = StatlineStat._meta.get_field("value").max_length  # ty: ignore[missing-union-attribute]  # get_field returns Field | relation; this name is a concrete field
         for type_stat in self.type_stats:
-            value = (cleaned.get(type_stat.field_name) or "").strip()
-            if len(value) > limit:
+            value = (cleaned.get(type_stat.field_name) or "").strip()  # ty: ignore[missing-union-attribute]  # Form.clean returns cleaned_data; stubs include None
+            if len(value) > limit:  # ty: ignore[unsupported-operator]  # CharField.max_length is int | None in stubs; the column sets it
                 self.add_error(
                     type_stat.field_name,
                     f"{type_stat.full_name} is longer than {limit} characters — "

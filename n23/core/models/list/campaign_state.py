@@ -1,5 +1,4 @@
 import logging
-from typing import Self
 from uuid import UUID
 
 from django.core.exceptions import ValidationError
@@ -12,7 +11,6 @@ from simple_history.models import HistoricalRecords
 
 from gyrinx.base_models import AppBase
 from gyrinx.models import Archived, Base
-from gyrinx.typed_manager import HistoryAwareObjects, ModelObjects
 from n23.content.models import (
     ContentAttributeValue,
     ContentSkillCategory,
@@ -27,8 +25,6 @@ pylist = list
 
 class ListFighterInjury(AppBase):
     """Track injuries for fighters in campaign mode."""
-
-    objects: HistoryAwareObjects[Self]
 
     help_text = "Tracks lasting injuries sustained by a fighter during campaign play."
 
@@ -78,8 +74,6 @@ class ListFighterCounter(AppBase):
     the fighter's content_fighter is in a ContentCounter.restricted_to_fighters set.
     """
 
-    objects: HistoryAwareObjects[Self]
-
     help_text = "Tracks the value of a counter for a specific fighter."
 
     fighter = models.ForeignKey(
@@ -115,8 +109,6 @@ class ListAttributeAssignment(Base, Archived):
     """
     Through model that links a List to ContentAttributeValues.
     """
-
-    objects: ModelObjects[Self]
 
     help_text = "Associates gang attributes (like Alignment, Alliance, Affiliation) with a list."
 
@@ -172,8 +164,6 @@ class ListSkillTreeAssignment(Base, Archived):
     derive each fighter's primary/secondary skill trees by rank.
     """
 
-    objects: ModelObjects[Self]
-
     help_text = "A ranked gang skill-tree choice for a list (gang-wide skills)."
 
     list = models.ForeignKey(
@@ -221,8 +211,6 @@ class ListSkillTreeAssignment(Base, Archived):
 
 class CapturedFighter(AppBase):
     """Tracks a fighter being held captive by another gang."""
-
-    objects: HistoryAwareObjects[Self]
 
     # The captured fighter
     fighter = models.OneToOneField(
@@ -300,8 +288,6 @@ class ListFighterStatOverride(AppBase):
     Allows overriding individual stat values for a ListFighter
     when they have a custom statline.
     """
-
-    objects: HistoryAwareObjects[Self]
 
     help_text = (
         "Represents a stat override for a ListFighter with a custom statline. "

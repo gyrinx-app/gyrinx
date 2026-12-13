@@ -60,7 +60,7 @@ def sets_for(carrier, built_ins=True):
     return sets
 
 
-def kinds_for(carrier):
+def kinds_for(carrier, default_set_id):
     """Return grant kinds permitted by the carrier role, or None for all.
 
     Legacy profiles grant collection access without duplicating equipment.
@@ -70,7 +70,11 @@ def kinds_for(carrier):
     role = getattr(carrier, "profile_role", None)
     if role is not None and role.role == ProfileRole.Role.LEGACY:
         return (Collection,)
-    if role is not None and role.converted_from_id:
+    if (
+        role is not None
+        and role.converted_from_id
+        and default_set_id == carrier.assignable.built_ins_id
+    ):
         return (Collection, Rule, Subtype)
     return None
 
@@ -117,18 +121,17 @@ def plan_defaults(carrier, kinds=None, built_ins=True, fresh=(), omit=()):
 
     ``omit`` lists member IDs the caller considers satisfied by another route.
     """
-    if kinds is None:
-        kinds = kinds_for(carrier)
     fresh_pks = {default_set.pk for default_set in fresh}
     omitted = set(omit)
     entries = []
     for default_set in sets_for(carrier, built_ins=built_ins):
+        permitted = kinds if kinds is not None else kinds_for(carrier, default_set.pk)
         include_archived = default_set.pk not in fresh_pks
         for member in default_set.members.filter(archived=False):
             assignable = member.assignable
             if assignable is None:
                 continue
-            if kinds is not None and not isinstance(assignable, kinds):
+            if permitted is not None and not isinstance(assignable, permitted):
                 continue
             entries.append(
                 MemberPlan(

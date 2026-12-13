@@ -4766,6 +4766,7 @@ def test_death_rites_uses_authored_results_once(
     from n26.library.models import (
         Action,
         Dice,
+        HasSubtypes,
         Pickable,
         Slot,
         Stat,
@@ -4803,11 +4804,21 @@ def test_death_rites_uses_authored_results_once(
     bundle_change.amount = 2
     bundle_change.save()
     gear = authoring.create_wargear("Patient’s respirator")
+    old_rule = authoring.create_rule("Old profile training")
+    authoring.add_built_in(old_rule, gear)
+    authoring.add_built_in(patient_profile, old_rule)
+    option = authoring.create_default_set(
+        "Optional respirator", members=[gear], price=5
+    )
+    authoring.offer_option(destination, "Optional kit", default_set=option)
     injury_slot = Slot.objects.get(name="Lasting Injury")
     with operation(gang, actor=player) as op:
         op.assign(action, miniature=actor)
         op.assign(Subtype.objects.get(name="Leader"), miniature=patient)
-        kit = op.assign(gear, miniature=patient)
+        patient.membership.refresh_from_db()
+        op.reconcile_defaults(patient.membership)
+        kit = Assignment.objects.get(miniature_root=patient, wargear=gear)
+        independent_rule = op.assign(old_rule, miniature=patient)
         anchor = op.assign(injury_slot, miniature=patient)
         injury = op.choose(
             anchor,
@@ -4823,6 +4834,26 @@ def test_death_rites_uses_authored_results_once(
     assert {"label": "Equipment to stash", "value": gear.name} in failed["rows"]
     gang.refresh_from_db()
     before = gang.credits
+    scope = config.pass_result.effects.modifiers.get().targets_miniature
+    condition = HasSubtypes.objects.create(scope=scope)
+    condition.subtypes.add(Subtype.objects.get(name="Leader"))
+    refused = client.post(review["commandHref"], review["values"])
+    assert refused.status_code in (400, 409, 422)
+    gang.refresh_from_db()
+    assert gang.credits == before
+    from n26.core.fighter_check_results import branch
+
+    conditional = branch(
+        ActionRecord.objects.get(action=action), patient, config.pass_result
+    )
+    assert any(
+        row["label"] == "Granted effect" and "Leader" in row["value"]
+        for row in conditional["preview"]["rows"]
+    )
+    assert not any(
+        row["label"] == "Toughness" for row in conditional["preview"]["rows"]
+    )
+    condition.delete()
     rolls = iter(faces)
     monkeypatch.setattr(Dice, "roll", lambda *args: next(rolls))
     response = client.post(review["commandHref"], review["values"])
@@ -4844,6 +4875,23 @@ def test_death_rites_uses_authored_results_once(
     injury.refresh_from_db()
     if sum(faces) <= 7:
         assert patient.membership.profile_id == destination.pk
+        assert not kit.archived
+        assert (
+            Assignment.objects.filter(
+                miniature_root=patient, rule=old_rule, archived=False
+            )
+            .get()
+            .pk
+            == independent_rule.pk
+        )
+        with operation(gang, actor=player) as op:
+            op.rechoose(patient.membership, option=option)
+        assert (
+            Assignment.objects.filter(
+                miniature_root=patient, wargear=gear, archived=False
+            ).count()
+            == 2
+        )
         assert kit.miniature_root_id == patient.pk
         assert injury.archived
         assert set(
@@ -4879,7 +4927,7 @@ def test_death_rites_requires_this_cycles_matching_injury(
     from n26.core import fighter_check_results
     from n26.core.cycle_context import CycleContext
     from n26.core.model_checks import candidates
-    from n26.core.models import Miniature
+    from n26.core.models import LedgerEvent, Miniature
     from n26.core.operations import operation
     from n26.core.status import Status
     from n26.library import death_rites
@@ -4918,12 +4966,17 @@ def test_death_rites_requires_this_cycles_matching_injury(
         ) as op:
             op.assign(leader, miniature=person)
             if injury:
-                op.choose(
+                pick = op.choose(
                     op.assign(slot, miniature=person),
                     Pickable.objects.get(name=injury, slot_type=slot.slot_type),
                 )
             if status:
                 op.set_status(person, status)
+        if name == "Old death":
+            with operation(
+                gang, actor=player, cycle_context=CycleContext.from_cycle(current)
+            ) as op:
+                op.event(pick, LedgerEvent.Kind.AMENDED)
     allowed, _ = candidates(record, config)
     assert {fighter.name for fighter in allowed} == {"Critical", "Fallen"}
     assert eligibility_queries() == before

@@ -106,18 +106,21 @@ def change(
             except ValidationError:
                 raise UnavailableEquipment("No such possession") from None
 
-            refusal = ""
-            if assignment is None:
-                refusal = "No such possession"
-            elif model_key and (
-                str(assignment.miniature_root_id) != model_key
-                or assignment.miniature_root is None
-                or assignment.miniature_root.membership is None
-                or assignment.miniature_root.membership.archived
-                or assignment.miniature_root.membership.gang_id != gang.pk
+            if assignment is None or (
+                model_key
+                and (
+                    str(assignment.miniature_root_id) != model_key
+                    or assignment.miniature_root is None
+                    or assignment.miniature_root.membership is None
+                    or assignment.miniature_root.membership.archived
+                    or assignment.miniature_root.membership.gang_id != gang.pk
+                )
             ):
-                refusal = "That equipment is not on this model."
-            if refusal:
+                refusal = (
+                    "No such possession"
+                    if assignment is None
+                    else "That equipment is not on this model."
+                )
                 if can_settle:
                     message = "That equipment is no longer on this model. This change was not saved."
                     op.record_equip_receipt(
@@ -144,7 +147,7 @@ def change(
                 assignment
             ):
                 parent = (
-                    str(assignment.parent.assignable)
+                    str(assignment.parent.assignable)  # ty: ignore[missing-union-attribute]  # parent_id is set, so the parent row is present
                     if assignment.parent_id
                     else "the weapon"
                 )
@@ -265,14 +268,14 @@ def _reassign(op, assignment, data, result):
     if wanted == "stash":
         result.message = f"Moved {name} to the stash."
     elif wanted == "weapon":
-        result.message = f"Fitted {name} to {destination.assignable}."
+        result.message = f"Fitted {name} to {destination.assignable}."  # ty: ignore[missing-union-attribute]  # a weapon move lands on an Assignment
     elif wanted == "held":
         result.message = f"Took {name} off {off}."
         if came_from is None:
             result.message += " It is in the stash."
             result.detached_to_stash = True
     else:
-        result.message = f"Moved {name} to {destination.name}."
+        result.message = f"Moved {name} to {destination.name}."  # ty: ignore[missing-union-attribute]  # a model move lands on a Miniature
 
 
 def _rechoose(op, assignment, data, result):

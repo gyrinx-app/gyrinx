@@ -24,6 +24,7 @@ Usage:
 import importlib
 import logging
 import uuid
+from typing import Self, overload
 
 from django.db import models, transaction
 from django.utils import timezone
@@ -254,7 +255,15 @@ class StateMachineDescriptor:
     def __init__(self, state_machine: StateMachine):
         self.state_machine = state_machine
 
-    def __get__(self, instance, owner):
+    @overload
+    def __get__(self, instance: None, owner: type | None = None) -> Self: ...
+
+    @overload
+    def __get__(
+        self, instance: object, owner: type | None = None
+    ) -> StateMachineAccessor: ...
+
+    def __get__(self, instance, owner=None):
         if instance is None:
             # Class-level access - return self for introspection
             return self

@@ -1,17 +1,12 @@
 import logging
-import uuid
-from collections.abc import Iterator
 from datetime import datetime, timedelta
-from typing import ClassVar, Self
 
-from django.core.exceptions import ObjectDoesNotExist
 from django.db import models, transaction
 from django.db.models import Q
 from django.utils import timezone
 
 from gyrinx.models import Base
-from gyrinx.state_machine import StateMachine
-from gyrinx.typed_manager import ModelObjects, QueuedTaskObjects, ValueRows
+from gyrinx.state_machine import StateMachine, StateMachineDescriptor
 
 logger = logging.getLogger(__name__)
 
@@ -19,26 +14,26 @@ __all__ = ["TaskExecution", "QueuedTask"]
 
 
 class TaskExecutionStateTransition:
-    id: uuid.UUID
-    instance_id: uuid.UUID
+    """Placeholder replaced by ``StateMachine.finalize`` with the real model.
+
+    ``finalize`` assigns the generated model onto this module under the same
+    name once ``TaskExecution`` is prepared. The admin imports that name.
+    """
+
+    id: object
+    instance_id: object
     from_status: str
     to_status: str
     transitioned_at: datetime
     metadata: dict[str, object]
 
 
-class _TaskExecutionRows(ValueRows):
-    def __iter__(self) -> Iterator[dict[str, object]]:
-        raise NotImplementedError
-
-
-class _TaskExecutionObjects(ModelObjects["TaskExecution"]):
-    def values(self, *fields: str, **expressions: object) -> _TaskExecutionRows:
-        raise NotImplementedError
-
-
 class TaskExecution(Base):
-    states = StateMachine(
+    # ``finalize`` replaces this with the descriptor. Instance access goes
+    # through ``__get__``. ``contribute_to_class`` adds the status column.
+    status: str
+    states: StateMachineDescriptor
+    states = StateMachine(  # ty: ignore[invalid-assignment]
         states=[
             ("READY", "Ready"),
             ("RUNNING", "Running"),
@@ -52,17 +47,14 @@ class TaskExecution(Base):
         },
     )
 
-    task_id: str
     task_id = models.CharField(
         max_length=255,
         unique=True,
         db_index=True,
         help_text="External task ID from Django's task framework (TaskResult.id)",
     )
-    task_name: str
     task_name = models.CharField(max_length=255, db_index=True)
 
-    group_key: str
     group_key = models.CharField(
         max_length=255,
         blank=True,
@@ -70,7 +62,6 @@ class TaskExecution(Base):
         db_index=True,
         help_text="Logical operation this task run belongs to (e.g. 'campaign-start:<uuid>').",
     )
-    label: str
     label = models.CharField(
         max_length=255,
         blank=True,
@@ -78,30 +69,17 @@ class TaskExecution(Base):
         help_text="Human-readable name for this unit of work within its group.",
     )
 
-    args: list[object]
     args = models.JSONField(default=list)
-    kwargs: dict[str, object]
     kwargs = models.JSONField(default=dict)
 
-    return_value: object | None
     return_value = models.JSONField(null=True, blank=True)
-    error_message: str
     error_message = models.TextField(blank=True)
-    error_traceback: str
     error_traceback = models.TextField(blank=True)
-    exception_class_path: str
     exception_class_path = models.TextField(blank=True, default="")
 
-    enqueued_at: datetime
     enqueued_at = models.DateTimeField(db_index=True)
-    started_at: datetime | None
     started_at = models.DateTimeField(null=True, blank=True)
-    finished_at: datetime | None
     finished_at = models.DateTimeField(null=True, blank=True)
-
-    objects: _TaskExecutionObjects
-    status: str
-    DoesNotExist: ClassVar[type[ObjectDoesNotExist]]
 
     class Meta:
         ordering = ["-enqueued_at"]
@@ -186,7 +164,9 @@ class QueuedTaskQuerySet(models.QuerySet):
         )
 
 
-class QueuedTaskManager(models.Manager.from_queryset(QueuedTaskQuerySet)):
+class QueuedTaskManager(
+    models.Manager.from_queryset(QueuedTaskQuerySet)  # ty: ignore[unsupported-base]
+):
     def claim_one(
         self,
         *,
@@ -219,35 +199,26 @@ class QueuedTaskManager(models.Manager.from_queryset(QueuedTaskQuerySet)):
 
 
 class QueuedTask(Base):
-    task_id: str
     task_id = models.CharField(
         max_length=255,
         db_index=True,
         help_text="Matches TaskExecution.task_id (the Django TaskResult.id).",
     )
-    task_name: str
     task_name = models.CharField(max_length=255, db_index=True)
 
-    args: list[object]
     args = models.JSONField(default=list)
-    kwargs: dict[str, object]
     kwargs = models.JSONField(default=dict)
 
-    enqueued_at: datetime
     enqueued_at = models.DateTimeField()
-    available_at: datetime
     available_at = models.DateTimeField(
         db_index=True,
         help_text="Earliest delivery time. Set forward for deferred tasks and "
         "for retry backoff.",
     )
 
-    attempts: int
     attempts = models.PositiveIntegerField(default=0)
-    max_attempts: int
     max_attempts = models.PositiveIntegerField(default=5)
 
-    locked_until: datetime | None
     locked_until = models.DateTimeField(
         null=True,
         blank=True,
@@ -255,12 +226,9 @@ class QueuedTask(Base):
         help_text="Visibility lease: while set and in the future, the row is "
         "hidden from other workers.",
     )
-    locked_by: str
     locked_by = models.CharField(max_length=64, blank=True, default="")
-    last_error: str
     last_error = models.TextField(blank=True, default="")
 
-    objects: QueuedTaskObjects[Self]
     objects = QueuedTaskManager()
 
     class Meta:

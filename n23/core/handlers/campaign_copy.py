@@ -5,6 +5,7 @@ from dataclasses import dataclass, field
 from django.db import transaction
 from django.db.models import Count
 
+from gyrinx.typed_manager import read_annotation
 from n23.core.models.campaign import (
     Campaign,
     CampaignAction,
@@ -427,10 +428,12 @@ def describe_campaign_contents(campaign: Campaign) -> list[dict]:
     groups = []
 
     asset_types = campaign.asset_types.annotate(asset_count=Count("assets"))
-    asset_names = [
-        f"{t.name_plural} ({t.asset_count})" if t.asset_count else t.name_plural
-        for t in asset_types
-    ]
+    asset_names = []
+    for asset_type in asset_types:
+        _present, raw_count = read_annotation(asset_type, "asset_count")
+        count = raw_count if isinstance(raw_count, int) else 0
+        label = asset_type.name_plural
+        asset_names.append(f"{label} ({count})" if count else label)
     if asset_names:
         groups.append({"label": "Assets", "names": asset_names})
 

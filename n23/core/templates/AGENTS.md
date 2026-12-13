@@ -50,7 +50,9 @@ the gate, fix the call site.
 - **A filter or expression inside a `:prop` resolves to nothing.** `:url="a|default:b"` and
   `:disabled="not can_roll"` both evaluate to empty — the second ships the control
   **enabled**. Use `url="{{ a|default:b }}"` / `disabled="{% if not can_roll %}1{% endif %}"`.
-  A `:prop` may only be a bare dotted path.
+  A `:prop` may only be a bare dotted path or a Python literal (a constant, list, or dict).
+  `python scripts/rule_checks.py cotton` rejects anything else on a call site.
+  A `<c-vars>` default is Python, not a call site. Alpine `::attr` and `x-bind:` are not cotton props.
 - **`{% firstof a b as name %}` stores rendered text.** `:prop="name"` looks like a
   bare path and passes a string, so a dataclass, form, or user arrives with no
   attributes and the page still returns 200. Repeat the whole component in
@@ -59,6 +61,12 @@ the gate, fix the call site.
   colon form.
 - **A `{% if %}` in attribute position renders as literal text**, and the browser parses the
   braces as junk attributes. `<c-btn {% if x %}disabled{% endif %}>` ships enabled.
+- **A `{% block %}` inside a component attribute is its own template.** A child
+  template's block of the same name leaves the default in place, and an empty
+  block renders nothing. Put the block in `<c-slot>`.
+  `python scripts/rule_checks.py cotton` rejects it. `{% blocktrans %}` and
+  `{% blocktranslate %}` stay valid in a quoted value. A `{% block %}` inside
+  `{% verbatim %}` stays text.
 - **`:disabled="False"` still disables the control.** HTML boolean attributes are live
   when present. `c-btn` declares `disabled` and only emits the attribute when truthy.
   Kit buttons that passthrough `{{ attrs }}` (including `<c-ui.button>`) need `:attrs`
@@ -68,8 +76,13 @@ the gate, fix the call site.
 - **A form passed without the colon is stringified.** `field="{{ form.x }}"` renders the
   widget to HTML; every `field.*` lookup then resolves to nothing and the field ships with
   no label, no help text and **no errors**. Always `:field="form.x"`.
-- **Multi-line comments must use `{% comment %}`** — Django's `{# #}` is single-line only,
-  and a multi-line one renders into the page as visible text.
+- **A `{# #}` comment stays on one line.** djlint D058 fails when `{#` and `#}`
+  have a newline between them. Django does not treat that span as a comment,
+  so the text renders into the page. `gyrinx/templates/cotton/` and
+  `n26/core/templates/cotton/` are outside djlint;
+  `python scripts/rule_checks.py hash-comment` checks those. A `{# #}` inside
+  `{% comment %}` does not render, and that check leaves it. Longer notes use
+  `{% comment %}`.
 - **Inline Cotton component files stay dense.** `python scripts/rule_checks.py cotton-newline`
   fails when a file in `gyrinx/templates/cotton/` ends with a newline, and when an N26
   component whose comment says "This renders inline" does. django-cotton emits that byte

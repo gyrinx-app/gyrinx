@@ -1,16 +1,11 @@
 """Campaign dice rolls retain the raw result separately from its modifier."""
 
-from typing import Self
-
 from django.db import models
 
-from gyrinx.typed_manager import ModelObjects
 from n26.core.models.abstract import Base
 
 
 class CampaignRoll(Base):
-    objects: ModelObjects[Self]
-
     class Dice(models.TextChoices):
         D3 = "d3", "D3"
         D6 = "d6", "D6"
@@ -34,15 +29,17 @@ class CampaignRoll(Base):
     )
     request_key = models.UUIDField(editable=False)
     reason = models.CharField(max_length=200)
-    dice = models.CharField(max_length=3, choices=Dice)
+    dice = models.CharField(max_length=3, choices=Dice.choices)
     rolled = models.PositiveSmallIntegerField()
     count = models.PositiveSmallIntegerField(default=1)
     results = models.JSONField(default=list, blank=True)
     modifier = models.IntegerField(default=0)
     modifier_application = models.CharField(
-        max_length=5, choices=ModifierApplication, default=ModifierApplication.TOTAL
+        max_length=5,
+        choices=ModifierApplication.choices,
+        default=ModifierApplication.TOTAL,
     )
-    source = models.CharField(max_length=9, choices=Source)
+    source = models.CharField(max_length=9, choices=Source.choices)
     gang = models.ForeignKey(
         "n26.Gang", on_delete=models.SET_NULL, null=True, blank=True, related_name="+"
     )

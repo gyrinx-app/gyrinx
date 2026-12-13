@@ -49,7 +49,6 @@ action_history renders completed results as one edit card, beside Lore when both
         {% endif %}
 
         <c-slot name="card">
-            {# The include reads htmx and status_href. Set htmx only when the page has the dialog hosts. #}
             {% include "n26/includes/model_card_host.html" with name_action=name_action %}
         </c-slot>
         {% if flows.strip %}
@@ -91,7 +90,6 @@ action_history renders completed results as one edit card, beside Lore when both
         {% if statline.strip or edits.strip %}
             <div class="flex flex-col gap-4">
                 {% if statline.strip %}
-                    {# Fill the column when Subtypes and Rules is absent. #}
                     <c-ui.card class="{% if not edits.strip %}grow{% endif %}">
                         <c-slot name="header">
                             <span class="font-semibold">Characteristics</span>

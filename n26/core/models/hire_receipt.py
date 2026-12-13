@@ -1,16 +1,11 @@
 """One committed hire and the input needed to recognise its retries."""
 
-from typing import Self
-
 from django.db import models
 
-from gyrinx.typed_manager import ModelObjects
 from n26.core.models.abstract import Base
 
 
 class HireReceipt(Base):
-    objects: ModelObjects[Self]
-
     gang = models.ForeignKey(
         "n26.Gang", on_delete=models.CASCADE, related_name="hire_receipts"
     )

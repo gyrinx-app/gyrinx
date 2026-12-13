@@ -5,12 +5,11 @@ model from models/__init__.py so its decorator runs and registers it in
 SETTING_GROUPS. New setting kinds require a model and migration.
 """
 
-from typing import TYPE_CHECKING, Self
+from typing import TYPE_CHECKING
 
 from django.db import models
 from ulid import ULID
 
-from gyrinx.typed_manager import ModelObjects
 from n26.core.models.abstract import Base
 
 # Library models import n26.core.models, so a runtime import cycles.
@@ -32,8 +31,6 @@ def setting_group(key, applies_to):
 
 @setting_group("profile-role", "assignment")
 class ProfileRole(Base):
-    objects: ModelObjects[Self]
-
     class Role(models.TextChoices):
         PRIMARY = "primary", "Primary"
         LEGACY = "legacy", "Legacy"
@@ -41,7 +38,7 @@ class ProfileRole(Base):
     assignment = models.OneToOneField(
         "n26.Assignment", on_delete=models.CASCADE, related_name="profile_role"
     )
-    role = models.CharField(max_length=20, choices=Role, default=Role.PRIMARY)
+    role = models.CharField(max_length=20, choices=Role.choices, default=Role.PRIMARY)
     # A conversion grants the new profile's rules, subtypes and equipment lists.
     # Later built-in propagation must also preserve the fighter's existing kit and XP.
     converted_from = models.ForeignKey(
@@ -69,14 +66,12 @@ class ChosenProfileOption(Base):
     previous option. One row per set taken.
     """
 
-    objects: ModelObjects[Self]
-
     default_set: DefaultAssignmentSet
 
     assignment = models.ForeignKey(
         "n26.Assignment", on_delete=models.CASCADE, related_name="chosen_options"
     )
-    default_set = models.ForeignKey(
+    default_set = models.ForeignKey(  # ty: ignore[invalid-assignment]  # string FK; the annotation is the default set
         "library.DefaultAssignmentSet", on_delete=models.PROTECT, related_name="+"
     )
 
@@ -100,8 +95,6 @@ class CounterValue(Base):
     User changes go through ``op.tally``, which records a ledger event.
     Hiring and cloning also create it.
     """
-
-    objects: ModelObjects[Self]
 
     assignment = models.OneToOneField(
         "n26.Assignment", on_delete=models.CASCADE, related_name="counter_value"

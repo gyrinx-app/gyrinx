@@ -33,7 +33,6 @@ Pass form and name together, or neither. One without the other draws no field er
         <p class="mb-2 text-muted">{{ description }}</p>
     {% endif %}
 
-    {# Keep min-w-0 so a nowrap name cannot widen the track past the card. #}
     <div class="grid gap-3 [&>*]:min-w-0" style="grid-template-columns: repeat(auto-fill, minmax({{ min }}, 1fr));">
         {{ slot }}
     </div>

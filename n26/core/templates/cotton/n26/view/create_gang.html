@@ -26,7 +26,6 @@ Keep the starting credits help text: an empty number field otherwise reads as ze
                  class="{{ class }}">
     {% if breadcrumb %}<c-slot name="breadcrumb">{{ breadcrumb }}</c-slot>{% endif %}
 
-    {# Caller extras land here, before General. #}
     {{ slot }}
 
     <c-n26.form-section title="General" :boxed="boxed_sections">

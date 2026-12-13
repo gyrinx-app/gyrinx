@@ -30,7 +30,9 @@ class ModelCardForm(forms.Form):
     def __init__(self, *args, miniature, assignment_set=None, **kwargs):
         super().__init__(*args, **kwargs)
         equipment = equipment_for(miniature)
-        self.fields["assignments"].queryset = equipment
+        assignments = self.fields["assignments"]
+        assert isinstance(assignments, forms.ModelMultipleChoiceField)
+        assignments.queryset = equipment
         if assignment_set is None:
             self.initial["assignments"] = list(equipment.values_list("pk", flat=True))
         else:

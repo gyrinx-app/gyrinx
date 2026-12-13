@@ -11,6 +11,8 @@ Asset tables are assignable so gangs can receive roll access through
 built-ins or modifier grants. See design/campaign-assets.md.
 """
 
+from typing import TYPE_CHECKING
+
 from django.core.exceptions import ValidationError
 from django.db import models
 from django.db.models.functions import Lower
@@ -20,8 +22,11 @@ from n26.library.models.assignable import (
     Family,
     exclusive_has_no_trade_points,
 )
-from n26.library.models.base import Content
+from n26.library.models.base import Content, ContentManager
 from n26.library.models.slots import Dice, band_coverage, band_problem
+
+if TYPE_CHECKING:
+    from django.db.models.fields.related_descriptors import RelatedManager
 
 
 class CampaignType(Content, Assignable):
@@ -44,6 +49,8 @@ class CampaignType(Content, Assignable):
     arbitrator setting a campaign up reads it on the set-up screen. The
     library author help stays for content authors, as on every other kind.
     """
+
+    asset_types: RelatedManager[AssetType]
 
     family = Family.GANG
 
@@ -109,6 +116,9 @@ class AssetType(Content):
     time, and it can change hands: a Territory.
     """
 
+    # Reverse relation created by Asset.asset_type. The accessor uses Asset's manager.
+    assets: ContentManager[Asset]
+
     class Ownership(models.TextChoices):
         #: Each receiving gang has its own.
         POSSESSION = "held-one-each", "Inherent"
@@ -145,7 +155,7 @@ class AssetType(Content):
     )
     ownership = models.CharField(
         max_length=20,
-        choices=Ownership,
+        choices=Ownership,  # ty: ignore[invalid-argument-type]  # TextChoices class; stubs want an iterable of pairs
         verbose_name="Ownership",
         help_text=(
             "Inherent: each gang that receives an asset has its own. Transferable: one "
@@ -334,6 +344,8 @@ class AssetTable(Content, Assignable):
     assets, so there is nothing to roll for.
     """
 
+    entries: RelatedManager[AssetTableEntry]
+
     family = Family.CHOICE
 
     #: A table arrives by being built in or given, never by being
@@ -360,7 +372,7 @@ class AssetTable(Content, Assignable):
         max_length=8,
         blank=True,
         default="",
-        choices=Dice,
+        choices=Dice,  # ty: ignore[invalid-argument-type]  # TextChoices class; stubs want an iterable of pairs
         help_text=(
             "The die this table is rolled on. Blank is an ordered list, "
             "chosen from rather than rolled."

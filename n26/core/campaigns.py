@@ -509,7 +509,7 @@ class CampaignOperation:
             campaign=self.campaign, request_key=request_key
         ).first()
         if prior is not None:
-            if prior.actor_id != self.actor.pk:
+            if prior.actor_id != self.actor.pk:  # ty: ignore[missing-union-attribute]  # _require_recorder refuses when actor is missing
                 raise Refusal("Reload the page before recording this roll.")
             return prior
         reason = reason.strip()
@@ -604,7 +604,9 @@ class CampaignOperation:
                 "This battle is archived. Restore it before changing its rolls."
             )
         outcome = outcome.strip()
-        if len(outcome) > CampaignRoll._meta.get_field("outcome").max_length:
+        outcome_field = CampaignRoll._meta.get_field("outcome")
+        outcome_limit = outcome_field.max_length  # ty: ignore[missing-union-attribute]  # get_field returns Field | relation; outcome is a concrete field
+        if len(outcome) > outcome_limit:  # ty: ignore[unsupported-operator]  # CharField.max_length is int | None in the stubs; the column sets it
             raise Refusal("Enter an outcome note of up to 512 characters.")
         if roll.outcome == outcome:
             return roll
@@ -2584,7 +2586,11 @@ def tables_on(card, computed, withdrawn=frozenset(), *, include_staged=False):
         held.setdefault(node.assignable.pk, node.assignable)
     for contribution in computed.tables:
         held.setdefault(contribution.thing.pk, contribution.thing)
-    return [table for table in held.values() if include_staged or not table.staged]
+    return [
+        table
+        for table in held.values()
+        if include_staged or not table.staged  # ty: ignore[missing-union-attribute]  # held values are asset tables; an empty dict does not narrow them
+    ]
 
 
 def withdrawn_members(*cards):
@@ -2766,7 +2772,11 @@ def stake_came_from(battle):
         .filter(pk=battle.stake_id)
         .first()
     )
-    return stake.holder.gang if stake is not None and stake.held else None
+    return (
+        stake.holder.gang  # ty: ignore[missing-union-attribute]  # held is true only when holder is set
+        if stake is not None and stake.held
+        else None
+    )
 
 
 def battle_stake(battle, viewer=None):
@@ -2790,7 +2800,11 @@ def battle_stake(battle, viewer=None):
         label=f"{label[:1].upper()}{label[1:]} staked",
         name=f"{stake} [{str(stake.pk)[-6:]}]",
         awarded_to=awarded_to.name if awarded_to else "",
-        holder=stake.holder.gang.name if stake.held else "",
+        holder=(
+            stake.holder.gang.name  # ty: ignore[missing-union-attribute]  # held is true only when holder is set
+            if stake.held
+            else ""
+        ),
         arbitrator=viewer is not None and viewer.pk == battle.campaign.owner_id,
     )
 

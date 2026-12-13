@@ -1,15 +1,3 @@
-"""Discover gallery demos from designsystem/templates/designsystem/demos/<component-slug>/.
-Render and display source from the same file.
-
-Numeric filename prefixes set display order. Leading title, note and layout comments
-supply metadata; missing titles use the filename and notes are optional.
-
-For example, start a demo template with::
-
-    {# title: Variants #}
-    {# note: Primary and secondary buttons. #}
-"""
-
 from __future__ import annotations
 
 import re
@@ -27,19 +15,14 @@ _ORDER = re.compile(r"^(\d+)[-_]")
 
 @dataclass(frozen=True)
 class Demo:
-    """A demo's template location, display metadata and source."""
-
     slug: str
-    """Stable id, unique within the component (the filename minus order prefix)."""
 
     title: str
     note: str
     layout: str
-    """How the preview arranges children: ``row`` (default), ``col`` or ``full``."""
 
     template_name: str
     source: str
-    """The file's body, metadata stripped, so the snippet is copy-pasteable."""
 
     @property
     def dom_id(self) -> str:
@@ -51,8 +34,6 @@ def _parse(path: Path, component_slug: str) -> Demo:
     meta: dict[str, str] = {}
     lines = raw.splitlines()
 
-    # Only leading metadata comments are removed; comments within markup remain in the
-    # displayed source.
     body_start = 0
     for i, line in enumerate(lines):
         if not line.strip():
@@ -87,7 +68,6 @@ def _discover(component_slug: str) -> tuple[Demo, ...]:
 
 
 def demos_for(component_slug: str) -> tuple[Demo, ...]:
-    # Reload demo source under DEBUG so previews and source update together.
     if settings.DEBUG:
         _discover.cache_clear()
     return _discover(component_slug)

@@ -20,6 +20,7 @@ Four layers, from definition to value:
 """
 
 import re
+from typing import TYPE_CHECKING
 
 from django.core.exceptions import ValidationError
 from django.db import models
@@ -28,6 +29,9 @@ from django.db.models.functions import Lower
 from n26.core.constraints import exactly_one_of
 from n26.library.models.assignable import Family
 from n26.library.models.base import Content
+
+if TYPE_CHECKING:
+    from django.db.models.fields.related_descriptors import RelatedManager
 
 #: Rendered in place of an absent value.
 EMPTY_VALUE = "-"
@@ -238,6 +242,8 @@ class StatlineType(Content):
     """A named shape of statline, e.g. Fighter or Vehicle."""
 
     family = Family.FOUNDATION
+    # Reverse relation created by StatlineTypeStat.statline_type.
+    stats: RelatedManager[StatlineTypeStat]
 
     name = models.CharField(max_length=255)
 
@@ -329,6 +335,8 @@ class Statline(Content):
 
     #: Exactly one of these is set.
     OWNERS = STATLINE_OWNERS
+    # Reverse relation created by StatlineStat.statline.
+    stats: RelatedManager[StatlineStat]
 
     profile = models.OneToOneField(
         "library.Profile",

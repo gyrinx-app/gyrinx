@@ -16,4 +16,4 @@ Whitespace around the markup becomes a second gap next to the name.
     shade="500"
     label=""
     class=""
-/>{% if color %}<span class="mr-[0.4em] inline-block size-[0.8em] shrink-0 rounded-full align-[-0.02em] {{ class }}" style="background: {# Unknown token names resolve to a var that is transparent. Nothing raises. #}{{ color|css_color:shade }}" {% if label %}role="img" aria-label="{{ label }}"{% else %}aria-hidden="true"{% endif %}></span>{% endif %}
+/>{% if color %}<span class="mr-[0.4em] inline-block size-[0.8em] shrink-0 rounded-full align-[-0.02em] {{ class }}" style="background: {{ color|css_color:shade }}" {% if label %}role="img" aria-label="{{ label }}"{% else %}aria-hidden="true"{% endif %}></span>{% endif %}

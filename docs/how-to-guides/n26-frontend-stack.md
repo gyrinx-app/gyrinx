@@ -90,8 +90,11 @@ prop. Code that works this way is a trap: any page with a same-named context
 variable changes the component's behaviour. Declare every input in
 `<c-vars>` and pass it at the call site.
 
-**`{% comment %}` inside `<c-vars>` must contain no quotes or apostrophes.**
-One apostrophe swallows every prop declared after it.
+**A comment inside `<c-vars>` can drop later props.** `{# #}`,
+`{% comment %}`, and `<!-- -->` are checked by
+`python scripts/rule_checks.py cotton`. A quote, apostrophe, or angle
+bracket in the comment can make the tokenizer swallow later declarations
+and render the component empty.
 
 **`class=""` must be declared to be merged.** Cotton collects attributes
 that are not declared props into `{{ attrs }}`, which most components spray

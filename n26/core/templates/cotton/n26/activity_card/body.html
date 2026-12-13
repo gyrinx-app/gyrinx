@@ -13,7 +13,6 @@ Keep the label and tick in one flex span. Without the span they wrap onto two li
 
 <div class="space-y-4">
     {% if card.facts %}<c-n26.tally :facts="card.facts" />{% endif %}
-    {# This slot sits outside the form. Fields here will not submit with the button. #}
     {% if slot.strip %}{{ slot }}{% endif %}
     {% if actions.strip and card.help %}<p class="{% if help_size == 'xs' %}text-xs{% else %}text-sm{% endif %} text-muted">{{ card.help }}</p>{% endif %}
     <div class="flex flex-wrap items-center gap-3">

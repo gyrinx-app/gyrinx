@@ -4,6 +4,7 @@ import {
     Stack,
     Text,
     ButtonLink,
+    FieldErrorSummary,
     FieldErrors,
     FormActions,
     useWorkflowForm,
@@ -244,16 +245,18 @@ function BoonForm({
                                             : "min-w-0 py-3 first:pt-0"
                                     }
                                 >
-                                    <div
+                                    <Text
+                                        as="div"
                                         id={`${id}-group-${index}`}
+                                        variant="small"
                                         className={
-                                            showLabels
-                                                ? "pt-2 text-sm font-medium"
-                                                : "sr-only"
+                                            showLabels ? "pt-2" : "sr-only"
                                         }
                                     >
-                                        {group.label}
-                                    </div>
+                                        <Text as="span" variant="emphasis">
+                                            {group.label}
+                                        </Text>
+                                    </Text>
                                     <fieldset
                                         aria-labelledby={`${id}-group-${index}`}
                                         disabled={form.frozen || refreshing}
@@ -296,23 +299,22 @@ function BoonForm({
                         {props.effects.length > 0 && (
                             <div className="space-y-2 border-t border-box-border pt-3">
                                 {props.effects.map((effect, index) => (
-                                    <p
+                                    <Text
                                         key={`${index}-${effect.name}`}
-                                        className="text-sm"
+                                        variant="small"
                                     >
-                                        <span className="text-muted">
+                                        <Text as="span" variant="muted">
                                             {effect.name}
-                                        </span>{" "}
+                                        </Text>{" "}
                                         {effect.text}
-                                    </p>
+                                    </Text>
                                 ))}
                             </div>
                         )}
                         {error && (
-                            <div
-                                role="alert"
+                            <FieldErrorSummary
                                 ref={form.summary}
-                                tabIndex={-1}
+                                aria-label="Boon save errors"
                                 className="mt-3"
                             >
                                 <FieldErrors errors={[error]} />
@@ -326,7 +328,7 @@ function BoonForm({
                                         Load latest choices
                                     </Button>
                                 )}
-                            </div>
+                            </FieldErrorSummary>
                         )}
                         <FormActions className="border-t border-box-border pt-3">
                             <Button

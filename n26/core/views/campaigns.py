@@ -8,6 +8,7 @@ from functools import wraps
 
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required
+from django.contrib.messages.storage.base import BaseStorage
 from django.core.paginator import Paginator
 from django.db.models import Count, OuterRef, Subquery
 from django.db.models.functions import Coalesce
@@ -2318,6 +2319,7 @@ def _addition_feedback(request, key, message):
         return
     tag = f"asset-creation-{key}"
     storage = messages.get_messages(request)
+    assert isinstance(storage, BaseStorage)
     queued = any(tag in (item.extra_tags or "").split() for item in storage)
     storage.used = False
     if not queued:
@@ -2387,7 +2389,7 @@ def _addition_page(
                     .first()
                 )
                 if replay:
-                    if replay.command_digest != digest:
+                    if replay.command_digest != digest:  # ty: ignore[missing-union-attribute]  # a truthy `key and row` is the event; a missing key is falsy
                         form.add_error(
                             None,
                             "These fields could not be matched to the earlier save. Review the current form.",
@@ -3105,7 +3107,7 @@ def new_table(request, pk):
             ],
             "dice": [
                 {"value": value, "label": label, "checked": value == chosen}
-                for value, label in form.fields["dice"].choices
+                for value, label in form.fields["dice"].choices  # ty: ignore[missing-attribute]  # choice field; BaseForm.fields values are typed as Field
             ],
         },
     )

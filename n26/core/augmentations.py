@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from copy import copy
 from dataclasses import asdict, dataclass, is_dataclass
+from typing import NoReturn
 
 from django.db.models import Q
 from django.utils import timezone
@@ -17,7 +18,7 @@ from n26.core.card import (
     project_counters,
 )
 from n26.core.choice_ratings import rating_for_pick
-from n26.core.effects import compute
+from n26.core.effects import ModifierIndex, compute
 from n26.core.models import Assignment, SlotSelection
 from n26.core.operations import Refusal
 from n26.core.render import build_model_card
@@ -55,7 +56,7 @@ class _Ladder:
     members: tuple[PicklistMember, ...]
 
 
-def _refuse(message):
+def _refuse(message) -> NoReturn:
     raise Refusal(message)
 
 
@@ -353,7 +354,7 @@ def _selectable(member):
     )
 
 
-def _candidate(record, card, ladder, index=None, before=None):
+def _candidate(record, card, ladder, index: ModifierIndex, before=None):
     def supported_modifiers(member):
         modifiers = tuple(index.for_thing(member.pickable))
         if any(

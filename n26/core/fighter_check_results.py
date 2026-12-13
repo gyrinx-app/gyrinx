@@ -19,13 +19,14 @@ def eligible(roster, record, config):
     # ledger event predates direct attribution of actions to a cycle.
     recent = (
         Assignment.objects.filter(
-            Q(ledger_events__cycle_id=record.cycle_id)
-            | Q(ledger_events__battle__cycle_id=record.cycle_id),
+            pk__in=LedgerEvent.objects.filter(
+                Q(cycle_id=record.cycle_id) | Q(battle__cycle_id=record.cycle_id),
+                kind__in=[LedgerEvent.Kind.ADDED, LedgerEvent.Kind.GRANTED],
+            ).values("assignment_id"),
             gang_root_id=record.gang_id,
             archived=False,
             pickable__in=config.cycle_injuries.all(),
             pickable__modifiers__op_sets_status__status=F("miniature_root__status"),
-            ledger_events__kind__in=[LedgerEvent.Kind.ADDED, LedgerEvent.Kind.GRANTED],
         ).values("miniature_root_id")
         if record.cycle_id
         else []
@@ -93,11 +94,26 @@ def branch(record, patient, result):
             summary.append("They keep their equipment.")
             details.append("Equipment · stays with the fighter")
     if result.effects_id:
+        from n26.core.advancements import modifier_configuration
+
         plan["effects"] = str(result.effects_id)
+        configurations = []
+        plan["modifiers"] = configurations
         for modifier in result.effects.modifiers.select_related(
             "changes_stat__stat"
         ).order_by("pk"):
-            if change := modifier.changes_stat:
+            scope = modifier.scope
+            configurations.append(
+                [
+                    str(modifier.pk),
+                    modifier_configuration(scope),
+                    modifier_configuration(modifier.effect),
+                ]
+            )
+            # Conditional grants stay attached and follow the live fighter card.
+            if not modifier.targets_miniature_id or scope.narrows:
+                fact("Granted effect", f"{modifier.effect} ({scope})")
+            elif change := modifier.changes_stat:
                 if change.mode == "set":
                     fact(change.stat.full_name, f"Set to {change.amount}")
                 else:
@@ -149,16 +165,44 @@ def branch(record, patient, result):
 
 
 def _convert(op, record, patient, profile, plan):
+    from n26.core.operations import subtree
+    from n26.core.owned import is_possession
     from n26.library.models import StatlineTypeStat
 
     membership = patient.membership
     old = membership.profile
     # Replace the old profile's equipment access and ranks, while keeping
     # purchases, XP, advancements and gear already on the card.
-    for row in Assignment.objects.filter(miniature_root=patient, archived=False).filter(
-        Q(subtype__isnull=False)
-        | Q(collection__isnull=False, materialised_for=membership)
-    ):
+    retiring = list(
+        Assignment.objects.filter(miniature_root=patient, archived=False).filter(
+            Q(subtype__isnull=False)
+            | (Q(collection__isnull=False) | Q(rule__isnull=False))
+            & Q(materialised_for=membership)
+        )
+    )
+    for row in retiring:
+        dependants = subtree(row)
+        retired_ids = {row.pk, *(item.pk for item in dependants)}
+        for item in dependants:
+            if item.archived or not (item.counter_id or is_possession(item.assignable)):
+                continue
+            # A weapon keeps its profiles and accessories. Detach only a grant
+            # whose own carrier goes away, keeping its original provenance.
+            carrier = item.caused_by
+            if (
+                carrier
+                and carrier.pk in retired_ids
+                and not is_possession(carrier.assignable)
+            ):
+                item.caused_by = membership
+                item.save(update_fields=["caused_by", "modified"])
+            parent = item.parent
+            if (
+                parent
+                and parent.pk in retired_ids
+                and not is_possession(parent.assignable)
+            ):
+                op.move(item, patient, note=str(record.action), action_record=record)
         op.remove(row, note=str(record.action), action_record=record)
     values = plan["old_values"]
     current = {
@@ -196,7 +240,9 @@ def _convert(op, record, patient, profile, plan):
     membership.profile = profile
     membership.save(update_fields=["profile", "modified"])
     membership.chosen_options.all().delete()
-    op.reconcile_defaults(membership)
+    op.reconcile_defaults(
+        membership, fresh=[profile.built_ins] if profile.built_ins_id else []
+    )
     op.event(
         patient,
         LedgerEvent.Kind.AMENDED,

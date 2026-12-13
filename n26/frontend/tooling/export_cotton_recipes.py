@@ -2289,6 +2289,114 @@ def pagination_recipe():
     }
 
 
+BADGE_LINK_COLOURS = (
+    "ink",
+    "red",
+    "orange",
+    "amber",
+    "yellow",
+    "lime",
+    "green",
+    "emerald",
+    "teal",
+    "cyan",
+    "sky",
+    "blue",
+    "indigo",
+    "violet",
+    "purple",
+    "fuchsia",
+    "pink",
+    "rose",
+)
+
+
+def badge_link_recipe():
+    """Small linked badges, soft and solid, for every kit colour."""
+    soft = {}
+    solid = {}
+    for color in BADGE_LINK_COLOURS:
+        soft[color] = classes(
+            f'<c-ui.badge href="/" color="{color}" size="sm">{color}</c-ui.badge>',
+            "a",
+        )[0]
+        solid[color] = classes(
+            f'<c-ui.badge href="/" color="{color}" size="sm" variant="solid">'
+            f"{color}</c-ui.badge>",
+            "a",
+        )[0]
+    return {"soft": soft, "solid": solid}
+
+
+def navlist_sidebar_recipe():
+    """Sidebar navlist classes. Scroll memory stays in React."""
+    idle = classes(
+        '<c-ui.navlist variant="sidebar" aria-label="Entries">'
+        '<c-ui.navlist.item href="/next">Next</c-ui.navlist.item>'
+        "</c-ui.navlist>",
+        "nav",
+        "a",
+        "span",
+    )
+    current = classes(
+        '<c-ui.navlist variant="sidebar" aria-label="Entries">'
+        '<c-ui.navlist.item href="/here" :current="True">Here</c-ui.navlist.item>'
+        "</c-ui.navlist>",
+        "nav",
+        "a",
+        "span",
+    )
+    if "is-current" not in current[1]:
+        raise ValueError("Navlist current marker changed")
+    return {
+        "nav": idle[0],
+        "item": idle[1],
+        "current": current[1],
+        "label": idle[2],
+    }
+
+
+def changelog_recipe():
+    """List and entry classes from the Cotton changelog components."""
+    filled = classes(
+        '<c-n26.changelog heading="">'
+        '<c-n26.changelog.entry title="Title" date="1 Aug 2026" href="/e/" '
+        'body="<p>Hi</p>">'
+        '<c-slot name="tags"><span>N26</span></c-slot>'
+        "</c-n26.changelog.entry></c-n26.changelog>",
+        "section",
+        "div",
+        "div",
+        "div",
+        "h3",
+        "a",
+        "span",
+        "span",
+        "div",
+        "span",
+        "div",
+        "p",
+    )
+    empty = classes(
+        '<c-n26.changelog heading="" empty="Nothing yet."></c-n26.changelog>',
+        "section",
+        "p",
+    )
+    body = classes('<c-n26.rich-text value="<p>Hi</p>" class="mt-6" />', "div")
+    return {
+        "section": filled[0],
+        "list": filled[1],
+        "entry": filled[2],
+        "row": filled[3],
+        "title": filled[4],
+        "date": filled[7],
+        "tags": filled[8],
+        "summary": filled[10],
+        "empty": empty[1],
+        "body": body[0],
+    }
+
+
 def recipes():
     from n26.core.icons import resolve
     from n26.frontend.tooling.export_choice_recipes import choice_recipes
@@ -2549,6 +2657,9 @@ def recipes():
         "badgeOrange": classes(
             '<c-ui.badge color="orange" size="sm">Invited</c-ui.badge>', "span"
         )[0],
+        "badgeLink": badge_link_recipe(),
+        "navlistSidebar": navlist_sidebar_recipe(),
+        "changelog": changelog_recipe(),
         "actionBar": classes(
             '<c-n26.action-bar :surface="True"><c-slot name="trailing">Action</c-slot></c-n26.action-bar>',
             "div",

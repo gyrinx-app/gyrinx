@@ -32,11 +32,14 @@ repos:
       # pyproject's [tool.djlint] extend_exclude covers directory and repo-root
       # invocations (scripts/fmt.sh) but NOT the explicit file paths pre-commit
       # passes, so the exclusion is repeated here. logs/ is the same: a saved
-      # HTTP capture must not be reformatted on commit.
+      # HTTP capture must not be reformatted on commit. hash-comment's fail
+      # fixtures are a multiline {# #} on purpose; D058 would fail them and
+      # reformat would pull them onto one line. gallery-extends's fail
+      # fixture is a demo that uses {% extends %}; T042 would fail it.
       - id: djlint-reformat-django
-        exclude: ^((gyrinx|n26/core)/templates/cotton/|design/exploration/|logs/|scripts/rule_checks/examples/cotton-newline/ok/)
+        exclude: ^((gyrinx|n26/core)/templates/cotton/|design/exploration/|logs/|scripts/rule_checks/examples/cotton-newline/ok/|scripts/rule_checks/examples/hash-comment/fail/|scripts/rule_checks/examples/gallery-extends/fail/)
       - id: djlint-django
-        exclude: ^((gyrinx|n26/core)/templates/cotton/|design/exploration/|logs/|scripts/rule_checks/examples/cotton-newline/ok/)
+        exclude: ^((gyrinx|n26/core)/templates/cotton/|design/exploration/|logs/|scripts/rule_checks/examples/cotton-newline/ok/|scripts/rule_checks/examples/hash-comment/fail/|scripts/rule_checks/examples/gallery-extends/fail/)
 
   - repo: https://github.com/kynan/nbstripout
     rev: 0.9.2
@@ -104,7 +107,8 @@ repos:
       # Rules the stock linters cannot express: the raw-markup ceiling,
       # the Cotton call-site contract, the Alpine ceiling, microcopy
       # warnings, the safe known-set, cotton-newline, gallery-demos,
-      # gallery-template, n26-apps, and spec-within. The wrapper runs
+      # gallery-extends, gallery-template, n26-apps, spec-within, and
+      # hash-comment. The wrapper runs
       # python scripts/rule_checks.py with the worktree interpreter.
       # catalog.py, the N26 apps.py files, gyrinx/settings.py, and the
       # library spec and view modules are included so an edit there runs

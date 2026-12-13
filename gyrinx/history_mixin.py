@@ -1,6 +1,35 @@
 """Explicit attribution and bulk-write helpers for models with SimpleHistory."""
 
+from typing import Protocol, runtime_checkable
+
 from django.db import models
+
+
+class _HistoryRecord(Protocol):
+    history_user: object
+    history_date: object
+
+    def save(self, *args: object, **kwargs: object) -> None: ...
+
+
+class _HistoryQuery(Protocol):
+    def first(self) -> _HistoryRecord | None: ...
+
+
+@runtime_checkable
+class _HistoryManager(Protocol):
+    """The manager ``HistoricalRecords`` installs. Not declared on this mixin."""
+
+    def first(self) -> _HistoryRecord | None: ...
+
+    def filter(self, *args: object, **kwargs: object) -> _HistoryQuery: ...
+
+
+def _history(model: object) -> _HistoryManager:
+    history = getattr(model, "history", None)
+    if not isinstance(history, _HistoryManager):
+        raise AttributeError("history")
+    return history
 
 
 class HistoryMixin(models.Model):
@@ -22,8 +51,9 @@ class HistoryMixin(models.Model):
 
         super().save(**kwargs)
 
-        if user and hasattr(self, "history"):
-            history_record = self.history.first()
+        history = getattr(self, "history", None)
+        if user and isinstance(history, _HistoryManager):
+            history_record = history.first()
             if history_record and not history_record.history_user:
                 history_record.history_user = user
                 history_record.save()
@@ -35,15 +65,14 @@ class HistoryMixin(models.Model):
         Default to the latest history record. Without a previous record, compare
         all included fields against None.
         """
+        history = _history(self)
         if history_record is None:
-            history_record = self.history.first()
+            history_record = history.first()
 
         if not history_record:
             return {}
 
-        previous = self.history.filter(
-            history_date__lt=history_record.history_date
-        ).first()
+        previous = history.filter(history_date__lt=history_record.history_date).first()
 
         if not previous:
             diff = {}

@@ -36,4 +36,4 @@ Strip the default slot. Newlines around it would sit inside the underline span a
         'dashed': 'underline decoration-dashed underline-offset-4',
         'none': 'no-underline',
     }"
-/>{# No href draws a span. Tone and underline are skipped. #}{% if href %}<a href="{{ href }}" {{ attrs }} class="no-underline transition-colors {{ tone_classes|get_item:tone }} {{ class }}">{{ leading }}{# Underline wraps the words only, so marks on either side stay clear of it. #}<span class="{{ underline_classes|get_item:underline }}">{{ slot.strip|safe }}</span>{{ trailing }}</a>{% else %}<span {{ attrs }} class="{{ class }}">{{ leading }}{{ slot.strip|safe }}{{ trailing }}</span>{% endif %}
+/>{% if href %}<a href="{{ href }}" {{ attrs }} class="no-underline transition-colors {{ tone_classes|get_item:tone }} {{ class }}">{{ leading }}<span class="{{ underline_classes|get_item:underline }}">{{ slot.strip|safe }}</span>{{ trailing }}</a>{% else %}<span {{ attrs }} class="{{ class }}">{{ leading }}{{ slot.strip|safe }}{{ trailing }}</span>{% endif %}

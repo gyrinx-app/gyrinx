@@ -8,7 +8,7 @@ This module contains:
 """
 
 import logging
-from typing import Self
+from typing import TYPE_CHECKING
 
 from django.core.exceptions import ValidationError
 from django.db import models
@@ -18,10 +18,14 @@ from django.utils.functional import cached_property
 from multiselectfield import MultiSelectField
 from simple_history.models import HistoricalRecords
 
-from gyrinx.typed_manager import ContentFighterObjects, ContentObjects
 from n23.models import FighterCategoryChoices
 
 from .base import Content, ContentManager, ContentQuerySet
+
+if TYPE_CHECKING:
+    from django.db.models.fields.related_descriptors import RelatedManager
+
+    from n23.content.models.equipment_list import ContentFighterEquipmentListItem
 
 logger = logging.getLogger(__name__)
 
@@ -171,9 +175,14 @@ class ContentFighter(Content):
     and relationships to skills, rules, and a house/faction.
     """
 
+    # Default reverse name of ContentFighterEquipmentListItem.fighter.
+    contentfighterequipmentlistitem_set: RelatedManager[ContentFighterEquipmentListItem]
+    # Django fills this when prefetch_related runs.
+    _prefetched_objects_cache: dict[str, list[object]]
+
     help_text = "The Content Fighter captures archetypal information about a fighter from the rulebooks."
     type = models.CharField(max_length=255)
-    category = models.CharField(max_length=255, choices=FighterCategoryChoices)
+    category = models.CharField(max_length=255, choices=FighterCategoryChoices.choices)
     house = models.ForeignKey(
         "ContentHouse", on_delete=models.CASCADE, null=True, blank=True
     )
@@ -414,7 +423,7 @@ class ContentFighter(Content):
         )
 
         # Copy the fighter
-        self.pk = None
+        self.pk = None  # ty: ignore[invalid-assignment]  # UUID pk is None on a row copied for insert
         self.house = house
         # The statline is a reverse one-to-one cached on the instance; left in
         # place it would point the copy at the original's row.
@@ -431,17 +440,17 @@ class ContentFighter(Content):
         self.rules.set(rules)
 
         for equipment in equipment_list_items:
-            equipment.pk = None
+            equipment.pk = None  # ty: ignore[invalid-assignment]  # UUID pk is None on a row copied for insert
             equipment.fighter_id = fighter_id
             equipment.save()
 
         for accessory in equipment_list_weapon_accessories:
-            accessory.pk = None
+            accessory.pk = None  # ty: ignore[invalid-assignment]  # UUID pk is None on a row copied for insert
             accessory.fighter_id = fighter_id
             accessory.save()
 
         for upgrade in equipment_list_upgrades:
-            upgrade.pk = None
+            upgrade.pk = None  # ty: ignore[invalid-assignment]  # UUID pk is None on a row copied for insert
             upgrade.fighter_id = fighter_id
             upgrade.save()
 
@@ -449,7 +458,7 @@ class ContentFighter(Content):
             weapon_profiles = assignment.weapon_profiles_field.all()
             weapon_accessories = assignment.weapon_accessories_field.all()
 
-            assignment.pk = None
+            assignment.pk = None  # ty: ignore[invalid-assignment]  # UUID pk is None on a row copied for insert
             assignment.fighter_id = fighter_id
             assignment.save()
             assignment.weapon_profiles_field.set(weapon_profiles)
@@ -474,7 +483,6 @@ class ContentFighter(Content):
         verbose_name = "Fighter"
         verbose_name_plural = "Fighters"
 
-    objects: ContentFighterObjects[Self]
     objects = ContentFighterManager.from_queryset(ContentFighterQuerySet)()
 
 
@@ -483,8 +491,6 @@ class ContentFighterCategoryTerms(Content):
     Stores custom terminology for specific fighter types.
     Allows customization of language used for different fighter categories.
     """
-
-    objects: ContentObjects[Self]
 
     categories = MultiSelectField(
         choices=FighterCategoryChoices.choices,

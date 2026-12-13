@@ -9,19 +9,14 @@ each change; display preferences such as AssignmentSet and PrintConfig
 use plain saves.
 """
 
-from typing import Self
-
 from django.db import models
 from ulid import ULID
 
-from gyrinx.typed_manager import ModelObjects
 from n26.core.models.abstract import Base
 
 
 class StatOverride(Base):
     """One characteristic an owner has set by hand on one model."""
-
-    objects: ModelObjects[Self]
 
     value: str
 
@@ -39,7 +34,7 @@ class StatOverride(Base):
     # Django creates this column from the foreign key. Nothing is assigned here.
     statline_type_stat_id: ULID
     #: As wide as a library statline cell, because it stands in for one.
-    value = models.CharField(
+    value = models.CharField(  # ty: ignore[invalid-assignment]  # descriptor; the annotation is the stored str
         max_length=10, help_text="""The raw value, e.g. '5"', '12', '4+', '-'."""
     )
 

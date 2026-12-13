@@ -4,21 +4,18 @@ Plan steps are immutable structured data. Saved cycles have independent identiti
 and order, so replacing a plan or editing dates cannot recreate linked history.
 """
 
-from typing import Self
+from typing import Literal
 
 from django.core.exceptions import ValidationError
 from django.db import models
 from django.urls import reverse
 from ulid import ULID
 
-from gyrinx.typed_manager import ModelObjects
 from n26.core.models.abstract import Archived, Base, Owned
 
 
 class CampaignScheduleTemplate(Base, Owned):
     """A reusable phase and schedule definition copied into a campaign."""
-
-    objects: ModelObjects[Self]
 
     name = models.CharField(max_length=200)
     system_key = models.SlugField(max_length=100, blank=True, default="")
@@ -53,8 +50,6 @@ class CampaignScheduleTemplate(Base, Owned):
 
 
 class CampaignPhase(Base, Archived):
-    objects: ModelObjects[Self]
-
     campaign = models.ForeignKey(
         "n26.Campaign", on_delete=models.CASCADE, related_name="cycle_phases"
     )
@@ -72,8 +67,6 @@ class CampaignPhase(Base, Archived):
 
 class CampaignPhaseOccurrence(Base, Archived):
     """One ordered phase block in a campaign's concrete timeline."""
-
-    objects: ModelObjects[Self]
 
     campaign = models.ForeignKey(
         "n26.Campaign", on_delete=models.CASCADE, related_name="cycle_phase_occurrences"
@@ -107,8 +100,6 @@ class CampaignPhaseOccurrence(Base, Archived):
 
 
 class CampaignPlan(Base):
-    objects: ModelObjects[Self]
-
     class Mode(models.TextChoices):
         FIXED = "fixed", "Fixed"
         REPEATING = "repeating", "Repeating"
@@ -116,7 +107,11 @@ class CampaignPlan(Base):
     campaign = models.ForeignKey(
         "n26.Campaign", on_delete=models.CASCADE, related_name="cycle_plans"
     )
-    mode = models.CharField(max_length=12, choices=Mode)
+    # The schedule plan accepts only these two stored values.
+    mode: Literal["fixed", "repeating"]
+    mode = models.CharField(  # ty: ignore[invalid-assignment]  # descriptor; the annotation is the stored mode
+        max_length=12, choices=Mode.choices
+    )
     starts_after_order = models.PositiveIntegerField(default=0)
     start_position = models.PositiveIntegerField(default=0)
     steps = models.JSONField(default=list)
@@ -137,8 +132,6 @@ class CampaignPlan(Base):
 
 
 class CampaignCycle(Base, Archived):
-    objects: ModelObjects[Self]
-
     campaign = models.ForeignKey(
         "n26.Campaign", on_delete=models.CASCADE, related_name="cycles"
     )
@@ -219,23 +212,21 @@ class CampaignCycle(Base, Archived):
         errors = {}
         if self.phase_id and self.phase.campaign_id != self.campaign_id:
             errors["phase"] = "Select a phase from this campaign."
-        if self.source_plan_id and self.source_plan.campaign_id != self.campaign_id:
+        if self.source_plan_id and self.source_plan.campaign_id != self.campaign_id:  # ty: ignore[missing-union-attribute]  # source_plan_id is set, so the plan row is present
             errors["source_plan"] = "Select a plan from this campaign."
         if (self.source_plan_id is None) != (self.source_position is None):
             errors["source_plan"] = "Select both a source plan and source position."
         if self.phase_occurrence_id:
             occurrence = self.phase_occurrence
-            if occurrence.campaign_id != self.campaign_id:
+            if occurrence.campaign_id != self.campaign_id:  # ty: ignore[missing-union-attribute]  # phase_occurrence_id is set, so the block row is present
                 errors["phase_occurrence"] = "Select a phase block from this campaign."
-            elif occurrence.phase_id != self.phase_id:
+            elif occurrence.phase_id != self.phase_id:  # ty: ignore[missing-union-attribute]  # phase_occurrence_id is set, so the block row is present
                 errors["phase_occurrence"] = "Select a block for this cycle's phase."
         if errors:
             raise ValidationError(errors)
 
 
 class CampaignSchedule(Base):
-    objects: ModelObjects[Self]
-
     campaign = models.OneToOneField(
         "n26.Campaign", on_delete=models.CASCADE, related_name="cycle_schedule"
     )
@@ -270,12 +261,12 @@ class CampaignSchedule(Base):
         errors = {}
         if (
             self.continuation_occurrence_id
-            and self.continuation_occurrence.campaign_id != self.campaign_id
+            and self.continuation_occurrence.campaign_id != self.campaign_id  # ty: ignore[missing-union-attribute]  # continuation_occurrence_id is set, so the block row is present
         ):
             errors["continuation_occurrence"] = (
                 "Select a phase block from this campaign."
             )
-        if self.current_cycle_id and self.current_cycle.campaign_id != self.campaign_id:
+        if self.current_cycle_id and self.current_cycle.campaign_id != self.campaign_id:  # ty: ignore[missing-union-attribute]  # current_cycle_id is set, so the cycle row is present
             errors["current_cycle"] = "Select a cycle from this campaign."
         if self.active_plan_id and self.active_plan.campaign_id != self.campaign_id:
             errors["active_plan"] = "Select a plan from this campaign."
@@ -284,8 +275,6 @@ class CampaignSchedule(Base):
 
 
 class CampaignCycleCommand(Base):
-    objects: ModelObjects[Self]
-
     campaign = models.ForeignKey(
         "n26.Campaign", on_delete=models.CASCADE, related_name="cycle_commands"
     )
@@ -311,8 +300,6 @@ class CampaignCycleCommand(Base):
 
 
 class CampaignCycleTransition(Base):
-    objects: ModelObjects[Self]
-
     class Kind(models.TextChoices):
         STARTED = "started", "Cycle started"
         ADVANCED = "advanced", "Cycle advanced"
@@ -329,7 +316,7 @@ class CampaignCycleTransition(Base):
         blank=True,
         related_name="transition",
     )
-    kind = models.CharField(max_length=16, choices=Kind)
+    kind = models.CharField(max_length=16, choices=Kind.choices)
     previous_cycle = models.ForeignKey(
         CampaignCycle,
         on_delete=models.RESTRICT,
@@ -377,8 +364,6 @@ class CampaignCycleTransition(Base):
 
 
 class CampaignCycleDelivery(Base):
-    objects: ModelObjects[Self]
-
     transition = models.ForeignKey(
         CampaignCycleTransition, on_delete=models.CASCADE, related_name="deliveries"
     )
@@ -415,8 +400,6 @@ class CampaignCycleDelivery(Base):
 class PhaseCreditReceipt(Base):
     """One gang's settlement of the award recorded at phase entry."""
 
-    objects: ModelObjects[Self]
-
     entry = models.ForeignKey(CampaignCycleTransition, on_delete=models.CASCADE)
     gang = models.ForeignKey("n26.Gang", on_delete=models.CASCADE)
     actor = models.ForeignKey("auth.User", null=True, on_delete=models.SET_NULL)
@@ -432,8 +415,6 @@ class PhaseCreditReceipt(Base):
 
 
 class CycleIncomeReceipt(Base):
-    objects: ModelObjects[Self]
-
     cycle = models.ForeignKey(CampaignCycle, on_delete=models.RESTRICT)
     gang = models.ForeignKey("n26.Gang", on_delete=models.CASCADE)
     actor = models.ForeignKey("auth.User", null=True, on_delete=models.SET_NULL)

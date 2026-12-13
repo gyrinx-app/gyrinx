@@ -1,7 +1,5 @@
 """A battle's saved model selection, separate from actual participation."""
 
-from typing import Self
-
 from django.db import models
 
 from gyrinx.typed_manager import ModelObjects
@@ -9,7 +7,6 @@ from n26.core.models.abstract import Base
 
 
 class BattleCrew(Base):
-    objects: ModelObjects[Self]
     # Reverse manager from CrewMember.crew. Django creates it; the
     # annotation is the type-checker contract.
     members: ModelObjects[CrewMember]
@@ -37,8 +34,6 @@ class BattleCrew(Base):
 
 
 class CrewMember(Base):
-    objects: ModelObjects[Self]
-
     class Role(models.TextChoices):
         STARTING = "starting", "Starting crew"
         RESERVE = "reserve", "Reinforcements"
@@ -58,9 +53,13 @@ class CrewMember(Base):
         related_name="crew_memberships",
     )
     miniature_name = models.CharField(max_length=200)
-    role = models.CharField(max_length=12, choices=Role)
-    source = models.CharField(max_length=12, choices=Source, default=Source.MANUAL)
-    card_source = models.CharField(max_length=12, choices=Source, default=Source.MANUAL)
+    role = models.CharField(max_length=12, choices=Role.choices)
+    source = models.CharField(
+        max_length=12, choices=Source.choices, default=Source.MANUAL
+    )
+    card_source = models.CharField(
+        max_length=12, choices=Source.choices, default=Source.MANUAL
+    )
     eligibility_override = models.BooleanField(default=False)
     assignment_set = models.ForeignKey(
         "n26.AssignmentSet",
@@ -90,8 +89,6 @@ class CrewMember(Base):
 
 class CrewCommandReceipt(Base):
     """A saved crew command and its original result across later edits."""
-
-    objects: ModelObjects[Self]
 
     gang = models.ForeignKey(
         "n26.Gang", on_delete=models.CASCADE, related_name="crew_commands"

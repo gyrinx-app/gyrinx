@@ -937,9 +937,10 @@ def _grants_of(things):
         *(f"adds_assignable__{name}" for name in GRANTABLE_FIELDS),
     )
     for modifier in grants:
-        given = modifier.adds_assignable.thing
-        if given is None:
+        granted = modifier.adds_assignable
+        if granted is None or granted.thing is None:
             continue
+        given = granted.thing
         for model, pk in carried[modifier.pk]:
             gives.setdefault((model._meta.label_lower, pk), []).append(str(given))
     return gives

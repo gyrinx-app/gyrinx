@@ -107,15 +107,35 @@ def _initial_payload(gang, battle=None) -> PostBattleDraft:
     }
 
 
-def _report_destination(report, request=None):
-    name = (
+def _report_name(report):
+    return (
         "n26-post-battle-receipt"
         if report.state == PostBattleReport.State.APPLIED
         else "n26-post-battle-editor"
     )
+
+
+def _report_destination(report, request=None):
+    name = _report_name(report)
     if request is not None:
         return redirect_page(request, name, pk=report.pk)
     return redirect(name, pk=report.pk)
+
+
+def _wants_json(request):
+    return request.headers.get("Accept") == "application/json"
+
+
+def _saved(report):
+    return JsonResponse(
+        {"outcome": "saved", "nextUrl": reverse(_report_name(report), args=[report.pk])}
+    )
+
+
+def _flat_errors(form):
+    return {
+        key: [str(error) for error in errors] for key, errors in form.errors.items()
+    }
 
 
 def _campaign_report_entry(battle, gang):
@@ -150,6 +170,7 @@ def _campaign_report_entry(battle, gang):
 
 @login_required
 def gang_post_battle(request, pk):
+    from n26.core.battle_followup_pages import post_battle_list_page
     from n26.core.post_battle import start_report
 
     gang = _own_gang_or_404(request, pk)
@@ -168,7 +189,11 @@ def gang_post_battle(request, pk):
         except Refusal as exc:
             form.add_error(None, exc.public_message)
         else:
+            if _wants_json(request):
+                return _saved(report)
             return _report_destination(report)
+    if _wants_json(request) and request.method == "POST":
+        return JsonResponse({"errors": _flat_errors(form)}, status=422)
 
     reports = gang.post_battle_reports.defer("draft")
     battles = (
@@ -176,9 +201,7 @@ def gang_post_battle(request, pk):
         .annotate(
             is_participant=Exists(
                 # ``through`` is on the field class. ty has no Django stub for it.
-                Battle.gangs.through.objects.filter(  # ty: ignore[missing-attribute]
-                    battle_id=OuterRef("pk"), gang=gang
-                )
+                Battle.gangs.through.objects.filter(battle_id=OuterRef("pk"), gang=gang)
             )
         )
         .filter(
@@ -193,17 +216,19 @@ def gang_post_battle(request, pk):
     standalone_page = Paginator(reports.filter(battle__isnull=True), 50).get_page(
         request.GET.get("standalone_page")
     )
+    entries = [_campaign_report_entry(battle, gang) for battle in campaign_page]
     return render(
         request,
         "n26/post_battle_list.html",
         {
             "gang": gang,
             "form": form,
-            "campaign_entries": [
-                _campaign_report_entry(battle, gang) for battle in campaign_page
-            ],
+            "campaign_entries": entries,
             "campaign_page": campaign_page,
             "standalone_page": standalone_page,
+            "list_page": post_battle_list_page(
+                request, gang, form, entries, campaign_page, standalone_page
+            ),
         },
     )
 
@@ -222,6 +247,8 @@ def battle_report(request, pk, battle_pk, gang_pk):
     candidate = found or PostBattleReport(gang=gang, battle=battle)
     _editable_or_404(candidate, request.user)
     if found:
+        if _wants_json(request):
+            return _saved(found)
         return _report_destination(found)
     if request.method != "POST":
         return redirect("n26-battle", pk=campaign.pk, battle_pk=battle.pk)
@@ -236,8 +263,14 @@ def battle_report(request, pk, battle_pk, gang_pk):
             payload=_initial_payload(gang, battle),
         )
     except Refusal as exc:
+        if _wants_json(request):
+            return JsonResponse(
+                {"errors": {"__all__": [exc.public_message]}}, status=422
+            )
         messages.error(request, exc.public_message)
         return redirect("n26-battle", pk=campaign.pk, battle_pk=battle.pk)
+    if _wants_json(request):
+        return _saved(report)
     return _report_destination(report)
 
 

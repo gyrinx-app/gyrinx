@@ -8,12 +8,11 @@ This module contains:
 """
 
 import logging
-from typing import Self
 
 from django.db import models
 from simple_history.models import HistoricalRecords
 
-from gyrinx.typed_manager import ContentObjects, ModelObjects
+from gyrinx.typed_manager import ModelObjects
 
 from .base import Content
 
@@ -51,7 +50,6 @@ class ContentRollTable(Content):
     A dice table definition (e.g. "Power Boost Table").
     """
 
-    objects: ContentObjects[Self]
     # Reverse side of ContentRollTableRow.table. Django installs the manager.
     rows: ModelObjects[ContentRollTableRow]
 
@@ -128,8 +126,6 @@ class ContentRollTableRow(Content):
     An individual result row on a roll table.
     """
 
-    objects: ContentObjects[Self]
-
     help_text = "A single result on a roll table, with optional modifiers."
 
     table = models.ForeignKey(
@@ -175,8 +171,6 @@ class ContentRollFlow(Content):
     """
     Links a counter to a roll table, defining a "spend X, roll on Y" flow.
     """
-
-    objects: ContentObjects[Self]
 
     help_text = "Defines a flow: spend counter points to roll on a table."
 

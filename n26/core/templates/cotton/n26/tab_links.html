@@ -32,7 +32,6 @@ add:0 makes narrow_tabs a number when it is passed without the colon. Comparing 
              if (!link || link.hasAttribute('aria-current')) return;
              const body = document.querySelector({{ busy|json_dumps }});
              if (!body || this.shown) return;
-             {# Hide with display so a cancelled navigation can restore the same nodes. #}
              for (const child of body.children) { child.style.setProperty('display', 'none'); }
              this.shown = this.$refs.wait.content.firstElementChild.cloneNode(true);
              body.setAttribute('aria-busy', 'true');
@@ -48,7 +47,6 @@ add:0 makes narrow_tabs a number when it is passed without the colon. Comparing 
                  body.removeAttribute('aria-busy');
                  for (const child of body.children) { child.style.removeProperty('display'); }
              };
-             {# Back-forward cache restores this page without rerunning Alpine init. #}
              window.addEventListener('pageshow', this.restore);
          },
          destroy() { window.removeEventListener('pageshow', this.restore); }

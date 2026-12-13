@@ -18,7 +18,6 @@ Bleed reaches the card padding. Pair this with a print card so --print-card-pad 
     <c-slot name="head">
         <tr>
 
-            {# djlint:off H021 — print column widths live on the cells; print engines read them there #}
             <th style="width: 40%">Weapon</th>
             {% for cell in card.weapon_columns %}
                 <th class="is-centered{% if cell.first_of_group %} is-group{% endif %}"

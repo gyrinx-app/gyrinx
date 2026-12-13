@@ -58,21 +58,91 @@ def test_rule_checks_self_test_and_repo_scan():
     assert "cotton-newline ok: passed" in self_test.stdout
     assert "gallery-demos fail: passed" in self_test.stdout
     assert "gallery-demos ok: passed" in self_test.stdout
+    assert "gallery-extends fail: passed" in self_test.stdout
+    assert "gallery-extends ok: passed" in self_test.stdout
     assert "gallery-template fail: passed" in self_test.stdout
     assert "gallery-template ok: passed" in self_test.stdout
     assert "n26-apps fail: passed" in self_test.stdout
     assert "n26-apps ok: passed" in self_test.stdout
     assert "spec-within fail: passed" in self_test.stdout
     assert "spec-within ok: passed" in self_test.stdout
+    assert "hash-comment fail: passed" in self_test.stdout
+    assert "hash-comment ok: passed" in self_test.stdout
     assert "raw-markup: ok" in repo.stdout
     assert "cotton: ok" in repo.stdout
     assert "alpine: ok" in repo.stdout
     assert "safe: ok" in repo.stdout
     assert "cotton-newline: ok" in repo.stdout
     assert "gallery-demos: ok" in repo.stdout
+    assert "gallery-extends: ok" in repo.stdout
     assert "gallery-template: ok" in repo.stdout
     assert "n26-apps: ok" in repo.stdout
     assert "spec-within: ok" in repo.stdout
+    assert "hash-comment: ok" in repo.stdout
+
+
+def test_hash_comment_flags_cotton_directories_djlint_skips(
+    tmp_path, monkeypatch, capsys
+):
+    """Component directories excluded from djlint are scanned. A page is not."""
+    runner = _load_runner()
+    monkeypatch.setattr(runner, "repo_root", lambda: tmp_path)
+    library = tmp_path / "gyrinx" / "templates" / "cotton" / "badge.html"
+    component = tmp_path / "n26" / "core" / "templates" / "cotton" / "n26" / "note.html"
+    page = tmp_path / "n26" / "core" / "templates" / "n26" / "page.html"
+    for path in (library, component, page):
+        path.parent.mkdir(parents=True)
+        path.write_text("{#\nnote\n#}\n")
+
+    assert runner.main(["hash-comment"]) == 1
+    failed = capsys.readouterr().out
+    assert "hash-comment: error: gyrinx/templates/cotton/badge.html:1:" in failed
+    assert "hash-comment: error: n26/core/templates/cotton/n26/note.html:1:" in failed
+    assert "n26/core/templates/n26/page.html" not in failed
+    assert "crosses a newline" in failed
+
+    for path in (library, component):
+        path.write_text(
+            "{# kept #}\n"
+            "{% comment %}\n"
+            "{#\n"
+            "note\n"
+            "#}\n"
+            "{% endcomment %}\n"
+            "{# {% comment %} #}\n"
+            "{#\n"
+            "leak\n"
+            "#}\n"
+            "{# {% endcomment %} #}\n"
+        )
+
+    assert runner.main(["hash-comment"]) == 1
+    blocked = capsys.readouterr().out
+    assert "gyrinx/templates/cotton/badge.html:8:" in blocked
+    assert "n26/core/templates/cotton/n26/note.html:8:" in blocked
+    assert blocked.count("crosses a newline") == 2
+
+    library.write_text(
+        "{% verbatim %}\n"
+        "{% comment %}\n"
+        "{#\n"
+        "leak\n"
+        "#}\n"
+        "{% endcomment %}\n"
+        "{% endverbatim %}\n"
+    )
+    component.write_text("{# kept #}\n{% comment %}\n{#\nnote\n#}\n{% endcomment %}\n")
+    assert runner.main(["hash-comment"]) == 1
+    verbatim = capsys.readouterr().out
+    assert "gyrinx/templates/cotton/badge.html:3:" in verbatim
+    assert "n26/core/templates/cotton/n26/note.html" not in verbatim
+
+    library.write_text(
+        '{{ "{% comment %}" }}\n{#\nleak\n#}\n{{ "{% endcomment %}" }}\n'
+    )
+    assert runner.main(["hash-comment"]) == 1
+    quoted = capsys.readouterr().out
+    assert "gyrinx/templates/cotton/badge.html:2:" in quoted
 
 
 def test_microcopy_warn_exits_0_and_hook_exits_2(tmp_path, monkeypatch, capsys):
@@ -282,6 +352,262 @@ def test_safe_rule_tokenises_comments_and_quoted_arguments(
     assert "still_named" not in failed
 
 
+def test_cotton_rejects_a_comment_inside_c_vars(tmp_path, monkeypatch, capsys):
+    """A comment in <c-vars> fails when it contains a quote, apostrophe, or bracket.
+
+    A quoted default may contain an apostrophe. A comment outside the tag,
+    including one that shows a <c-vars> example, is not part of the tag.
+    {% comment "note" %} and {%- comment -%} count as comments.
+    """
+    runner = _load_runner()
+    path = tmp_path / "n26" / "core" / "templates" / "cotton" / "n26" / "widget.html"
+    path.parent.mkdir(parents=True)
+    monkeypatch.setattr(runner, "repo_root", lambda: tmp_path)
+
+    path.write_text(
+        "{% comment %}\n"
+        '<c-vars label="don\'t" />\n'
+        "{% endcomment %}\n"
+        "{# don't #}\n"
+        '<c-vars label="don\'t" {# kept #} class="" />\n',
+        encoding="utf-8",
+    )
+    assert runner.main(["cotton"]) == 0
+    assert "cotton: ok" in capsys.readouterr().out
+
+    path.write_text(
+        "<c-vars\n"
+        "    {# don't #}\n"
+        '    {# say "hi" #}\n'
+        "    {# a > b #}\n"
+        "    <!-- note -->\n"
+        "    {% comment %}\n"
+        "    don't\n"
+        "    {% endcomment %}\n"
+        '    class=""\n'
+        "/>\n",
+        encoding="utf-8",
+    )
+    assert runner.main(["cotton"]) == 1
+    failed = capsys.readouterr().out
+    assert "widget.html:2:" in failed
+    assert "contains an apostrophe." in failed
+    assert "widget.html:3:" in failed
+    assert "contains a quote." in failed
+    assert "widget.html:4:" in failed
+    assert "widget.html:5:" in failed
+    assert "contains an angle bracket." in failed
+    assert "widget.html:6:" in failed
+    assert failed.count("comment inside <c-vars>") == 5
+
+    path.write_text(
+        '{% comment "example" %}\n'
+        '<c-vars label="don\'t" />\n'
+        "{% endcomment %}\n"
+        "{%- comment -%}\n"
+        "<c-vars {# don't #} />\n"
+        "{%- endcomment -%}\n"
+        '<c-vars class="" />\n',
+        encoding="utf-8",
+    )
+    assert runner.main(["cotton"]) == 0
+    assert "comment inside <c-vars>" not in capsys.readouterr().out
+
+    path.write_text(
+        "<c-vars\n"
+        '    {% comment "don\'t" %}\n'
+        "    kept\n"
+        "    {% endcomment %}\n"
+        "    {%- comment -%}\n"
+        "    don't\n"
+        "    {%- endcomment -%}\n"
+        '    class=""\n'
+        "/>\n",
+        encoding="utf-8",
+    )
+    assert runner.main(["cotton"]) == 1
+    failed = capsys.readouterr().out
+    assert "widget.html:2:" in failed
+    assert "widget.html:5:" in failed
+    assert failed.count("comment inside <c-vars>") == 2
+
+    path.write_text(
+        '<c-vars {% comment %}{# {% endcomment %} #} don\'t {% endcomment %} class="" />\n',
+        encoding="utf-8",
+    )
+    assert runner.main(["cotton"]) == 1
+    failed = capsys.readouterr().out
+    assert "contains an apostrophe." in failed
+    assert "comment inside <c-vars>" in failed
+
+    path.write_text(
+        "{% comment %}\n"
+        "{# {% endcomment %} #}\n"
+        "<c-vars {# don't #} />\n"
+        "{% endcomment %}\n"
+        '<c-vars class="" />\n',
+        encoding="utf-8",
+    )
+    assert runner.main(["cotton"]) == 0
+    assert "comment inside <c-vars>" not in capsys.readouterr().out
+
+
+def test_cotton_rejects_a_prop_expression(tmp_path, monkeypatch, capsys):
+    """A call-site :prop filter, comparison, or negation exits 1.
+
+    A dotted path, a number, and a static True stay. Surrounding whitespace
+    on a path still fails: Cotton looks up the raw string. A <c-vars> default
+    may contain not: it is Python, not a call-site lookup. Text inside
+    another attribute is not a :prop. Whitespace around = and a value
+    that mixes quotes are still the prop's own text.
+    """
+    runner = _load_runner()
+    page = tmp_path / "n26" / "core" / "templates" / "page.html"
+    page.parent.mkdir(parents=True)
+    monkeypatch.setattr(runner, "repo_root", lambda: tmp_path)
+    monkeypatch.setattr(runner.sys, "stdin", io.StringIO(""))
+
+    page.write_text(
+        '<c-vars :flag="not ready"></c-vars>\n'
+        "<c-btn"
+        " label=\"Example :label='a|b'\""
+        ' :label="fighter.name"'
+        ' :count="3"'
+        ' :disabled="True"'
+        """ :colours="['red', 'amber']" """
+        """ ::class="{ 'rotate-90': open }" """
+        """ x-bind:aria-label="(open ? 'Hide' : 'Show')" """
+        "></c-btn>\n",
+        encoding="utf-8",
+    )
+    assert runner.main(["cotton"]) == 0
+    assert "cotton: ok" in capsys.readouterr().out
+
+    page.write_text(
+        '<c-btn :url="back_url|default:home"></c-btn>\n'
+        '<c-btn :label = "a|default:b"></c-btn>\n'
+        '<c-btn :open="count == 0"></c-btn>\n'
+        """<c-btn :flag="'ready' == state"></c-btn>\n"""
+        '<c-btn :disabled="not ready"></c-btn>\n'
+        "<c-btn :disabled='not ready'></c-btn>\n"
+        '<c-ui.button :disabled="ready and open"></c-ui.button>\n'
+        '<c-btn :shown="count != 1"></c-btn>\n'
+        '<c-btn :title=" fighter.name "></c-btn>\n'
+        '<c-btn :title="   "></c-btn>\n',
+        encoding="utf-8",
+    )
+    assert runner.main(["cotton"]) == 1
+    failed = capsys.readouterr().out
+    assert "back_url|default:home" in failed
+    assert "a|default:b" in failed
+    assert "count == 0" in failed
+    assert "'ready' == state" in failed
+    assert "not ready" in failed
+    assert "ready and open" in failed
+    assert "count != 1" in failed
+    assert "fighter.name" in failed
+    assert ':title=""' in failed
+    assert "Example :label" not in failed
+    assert "is not a bare dotted path" in failed
+    assert failed.count("is not a bare dotted path") == 10
+
+    page.write_text(
+        '{# <c-btn :disabled="not ready">Save</c-btn> #}\n'
+        '<c-btn :label="fighter.name"></c-btn>\n',
+        encoding="utf-8",
+    )
+    assert runner.main(["cotton"]) == 0
+    assert "not ready" not in capsys.readouterr().out
+
+    page.write_text(
+        '{# <c-btn :disabled="not ready">Save</c-btn> #}\n'
+        '<c-btn :disabled="not ready"></c-btn>\n',
+        encoding="utf-8",
+    )
+    assert runner.main(["cotton"]) == 1
+    live = capsys.readouterr().out
+    assert live.count("is not a bare dotted path") == 1
+    assert "not ready" in live
+
+
+def test_cotton_rejects_a_block_inside_an_attribute(tmp_path, monkeypatch, capsys):
+    """{% block %} inside a component attribute exits 1.
+
+    Quoting it leaves the block as its own template. {% if %}, {% blocktrans %},
+    and {% blocktranslate %} inside a quoted value stay. A block in <c-slot>
+    is the page's block. A commented-out tag is not a call.
+    """
+    runner = _load_runner()
+    page = tmp_path / "n26" / "core" / "templates" / "page.html"
+    page.parent.mkdir(parents=True)
+    monkeypatch.setattr(runner, "repo_root", lambda: tmp_path)
+    monkeypatch.setattr(runner.sys, "stdin", io.StringIO(""))
+
+    page.write_text(
+        '<c-card label="{% if cond %}On{% endif %}"'
+        ' note="{% blocktrans %}Hello {{ name }}{% endblocktrans %}"'
+        ' hint="{% blocktranslate %}Hello{% endblocktranslate %}">\n'
+        '    <c-slot name="title">{% block heading %}Save{% endblock %}</c-slot>\n'
+        "</c-card>\n"
+        "{% comment %}\n"
+        '<c-card title="{% block heading %}{% endblock %}"></c-card>\n'
+        "{% endcomment %}\n"
+        '{# <c-card title="{% block heading %}Hidden{% endblock %}"> #}\n',
+        encoding="utf-8",
+    )
+    assert runner.main(["cotton"]) == 0
+    assert "cotton: ok" in capsys.readouterr().out
+
+    page.write_text(
+        '<c-card title="{% block heading %}{% endblock %}">Body</c-card>\n'
+        '<c-card title="{% block heading %}Hello{% endblock heading %}">Body</c-card>\n'
+        "<c-card {%- block tools -%}>Body</c-card>\n"
+        '<c-card :title="{% block heading %}Default{% endblock %}">Body</c-card>\n',
+        encoding="utf-8",
+    )
+    assert runner.main(["cotton"]) == 1
+    failed = capsys.readouterr().out
+    assert failed.count("has a {% block %} inside an attribute") == 4
+    assert "page.html:1:" in failed
+    assert "page.html:3:" in failed
+    assert "template tag in attribute position" not in failed
+    assert "is not a bare dotted path" not in failed
+
+    page.write_text(
+        '<c-card {% if cond %}title="On"{% endif %}>Body</c-card>\n',
+        encoding="utf-8",
+    )
+    assert runner.main(["cotton"]) == 1
+    mixed = capsys.readouterr().out
+    assert "template tag in attribute position" in mixed
+    assert "has a {% block %} inside an attribute" not in mixed
+
+    page.write_text(
+        "<c-card {% endblock %}>Body</c-card>\n"
+        '<c-card :title="{% endblock %}"></c-card>\n',
+        encoding="utf-8",
+    )
+    assert runner.main(["cotton"]) == 1
+    stray = capsys.readouterr().out
+    assert "template tag in attribute position" in stray
+    assert "is not a bare dotted path" in stray
+    assert "has a {% block %} inside an attribute" not in stray
+
+    page.write_text(
+        '<c-card title="{% verbatim %}{% block heading %}{% endblock %}{% endverbatim %}">'
+        "</c-card>\n"
+        '<c-card title="{% verbatim note %}{% block heading %}Hi{% endblock %}'
+        '{% endverbatim %}still{% endverbatim note %}"></c-card>\n'
+        '<c-card title="{% verbatim %}ok{% endverbatim %}{% block heading %}'
+        '{% endblock %}"></c-card>\n',
+        encoding="utf-8",
+    )
+    assert runner.main(["cotton"]) == 1
+    verbatim = capsys.readouterr().out
+    assert verbatim.count("has a {% block %} inside an attribute") == 1
+    assert "page.html:3:" in verbatim
+
+
 def test_cotton_newline_exits_1_for_a_trailing_newline(tmp_path, monkeypatch, capsys):
     """A trailing newline on an inline cotton component exits 1.
 
@@ -394,6 +720,67 @@ def test_gallery_demos_rejects_a_directory_that_is_not_a_slug(
         'no .html demo, so the gallery page says "No examples yet"' in empty
     )
     assert "refinement" not in empty
+
+
+def _write_demo(tmp_path: Path, relative: str, body: str) -> None:
+    path = tmp_path / relative
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(body, encoding="utf-8")
+
+
+def test_gallery_extends_rejects_extends_and_keeps_literals(
+    tmp_path, monkeypatch, capsys
+):
+    """A live {% extends %} in a demo fails. Comments, verbatim, and {{ }} do not.
+
+    A gallery page outside demos/ may extend. A {# #} that contains
+    {% comment %} does not swallow the next tag.
+    """
+    runner = _load_runner()
+    monkeypatch.setattr(runner, "repo_root", lambda: tmp_path)
+    demo = "n26/designsystem/templates/designsystem/demos/badge/10-basic.html"
+    page = "n26/designsystem/templates/designsystem/page.html"
+    _write_demo(
+        tmp_path,
+        demo,
+        '{# {% comment %} #}\n{% extends "designsystem/page.html" %}\n',
+    )
+    _write_demo(tmp_path, page, '{% extends "designsystem/base.html" %}\n')
+
+    assert runner.main(["gallery-extends"]) == 1
+    failed = capsys.readouterr().out
+    assert (
+        "gallery-extends: error: "
+        "n26/designsystem/templates/designsystem/demos/badge/10-basic.html:2: "
+        "{% extends %} replaces the gallery include with a full page" in failed
+    )
+    assert "page.html" not in failed
+
+    _write_demo(
+        tmp_path,
+        demo,
+        "{# note: The class prop extends the muted defaults. "
+        '{% extends "designsystem/page.html" %} #}\n'
+        '{% comment "shown as text" %}\n'
+        '{% extends "designsystem/page.html" %}\n'
+        "{% endcomment %}\n"
+        "{% comment %}\n"
+        "{% endcomment example %}\n"
+        '{% extends "designsystem/page.html" %}\n'
+        "{% endcomment %}\n"
+        "{% verbatim sample %}\n"
+        "{% endverbatim %}\n"
+        '{% extends "designsystem/page.html" %}\n'
+        "{% endverbatim sample %}\n"
+        "<c-ui.badge>{{ \"{% extends 'designsystem/page.html' %}\" }}</c-ui.badge>\n"
+        '{% if label == "{% extends %}" %}literal{% endif %}\n'
+        '{%extends "designsystem/page.html"%}\n',
+    )
+    assert runner.main(["gallery-extends"]) == 1
+    nospace = capsys.readouterr().out
+    assert "10-basic.html:15:" in nospace
+    assert nospace.count("gallery-extends: error:") == 1
+    assert "page.html" not in nospace
 
 
 def _write_gallery_template(tmp_path: Path, catalog: str, files: dict[str, str]):

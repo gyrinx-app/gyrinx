@@ -26,7 +26,7 @@ from n26.core.constraints import NamesAnAssignable, exactly_one_of
 from n26.core.models.abstract import Archived, Base
 from n26.core.models.gang import Gang
 from n26.core.models.ledger import LedgerEntry
-from n26.core.models.settings import ChosenProfileOption
+from n26.core.models.settings import ChosenProfileOption, CounterValue
 from n26.core.models.stash import Stash
 
 # Miniature imports Assignment, so a runtime import cycles.
@@ -65,8 +65,6 @@ HOST_FIELDS = ("gang", "miniature", "parent", "stash")
 
 
 class Assignment(NamesAnAssignable, Base, Archived):
-    objects: ModelObjects[Self]
-
     # Django's metaclass installs ``_meta``. The annotation is for type checkers.
     _meta: ClassVar[Options]
 
@@ -97,6 +95,8 @@ class Assignment(NamesAnAssignable, Base, Archived):
     materialised_for_id: object | None
     ledger_entry: LedgerEntry
     chosen_options: ModelObjects[ChosenProfileOption]
+    # Reverse one-to-one from CounterValue.assignment.
+    counter_value: CounterValue
 
     profile = models.ForeignKey(
         "library.Profile",
@@ -262,24 +262,24 @@ class Assignment(NamesAnAssignable, Base, Archived):
     pickable_id: ULID | None
 
     # Exactly one host must be set.
-    gang = models.ForeignKey(
+    gang = models.ForeignKey(  # ty: ignore[invalid-assignment]  # string FK; the annotation is the host gang
         "n26.Gang",
         on_delete=models.CASCADE,
         null=True,
         blank=True,
         related_name="hosted_assignments",
     )
-    miniature = models.ForeignKey(
+    miniature = models.ForeignKey(  # ty: ignore[invalid-assignment]  # string FK; the annotation is the host model
         "n26.Miniature",
         on_delete=models.CASCADE,
         null=True,
         blank=True,
         related_name="hosted_assignments",
     )
-    parent = models.ForeignKey(
+    parent = models.ForeignKey(  # ty: ignore[invalid-assignment]  # string FK; the annotation is the parent assignment
         "self", on_delete=models.CASCADE, null=True, blank=True, related_name="children"
     )
-    stash = models.ForeignKey(
+    stash = models.ForeignKey(  # ty: ignore[invalid-assignment]  # string FK; the annotation is the host stash
         "n26.Stash",
         on_delete=models.CASCADE,
         null=True,
@@ -371,7 +371,7 @@ class Assignment(NamesAnAssignable, Base, Archived):
     )
     # Django creates this column from the foreign key. Nothing is assigned here.
     materialised_from_id: ULID | None
-    materialised_for = models.ForeignKey(
+    materialised_for = models.ForeignKey(  # ty: ignore[invalid-assignment]  # string FK; the annotation is the carrier assignment
         "self",
         on_delete=models.CASCADE,
         null=True,
@@ -387,14 +387,14 @@ class Assignment(NamesAnAssignable, Base, Archived):
         blank=True,
         related_name="assignments",
     )
-    miniature_root = models.ForeignKey(
+    miniature_root = models.ForeignKey(  # ty: ignore[invalid-assignment]  # string FK; the annotation is the model root
         "n26.Miniature",
         on_delete=models.CASCADE,
         null=True,
         blank=True,
         related_name="assignments",
     )
-    stash_root = models.ForeignKey(
+    stash_root = models.ForeignKey(  # ty: ignore[invalid-assignment]  # string FK; the annotation is the stash root
         "n26.Stash",
         on_delete=models.CASCADE,
         null=True,
@@ -519,13 +519,13 @@ class Assignment(NamesAnAssignable, Base, Archived):
     def _set_roots(self):
         """Derive gang, miniature and stash roots from the host chain."""
         if self.parent_id:
-            self.gang_root_id = self.parent.gang_root_id
-            self.miniature_root_id = self.parent.miniature_root_id
-            self.stash_root_id = self.parent.stash_root_id
+            self.gang_root_id = self.parent.gang_root_id  # ty: ignore[missing-union-attribute]  # parent_id is set, so the parent row is present
+            self.miniature_root_id = self.parent.miniature_root_id  # ty: ignore[missing-union-attribute]  # parent_id is set, so the parent row is present
+            self.stash_root_id = self.parent.stash_root_id  # ty: ignore[missing-union-attribute]  # parent_id is set, so the parent row is present
         elif self.stash_id:
             # Clear the previous miniature root when moving into the stash.
             self.stash_root_id = self.stash_id
-            self.gang_root_id = self.stash.gang_id
+            self.gang_root_id = self.stash.gang_id  # ty: ignore[missing-union-attribute]  # stash_id is set, so the stash row is present
             self.miniature_root_id = None
         elif self.miniature_id:
             self.miniature_root_id = self.miniature_id

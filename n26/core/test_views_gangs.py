@@ -525,3 +525,27 @@ class TestTheModelCount:
             client.get(reverse("n26-gangs"))
 
         assert len(three) == len(one)
+
+
+def test_other_actions_mounts_an_empty_island_when_the_visit_is_on_the_gang_page(
+    client, tester, make_gang
+):
+    """A gang type that already shows Visit Trading Post has nothing else here."""
+    from n26.tests.fixtures import island_props
+
+    gang = make_gang("The Ashen Choir")
+    client.force_login(tester)
+    response = client.get(reverse("n26-gang-other-actions", args=[gang.pk]))
+
+    assert response.status_code == 200
+    props = island_props(response.content, "other-actions")
+    assert props["gangName"] == "The Ashen Choir"
+    assert props["gangHref"] == reverse("n26-gang", args=[gang.pk])
+    assert props["visit"] is None
+    assert props["empty"] == (
+        "No other actions for this gang. Available actions are shown on the gang page."
+    )
+    host = BeautifulSoup(response.content, "html.parser").select_one(
+        '[data-react-name="other-actions"]'
+    )
+    assert not host.select("[x-data], [hx-target], [data-react-name]")
