@@ -31,22 +31,37 @@ class _Pack(Protocol):
     slug: str
 
 
-class _NamedCarrier(Protocol):
-    """A library row that carries modifiers. Callers read its identity, name and pack."""
+class _Carrier(Protocol):
+    """A library row that carries modifiers.
+
+    Every carrier has an identity and a pack. ``ModifyWeaponProfile`` is a
+    carrier and has no name, so a name is not part of this contract.
+    """
 
     pk: object
-    name: str
     pack: _Pack
+
+
+def read_name(row: _Carrier) -> str:
+    """The carrier's stored name.
+
+    Raises ``AttributeError`` when the row has no name, as ``row.name`` would.
+    Assignable kinds store a name. ``ModifyWeaponProfile`` does not.
+    """
+    name = getattr(row, "name", None)
+    if isinstance(name, str):
+        return name
+    raise AttributeError(f"{type(row).__name__} has no name")
 
 
 logger = logging.getLogger(__name__)
 
 
-def carriers_of(modifier) -> list[tuple[str, _NamedCarrier]]:
+def carriers_of(modifier) -> list[tuple[str, _Carrier]]:
     """Find all library carriers of a modifier before detaching or deleting it."""
     from django.apps import apps as django_apps
 
-    found: list[tuple[str, _NamedCarrier]] = []
+    found: list[tuple[str, _Carrier]] = []
     for model in django_apps.get_app_config("library").get_models():
         if not any(f.name == "modifiers" for f in model._meta.many_to_many):
             continue
