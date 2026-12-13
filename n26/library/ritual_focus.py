@@ -108,8 +108,11 @@ def check():
 
 @transaction.atomic
 def create():
+    from n26.library.models.pack import ContentPack, get_default_pack
     from n26.library.standard_content import _create_model_characteristics
 
+    # Serialise foundation installs while allowing unrelated foreign keys to the pack.
+    ContentPack.objects.select_for_update(no_key=True).get(pk=get_default_pack().pk)
     action = _action()
     if not action:
         outcome = Outcome.objects.in_default_pack().filter(name__iexact=OUTCOME).first()

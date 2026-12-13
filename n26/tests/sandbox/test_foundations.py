@@ -24,6 +24,37 @@ def author(client):
     return user
 
 
+@pytest.mark.django_db(transaction=True)
+def test_two_staff_can_install_ritual_focus_together(default_pack):
+    from concurrent.futures import ThreadPoolExecutor
+    from threading import Barrier
+
+    from django.db import connections
+
+    from n26.library import authoring, ritual_focus
+    from n26.library.models import Action, Modifier
+
+    authoring.create_pickable(
+        ritual_focus.VARIANT, authoring.create_slot_type("Variant")
+    )
+    ready = Barrier(2)
+
+    def install():
+        try:
+            ready.wait(timeout=10)
+            ritual_focus.create()
+        finally:
+            connections.close_all()
+
+    with ThreadPoolExecutor(max_workers=2) as workers:
+        futures = [workers.submit(install) for _ in range(2)]
+        for future in futures:
+            future.result(timeout=20)
+    assert ritual_focus.check() == (3, 3)
+    action = Action.objects.get(foundation_key=ritual_focus.KEY)
+    assert Modifier.objects.filter(adds_assignable__action=action).count() == 2
+
+
 def test_foundation_adopts_an_existing_compatible_action(default_pack):
     from n26.library import authoring, ritual_focus
 
