@@ -546,6 +546,8 @@ class TestNotesOnPaper:
         ).content.decode()
         assert "Remember the toxin reroll" not in body
         assert "Meet at the sump gate" not in body
+        # An empty write-in has no text, so the class is the sign it left.
+        assert "n26-print-field" not in body
 
     def test_a_config_remembers_the_choice(self, client, tester, gang, written):
         client.force_login(tester)
@@ -1276,6 +1278,8 @@ class TestPaperOrientation:
         sheet, grid = _sheet(body)
         assert sheet["data-orientation"] == "landscape"
         assert grid["data-print-cols"] == "3"
+        # The browser prints @page. data-orientation only sizes the sheet on screen.
+        assert "@page { size: a4 landscape" in " ".join(body.split())
 
     def test_the_setup_saves_and_shows_the_orientation(
         self, client, tester, gang, roster
