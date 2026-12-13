@@ -93,10 +93,10 @@ def test_list_fighter_house_matches_list(user, content_fighter):
 
 @pytest.mark.django_db
 def test_list_fighter_clean_fields_default_exclude(
-    user, content_house, content_fighter
+    user, content_fighter, make_content_house, make_list
 ):
     """clean_fields() with no exclude checks every field, as Model.clean_fields does."""
-    lst = List.objects.create(name="Test List", content_house=content_house, owner=user)
+    lst = make_list("Test List")
     fighter = ListFighter(
         name="Test Fighter",
         list=lst,
@@ -107,10 +107,8 @@ def test_list_fighter_clean_fields_default_exclude(
     fighter.clean_fields()
     fighter.full_clean()
 
-    other_house = ContentHouse.objects.create(name="Ash Waste Nomads")
-    other_list = List.objects.create(
-        name="Other List", content_house=other_house, owner=user
-    )
+    other_house = make_content_house("Ash Waste Nomads")
+    other_list = make_list("Other List", content_house=other_house)
     mismatched = ListFighter(
         name="Test Fighter",
         list=other_list,
