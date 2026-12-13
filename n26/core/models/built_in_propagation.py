@@ -26,8 +26,10 @@ class BuiltInPropagationTask(Base):
 
     # Instance access returns the accessor. The assignment is the descriptor
     # Django installs; the annotation is the type-checker contract.
+    # ``contribute_to_class`` adds the status column. Nothing is assigned here.
+    status: str
     states: StateMachineAccessor
-    states = StateMachine(
+    states = StateMachine(  # ty: ignore[invalid-assignment]  # descriptor; the annotation is the accessor
         states=[
             ("PENDING", "Pending"),
             ("RUNNING", "Running"),

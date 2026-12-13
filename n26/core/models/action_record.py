@@ -97,7 +97,7 @@ class ActionAllowance(Base):
     source = models.ForeignKey(
         "n26.Assignment", on_delete=models.CASCADE, related_name="action_allowances"
     )
-    source_kind = models.CharField(max_length=20, choices=Source)
+    source_kind = models.CharField(max_length=20, choices=Source.choices)
     threshold = models.PositiveIntegerField(null=True, blank=True)
     rank_table = models.ForeignKey(
         "library.RankTable",
@@ -237,7 +237,7 @@ class ActionRecord(Base):
     )
     request_key = models.UUIDField()
     state = models.CharField(
-        max_length=20, choices=State, default=State.STARTED, db_index=True
+        max_length=20, choices=State.choices, default=State.STARTED, db_index=True
     )
     revision = models.PositiveIntegerField(default=0)
     source_assignment = models.ForeignKey(
@@ -293,9 +293,9 @@ class ActionRecord(Base):
                 )
         if self.allowance_id:
             errors = {}
-            if self.allowance.fighter_id != self.fighter_id:
+            if self.allowance.fighter_id != self.fighter_id:  # ty: ignore[missing-union-attribute]  # allowance_id is set, so the allowance row is present
                 errors["allowance"] = "This allowance belongs to another model."
-            elif self.allowance.action_id != self.action_id:
+            elif self.allowance.action_id != self.action_id:  # ty: ignore[missing-union-attribute]  # allowance_id is set, so the allowance row is present
                 errors["allowance"] = "This allowance belongs to another action."
             if errors:
                 raise ValidationError(errors)
@@ -411,8 +411,8 @@ class SkillSelection(Base):
     action_record = models.OneToOneField(
         ActionRecord, on_delete=models.CASCADE, related_name="skill_selection"
     )
-    mode = models.CharField(max_length=20, choices=Mode)
-    access = models.CharField(max_length=20, choices=Access)
+    mode = models.CharField(max_length=20, choices=Mode.choices)
+    access = models.CharField(max_length=20, choices=Access.choices)
     skill_set = models.ForeignKey(
         "library.Category",
         on_delete=models.PROTECT,

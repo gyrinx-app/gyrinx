@@ -105,7 +105,7 @@ class CampaignPlan(Base):
     campaign = models.ForeignKey(
         "n26.Campaign", on_delete=models.CASCADE, related_name="cycle_plans"
     )
-    mode = models.CharField(max_length=12, choices=Mode)
+    mode = models.CharField(max_length=12, choices=Mode.choices)
     starts_after_order = models.PositiveIntegerField(default=0)
     start_position = models.PositiveIntegerField(default=0)
     steps = models.JSONField(default=list)
@@ -206,15 +206,15 @@ class CampaignCycle(Base, Archived):
         errors = {}
         if self.phase_id and self.phase.campaign_id != self.campaign_id:
             errors["phase"] = "Select a phase from this campaign."
-        if self.source_plan_id and self.source_plan.campaign_id != self.campaign_id:
+        if self.source_plan_id and self.source_plan.campaign_id != self.campaign_id:  # ty: ignore[missing-union-attribute]  # source_plan_id is set, so the plan row is present
             errors["source_plan"] = "Select a plan from this campaign."
         if (self.source_plan_id is None) != (self.source_position is None):
             errors["source_plan"] = "Select both a source plan and source position."
         if self.phase_occurrence_id:
             occurrence = self.phase_occurrence
-            if occurrence.campaign_id != self.campaign_id:
+            if occurrence.campaign_id != self.campaign_id:  # ty: ignore[missing-union-attribute]  # phase_occurrence_id is set, so the block row is present
                 errors["phase_occurrence"] = "Select a phase block from this campaign."
-            elif occurrence.phase_id != self.phase_id:
+            elif occurrence.phase_id != self.phase_id:  # ty: ignore[missing-union-attribute]  # phase_occurrence_id is set, so the block row is present
                 errors["phase_occurrence"] = "Select a block for this cycle's phase."
         if errors:
             raise ValidationError(errors)
@@ -255,12 +255,12 @@ class CampaignSchedule(Base):
         errors = {}
         if (
             self.continuation_occurrence_id
-            and self.continuation_occurrence.campaign_id != self.campaign_id
+            and self.continuation_occurrence.campaign_id != self.campaign_id  # ty: ignore[missing-union-attribute]  # continuation_occurrence_id is set, so the block row is present
         ):
             errors["continuation_occurrence"] = (
                 "Select a phase block from this campaign."
             )
-        if self.current_cycle_id and self.current_cycle.campaign_id != self.campaign_id:
+        if self.current_cycle_id and self.current_cycle.campaign_id != self.campaign_id:  # ty: ignore[missing-union-attribute]  # current_cycle_id is set, so the cycle row is present
             errors["current_cycle"] = "Select a cycle from this campaign."
         if self.active_plan_id and self.active_plan.campaign_id != self.campaign_id:
             errors["active_plan"] = "Select a plan from this campaign."
@@ -310,7 +310,7 @@ class CampaignCycleTransition(Base):
         blank=True,
         related_name="transition",
     )
-    kind = models.CharField(max_length=16, choices=Kind)
+    kind = models.CharField(max_length=16, choices=Kind.choices)
     previous_cycle = models.ForeignKey(
         CampaignCycle,
         on_delete=models.RESTRICT,
