@@ -1,4 +1,4 @@
-import { render, screen } from "@testing-library/react";
+import { render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it } from "vitest";
 import { ActionBuilder, type ActionBuilderProps } from "./ActionBuilder";
@@ -13,6 +13,85 @@ const props: ActionBuilderProps = {
 };
 
 describe("action builder", () => {
+    it("retains separate pass and failure results and eligibility when revisiting an outcome", async () => {
+        const user = userEvent.setup();
+        const { container } = render(
+            <ActionBuilder
+                {...props}
+                profiles={[{ value: "maiden", label: "Death-Maiden" }]}
+                statuses={[
+                    { value: "active", label: "Active" },
+                    { value: "dead", label: "Dead" },
+                ]}
+                injuryResults={[
+                    { value: "critical", label: "Critical Injury" },
+                ]}
+                postCycleActions={[
+                    { value: "escort", label: "Medical Escort" },
+                ]}
+                draft={JSON.stringify({
+                    name: "Death Rites",
+                    outcomes: [{ name: "Convert", operation: "model_check" }],
+                })}
+            />,
+        );
+        const step = (name: string) =>
+            user.click(screen.getByRole("button", { name }));
+        await step("3. Outcomes");
+        await user.selectOptions(
+            screen.getByLabelText("Check results"),
+            "fighter",
+        );
+        await user.selectOptions(
+            screen.getByLabelText("Exclude these profiles"),
+            "maiden",
+        );
+        await user.selectOptions(
+            screen.getByLabelText(/Injury results that allow/),
+            "critical",
+        );
+        await user.selectOptions(
+            screen.getByLabelText("Warn about other actions on this fighter"),
+            "escort",
+        );
+        await user.click(screen.getByLabelText(/Warn if the selected fighter/));
+        const pass = within(screen.getByRole("group", { name: "On a pass" }));
+        const fail = within(
+            screen.getByRole("group", { name: "On a failure" }),
+        );
+        await user.selectOptions(
+            pass.getByLabelText("Convert to profile"),
+            "maiden",
+        );
+        await user.selectOptions(pass.getByLabelText("Set status"), "active");
+        await user.selectOptions(fail.getByLabelText("Set status"), "dead");
+        await user.click(
+            fail.getByLabelText("Move equipment to the gang stash"),
+        );
+        await step("4. Review");
+        await step("3. Outcomes");
+        expect(
+            (
+                within(
+                    screen.getByRole("group", { name: "On a failure" }),
+                ).getByLabelText("Set status") as HTMLSelectElement
+            ).value,
+        ).toBe("dead");
+        await step("4. Review");
+        const saved = JSON.parse(
+            container.querySelector<HTMLInputElement>('input[name="draft"]')!
+                .value,
+        ).outcomes[0];
+        expect(saved).toMatchObject({
+            checkMode: "fighter",
+            excludedProfiles: ["maiden"],
+            cycleInjuries: ["critical"],
+            conflictingActions: ["escort"],
+            warnPatientAction: true,
+            onPass: { profile: "maiden", status: "active" },
+            onFail: { status: "dead", stashEquipment: true },
+        });
+    });
     it("saves fighter details in display order and permits an empty list", async () => {
         const user = userEvent.setup();
         const { container } = render(

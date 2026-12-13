@@ -4876,6 +4876,12 @@ def test_death_rites_uses_authored_results_once(
     if sum(faces) <= 7:
         assert patient.membership.profile_id == destination.pk
         assert not kit.archived
+        inherited = Assignment.objects.get(
+            miniature_root=patient, rule=rule, archived=False
+        )
+        authoring.add_built_in(rule, gear)
+        with operation(gang, actor=player) as op:
+            assert not op.reconcile_defaults(inherited).created
         assert (
             Assignment.objects.filter(
                 miniature_root=patient, rule=old_rule, archived=False

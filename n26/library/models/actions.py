@@ -839,7 +839,7 @@ class ModelCheck(Content):
         blank=True,
         help_text="Allow critically injured or dead fighters with one of these injury results in the action's cycle.",
     )
-    warn_patient_action = models.BooleanField(default=False)
+    warn_patient_action = models.BooleanField(default=False, db_default=False)
     conflicting_actions = models.ManyToManyField("library.Action", blank=True)
 
     class Meta:

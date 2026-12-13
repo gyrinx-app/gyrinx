@@ -1403,7 +1403,7 @@ def _build_registry():
                 "stash_equipment": Bool(source=(FighterCheckResult, "stash_equipment")),
             },
             model=FighterCheckResult,
-            identity=None,
+            identity="profile",
         ),
         Spec(
             authoring.model_check,
@@ -1439,7 +1439,7 @@ def _build_registry():
                 ),
             },
             model=ModelCheck,
-            identity=None,
+            identity="stat",
         ),
         Spec(
             authoring.remove_selected_effects,
