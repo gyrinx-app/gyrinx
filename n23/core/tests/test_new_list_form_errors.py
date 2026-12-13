@@ -26,4 +26,6 @@ def test_invalid_new_list_post_stays_on_the_form_and_saves_nothing():
     form = response.context["form"]
     assert "name" in form.errors
     assert "content_house" in form.errors
+    # The page has to show the message, not only attach it to the form.
+    assert form.errors["name"][0] in response.content.decode()
     assert List.objects.count() == 0
