@@ -1,3 +1,5 @@
+from typing import TYPE_CHECKING
+
 from django.contrib.auth import get_user_model
 from django.db import models
 from django.utils.functional import cached_property
@@ -8,6 +10,9 @@ from gyrinx.state_machine import StateMachine, StateMachineDescriptor
 
 User = get_user_model()
 
+if TYPE_CHECKING:
+    from django.db.models.fields.related_descriptors import RelatedManager
+
 
 class Battle(AppBase):
     """
@@ -17,6 +22,9 @@ class Battle(AppBase):
     post-battle) so the app can guide players through setup and resolution. The
     state machine is forward-only.
     """
+
+    notes: RelatedManager[BattleNote]
+    participant_entries: RelatedManager[BattleParticipant]
 
     # Convenience constants for the state machine values.
     PRE_BATTLE = "pre_battle"

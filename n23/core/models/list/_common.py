@@ -23,7 +23,8 @@ def validate_category_override(value):
     """Validator to ensure category_override is in allowed list."""
     if value and value not in ALLOWED_CATEGORY_OVERRIDES:
         raise ValidationError(
-            f"Category override must be one of: {', '.join([c.label for c in ALLOWED_CATEGORY_OVERRIDES])}"
+            "Category override must be one of: "
+            + ", ".join(str(c.label) for c in ALLOWED_CATEGORY_OVERRIDES)
         )
 
 

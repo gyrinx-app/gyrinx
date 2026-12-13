@@ -64,6 +64,8 @@ class BaseAdmin(SimpleHistoryAdmin):
         if not self.has_change_permission(request, obj):
             raise PermissionDenied
         func = self.get_actions(request)[name][0]
+        if not callable(func):
+            raise PermissionDenied
         queryset = self.get_queryset(request).filter(pk=obj.pk)
         response = func(self, request, queryset)
         # Actions usually return None; bounce back to the change page so the

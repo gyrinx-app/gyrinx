@@ -356,6 +356,7 @@ class InterstitialSlotForm(forms.ModelForm):
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
         pack = self.fields["pack"]
+        assert isinstance(pack, forms.ModelChoiceField)
         pack.required = False
         pack.empty_label = "Same as the interstitial"
         if self.instance._state.adding:

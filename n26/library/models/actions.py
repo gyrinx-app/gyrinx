@@ -1,5 +1,7 @@
 """Actions and rank tables: authored capabilities a fighter may hold and use."""
 
+from typing import TYPE_CHECKING
+
 from django.core.exceptions import ValidationError
 from django.db import models
 from django.db.models.functions import Lower
@@ -14,6 +16,9 @@ from n26.library.models.assignable import (
     exclusive_has_no_trade_points,
 )
 from n26.library.models.base import Content
+
+if TYPE_CHECKING:
+    from django.db.models.fields.related_descriptors import RelatedManager
 
 
 class RankTable(Content, Assignable):
@@ -136,6 +141,8 @@ class Action(Content, Assignable, UsableBy):
     A fighter gets access when their fighter entry or a modifier grants the
     action. Timing, use price and allowances define when they can start it.
     """
+
+    use_price: RelatedManager[ActionPriceComponent]
 
     family = Family.MODEL
 

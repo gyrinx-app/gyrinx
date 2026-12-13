@@ -363,7 +363,11 @@ class CloneListFighterForm(forms.Form):
             ).queryset = ContentFighter.objects.filter(
                 house=fighter.list.content_house, is_stash=False
             )
-            self.fields["content_fighter"].content_house = fighter.list.content_house
+            setattr(  # noqa: B010
+                self.fields["content_fighter"],
+                "content_house",
+                fighter.list.content_house,
+            )
 
             if user:
                 model_choice(self.fields["list"]).queryset = List.objects.filter(
@@ -996,9 +1000,13 @@ class EditListFighterStatsForm(forms.Form):
             )
 
             # Store metadata for template rendering
-            self.fields[field_name].stat_def = stat_def
-            self.fields[field_name].is_first_of_group = stat_def.is_first_of_group
-            self.fields[field_name].base_value = placeholder
+            setattr(self.fields[field_name], "stat_def", stat_def)  # noqa: B010
+            setattr(  # noqa: B010
+                self.fields[field_name],
+                "is_first_of_group",
+                stat_def.is_first_of_group,
+            )
+            setattr(self.fields[field_name], "base_value", placeholder)  # noqa: B010
 
     def clean(self):
         """Validate that no smart quotes are used in stat values."""
@@ -1015,10 +1023,13 @@ class EditListFighterStatsForm(forms.Form):
                 and any(quote in value for quote in smart_quotes)
             ):
                 # Get a more user-friendly field label
-                if hasattr(self.fields[field_name], "full_name"):
-                    field_label = self.fields[field_name].full_name
-                elif hasattr(self.fields[field_name], "label"):
-                    field_label = self.fields[field_name].label
+                field = self.fields[field_name]
+                full_name = getattr(field, "full_name", None)
+                label = getattr(field, "label", None)
+                if full_name:
+                    field_label = full_name
+                elif label:
+                    field_label = label
                 else:
                     field_label = field_name
 

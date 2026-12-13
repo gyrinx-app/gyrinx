@@ -279,7 +279,7 @@ class AddArbitratorForm(forms.Form):
                 )
             if self.campaign.admins.filter(id=user.id).exists():
                 raise forms.ValidationError(
-                    f"{user.username} is already an arbitrator."
+                    f"{getattr(user, 'username', '')} is already an arbitrator."
                 )
         self.user_to_add = user
         return username
@@ -831,10 +831,7 @@ class CampaignListAttributeAssignmentForm(forms.Form):
                 required=False,
                 initial=current_assignments.first() if current_assignments else None,
                 label="",
-                empty_label=None,
-            )
-            choice_field(self.fields["values"]).choices = [("", "None")] + list(
-                choice_field(self.fields["values"]).choices
+                empty_label="None",
             )
         else:
             self.fields["values"] = forms.ModelMultipleChoiceField(

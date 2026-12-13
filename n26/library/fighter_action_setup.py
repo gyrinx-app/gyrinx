@@ -341,7 +341,10 @@ def _promotion_slot(recipe):
             offers_choice__isnull=False,
             targets_miniature__isnull=False,
         ):
-            conditions = modifier.targets_miniature.has_pickable
+            scope = modifier.targets_miniature
+            if scope is None:
+                continue
+            conditions = scope.has_pickable
             if not conditions.filter(negate=True, pickables=pick).exists():
                 condition = conditions.create(negate=True)
                 condition.pickables.add(pick)

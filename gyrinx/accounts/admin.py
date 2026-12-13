@@ -5,6 +5,7 @@ from allauth.account.internal.flows.email_verification import get_email_verifica
 from allauth.account.models import EmailAddress
 from django import forms
 from django.contrib import admin, messages
+from django.contrib.admin.exceptions import NotRegistered
 from django.contrib.auth.admin import GroupAdmin as BaseGroupAdmin
 from django.contrib.auth.admin import UserAdmin as BaseUserAdmin
 from django.contrib.auth.models import Group, User
@@ -480,7 +481,8 @@ class UserProfileAdmin(admin.ModelAdmin):
 
 @admin.register(User)
 class UserAdmin(BaseUserAdmin):
-    actions = list(BaseUserAdmin.actions) + [
+    actions = [
+        *list(getattr(BaseUserAdmin, "actions", None) or []),  # noqa: B009
         add_users_to_group,
         remove_users_from_group,
         grant_badge_to_users,
@@ -546,13 +548,16 @@ def show_verification_links(modeladmin, request, queryset):
 
 try:
     admin.site.unregister(EmailAddress)
-except admin.sites.NotRegistered:
+except NotRegistered:
     pass
 
 
 @admin.register(EmailAddress)
 class EmailAddressAdmin(AllauthEmailAddressAdmin):
-    actions = AllauthEmailAddressAdmin.actions + [show_verification_links]
+    actions = [
+        *list(getattr(AllauthEmailAddressAdmin, "actions", None) or []),  # noqa: B009
+        show_verification_links,
+    ]
 
     def has_add_permission(self, request):
         return False

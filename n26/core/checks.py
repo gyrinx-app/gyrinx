@@ -67,11 +67,13 @@ def every_condition_is_folded(app_configs, **kwargs):
         TargetsGang,
     ):
         declared = set(getattr(scope_model, "CONDITIONS", ()))
-        found = {
-            relation.get_accessor_name()
-            for relation in scope_model._meta.related_objects
-            if hasattr(relation.related_model, "as_condition")
-        }
+        found = set()
+        for relation in scope_model._meta.related_objects:
+            if not hasattr(relation.related_model, "as_condition"):
+                continue
+            accessor = relation.get_accessor_name()
+            if accessor is not None:
+                found.add(accessor)
         for name in sorted(found - declared):
             errors.append(
                 Error(

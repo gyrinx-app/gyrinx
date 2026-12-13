@@ -2,13 +2,13 @@
 
 from dataclasses import asdict, dataclass
 from datetime import date
-from typing import Protocol, TypedDict, runtime_checkable
+from typing import Protocol, TypedDict, cast, runtime_checkable
 from urllib.parse import urlencode
 
 from django.contrib.auth.models import AbstractBaseUser
 from django.core.paginator import Paginator
 from django.db import transaction
-from django.db.models import Count, F, Max, OuterRef, Q, Subquery, Window
+from django.db.models import Count, F, Max, OuterRef, Q, QuerySet, Subquery, Window
 from django.db.models.functions import Lag
 from django.urls import reverse
 
@@ -902,12 +902,14 @@ def _build_locked(
                 order_by=F("order").asc(),
             ),
             battle_count=Subquery(
-                _battles(campaign)
-                .filter(cycle_id=OuterRef("pk"), archived=False)
-                .order_by()
-                .values("cycle_id")
-                .annotate(total=Count("pk"))
-                .values("total")
+                cast(
+                    QuerySet,
+                    _battles(campaign)
+                    .filter(cycle_id=OuterRef("pk"), archived=False)
+                    .order_by()
+                    .annotate(total=Count("pk"))
+                    .values("total"),
+                )
             ),
         )
         .order_by("order"),

@@ -215,7 +215,7 @@ class QueuedTaskAdmin(admin.ModelAdmin):
         return f"{obj.attempts}/{obj.max_attempts}"
 
 
-@admin.register(TaskExecutionStateTransition)
+@admin.register(TaskExecutionStateTransition)  # ty: ignore[invalid-argument-type]
 class TaskExecutionStateTransitionAdmin(admin.ModelAdmin):
     list_display = [
         "id_short",

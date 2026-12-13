@@ -1,6 +1,7 @@
 from django.contrib import admin
 from django.contrib.flatpages.admin import FlatPageAdmin as BaseFlatPageAdmin
 from django.contrib.flatpages.models import FlatPage
+from django.http import HttpRequest
 from django.urls import reverse
 
 from gyrinx.pages.models import FlatPageOptions, FlatPageVisibility
@@ -68,20 +69,28 @@ class FlatPageOptionsInline(admin.StackedInline):
     max_num = 1
     can_delete = False
 
-    def formfield_for_dbfield(self, db_field, request=None, **kwargs):
+    def formfield_for_dbfield(
+        self, db_field, request: HttpRequest | None = None, **kwargs
+    ):
         # Django binds request with partial(). Callers that pass only the
         # field, including the introduction editor test, omit it.
         if db_field.name == "introduction":
             return db_field.formfield(
                 widget=rich_text_widget(rows=8, height="20vh"), required=False
             )
+        if request is None:
+            return super().formfield_for_dbfield(db_field, **kwargs)
         return super().formfield_for_dbfield(db_field, request, **kwargs)
 
 
 class FlatPageAdmin(BaseFlatPageAdmin):
-    def formfield_for_dbfield(self, db_field, request=None, **kwargs):
+    def formfield_for_dbfield(
+        self, db_field, request: HttpRequest | None = None, **kwargs
+    ):
         if db_field.name == "content":
             return db_field.formfield(widget=rich_text_widget(rows=30, height="66vh"))
+        if request is None:
+            return super().formfield_for_dbfield(db_field, **kwargs)
         return super().formfield_for_dbfield(db_field, request, **kwargs)
 
     inlines = [FlatPageOptionsInline, FlatPageVisibilityInline]

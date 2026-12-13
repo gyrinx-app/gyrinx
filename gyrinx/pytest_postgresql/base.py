@@ -8,12 +8,16 @@ from .creation import DatabaseCreation
 
 class DatabaseSchemaEditor(PostgreSQLSchemaEditor):
     @property
-    def sql_create_table(self):
+    def sql_create_table(self) -> str:
         sql = super().sql_create_table
         name = self.connection.settings_dict.get("NAME") or ""
         if name.startswith("test_"):
             return sql.replace("CREATE TABLE", "CREATE UNLOGGED TABLE", 1)
         return sql
+
+    @sql_create_table.setter
+    def sql_create_table(self, value: str) -> None:
+        self._sql_create_table = value
 
 
 class DatabaseWrapper(PostgreSQLWrapper):

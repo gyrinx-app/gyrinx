@@ -256,8 +256,10 @@ def browse(collection, terms=None, *, include_staged=False):
             *(
                 f"{name}__{listed}"
                 for name in ENTRY_ASSIGNABLE_FIELDS
-                if issubclass(
-                    CollectionEntry._meta.get_field(name).related_model, UsableBy
+                if (
+                    (related := CollectionEntry._meta.get_field(name).related_model)
+                    is not None
+                    and issubclass(related, UsableBy)
                 )
                 for listed in USABLE_BY_LISTS
             ),
@@ -265,8 +267,10 @@ def browse(collection, terms=None, *, include_staged=False):
             *(
                 f"{name}__{path}"
                 for name in ENTRY_ASSIGNABLE_FIELDS
-                if issubclass(
-                    CollectionEntry._meta.get_field(name).related_model, Optioned
+                if (
+                    (related := CollectionEntry._meta.get_field(name).related_model)
+                    is not None
+                    and issubclass(related, Optioned)
                 )
                 for path in OPTION_OFFER_PATHS
             ),

@@ -674,8 +674,9 @@ class RandomSkillForm(forms.Form):
 
             if available_skills.exists():
                 random_skill = available_skills.order_by("?").first()
-                self.initial["skill_id"] = random_skill.id
-                self.skill = random_skill
+                if random_skill is not None:
+                    self.initial["skill_id"] = random_skill.id
+                    self.skill = random_skill
 
 
 class OtherAdvancementForm(forms.Form):
@@ -782,5 +783,6 @@ class EquipmentAssignmentSelectionForm(forms.Form):
         cleaned_data = super().clean()
         assert cleaned_data is not None
         if self._no_options_available:
-            raise ValidationError(self._no_options_error_message)
+            message = self._no_options_error_message or "No available options."
+            raise ValidationError(message)
         return cleaned_data

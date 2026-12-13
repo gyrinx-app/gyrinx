@@ -572,7 +572,11 @@ def _option_offer_paths():
     """
     for name in ASSIGNABLE_FIELDS:
         kind = Assignment._meta.get_field(name).related_model
-        if issubclass(kind, Optioned) and getattr(kind, "family", None) == Family.GEAR:
+        if (
+            kind is not None
+            and issubclass(kind, Optioned)
+            and getattr(kind, "family", None) == Family.GEAR
+        ):
             yield f"{name}__options__group"
 
 

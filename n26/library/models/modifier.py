@@ -19,7 +19,7 @@ Nothing here stores rules text — see n26/library/models/AGENTS.md.
 """
 
 from dataclasses import dataclass
-from typing import ClassVar
+from typing import TYPE_CHECKING, ClassVar
 
 from django.core.exceptions import ValidationError
 from django.db import models
@@ -30,6 +30,9 @@ from django.utils.text import capfirst
 from n26.core.constraints import exactly_one_of
 from n26.core.status import Status
 from n26.library.models.base import Content
+
+if TYPE_CHECKING:
+    from django.db.models.fields.related_descriptors import RelatedManager
 
 #: The kinds of thing a scope can select.
 MODEL = "model"
@@ -166,6 +169,8 @@ class TargetsMiniature(models.Model):
     through that engine, as every persisted selector's does. See
     design/selectors.md.
     """
+
+    has_pickable: RelatedManager[HasPickable]
 
     # Django's metaclass installs ``_meta`` on each concrete scope.
     _meta: ClassVar[Options]

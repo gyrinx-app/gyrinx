@@ -30,6 +30,7 @@ assignables.
 
 import random
 from dataclasses import dataclass
+from typing import TYPE_CHECKING
 
 from django.core.exceptions import ValidationError
 from django.db import models
@@ -42,6 +43,9 @@ from n26.library.models.assignable import (
     exclusive_has_no_trade_points,
 )
 from n26.library.models.base import Content
+
+if TYPE_CHECKING:
+    from django.db.models.fields.related_descriptors import RelatedManager
 
 
 class SlotType(Content):
@@ -374,6 +378,8 @@ class Picklist(Content):
     A list that names dice is a roll table: its members claim bands of
     rolls, and it says how a roll finds its row.
     """
+
+    members: RelatedManager[PicklistMember]
 
     family = Family.CHOICE
 

@@ -71,7 +71,10 @@ class BroadcastForm(forms.Form):
     def clean(self):
         cleaned = super().clean()
         assert cleaned is not None
-        audience = get_broadcast_audience(cleaned.get("audience"))
+        audience_key = cleaned.get("audience")
+        audience = get_broadcast_audience(
+            audience_key if isinstance(audience_key, str) else ""
+        )
         if audience and audience.field_name and not cleaned.get(audience.field_name):
             self.add_error(audience.field_name, audience.field_required_error)
         return cleaned
