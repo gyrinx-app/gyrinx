@@ -236,6 +236,14 @@ def effect_options(model):
     ]
 
 
+def list_props(response):
+    """Read the post-battle list island."""
+    document = BeautifulSoup(response.content, "html.parser")
+    host = document.select_one('[data-react-name="post-battle-list"]')
+    assert host is not None, response.content.decode()[:500]
+    return json.loads(document.find(id=host["data-react-props"]).string)
+
+
 def html_fields(response, **changes):
     """Submit the controls the browser received, including all hidden versions."""
     document = BeautifulSoup(response.content, "html.parser")
@@ -243,6 +251,19 @@ def html_fields(response, **changes):
         "form", method="post"
     )
     if form is None:
+        list_host = document.select_one('[data-react-name="post-battle-list"]')
+        if list_host is not None:
+            start = json.loads(document.find(id=list_host["data-react-props"]).string)[
+                "start"
+            ]
+            return with_first_credits(
+                {
+                    "request_key": [start["requestKey"]],
+                    "date": [start["date"]],
+                    "reference": [start["reference"]],
+                },
+                changes,
+            )
         host = document.select_one('[data-react-name="post-battle"]')
         assert host is not None
         props = json.loads(document.find(id=host["data-react-props"]).string)
@@ -331,7 +352,19 @@ def record_results_form(response, url):
 
 
 def record_results_fields(response, url):
-    form = record_results_form(response, url)
+    document = BeautifulSoup(response.content, "html.parser")
+    form = document.find("form", action=url)
+    if form is None:
+        entry = next(
+            (
+                row
+                for row in list_props(response)["campaign"]["entries"]
+                if row["startUrl"] == url
+            ),
+            None,
+        )
+        assert entry is not None
+        return {"request_key": entry["requestKey"]}
     return {
         element["name"]: element.get("value", "")
         for element in form.select("input[name]")
@@ -691,22 +724,26 @@ class TestReportGroups:
             reference="A separate battle",
         )
         response = client.get(start_url(table, standalone=True))
-        document = BeautifulSoup(response.content, "html.parser")
-        campaign_group = document.select_one("#campaign-battles")
-        standalone_group = document.select_one("#standalone-reports")
+        props = list_props(response)
         destination = receipt_url(report) if applied else editor_url(report)
-        assert len(document.find_all("a", href=destination)) == 1
-        assert campaign_group.find("a", href=destination).get_text(strip=True) == (
-            "View results" if applied else "Continue draft"
+        campaign_links = [
+            entry["href"] for entry in props["campaign"]["entries"] if entry["href"]
+        ]
+        standalone_links = [row["href"] for row in props["standalone"]["reports"]]
+        assert campaign_links.count(destination) == 1
+        matched = next(
+            entry
+            for entry in props["campaign"]["entries"]
+            if entry["href"] == destination
         )
-        assert campaign_group.find("a", href=start_url(table)) is None
-        assert campaign_group.find("form", action=start_url(table)) is None
-        assert standalone_group.find("a", href=destination) is None
-        assert len(document.find_all("a", href=editor_url(standalone))) == 1
-        assert standalone_group.find("a", href=editor_url(standalone)) is not None
-        assert campaign_group.find("a", href=editor_url(standalone)) is None
-        assert "Saved reports" not in document.get_text()
-        assert "Start a standalone report" in standalone_group.get_text()
+        assert matched["label"] == ("View results" if applied else "Continue draft")
+        assert start_url(table) not in campaign_links
+        assert all(not entry["startUrl"] for entry in props["campaign"]["entries"])
+        assert destination not in standalone_links
+        assert standalone_links.count(editor_url(standalone)) == 1
+        assert editor_url(standalone) not in campaign_links
+        assert "Saved reports" not in response.content.decode()
+        assert props["start"]["action"]
 
     def test_other_gangs_reports_do_not_change_this_gangs_battle_action(
         self, client, table, gang_type
@@ -729,36 +766,37 @@ class TestReportGroups:
             battle=table.battle,
             request_key=uuid4(),
         )
-        document = BeautifulSoup(
-            client.get(start_url(table, standalone=True)).content, "html.parser"
-        )
-        assert len(document.find_all("form", action=start_url(table))) == 1
-        assert document.find("a", href=editor_url(report)) is None
-        assert "Continue draft" not in document.get_text()
+        props = list_props(client.get(start_url(table, standalone=True)))
+        starts = [
+            entry
+            for entry in props["campaign"]["entries"]
+            if entry["startUrl"] == start_url(table)
+        ]
+        assert len(starts) == 1
+        assert starts[0]["label"] == "Record results"
+        hrefs = [
+            *(entry["href"] for entry in props["campaign"]["entries"]),
+            *(row["href"] for row in props["standalone"]["reports"]),
+        ]
+        assert editor_url(report) not in hrefs
+        assert "Continue draft" not in str(props)
 
     def test_empty_groups_are_named_and_keep_the_standalone_form(self, client, table):
         with campaign_operation(table.campaign, actor=table.arbitrator) as act:
             act.archive()
-        document = BeautifulSoup(
-            client.get(start_url(table, standalone=True)).content, "html.parser"
-        )
-        assert (
-            document.select_one("#campaign-battles h2").get_text(strip=True)
-            == "Campaign battles"
-        )
-        assert (
-            document.select_one("#standalone-reports h2").get_text(strip=True)
-            == "Standalone reports"
-        )
-        assert "No campaign battles yet." in document.get_text()
-        assert "No standalone reports yet." in document.get_text()
-        assert document.select_one("#standalone-reports form[method=post]") is not None
+        props = list_props(client.get(start_url(table, standalone=True)))
+        assert props["campaign"]["title"] == "Campaign battles"
+        assert props["standalone"]["title"] == "Standalone reports"
+        assert props["campaign"]["empty"].startswith("No campaign battles yet.")
+        assert props["standalone"]["empty"] == "No standalone reports yet."
+        assert props["start"]["date"]
+        assert props["start"]["requestKey"]
 
     @pytest.mark.parametrize("unavailable", ["archived", "removed"])
     def test_unavailable_drafts_stay_with_their_battle_without_broken_links(
         self, client, table, unavailable
     ):
-        report = start(client, table)
+        start(client, table)
         if unavailable == "archived":
             with campaign_operation(table.campaign, actor=table.arbitrator) as act:
                 act.archive()
@@ -767,20 +805,16 @@ class TestReportGroups:
             # A legacy participant list may not include the gang its report names.
             table.battle.gangs.remove(table.gang)
             explanation = "This gang is no longer a participant in this battle."
-        document = BeautifulSoup(
-            client.get(start_url(table, standalone=True)).content, "html.parser"
-        )
-        campaign_group = document.select_one("#campaign-battles")
-        assert table.battle.title in campaign_group.get_text()
-        assert "Draft saved" in campaign_group.get_text()
-        assert explanation in campaign_group.get_text()
-        assert document.find("a", href=editor_url(report)) is None
-        assert document.find("a", href=start_url(table)) is None
-        assert document.find("form", action=start_url(table)) is None
-        assert (
-            table.battle.title
-            not in document.select_one("#standalone-reports").get_text()
-        )
+        props = list_props(client.get(start_url(table, standalone=True)))
+        (entry,) = props["campaign"]["entries"]
+        assert entry["title"] == table.battle.title
+        assert "Draft saved" in entry["saved"]
+        assert entry["unavailable"] == explanation
+        assert entry["href"] == ""
+        assert entry["startUrl"] == ""
+        assert table.battle.title not in [
+            row["title"] for row in props["standalone"]["reports"]
+        ]
 
     def test_older_reports_remain_reachable_in_their_own_groups(self, client, table):
         report = start(client, table)
@@ -802,14 +836,15 @@ class TestReportGroups:
         first = client.get(url)
         assert len(first.context["campaign_entries"]) == 30
         assert len(first.context["standalone_page"]) == 50
-        second = client.get(url, {"campaign_page": 2, "standalone_page": 2})
-        document = BeautifulSoup(second.content, "html.parser")
-        campaign_group = document.select_one("#campaign-battles")
-        standalone_group = document.select_one("#standalone-reports")
-        assert campaign_group.find("a", href=editor_url(report)) is not None
-        assert standalone_group.find("a", href=editor_url(standalone[0])) is not None
-        campaign_previous = campaign_group.select_one("nav a[href]")["href"]
-        standalone_previous = standalone_group.select_one("nav a[href]")["href"]
+        second = list_props(client.get(url, {"campaign_page": 2, "standalone_page": 2}))
+        assert editor_url(report) in [
+            entry["href"] for entry in second["campaign"]["entries"]
+        ]
+        assert editor_url(standalone[0]) in [
+            row["href"] for row in second["standalone"]["reports"]
+        ]
+        campaign_previous = second["campaign"]["pages"]["previous"]
+        standalone_previous = second["standalone"]["pages"]["previous"]
         assert parse_qs(urlsplit(campaign_previous).query) == {
             "campaign_page": ["1"],
             "standalone_page": ["2"],
@@ -1016,6 +1051,26 @@ class TestStartingAndResuming:
         assert response.json()["saved"]
         assert first_credits(report.draft) == "15"
         assert xp_value(table.models[0]) == 0
+
+    def test_json_standalone_start_opens_the_editor(
+        self, client, table, endpoint_result
+    ):
+        url = start_url(table, standalone=True)
+        props = list_props(client.get(url))
+        payload = {
+            "date": "2026-09-20",
+            "reference": "Stand-off",
+            "request_key": props["start"]["requestKey"],
+        }
+        saved = client.post(url, payload, HTTP_ACCEPT="application/json")
+        body = endpoint_result(saved)
+        report = PostBattleReport.objects.get(gang=table.gang)
+        assert body["nextUrl"] == editor_url(report)
+        assert report.battle_id is None
+        assert report.reference == "Stand-off"
+        again = client.post(url, payload, HTTP_ACCEPT="application/json")
+        assert again.json()["nextUrl"] == body["nextUrl"]
+        assert PostBattleReport.objects.filter(gang=table.gang).count() == 1
 
 
 class TestApplyingAndCorrecting:
@@ -1768,6 +1823,26 @@ class TestRecordResultsEntry:
         assert props["savedAt"]
         assert props["generation"] == str(report.generation)
         assert props["revision"] == report.draft_revision
+
+    def test_json_list_starts_the_campaign_report(self, client, table, endpoint_result):
+        page = list_props(client.get(start_url(table, standalone=True)))
+        entry = next(row for row in page["campaign"]["entries"] if row["startUrl"])
+        saved = client.post(
+            entry["startUrl"],
+            {"request_key": entry["requestKey"]},
+            HTTP_ACCEPT="application/json",
+        )
+        body = endpoint_result(saved)
+        report = PostBattleReport.objects.get(gang=table.gang)
+        assert body["nextUrl"] == editor_url(report)
+        assert report.battle_id == table.battle.pk
+        again = client.post(
+            entry["startUrl"],
+            {"request_key": str(uuid4())},
+            HTTP_ACCEPT="application/json",
+        )
+        assert again.json()["nextUrl"] == body["nextUrl"]
+        assert PostBattleReport.objects.filter(gang=table.gang).count() == 1
 
 
 def refresh(client, report, response, model, *, after=None, navigate=True, **changes):
