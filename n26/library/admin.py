@@ -91,6 +91,7 @@ class GangTypeForm(forms.ModelForm):
 
     def clean(self):
         cleaned = super().clean()
+        assert cleaned is not None
         artwork.clean_onto(self, cleaned, "icon_url", "icon_url_upload")
         return cleaned
 

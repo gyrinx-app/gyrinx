@@ -1,6 +1,6 @@
 import logging
 from collections import OrderedDict, defaultdict
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Self
 
 from django.conf import settings
 from django.contrib import admin
@@ -37,6 +37,8 @@ from n23.core.tasks import (
 from n23.models import FighterCategoryChoices, format_cost_display
 
 if TYPE_CHECKING:
+    from django.db.models.fields.related_descriptors import RelatedManager
+
     from n23.core.models.list.fighter import ListFighter
 
 logger = logging.getLogger(__name__)
@@ -136,7 +138,7 @@ class ListQuerySet(models.QuerySet):
         )
 
 
-class ListManager(HistoryAwareManager):
+class ListManager[ModelT: models.Model](HistoryAwareManager[ModelT]):
     def create_with_facts(self, user=None, **kwargs):
         """
         Create a List and immediately calculate facts from database.
@@ -176,9 +178,22 @@ class ListManager(HistoryAwareManager):
 
         return obj
 
+    def with_latest_actions(self):
+        return self.get_queryset().with_latest_actions()
+
+    def with_related_data(self, with_fighters=False, packs=None):
+        return self.get_queryset().with_related_data(
+            with_fighters=with_fighters, packs=packs
+        )
+
+    def with_fighter_data(self, packs=None):
+        return self.get_queryset().with_fighter_data(packs=packs)
+
 
 class List(AppBase):
     """A List is a reusable collection of fighters."""
+
+    listfighter_set: RelatedManager[ListFighter]
 
     # Status choices
     LIST_BUILDING = "list_building"
@@ -1492,4 +1507,5 @@ class List(AppBase):
 
         return reverse("core:list", args=[str(self.id)])
 
+    objects: ListManager[Self]
     objects = ListManager.from_queryset(ListQuerySet)()

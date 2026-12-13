@@ -1,14 +1,9 @@
-from typing import Self
-
 from django.db import models
 
 from gyrinx.models import Base
-from gyrinx.typed_manager import ModelObjects
 
 
 class WebhookRequest(Base):
-    objects: ModelObjects[Self]
-
     source = models.CharField(max_length=150, blank=False, null=False)
     event = models.CharField(max_length=150, blank=True, null=False)
     payload = models.JSONField()

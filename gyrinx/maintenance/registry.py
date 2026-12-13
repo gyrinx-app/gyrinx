@@ -2,6 +2,8 @@ import datetime
 from collections.abc import Callable
 from dataclasses import dataclass
 
+from django.utils.functional import Promise
+
 __all__ = [
     "MaintenanceOperation",
     "all_operations",
@@ -15,8 +17,9 @@ __all__ = [
 @dataclass(frozen=True)
 class MaintenanceOperation:
     operation: str
-    name: str
-    description: str = ""
+    # Choice labels are lazy translation proxies. They render as text.
+    name: str | Promise
+    description: str | Promise = ""
     view: Callable | None = None
     slug: str | None = None
     detail_template: str | None = None
@@ -55,6 +58,6 @@ def resolve_operation(operation: str | None) -> MaintenanceOperation | None:
     return _operations.get(operation) if operation else None
 
 
-def operation_label(operation: str) -> str:
+def operation_label(operation: str) -> str | Promise:
     known = _operations.get(operation)
     return known.name if known else operation

@@ -1,5 +1,4 @@
 import uuid
-from typing import Self
 
 from django.conf import settings
 from django.core.exceptions import ValidationError
@@ -23,7 +22,6 @@ from gyrinx.badges import (
     rank_for_tier_title,
 )
 from gyrinx.models import Archived, Base
-from gyrinx.typed_manager import ModelObjects
 
 
 class PatreonStatus(models.TextChoices):
@@ -33,8 +31,6 @@ class PatreonStatus(models.TextChoices):
 
 
 class Badge(Base, Archived):
-    objects: ModelObjects[Self]
-
     slug = models.SlugField(
         max_length=50,
         unique=True,
@@ -113,8 +109,6 @@ class Badge(Base, Archived):
 
 
 class BadgeGrant(Base):
-    objects: ModelObjects[Self]
-
     class Audience(models.TextChoices):
         USER = "user", "A single person"
         EVERYONE = "everyone", "Everyone"
@@ -204,8 +198,6 @@ def _clear_badge_cache(sender, **kwargs):
 
 
 class UserProfile(Base):
-    objects: ModelObjects[Self]
-
     user = models.OneToOneField(
         settings.AUTH_USER_MODEL,
         on_delete=models.CASCADE,

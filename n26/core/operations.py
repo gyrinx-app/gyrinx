@@ -386,11 +386,16 @@ def _movement_note(moved, reason):
 
     Truncate the reason first so the recorded numeric movement remains intact.
     """
+    from django.db import models
+
     from n26.core.models import LedgerEvent
 
     if not reason:
         return moved
-    room = LedgerEvent._meta.get_field("note").max_length - len(moved) - len(": ")
+    note = LedgerEvent._meta.get_field("note")
+    assert isinstance(note, models.CharField)
+    assert note.max_length is not None
+    room = note.max_length - len(moved) - len(": ")
     if len(reason) > room:
         reason = reason[: max(0, room - 1)] + "…"
     return f"{moved}: {reason}"

@@ -9,17 +9,19 @@ This module contains:
 - ContentStatlineStat: Individual stat values within a statline
 """
 
-from typing import Self
+from typing import TYPE_CHECKING
 
 from django.core.exceptions import ValidationError
 from django.db import models
 from multiselectfield import MultiSelectField
 from simple_history.models import HistoricalRecords
 
-from gyrinx.typed_manager import ContentObjects
 from n23.models import FighterCategoryChoices
 
 from .base import Content
+
+if TYPE_CHECKING:
+    from django.db.models.fields.related_descriptors import RelatedManager
 
 
 class ContentStat(Content):
@@ -90,6 +92,8 @@ class ContentStatlineType(Content):
     different sets of statistics.
     """
 
+    stats: RelatedManager[ContentStatlineTypeStat]
+
     help_text = "Represents a type of statline with its own set of stats (e.g., Fighter, Vehicle)."
     name = models.CharField(max_length=255, unique=True)
     default_for_categories = MultiSelectField(
@@ -115,8 +119,6 @@ class ContentStatlineTypeStat(Content):
     This allows the same stat to be used across multiple statline types
     with different positions and display settings.
     """
-
-    objects: ContentObjects[Self]
 
     help_text = "Links a stat definition to a statline type with positioning and display settings."
     statline_type = models.ForeignKey(
@@ -166,6 +168,8 @@ class ContentStatline(Content):
     """
     Stores actual stat values for a ContentFighter using a flexible statline type.
     """
+
+    stats: RelatedManager[ContentStatlineStat]
 
     help_text = (
         "Stores the actual stat values for a fighter using a custom statline type."
@@ -223,8 +227,6 @@ class ContentStatlineStat(Content):
     """
     Stores a single stat value for a ContentStatline.
     """
-
-    objects: ContentObjects[Self]
 
     help_text = "Stores a single stat value for a fighter's statline."
     statline = models.ForeignKey(

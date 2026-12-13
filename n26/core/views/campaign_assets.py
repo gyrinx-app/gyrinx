@@ -6,6 +6,7 @@ from hashlib import sha256
 
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required
+from django.contrib.messages.storage.base import BaseStorage
 from django.core import signing
 from django.core.paginator import Paginator
 from django.http import Http404, JsonResponse
@@ -63,6 +64,7 @@ def _edit_feedback(request, result):
     payload = json.dumps(result.form.cleaned_data, sort_keys=True)
     tag = "holding-" + sha256(payload.encode()).hexdigest()
     storage = messages.get_messages(request)
+    assert isinstance(storage, BaseStorage)
     queued = any(tag in (message.extra_tags or "").split() for message in storage)
     storage.used = False
     if not queued:

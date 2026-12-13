@@ -1,12 +1,10 @@
 import logging
-from typing import Self
 
 from django.core.exceptions import ValidationError
 from django.db import models
 from simple_history.models import HistoricalRecords
 
 from gyrinx.models import Archived, Base
-from gyrinx.typed_manager import ModelObjects
 from n23.content.models import (
     ContentPsykerPower,
 )
@@ -18,8 +16,6 @@ pylist = list
 
 class ListFighterPsykerPowerAssignment(Base, Archived):
     """A ListFighterPsykerPowerAssignment is a link between a ListFighter and a Psyker Power."""
-
-    objects: ModelObjects[Self]
 
     help_text = "A ListFighterPsykerPowerAssignment is a link between a ListFighter and a Psyker Power."
     list_fighter = models.ForeignKey(

@@ -683,6 +683,7 @@ class BattleForm(ScenarioComponentsMixin, forms.Form):
         from n26.core.models import Battle
 
         cleaned = super().clean()
+        assert cleaned is not None
         if self.is_bound and self.data.get("stake") and "stake" not in self.fields:
             self.add_error(
                 None, "The available stakes changed. Reload the battle before saving."
@@ -751,6 +752,7 @@ class BattleOutcomeForm(forms.Form):
         from n26.core.models import Battle
 
         cleaned = super().clean()
+        assert cleaned is not None
         if "result" in cleaned and "winners" in cleaned:
             try:
                 Battle.validate_outcome(
@@ -808,6 +810,7 @@ class AddAssetForm(forms.Form):
         from uuid import uuid4
 
         data = super().clean()
+        assert data is not None
         data["request_key"] = data.get("request_key") or uuid4()
         assets = data.get("asset")
         if assets is not None and len(assets) > 1 and data.get("name"):
@@ -1061,6 +1064,7 @@ class PoolRollForm(RollAssetForm):
         from uuid import uuid4
 
         data = super().clean()
+        assert data is not None
         data["request_key"] = data.get("request_key") or uuid4()
         if (data.get("count") or 0) > 1 and data.get("rolled") is not None:
             self.add_error("rolled", "Set the number to 1 to use your own roll.")
@@ -1292,6 +1296,7 @@ class ScenarioGeneratorForm(forms.Form):
 
     def clean(self):
         cleaned = super().clean()
+        assert cleaned is not None
         if (
             not self.errors
             and not ("generate" not in self.data and self.referenced_side_job_sets)
@@ -1596,6 +1601,7 @@ class TableEntryForm(forms.Form):
         from n26.library.models import Dice
 
         cleaned = super().clean()
+        assert cleaned is not None
         if self.table is None or not self.table.dice:
             return cleaned
         dice = Dice(self.table.dice)
@@ -1624,6 +1630,7 @@ class CampaignLogFilterForm(forms.Form):
 
     def clean(self):
         cleaned = super().clean()
+        assert cleaned is not None
         start, end = cleaned.get("from_date"), cleaned.get("to_date")
         if start and end and end < start:
             self.add_error("to_date", "Choose an end date on or after the start date.")
@@ -1719,6 +1726,7 @@ class CampaignRollForm(forms.Form):
         from n26.core.models import CampaignRoll
 
         cleaned = super().clean()
+        assert cleaned is not None
         miniature, gang = cleaned.get("miniature"), cleaned.get("gang")
         if miniature is not None and (
             gang is None or miniature.membership.gang_id != gang.pk
@@ -1866,6 +1874,7 @@ class RollTacticsForm(forms.Form):
 
     def clean(self):
         cleaned = super().clean()
+        assert cleaned is not None
         if self.to_generate < 1:
             raise forms.ValidationError("This gang has no tactics to roll for.")
         if cleaned.get("how") == "all":

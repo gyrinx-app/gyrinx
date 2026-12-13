@@ -14,6 +14,7 @@ canonical cost, credits, or audit — a crew is a virtual overlay.
 from django import forms
 from django.utils.html import format_html
 
+from gyrinx.forms import choice_field, model_choice
 from n23.core.handlers.crew import (
     CREW_ALWAYS_INCLUDED,
     CREW_ELIGIBILITY_STATES,
@@ -207,7 +208,7 @@ class CrewForm(forms.Form):
             self.eligible_fighters = []
             self.eligible_count = self.eligible.count()
         else:
-            picks_field = self.fields["chosen_fighters"]
+            picks_field = model_choice(self.fields["chosen_fighters"])
             picks_field.queryset = self.eligible
             # Evaluate the eligible fighters once, through the field's own
             # queryset: the checkboxes, the count, and the equipment-set selects
@@ -288,6 +289,7 @@ class CrewForm(forms.Form):
 
     def clean(self):
         cleaned = super().clean()
+        assert cleaned is not None
         picks = list(cleaned.get("chosen_fighters") or [])
 
         # Which card each chosen fighter brings. Only the ticked fighters count:
@@ -453,6 +455,7 @@ class CrewSetupForm(forms.Form):
 
     def clean(self):
         cleaned = super().clean()
+        assert cleaned is not None
         # Recombine the structured dice widgets into the stored spec (blank for
         # Custom, which has no random component).
         spec = (
@@ -614,7 +617,7 @@ class CrewLineItemForm(forms.ModelForm):
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
         # Phrased as answers to "how are you paying for it?".
-        self.fields["payment"].choices = [
+        choice_field(self.fields["payment"]).choices = [
             (Crew.PAY_FREE, "It's free"),
             (Crew.PAY_CREDITS, "Buying it with credits"),
             (Crew.PAY_ALLOWANCE, "Using balancing"),
@@ -639,6 +642,7 @@ class CrewLineItemForm(forms.ModelForm):
 
     def clean(self):
         cleaned = super().clean()
+        assert cleaned is not None
         payment = cleaned.get("payment")
         # Free means free, whatever was typed in the cost box.
         if payment == Crew.PAY_FREE:

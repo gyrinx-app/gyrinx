@@ -5,12 +5,8 @@ This module contains:
 - ContentCounter: Named counter that can be attached to specific content fighters
 """
 
-from typing import Self
-
 from django.db import models
 from simple_history.models import HistoricalRecords
-
-from gyrinx.typed_manager import ContentObjects
 
 from .base import Content
 
@@ -22,8 +18,6 @@ class ContentCounter(Content):
     Counters track numeric values per fighter (e.g. Kill Count, Glitch Count).
     The actual per-fighter values are stored in ListFighterCounter (core app).
     """
-
-    objects: ContentObjects[Self]
 
     help_text = "A named counter attached to specific fighter types."
 

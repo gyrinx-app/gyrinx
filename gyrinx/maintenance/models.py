@@ -1,13 +1,12 @@
 import uuid
 from collections.abc import Callable
-from typing import ClassVar, Self
+from typing import ClassVar
 
 from django.contrib.auth import get_user_model
 from django.core.exceptions import ObjectDoesNotExist
 from django.db import models
 
 from gyrinx.maintenance.registry import operation_label
-from gyrinx.typed_manager import ModelObjects
 
 User = get_user_model()
 
@@ -21,7 +20,6 @@ class Backfill(models.Model):
         FAILED = "failed", "Failed"
         CANCELLED = "cancelled", "Cancelled"
 
-    objects: ModelObjects[Self]
     DoesNotExist: ClassVar[type[ObjectDoesNotExist]]
     status: str
     error: str

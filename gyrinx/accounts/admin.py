@@ -213,13 +213,14 @@ def add_profiles_to_group(modeladmin, request, queryset):
         try:
             group = Group.objects.get(pk=group_pk)
             users = User.objects.filter(profile__pk__in=selected)
+            membership = getattr(group, "user_set")  # noqa: B009
             already_in = set(
-                group.user_set.filter(id__in=users).values_list("id", flat=True)
+                membership.filter(id__in=users).values_list("id", flat=True)
             )
             to_add = users.exclude(id__in=already_in)
             count = to_add.count()
             if count:
-                group.user_set.add(*to_add)
+                membership.add(*to_add)
             modeladmin.message_user(
                 request,
                 f"Added {count} user(s) to {group.name}"
@@ -318,6 +319,7 @@ class BadgeForm(forms.ModelForm):
 
     def clean(self):
         cleaned = super().clean()
+        assert cleaned is not None
         artwork.clean_onto(
             self,
             cleaned,

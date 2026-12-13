@@ -1,16 +1,11 @@
 """Campaign dice rolls retain the raw result separately from its modifier."""
 
-from typing import Self
-
 from django.db import models
 
-from gyrinx.typed_manager import ModelObjects
 from n26.core.models.abstract import Base
 
 
 class CampaignRoll(Base):
-    objects: ModelObjects[Self]
-
     class Dice(models.TextChoices):
         D3 = "d3", "D3"
         D6 = "d6", "D6"

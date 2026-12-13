@@ -13,6 +13,7 @@ See design/collections.md.
 """
 
 from dataclasses import dataclass
+from typing import Self
 
 from django.core.exceptions import ValidationError
 from django.db import models
@@ -27,7 +28,7 @@ from n26.library.models.assignable import (
     UsableBy,
     exclusive_has_no_trade_points,
 )
-from n26.library.models.base import Content, ContentQuerySet
+from n26.library.models.base import Content, ContentManager, ContentQuerySet
 
 #: What a collection entry may name. Not traits or injuries — those are
 #: never bought — and not collections (a list does not contain a list;
@@ -143,7 +144,7 @@ def entryable_kinds():
     }
 
 
-class CollectionQuerySet(ContentQuerySet):
+class CollectionQuerySet[ModelT: models.Model](ContentQuerySet[ModelT]):
     """Narrowing helpers for collections. Opt-in, like every other one."""
 
     def containing(self, *families):
@@ -196,7 +197,23 @@ class CollectionQuerySet(ContentQuerySet):
         )
 
 
-CollectionManager = models.Manager.from_queryset(CollectionQuerySet)
+class CollectionManager[ModelT: models.Model](ContentManager[ModelT]):
+    _queryset_class = CollectionQuerySet
+
+    def get_queryset(self) -> CollectionQuerySet[ModelT]:
+        found = super().get_queryset()
+        if not isinstance(found, CollectionQuerySet):
+            raise TypeError
+        return found
+
+    def filter(self, *args, **kwargs) -> CollectionQuerySet[ModelT]:
+        found = super().filter(*args, **kwargs)
+        if not isinstance(found, CollectionQuerySet):
+            raise TypeError
+        return found
+
+    def containing(self, *families) -> CollectionQuerySet[ModelT]:
+        return self.get_queryset().containing(*families)
 
 
 #: Every extra an entry may state, whatever collection holds it — the
@@ -288,6 +305,7 @@ class Collection(Content, Assignable):
         """
         return ENTRY_ASKS if self.prices_its_entries else ()
 
+    objects: CollectionManager[Self]
     objects = CollectionManager()
 
     class Meta:

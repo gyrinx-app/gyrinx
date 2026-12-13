@@ -77,7 +77,8 @@ def plan_variant():
         offers_choice__isnull=False,
         offers_choice__of_kind__model="affiliation",
     ).select_related("offers_choice", "offers_choice__from_section"):
-        if modifier.offers_choice.label.casefold() != OFFER_LABEL:
+        choice = modifier.offers_choice
+        if choice is None or choice.label.casefold() != OFFER_LABEL:
             continue
         held = carriers_of(modifier)
         if held:
@@ -133,7 +134,9 @@ def plan_variant():
         if kind == "Hidden":
             refuse_if_granted(row, f"the “{row.name}” hidden", problems)
 
-    section = offer.offers_choice.from_section
+    choice = offer.offers_choice
+    assert choice is not None
+    section = choice.from_section
     if section is None:
         problems.append("the offer names no menu — expected the Variants list")
         menu_rows = []
@@ -236,7 +239,7 @@ def plan_variant():
     if problems:
         return Plan(system=SYSTEM, problems=tuple(problems))
 
-    slot_label = offer.offers_choice.kind_label
+    slot_label = choice.kind_label
     sorted_held = sorted(
         held, key=lambda item: (item[0], item[1].name.lower(), str(item[1].pk))
     )

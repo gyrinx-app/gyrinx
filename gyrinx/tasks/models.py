@@ -2,7 +2,7 @@ import logging
 import uuid
 from collections.abc import Iterator
 from datetime import datetime, timedelta
-from typing import ClassVar, Self
+from typing import ClassVar
 
 from django.core.exceptions import ObjectDoesNotExist
 from django.db import models, transaction
@@ -11,7 +11,7 @@ from django.utils import timezone
 
 from gyrinx.models import Base
 from gyrinx.state_machine import StateMachine
-from gyrinx.typed_manager import ModelObjects, QueuedTaskObjects, ValueRows
+from gyrinx.typed_manager import ModelObjects, ValueRows
 
 logger = logging.getLogger(__name__)
 
@@ -260,7 +260,6 @@ class QueuedTask(Base):
     last_error: str
     last_error = models.TextField(blank=True, default="")
 
-    objects: QueuedTaskObjects[Self]
     objects = QueuedTaskManager()
 
     class Meta:

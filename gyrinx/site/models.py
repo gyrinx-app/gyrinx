@@ -16,7 +16,6 @@ from gyrinx.base_models import AppBase
 from gyrinx.history_aware_manager import HistoryAwareManager
 from gyrinx.models import Base
 from gyrinx.site import icons as banner_icons
-from gyrinx.typed_manager import HistoryAwareObjects, ModelObjects, NotificationObjects
 
 logger = logging.getLogger(__name__)
 
@@ -34,7 +33,6 @@ class _ModelTable(Protocol):
 
 
 class WritePause(Base):
-    objects: ModelObjects[Self]
     # Django's metaclass installs ``_meta``. The annotation is for type checkers.
     _meta: ClassVar[_ModelTable]
 
@@ -65,8 +63,6 @@ class WritePause(Base):
 
 
 class Banner(AppBase):
-    objects: HistoryAwareObjects[Self]
-
     text = models.TextField(help_text="The main message text of the banner")
     cta_text = models.CharField(
         max_length=255,
@@ -158,8 +154,6 @@ class Banner(AppBase):
 
 
 class ImpersonationLog(AppBase):
-    objects: HistoryAwareObjects[Self]
-
     class EndedReason(models.TextChoices):
         MANUAL = "manual", "Stopped manually"
         LOGOUT = "logout", "Logged out"
@@ -239,8 +233,24 @@ class NotificationQuerySet(models.QuerySet):
         )
 
 
-class NotificationManager(HistoryAwareManager):
-    pass
+class NotificationManager[ModelT: models.Model](HistoryAwareManager[ModelT]):
+    def for_recipient(self, user) -> NotificationQuerySet:
+        return self.get_queryset().for_recipient(user)
+
+    def active(self) -> NotificationQuerySet:
+        return self.get_queryset().active()
+
+    def archived_bucket(self) -> NotificationQuerySet:
+        return self.get_queryset().archived_bucket()
+
+    def unread(self) -> NotificationQuerySet:
+        return self.get_queryset().unread()
+
+    def unread_count_for(self, user) -> int:
+        return self.get_queryset().unread_count_for(user)
+
+    def banners_for(self, user, obj) -> NotificationQuerySet:
+        return self.get_queryset().banners_for(user, obj)
 
 
 class Notification(AppBase):
@@ -306,7 +316,7 @@ class Notification(AppBase):
         help_text="Bootstrap icon class, e.g. 'bi-info-circle'.",
     )
 
-    objects: NotificationObjects[Self]
+    objects: NotificationManager[Self]
     objects = NotificationManager.from_queryset(NotificationQuerySet)()
 
     class Meta:
@@ -558,8 +568,6 @@ def notify_many(
 
 
 class ChangelogEntryTag(Base):
-    objects: ModelObjects[Self]
-
     class Colour(models.TextChoices):
         DEFAULT = "default", "Gyrinx default"
         INK = "ink", "Ink"
@@ -607,8 +615,6 @@ class ChangelogEntryTag(Base):
 
 
 class ChangelogEntry(AppBase):
-    objects: HistoryAwareObjects[Self]
-
     date = models.DateField(help_text="The day the change shipped.")
     title = models.CharField(max_length=255, help_text="One line naming the change.")
     body = models.TextField(
@@ -640,8 +646,6 @@ class Availability(models.TextChoices):
 
 
 class FeatureFlag(Base):
-    objects: ModelObjects[Self]
-
     slug = models.SlugField(
         unique=True,
         help_text="What the code asks for. Fixed once the row exists.",

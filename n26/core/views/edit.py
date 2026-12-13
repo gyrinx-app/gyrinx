@@ -60,8 +60,11 @@ def _edit_state(own, computed, field, *, include_staged=False):
     from n26.core.effects import stands_whatever_happens
     from n26.core.models import Assignment, Reason
     from n26.core.views.skills import _key
+    from n26.library.models.base import Content
 
     kind_class = Assignment._meta.get_field(field).related_model
+    if not isinstance(kind_class, type) or not issubclass(kind_class, Content):
+        raise TypeError(field)
     # Apply archive and staged-content discovery rules to editable choices.
     offered = list(kind_class.objects.selectable(include_staged=include_staged))
     stored, own_adds, gang_held = {}, {}, set()
@@ -879,7 +882,7 @@ def edit_fighter(request, pk):
                 return JsonResponse({"errors": dict(form.errors)}, status=422)
             for field_errors in form.errors.values():
                 for error in field_errors:
-                    messages.error(request, error)
+                    messages.error(request, str(error))
             return stay_or_redirect(request, here)
 
         with operation(gang, actor=request.user) as op:
@@ -942,7 +945,7 @@ def edit_fighter(request, pk):
                 return JsonResponse({"errors": dict(form.errors)}, status=422)
             # Report upload validation errors on the destination page.
             for wrong in form.errors.get("image", []):
-                messages.error(request, wrong)
+                messages.error(request, str(wrong))
         if as_json:
             return completed(
                 request,

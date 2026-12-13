@@ -1006,7 +1006,9 @@ def _build_locked(
         key = str(cycle.pk)
         if metadata is None:
             predecessors[key] = (
-                str(cycle.previous_cycle) if cycle.previous_cycle else None
+                str(previous)
+                if (previous := getattr(cycle, "previous_cycle", None))
+                else None
             )
         visible_order = (selected.number - 1) * SAVED_PAGE_SIZE + index
         phase_number = numbers.number(visible_order) if numbers else ""
@@ -1031,7 +1033,7 @@ def _build_locked(
                 cycle.effects,
                 editor_url(campaign, "cycle", cycle=key) if manage else "",
                 reverse("n26-campaign-cycle", args=[campaign.pk, cycle.pk]),
-                battleCount=cycle.battle_count or 0,
+                battleCount=getattr(cycle, "battle_count", 0) or 0,
                 deleteHref=editor_url(campaign, "delete-cycle", cycle=key)
                 if manage and cycle.order > frontier
                 else "",

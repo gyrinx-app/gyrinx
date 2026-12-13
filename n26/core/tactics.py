@@ -639,6 +639,8 @@ def too_many_tactics_sentence(gang):
 
 def _rolled_note(table, landed, roll, rerolls, *, bonus=False, previous_name=""):
     """Keep the accepted roll and reroll count even when names need shortening."""
+    from django.db import models
+
     from n26.core.models import LedgerEvent
 
     result = f", rolled {roll}"
@@ -649,7 +651,10 @@ def _rolled_note(table, landed, roll, rerolls, *, bonus=False, previous_name="")
         result += " as a bonus"
 
     label = f"{landed.label} ({table.name}"
-    room = LedgerEvent._meta.get_field("note").max_length - len(result)
+    note = LedgerEvent._meta.get_field("note")
+    assert isinstance(note, models.CharField)
+    assert note.max_length is not None
+    room = note.max_length - len(result)
     if previous_name:
         prefix = f"{previous_name} into "
         # Keep the accepted tactic readable when the previous name is long.

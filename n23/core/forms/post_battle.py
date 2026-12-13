@@ -268,6 +268,7 @@ class PostBattleUpdatesForm(forms.Form):
 
     def clean(self):
         cleaned = super().clean()
+        assert cleaned is not None
         # Resource losses can't take a floored resource below zero; validate
         # here so the whole submit fails cleanly instead of half-applying.
         for resource in self.resources:

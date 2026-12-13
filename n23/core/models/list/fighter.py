@@ -2,7 +2,7 @@ import logging
 import re
 from collections import namedtuple
 from dataclasses import dataclass
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Self
 
 from django.contrib import admin
 from django.contrib.postgres.aggregates import ArrayAgg
@@ -62,8 +62,11 @@ from n23.core.models.util import ModContext
 from n23.models import FighterCategoryChoices, format_cost_display
 
 if TYPE_CHECKING:
+    from django.db.models.fields.related_descriptors import RelatedManager
+
     from n23.core.models.list.assignment import ListFighterEquipmentAssignment
     from n23.core.models.list.campaign_state import ListFighterInjury
+    from n23.core.models.list.equipment_set import ListFighterEquipmentSet
     from n23.core.models.list.virtual import (
         VirtualListFighterEquipmentAssignment,
     )
@@ -120,7 +123,7 @@ class InjuryDisplay:
         return 1 + int(self.is_treated) + int(bool(self.injury.notes))
 
 
-class ListFighterManager(models.Manager):
+class ListFighterManager[ModelT: models.Model](models.Manager[ModelT]):
     """
     Custom manager for :model:`content.ListFighter` model.
     """
@@ -302,6 +305,9 @@ class ListFighterManager(models.Manager):
             obj.facts_from_db(update=True)
 
         return obj
+
+    def with_related_data(self, packs=None):
+        return self.get_queryset().with_related_data(packs=packs)
 
 
 class ListFighterQuerySet(models.QuerySet):
@@ -629,6 +635,8 @@ TOOLS_OF_THE_TRADE_RULE_NAME = "Tools of the Trade"
 
 class ListFighter(AppBase):
     """A Fighter is a member of a List."""
+
+    equipment_sets: RelatedManager[ListFighterEquipmentSet]
 
     help_text = "A ListFighter is a member of a List, linked to a Content Fighter archetype to give base stats and equipment."
     name = models.CharField(
@@ -3161,6 +3169,7 @@ class ListFighter(AppBase):
             if existing_stash:
                 raise ValidationError("Each list can only have one stash fighter.")
 
+    objects: ListFighterManager[Self]
     objects = ListFighterManager.from_queryset(ListFighterQuerySet)()
 
 

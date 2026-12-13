@@ -8,18 +8,13 @@ Each gang has at most one unnamed scratch config, reused by ad-hoc prints.
 Naming it preserves the same row as a saved config.
 """
 
-from typing import Self
-
 from django.db import models
 from django.db.models.functions import Lower
 
-from gyrinx.typed_manager import ModelObjects
 from n26.core.models.abstract import Base
 
 
 class PrintConfig(Base):
-    objects: ModelObjects[Self]
-
     class Orientation(models.TextChoices):
         PORTRAIT = "portrait", "Portrait"
         LANDSCAPE = "landscape", "Landscape"
@@ -54,7 +49,7 @@ class PrintConfig(Base):
     #: this one before the dialog opens.
     orientation = models.CharField(
         max_length=20,
-        choices=Orientation,
+        choices=Orientation.choices,
         default=Orientation.PORTRAIT,
         help_text="Which way round the paper goes. Landscape prints three cards across.",
     )

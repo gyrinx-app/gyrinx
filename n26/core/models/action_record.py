@@ -13,7 +13,6 @@ from django.core.exceptions import ValidationError
 from django.db import models
 from ulid import ULID
 
-from gyrinx.typed_manager import ModelObjects
 from n26.core.models.abstract import Base
 
 #: Record states that use up an allowance: it cannot back another record.
@@ -23,7 +22,7 @@ RESERVING_STATES = ["started", "completed", "applied_by_hand"]
 SETTLED_STATES = ["completed", "applied_by_hand"]
 
 
-class ActionAllowanceQuerySet(models.QuerySet):
+class ActionAllowanceQuerySet[ModelT: models.Model](models.QuerySet[ModelT]):
     def with_progression_value(self):
         """Read the original rank counter in the same query as its earned use."""
         from n26.core.models import CounterValue
@@ -61,6 +60,24 @@ class ActionAllowanceQuerySet(models.QuerySet):
     def unsettled(self):
         """Allowances not yet finished, including any with a started flow."""
         return self.exclude(records__state__in=SETTLED_STATES)
+
+
+class ActionAllowanceManager[ModelT: models.Model](
+    models.Manager[ModelT, ActionAllowanceQuerySet[ModelT]]
+):
+    _queryset_class = ActionAllowanceQuerySet
+
+    def with_progression_value(self) -> ActionAllowanceQuerySet[ModelT]:
+        return self.get_queryset().with_progression_value()
+
+    def eligible(self) -> ActionAllowanceQuerySet[ModelT]:
+        return self.get_queryset().eligible()
+
+    def unused(self) -> ActionAllowanceQuerySet[ModelT]:
+        return self.get_queryset().unused()
+
+    def unsettled(self) -> ActionAllowanceQuerySet[ModelT]:
+        return self.get_queryset().unsettled()
 
 
 class ActionAllowance(Base):
@@ -106,7 +123,8 @@ class ActionAllowance(Base):
     )
     is_active = models.BooleanField(default=True)
 
-    objects = ActionAllowanceQuerySet.as_manager()
+    objects: ActionAllowanceManager[Self]
+    objects = ActionAllowanceManager()
 
     class Meta:
         verbose_name = "action allowance"
@@ -171,8 +189,6 @@ class ActionAllowance(Base):
 
 class ActionRecord(Base):
     """One started, completed, cancelled or applied-by-hand use of an action."""
-
-    objects: ModelObjects[Self]
 
     class State(models.TextChoices):
         STARTED = "started", "Started"
@@ -288,8 +304,6 @@ class ActionRecord(Base):
 class SlotSelection(Base):
     """The slot and exact picks recorded for an action, with an optional item."""
 
-    objects: ModelObjects[Self]
-
     action_record = models.OneToOneField(
         ActionRecord, on_delete=models.CASCADE, related_name="slot_selection"
     )
@@ -332,8 +346,6 @@ class SlotSelection(Base):
 
 class AdvancementSelection(Base):
     """The recorded roll and exact assignments for one advancement."""
-
-    objects: ModelObjects[Self]
 
     action_record = models.OneToOneField(
         ActionRecord, on_delete=models.CASCADE, related_name="advancement_selection"
@@ -386,8 +398,6 @@ class AdvancementSelection(Base):
 
 class SkillSelection(Base):
     """The mode, access, set and selected skill or power for an advancement."""
-
-    objects: ModelObjects[Self]
 
     class Mode(models.TextChoices):
         SELECT = "select", "Select"
@@ -458,8 +468,6 @@ class SkillSelection(Base):
 
 class WeaponProfileChange(Base):
     """An owned profile contribution. Clones retain permanent values without source action history."""
-
-    objects: ModelObjects[Self]
 
     cloned_acquired_at = models.DateTimeField(null=True, blank=True)
     record = models.ForeignKey(

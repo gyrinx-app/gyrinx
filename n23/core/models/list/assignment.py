@@ -1,5 +1,5 @@
 import logging
-from typing import ClassVar, Self
+from typing import ClassVar
 
 from django.contrib import admin
 from django.core.exceptions import ObjectDoesNotExist, ValidationError
@@ -13,7 +13,6 @@ from simple_history.models import HistoricalRecords
 from gyrinx.history_mixin import HistoryMixin
 from gyrinx.models import Archived, Base
 from gyrinx.tracing import traced
-from gyrinx.typed_manager import AssignmentObjects, ModelObjects
 from n23.content.models import (
     ContentEquipment,
     ContentEquipmentUpgrade,
@@ -106,6 +105,16 @@ class ListFighterEquipmentAssignmentQuerySet(models.QuerySet):
             obj.facts_from_db(update=True)
 
         return obj
+
+
+class ListFighterEquipmentAssignmentManager(
+    models.Manager.from_queryset(ListFighterEquipmentAssignmentQuerySet)
+):
+    def with_related_data(self) -> ListFighterEquipmentAssignmentQuerySet:
+        return self.get_queryset().with_related_data()
+
+    def create_with_facts(self, user=None, **kwargs):
+        return self.get_queryset().create_with_facts(user=user, **kwargs)
 
 
 class PinState(models.TextChoices):
@@ -1005,8 +1014,7 @@ class ListFighterEquipmentAssignment(HistoryMixin, Base, Archived):
                     }
                 )
 
-    objects: AssignmentObjects[Self]
-    objects = ListFighterEquipmentAssignmentQuerySet.as_manager()
+    objects = ListFighterEquipmentAssignmentManager()
 
     class Meta:
         verbose_name = "Fighter Equipment Assignment"
@@ -1047,7 +1055,6 @@ class ListFighterEquipmentAssignmentProfile(models.Model):
 
     # Bare ``models.Model``: Django creates ``objects`` and ``DoesNotExist``
     # in the metaclass. The declarations are for type checkers only.
-    objects: ModelObjects[Self]
     DoesNotExist: ClassVar[type[ObjectDoesNotExist]]
 
     listfighterequipmentassignment = models.ForeignKey(
@@ -1152,7 +1159,6 @@ class ListFighterEquipmentAssignmentAccessory(models.Model):
     same purpose.
     """
 
-    objects: ModelObjects[Self]
     DoesNotExist: ClassVar[type[ObjectDoesNotExist]]
 
     listfighterequipmentassignment = models.ForeignKey(
@@ -1224,7 +1230,6 @@ class ListFighterEquipmentAssignmentUpgrade(models.Model):
     same purpose.
     """
 
-    objects: ModelObjects[Self]
     DoesNotExist: ClassVar[type[ObjectDoesNotExist]]
 
     listfighterequipmentassignment = models.ForeignKey(

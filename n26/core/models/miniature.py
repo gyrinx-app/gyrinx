@@ -1,8 +1,5 @@
-from typing import Self
-
 from django.db import models
 
-from gyrinx.typed_manager import ModelObjects
 from n26.core.models.abstract import Base, Owned, Rated
 from n26.core.models.assignment import Assignment
 from n26.core.status import Status
@@ -18,7 +15,6 @@ class Miniature(Base, Owned, Rated):
     gang-hosted assignment whose assignable is the model's primary profile.
     """
 
-    objects: ModelObjects[Self]
     # Declaring the loaded assignment hides the generated membership_id.
     membership: Assignment | None
     membership_id: object | None

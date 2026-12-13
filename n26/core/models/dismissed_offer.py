@@ -10,11 +10,8 @@ scoped to a status transition. Replacing a carrier changes its anchor key,
 so a previous dismissal does not hide the new choice.
 """
 
-from typing import Self
-
 from django.db import models
 
-from gyrinx.typed_manager import ModelObjects
 from n26.core.models.abstract import Base
 
 #: What a gang's own choice slots are addressed under, where a model's are
@@ -49,8 +46,6 @@ def slot_key(host, anchor_pk, identity_pk, status_revision=None):
 
 
 class DismissedOffer(Base):
-    objects: ModelObjects[Self]
-
     gang = models.ForeignKey(
         "n26.Gang", on_delete=models.CASCADE, related_name="dismissed_offers"
     )

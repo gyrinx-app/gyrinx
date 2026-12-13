@@ -8,18 +8,13 @@ Constraints permit one open activity per gang and kind, or per model and
 kind for hire-time activities, to keep purchase attribution unambiguous.
 """
 
-from typing import Self
-
 from django.db import models
 from ulid import ULID
 
-from gyrinx.typed_manager import ModelObjects
 from n26.core.models.abstract import Base
 
 
 class Activity(Base):
-    objects: ModelObjects[Self]
-
     class Kind(models.TextChoices):
         FOUNDING = "founding", "Spend founding TP"
         HIRE_TIME = "hire_time_tp", "Spend hire-time TP"
@@ -36,7 +31,7 @@ class Activity(Base):
         related_name="activities",
         help_text="The model spending its hire-time Trade Points. Empty for gang actions.",
     )
-    kind = models.CharField(max_length=32, choices=Kind)
+    kind = models.CharField(max_length=32, choices=Kind.choices)
     #: CASCADE: an activity means nothing without its opening event.
     opened = models.ForeignKey(
         "n26.LedgerEvent", on_delete=models.CASCADE, related_name="+"
