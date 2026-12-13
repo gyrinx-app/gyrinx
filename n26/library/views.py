@@ -11,7 +11,9 @@ import inspect
 import json
 import re
 from collections import Counter
+from collections.abc import Callable, Iterable
 from dataclasses import replace
+from typing import Protocol, TypedDict
 
 from django import forms
 from django.contrib import messages
@@ -1597,6 +1599,12 @@ def recipes(request):
     return redirect("authoring-doc", slug="recipes", permanent=True)
 
 
+class _TocEntry(TypedDict):
+    title: str
+    slug: str
+    children: list[_TocEntry]
+
+
 def _recipe_page(source):
     """Render documentation with heading anchors and a nested table of contents.
 
@@ -1612,7 +1620,7 @@ def _recipe_page(source):
         tokens = tokens[3:]
 
     taken = set()
-    contents = []
+    contents: list[_TocEntry] = []
     for position, token in enumerate(tokens):
         if token.type != "heading_open" or token.tag not in ("h2", "h3"):
             continue
@@ -1623,7 +1631,7 @@ def _recipe_page(source):
             slug, extra = f"{stem}-{extra}", extra + 1
         taken.add(slug)
         token.attrSet("id", slug)
-        entry = {"title": title, "slug": slug, "children": []}
+        entry: _TocEntry = {"title": title, "slug": slug, "children": []}
         if token.tag == "h3" and contents:
             contents[-1]["children"].append(entry)
         else:
@@ -2095,10 +2103,23 @@ DETAIL_PARENTS = {
 }
 
 
+class _Identified(Protocol):
+    pk: object
+
+
+class _RelatedSection(TypedDict):
+    kind: str
+    title: str
+    description: str
+    nothing_yet: str
+    rows: Callable[..., Iterable[_Identified]]
+    notes: Callable[..., list[str]]
+
+
 #: Rows a page names but does not own: things made elsewhere that point
 #: at this one. Read-only, so each row is a name and a way to it; the
 #: thing itself is corrected where it was made.
-DETAIL_RELATED = {
+DETAIL_RELATED: dict[str, _RelatedSection] = {
     "picklist": {
         "kind": "slot",
         "title": "Slots drawing on this picklist",
@@ -2314,7 +2335,6 @@ def detail(request, kind, pk):
         # A section that adds its parts elsewhere draws a way there
         # instead of a form, so neither form is built at all.
         elsewhere = adds_elsewhere(section)
-        form_class = None if elsewhere else generate_form(part_spec)
         statline_class = (
             statline_form_for(thing.statline_type)
             if section["statline"] and thing.statline_type and not elsewhere
@@ -2323,7 +2343,7 @@ def detail(request, kind, pk):
         if elsewhere:
             form = statline_form = None
         elif section is posted_to and request.method == "POST":
-            form = form_class(request.POST, request.FILES, carrier=thing)
+            form = generate_form(part_spec)(request.POST, request.FILES, carrier=thing)
             statline_form = statline_class(request.POST) if statline_class else None
             forms_valid = form.is_valid() and (
                 statline_form is None or statline_form.is_valid()
@@ -2343,7 +2363,7 @@ def detail(request, kind, pk):
                     messages.success(request, f"Added {said}.")
                     return redirect("authoring-detail", kind=kind, pk=pk)
         else:
-            form = form_class(carrier=thing)
+            form = generate_form(part_spec)(carrier=thing)
             statline_form = statline_class() if statline_class else None
         removes = section.get("removes")
         removable = section.get("removable", lambda part: True)
@@ -2515,6 +2535,7 @@ def _edit_part(request, kind, thing, sections):
             _refuse_content_form(form, refused)
         except IntegrityError:
             named = part_spec.identity
+            assert named is not None
             form.add_error(
                 named,
                 f"{thing} already has {_article_for(part_spec.creates._meta.verbose_name)} "
@@ -2633,6 +2654,7 @@ def _add_under_part(request, kind, thing, sections, under):
             _refuse_content_form(form, refused)
         except IntegrityError:
             named = spec.identity
+            assert named is not None
             noun = spec.creates._meta.verbose_name
             form.add_error(
                 named,
@@ -3588,6 +3610,8 @@ def thing_merge(request, kind, pk):
         if plan is None:
             messages.error(request, "Choose what to merge it into.")
             return redirect(here)
+        # plan is built only when a survivor row was found.
+        assert survivor is not None
         if plan.refusals:
             messages.error(
                 request,
@@ -3802,6 +3826,7 @@ def option_remove(request, pk):
             holder["pk"] == carrier.pk and holder["how"] == "offers it as an option"
         )
     ]
+    group = option.group
     return render(
         request,
         "authoring/option_remove.html",
@@ -3809,12 +3834,11 @@ def option_remove(request, pk):
             "thing": option,
             "label": option.name,
             "carrier": carrier,
-            "set_label": option.group.name if option.group_id else "",
+            "set_label": group.name if group is not None else "",
             "brings": [_label_for(member.assignable) for member in _brought_by(option)],
             # Delete the default set only if no protected references remain; retain its referenced content.
             "shared_with": shared_with,
-            "last_in_its_set": bool(option.group_id)
-            and option.group.options.count() == 1,
+            "last_in_its_set": group is not None and group.options.count() == 1,
             "back": back,
         },
     )
@@ -4592,12 +4616,13 @@ def collection_page(request, pk):
 
     # The item's own use lists, read alongside the entry's, so a long
     # list notes every item's restriction without a query per line.
-    item_use_lists = [
-        f"{column}__{arm}"
-        for column in ENTRY_ASSIGNABLE_FIELDS
-        if issubclass(CollectionEntry._meta.get_field(column).related_model, UsableBy)
-        for arm in USABLE_BY_LISTS
-    ]
+    item_use_lists = []
+    for column in ENTRY_ASSIGNABLE_FIELDS:
+        # Entry columns are foreign keys, so each field names a model.
+        related = CollectionEntry._meta.get_field(column).related_model
+        assert related is not None
+        if issubclass(related, UsableBy):
+            item_use_lists.extend(f"{column}__{arm}" for arm in USABLE_BY_LISTS)
     slugs = _kind_slugs()
     editable = bool(collection.entry_asks())
     entries = []
@@ -4967,7 +4992,19 @@ def entry_remove(request, pk):
 #: instead — which is also what makes the narrowing honest: a slot's
 #: picker can only offer this slot type's picklists because the slot
 #: type is already settled.
-SLOT_TYPE_PARTS = (
+class _SlotTypePart(TypedDict):
+    act: str
+    verb: str
+    parts: str
+    kind: str
+    title: str
+    part_name: str
+    notes: Callable[..., list[str]]
+    description: str
+    nothing_yet: str
+
+
+SLOT_TYPE_PARTS: tuple[_SlotTypePart, ...] = (
     {
         "act": "pickable",
         "verb": "create_pickable",
@@ -5087,10 +5124,12 @@ def slot_type_page(request, pk):
                 with transaction.atomic():
                     made = spec.verb(slot_type=slot_type, **form.verb_data())
             except IntegrityError:
+                named = spec.identity
+                assert named is not None
                 form.add_error(
-                    spec.identity,
+                    named,
                     f"{spec.creates._meta.verbose_name.capitalize()} "
-                    f"“{form.cleaned_data[spec.identity]}” already exists "
+                    f"“{form.cleaned_data[named]}” already exists "
                     "in this pack.",
                 )
             except ValidationError as refused:
@@ -5281,7 +5320,7 @@ def foundations(request):
 class SheetUploadForm(forms.Form):
     """Upload one CSV file for a selected sheet type."""
 
-    def __init__(self, *args, sheet=None, **kwargs):
+    def __init__(self, *args, sheet: str, **kwargs):
         super().__init__(*args, **kwargs)
         label = SHEET_LABELS[sheet]
         self.fields["file"] = forms.FileField(

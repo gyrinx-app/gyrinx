@@ -2619,7 +2619,7 @@ def delete_content(row):
     if isinstance(row, (ScenarioTable, ScenarioEntry)):
         raise ProtectedError(
             "Scenario content may be referenced by saved results. Retire its table instead.",
-            [row],
+            [row],  # ty: ignore[invalid-argument-type]  # stubs require set[Model]; Django stores the collection it is given
         )
     if isinstance(row, (Asset, AssetTable)):
         take_out_of_built_ins(row)

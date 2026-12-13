@@ -310,6 +310,9 @@ class Collection(Content, Assignable):
 
     # Reverse relation created by CollectionSection.collection.
     sections: RelatedManager[CollectionSection]
+    # Reverse relations from CollectionSelector.collection and CollectionEntry.collection.
+    selectors: RelatedManager[CollectionSelector]
+    entries: RelatedManager[CollectionEntry]
     objects: CollectionManager[Self]  # ty: ignore[incompatible-mutable-override]  # Content.objects is ContentManager[Self]; this manager adds containing()
     objects = CollectionManager()  # ty: ignore[incompatible-mutable-override]  # runtime manager; the annotation names containing()
 
