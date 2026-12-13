@@ -53,6 +53,15 @@ def test_web_print_without_config_is_portrait(client, user, make_list):
 
 
 @pytest.mark.django_db
+def test_classic_print_portrait_by_default(client, user, make_list):
+    lst = make_list("Gang")
+    config = _config(lst, user, card_style=PrintConfig.CLASSIC)
+    client.force_login(user)
+
+    assert not _classic_landscape(client.get(_print_url(lst, config)))
+
+
+@pytest.mark.django_db
 def test_classic_print_landscape(client, user, make_list):
     lst = make_list("Gang")
     config = _config(
