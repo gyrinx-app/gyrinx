@@ -1,5 +1,5 @@
 import { fireEvent, render, screen, within } from "@testing-library/react";
-import { expect, it } from "vitest";
+import { expect, it, vi } from "vitest";
 import type { RichTextNode } from "../../ui";
 import cotton from "../../generated/cotton.json";
 import { Changelog, type ChangelogProps } from "./Changelog";
@@ -236,4 +236,30 @@ it("remembers the sidebar scroll when a menu link is used", () => {
     expect(
         sessionStorage.getItem("cotton-navlist-armed:n26-changelog"),
     ).toBeNull();
+});
+
+it("still shows the changelog when site storage is blocked", () => {
+    vi.stubGlobal("sessionStorage", {
+        getItem: () => {
+            throw new DOMException("blocked", "SecurityError");
+        },
+        setItem: () => {
+            throw new DOMException("blocked", "SecurityError");
+        },
+        removeItem: () => {
+            throw new DOMException("blocked", "SecurityError");
+        },
+    });
+    try {
+        render(<Changelog {...index} />);
+        expect(
+            screen.getByRole("heading", { level: 1, name: "Changelog" }),
+        ).toBeTruthy();
+        fireEvent.click(
+            menu().getByRole("link", { name: /Oldest in the menu/ }),
+        );
+        expect(screen.getByText("Changes tagged N26.")).toBeTruthy();
+    } finally {
+        vi.unstubAllGlobals();
+    }
 });

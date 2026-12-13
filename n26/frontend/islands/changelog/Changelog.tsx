@@ -54,17 +54,38 @@ export type ChangelogProps = {
     sidebar: ChangelogSidebarItem[];
 };
 
+function storedScroll(key: string) {
+    try {
+        return sessionStorage.getItem(key);
+    } catch {
+        return null;
+    }
+}
+
+function writeScroll(key: string, value: string) {
+    try {
+        sessionStorage.setItem(key, value);
+    } catch {
+        // Blocked storage throws. The menu still works from the top.
+    }
+}
+
+function forgetScroll(key: string) {
+    try {
+        sessionStorage.removeItem(key);
+    } catch {
+        // Same blocked-storage case as writeScroll.
+    }
+}
+
 function rememberScroll(
     event: MouseEvent<HTMLElement>,
     nav: HTMLElement | null,
 ) {
     const target = event.target;
     if (!nav || !(target instanceof Element) || !target.closest("a")) return;
-    sessionStorage.setItem(
-        `cotton-navlist:${SCROLL_KEY}`,
-        String(nav.scrollTop),
-    );
-    sessionStorage.setItem(`cotton-navlist-armed:${SCROLL_KEY}`, "1");
+    writeScroll(`cotton-navlist:${SCROLL_KEY}`, String(nav.scrollTop));
+    writeScroll(`cotton-navlist-armed:${SCROLL_KEY}`, "1");
 }
 
 function ChangelogSidebar({ items }: { items: ChangelogSidebarItem[] }) {
@@ -73,11 +94,11 @@ function ChangelogSidebar({ items }: { items: ChangelogSidebarItem[] }) {
         const nav = ref.current;
         if (!nav) return;
         const armed = `cotton-navlist-armed:${SCROLL_KEY}`;
-        if (!sessionStorage.getItem(armed)) return;
+        if (!storedScroll(armed)) return;
         nav.scrollTop = Number(
-            sessionStorage.getItem(`cotton-navlist:${SCROLL_KEY}`) || 0,
+            storedScroll(`cotton-navlist:${SCROLL_KEY}`) || 0,
         );
-        sessionStorage.removeItem(armed);
+        forgetScroll(armed);
     }, []);
     return (
         <aside className="hidden lg:block">
