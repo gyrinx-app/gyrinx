@@ -76,10 +76,7 @@ export function RecordIndex<Row extends Named>({
                     ))}
                 </div>
                 {!visible.length && (
-                    <Text
-                        variant="supporting"
-                        className="py-6 text-center"
-                    >
+                    <Text variant="supporting" className="py-6 text-center">
                         {narrowed || filters.query ? (
                             empty.matched
                         ) : (
