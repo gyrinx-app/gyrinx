@@ -1762,9 +1762,9 @@ def _undo_visit(op, record, expected):
 def record_only_receipt(record):
     target = record.review.get("target")
     return (
-        record.completed_event_id is not None
-        and isinstance(target, dict)
+        isinstance(target, dict)
         and target.get("record_only") is True
+        and record.completed_event_id is not None
     )
 
 

@@ -1282,7 +1282,7 @@ def _build_registry():
             authoring.record_action,
             {"guidance": Text(source=(RecordAction, "guidance"))},
             model=RecordAction,
-            identity=None,
+            identity="guidance",
         ),
         Spec(
             authoring.generate_gang_tactic, {}, model=GenerateGangTactic, identity=None

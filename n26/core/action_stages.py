@@ -272,7 +272,7 @@ def _steps(
     configured = outcome.operation if outcome else None
     choice = [("start", "Choice")] if _has_outcome_choice(outcomes, record) else []
     skipped = {}
-    if record and record_only_receipt(record):
+    if stage == "done" and record and record_only_receipt(record):
         stages = [*choice, ("review", "Review"), ("done", "Completed")]
     elif isinstance(configured, ResolveAdvancement):
         from n26.core.promotions import replaces_roll
