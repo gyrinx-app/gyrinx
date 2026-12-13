@@ -49,7 +49,8 @@ if TYPE_CHECKING:
 
         def with_cost_for_fighter(
             self, content_fighter: object
-        ) -> QuerySet[ContentEquipmentUpgrade]: ...
+        ) -> QuerySet[ContentEquipmentUpgrade]:
+            raise NotImplementedError
 
 
 class ListFighterEquipmentAssignmentQuerySet(models.QuerySet):
