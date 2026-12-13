@@ -33,7 +33,7 @@ is still custom code; it is one program instead of a new script per rule.
 | `scripts/lint_templates.py` | regex for old Bootstrap classes | not wired | Do not hook it. It overlaps the raw-markup ratchet. |
 | `n26/tests/sandbox/test_money_words.py` | discovers model fields and dataclass fields | pytest | No. Needs the Django app registry. |
 | `scripts/rule_checks.py` `cotton-newline` | file bytes of `gyrinx/templates/cotton/`, and of N26 components that say "This renders inline", end without `\n` | pre-commit `rule-checks` via `scripts/rule_checks.sh`; ci-checks; `gyrinx/tests/test_rule_checks.py` | Landed. Block components under `n26/core/templates/cotton/` may end with a newline. `n26/flair/staff.html` omits the newline and does not say the sentence, so it is not scanned. The pytest `test_component_files_have_no_trailing_newline` in `n23/core/tests/test_cotton_badge.py` stays until Pruner removes it. |
-| `scripts/rule_checks.py` `hash-comment` | a `{#` whose next `#}` is on a later line, in `*.html` under `gyrinx/templates/cotton/` and `n26/core/templates/cotton/` | pre-commit `rule-checks` via `scripts/rule_checks.sh`; ci-checks; `gyrinx/tests/test_rule_checks.py` | Landed. djlint D058 covers the templates it lints. These directories are excluded from djlint. A `{#` with no `#}` is not a match. The pytest `test_no_multiline_hash_comments` in `n23/core/tests/test_cotton_call_site_gates.py` scans `gyrinx` and `n23` only. It stays until Pruner removes it. |
+| `scripts/rule_checks.py` `hash-comment` | a `{#` whose next `#}` is on a later line, in `*.html` under `gyrinx/templates/cotton/` and `n26/core/templates/cotton/` | pre-commit `rule-checks` via `scripts/rule_checks.sh`; ci-checks; `gyrinx/tests/test_rule_checks.py` | Landed. djlint D058 covers the templates it lints. These directories are excluded from djlint. A span inside `{% comment %}` is not a match. A `{#` with no `#}` is not a match. The pytest `test_no_multiline_hash_comments` in `n23/core/tests/test_cotton_call_site_gates.py` scans `gyrinx` and `n23` only. It stays until Pruner removes it. |
 | `scripts/rule_checks.py` `gallery-demos` | AST of `Component(slug=...)` literals in `n26/designsystem/catalog.py` against directory names under `templates/designsystem/demos/` | pre-commit `rule-checks` via `scripts/rule_checks.sh`; ci-checks; `gyrinx/tests/test_rule_checks.py` | Landed. `demos/refinement/` is the refinement lab, not a catalog slug. |
 | `scripts/rule_checks.py` `gallery-template` | AST of non-empty `template` string literals on `Component` and `Part` in `n26/designsystem/catalog.py`, checked as files | pre-commit `rule-checks` via `scripts/rule_checks.sh`; ci-checks; `gyrinx/tests/test_rule_checks.py` | Landed. Roots match `designsystem.introspect`: `n26/core/templates/cotton/ui/`, `n26/core/templates/cotton/`, and installed `django-cotton-ui` `templates/cotton/ui/`. An empty path is not a file. |
 | `scripts/rule_checks.py` `n26-apps` | AST of `AppConfig.name` and `label` in the three `n26/*/apps.py` files, and of `INSTALLED_APPS` in `gyrinx/settings.py` | pre-commit `rule-checks` via `scripts/rule_checks.sh`; ci-checks; `gyrinx/tests/test_rule_checks.py` | Landed. Labels `n26`, `library`, and `designsystem`. `n26.core` before `django_cotton_ui`. |
@@ -158,7 +158,8 @@ imports stay with Reactor.
 - A `{# #}` comment does not cross a newline. djlint D058 fails that span
   in the templates it lints. Django's lexer does not treat it as a comment,
   so the delimiters and the text render into the page. Longer notes use
-  `{% comment %}`. `gyrinx/templates/cotton/` and
+  `{% comment %}`. A `{# #}` inside that block does not render, and
+  `hash-comment` leaves it. `gyrinx/templates/cotton/` and
   `n26/core/templates/cotton/` are excluded from djlint, so
   `python scripts/rule_checks.py hash-comment` reads those files. A `{#`
   with no `#}` is outside both checks.
@@ -566,7 +567,9 @@ scripts it deletes. Do not combine them.
     `gyrinx/templates/cotton/` and `n26/core/templates/cotton/`. A `{#`
     whose next `#}` is on a later line fails. Django's lexer does not
     treat that span as a comment, so the text renders into the page.
-    djlint D058 already fails the same span in the templates it lints.
+    A span inside `{% comment %}` does not render, so it is not a
+    match. `{% verbatim %}` is text, so a span there still fails.
+    djlint D058 already fails the same live span in the templates it lints.
     These two directories are excluded from djlint, because a trailing
     newline is emitted as a space. A `{#` with no `#}` is outside both
     checks. `--self-test` uses

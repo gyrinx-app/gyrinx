@@ -80,7 +80,8 @@ the gate, fix the call site.
   have a newline between them. Django does not treat that span as a comment,
   so the text renders into the page. `gyrinx/templates/cotton/` and
   `n26/core/templates/cotton/` are outside djlint;
-  `python scripts/rule_checks.py hash-comment` checks those. Longer notes use
+  `python scripts/rule_checks.py hash-comment` checks those. A `{# #}` inside
+  `{% comment %}` does not render, and that check leaves it. Longer notes use
   `{% comment %}`.
 - **Inline Cotton component files stay dense.** `python scripts/rule_checks.py cotton-newline`
   fails when a file in `gyrinx/templates/cotton/` ends with a newline, and when an N26

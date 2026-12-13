@@ -99,10 +99,40 @@ def test_hash_comment_flags_cotton_directories_djlint_skips(
     assert "crosses a newline" in failed
 
     for path in (library, component):
-        path.write_text("{# kept #}\n{% comment %}\nnote\n{% endcomment %}\n")
+        path.write_text(
+            "{# kept #}\n"
+            "{% comment %}\n"
+            "{#\n"
+            "note\n"
+            "#}\n"
+            "{% endcomment %}\n"
+            "{# {% comment %} #}\n"
+            "{#\n"
+            "leak\n"
+            "#}\n"
+            "{# {% endcomment %} #}\n"
+        )
 
-    assert runner.main(["hash-comment"]) == 0
-    assert "hash-comment: ok" in capsys.readouterr().out
+    assert runner.main(["hash-comment"]) == 1
+    blocked = capsys.readouterr().out
+    assert "gyrinx/templates/cotton/badge.html:8:" in blocked
+    assert "n26/core/templates/cotton/n26/note.html:8:" in blocked
+    assert blocked.count("crosses a newline") == 2
+
+    library.write_text(
+        "{% verbatim %}\n"
+        "{% comment %}\n"
+        "{#\n"
+        "leak\n"
+        "#}\n"
+        "{% endcomment %}\n"
+        "{% endverbatim %}\n"
+    )
+    component.write_text("{# kept #}\n{% comment %}\n{#\nnote\n#}\n{% endcomment %}\n")
+    assert runner.main(["hash-comment"]) == 1
+    verbatim = capsys.readouterr().out
+    assert "gyrinx/templates/cotton/badge.html:3:" in verbatim
+    assert "n26/core/templates/cotton/n26/note.html" not in verbatim
 
 
 def test_microcopy_warn_exits_0_and_hook_exits_2(tmp_path, monkeypatch, capsys):

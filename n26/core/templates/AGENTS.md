@@ -82,5 +82,6 @@ local step counter unless the interaction has a documented exception.
 - A `{# #}` comment stays on one line. djlint D058 fails when `{#` and `#}`
   have a newline between them, because Django renders that text into the page.
   This directory's Cotton components are outside djlint;
-  `python scripts/rule_checks.py hash-comment` checks them. Longer notes use
+  `python scripts/rule_checks.py hash-comment` checks them. A `{# #}` inside
+  `{% comment %}` does not render, and that check leaves it. Longer notes use
   `{% comment %}`.

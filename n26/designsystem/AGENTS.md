@@ -115,6 +115,7 @@ tickets or PRs, no changelog narration. A `{# #}` comment stays on one
 line. djlint D058 fails when `{#` and `#}` have a newline between them,
 because Django then renders the text into the page. Component files are
 outside djlint; `python scripts/rule_checks.py hash-comment` checks them.
+A `{# #}` inside `{% comment %}` does not render, and that check leaves it.
 Longer prose uses `{% comment %}`.
 
 A component's leading `{% comment %}` block is its gallery description:
