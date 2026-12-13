@@ -17,15 +17,9 @@ CDN_DOMAIN=cdn.gyrinx.app  # Only if using settings_prod_cdn.py
 GOOGLE_CLOUD_PROJECT=your-project-id
 ```
 
-### Example Cloud Run Deployment
+### Release configuration
 
-```bash
-gcloud run deploy gyrinx \
-  --image gcr.io/YOUR_PROJECT/gyrinx:latest \
-  --region europe-west2 \
-  --set-env-vars "GS_BUCKET_NAME=your-uploads-bucket" \
-  --service-account your-service-account@your-project.iam.gserviceaccount.com
-```
+Use the [release pipeline](deployment.md) for deployment. The job uses `gyrinx.settings_release` with an unpooled database session. The provisioning script copies the database socket and name, administrator username and email, and only the three required secret references. Reconcile both templates when rotating references. The service uses `GYRINX_VERIFY_DATABASE=1` for a startup query. Reserve `GYRINX_SKIP_TASK_PROVISIONING=1` for isolated rehearsals.
 
 ### Bucket Setup Checklist
 

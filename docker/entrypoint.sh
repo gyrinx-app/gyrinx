@@ -2,13 +2,8 @@
 
 set -e
 
-# collectstatic is NOT here: it runs at image build time (see Dockerfile). Its
-# output is identical for every container started from a given image, so doing
-# it per boot re-hashed and re-compressed ~1200 files on the critical path of
-# the first request after a scale-from-zero.
-manage migrate
-manage ensuresuperuser --no-input
-
+# Cloud Build runs release_database before creating this revision. Autoscaling
+# must never race a deployment by running migrations in a web worker.
 # Pub/Sub topics/subscriptions/scheduler jobs. Backgrounded deliberately: it is
 # idempotent bookkeeping that no request depends on, and running it inline (as
 # TasksConfig.ready() used to) put ~120s of blocking Pub/Sub admin calls in
@@ -31,7 +26,9 @@ manage ensuresuperuser --no-input
 # lands as a logged publish failure and the work is dropped rather than raised.
 # Deploys adding a task should confirm provisioning finished before relying on
 # it.
-{ manage provision_tasks || true; } &
+if [ "${GYRINX_SKIP_TASK_PROVISIONING:-}" != "1" ]; then
+    { manage provision_tasks || true; } &
+fi
 # 2 workers: the instances are 1 vCPU, so the pair shares a core (GIL) — which
 #   the measured demand leaves ample room for (0.36 vCPU at p95). Two rather
 #   than one for availability, not throughput: see --max-requests below.

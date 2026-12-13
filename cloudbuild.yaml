@@ -1,43 +1,11 @@
 steps:
-  # Cancel any ongoing builds for this trigger to ensure deployments happen in order
-  - name: "gcr.io/google.com/cloudsdktool/cloud-sdk:slim"
-    id: Cancel Previous Builds
-    entrypoint: bash
-    args:
-      - -c
-      - |
-        echo "Checking for ongoing builds..."
-        # Get the current build's start time
-        CURRENT_BUILD_START=$$(gcloud builds describe $BUILD_ID --project=$PROJECT_ID --format='value(createTime)')
-        echo "Current build ($BUILD_ID) started at: $$CURRENT_BUILD_START"
-
-        # Get all ongoing builds for this trigger with their start times
-        ONGOING_BUILDS=$$(gcloud builds list --ongoing --format='csv[no-heading](id,createTime)' --filter="substitutions._TRIGGER_ID='$_TRIGGER_ID' AND id!='$BUILD_ID'" --project=$PROJECT_ID)
-
-        if [ -z "$$ONGOING_BUILDS" ]; then
-          echo "No other ongoing builds found."
-        else
-          echo "Found ongoing builds, checking which ones started before this build..."
-          while IFS=',' read -r build_id build_start_time; do
-            if [ ! -z "$$build_id" ] && [ "$$build_id" != "$BUILD_ID" ]; then
-              # Compare timestamps - only cancel builds that started before the current build
-              if [[ "$$build_start_time" < "$$CURRENT_BUILD_START" ]]; then
-                echo "Canceling older build: $$build_id (started at $$build_start_time)"
-                gcloud builds cancel "$$build_id" --project=$PROJECT_ID || echo "Failed to cancel build: $$build_id"
-              else
-                echo "Keeping newer build: $$build_id (started at $$build_start_time)"
-              fi
-            fi
-          done <<< "$$ONGOING_BUILDS"
-        fi
-
   - name: "curlimages/curl:latest"
     id: Notify Start
     allowFailure: true
     entrypoint: sh
     secretEnv:
       - _WEBHOOK_URL
-    waitFor: ["Cancel Previous Builds"]
+    waitFor: ["-"]
     args:
       - -c
       - |
@@ -45,7 +13,7 @@ steps:
             -H "Content-Type: application/json" \
             -d '{
                 "username": "Google Cloud Build",
-                "content": "Cloud Run service $_SERVICE_NAME starting deploy:\n- Commit: `'"$COMMIT_SHA"'`\n- Build ID: `'"$BUILD_ID"'`\n- Trigger ID: `'"$_TRIGGER_ID"'`\n\n⚠️ Any older ongoing builds have been cancelled to ensure sequential deployment.\n\n[View commit on GitHub](https://github.com/gyrinx-app/gyrinx/commit/$COMMIT_SHA)\n[View logs on Google Cloud](https://console.cloud.google.com/cloud-build/builds/$BUILD_ID?project=$PROJECT_ID) — you must have an account with access to the project"
+                "content": "Cloud Run service $_SERVICE_NAME starting deploy:\n- Commit: `'"$COMMIT_SHA"'`\n- Build ID: `'"$BUILD_ID"'`\n- Trigger ID: `'"$_TRIGGER_ID"'`\n\n[View commit on GitHub](https://github.com/gyrinx-app/gyrinx/commit/$COMMIT_SHA)\n[View logs on Google Cloud](https://console.cloud.google.com/cloud-build/builds/$BUILD_ID?project=$PROJECT_ID) — you must have an account with access to the project"
                 }'
 
   - name: gcr.io/cloud-builders/docker
@@ -54,7 +22,7 @@ steps:
       - "--no-cache"
       - "-t"
       - >-
-        $_AR_HOSTNAME/$PROJECT_ID/cloud-run-source-deploy/$REPO_NAME/$_SERVICE_NAME:$COMMIT_SHA
+        $_AR_HOSTNAME/$PROJECT_ID/cloud-run-source-deploy/$REPO_NAME/$_SERVICE_NAME:build-$BUILD_ID
       - .
       - "-f"
       - Dockerfile
@@ -63,34 +31,29 @@ steps:
     args:
       - push
       - >-
-        $_AR_HOSTNAME/$PROJECT_ID/cloud-run-source-deploy/$REPO_NAME/$_SERVICE_NAME:$COMMIT_SHA
+        $_AR_HOSTNAME/$PROJECT_ID/cloud-run-source-deploy/$REPO_NAME/$_SERVICE_NAME:build-$BUILD_ID
     id: Push
-  - name: gcr.io/cloud-builders/docker
-    args:
-      - tag
-      - >-
-        $_AR_HOSTNAME/$PROJECT_ID/cloud-run-source-deploy/$REPO_NAME/$_SERVICE_NAME:$COMMIT_SHA
-      - >-
-        $_AR_HOSTNAME/$PROJECT_ID/cloud-run-source-deploy/$REPO_NAME/$_SERVICE_NAME:latest
-    id: Tag Latest
-  - name: gcr.io/cloud-builders/docker
-    args:
-      - push
-      - >-
-        $_AR_HOSTNAME/$PROJECT_ID/cloud-run-source-deploy/$REPO_NAME/$_SERVICE_NAME:latest
-    id: Push Latest
   - name: "gcr.io/google.com/cloudsdktool/cloud-sdk:slim"
+    id: Deploy
+    entrypoint: bash
+    env:
+      - "BRANCH_NAME=$BRANCH_NAME"
+      - "RELEASE_STATE=gs://$PROJECT_ID-gyrinx-release/state.json"
     args:
-      - run
-      - services
-      - update
+      # The slim image provides Python through gcloud, outside PATH.
+      - -ec
+      - |
+        interpreter=$$(gcloud info --format='value(basic.python_location)')
+        exec "$$interpreter" "$$@"
+      - release
+      - scripts/cloud_run_release.py
       - $_SERVICE_NAME
-      - "--platform=managed"
-      - >-
-        --image=$_AR_HOSTNAME/$PROJECT_ID/cloud-run-source-deploy/$REPO_NAME/$_SERVICE_NAME:$COMMIT_SHA
+      - $_DEPLOY_REGION
+      - $BUILD_ID
+      - $COMMIT_SHA
+      - $_AR_HOSTNAME/$PROJECT_ID/cloud-run-source-deploy/$REPO_NAME/$_SERVICE_NAME
       - >-
         --labels=managed-by=gcp-cloud-build-deploy-cloud-run,commit-sha=$COMMIT_SHA,gcb-build-id=$BUILD_ID,gcb-trigger-id=$_TRIGGER_ID
-      - "--region=$_DEPLOY_REGION"
       # Keep public traffic on the load balancer so edge controls and the
       # trusted X-Forwarded-For hop count describe the same ingress path.
       # Cloud Run still accepts internal Pub/Sub push requests at run.app.
@@ -130,20 +93,12 @@ steps:
       # passes as soon as the master binds the port, which lets Cloud Run send
       # real traffic to workers that are still booting.
       #
-      # 2s polling so a ready container starts serving promptly, × 120 for a
-      # 240s ceiling — the same budget as the implicit TCP probe this replaces.
-      # `manage migrate` runs before gunicorn binds, so that ceiling is really
-      # the allowance for a long migration, and being killed and restarted
-      # midway through one is the worst version of this going wrong.
-      #
       # The port is left off deliberately so it follows the container port. The
       # container binds $PORT, and pinning a number here would silently point
       # the probe at nothing if that ever changed — every deploy would then fail
       # to go ready with nothing naming the cause.
       - "--startup-probe=httpGet.path=/healthz,periodSeconds=2,timeoutSeconds=2,failureThreshold=120"
       - "--quiet"
-    id: Deploy
-    entrypoint: gcloud
 
   - name: "curlimages/curl:latest"
     id: Notify Deploy
@@ -161,11 +116,6 @@ steps:
                 "username": "Google Cloud Build",
                 "content": "Cloud Run service $_SERVICE_NAME has been deployed:\n- Commit: `'"$COMMIT_SHA"'`\n- Build ID: `'"$BUILD_ID"'`\n- Trigger ID: `'"$_TRIGGER_ID"'`\n\n[View commit on GitHub](https://github.com/gyrinx-app/gyrinx/commit/$COMMIT_SHA)\n[View logs on Google Cloud](https://console.cloud.google.com/cloud-build/builds/$BUILD_ID?project=$PROJECT_ID) — you must have an account with access to the project"
                 }'
-images:
-  - >-
-    $_AR_HOSTNAME/$PROJECT_ID/cloud-run-source-deploy/$REPO_NAME/$_SERVICE_NAME:$COMMIT_SHA
-  - >-
-    $_AR_HOSTNAME/$PROJECT_ID/cloud-run-source-deploy/$REPO_NAME/$_SERVICE_NAME:latest
 options:
   substitutionOption: ALLOW_LOOSE
   logging: CLOUD_LOGGING_ONLY
