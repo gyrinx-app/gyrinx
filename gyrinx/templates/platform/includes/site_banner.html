@@ -4,10 +4,6 @@
         <div class="container">
             <div class="alert alert-{{ banner.colour }} hstack gap-2 border-0 mb-0 py-2 px-0 alert-dismissible fade show align-middle align-items-center"
                  role="alert">
-                {% comment %}
-                Resolve the semantic icon key before rendering. Unknown keys must
-                produce no icon element.
-                {% endcomment %}
                 {% if banner.bootstrap_icon %}<i class="{{ banner.bootstrap_icon }}"></i>{% endif %}
                 <div class="flex-grow-1 hstack gap-2 flex-wrap">
                     {{ banner.text }}

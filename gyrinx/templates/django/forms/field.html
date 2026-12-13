@@ -1,7 +1,1 @@
-{% comment %}
-    Render Django field groups through the shared Cotton form field.
-    TemplatesSetting resolves this override through the template loaders.
-    The component renders field as a widget, so it does not re-enter this
-    template. form.as_p uses its own field markup and does not reach here.
-{% endcomment %}
 <c-form.field :field="field" />
