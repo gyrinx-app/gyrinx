@@ -43,12 +43,10 @@ In the menu layout, a type with no artwork still holds its slot on the wide layo
                 </c-n26.flair-link>
             {% endif %}
             {% if owner %}<span class="text-muted"> · {{ owner }}</span>{% endif %}
+            {% if campaign_href %}
+                · <c-n26.link href="{{ campaign_href }}" class="relative">{{ campaign_name }}</c-n26.link>
+            {% endif %}
         </p>
-        {% if campaign_href %}
-            <p class="relative mt-1 text-sm text-muted">
-                Campaign: <c-n26.link href="{{ campaign_href }}">{{ campaign_name }}</c-n26.link>
-            </p>
-        {% endif %}
     </div>
 
     {% if layout == "menu" %}

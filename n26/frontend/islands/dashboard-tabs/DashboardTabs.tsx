@@ -203,15 +203,17 @@ function GangRow({ gang }: { gang: Gang }) {
                     row={gang}
                     leading={<ColorSwatch color={gang.colour} />}
                 />
-                <Text variant="supporting">{gang.type}</Text>
-                {gang.campaignHref && (
-                    <Text variant="supporting" className="relative mt-1">
-                        Campaign:{" "}
-                        <Link href={gang.campaignHref}>
-                            {gang.campaignName}
-                        </Link>
-                    </Text>
-                )}
+                <Text variant="supporting">
+                    {gang.type}
+                    {gang.campaignHref && (
+                        <>
+                            {" · "}
+                            <Link href={gang.campaignHref} className="relative">
+                                {gang.campaignName}
+                            </Link>
+                        </>
+                    )}
+                </Text>
             </div>
             <div className="col-start-1 row-start-2 flex min-w-0 items-center gap-3 justify-self-start @2xl:col-start-2 @2xl:row-start-1">
                 {gang.artwork ? (

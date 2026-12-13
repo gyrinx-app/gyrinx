@@ -61,6 +61,19 @@ const props: DashboardTabsProps = {
 
 afterEach(() => window.history.replaceState(null, "", "/"));
 
+it("links the campaign beside the gang type only for a gang in a campaign", () => {
+    const member = {
+        ...gang,
+        campaignName: "Flaying",
+        campaignHref: "/campaigns/flaying/",
+    };
+    render(<DashboardTabs {...props} gangs={[member, props.gangs[1]]} />);
+    const link = screen.getByRole("link", { name: "Flaying" });
+    expect(link.getAttribute("href")).toBe(member.campaignHref);
+    expect(link.parentElement?.textContent).toBe("Prospectors · Flaying");
+    expect(screen.getByText("Prospectors").textContent).toBe("Prospectors");
+});
+
 it("preserves the search when changing panels and restores URL-selected panels", async () => {
     window.history.replaceState(null, "", props.returnHref);
     const user = userEvent.setup();
