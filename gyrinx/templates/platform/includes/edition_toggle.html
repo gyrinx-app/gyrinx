@@ -1,9 +1,3 @@
-{% comment %}
-    Use request.edition so navigation also works on shared account pages.
-    Switching from N26 to the site root requires edition=n23 to override
-    the remembered preference; links within the current edition need no override.
-    Show the control only to signed-in readers.
-{% endcomment %}
 {% if user.is_authenticated %}
     <div class="align-items-center border border-secondary rounded-pill p-1 {{ extra_classes }}"
          role="group"
