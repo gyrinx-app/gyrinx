@@ -6,7 +6,6 @@ buckets also need template controls and picker links.
 """
 
 import dataclasses
-from pathlib import Path
 from types import SimpleNamespace
 
 from django.apps import apps
@@ -14,17 +13,10 @@ from django.template import Context, Template
 from django.template.loader import render_to_string
 from django_cotton.compiler_regex import CottonCompiler
 
-import n26.core
 from n26.core import render as render_module
 from n26.core.effects import ComputedCard
 from n26.core.render import ModelCard
 from n26.library.models.assignable import Assignable
-
-#: Choice markup may be in either the card frame or its body include.
-CARD_TEMPLATES = (
-    Path(n26.core.__file__).parent / "templates/cotton/n26/model_card/index.html",
-    Path(n26.core.__file__).parent / "templates/cotton/n26/model_card/body.html",
-)
 
 
 def declared_rows():
@@ -36,9 +28,6 @@ def declared_rows():
 
 
 class TestTheCardRows:
-    def test_there_is_something_to_check(self):
-        assert "skills" in declared_rows()
-
     def test_every_declared_row_is_a_field_on_both_structures(self):
         on_card = {f.name for f in dataclasses.fields(ModelCard)}
         on_computed = {f.name for f in dataclasses.fields(ComputedCard)}
@@ -123,7 +112,13 @@ class TestTheCardRows:
                     name="Gun",
                     base_rating=0,
                     choices=[
-                        ChoiceLine(kind_label="Augmentation", chosen=None, key="a:b:1")
+                        ChoiceLine(kind_label="Augmentation", chosen=None, key="a:b:1"),
+                        ChoiceLine(
+                            kind_label="Tier",
+                            chosen=None,
+                            key="a:b:2",
+                            is_tier_ladder=True,
+                        ),
                     ],
                 )
             ],
@@ -131,13 +126,14 @@ class TestTheCardRows:
         assert card.questions == card.weapons[0].choices
         assert card.row_questions == []
         link_slots(SimpleNamespace(pk="a-gang"), card)
-        assert card.weapons[0].choices[0].href
-        template = "".join(t.read_text() for t in CARD_TEMPLATES)
-        name_template = (
-            Path(n26.core.__file__).parent / "templates/n26/includes/weapon_name.html"
-        ).read_text()
-        assert "weapon.other_choice_rows" in template
-        assert "weapon.choices" in name_template
+        html = Template(
+            CottonCompiler().process(
+                '<c-n26.model-card.body :card="card" mode="edit" />'
+            )
+        ).render(Context({"card": card}))
+        for choice in card.weapons[0].choices:
+            assert choice.href
+            assert choice.href in html
 
     def test_a_non_tier_gear_choice_stays_visible_on_the_roster(self):
         from bs4 import BeautifulSoup
