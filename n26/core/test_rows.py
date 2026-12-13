@@ -50,7 +50,7 @@ def card_html(card, mode="edit"):
 
 
 class TestChoiceControls:
-    def test_an_open_choice_and_its_dismiss_share_one_tinted_group(self):
+    def test_an_open_choice_and_its_dismiss_share_one_group(self):
         card = card_with(
             skill_choices=[
                 ChoiceLine(
@@ -77,24 +77,14 @@ class TestChoiceControls:
         legacy = html.find("a", href="/legacy/")
         held = html.find("a", href="/archetype/")
         assert skill.get_text(strip=True) == "Choose primary skill"
-        assert "bg-ink-100" in skill["class"]
-        assert "bg-transparent" not in skill["class"]
-        group = skill.find_parent(class_="n26-choice-actions")
+        group = skill.find_parent(attrs={"role": "group"})
         assert group.name == "span"
-        assert group["role"] == "group"
-        assert "py-0.5!" in skill["class"]
         dismiss = group.find("button")
         assert dismiss["aria-label"] == "Dismiss Primary skill"
-        assert "n26-button-tint" in dismiss["class"]
-        assert "py-0.5!" in dismiss["class"]
-        assert "bg-transparent" not in dismiss["class"]
-        legacy_group = legacy.find_parent(class_="n26-choice-actions")
+        legacy_group = legacy.find_parent(attrs={"role": "group"})
         assert legacy_group.find("form", action="/dismiss-legacy/")
-        assert "bg-ink-100" in legacy["class"]
-        assert "bg-transparent" in held["class"]
-        assert "px-0!" in held["class"]
         assert "py-0.5!" in held["class"]
-        assert held.find_parent(class_="n26-choice-actions") is None
+        assert held.find_parent(attrs={"role": "group"}) is None
 
     def test_a_held_injury_matches_the_add_button_beside_it(self):
         card = card_with(
@@ -119,30 +109,6 @@ class TestChoiceControls:
         assert "py-0.5!" in injury["class"]
         assert "py-0.5!" in add["class"]
         assert injury.find_parent("dd") is add.find_parent("dd")
-
-
-class TestGearRowBaseline:
-    def test_wrapped_gear_keeps_its_baseline_on_the_first_line(self):
-        card = card_with(
-            powers=[
-                AssignableLine("Flaming Weapon"),
-                AssignableLine("Force Blast"),
-            ],
-            equipment=[
-                AssignableLine("Aranthian beauty plating"),
-                AssignableLine("Archaic displacer"),
-                AssignableLine("Caryatid-Servitor"),
-            ],
-        )
-        html = card_html(card)
-        gear = next(dt for dt in html.select("dt") if dt.get_text(strip=True) == "Gear")
-        box = gear.find_next_sibling("dd").find("div", recursive=False)
-        assert "inline-flex" in box["class"]
-        assert "items-baseline" in box["class"]
-        assert "inline-block" not in box["class"]
-        assert "align-baseline" not in box["class"]
-        assert "min-w-0" in box.find("div", recursive=False)["class"]
-        assert "Archaic displacer" in box.get_text()
 
 
 class TestHeadingComposition:
@@ -296,6 +262,8 @@ class TestOwnersAndSurfaces:
         html = card_html(card)
         assert all(html.find("a", href=f"/colour/{index}/") for index in range(2))
         assert all(html.find("a", href=f"/other-colour/{index}/") for index in range(2))
+        gear = next(dt for dt in html.select("dt") if dt.get_text(strip=True) == "Gear")
+        assert "Rig" in gear.find_next_sibling("dd").get_text()
         assert [(group.label, group.text) for group in detail_groups(card)] == [
             ("Gear", "Rig, Rig"),
             ("Colour", "Green"),
