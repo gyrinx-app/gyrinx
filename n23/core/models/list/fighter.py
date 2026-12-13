@@ -637,6 +637,8 @@ class ListFighter(AppBase):
     """A Fighter is a member of a List."""
 
     equipment_sets: RelatedManager[ListFighterEquipmentSet]
+    # Default reverse name of ListFighterEquipmentAssignment.list_fighter.
+    listfighterequipmentassignment_set: RelatedManager[ListFighterEquipmentAssignment]
 
     help_text = "A ListFighter is a member of a List, linked to a Content Fighter archetype to give base stats and equipment."
     name = models.CharField(

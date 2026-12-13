@@ -22,7 +22,7 @@ class AssignmentSet(Base):
     )
     name = models.CharField(max_length=200)
     assignments: ManyRelatedObjects[Assignment]
-    assignments = models.ManyToManyField(
+    assignments = models.ManyToManyField(  # ty: ignore[invalid-assignment]  # descriptor; the annotation is the relation
         "n26.Assignment",
         blank=True,
         related_name="assignment_sets",

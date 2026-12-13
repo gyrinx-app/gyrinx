@@ -97,7 +97,11 @@ class ListCloneResult:
 
 
 def book_clone_actions(
-    *, user, original_list: List, cloned_list: List, original_list_name: str = None
+    *,
+    user,
+    original_list: List,
+    cloned_list: List,
+    original_list_name: str | None = None,
 ) -> tuple[ListAction, ListAction]:
     """Record the ListActions for a clone: CLONE on the source, CREATE on the clone.
 
@@ -159,9 +163,9 @@ def handle_list_clone(
     *,
     user,
     original_list: List,
-    name: str = None,
+    name: str | None = None,
     owner=None,
-    public: bool = None,
+    public: bool | None = None,
     for_campaign=None,
     **kwargs,
 ) -> ListCloneResult:

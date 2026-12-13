@@ -232,7 +232,7 @@ def handle_equipment_component_removal(
         component_cost = assignment._upgrade_cost_with_override(component)
         component_name = component.name
     elif component_type == "profile":
-        virtual_profile = VirtualWeaponProfile(profile=component)
+        virtual_profile = VirtualWeaponProfile(profile=component)  # ty: ignore[invalid-argument-type]  # component_type "profile" selects ContentWeaponProfile
         component_cost = assignment.profile_cost_int(virtual_profile)
         component_name = component.name
     elif component_type == "accessory":
@@ -259,9 +259,9 @@ def handle_equipment_component_removal(
 
     # Remove the component based on type
     if component_type == "upgrade":
-        assignment.upgrades_field.remove(component)
+        assignment.upgrades_field.remove(component)  # ty: ignore[invalid-argument-type]  # component_type "upgrade" selects ContentEquipmentUpgrade
     elif component_type == "profile":
-        assignment.weapon_profiles_field.remove(component)
+        assignment.weapon_profiles_field.remove(component)  # ty: ignore[invalid-argument-type]  # component_type "profile" selects ContentWeaponProfile
     elif component_type == "accessory":
         # Bypass M2M .remove() — it filters via the target's default manager,
         # which excludes pack content and silently no-ops on pack accessories.

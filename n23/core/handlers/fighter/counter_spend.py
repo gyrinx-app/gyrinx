@@ -113,8 +113,8 @@ def handle_counter_spend(
 
     # Deduct the counter. The affordability guard above (amount >= 1 and
     # amount <= current_value) means fighter_counter must exist here.
-    fighter_counter.value = current_value - amount
-    fighter_counter.save_with_user(user=user)
+    fighter_counter.value = current_value - amount  # ty: ignore[invalid-assignment]  # amount is at least 1 and within the stored value, so the row exists
+    fighter_counter.save_with_user(user=user)  # ty: ignore[missing-union-attribute]  # amount is at least 1 and within the stored value, so the row exists
 
     # Mirror to a CampaignAction in campaign mode. The purpose is included in
     # the description.

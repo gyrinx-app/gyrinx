@@ -38,7 +38,7 @@ class ProfileRole(Base):
     assignment = models.OneToOneField(
         "n26.Assignment", on_delete=models.CASCADE, related_name="profile_role"
     )
-    role = models.CharField(max_length=20, choices=Role, default=Role.PRIMARY)
+    role = models.CharField(max_length=20, choices=Role.choices, default=Role.PRIMARY)
 
     class Meta:
         verbose_name = "profile role"
@@ -62,7 +62,7 @@ class ChosenProfileOption(Base):
     assignment = models.ForeignKey(
         "n26.Assignment", on_delete=models.CASCADE, related_name="chosen_options"
     )
-    default_set = models.ForeignKey(
+    default_set = models.ForeignKey(  # ty: ignore[invalid-assignment]  # string FK; the annotation is the default set
         "library.DefaultAssignmentSet", on_delete=models.PROTECT, related_name="+"
     )
 
