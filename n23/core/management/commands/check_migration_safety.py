@@ -27,19 +27,24 @@ class Command(BaseCommand):
             for path, app in migration_paths(loader).items()
             if (settings.BASE_DIR / path).is_dir()
         }
-        added = {
-            (app, name)
-            for (app, name), migration in loader.graph.nodes.items()
-            if app in project_apps
-            and name not in base.get(app, set())
-            and not (
-                migration.replaces
-                and all(
+        added = set()
+        for (app, name), migration in loader.graph.nodes.items():
+            if app not in project_apps or name in base.get(app, set()):
+                continue
+            if migration.replaces:
+                # PostgreSQL may run the originals while the database-free loader
+                # sees only the optimized squash. Keep those plans separate.
+                if not all(
                     replaced_name in base.get(replaced_app, set())
                     for replaced_app, replaced_name in migration.replaces
-                )
-            )
-        }
+                ):
+                    raise CommandError(
+                        f"{app}.{name} replaces migrations absent from {options['base']}. "
+                        "Ship the original migrations first so each operation is checked, "
+                        "then squash in a separate release."
+                    )
+                continue
+            added.add((app, name))
         failures = [
             message
             for key in sorted(added)

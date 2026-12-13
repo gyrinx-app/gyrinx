@@ -145,21 +145,10 @@ def test_review_only_covers_the_exact_staged_operation(graph):
     assert len(list(check_migration(graph, key, {key}))) == 3
 
 
-def test_command_checks_intermediate_migrations_but_ignores_base(monkeypatch, graph):
-    from django.core.management import CommandError, call_command
+@pytest.fixture
+def command_graph(monkeypatch, graph):
 
     from n23.core.management.commands import check_migration_safety as command
-
-    initial = ("orchard", "initial")
-    graph.nodes[initial].operations.append(m.RunSQL("SELECT 1"))
-    middle = migration(
-        graph,
-        "middle",
-        m.AddField("tree", "age", models.IntegerField(default=0)),
-        parent=initial,
-    )
-    migration(graph, "tip", parent=middle)
-    migration(graph, "parallel", parent=initial)
 
     class Loader:
         graph: MigrationGraph
@@ -177,6 +166,46 @@ def test_command_checks_intermediate_migrations_but_ignores_base(monkeypatch, gr
         "_base_migration_names",
         lambda base, loader: {"orchard": {"initial", "parallel"}},
     )
+    return graph
+
+
+def test_mixed_squash_cannot_hide_an_unsafe_original(command_graph):
+    from django.core.management import CommandError, call_command
+
+    key = migration(
+        command_graph,
+        "squash",
+        m.CreateModel(
+            "Tree",
+            [
+                ("id", models.AutoField(primary_key=True)),
+                ("age", models.IntegerField(default=0)),
+            ],
+        ),
+    )
+    squash = command_graph.nodes[key]
+    squash.replaces = [("orchard", "initial"), ("orchard", "unmerged_age")]
+    with pytest.raises(CommandError, match="Ship the original migrations first"):
+        call_command("check_migration_safety")
+    squash.replaces = [("orchard", "initial"), ("orchard", "parallel")]
+    call_command("check_migration_safety")
+
+
+def test_command_checks_intermediate_migrations_but_ignores_base(command_graph):
+    from django.core.management import CommandError, call_command
+
+    graph = command_graph
+    initial = ("orchard", "initial")
+    graph.nodes[initial].operations.append(m.RunSQL("SELECT 1"))
+    middle = migration(
+        graph,
+        "middle",
+        m.AddField("tree", "age", models.IntegerField(default=0)),
+        parent=initial,
+    )
+    migration(graph, "tip", parent=middle)
+    migration(graph, "parallel", parent=initial)
+
     with pytest.raises(CommandError, match="orchard.middle") as error:
         call_command("check_migration_safety")
     assert "orchard.initial" not in str(error.value)

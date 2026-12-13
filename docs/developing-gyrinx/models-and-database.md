@@ -248,7 +248,9 @@ Pre-commit and CI Checks run the leaf check and the rolling check. The latter
 checks every new project migration by name against the base tree, including
 intermediate migrations on parallel branches. It reconstructs the historical
 state before each operation. Existing migration files are outside this check.
-Keep merged migrations immutable.
+Keep merged migrations immutable. Ship original migrations before squashing.
+A new squash may only replace migrations already present on the base branch.
+Otherwise Django can hide operations that a partially upgraded database runs.
 
 - Add nullable columns or use a persistent database default such as
   `models.BooleanField(default=False, db_default=False)`. A Python default
