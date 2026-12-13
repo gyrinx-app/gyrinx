@@ -246,7 +246,7 @@ def _fighter_result(spec):
     )
 
 
-def _outcome(spec):
+def _outcome(spec, *, warn_selected_fighter):
     if not isinstance(spec, dict):
         raise ValidationError("Choose a valid outcome.")
     if spec.get("existing"):
@@ -329,10 +329,9 @@ def _outcome(spec):
         if not isinstance(subtypes, list) or not isinstance(exclude, bool):
             raise ValidationError("Choose valid target fighter requirements.")
         if spec.get("checkMode", "counter") == "fighter":
-            warn = spec.get("warnPatientAction", False)
-            if not isinstance(warn, bool):
-                raise ValidationError("Choose a valid patient warning setting.")
             changes = {
+                # Older workers read the warning from these newly created operations.
+                "warn_patient_action": warn_selected_fighter,
                 "pass_result": _fighter_result(spec.get("onPass")),
                 "fail_result": _fighter_result(spec.get("onFail")),
                 "excluded_profiles": _choices(
@@ -344,7 +343,6 @@ def _outcome(spec):
                 "conflicting_actions": _choices(
                     Action, spec.get("conflictingActions", []), "action"
                 ),
-                "warn_patient_action": warn,
             }
         else:
             changes = {
@@ -371,8 +369,7 @@ def _outcome(spec):
         if not isinstance(guidance, str) or not isinstance(clear_critical, bool):
             raise ValidationError("Choose valid effect removal settings.")
         exclude = spec.get("excludeCritical", False)
-        warn = spec.get("warnPatientAction", False)
-        if not isinstance(exclude, bool) or not isinstance(warn, bool):
+        if not isinstance(exclude, bool):
             raise ValidationError("Choose valid treatment settings.")
         operation = authoring.remove_selected_effects(
             _choice(SlotType, spec.get("slotType"), "lasting effect type"),
@@ -388,7 +385,8 @@ def _outcome(spec):
             if spec.get("discountCounter")
             else None,
             exclude_critical=exclude,
-            warn_patient_action=warn,
+            warn_patient_action=warn_selected_fighter
+            and bool(spec.get("otherModelType")),
         )
     elif kind == "advancement":
         operation = authoring.resolve_advancement(
@@ -541,7 +539,16 @@ def create_from_draft(raw):
         )
     elif mode != "free":
         raise ValidationError("Choose how uses work.")
-    outcomes = [_outcome(spec) for spec in specs]
+    warn = draft.get(
+        "warnSelectedFighterAction",
+        any(
+            isinstance(spec, dict) and spec.get("warnPatientAction") is True
+            for spec in specs
+        ),
+    )
+    if not isinstance(warn, bool):
+        raise ValidationError("Choose a valid selected fighter warning.")
+    outcomes = [_outcome(spec, warn_selected_fighter=warn) for spec in specs]
     if not ended_cycle and any(
         row.apply_changes_id
         and row.apply_changes.changes.filter(
@@ -560,6 +567,10 @@ def create_from_draft(raw):
         raise ValidationError(
             "Start this action from an ended cycle to use the next cycle as its duration."
         )
+    if warn and not (ended_cycle and any(row.chooses_fighter for row in outcomes)):
+        raise ValidationError(
+            "The selected fighter warning needs an ended cycle and an outcome that chooses another fighter."
+        )
     if len({row.pk for row in outcomes}) != len(outcomes):
         raise ValidationError("Each outcome can appear only once.")
     action = authoring.create_action(
@@ -567,6 +578,7 @@ def create_from_draft(raw):
         timing,
         outcomes=(),
         requires_ended_cycle=ended_cycle,
+        warn_selected_fighter_action=warn,
         cycle_fighter_limit=limit,
         use_price=price,
         allowance_rule=allowance,

@@ -162,8 +162,8 @@ def create():
                 for name in ("Leader", "Champion", "Ganger", "Prospect")
             ],
             cycle_injuries=injury_results,
-            warn_patient_action=True,
             conflicting_actions=[escort],
+            warn_patient_action=True,  # For workers reading the earlier outcome schema.
         )
         outcome = authoring.create_outcome(
             "Convert a fighter", check_model, fighter_details=[None]
@@ -172,6 +172,7 @@ def create():
             NAME,
             "post_cycle",
             requires_ended_cycle=True,
+            warn_selected_fighter_action=True,
             outcomes=[outcome],
             use_price=[{"payer": "gang", "resource": "credits", "amount": 60}],
         )

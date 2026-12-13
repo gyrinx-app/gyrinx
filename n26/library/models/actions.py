@@ -169,6 +169,13 @@ class Action(Content, Assignable, UsableBy):
         default=False,
         help_text="Start this action from an ended cycle’s post-cycle sequence.",
     )
+    # Old application versions omit this column. NULL preserves their outcome settings.
+    warn_selected_fighter_action = models.BooleanField(
+        default=False,
+        null=True,
+        blank=True,
+        help_text="Warn if a fighter selected by this action also acts in the same cycle.",
+    )
     cycle_fighter_limit = models.PositiveIntegerField(
         null=True,
         blank=True,
@@ -259,11 +266,20 @@ class Action(Content, Assignable, UsableBy):
 
     @classmethod
     def validate_cycle_rules(
-        cls, requires_ended_cycle, timing, allowance_rule, cycle_fighter_limit
+        cls,
+        requires_ended_cycle,
+        timing,
+        allowance_rule,
+        cycle_fighter_limit,
+        warn_selected_fighter_action,
     ):
         if requires_ended_cycle and (timing != cls.Timing.POST_CYCLE or allowance_rule):
             raise ValidationError(
                 "An ended-cycle action needs after-cycle timing and cannot use earned allowances."
+            )
+        if warn_selected_fighter_action and not requires_ended_cycle:
+            raise ValidationError(
+                "The selected fighter warning needs an ended-cycle action."
             )
         if cycle_fighter_limit is not None and not requires_ended_cycle:
             raise ValidationError("A fighter limit needs an ended-cycle action.")
@@ -287,6 +303,7 @@ class Action(Content, Assignable, UsableBy):
             self.timing,
             self.allowance_rule,
             self.cycle_fighter_limit,
+            self.warn_selected_fighter_action,
         )
         if self.allowance_rule and self.pk and self.use_price.exists():
             raise ValidationError(
@@ -839,7 +856,9 @@ class ModelCheck(Content):
         blank=True,
         help_text="Allow critically injured or dead fighters with one of these injury results in the action's cycle.",
     )
-    warn_patient_action = models.BooleanField(default=False, db_default=False)
+    warn_patient_action = models.BooleanField(
+        default=False, db_default=False, editable=False
+    )
     conflicting_actions = models.ManyToManyField("library.Action", blank=True)
 
     class Meta:
@@ -904,9 +923,7 @@ class RemoveSelectedEffects(Content):
     exclude_critical = models.BooleanField(
         default=False, help_text="Keep effects that cause Critical status."
     )
-    warn_patient_action = models.BooleanField(
-        default=False, help_text="Warn when the selected model acts in the same cycle."
-    )
+    warn_patient_action = models.BooleanField(default=False, editable=False)
     discount_counter = models.ForeignKey(
         "library.Counter",
         null=True,
@@ -921,10 +938,6 @@ class RemoveSelectedEffects(Content):
         super().clean()
         if self.slot_type_id and not self.slot_type.is_lasting_effect:
             raise ValidationError({"slot_type": "Choose a lasting effect type."})
-        if self.warn_patient_action and not self.other_model_type_id:
-            raise ValidationError(
-                {"warn_patient_action": "Choose another model type for this warning."}
-            )
 
 
 class AugmentCarriedItem(Content):

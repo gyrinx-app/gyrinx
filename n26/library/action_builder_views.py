@@ -380,6 +380,7 @@ def new_action(request):
                         "value": str(row.pk),
                         "label": row.name,
                         "detail": _outcome_detail(row),
+                        "choosesFighter": row.chooses_fighter,
                     }
                     for row in Outcome.objects.outside_campaign_packs()
                     .unarchived()

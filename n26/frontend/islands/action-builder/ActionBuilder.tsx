@@ -16,7 +16,7 @@ import {
 
 type Option = { value: string; label: string };
 type RankOption = Option & { counter: string };
-type OutcomeOption = Option & { detail: string };
+type OutcomeOption = Option & { detail: string; choosesFighter?: boolean };
 type Price = {
     resource: "credits" | "counter";
     payer: "gang" | "fighter";
@@ -114,7 +114,6 @@ type Outcome = {
     otherModelType?: string;
     discountCounter?: string;
     excludeCritical?: boolean;
-    warnPatientAction?: boolean;
     slotType: string;
     slot: string;
     changes: Change[];
@@ -123,6 +122,7 @@ type Draft = {
     name: string;
     timing: "recruitment" | "post_cycle";
     requiresEndedCycle: boolean;
+    warnSelectedFighterAction: boolean;
     cycleFighterLimit: string;
     acquisitionPrice: string;
     useMode: "paid" | "recruitment" | "rank" | "battle" | "free";
@@ -964,6 +964,7 @@ function defaultDraft(props: ActionBuilderProps): Draft {
         name: "",
         timing: "post_cycle",
         requiresEndedCycle: false,
+        warnSelectedFighterAction: false,
         cycleFighterLimit: "",
         acquisitionPrice: "0",
         useMode: "paid",
@@ -1149,19 +1150,6 @@ function FighterResultOptions({
                     </NativeSelect>
                 </Field>
             ))}
-            <Field
-                variant="toggle"
-                htmlFor={id + "warn"}
-                label="Warn if the selected fighter takes an action this cycle"
-            >
-                <Checkbox
-                    id={id + "warn"}
-                    checked={!!value.warnPatientAction}
-                    onChange={(e) =>
-                        change({ warnPatientAction: e.target.checked })
-                    }
-                />
-            </Field>
             <FighterResultFields
                 label="On a pass"
                 value={value.onPass || {}}
@@ -1279,7 +1267,6 @@ export function readOutcome(value: unknown): Outcome | null {
         otherModelType: string(outcome.otherModelType),
         discountCounter: string(outcome.discountCounter),
         excludeCritical: outcome.excludeCritical === true,
-        warnPatientAction: outcome.warnPatientAction === true,
         slotType: string(outcome.slotType),
         slot: string(outcome.slot),
         changes: Array.isArray(outcome.changes)
@@ -1301,6 +1288,14 @@ function readDraft(props: ActionBuilderProps): Draft {
             timing:
                 draft.timing === "recruitment" ? "recruitment" : "post_cycle",
             requiresEndedCycle: draft.requiresEndedCycle === true,
+            warnSelectedFighterAction:
+                draft.warnSelectedFighterAction === true ||
+                (draft.warnSelectedFighterAction === undefined &&
+                    Array.isArray(draft.outcomes) &&
+                    draft.outcomes.some(
+                        (outcome) =>
+                            record(outcome)?.warnPatientAction === true,
+                    )),
             cycleFighterLimit: string(draft.cycleFighterLimit),
             acquisitionPrice: string(draft.acquisitionPrice, "0"),
             useMode:
@@ -1548,6 +1543,16 @@ function issues(draft: Draft): string[] {
 export function ActionBuilder(props: ActionBuilderProps) {
     const root = useRef<HTMLDivElement>(null);
     const [draft, setDraft] = useState<Draft>(() => readDraft(props));
+    const canWarn =
+        draft.requiresEndedCycle &&
+        draft.outcomes.some((outcome) =>
+            outcome.existing
+                ? props.outcomes.some(
+                      (row) =>
+                          row.value === outcome.existing && row.choosesFighter,
+                  )
+                : choosesFighter(outcome),
+        );
     const [step, setStep] = useState(0);
     const [notice, setNotice] = useState("");
     const steps = ["Action", "Uses", "Outcomes", "Review"];
@@ -3009,7 +3014,6 @@ export function ActionBuilder(props: ActionBuilderProps) {
                                                                     index,
                                                                     {
                                                                         otherModelType,
-                                                                        warnPatientAction: false,
                                                                     },
                                                                 )
                                                             }
@@ -3061,29 +3065,6 @@ export function ActionBuilder(props: ActionBuilderProps) {
                                                         />
                                                         Exclude critical effects
                                                     </label>
-                                                    {outcome.otherModelType && (
-                                                        <label className="flex gap-2">
-                                                            <Checkbox
-                                                                checked={
-                                                                    !!outcome.warnPatientAction
-                                                                }
-                                                                onChange={(e) =>
-                                                                    editOutcome(
-                                                                        index,
-                                                                        {
-                                                                            warnPatientAction:
-                                                                                e
-                                                                                    .target
-                                                                                    .checked,
-                                                                        },
-                                                                    )
-                                                                }
-                                                            />
-                                                            Warn if the treated
-                                                            model acts in this
-                                                            cycle
-                                                        </label>
-                                                    )}
                                                     <label className="flex gap-2">
                                                         <Checkbox
                                                             checked={
@@ -3294,6 +3275,26 @@ export function ActionBuilder(props: ActionBuilderProps) {
                                     Use existing outcome
                                 </Button>
                             </InlineGroup>
+                            {canWarn && (
+                                <Field
+                                    variant="toggle"
+                                    htmlFor="selected-fighter-warning"
+                                    label="Warn if the selected fighter takes an action this cycle"
+                                >
+                                    <Checkbox
+                                        id="selected-fighter-warning"
+                                        checked={
+                                            draft.warnSelectedFighterAction
+                                        }
+                                        onChange={(event) =>
+                                            update({
+                                                warnSelectedFighterAction:
+                                                    event.target.checked,
+                                            })
+                                        }
+                                    />
+                                </Field>
+                            )}
                         </>
                     )}
                     {step === 3 && (
@@ -3319,6 +3320,9 @@ export function ActionBuilder(props: ActionBuilderProps) {
                                         {draft.requiresEndedCycle &&
                                             draft.cycleFighterLimit !== "" &&
                                             ` · ${draft.cycleFighterLimit} fighters per gang per cycle`}
+                                        {canWarn &&
+                                            draft.warnSelectedFighterAction &&
+                                            " · Warn if the selected fighter also acts"}
                                         {Number(draft.acquisitionPrice) > 0
                                             ? ` · ${draft.acquisitionPrice}¢ to acquire`
                                             : ""}
@@ -3436,6 +3440,9 @@ export function ActionBuilder(props: ActionBuilderProps) {
                                 name="draft"
                                 value={JSON.stringify({
                                     ...draft,
+                                    warnSelectedFighterAction:
+                                        canWarn &&
+                                        draft.warnSelectedFighterAction,
                                     outcomes: draft.outcomes.map((outcome) => ({
                                         ...outcome,
                                         fighterDetails: choosesFighter(outcome)

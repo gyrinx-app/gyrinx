@@ -1026,6 +1026,7 @@ def create_action(
     qualifier="",
     library_author_help="",
     requires_ended_cycle=False,
+    warn_selected_fighter_action=False,
     cycle_fighter_limit=None,
     **kwargs,
 ):
@@ -1066,10 +1067,15 @@ def create_action(
         field = fields[type(allowance_rule)]
         rule_kwargs[field] = allowance_rule
     Action.validate_cycle_rules(
-        requires_ended_cycle, timing, allowance_rule, cycle_fighter_limit
+        requires_ended_cycle,
+        timing,
+        allowance_rule,
+        cycle_fighter_limit,
+        warn_selected_fighter_action,
     )
     action = Action.objects.create(
         requires_ended_cycle=requires_ended_cycle,
+        warn_selected_fighter_action=warn_selected_fighter_action,
         cycle_fighter_limit=cycle_fighter_limit,
         name=name,
         timing=timing,
@@ -1430,7 +1436,6 @@ def model_check(
     fail_result=None,
     excluded_profiles=(),
     cycle_injuries=(),
-    warn_patient_action=False,
     conflicting_actions=(),
     **kwargs,
 ):
@@ -1448,7 +1453,6 @@ def model_check(
         pass_result=pass_result,
         fail_result=fail_result,
         exclude_recovery=exclude_recovery,
-        warn_patient_action=warn_patient_action,
         **kwargs,
     )
     configured.full_clean()
@@ -1476,7 +1480,6 @@ def remove_selected_effects(
     *,
     other_model_type=None,
     exclude_critical=False,
-    warn_patient_action=False,
     discount_counter=None,
     **kwargs,
 ):
@@ -1489,7 +1492,6 @@ def remove_selected_effects(
         clear_critical=clear_critical,
         other_model_type=other_model_type,
         exclude_critical=exclude_critical,
-        warn_patient_action=warn_patient_action,
         discount_counter=discount_counter,
         **kwargs,
     )
