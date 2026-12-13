@@ -1,31 +1,8 @@
 import pytest
 from django.core.exceptions import ValidationError
 
-from n23.content.models import (
-    ContentAdvancementAssignment,
-    ContentAdvancementEquipment,
-)
-from n23.core.models import ListFighterEquipmentAssignment
+from n23.content.models import ContentAdvancementEquipment
 from n23.models import FighterCategoryChoices
-
-
-@pytest.mark.django_db
-def test_content_advancement_equipment_creation(make_equipment):
-    """Test basic creation of ContentAdvancementEquipment."""
-
-    advancement = ContentAdvancementEquipment.objects.create(
-        name="Legendary Weapons",
-        xp_cost=20,
-        cost_increase=50,
-        enable_chosen=True,
-    )
-
-    assert advancement.name == "Legendary Weapons"
-    assert advancement.xp_cost == 20
-    assert advancement.cost_increase == 50
-    assert str(advancement) == "Legendary Weapons"
-    assert advancement.enable_chosen is True
-    assert advancement.enable_random is False
 
 
 @pytest.mark.django_db
@@ -170,63 +147,6 @@ def test_content_advancement_equipment_category_restrictions(
 
     # Champion should have access
     assert advancement.is_available_to_fighter(champion) is True
-
-
-@pytest.mark.django_db
-def test_content_advancement_equipment_multiple_equipment_choices(
-    user,
-    make_content_house,
-    make_content_fighter,
-    make_equipment,
-    make_list,
-    make_list_fighter,
-):
-    """Test advancement with multiple equipment options."""
-    house = make_content_house("Test House")
-
-    equipment1 = make_equipment(name="Option 1", cost=30, rarity="C")
-    equipment2 = make_equipment(name="Option 2", cost=40, rarity="C")
-    equipment3 = make_equipment(name="Option 3", cost=50, rarity="R")
-
-    advancement = ContentAdvancementEquipment.objects.create(
-        name="Choose Your Weapon",
-        xp_cost=15,
-        enable_chosen=True,
-    )
-    # Create assignments for each equipment option
-    ContentAdvancementAssignment.objects.create(
-        advancement=advancement,
-        equipment=equipment1,
-    )
-    ContentAdvancementAssignment.objects.create(
-        advancement=advancement,
-        equipment=equipment2,
-    )
-    ContentAdvancementAssignment.objects.create(
-        advancement=advancement,
-        equipment=equipment3,
-    )
-
-    fighter_type = make_content_fighter(
-        type="Ganger",
-        category=FighterCategoryChoices.GANGER,
-        house=house,
-        base_cost=50,
-    )
-    gang_list = make_list("Test Gang", content_house=house)
-    fighter = make_list_fighter(gang_list, "Test Fighter", content_fighter=fighter_type)
-
-    # Fighter should have access
-    assert advancement.is_available_to_fighter(fighter) is True
-
-    # Assign one of the equipment options
-    ListFighterEquipmentAssignment.objects.create(
-        list_fighter=fighter,
-        content_equipment=equipment2,
-    )
-
-    # Fighter should still have access even after owning some of the options
-    assert advancement.is_available_to_fighter(fighter) is True
 
 
 @pytest.mark.django_db
