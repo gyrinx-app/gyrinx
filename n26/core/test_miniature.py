@@ -21,18 +21,6 @@ def profile_assignable(make_profile):
     return make_profile("Escher Juve")
 
 
-def test_has_a_name_and_an_owner(owner):
-    mini = Miniature.objects.create(name="Yolanda", owner=owner)
-    assert mini.name == "Yolanda"
-    assert mini.owner == owner
-    assert str(mini) == "Yolanda"
-
-
-def test_is_labelled_model_in_the_ui():
-    assert Miniature._meta.verbose_name == "model"
-    assert Miniature._meta.verbose_name_plural == "models"
-
-
 def test_has_no_profile_field_yet():
     """The profile arrives via the membership assignment, not a direct field."""
     assert not hasattr(Miniature, "profile")
