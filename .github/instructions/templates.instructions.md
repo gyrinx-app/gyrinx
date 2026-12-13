@@ -55,6 +55,11 @@ not work — so they will not show up in manual testing.
 - **A `{% if %}` in attribute position renders as literal text.**
   `<c-btn {% if x %}disabled{% endif %}>` does not error; the braces land in the
   markup as junk attributes and the control ships enabled.
+- **A `{% block %}` inside a component attribute is its own template.** A child
+  template's block of the same name leaves the default in place, and an empty
+  block renders nothing. Put the block in `<c-slot>`.
+  `python scripts/rule_checks.py cotton` rejects it. `{% blocktrans %}` and
+  `{% blocktranslate %}` stay valid in a quoted value.
 - **`:disabled="False"` still disables the control.** HTML boolean attributes
   are live when present. Do not interpolate `disabled="{{ flag }}"`. For kit
   controls that passthrough `{{ attrs }}` (including `<c-ui.button>`), pass

@@ -42,7 +42,11 @@ local step counter unless the interaction has a documented exception.
 
 ## Silent Cotton failures
 
-- A `{% block %}` inside a component attribute renders nothing. Use `<c-slot>`.
+- A `{% block %}` inside a component attribute is compiled as its own
+  template. A child template's block of the same name leaves the default
+  in place, and an empty block renders nothing. Put the block in `<c-slot>`.
+  `python scripts/rule_checks.py cotton` rejects it. `{% blocktrans %}` and
+  `{% blocktranslate %}` stay valid in a quoted value.
 - Write `&amp;`, not `&`, in attributes.
 - Pass form fields as `:field="form.x"`. `python scripts/rule_checks.py cotton` scans N26.
 - A `:prop` is a bare dotted path or a Python literal (a constant, list,

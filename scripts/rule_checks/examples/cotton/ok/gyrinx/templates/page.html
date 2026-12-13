@@ -5,3 +5,8 @@
        ::class="{ 'rotate-90': open }">
     Save
 </c-btn>
+<c-card label="{% if cond %}On{% endif %}"
+        note="{% blocktrans %}Hello {{ name }}{% endblocktrans %}"
+        hint="{% blocktranslate %}Hello{% endblocktranslate %}">
+    <c-slot name="title">{% block heading %}Save{% endblock %}</c-slot>
+</c-card>

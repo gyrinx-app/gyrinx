@@ -61,6 +61,11 @@ the gate, fix the call site.
   colon form.
 - **A `{% if %}` in attribute position renders as literal text**, and the browser parses the
   braces as junk attributes. `<c-btn {% if x %}disabled{% endif %}>` ships enabled.
+- **A `{% block %}` inside a component attribute is its own template.** A child
+  template's block of the same name leaves the default in place, and an empty
+  block renders nothing. Put the block in `<c-slot>`.
+  `python scripts/rule_checks.py cotton` rejects it. `{% blocktrans %}` and
+  `{% blocktranslate %}` stay valid in a quoted value.
 - **`:disabled="False"` still disables the control.** HTML boolean attributes are live
   when present. `c-btn` declares `disabled` and only emits the attribute when truthy.
   Kit buttons that passthrough `{{ attrs }}` (including `<c-ui.button>`) need `:attrs`

@@ -1,13 +1,17 @@
 """Cotton call-site contract.
 
 Colon props, HTML boolean attributes, undeclared props, template tags
-in attribute position, and comments inside ``<c-vars>``. A call-site
-``:prop`` is a dotted lookup: a filter, comparison, or negation arrives
-empty. ``<c-vars>`` defaults are Python literals, not call sites.
-Suppressions live in scripts/rule_checks/allow/cotton.json: one normalised
-call, one violation. A suppression that matches nothing fails. Other
-violations on that call still fail. A comment inside ``<c-vars>`` is not
-a call, so it is not suppressible.
+in attribute position, ``{% block %}`` inside an attribute, and comments
+inside ``<c-vars>``. A call-site ``:prop`` is a dotted lookup: a filter,
+comparison, or negation arrives empty. ``{% block name %}`` inside an
+attribute is compiled as its own template, so a child block of that name
+leaves the default, and an empty block renders nothing. ``{% blocktrans %}``
+and ``{% blocktranslate %}`` are not that tag. ``<c-vars>`` defaults are
+Python literals, not call sites. Suppressions live in
+scripts/rule_checks/allow/cotton.json: one normalised call, one violation.
+A suppression that matches nothing fails. Other violations on that call
+still fail. A comment inside ``<c-vars>`` is not a call, so it is not
+suppressible.
 
 Scan roots are gyrinx, n23, and n26. scripts/rule_checks/examples/ is
 outside those roots.
@@ -95,6 +99,11 @@ COTTON_ATTR = re.compile(
     re.DOTALL,
 )
 DOTTED_PATH = re.compile(r"[A-Za-z_][\w]*(\.[\w]+)*")
+# {% block name %} inside an attribute is compiled as its own template, so
+# it is not a block of the page. {% blocktrans %} and {% blocktranslate %}
+# are different tags: "block" there is not followed by whitespace.
+BLOCK_TAG = re.compile(r"\{%-?\s*block\s+[^\s%]+?\s*-?%\}")
+ENDBLOCK_TAG = re.compile(r"\{%-?\s*endblock(?:\s+[^\s%]+)?\s*-?%\}")
 # A <c-vars> entry is `name="default"`, `:name="expr"`, or a bare `name` with
 # no default at all (n26's ui/error.html declares `name form message` that
 # way); the bare form is a declaration too, or every call passing it reads as
@@ -279,6 +288,21 @@ def _is_prop_expression(value):
     except ValueError, SyntaxError:
         return True
     return False
+
+
+def _without_block_tags(text):
+    """Drop {% block %} and {% endblock %} so the rest can be judged alone."""
+    return ENDBLOCK_TAG.sub("", BLOCK_TAG.sub("", text))
+
+
+def _block_attribute_message(rel, line, name):
+    return (
+        f"{rel}:{line}: <c-{name}> has a {{% block %}} inside an attribute. "
+        "Cotton compiles that attribute as its own template, so a child "
+        "template's block of the same name leaves the default in place, "
+        "and an empty block renders nothing.\n"
+        "    Fix: put the block in <c-slot>, outside the attribute."
+    )
 
 
 def _prop_expression_message(rel, line, name, prop, value):
@@ -635,7 +659,9 @@ def collect(root, *, template_roots=None, cotton_dirs=None, pre_existing=None):
             found = []
 
             # Template expressions in attribute position are emitted as raw source.
-            if "{%" in unquoted or "{{" in unquoted:
+            # {% block %} is a separate finding: the quoted form is the same trap.
+            unquoted_tags = _without_block_tags(unquoted)
+            if "{%" in unquoted_tags or "{{" in unquoted_tags:
                 found.append(
                     f"{rel}:{line}: template tag in attribute position inside "
                     f"<c-{name}> -- cotton emits the raw source and the attribute "
@@ -647,6 +673,8 @@ def collect(root, *, template_roots=None, cotton_dirs=None, pre_existing=None):
                     "-- an expression in a :prop resolves to nothing. Otherwise "
                     "leave the element raw HTML."
                 )
+            if BLOCK_TAG.search(attrs):
+                found.append(_block_attribute_message(rel, line, name))
 
             # 2. HTML boolean False at a call site. `<c-vars :disabled="False">`
             # is a Python default; skip those. Bare `disabled` (no value) is
@@ -745,7 +773,10 @@ def collect(root, *, template_roots=None, cotton_dirs=None, pre_existing=None):
             # default, including `not` and dict literals.
             if name != "vars":
                 for prop, value in _colon_prop_values(attrs):
-                    if _is_prop_expression(value):
+                    # A block in the value is the attribute-block finding.
+                    # Judge only the text outside that tag, so the default
+                    # words are not mistaken for the block itself.
+                    if _is_prop_expression(_without_block_tags(value).strip()):
                         found.append(
                             _prop_expression_message(rel, line, name, prop, value)
                         )
