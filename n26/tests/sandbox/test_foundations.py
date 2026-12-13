@@ -71,6 +71,19 @@ def test_ritual_focus_completes_after_variant_creation_and_preserves_edits(
     ritual_focus.create()
     assert ritual_focus.check() == (3, 3)
     assert variant.modifiers.filter(adds_assignable__action=action).count() == 1
+    grant = variant.modifiers.get(adds_assignable__action=action)
+    for edits in (
+        {"staged": True},
+        {"name": "Author's grant", "staged": False, "archived": True},
+    ):
+        authoring.revise(grant, **edits)
+        ritual_focus.create()
+        assert ritual_focus.check() == (2, 3)
+        assert (
+            variant.modifiers.filter(ritual_focus.foundation_modifiers()).get() == grant
+        )
+    authoring.revise(grant, archived=False)
+    assert ritual_focus.check() == (3, 3)
     action.refresh_from_db()
     assert action.cycle_fighter_limit == 2
     fighter = ProfileType.objects.get(name="Fighter")

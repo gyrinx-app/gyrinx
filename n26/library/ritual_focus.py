@@ -23,11 +23,9 @@ VARIANT = "Chaos Corrupted"
 def _carriers():
     return (
         GangType.objects.in_default_pack()
-        .selectable()
         .filter(name__iexact=CULT, qualifier="")
         .first(),
         Pickable.objects.in_default_pack()
-        .selectable()
         .filter(name__iexact=VARIANT, slot_type__name__iexact="Variant", qualifier="")
         .first(),
     )
@@ -40,15 +38,11 @@ def _action():
 
 
 def _grants(action, fighter):
-    return (
-        Modifier.objects.in_default_pack()
-        .selectable()
-        .filter(
-            adds_assignable__action=action,
-            targets_miniature__reach="every_model",
-            targets_miniature__is_profile_type__profile_types=fighter,
-            targets_miniature__is_profile_type__negate=False,
-        )
+    return Modifier.objects.in_default_pack().filter(
+        adds_assignable__action=action,
+        targets_miniature__reach="every_model",
+        targets_miniature__is_profile_type__profile_types=fighter,
+        targets_miniature__is_profile_type__negate=False,
     )
 
 
@@ -95,9 +89,14 @@ def check():
     )
     if not fighter:
         return 1, 3
-    grants = _grants(action, fighter)
+    grants = _grants(action, fighter).selectable()
     return 1 + sum(
-        bool(carrier and carrier.modifiers.filter(pk__in=grants).exists())
+        bool(
+            carrier
+            and not carrier.staged
+            and not carrier.archived
+            and carrier.modifiers.filter(pk__in=grants).exists()
+        )
         for carrier in _carriers()
     ), 3
 
@@ -147,18 +146,23 @@ def create():
                 "Make the Fighter profile type available before creating the Ritual Focus grants."
             )
     cult, variant = _carriers()
-    if (
-        not cult
-        and not GangType.objects.in_default_pack()
-        .filter(name__iexact=CULT, qualifier="")
-        .exists()
-    ):
+    if not cult:
         cult = authoring.create_gang_type(CULT)
     grants = _grants(action, fighter)
     for carrier in (cult, variant):
-        if carrier and not carrier.modifiers.filter(pk__in=grants).exists():
+        if (
+            carrier
+            and not carrier.staged
+            and not carrier.archived
+            and not carrier.modifiers.filter(pk__in=grants).exists()
+        ):
+            name = f"{NAME} for {carrier}"
+            if Modifier.objects.in_default_pack().filter(name__iexact=name).exists():
+                raise ValidationError(
+                    f"The existing {name} modifier uses a different definition."
+                )
             authoring.modifier(
-                f"{NAME} for {carrier}",
+                name,
                 authoring.targets_every_model(authoring.is_profile_type(fighter)),
                 authoring.ef_adds(action),
                 attach_to=carrier,
