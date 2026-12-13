@@ -31,6 +31,8 @@ describe("action builder", () => {
                 ]}
                 draft={JSON.stringify({
                     name: "Death Rites",
+                    requiresEndedCycle: true,
+                    useMode: "free",
                     outcomes: [{ name: "Convert", operation: "model_check" }],
                 })}
             />,
@@ -81,17 +83,61 @@ describe("action builder", () => {
         const saved = JSON.parse(
             container.querySelector<HTMLInputElement>('input[name="draft"]')!
                 .value,
-        ).outcomes[0];
-        expect(saved).toMatchObject({
+        );
+        expect(saved.warnSelectedFighterAction).toBe(true);
+        expect(saved.outcomes[0]).toMatchObject({
             checkMode: "fighter",
             excludedProfiles: ["maiden"],
             cycleInjuries: ["critical"],
             conflictingActions: ["escort"],
-            warnPatientAction: true,
             onPass: { profile: "maiden", status: "active" },
             onFail: { status: "dead", stashEquipment: true },
         });
     });
+    it("offers one rule for reused fighter outcomes and clears the submitted rule when none select a fighter", async () => {
+        const user = userEvent.setup();
+        const { container } = render(
+            <ActionBuilder
+                {...props}
+                outcomes={[
+                    {
+                        value: "check",
+                        label: "Read fortunes",
+                        detail: "Check a fighter",
+                        choosesFighter: true,
+                    },
+                    {
+                        value: "credits",
+                        label: "Collect income",
+                        detail: "Receive credits",
+                        choosesFighter: false,
+                    },
+                ]}
+                draft={JSON.stringify({
+                    name: "Consult",
+                    requiresEndedCycle: true,
+                    useMode: "free",
+                    outcomes: [{ existing: "check" }],
+                })}
+            />,
+        );
+        await user.click(screen.getByRole("button", { name: "3. Outcomes" }));
+        await user.click(screen.getByLabelText(/Warn if the selected fighter/));
+        await user.selectOptions(
+            screen.getByLabelText("Existing outcome"),
+            "credits",
+        );
+        expect(
+            screen.queryByLabelText(/Warn if the selected fighter/),
+        ).toBeNull();
+        await user.click(screen.getByRole("button", { name: "4. Review" }));
+        const saved = JSON.parse(
+            container.querySelector<HTMLInputElement>('input[name="draft"]')!
+                .value,
+        );
+        expect(saved.warnSelectedFighterAction).toBe(false);
+    });
+
     it("saves fighter details in display order and permits an empty list", async () => {
         const user = userEvent.setup();
         const { container } = render(

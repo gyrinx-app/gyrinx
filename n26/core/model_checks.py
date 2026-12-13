@@ -129,7 +129,6 @@ def preview(record, config, terms):
             "stat": config.stat.full_name,
             "threshold": threshold,
             "status_revision": patient.status_revision,
-            "warn_patient_action": config.warn_patient_action,
             "conflicts": fighter_check_results.ids(config.conflicting_actions),
             "branches": {
                 "pass": fighter_check_results.branch(

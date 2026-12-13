@@ -629,6 +629,25 @@ class GeneratedForm(forms.Form):
             if getattr(kind, "fixed", False):
                 form.fields.pop(name, None)
                 continue
+            if (
+                isinstance(kind, Bool)
+                and name in initial
+                and getattr(thing, name, False) is None
+            ):
+                # An unchecked checkbox would overwrite an inherited setting on an unrelated edit.
+                form.fields[name] = forms.NullBooleanField(
+                    required=False,
+                    label=kind.label,
+                    help_text=kind.help,
+                    widget=forms.Select(
+                        choices=[
+                            ("", "Keep existing settings"),
+                            ("True", "Yes"),
+                            ("False", "No"),
+                        ]
+                    ),
+                )
+                continue
             if not (isinstance(kind, Choice) and name in initial):
                 continue
             current = str(initial[name])

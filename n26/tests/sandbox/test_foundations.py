@@ -669,3 +669,70 @@ def test_death_rites_finishes_after_import_and_keeps_authored_changes(
     assert (
         cult.modifiers.filter(adds_assignable__action__name="Death Rites").count() == 1
     )
+
+
+def test_migrate_selected_fighter_warning_preserves_shared_and_mixed_outcomes(
+    default_pack, make_profile
+):
+    from importlib import import_module
+    from types import SimpleNamespace
+
+    from django.db import connection
+
+    from gyrinx.historical_state import historical_state
+    from n26.library import authoring
+    from n26.library.forms import generate_form
+    from n26.library.models import Action, SlotType
+    from n26.library.specs import specs
+
+    person_type = make_profile("Fighter").profile_type
+    injuries = SlotType.objects.create(name="Injuries", is_lasting_effect=True)
+
+    def outcome(name, enabled):
+        config = authoring.remove_selected_effects(
+            injuries, 10, other_model_type=person_type
+        )
+        config.warn_patient_action = enabled
+        config.save(update_fields=["warn_patient_action"])
+        return authoring.create_outcome(name, config)
+
+    flagged, ordinary = (
+        outcome("Other fighter rests", True),
+        outcome("Other fighter acts", False),
+    )
+
+    def action(name, outcomes):
+        return authoring.create_action(
+            name, "post_cycle", requires_ended_cycle=True, outcomes=outcomes
+        )
+
+    first = action("First", [flagged])
+    shared = action("Shared", [flagged])
+    mixed = action("Mixed", [ordinary, flagged])
+    unflagged = action("Unflagged", [ordinary])
+    node = "0145_action_selected_fighter_warning"
+    migration = import_module(f"n26.library.migrations.{node}")
+    migration.move_warnings(
+        historical_state([("library", node)]).apps,
+        SimpleNamespace(connection=connection),
+    )
+    for row, expected in [
+        (first, True),
+        (shared, True),
+        (mixed, None),
+        (unflagged, False),
+    ]:
+        row.refresh_from_db()
+        assert row.warn_selected_fighter_action is expected
+    # A worker still running the previous release can insert an Action after migration.
+    old_action = historical_state(
+        [("library", "0144_fighter_check_results")]
+    ).apps.get_model("library", "Action")
+    old_row = old_action.objects.get(pk=first.pk)
+    old_row.pk = None
+    old_row.name = "During rollout"
+    old_row.save(force_insert=True)
+    assert Action.objects.get(pk=old_row.pk).warn_selected_fighter_action is None
+    form = generate_form(specs()["create_action"]).opened_on(mixed)
+    field = form.fields["warn_selected_fighter_action"]
+    assert field.clean("") is None and field.clean("False") is False

@@ -1215,6 +1215,9 @@ def _build_registry():
                 "name": Text(source=(Action, "name")),
                 "timing": Choice(source=(Action, "timing")),
                 "requires_ended_cycle": Bool(source=(Action, "requires_ended_cycle")),
+                "warn_selected_fighter_action": Bool(
+                    source=(Action, "warn_selected_fighter_action")
+                ),
                 "cycle_fighter_limit": Int(source=(Action, "cycle_fighter_limit")),
                 "price": Int(source=(Action, "price")),
                 "recruitment_allowance_rule": One(
@@ -1433,7 +1436,6 @@ def _build_registry():
                 "cycle_injuries": Many(
                     model=Pickable, source=(ModelCheck, "cycle_injuries")
                 ),
-                "warn_patient_action": Bool(source=(ModelCheck, "warn_patient_action")),
                 "conflicting_actions": Many(
                     model=Action, source=(ModelCheck, "conflicting_actions")
                 ),
@@ -1462,9 +1464,6 @@ def _build_registry():
                 ),
                 "exclude_critical": Bool(
                     source=(RemoveSelectedEffects, "exclude_critical")
-                ),
-                "warn_patient_action": Bool(
-                    source=(RemoveSelectedEffects, "warn_patient_action")
                 ),
                 "guidance": Text(source=(RemoveSelectedEffects, "guidance")),
                 "clear_critical": Bool(

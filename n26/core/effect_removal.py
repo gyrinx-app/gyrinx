@@ -173,7 +173,7 @@ def target(record, configured, terms):
                 "patient": str(patient.pk),
                 "patient_name": patient.name,
                 "acting_name": record.fighter.name,
-                "warn_patient_action": configured.warn_patient_action,
+                "subject": str(patient.pk),
             }
             if configured.other_model_type_id
             else {}

@@ -3892,6 +3892,7 @@ def treatment_rank_grants(action_name):
 def _bionics_definition(action, discount, injury, fighter):
     return bool(
         action
+        and action.warn_selected_fighter_action is not False
         and discount
         and injury
         and fighter
@@ -3908,8 +3909,12 @@ def _bionics_definition(action, discount, injury, fighter):
             outcome__remove_selected_effects__unit_price=50,
             outcome__remove_selected_effects__exclude_critical=True,
             outcome__remove_selected_effects__clear_critical=False,
-            outcome__remove_selected_effects__warn_patient_action=True,
             outcome__remove_selected_effects__discount_counter=discount,
+            **(
+                {"outcome__remove_selected_effects__warn_patient_action": True}
+                if action.warn_selected_fighter_action is None
+                else {}
+            ),
         ).exists()
     )
 
@@ -3996,12 +4001,15 @@ def _create_fit_bionics():
                     "Resolve at the start of Update Roster.",
                     other_model_type=fighter,
                     exclude_critical=True,
-                    warn_patient_action=True,
                     discount_counter=discount,
                 ),
             )
             action = authoring.create_action(
-                FIT_BIONICS, "post_cycle", requires_ended_cycle=True, outcomes=[outcome]
+                FIT_BIONICS,
+                "post_cycle",
+                requires_ended_cycle=True,
+                warn_selected_fighter_action=True,
+                outcomes=[outcome],
             )
         if not _bionics_definition(action, discount, injury, fighter):
             raise ValidationError(

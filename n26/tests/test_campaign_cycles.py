@@ -4020,8 +4020,9 @@ def test_fit_bionics_refuses_critical_and_mixed_patients(bionics, player):
             target(record, configured, {"effects": [str(row.pk) for row in rows]})
 
 
+@pytest.mark.parametrize("legacy_receipt", [False, True])
 def test_fit_bionics_warns_in_both_orders_and_undo_restores_only_treatment(
-    bionics, player, client
+    bionics, player, client, legacy_receipt
 ):
     from n26.core.operations import operation
     from n26.library.models import Action, Counter
@@ -4057,9 +4058,21 @@ def test_fit_bionics_warns_in_both_orders_and_undo_restores_only_treatment(
         op.rename(patient, "Mae")
     review = page(review_url)
     treatment = page(submit(review))
+    from n26.core.models import ActionRecord
+
+    record = ActionRecord.objects.get(action=action)
+    assert record.review["target"]["restricted_fighter"] == str(patient.pk)
+    if legacy_receipt:
+        record.review["target"].pop("restricted_fighter")
+        record.review["target"].pop("subject")
+        record.review["target"]["warn_patient_action"] = True
+        record.save(update_fields=["review"])
+    # Changing today's content cannot change the rule on a completed receipt.
+    action.warn_selected_fighter_action = False
+    action.save(update_fields=["warn_selected_fighter_action"])
     submit(page(training["facts"]["undo_href"]))
     blocked = start(train, patient)
-    assert "Iona treated Mae" in blocked["facts"]["post_cycle_warning"]
+    assert "Mae was selected for Fit Bionics" in blocked["facts"]["post_cycle_warning"]
     submit(page(blocked["facts"]["cancel_href"]))
     undo = page(treatment["facts"]["undo_href"])
     assert "50¢" in undo["facts"]["undo_detail"]
@@ -4400,9 +4413,9 @@ def test_overcharge_selects_one_owned_profile_and_expires(
         assert last["expired"] and last["expires_with"] is None
 
 
-@pytest.mark.parametrize("rolled,expected", [(6, 6), (11, 3)])
+@pytest.mark.parametrize("rolled,expected,warn", [(6, 6, False), (11, 3, True)])
 def test_auguries_single_and_multiple_target_flow(
-    ended_sequence, make_profile, player, client, monkeypatch, rolled, expected
+    ended_sequence, make_profile, player, client, monkeypatch, rolled, expected, warn
 ):
     from n26.core.models import ActionRecord, LedgerEvent
     from n26.core.operations import operation
@@ -4429,6 +4442,10 @@ def test_auguries_single_and_multiple_target_flow(
         ).first() or op.assign(xp, miniature=first)
         op.tally(held, 4)
     action = Action.objects.get(name="Auguries")
+    assert action.warn_selected_fighter_action is False
+    if warn:
+        # Authors can apply the same rule to a counter check, independent of treatment.
+        authoring.revise(action, warn_selected_fighter_action=True)
     if rolled == 11:
         xp.annotation = "advancement"
         xp.save(update_fields=["annotation"])
@@ -4467,6 +4484,9 @@ def test_auguries_single_and_multiple_target_flow(
     assert response.status_code == 200, response.content
     assert client.post(review["commandHref"], review["values"]).json()["replayed"]
     record = ActionRecord.objects.get(action=action)
+    assert record.review["target"].get("restricted_fighter") == (
+        str(first.pk) if warn else None
+    )
     assert record.review["model_result"]["after"] == expected
     assert record.ledger_events.filter(kind=LedgerEvent.Kind.ROLLED).count() == 1
     receipt = client.get(response.json()["nextUrl"], follow=True).context[
