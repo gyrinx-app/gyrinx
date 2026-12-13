@@ -1,3 +1,7 @@
-<c-btn label="Save" :label="fighter.name" :disabled="True">
+<c-btn label="Example :label='a|b'"
+       :label="fighter.name"
+       :disabled="True"
+       :colours="['red', 'amber']"
+       ::class="{ 'rotate-90': open }">
     Save
 </c-btn>

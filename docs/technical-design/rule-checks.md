@@ -123,10 +123,13 @@ imports stay with Reactor.
 
 - Cotton call sites: colon props, boolean attributes, undeclared props,
   and template tags in attribute position. A call-site `:prop` must be a
-  bare dotted path. A filter (`|`), comparison (`==`, `!=`, `<`, `>`),
-  or `not` / `and` / `or` fails: Cotton looks the name up, so the
-  expression arrives empty. A `<c-vars>` default is Python, not a call
-  site. `:disabled="True"` stays a static off-state. A `{# #}`,
+  bare dotted path or a Python literal (a constant, list, or dict).
+  A filter (`|`), comparison, or `not` / `and` / `or` fails: Cotton looks
+  a name up, so the expression arrives empty. Attributes are tokenised
+  the way Cotton does, so `::attr` and `x-bind:` are not props, and a
+  `|` inside another attribute's text is not a prop. A `<c-vars>` default
+  is Python, not a call site. `:disabled="True"` stays a static off-state.
+  A `{# #}`,
   `{% comment %}`, or `<!-- -->` inside `<c-vars>` that contains a quote,
   apostrophe, or angle bracket fails the same check. Enforced by
   `python scripts/rule_checks.py cotton`.

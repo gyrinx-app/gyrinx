@@ -13,6 +13,7 @@ Scan roots are gyrinx, n23, and n26. scripts/rule_checks/examples/ is
 outside those roots.
 """
 
+import ast
 import bisect
 import json
 import pathlib
@@ -83,10 +84,15 @@ AS_NAME = re.compile(r"\bas\s+([A-Za-z_]\w*)\s*$")
 QUOTED = re.compile(r"\"[^\"]*\"|'[^']*'")
 WITH_NAME = re.compile(r"(?:^|\s)([A-Za-z_]\w*)=")
 COLON_PROP = re.compile(r"""(?:^|\s):([\w.-]+)=["']([^"']*)["']""")
+# Cotton tokenises an attribute as a whole name, then a quoted value.
+# `x-bind:aria-label` and Alpine `::class` are not cotton `:prop`s.
+# The opening quote closes the value, so text inside another attribute
+# is not a second prop. Whitespace around = is part of the token.
+COTTON_ATTR = re.compile(
+    r"""([^\s/>"'=<>`]+)(?:\s*=\s*(?:(["'])(.*?)\2|(\S+)))?""",
+    re.DOTALL,
+)
 DOTTED_PATH = re.compile(r"[A-Za-z_][\w]*(\.[\w]+)*")
-# Same operators as test_dynamic_props_are_bare_variable_paths, which
-# still scans gyrinx and n23 only. A <c-vars> default is not a call site.
-PROP_EXPRESSION = re.compile(r"\s|\||==|!=|<|>|\bnot\b|\band\b|\bor\b")
 # A <c-vars> entry is `name="default"`, `:name="expr"`, or a bare `name` with
 # no default at all (n26's ui/error.html declares `name form message` that
 # way); the bare form is a declaration too, or every call passing it reads as
@@ -237,13 +243,45 @@ def firstof_bound_at(marks, position):
     return marks[index - 1][1] if index else frozenset()
 
 
+def _colon_prop_values(attrs):
+    """Yield ``(prop, value)`` for cotton ``:prop`` attributes.
+
+    A name has to start with one colon. ``::class`` and ``x-bind:name``
+    are Alpine bindings on the same tag.
+    """
+    for match in COTTON_ATTR.finditer(attrs):
+        key = match.group(1)
+        if not key.startswith(":") or key.startswith("::"):
+            continue
+        value = match.group(3)
+        if value is None:
+            value = match.group(4) or ""
+        yield key[1:], value
+
+
+def _is_prop_expression(value):
+    """A cotton :prop is a dotted lookup or a literal cotton evaluates.
+
+    ``ast.literal_eval`` is what django-cotton accepts for a constant,
+    list, or dict. A filter, comparison, or negation is neither.
+    """
+    if not value or DOTTED_PATH.fullmatch(value):
+        return False
+    try:
+        ast.literal_eval(value)
+    except ValueError, SyntaxError:
+        return True
+    return False
+
+
 def _prop_expression_message(rel, line, name, prop, value):
     shown = " ".join(value.split())
     return (
-        f'{rel}:{line}: <c-{name} :{prop}="{shown}"> is not a bare dotted path.\n'
-        "    Cotton looks the name up. A filter (|), comparison "
-        "(==, !=, <, >), or not / and / or arrives empty, and the page "
-        "still returns 200.\n"
+        f'{rel}:{line}: <c-{name} :{prop}="{shown}"> is not a bare dotted path '
+        "or a Python literal.\n"
+        "    Cotton looks a name up and evaluates a constant, list, or dict. "
+        "A filter (|), comparison, or not / and / or arrives empty, and the "
+        "page still returns 200.\n"
         f'    Fix: compute it in the view and pass :{prop}="name", or '
         "render text without the colon "
         '(attr="{{ value }}").'
@@ -699,8 +737,8 @@ def collect(root, *, template_roots=None, cotton_dirs=None, pre_existing=None):
             # 6. a :prop that Cotton cannot look up. <c-vars> holds a Python
             # default, including `not` and dict literals.
             if name != "vars":
-                for prop, value in COLON_PROP.findall(attrs):
-                    if PROP_EXPRESSION.search(value):
+                for prop, value in _colon_prop_values(attrs):
+                    if _is_prop_expression(value):
                         found.append(
                             _prop_expression_message(rel, line, name, prop, value)
                         )

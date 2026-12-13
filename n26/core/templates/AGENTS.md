@@ -45,13 +45,14 @@ local step counter unless the interaction has a documented exception.
 - A `{% block %}` inside a component attribute renders nothing. Use `<c-slot>`.
 - Write `&amp;`, not `&`, in attributes.
 - Pass form fields as `:field="form.x"`. `python scripts/rule_checks.py cotton` scans N26.
-- A `:prop` is a bare dotted path. `python scripts/rule_checks.py cotton`
-  rejects a filter (`|`), comparison (`==`, `!=`, `<`, `>`), or `not`,
-  `and`, or `or` on a call site. Cotton looks the name up, so the
-  expression arrives empty and the page still returns 200. Compute the
-  value in the view. `:disabled="True"` is a static off-state only on
+- A `:prop` is a bare dotted path or a Python literal (a constant, list,
+  or dict — cotton evaluates those). `python scripts/rule_checks.py cotton`
+  rejects anything else on a call site, including a filter (`|`), a
+  comparison, or `not` / `and` / `or`. Cotton looks a name up, so the
+  expression arrives empty and the page still returns 200. Compute it
+  in the view. `:disabled="True"` is a static off-state only on
   components that declare the prop. A `<c-vars>` default is Python, not
-  a call site.
+  a call site. Alpine `::attr` and `x-bind:` are not cotton props.
 - `{% firstof a b as name %}` stores rendered text. `:prop="name"` passes that
   string, so a dataclass, form, or user arrives with no attributes and the page
   still returns 200. Repeat the component in `{% if %}` branches and pass each
