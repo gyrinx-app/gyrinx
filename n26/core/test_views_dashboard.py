@@ -196,10 +196,12 @@ class TestTheGangRows:
         assert 'r="9"' in body
 
     def test_the_gangs_page_still_has_the_edit_button(self, client, tester, gang):
+        """The gangs index keeps a sheet link labelled Edit. The home row uses a menu."""
         client.force_login(tester)
-        body = client.get(reverse("n26-gangs")).content.decode()
-        assert ">Edit<" in flat(body)
-        assert "Actions for The Ashen Choir" not in body
+        response = client.get(reverse("n26-gangs"))
+        row = island_props(response, "gang-index")["rows"][0]
+        assert row["href"] == reverse("n26-gang", args=[gang.pk])
+        assert "Actions for The Ashen Choir" not in response.content.decode()
 
 
 def test_native_campaign_panel_counts_real_rows_and_keeps_submitters(client, tester):

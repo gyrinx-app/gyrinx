@@ -19,6 +19,7 @@ from django.views.decorators.vary import vary_on_headers
 
 from n26.core.cycle_display import current_cycle_summary
 from n26.core.listing import DANGER, LINK, SECONDARY, Action
+from n26.core.listing_display import gang_index
 from n26.core.post_cycle import links as post_cycle_links
 from n26.core.status import Status
 from n26.core.status import explains as status_explains
@@ -166,14 +167,15 @@ def dashboard(request):
 @login_required
 def gangs(request):
     """List the viewer's gangs, or all live gangs when everyone is requested."""
+    table = _record_table_context(
+        request,
+        everyone=bool(request.GET.get("everyone")),
+        per_page=GANGS_PER_PAGE,
+    )
     return render(
         request,
         "n26/gangs.html",
-        _record_table_context(
-            request,
-            everyone=bool(request.GET.get("everyone")),
-            per_page=GANGS_PER_PAGE,
-        ),
+        {**table, "gang_index": gang_index(table)},
     )
 
 
