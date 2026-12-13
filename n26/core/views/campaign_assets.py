@@ -190,6 +190,101 @@ def _asset_detail_update(request, pk, asset_pk):
     return response
 
 
+def _boon_rows(boons):
+    rows = []
+    for boon in boons:
+        effects = [
+            {"name": effect.name, "text": effect.text} for effect in boon.effects
+        ]
+        detail_rows = list(boon.detail_rows)
+        show_label = len(boon.choices) > 1
+        if not detail_rows:
+            rows.append(
+                {"name": boon.name, "label": "", "choices": [], "effects": effects}
+            )
+            continue
+        for index, row in enumerate(detail_rows):
+            rows.append(
+                {
+                    "name": boon.name,
+                    "label": row.label if show_label else "",
+                    "choices": [
+                        {
+                            **choice_control(part.value),
+                            "chosen": part.value.chosen or "",
+                            "dismissed": part.value.dismissed,
+                        }
+                        for part in row.parts
+                    ],
+                    "effects": effects if index == 0 else [],
+                }
+            )
+    return rows
+
+
+def _asset_page(request, campaign, context):
+    details = context["details"]
+    pages = context["pages"]
+    pagination = None
+    if pages:
+        pagination = {
+            "previous": pages["previous"],
+            "next": pages["next"],
+            "numbers": pages["numbers"],
+            "label": (
+                f"Page {pages['number']} of {pages['of']} · {context['total']} changes"
+            ),
+        }
+    return {
+        "title": details.name,
+        "breadcrumbs": [
+            {"label": "Campaigns", "href": reverse("n26-campaigns")},
+            {"label": campaign.name, "href": context["campaign_href"]},
+            {"label": details.name},
+        ],
+        "actions": [
+            {
+                "label": action.label,
+                "href": action.href,
+                "variant": action.variant,
+                "dialog": bool(action.attrs),
+            }
+            for action in context["actions"]
+        ],
+        "details": {
+            "kind": details.kind,
+            "catalogue": details.library_name,
+            "holder": details.holder,
+            "holderHref": details.holder_href,
+            "created": format_date(localtime(details.created), "j M Y, H:i"),
+            "income": details.income_explanation,
+        },
+        "editor": context["boon_editor"],
+        "boons": [] if context["boon_editor"] else _boon_rows(context["boons"]),
+        "battles": [
+            {
+                "title": battle.title,
+                "href": battle.href,
+                "date": format_date(battle.date, "j M Y"),
+                "gangs": battle.gangs,
+                "outcome": battle.outcome,
+                "transferredTo": battle.transferred_to,
+            }
+            for battle in context["battles"]
+        ],
+        "history": [
+            {
+                "datetime": format_date(localtime(act.when), "c"),
+                "when": format_date(localtime(act.when), "j M Y, H:i"),
+                "text": "".join(span.text for span in act.spans),
+            }
+            for act in context["history"]
+        ],
+        "pages": pagination,
+        "csrfToken": get_token(request),
+    }
+
+
 def _asset_context(request, pk, asset_pk, *, back=None):
     campaign = _any_campaign_or_404(request, pk)
     holding = _campaign_asset_or_404(campaign, asset_pk)
@@ -262,7 +357,7 @@ def _asset_context(request, pk, asset_pk, *, back=None):
         )
     history = list(reversed(asset_ownership_history(holding)))
     page = Paginator(history, 50).get_page(request.GET.get("page"))
-    return {
+    context = {
         "campaign": campaign,
         "campaign_href": table_view_href(
             request, reverse("n26-campaign", args=[campaign.pk])
@@ -275,6 +370,8 @@ def _asset_context(request, pk, asset_pk, *, back=None):
         "pages": _pages(request, page) if page.paginator.num_pages > 1 else None,
         "total": page.paginator.count,
     }
+    context["asset_page"] = _asset_page(request, campaign, context)
+    return context
 
 
 def _territory_facts(request, campaign, holding, *, back=None):

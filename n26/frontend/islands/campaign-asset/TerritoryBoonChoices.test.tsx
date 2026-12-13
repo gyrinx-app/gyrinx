@@ -1,11 +1,28 @@
 import { act, render, screen, within, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi, afterEach } from "vitest";
+import type { CampaignAssetProps } from "./CampaignAsset";
+import { mount as mountPage } from "./entry";
 import {
     TerritoryBoonChoices,
     type TerritoryBoonChoicesProps,
 } from "./TerritoryBoonChoices";
-import { mount } from "./entry";
+
+function mount(host: HTMLElement, editor: TerritoryBoonChoicesProps) {
+    const page: CampaignAssetProps = {
+        title: editor.details.catalogue || editor.details.kind,
+        breadcrumbs: [{ label: "Campaigns", href: "/campaigns/" }],
+        actions: [],
+        details: editor.details,
+        editor,
+        boons: [],
+        battles: [],
+        history: [],
+        pages: null,
+        csrfToken: editor.csrfToken,
+    };
+    return mountPage(host, page);
+}
 
 const props: TerritoryBoonChoicesProps = {
     detailUrl: "/territory/",
