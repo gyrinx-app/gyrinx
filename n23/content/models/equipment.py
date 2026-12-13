@@ -409,7 +409,7 @@ class ContentEquipment(FighterCostMixin, Content):
     # equip_equip_link_profiles is set on ContentEquipmentEquipmentProfile.
     injury_links: RelatedManager[ContentEquipmentInjuryLink]
     contentweaponprofile_set: RelatedManager[ContentWeaponProfile]
-    upgrades: RelatedManager[ContentEquipmentUpgrade]
+    upgrades: EquipmentUpgradeRelatedManager
     equip_equip_link_profiles: RelatedManager[ContentEquipmentEquipmentProfile]
 
     name = models.CharField(max_length=255, db_index=True)
@@ -781,6 +781,22 @@ class ContentEquipmentUpgrade(CostMixin, Content):
         objects = ContentEquipmentUpgradeManager.from_queryset(
             ContentEquipmentUpgradeQuerySet
         )()
+
+
+if TYPE_CHECKING:
+    from django.db.models import QuerySet
+
+    class EquipmentUpgradeRelatedManager(RelatedManager[ContentEquipmentUpgrade]):
+        """``ContentEquipment.upgrades``.
+
+        Django builds the reverse manager from the upgrade manager, so
+        ``with_cost_for_fighter`` is present. ``RelatedManager`` does not
+        copy that method.
+        """
+
+        def with_cost_for_fighter(
+            self, content_fighter: object
+        ) -> QuerySet[ContentEquipmentUpgrade]: ...
 
 
 class ContentEquipmentFighterProfile(models.Model):

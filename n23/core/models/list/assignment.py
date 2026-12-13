@@ -33,7 +33,23 @@ logger = logging.getLogger(__name__)
 pylist = list
 
 if TYPE_CHECKING:
-    from django.db.models.fields.related_descriptors import RelatedManager
+    from django.db.models import QuerySet
+    from django.db.models.fields.related_descriptors import (
+        ManyRelatedManager,
+        RelatedManager,
+    )
+
+    class UpgradeAssignmentManager(ManyRelatedManager[ContentEquipmentUpgrade]):
+        """``upgrades_field`` on an assignment.
+
+        Django builds the relation manager from ``ContentEquipmentUpgrade``'s
+        manager, so ``with_cost_for_fighter`` is present. ``ManyRelatedManager``
+        does not copy that method.
+        """
+
+        def with_cost_for_fighter(
+            self, content_fighter: object
+        ) -> QuerySet[ContentEquipmentUpgrade]: ...
 
 
 class ListFighterEquipmentAssignmentQuerySet(models.QuerySet):
@@ -249,7 +265,8 @@ class ListFighterEquipmentAssignment(HistoryMixin, Base, Archived):
         help_text="Select the weapon accessories to assign to this equipment.",
     )
 
-    upgrades_field = models.ManyToManyField(
+    upgrades_field: UpgradeAssignmentManager
+    upgrades_field = models.ManyToManyField(  # ty: ignore[invalid-assignment]  # descriptor; the annotation is the relation
         ContentEquipmentUpgrade,
         blank=True,
         related_name="fighter_equipment_assignments",
