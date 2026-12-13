@@ -176,8 +176,9 @@ repos:
   - repo: local
     hooks:
       - id: check-migration-conflicts
-        name: Check for migration conflicts
+        name: Check migration leaves and rolling compatibility
         entry: ./scripts/check_migration_conflicts.sh
+        args: [--pre-commit]
         language: script
         pass_filenames: false
         always_run: true

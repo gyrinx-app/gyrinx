@@ -25,6 +25,7 @@ LOG_TAIL = 30
 # the workflow gives each step's outcome.
 CHECKS = {
     "REPLAY": "the deploy replay",
+    "PREVIOUS": "previous application on the upgraded database",
     "DRIFT": "models and migrations agree",
     "LEAVES": "one leaf per app",
     "OVERLAP": "migrations against what main gained",
@@ -138,6 +139,13 @@ def build(report_dir):
             f"migrations on top.\n\n```\n{tail(report_dir / 'replay.log')}\n```"
         )
 
+    if outcome("PREVIOUS") == "failure":
+        problems.append(
+            "**Previous application failed on the upgraded schema.** "
+            "Keep old reads and writes working until the rollback window closes.\n\n"
+            f"```\n{tail(report_dir / 'previous.log')}\n```"
+        )
+
     if outcome("DRIFT") == "failure":
         problems.append(
             "**The merged models and migrations disagree.** `makemigrations --check` on the merge:\n\n"
@@ -205,7 +213,7 @@ def render(state, headline, problems, notes, run_url, main_sha):
     else:
         lines.append(
             f"Checked against main at `{main_sha[:10]}`: merged this branch into main, migrated a database to "
-            "main and then to the merge, compared models with migrations, and read this branch's migrations "
+            "main and then to the merge, exercised main's ORM, compared models with migrations, and read this branch's migrations "
             f"against the ones main gained since it forked. [Run]({run_url})."
         )
     lines.append("")
@@ -213,7 +221,7 @@ def render(state, headline, problems, notes, run_url, main_sha):
         lines.append("\n\n".join(problems))
         lines.append("")
         lines.append(
-            "How to fix: regenerate the migration on the tree you are working from, whether "
+            "For dependency conflicts, regenerate the migration on the tree you are working from, whether "
             "that is current main or the branch below you in a stack "
             "(`manage makemigrations <app> -n <name>`). Generated dependencies name every leaf "
             "in that tree, which is why the guidance is to let the command write them rather "

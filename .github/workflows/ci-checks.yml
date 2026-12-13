@@ -101,7 +101,7 @@ jobs:
           source .venv/bin/activate && \
           bandit -c pyproject.toml -r . --baseline bandit/bandit-baseline.json
 
-      - name: Check for migration conflicts
+      - name: Check migration leaves and rolling compatibility
         # The check tells a branch's own leaves from main's, so it needs main.
         run: |
           git fetch --no-tags --depth=1 origin main:refs/remotes/origin/main
