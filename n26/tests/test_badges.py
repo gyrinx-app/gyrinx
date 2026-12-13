@@ -325,13 +325,18 @@ class TestTheNamesOnACampaign:
         assert with_more == with_one
 
     def test_a_campaign_row_marks_its_arbitrator(self, table, player, client):
+        from n26.tests.fixtures import island_props
 
         person = player(table, "vex")
         client.force_login(person)
-        body = client.get("/n26/campaigns/").content.decode()
-        rows = body.split("</header>")[-1]
+        response = client.get("/n26/campaigns/")
+        rows = response.content.decode().split("</header>")[-1]
         assert "Arbitrator:" not in rows
-        assert badge_svg(GUILDER).strip() in rows
+        props = island_props(response.content, "campaign-index")
+        row = next(row for row in props["rows"] if row["name"] == table.name)
+        assert row["owner"]["name"] == table.owner.username
+        assert row["owner"]["badge"] == GUILDER.slug
+        assert props["badges"][GUILDER.slug]["svg"]["tag"] == "svg"
 
     def test_the_list_reads_the_badges_once_for_every_campaign(
         self, supporter, campaign_type, player, client
