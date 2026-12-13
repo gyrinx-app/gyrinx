@@ -36,7 +36,7 @@ class ScenarioTable(Content):
     name = models.CharField(max_length=200, help_text="The name players see.")
     purpose = models.CharField(
         max_length=16,
-        choices=Purpose,
+        choices=Purpose,  # ty: ignore[invalid-argument-type]  # TextChoices class; stubs want an iterable of pairs
         default=Purpose.SIDE_JOB,
         help_text="The part of a scenario this table supplies.",
     )

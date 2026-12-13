@@ -13,7 +13,7 @@ See design/collections.md.
 """
 
 from dataclasses import dataclass
-from typing import Self
+from typing import TYPE_CHECKING, Self
 
 from django.core.exceptions import ValidationError
 from django.db import models
@@ -29,6 +29,9 @@ from n26.library.models.assignable import (
     exclusive_has_no_trade_points,
 )
 from n26.library.models.base import Content, ContentManager, ContentQuerySet
+
+if TYPE_CHECKING:
+    from django.db.models.fields.related_descriptors import RelatedManager
 
 #: What a collection entry may name. Not traits or injuries — those are
 #: never bought — and not collections (a list does not contain a list;
@@ -305,8 +308,10 @@ class Collection(Content, Assignable):
         """
         return ENTRY_ASKS if self.prices_its_entries else ()
 
-    objects: CollectionManager[Self]
-    objects = CollectionManager()
+    # Reverse relation created by CollectionSection.collection.
+    sections: RelatedManager[CollectionSection]
+    objects: CollectionManager[Self]  # ty: ignore[incompatible-mutable-override]  # Content.objects is ContentManager[Self]; this manager adds containing()
+    objects = CollectionManager()  # ty: ignore[incompatible-mutable-override]  # runtime manager; the annotation names containing()
 
     class Meta:
         verbose_name = "collection"
