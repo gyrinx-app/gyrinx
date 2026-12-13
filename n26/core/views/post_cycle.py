@@ -30,6 +30,12 @@ def _income_receipt(receipt):
 
 def _recorded_outcome(record):
     target = record.review.get("target")
+    if (
+        record.completed_event_id
+        and isinstance(target, dict)
+        and target.get("record_only")
+    ):
+        return target["outcome_name"]
     result = record.review.get("model_result")
     if isinstance(target, dict) and target.get("care") and result:
         outcome = result["injury"] or (

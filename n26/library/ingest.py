@@ -2225,9 +2225,7 @@ def perform(plan, *, staged=False):
                 grant_imported as grant_weapon_improvements,
             )
             from n26.library.modify_mount import grant_imported as grant_fittings
-            from n26.library.ritual_focus import grant_imported as grant_focus
 
-            grant_focus(result.created.values())
             grant_rites(result.created.values())
             grant_fittings(result.created.values())
             grant_weapon_improvements(result.created.values())

@@ -45,6 +45,7 @@ from n26.core.action_records import (
     eligible_outcomes,
     preview_changes_review,
     quote_for,
+    record_only_receipt,
     record_only_undo_snapshot,
     train_undo_snapshot,
     undoable_record_only_receipt,
@@ -271,7 +272,9 @@ def _steps(
     configured = outcome.operation if outcome else None
     choice = [("start", "Choice")] if _has_outcome_choice(outcomes, record) else []
     skipped = {}
-    if isinstance(configured, ResolveAdvancement):
+    if record and record_only_receipt(record):
+        stages = [*choice, ("review", "Review"), ("done", "Completed")]
+    elif isinstance(configured, ResolveAdvancement):
         from n26.core.promotions import replaces_roll
 
         if promotion is None:
@@ -1290,6 +1293,29 @@ def action_flow(command, fighter, record_id, step):
     if record.state == ActionRecord.State.UNDONE:
         command.notice("info", "This action was undone.")
         return navigate(record_home(fighter, record, command.actor))
+    if record_only_receipt(record):
+        if step == "undo":
+            if not undoable_record_only_receipt(record):
+                raise Http404("No undo for this action use")
+            return _undo(command, fighter, record)
+        if step != "done":
+            return navigate(flow_url(fighter, record, "done"))
+        return _page(
+            command,
+            fighter,
+            record.action,
+            record=record,
+            stage="done",
+            review_choice=_review_choice(record),
+            receipt=receipt_lines(record),
+            payment_tallies=_review_payments(record) if record.payment_id else (),
+            post_cycle_warning=record.review.get("cycle_warning", ""),
+            show_outcome=False,
+            undo_href=flow_url(fighter, record, "undo")
+            if undoable_record_only_receipt(record)
+            else "",
+            undo_label=f"Undo {record.review['action_name']}",
+        )
     if step == "undo":
         return _undo(command, fighter, record)
     if (
@@ -1463,7 +1489,6 @@ def action_flow(command, fighter, record_id, step):
             or credit_action
             or treatment_receipt(record)
             or weapon_profile_actions.receipt(record)
-            or undoable_record_only_receipt(record)
             or can_undo_visit
             or (
                 record.allowance_id
@@ -1471,9 +1496,7 @@ def action_flow(command, fighter, record_id, step):
             )
             else "",
             undo_label=(
-                f"Undo {record.review['target']['action_name']}"
-                if undoable_record_only_receipt(record)
-                else "Undo training"
+                "Undo training"
                 if train
                 else f"Undo {record.review.get('action_name', str(record.action))}"
                 if credit_action
@@ -2216,7 +2239,7 @@ def _undo(command, fighter, record):
     weapon = weapon_profile_actions.receipt(record)
     treatment = treatment_receipt(record)
     subject = (
-        record.review["target"]["action_name"]
+        record.review["action_name"]
         if record_only
         else "training"
         if train

@@ -93,6 +93,8 @@ def check():
         .filter(name="Fighter")
         .first()
     )
+    if not fighter:
+        return 1, 3
     grants = _grants(action, fighter)
     return 1 + sum(
         bool(carrier and carrier.modifiers.filter(pk__in=grants).exists())
@@ -139,7 +141,11 @@ def create():
     )
     if not fighter:
         _create_model_characteristics()
-        fighter = ProfileType.objects.in_default_pack().selectable().get(name="Fighter")
+        fighter = ProfileType.objects.in_default_pack().get(name="Fighter")
+        if fighter.staged or fighter.archived:
+            raise ValidationError(
+                "Make the Fighter profile type available before creating the Ritual Focus grants."
+            )
     cult, variant = _carriers()
     if (
         not cult
@@ -157,20 +163,3 @@ def create():
                 authoring.ef_adds(action),
                 attach_to=carrier,
             )
-
-
-def grant_imported(created):
-    ids = {
-        row.pk
-        for row in created
-        if isinstance(row, Pickable) and row.name.casefold() == VARIANT.casefold()
-    }
-    if (
-        ids
-        and Pickable.objects.in_default_pack()
-        .selectable()
-        .filter(pk__in=ids, qualifier="", slot_type__name__iexact="Variant")
-        .exists()
-        and _action()
-    ):
-        create()

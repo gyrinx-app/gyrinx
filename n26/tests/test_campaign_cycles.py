@@ -5078,6 +5078,20 @@ def test_record_only_action_warns_names_and_releases_cycle_use(
     assert second_page["facts"]["submit_label"] == "Continue anyway"
     other_receipt = confirm(second_page)
     authoring.revise(action, name="Keep watch")
+    outcome = record.outcome
+    original_name = outcome.name
+    authored = outcome.record_action
+    replacement = authoring.apply_changes(authoring.give_gang_credits(10))
+    authoring.revise(
+        outcome, name="Receive pay", record_action=None, apply_changes=replacement
+    )
+    rows = client.get(receipt["postCycleHref"]).context["props"]["records"]
+    assert {(row["action"], row["outcome"]) for row in rows} == {
+        ("Stand watch", original_name)
+    }
+    historical = client.get(rows[0]["href"]).context["action_props"]
+    assert historical["title"] == "Stand watch"
+    assert historical["facts"]["reviewChoice"]["title"] == original_name
     for result in (receipt, other_receipt):
         undo = client.get(result["facts"]["undo_href"]).context["action_props"]
         assert undo["facts"]["submit_label"] == "Undo Stand watch"
@@ -5085,4 +5099,5 @@ def test_record_only_action_warns_names_and_releases_cycle_use(
     assert not ActionRecord.objects.filter(
         action=action, state=ActionRecord.State.COMPLETED
     ).exists()
+    authoring.revise(outcome, record_action=authored, apply_changes=None)
     assert not start(action, second)["facts"]["post_cycle_warning"]

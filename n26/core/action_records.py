@@ -509,7 +509,6 @@ def _outcome_target_snapshot(record, configured, terms, *, quote=None, actor=Non
             "record_only": True,
             "outcome_name": record.outcome.name,
             "guidance": configured.guidance,
-            "action_name": record.action.name,
         }
     if isinstance(configured, GenerateGangTactic):
         from n26.core.tactics import preview_develop
@@ -1375,8 +1374,9 @@ def complete_action(op, record, *, revision, review, outcome):
     record.review = (
         {**review, "additional_use": True} if outcome_member.additional_use else review
     )
-    if isinstance(configured, ApplyChanges) and any(
-        line["kind"] == "credits" for line in review["target"]
+    if isinstance(configured, RecordAction) or (
+        isinstance(configured, ApplyChanges)
+        and any(line["kind"] == "credits" for line in review["target"])
     ):
         record.review = {**record.review, "action_name": record.action.name}
     record.state = ActionRecord.State.COMPLETED
@@ -1759,12 +1759,18 @@ def _undo_visit(op, record, expected):
     return record
 
 
-def undoable_record_only_receipt(record):
+def record_only_receipt(record):
     target = record.review.get("target")
     return (
-        isinstance(target, dict)
+        record.completed_event_id is not None
+        and isinstance(target, dict)
         and target.get("record_only") is True
-        and not (record.payment_id or record.allowance_id)
+    )
+
+
+def undoable_record_only_receipt(record):
+    return record_only_receipt(record) and not (
+        record.payment_id or record.allowance_id
     )
 
 
@@ -1797,7 +1803,7 @@ def _undo_record_only(op, record, expected):
         record.fighter,
         LedgerEvent.Kind.ACTION_USE_UNDONE,
         action_record=record,
-        note=record.review["target"]["action_name"][:255],
+        note=record.review["action_name"][:255],
     )
     return record
 
@@ -1867,7 +1873,7 @@ def undo_action(op, record, *, expected):
 
     record = _locked(op, record, historical=True)
     _refuse_unless_owned(op, record.fighter)
-    if undoable_record_only_receipt(record):
+    if record_only_receipt(record):
         return _undo_record_only(op, record, expected)
     if is_standard_action(record.action, TRAIN):
         return _undo_train(op, record, expected)
@@ -1917,7 +1923,11 @@ def review_action_correction(op, record, *, terms):
     """Fingerprint the completed result a proposed correction would replace."""
     record = _locked(op, record)
     _refuse_unless_owned(op, record.fighter)
-    if record.state != ActionRecord.State.COMPLETED or record.outcome_id is None:
+    if (
+        record.state != ActionRecord.State.COMPLETED
+        or record.outcome_id is None
+        or record_only_receipt(record)
+    ):
         raise Refusal("That action use has no completed result to correct.")
     configured = record.outcome.operation
     from n26.library.models import AugmentCarriedItem, ResolveAdvancement
@@ -1941,7 +1951,11 @@ def correct_action(op, record, *, revision, review, terms):
     """Verify and run a typed safe correction under both locks."""
     record = _locked(op, record)
     _refuse_unless_owned(op, record.fighter)
-    if record.state != ActionRecord.State.COMPLETED or record.outcome_id is None:
+    if (
+        record.state != ActionRecord.State.COMPLETED
+        or record.outcome_id is None
+        or record_only_receipt(record)
+    ):
         raise Refusal("That action use has no completed result to correct.")
     proposed = deepcopy(terms)
     if (

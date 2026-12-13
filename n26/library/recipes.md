@@ -240,7 +240,8 @@ that slot. Attach each god's effects to that god's pickable.
 action to Fighters through the Chaos Helot Cult gang type and the Chaos
 Corrupted variant. Its outcome records participation. Authors can use the same
 **Record action only** operation for other actions and supply their own player
-guidance. Lead Ritual can still be displayed as a rule until its result is authored.
+guidance. If the variant is added after the foundation, run the foundation again
+to attach its grant. Lead Ritual can still be displayed as a rule until its result is authored.
 
 **Counts and bans.** Each is one modifier on the pickable. For "0–2
 Aberrants": targets the gang, *notes a limit*, set to 2, naming the

@@ -13,6 +13,25 @@ class Migration(migrations.Migration):
         ("library", "0145_action_selected_fighter_warning"),
     ]
 
+    rolling_review = {
+        "2 RemoveConstraint Remove constraint outcome_exactly_one_operation from model outcome": {
+            "rollout": "This atomic PostgreSQL migration replaces the CHECK before committing. Other transactions cannot write while it is absent.",
+            "rollback": "For a NULL record_action_id the new CHECK accepts exactly the same operations as its predecessor.",
+        },
+        "3 AddField Add field pack to recordaction": {
+            "rollout": "RecordAction is an empty new content table. The migration does not seed records or change existing pack references.",
+            "rollback": "Delay authoring or seeding record-only outcomes until serving and rollback revisions recognise this operation. The new pack relation is PROTECT.",
+        },
+        "4 AddField Add field record_action to outcome": {
+            "rollout": "The nullable unique column starts entirely NULL. Production has 21 Outcome rows at review, so an in-transaction index build is bounded.",
+            "rollback": "Earlier Outcome inserts omit this nullable field. The prior-revision insert regression writes a valid old operation against the new table.",
+        },
+        "5 AddConstraint Create constraint outcome_exactly_one_operation on model outcome": {
+            "rollout": "The old one-of rule still holds for all existing rows and old inserts. The added case accepts a record-only outcome with all other operations NULL.",
+            "rollback": "Old writers still supply exactly one of their known operation IDs. Enable the new outcome via content only after rollback versions understand it.",
+        },
+    }
+
     operations = [
         migrations.CreateModel(
             name="RecordAction",

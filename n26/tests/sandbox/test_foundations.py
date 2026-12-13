@@ -24,7 +24,28 @@ def author(client):
     return user
 
 
-def test_ritual_focus_completes_on_variant_import_and_preserves_edits(default_pack):
+def test_previous_revision_can_still_create_an_outcome(default_pack):
+    from gyrinx.historical_state import historical_state
+    from n26.library import authoring
+    from n26.library.models import Outcome
+
+    previous = historical_state(
+        [("library", "0145_action_selected_fighter_warning")]
+    ).apps
+    old_outcomes = previous.get_model("library", "Outcome").objects
+    configured = authoring.generate_gang_tactic()
+    old = old_outcomes.create(
+        name="Previous writer",
+        pack_id=default_pack.pk,
+        generate_gang_tactic_id=configured.pk,
+    )
+    assert Outcome.objects.get(pk=old.pk).record_action_id is None
+    assert old_outcomes.get(pk=old.pk).generate_gang_tactic_id == configured.pk
+
+
+def test_ritual_focus_completes_after_variant_creation_and_preserves_edits(
+    default_pack,
+):
     from django.core.exceptions import ValidationError
 
     from n26.library import authoring, ritual_focus
@@ -37,21 +58,27 @@ def test_ritual_focus_completes_on_variant_import_and_preserves_edits(default_pa
     lookalike = authoring.create_pickable(
         ritual_focus.VARIANT, authoring.create_slot_type("Skill")
     )
-    ritual_focus.grant_imported([lookalike])
+    ritual_focus.create()
     assert not lookalike.modifiers.exists()
     authoring.revise(lookalike, name="Other skill")
     variant = authoring.create_pickable(
         ritual_focus.VARIANT, authoring.create_slot_type("Variant"), qualifier="Test"
     )
-    ritual_focus.grant_imported([variant])
+    ritual_focus.create()
     assert ritual_focus.check() == (2, 3)
     authoring.revise(variant, qualifier="")
-    ritual_focus.grant_imported([variant])
+    ritual_focus.create()
     ritual_focus.create()
     assert ritual_focus.check() == (3, 3)
     assert variant.modifiers.filter(adds_assignable__action=action).count() == 1
     action.refresh_from_db()
     assert action.cycle_fighter_limit == 2
+    fighter = ProfileType.objects.get(name="Fighter")
+    authoring.revise(fighter, staged=True)
+    assert ritual_focus.check() == (1, 3)
+    with pytest.raises(ValidationError, match="Fighter profile type"):
+        ritual_focus.create()
+    authoring.revise(fighter, staged=False)
     authoring.revise(action, staged=True)
     assert ritual_focus.check() == (0, 3)
     with pytest.raises(ValidationError, match="different definition"):
