@@ -3,5 +3,9 @@
 {#
 Kept inside the block comment.
 #}
+{% endcomment extra %}
+{# still inside the block
 {% endcomment %}
 <span>{# also fine #}</span>
+{{ "{#" }}
+{% if "{#" %}{% endif %}

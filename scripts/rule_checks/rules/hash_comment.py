@@ -1,20 +1,22 @@
-"""Django ``{# #}`` comments stay on one line in Cotton component files.
+"""Django ``{# #}`` comments stay on one line and close.
 
 The template lexer matches ``{#.*?#}`` without crossing a newline. A
-``{#`` whose next ``#}`` is on a later line is not a comment: the
-delimiters and the text between them render into the page. Longer notes
-use ``{% comment %}``.
+``{#`` with no ``#}`` later in the file, or whose next ``#}`` is on a
+later line, is not a comment: Django renders that text into the page.
+Longer notes use ``{% comment %}``.
 
-A span inside ``{% comment %}`` does not render, so it is not a match.
-``{# #}`` does not open that block, even when it contains the words
-``{% comment %}``. Neither does ``{{ "{% comment %}" }}``: that is a
-variable, so the quoted tag is text. ``{% verbatim %}`` is text, so a
-span there still fails. A ``{#`` with no ``#}`` later in the file is
-not a match.
+A ``{#`` inside ``{% comment %}`` does not render, so it is not a match.
+The closer is the exact tag ``{% endcomment %}``. ``{% endcomment extra %}``
+does not close the block. ``{# #}`` does not open it, even when it
+contains the words ``{% comment %}``. Neither does ``{{ "{% comment %}" }}``.
+A ``{#`` inside ``{{ }}`` or ``{% %}`` is not an opener. ``{% verbatim %}``
+is text, so a ``{#`` there still fails.
 
-djlint D058 reports the live span in the templates it lints. These two
-directories are excluded from djlint, because a trailing newline there
-is emitted as a space, so this rule reads them.
+djlint D058 reports a cross-line span in the templates it lints, and
+skips a ``{#`` with no ``#}``. This rule reports that unclosed opener in
+``*.html`` under ``gyrinx/``, ``n23/``, and ``n26/``. The cross-line span
+is reported only under ``gyrinx/templates/cotton/`` and
+``n26/core/templates/cotton/``, which djlint excludes.
 """
 
 import re
@@ -24,12 +26,22 @@ from rule_checks_finding import Finding
 
 ID = "hash-comment"
 
-# djlint's extend_exclude. A multiline comment here still renders.
-COTTON_DIRS = (
-    Path("gyrinx") / "templates" / "cotton",
-    Path("n26") / "core" / "templates" / "cotton",
+# D058 skips a {# with no #}, including in the templates it lints.
+TEMPLATE_ROOTS = (
+    Path("gyrinx"),
+    Path("n23"),
+    Path("n26"),
 )
-WHY = "{# #} crosses a newline, so Django renders it as page text. Use {% comment %}."
+# djlint's extend_exclude. A cross-line comment here still renders, and
+# D058 does not see these files.
+COTTON_PREFIXES = (
+    "gyrinx/templates/cotton/",
+    "n26/core/templates/cotton/",
+)
+WHY_SPAN = (
+    "{# #} crosses a newline, so Django renders it as page text. Use {% comment %}."
+)
+WHY_OPEN = "{# has no closing #}, so Django renders it as page text. Use {% comment %}."
 # Same lexer as the safe rule: a tag, variable, or {# #} does not cross
 # a newline. The variable alternative comes before a search could treat
 # {% comment %} inside {{ }} as a tag.
@@ -37,9 +49,9 @@ _TOKEN = re.compile(r"\{%.*?%\}|\{\{.*?\}\}|\{#.*?#\}")
 
 
 def run(root: Path) -> list[Finding]:
-    """Return one Finding per ``{#`` whose closer is on a later line."""
+    """Return one Finding per live ``{#`` that Django will not hide."""
     findings = []
-    for directory in COTTON_DIRS:
+    for directory in TEMPLATE_ROOTS:
         base = root / directory
         if not base.is_dir():
             continue
@@ -55,9 +67,8 @@ def run(root: Path) -> list[Finding]:
     return findings
 
 
-def _tag_body(token: str) -> str:
-    """Inside of a ``{% %}`` tag, without whitespace-control dashes."""
-    return token[2:-2].strip().strip("-").strip()
+def _command(content: str) -> str:
+    return content.split(None, 1)[0] if content else ""
 
 
 def _comment_bodies(text: str) -> list[tuple[int, int]]:
@@ -66,7 +77,7 @@ def _comment_bodies(text: str) -> list[tuple[int, int]]:
     ``{% verbatim %}`` is raw text until its closer, so a comment tag
     inside it does not open a block. A ``{# #}`` comment and a ``{{ }}``
     variable are skipped, so ``{% comment %}`` inside either does not
-    open a block.
+    open a block. The closer is the exact tag ``{% endcomment %}``.
     """
     bodies: list[tuple[int, int]] = []
     in_comment = False
@@ -84,14 +95,13 @@ def _comment_bodies(text: str) -> list[tuple[int, int]]:
         if content[:9] in ("verbatim", "verbatim "):
             verbatim_end = "end" + content
             continue
-        body = _tag_body(token)
-        word = body.split(None, 1)[0] if body else ""
         if in_comment:
-            if word == "endcomment":
+            # skip_past("endcomment") compares the whole tag contents.
+            if content == "endcomment":
                 bodies.append((body_start, match.start()))
                 in_comment = False
             continue
-        if word == "comment":
+        if _command(content) == "comment":
             in_comment = True
             body_start = match.end()
     return bodies
@@ -101,28 +111,38 @@ def _inside(bodies: list[tuple[int, int]], index: int) -> bool:
     return any(start <= index < end for start, end in bodies)
 
 
+def _covered(spans: list[tuple[int, int]], index: int) -> bool:
+    """True when ``index`` sits inside a tag, not on its opener."""
+    return any(start < index < end for start, end in spans)
+
+
 def _findings(rel: str, text: str) -> list[Finding]:
     bodies = _comment_bodies(text)
+    spans = [(match.start(), match.end()) for match in _TOKEN.finditer(text)]
+    cotton = rel.startswith(COTTON_PREFIXES)
     findings = []
     start = 0
     while True:
         open_at = text.find("{#", start)
         if open_at < 0:
             return findings
-        close_at = text.find("#}", open_at + 2)
-        if (
-            close_at >= 0
-            and "\n" in text[open_at + 2 : close_at]
-            and not _inside(bodies, open_at)
-        ):
-            line = text.count("\n", 0, open_at) + 1
-            findings.append(
-                Finding(
-                    rule=ID,
-                    path=rel,
-                    line=line,
-                    message=WHY,
-                    severity="error",
-                )
-            )
         start = open_at + 2
+        if _inside(bodies, open_at) or _covered(spans, open_at):
+            continue
+        close_at = text.find("#}", open_at + 2)
+        if close_at < 0:
+            message = WHY_OPEN
+        elif cotton and "\n" in text[open_at + 2 : close_at]:
+            message = WHY_SPAN
+        else:
+            continue
+        line = text.count("\n", 0, open_at) + 1
+        findings.append(
+            Finding(
+                rule=ID,
+                path=rel,
+                line=line,
+                message=message,
+                severity="error",
+            )
+        )
