@@ -385,7 +385,8 @@ def test_cotton_rejects_a_comment_inside_c_vars(tmp_path, monkeypatch, capsys):
 def test_cotton_rejects_a_prop_expression(tmp_path, monkeypatch, capsys):
     """A call-site :prop filter, comparison, or negation exits 1.
 
-    A dotted path, a number, and a static True stay. A <c-vars> default
+    A dotted path, a number, and a static True stay. Surrounding whitespace
+    on a path still fails: Cotton looks up the raw string. A <c-vars> default
     may contain not: it is Python, not a call-site lookup. Text inside
     another attribute is not a :prop. Whitespace around = and a value
     that mixes quotes are still the prop's own text.
@@ -420,7 +421,9 @@ def test_cotton_rejects_a_prop_expression(tmp_path, monkeypatch, capsys):
         '<c-btn :disabled="not ready"></c-btn>\n'
         "<c-btn :disabled='not ready'></c-btn>\n"
         '<c-ui.button :disabled="ready and open"></c-ui.button>\n'
-        '<c-btn :shown="count != 1"></c-btn>\n',
+        '<c-btn :shown="count != 1"></c-btn>\n'
+        '<c-btn :title=" fighter.name "></c-btn>\n'
+        '<c-btn :title="   "></c-btn>\n',
         encoding="utf-8",
     )
     assert runner.main(["cotton"]) == 1
@@ -432,9 +435,11 @@ def test_cotton_rejects_a_prop_expression(tmp_path, monkeypatch, capsys):
     assert "not ready" in failed
     assert "ready and open" in failed
     assert "count != 1" in failed
+    assert "fighter.name" in failed
+    assert ':title=""' in failed
     assert "Example :label" not in failed
     assert "is not a bare dotted path" in failed
-    assert failed.count("is not a bare dotted path") == 8
+    assert failed.count("is not a bare dotted path") == 10
 
     page.write_text(
         '{# <c-btn :disabled="not ready">Save</c-btn> #}\n'
@@ -453,6 +458,84 @@ def test_cotton_rejects_a_prop_expression(tmp_path, monkeypatch, capsys):
     live = capsys.readouterr().out
     assert live.count("is not a bare dotted path") == 1
     assert "not ready" in live
+
+
+def test_cotton_rejects_a_block_inside_an_attribute(tmp_path, monkeypatch, capsys):
+    """{% block %} inside a component attribute exits 1.
+
+    Quoting it leaves the block as its own template. {% if %}, {% blocktrans %},
+    and {% blocktranslate %} inside a quoted value stay. A block in <c-slot>
+    is the page's block. A commented-out tag is not a call.
+    """
+    runner = _load_runner()
+    page = tmp_path / "n26" / "core" / "templates" / "page.html"
+    page.parent.mkdir(parents=True)
+    monkeypatch.setattr(runner, "repo_root", lambda: tmp_path)
+    monkeypatch.setattr(runner.sys, "stdin", io.StringIO(""))
+
+    page.write_text(
+        '<c-card label="{% if cond %}On{% endif %}"'
+        ' note="{% blocktrans %}Hello {{ name }}{% endblocktrans %}"'
+        ' hint="{% blocktranslate %}Hello{% endblocktranslate %}">\n'
+        '    <c-slot name="title">{% block heading %}Save{% endblock %}</c-slot>\n'
+        "</c-card>\n"
+        "{% comment %}\n"
+        '<c-card title="{% block heading %}{% endblock %}"></c-card>\n'
+        "{% endcomment %}\n"
+        '{# <c-card title="{% block heading %}Hidden{% endblock %}"> #}\n',
+        encoding="utf-8",
+    )
+    assert runner.main(["cotton"]) == 0
+    assert "cotton: ok" in capsys.readouterr().out
+
+    page.write_text(
+        '<c-card title="{% block heading %}{% endblock %}">Body</c-card>\n'
+        '<c-card title="{% block heading %}Hello{% endblock heading %}">Body</c-card>\n'
+        "<c-card {%- block tools -%}>Body</c-card>\n"
+        '<c-card :title="{% block heading %}Default{% endblock %}">Body</c-card>\n',
+        encoding="utf-8",
+    )
+    assert runner.main(["cotton"]) == 1
+    failed = capsys.readouterr().out
+    assert failed.count("has a {% block %} inside an attribute") == 4
+    assert "page.html:1:" in failed
+    assert "page.html:3:" in failed
+    assert "template tag in attribute position" not in failed
+    assert "is not a bare dotted path" not in failed
+
+    page.write_text(
+        '<c-card {% if cond %}title="On"{% endif %}>Body</c-card>\n',
+        encoding="utf-8",
+    )
+    assert runner.main(["cotton"]) == 1
+    mixed = capsys.readouterr().out
+    assert "template tag in attribute position" in mixed
+    assert "has a {% block %} inside an attribute" not in mixed
+
+    page.write_text(
+        "<c-card {% endblock %}>Body</c-card>\n"
+        '<c-card :title="{% endblock %}"></c-card>\n',
+        encoding="utf-8",
+    )
+    assert runner.main(["cotton"]) == 1
+    stray = capsys.readouterr().out
+    assert "template tag in attribute position" in stray
+    assert "is not a bare dotted path" in stray
+    assert "has a {% block %} inside an attribute" not in stray
+
+    page.write_text(
+        '<c-card title="{% verbatim %}{% block heading %}{% endblock %}{% endverbatim %}">'
+        "</c-card>\n"
+        '<c-card title="{% verbatim note %}{% block heading %}Hi{% endblock %}'
+        '{% endverbatim %}still{% endverbatim note %}"></c-card>\n'
+        '<c-card title="{% verbatim %}ok{% endverbatim %}{% block heading %}'
+        '{% endblock %}"></c-card>\n',
+        encoding="utf-8",
+    )
+    assert runner.main(["cotton"]) == 1
+    verbatim = capsys.readouterr().out
+    assert verbatim.count("has a {% block %} inside an attribute") == 1
+    assert "page.html:3:" in verbatim
 
 
 def test_cotton_newline_exits_1_for_a_trailing_newline(tmp_path, monkeypatch, capsys):

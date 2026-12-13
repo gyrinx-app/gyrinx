@@ -18,7 +18,7 @@ is still custom code; it is one program instead of a new script per rule.
 | `scripts/check_formatter_versions.py` | `tomllib` on `uv.lock`, regex on `.pre-commit-config.yaml` | pre-commit `--config-only`; ci-checks; `gyrinx/tests/test_formatter_versions.py` | No. Two pins must agree. |
 | `scripts/update_package_lock.sh --check` | npm 11.x (`package.json` `devEngines`) regenerates the lockfile with `--package-lock-only` and compares it | ci-checks "Check the npm lockfile satisfies overrides"; `gyrinx/tests/test_update_package_lock.py` | No. The committed lockfile must match. |
 | `scripts/rule_checks.py` `raw-markup` | regex counts of Bootstrap classes and includes | pre-commit `rule-checks` via `scripts/rule_checks.sh`; ci-checks; `gyrinx/tests/test_rule_checks.py` | Landed. Ceiling baseline `scripts/rule_checks/baseline/raw-markup.json`. |
-| `scripts/rule_checks.py` `cotton` | regex over `<c-*>` tags; reads `<c-vars>` for declared props; rejects a call-site `:prop` that is a filter, comparison, or negation; rejects a `{# #}`, `{% comment %}`, or `<!-- -->` inside `<c-vars>` that contains a quote, apostrophe, or angle bracket | pre-commit `rule-checks` via `scripts/rule_checks.sh`; ci-checks; `gyrinx/tests/test_rule_checks.py`; behavior in `test_cotton_call_site_gates.py`, `test_cotton_callouts.py`, `test_cotton_form.py` | Landed. Call-site suppressions in `scripts/rule_checks/allow/cotton.json`. A `<c-vars>` default is Python, not a call site. A `<c-vars>` comment is not a call, so it is not suppressible. `test_dynamic_props_are_bare_variable_paths` still scans `gyrinx` and `n23` only; it stays until Pruner removes it. |
+| `scripts/rule_checks.py` `cotton` | regex over `<c-*>` tags; reads `<c-vars>` for declared props; rejects a call-site `:prop` that is a filter, comparison, or negation; rejects `{% block name %}` inside an attribute; rejects a `{# #}`, `{% comment %}`, or `<!-- -->` inside `<c-vars>` that contains a quote, apostrophe, or angle bracket | pre-commit `rule-checks` via `scripts/rule_checks.sh`; ci-checks; `gyrinx/tests/test_rule_checks.py`; behavior in `test_cotton_call_site_gates.py`, `test_cotton_callouts.py`, `test_cotton_form.py` | Landed. Call-site suppressions in `scripts/rule_checks/allow/cotton.json`. A `<c-vars>` default is Python, not a call site. A `<c-vars>` comment is not a call, so it is not suppressible. `{% blocktrans %}` and `{% blocktranslate %}` are not `{% block %}`. `test_dynamic_props_are_bare_variable_paths` still scans `gyrinx` and `n23` only; it stays until Pruner removes it. |
 | `scripts/check_migrations.sh` | `makemigrations --check` | pre-commit `--pre-commit` (hides untracked migrations first) | No. Django command. |
 | `scripts/check_migration_conflicts.sh` | migration graph against `origin/main`, one new leaf per app | pre-commit; ci-checks; `migration-watch.yml` | No. |
 | `manage check_migration_overlap` | git diff of migration operations | `migration-watch.yml`; manual | No. |
@@ -129,6 +129,14 @@ imports stay with Reactor.
   the way Cotton does, so `::attr` and `x-bind:` are not props, and a
   `|` inside another attribute's text is not a prop. A `<c-vars>` default
   is Python, not a call site. `:disabled="True"` stays a static off-state.
+  A `{% block name %}` inside an attribute fails the same check, quoted
+  or not. Cotton compiles that attribute as its own template, so a child
+  block of the same name leaves the default in place, and an empty block
+  renders nothing. The fix is `<c-slot>`. `{% blocktrans %}` and
+  `{% blocktranslate %}` are other tags and stay valid in a quoted value.
+  A `{% block %}` inside `{% verbatim %}` stays text; the closer must
+  repeat the opening name. An `{% endblock %}` with no opening block
+  stays an attribute-position tag.
   A `{# #}`,
   `{% comment %}`, or `<!-- -->` inside `<c-vars>` that contains a quote,
   apostrophe, or angle bracket fails the same check. Enforced by
