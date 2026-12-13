@@ -2,7 +2,7 @@
 
 from django.contrib.auth.decorators import login_required
 from django.core.exceptions import ValidationError as DjangoValidationError
-from django.db import transaction
+from django.db import models, transaction
 from django.http import Http404, HttpResponseRedirect
 from django.shortcuts import get_object_or_404, render
 from django.urls import reverse
@@ -53,8 +53,10 @@ def _carried_campaign_name(raw):
     strip whitespace and cap to the model field length so it can't bloat
     redirect URLs (risking 414s) or exceed what the form would accept anyway.
     """
-    max_length = Campaign._meta.get_field("name").max_length
-    return (raw or "").strip()[:max_length]
+    name = Campaign._meta.get_field("name")
+    if not isinstance(name, models.CharField):
+        raise TypeError("Campaign.name is not a character field")
+    return (raw or "").strip()[: name.max_length]
 
 
 def _resolve_template_campaign(request):
@@ -221,7 +223,7 @@ def new_campaign(request):
                 ),
             )
 
-            if applied:
+            if applied and applied.action is not None:
                 messages.success(
                     request,
                     f"Created from the {template_campaign.name} template. "
