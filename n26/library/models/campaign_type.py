@@ -11,6 +11,8 @@ Asset tables are assignable so gangs can receive roll access through
 built-ins or modifier grants. See design/campaign-assets.md.
 """
 
+from typing import TYPE_CHECKING
+
 from django.core.exceptions import ValidationError
 from django.db import models
 from django.db.models.functions import Lower
@@ -22,6 +24,9 @@ from n26.library.models.assignable import (
 )
 from n26.library.models.base import Content
 from n26.library.models.slots import Dice, band_coverage, band_problem
+
+if TYPE_CHECKING:
+    from django.db.models.fields.related_descriptors import RelatedManager
 
 
 class CampaignType(Content, Assignable):
@@ -44,6 +49,8 @@ class CampaignType(Content, Assignable):
     arbitrator setting a campaign up reads it on the set-up screen. The
     library author help stays for content authors, as on every other kind.
     """
+
+    asset_types: RelatedManager[AssetType]
 
     family = Family.GANG
 
@@ -333,6 +340,8 @@ class AssetTable(Content, Assignable):
     transferable asset type has tables: every gang has its own inherent
     assets, so there is nothing to roll for.
     """
+
+    entries: RelatedManager[AssetTableEntry]
 
     family = Family.CHOICE
 

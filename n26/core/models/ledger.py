@@ -13,13 +13,12 @@ corrections also affect spending totals. Reconciliation sums their credit
 deltas alongside events linked to assignments.
 """
 
-from typing import ClassVar, Self
+from typing import ClassVar
 
 from django.db import models
 from django.db.models.options import Options
 from ulid import ULID
 
-from gyrinx.typed_manager import ModelObjects
 from n26.core.fields import ULIDField
 from n26.core.models.abstract import Base
 
@@ -39,8 +38,6 @@ class Reason(models.TextChoices):
 
 class LedgerEntry(Base):
     """One entry per assignment: what it was for and what was paid."""
-
-    objects: ModelObjects[Self]
 
     list_price: int
     discount: int
@@ -157,8 +154,6 @@ class LedgerEvent(Base):
     # Django's model metaclass installs ``_meta``. The annotation is for
     # type checkers; nothing is assigned at runtime.
     _meta: ClassVar[Options]
-
-    objects: ModelObjects[Self]
 
     def clean(self):
         from django.core.exceptions import ValidationError

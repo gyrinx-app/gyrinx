@@ -1,4 +1,4 @@
-from typing import Self
+from typing import TYPE_CHECKING
 
 from django.contrib.auth import get_user_model
 from django.db import models
@@ -6,10 +6,12 @@ from django.utils.functional import cached_property
 from simple_history.models import HistoricalRecords
 
 from gyrinx.base_models import AppBase
-from gyrinx.state_machine import StateMachine
-from gyrinx.typed_manager import HistoryAwareObjects
+from gyrinx.state_machine import StateMachine, StateMachineDescriptor
 
 User = get_user_model()
+
+if TYPE_CHECKING:
+    from django.db.models.fields.related_descriptors import RelatedManager
 
 
 class Battle(AppBase):
@@ -21,7 +23,8 @@ class Battle(AppBase):
     state machine is forward-only.
     """
 
-    objects: HistoryAwareObjects[Self]
+    notes: RelatedManager[BattleNote]
+    participant_entries: RelatedManager[BattleParticipant]
 
     # Convenience constants for the state machine values.
     PRE_BATTLE = "pre_battle"
@@ -40,6 +43,7 @@ class Battle(AppBase):
         (RESULT_DRAW, "Draw"),
     ]
 
+    states: StateMachineDescriptor
     states = StateMachine(
         states=[
             (PRE_BATTLE, "Pre-battle"),
@@ -290,8 +294,6 @@ class BattleParticipant(AppBase):
     (:model:`core.List`), with an optional role such as Attacker or Defender.
     """
 
-    objects: HistoryAwareObjects[Self]
-
     battle = models.ForeignKey(
         Battle,
         on_delete=models.CASCADE,
@@ -331,8 +333,6 @@ class BattleNote(AppBase):
     """
     Notes added to a battle by different users.
     """
-
-    objects: HistoryAwareObjects[Self]
 
     battle = models.ForeignKey(
         Battle,

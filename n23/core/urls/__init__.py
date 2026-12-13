@@ -1,4 +1,4 @@
-from django.http import HttpResponsePermanentRedirect
+from django.http import Http404, HttpResponsePermanentRedirect
 from django.urls import include, path, re_path
 from django.views.generic import RedirectView
 
@@ -57,7 +57,10 @@ class LegacyEditionRedirect(RedirectView):
     response_class = _Redirect308
 
     def get(self, request, *args, **kwargs):
-        return self.response_class(self.get_redirect_url(*args, **kwargs))
+        url = self.get_redirect_url(*args, **kwargs)
+        if url is None:
+            raise Http404
+        return self.response_class(url)
 
 
 legacy_redirects = [

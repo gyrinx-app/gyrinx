@@ -75,7 +75,7 @@ def start_impersonation(request, user_id):
 
     messages.warning(
         request,
-        f"You are now impersonating {target.username}. "
+        f"You are now impersonating {getattr(target, 'username', '')}. "
         "Everything you do will be recorded as that user.",
     )
     return safe_redirect(request, request.POST.get("next"), fallback_url="/")

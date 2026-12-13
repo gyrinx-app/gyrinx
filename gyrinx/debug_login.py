@@ -5,7 +5,7 @@ import string
 from allauth.account.models import EmailAddress
 from django.conf import settings
 from django.contrib.auth import get_user_model
-from django.db import transaction
+from django.db import models, transaction
 
 AGENT_PASSWORD = "password"  # nosec B105 -- fixed DEBUG-only agent password
 AGENT_USERNAME_ERROR = "Debug users must be named 'agent' or 'agent-<purpose>'."
@@ -19,8 +19,13 @@ _AGENT_PURPOSE_CHARACTERS = frozenset(string.ascii_lowercase + string.digits + "
 def validate_agent_username(username):
     """Return a valid dedicated agent username or raise ``ValueError``."""
     User = get_user_model()
-    username_field = User._meta.get_field(User.USERNAME_FIELD)
-    max_length = username_field.max_length
+    username_field_name = getattr(User, "USERNAME_FIELD", "username")
+    if not isinstance(username_field_name, str):
+        username_field_name = "username"
+    username_field = User._meta.get_field(username_field_name)
+    if not isinstance(username_field, models.Field):
+        raise ValueError(AGENT_USERNAME_ERROR)
+    max_length = getattr(username_field, "max_length", None)
     valid_purpose = (
         isinstance(username, str)
         and username.startswith("agent-")

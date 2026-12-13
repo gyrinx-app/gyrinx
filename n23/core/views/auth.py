@@ -8,8 +8,6 @@ from django.http import Http404, HttpRequest
 class UserRequest(HttpRequest):
     """``HttpRequest`` after AuthenticationMiddleware has set ``user``."""
 
-    user: object
-
 
 def _call_dispatch(parent: object, request: object, *args: object, **kwargs: object):
     """Call the next class's ``dispatch``. The mixin itself does not define one."""

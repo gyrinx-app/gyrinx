@@ -55,7 +55,8 @@ def plan_chaos_god():
         offers_choice__isnull=False,
         offers_choice__of_kind__model="affiliation",
     ).select_related("offers_choice", "offers_choice__from_section"):
-        if modifier.offers_choice.label.casefold() != OFFER_LABEL:
+        choice = modifier.offers_choice
+        if choice is None or choice.label.casefold() != OFFER_LABEL:
             continue
         held = carriers_of(modifier)
         if held:
@@ -98,8 +99,11 @@ def plan_chaos_god():
     refuse_if_granted(hidden, f"the “{hidden.name}” hidden", problems)
     refuse_if_granted(corrupted, f"the “{corrupted.name}” affiliation", problems)
 
-    helot_section = helot_offer.offers_choice.from_section
-    corrupted_section = corrupted_offer.offers_choice.from_section
+    helot_choice = helot_offer.offers_choice
+    corrupted_choice = corrupted_offer.offers_choice
+    assert helot_choice is not None and corrupted_choice is not None
+    helot_section = helot_choice.from_section
+    corrupted_section = corrupted_choice.from_section
     if helot_section is None:
         problems.append(
             f"the “{hidden.name}” hidden's offer names no menu — "
@@ -207,8 +211,8 @@ def plan_chaos_god():
     corrupted_key = corrupted.name
     helot_qualifier = _door_qualifier(hidden)
     corrupted_qualifier = _door_qualifier(corrupted)
-    helot_label = helot_offer.offers_choice.kind_label
-    corrupted_label = corrupted_offer.offers_choice.kind_label
+    helot_label = helot_choice.kind_label
+    corrupted_label = corrupted_choice.kind_label
 
     steps: list[
         CreateSlotType

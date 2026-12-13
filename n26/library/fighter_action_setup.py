@@ -54,12 +54,18 @@ def progression_plan():
         definitions = {}
     result = []
     verified = {}
+    from n26.library.models.modifier import TargetsMiniature
+
     scope_model = Modifier._meta.get_field("targets_miniature").related_model
+    if scope_model is not TargetsMiniature:
+        raise TypeError("targets_miniature")
     paths = []
     for relation in scope_model.CONDITIONS:
         path = f"targets_miniature__{relation}"
         paths.append(path)
         condition_model = scope_model._meta.get_field(relation).related_model
+        if condition_model is None:
+            raise TypeError(relation)
         paths.extend(
             f"{path}__{field.name}"
             for field in condition_model._meta.local_many_to_many
@@ -335,7 +341,10 @@ def _promotion_slot(recipe):
             offers_choice__isnull=False,
             targets_miniature__isnull=False,
         ):
-            conditions = modifier.targets_miniature.has_pickable
+            scope = modifier.targets_miniature
+            if scope is None:
+                continue
+            conditions = scope.has_pickable
             if not conditions.filter(negate=True, pickables=pick).exists():
                 condition = conditions.create(negate=True)
                 condition.pickables.add(pick)

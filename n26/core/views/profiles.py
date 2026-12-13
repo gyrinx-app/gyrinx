@@ -57,7 +57,9 @@ class InviteCampaignForm(forms.Form):
 
     def __init__(self, campaigns, *args, **kwargs):
         super().__init__(*args, **kwargs)
-        self.fields["campaign"].queryset = campaigns
+        campaign = self.fields["campaign"]
+        assert isinstance(campaign, forms.ModelChoiceField)
+        campaign.queryset = campaigns
 
 
 @login_required

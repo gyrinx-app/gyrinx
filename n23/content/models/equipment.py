@@ -23,11 +23,6 @@ from django.utils.functional import cached_property
 from simple_history.models import HistoricalRecords
 
 from gyrinx.models import QuerySetOf
-from gyrinx.typed_manager import (
-    ContentEquipmentUpgradeObjects,
-    ContentObjects,
-    ModelObjects,
-)
 from n23.models import (
     CostMixin,
     FighterCategoryChoices,
@@ -51,8 +46,6 @@ AUTO_EQUIPMENT_CATEGORY_BY_FIGHTER_CATEGORY = {
 
 
 class ContentEquipmentCategory(Content):
-    objects: ContentObjects[Self]
-
     name = models.CharField(max_length=255, unique=True)
     group = models.CharField(max_length=255, choices=equipment_category_group_choices)
     restricted_to = models.ManyToManyField(
@@ -102,7 +95,6 @@ class ContentEquipmentCategory(Content):
 class ContentEquipmentCategoryFighterRestriction(models.Model):
     # Bare ``models.Model``: Django creates ``objects`` and ``DoesNotExist``
     # in the metaclass. The declarations are for type checkers only.
-    objects: ModelObjects[Self]
     DoesNotExist: ClassVar[type[ObjectDoesNotExist]]
 
     equipment_category = models.ForeignKey(
@@ -128,8 +120,6 @@ class ContentFighterEquipmentCategoryLimit(Content):
     Links ContentFighter to ContentEquipmentCategory with a numeric limit.
     Used to set per-fighter limits on category-restricted equipment.
     """
-
-    objects: ContentObjects[Self]
 
     fighter = models.ForeignKey(
         "ContentFighter",
@@ -628,12 +618,13 @@ class ContentEquipmentUpgradeQuerySet(ContentQuerySet):
         )
 
 
-class ContentEquipmentUpgradeManager(ContentManager):
+class ContentEquipmentUpgradeManager[ModelT: models.Model](ContentManager[ModelT]):
     """
     Custom manager for ContentEquipmentUpgrade model.
     """
 
-    pass
+    def with_cost_for_fighter(self, content_fighter):
+        return self.get_queryset().with_cost_for_fighter(content_fighter)
 
 
 class ContentEquipmentUpgrade(CostMixin, Content):
@@ -756,7 +747,7 @@ class ContentEquipmentUpgrade(CostMixin, Content):
 
         bulk_mark_assignments_dirty(assignments)
 
-    objects: ContentEquipmentUpgradeObjects[Self]
+    objects: ContentEquipmentUpgradeManager[Self]
     objects = ContentEquipmentUpgradeManager.from_queryset(
         ContentEquipmentUpgradeQuerySet
     )()
@@ -767,7 +758,6 @@ class ContentEquipmentFighterProfile(models.Model):
     Links ContentEquipment to a ContentFighter for assigning Exotic Beasts and Vehicles.
     """
 
-    objects: ModelObjects[Self]
     DoesNotExist: ClassVar[type[ObjectDoesNotExist]]
 
     equipment = models.ForeignKey(
@@ -795,7 +785,6 @@ class ContentEquipmentEquipmentProfile(models.Model):
     Links ContentEquipment to another ContentEquipment for auto-assigns.
     """
 
-    objects: ModelObjects[Self]
     DoesNotExist: ClassVar[type[ObjectDoesNotExist]]
 
     equipment = models.ForeignKey(

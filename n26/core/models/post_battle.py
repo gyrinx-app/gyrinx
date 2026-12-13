@@ -1,6 +1,6 @@
 """Private working reports and immutable receipts for one gang's battle results."""
 
-from typing import Literal, NotRequired, Self, TypedDict
+from typing import Literal, NotRequired, TypedDict
 from uuid import uuid4
 
 from django.core.exceptions import ValidationError
@@ -8,7 +8,6 @@ from django.db import models
 from django.utils import timezone
 from ulid import ULID
 
-from gyrinx.typed_manager import ModelObjects
 from n26.core.models.abstract import Base
 
 
@@ -78,8 +77,6 @@ class PostBattleCommandResult(TypedDict):
 
 
 class PostBattleReport(Base):
-    objects: ModelObjects[Self]
-
     class State(models.TextChoices):
         DRAFT = "draft", "Draft"
         APPLIED = "applied", "Applied"
@@ -103,7 +100,7 @@ class PostBattleReport(Base):
     date = models.DateField(default=timezone.localdate)
     reference = models.CharField(max_length=200, blank=True)
     request_key = models.UUIDField()
-    state = models.CharField(max_length=12, choices=State, default=State.DRAFT)
+    state = models.CharField(max_length=12, choices=State.choices, default=State.DRAFT)
     # Not PostBattleDraft: a correction copies gameplay inputs, which can
     # hold integers. The posted editor document is PostBattleDraft.
     draft = models.JSONField(default=dict, blank=True)
@@ -136,8 +133,6 @@ class PostBattleReport(Base):
 
 class PostBattleRevision(Base):
     """An application and its frozen names, effects and actual ledger movements."""
-
-    objects: ModelObjects[Self]
 
     report = models.ForeignKey(
         PostBattleReport, on_delete=models.CASCADE, related_name="revisions"
@@ -178,8 +173,6 @@ class PostBattleRevision(Base):
 
 class PostBattleCommandReceipt(Base):
     """A command's input and acknowledged draft, retained across later edits."""
-
-    objects: ModelObjects[Self]
 
     report = models.ForeignKey(
         PostBattleReport, on_delete=models.CASCADE, related_name="command_receipts"

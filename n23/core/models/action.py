@@ -1,6 +1,5 @@
 import logging
 from functools import cached_property
-from typing import Self
 
 from django.contrib.auth import get_user_model
 from django.db import models
@@ -8,7 +7,6 @@ from simple_history.models import HistoricalRecords
 
 from gyrinx.base_models import AppBase
 from gyrinx.history_aware_manager import HistoryAwareManager
-from gyrinx.typed_manager import ListActionObjects
 
 logger = logging.getLogger(__name__)
 User = get_user_model()
@@ -74,7 +72,6 @@ class ListAction(AppBase):
             )
         ]
 
-    objects: ListActionObjects[Self]
     objects = ListActionManager.from_queryset(ListActionQuerySet)()
 
     # Core fields

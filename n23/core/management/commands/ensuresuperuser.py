@@ -29,7 +29,11 @@ class Command(BaseCommand):
         if not User.objects.filter(username=options["username"]).exists():
             click.echo(f"Creating superuser: {options['username']}")
             try:
-                User.objects.create_superuser(
+                create_superuser = getattr(User.objects, "create_superuser", None)
+                if not callable(create_superuser):
+                    click.echo("This user model cannot create a superuser.")
+                    sys.exit(1)
+                create_superuser(
                     username=options["username"],
                     email=options["email"],
                     password=options["password"],

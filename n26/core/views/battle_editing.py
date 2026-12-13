@@ -3,6 +3,7 @@
 import json
 
 from django.contrib import messages
+from django.contrib.messages.storage.base import BaseStorage
 from django.http import JsonResponse
 from django.middleware.csrf import get_token
 from django.shortcuts import redirect, render
@@ -65,6 +66,7 @@ def _submit(request, campaign, battle, playing):
 def _feedback(request, submitted):
     tag = f"battle-command-{request.POST.get('request_key', '')}"
     storage = messages.get_messages(request)
+    assert isinstance(storage, BaseStorage)
     exists = any(tag in (message.extra_tags or "").split() for message in storage)
     storage.used = False
     if not exists:

@@ -9,19 +9,14 @@ each change; display preferences such as AssignmentSet and PrintConfig
 use plain saves.
 """
 
-from typing import Self
-
 from django.db import models
 from ulid import ULID
 
-from gyrinx.typed_manager import ModelObjects
 from n26.core.models.abstract import Base
 
 
 class StatOverride(Base):
     """One characteristic an owner has set by hand on one model."""
-
-    objects: ModelObjects[Self]
 
     value: str
 

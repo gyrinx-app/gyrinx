@@ -118,6 +118,8 @@ def seed_gang_supertypes():
     if picklist is None:
         picklist = create_picklist(PICKLIST, slot_type, **in_pack)
         lines.append(f"created the {PICKLIST} picklist")
+    if not isinstance(picklist, Picklist):
+        raise TypeError(PICKLIST)
     for house in HOUSES:
         if not picklist.members.filter(pickable=picks[house]).exists():
             add_picklist_member(picklist, picks[house], **in_pack)

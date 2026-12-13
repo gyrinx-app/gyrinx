@@ -1,3 +1,5 @@
+from collections.abc import Callable
+
 from django.contrib import admin
 from polymorphic.admin import (
     StackedPolymorphicInline,
@@ -5,16 +7,12 @@ from polymorphic.admin import (
 
 
 class GyAdmin(admin.ModelAdmin):
-    # ModelAdmin.list_display is a tuple. __init__ assigns a list of field
-    # names. The annotation is for type checkers; nothing is assigned here.
-    list_display: list[str]
-
     def __init__(self, model, admin_site):
-        self.list_display = [
-            f.name
-            for f in model._meta.fields
-            if f.name not in ["created", "modified", "id"]
-        ]
+        names: list[str | Callable[..., str | bool]] = []
+        for field in model._meta.fields:
+            if field.name not in ["created", "modified", "id"]:
+                names.append(field.name)
+        self.list_display = names
         self.initial_list_display = self.list_display.copy()
         super().__init__(model, admin_site)
 

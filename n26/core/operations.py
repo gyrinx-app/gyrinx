@@ -386,11 +386,16 @@ def _movement_note(moved, reason):
 
     Truncate the reason first so the recorded numeric movement remains intact.
     """
+    from django.db import models
+
     from n26.core.models import LedgerEvent
 
     if not reason:
         return moved
-    room = LedgerEvent._meta.get_field("note").max_length - len(moved) - len(": ")
+    note = LedgerEvent._meta.get_field("note")
+    assert isinstance(note, models.CharField)
+    assert note.max_length is not None
+    room = note.max_length - len(moved) - len(": ")
     if len(reason) > room:
         reason = reason[: max(0, room - 1)] + "…"
     return f"{moved}: {reason}"
@@ -635,7 +640,7 @@ class Operation:
             LedgerEvent.Kind.GAINED,
             note=str(holding),
             # CampaignAsset.asset is a ForeignKey descriptor to the type checker.
-            received_asset_type=holding.asset.asset_type_id,  # ty: ignore[missing-attribute]
+            received_asset_type=holding.asset.asset_type_id,
             **deltas,
         )
         self._default_holding_picks(holding)
@@ -1228,11 +1233,11 @@ class Operation:
             left = fresh.trade_points - trade_points_spent_for(fresh)
         # Activity.miniature and Activity.closed are ForeignKey descriptors here.
         closed = self.event(
-            fresh.miniature,  # ty: ignore[invalid-argument-type]
+            fresh.miniature,
             LedgerEvent.Kind.ACTION_CLOSED,
             note=note_for(fresh.kind, left),
         )
-        fresh.closed = closed  # ty: ignore[invalid-assignment]
+        fresh.closed = closed
         fresh.save(update_fields=["closed", "modified"])
         self.gang.forget_open_activities()
         return fresh
@@ -2046,12 +2051,12 @@ class Operation:
             # PrintConfig is already checked. Annotating its many-to-many
             # fields as ManyRelatedObjects is an invalid assignment of
             # ManyToManyField, so the relation methods stay ignored here.
-            config.miniatures.set(  # ty: ignore[missing-attribute]
+            config.miniatures.set(
                 miniature_map[miniature.pk]
                 for miniature in source_config.miniatures.all()
                 if miniature.pk in miniature_map
             )
-            config.assignments.set(  # ty: ignore[missing-attribute]
+            config.assignments.set(
                 assignment_map[assignment.pk]
                 for assignment in source_config.assignments.all()
                 if assignment.pk in assignment_map

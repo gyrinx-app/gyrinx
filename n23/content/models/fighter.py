@@ -8,7 +8,6 @@ This module contains:
 """
 
 import logging
-from typing import Self
 
 from django.core.exceptions import ValidationError
 from django.db import models
@@ -18,7 +17,6 @@ from django.utils.functional import cached_property
 from multiselectfield import MultiSelectField
 from simple_history.models import HistoricalRecords
 
-from gyrinx.typed_manager import ContentFighterObjects, ContentObjects
 from n23.models import FighterCategoryChoices
 
 from .base import Content, ContentManager, ContentQuerySet
@@ -474,7 +472,6 @@ class ContentFighter(Content):
         verbose_name = "Fighter"
         verbose_name_plural = "Fighters"
 
-    objects: ContentFighterObjects[Self]
     objects = ContentFighterManager.from_queryset(ContentFighterQuerySet)()
 
 
@@ -483,8 +480,6 @@ class ContentFighterCategoryTerms(Content):
     Stores custom terminology for specific fighter types.
     Allows customization of language used for different fighter categories.
     """
-
-    objects: ContentObjects[Self]
 
     categories = MultiSelectField(
         choices=FighterCategoryChoices.choices,

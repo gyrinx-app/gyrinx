@@ -4,6 +4,7 @@ from uuid import uuid4
 
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required
+from django.contrib.messages.storage.base import BaseStorage
 from django.http import Http404, JsonResponse
 from django.middleware.csrf import get_token
 from django.shortcuts import redirect, render
@@ -34,6 +35,7 @@ def _feedback(request, gang, result):
         record(request, N26Noun.GANG, EventVerb.UPDATE, gang, credits=result.amount)
     tag = f"credits-{result.form.cleaned_data['request_key']}"
     storage = messages.get_messages(request)
+    assert isinstance(storage, BaseStorage)
     already_queued = any(
         tag in (message.extra_tags or "").split() for message in storage
     )

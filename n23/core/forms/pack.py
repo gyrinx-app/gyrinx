@@ -505,6 +505,7 @@ class ContentFighterPackForm(PackItemFormMixin, forms.ModelForm):
 
     def clean(self):
         cleaned = super().clean()
+        assert cleaned is not None
         # Server-side enforcement: ignore statline_type unless override is checked.
         if not cleaned.get("override_statline"):
             cleaned["statline_type"] = None
@@ -840,6 +841,7 @@ class ContentWeaponAccessoryPackForm(
 
     def clean(self):
         cleaned = super().clean()
+        assert cleaned is not None
         for stat_key, stat_label in self.STAT_FIELD_KEYS:
             mode = cleaned.get(f"stat_mod_{stat_key}_mode")
             value = (cleaned.get(f"stat_mod_{stat_key}_value") or "").strip()
@@ -1225,6 +1227,7 @@ class FighterModPickerMixin(StandardFieldsMixin):
 
     def clean(self):
         cleaned = super().clean()
+        assert cleaned is not None
         for stat in self._fmod_stats:
             mode_key = f"fmod_stat_{stat.field_name}_mode"
             value_key = f"fmod_stat_{stat.field_name}_value"
@@ -1753,6 +1756,7 @@ class ContentHouseRuleForm(forms.Form):
 
     def clean(self):
         cleaned = super().clean()
+        assert cleaned is not None
         # The view already validated target_type / mod_kind against the URL,
         # but defend against tampered hidden inputs here too.
         if cleaned.get("target_type") != self._target_type:

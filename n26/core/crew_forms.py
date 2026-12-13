@@ -101,6 +101,7 @@ class CrewForm(forms.Form):
 
     def clean(self):
         cleaned = super().clean()
+        assert cleaned is not None
         for name in self.data:
             if (
                 name.startswith("role_")

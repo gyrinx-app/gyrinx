@@ -1,6 +1,8 @@
 from collections.abc import Callable
 from itertools import groupby
 
+from django import forms
+
 
 def group_select(form, field, key=lambda x: x, sort_groups_by=None):
     formfield = form.fields[field]
@@ -46,6 +48,18 @@ def group_select(form, field, key=lambda x: x, sort_groups_by=None):
         ] + choices
     else:
         formfield.widget.choices = choices
+
+
+def model_choice(field: object) -> forms.ModelChoiceField:
+    """The form field is a model choice. Callers assign ``queryset`` on it."""
+    assert isinstance(field, forms.ModelChoiceField)
+    return field
+
+
+def choice_field(field: object) -> forms.ChoiceField:
+    """The form field has ``choices``. Model choice fields are choice fields."""
+    assert isinstance(field, forms.ChoiceField)
+    return field
 
 
 def group_sorter(priority_name: str) -> Callable[[str], tuple]:

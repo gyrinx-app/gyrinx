@@ -314,7 +314,9 @@ def _own_miniature_or_404(request, pk):
     except ValidationError:
         raise Http404("No such fighter") from None
     # Cache the annotated open-visit points on the gang whose figures are rendered.
-    miniature.gang.hold_open_visit(miniature.open_visit_points)
+    miniature.gang.hold_open_visit(
+        getattr(miniature, "open_visit_points")  # noqa: B009
+    )
     return miniature
 
 

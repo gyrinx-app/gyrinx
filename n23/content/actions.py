@@ -1,9 +1,9 @@
 from django.contrib import admin, messages
 from django.db import transaction
+from django.db.models import QuerySet
 from django.shortcuts import render
 from django.utils.translation import gettext as _
 
-from gyrinx.typed_manager import ContentFighterQuery
 from n23.content.forms import CopySelectedToFighterForm, CopySelectedToHouseForm
 from n23.content.models import ContentFighter, ContentHouse
 
@@ -58,9 +58,7 @@ def copy_selected_to_fighter(self, request, queryset):
 
 
 @admin.action(description="Copy to another House")
-def copy_selected_to_house(
-    self, request, queryset: ContentFighterQuery[ContentFighter]
-):
+def copy_selected_to_house(self, request, queryset: QuerySet[ContentFighter]):
     selected = queryset.values_list("pk", flat=True)
 
     if request.POST.get("post"):

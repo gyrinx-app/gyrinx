@@ -9,8 +9,8 @@ from n26.core.models.abstract import Archived, Base, Owned
 from n26.core.models.assignment import Assignment
 
 
-class CampaignQuerySet(models.QuerySet):
-    def involving(self, user):
+class CampaignQuerySet[ModelT: models.Model](models.QuerySet[ModelT]):
+    def involving(self, user) -> Self:
         """Every campaign this person arbitrates or has accepted an invitation to.
 
         Pending invitations are excluded. Archived campaigns are included;
@@ -25,6 +25,15 @@ class CampaignQuerySet(models.QuerySet):
                 participants__state=CampaignParticipant.State.ACCEPTED,
             )
         ).distinct()
+
+
+class CampaignManager[ModelT: models.Model](
+    models.Manager[ModelT, CampaignQuerySet[ModelT]]
+):
+    _queryset_class = CampaignQuerySet
+
+    def involving(self, user) -> CampaignQuerySet[ModelT]:
+        return self.get_queryset().involving(user)
 
 
 class Campaign(Base, Owned, Archived):
@@ -130,7 +139,8 @@ class Campaign(Base, Owned, Archived):
         help_text="Allocate starting territories from the existing unclaimed pool.",
     )
 
-    objects = CampaignQuerySet.as_manager()
+    objects: CampaignManager[Self]
+    objects = CampaignManager()
 
     class Meta:
         verbose_name = "campaign"
@@ -153,8 +163,6 @@ class CampaignEvent(Base):
     kind and the note, so the wording can change and the log can be
     filtered by kind.
     """
-
-    objects: ModelObjects[Self]
 
     #: Fits both versions of a scenario with six side jobs identified by
     #: their table keys. Events are never rewritten.
@@ -303,8 +311,6 @@ class CampaignMembership(Base):
     at once.
     """
 
-    objects: ModelObjects[Self]
-
     # Assets this membership holds. ``CampaignAsset.holder`` creates it.
     held: ModelObjects[CampaignAsset]
     # Declaring ``gang`` would hide the generated id, which departure checks.
@@ -401,8 +407,6 @@ class CampaignAsset(Base):
     decided by the code that makes assignments.
     """
 
-    objects: ModelObjects[Self]
-
     # Inherited column. The annotation is the instance value.
     modified: datetime.datetime
     campaign: Campaign
@@ -481,8 +485,6 @@ class CampaignAsset(Base):
 
 class Battle(Base, Archived):
     """A campaign battle and its result, separate from changes to the gangs."""
-
-    objects: ModelObjects[Self]
 
     class Result(models.TextChoices):
         NOT_RECORDED = "not_recorded", "Not recorded"
@@ -624,8 +626,6 @@ class CampaignParticipant(Base):
     declined participants are not members. The campaign's views decide
     what a member may do.
     """
-
-    objects: ModelObjects[Self]
 
     class State(models.TextChoices):
         INVITED = "invited", "Invited"

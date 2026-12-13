@@ -19,13 +19,11 @@ rhythm while an edition is being built.
 """
 
 from functools import partial
-from typing import Self
 
 from django.db import models, transaction
 from django.db.models.signals import pre_delete
 from django.dispatch import receiver
 
-from gyrinx.typed_manager import ModelObjects
 from n26.core.models import Base, Owned
 from n26.library.sheets import SHEET_CHOICES
 
@@ -62,8 +60,6 @@ class UploadedSheet(Base, Owned):
     ``modified`` is when the file it holds now arrived and ``created`` is when
     this sheet was first given one. The pages show the former.
     """
-
-    objects: ModelObjects[Self]
 
     sheet = models.CharField(
         max_length=32,

@@ -4,6 +4,7 @@ from dataclasses import dataclass, field
 from bs4 import BeautifulSoup
 from django import template
 from django.conf import settings
+from django.contrib.sites.models import Site
 from django.contrib.sites.shortcuts import get_current_site
 from django.template.loader import render_to_string
 from django.utils.safestring import mark_safe
@@ -31,7 +32,8 @@ class FlatpageNode(template.Node):
 
     def render(self, context):
         if "request" in context:
-            site_pk = get_current_site(context["request"]).pk
+            site = get_current_site(context["request"])
+            site_pk = site.pk if isinstance(site, Site) else settings.SITE_ID
         else:
             site_pk = settings.SITE_ID
 
@@ -134,7 +136,8 @@ def pages_path_parent(path):
 def pages_parent(context, page):
     parent_url = pages_path_parent(page.url)
     request = context.get("request")
-    site_id = get_current_site(request).pk if request else settings.SITE_ID
+    current = get_current_site(request) if request else None
+    site_id = current.pk if isinstance(current, Site) else settings.SITE_ID
     user = request.user if request else None
     return (
         accessible_flatpages(
@@ -155,7 +158,8 @@ def page_depth(page):
 @register.simple_tag(takes_context=True)
 def get_page_by_url(context, url):
     request = context.get("request")
-    site_id = get_current_site(request).pk if request else settings.SITE_ID
+    current = get_current_site(request) if request else None
+    site_id = current.pk if isinstance(current, Site) else settings.SITE_ID
     user = request.user if request else None
     return (
         accessible_flatpages(

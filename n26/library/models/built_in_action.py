@@ -1,10 +1,7 @@
 """Presentation settings for actions whose execution is built into Gyrinx."""
 
-from typing import Self
-
 from django.db import models
 
-from gyrinx.typed_manager import ModelObjects
 from n26.core.models import Base
 
 
@@ -15,12 +12,12 @@ class BuiltInAction(Base):
     An open action remains manageable when its gang type is excluded.
     """
 
-    objects: ModelObjects[Self]
-
     class Key(models.TextChoices):
         TRADING_POST_VISIT = "trading_post_visit", "Visit Trading Post"
 
-    key = models.CharField(max_length=40, choices=Key, unique=True, editable=False)
+    key = models.CharField(
+        max_length=40, choices=Key.choices, unique=True, editable=False
+    )
     excluded_gang_types = models.ManyToManyField(
         "library.GangType",
         blank=True,

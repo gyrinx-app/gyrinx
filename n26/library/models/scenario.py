@@ -1,5 +1,7 @@
 """The editable tables used to generate a battle scenario."""
 
+from typing import TYPE_CHECKING
+
 from django.conf import settings
 from django.core.exceptions import ValidationError
 from django.core.validators import MaxValueValidator, MinValueValidator
@@ -7,6 +9,9 @@ from django.db import models
 
 from n26.library.models.assignable import Family
 from n26.library.models.base import Content
+
+if TYPE_CHECKING:
+    from django.db.models.fields.related_descriptors import RelatedManager
 
 PRIMARY_KEYS = ("deployment", "objective", "crew")
 
@@ -17,6 +22,8 @@ class ScenarioTable(Content):
     Each table has six entries. New side-job sets are staged until their
     entries are complete. Editing live wording changes existing results too.
     """
+
+    entries: RelatedManager[ScenarioEntry]
 
     family = Family.BASE
 

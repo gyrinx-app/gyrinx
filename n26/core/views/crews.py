@@ -2,6 +2,7 @@
 
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required
+from django.contrib.messages.storage.base import BaseStorage
 from django.core.exceptions import ValidationError
 from django.http import Http404, JsonResponse
 from django.middleware.csrf import get_token
@@ -134,6 +135,7 @@ def _next(campaign, battle, gang, result):
 def _feedback(request, result):
     tag = f"crew-{result.receipt.request_key}"
     storage = messages.get_messages(request)
+    assert isinstance(storage, BaseStorage)
     queued = any(tag in (message.extra_tags or "").split() for message in storage)
     storage.used = False
     if not queued:

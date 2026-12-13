@@ -48,7 +48,9 @@ def scrub_event_sessions(backfill_id: str, batch_size: int = SESSION_SCRUB_BATCH
                 backfill.summary = summary
                 backfill.save(update_fields=["summary", "status", "error", "modified"])
                 return
-            last_id = summary.get("cursor") or FIRST_UUID
+            cursor_value = summary.get("cursor")
+            last_id = cursor_value if isinstance(cursor_value, str) else FIRST_UUID
+            params: list[str | int] = [last_id, batch_size]
             with connection.cursor() as cursor:
                 cursor.execute(
                     """
@@ -61,7 +63,7 @@ def scrub_event_sessions(backfill_id: str, batch_size: int = SESSION_SCRUB_BATCH
                     FROM batch WHERE event.id = batch.id
                     RETURNING event.id
                     """,
-                    [last_id, batch_size],
+                    params,
                 )
                 cleared_ids = [row[0] for row in cursor.fetchall()]
 

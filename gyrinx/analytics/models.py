@@ -4,7 +4,6 @@ import json
 import logging
 import re
 from enum import Enum
-from typing import Self
 
 from django.conf import settings
 from django.contrib.contenttypes.fields import GenericForeignKey
@@ -16,7 +15,6 @@ from gyrinx.base_models import AppBase
 from gyrinx.client_ip import get_client_ip
 from gyrinx.request_context import current_request_correlation
 from gyrinx.tracker import track
-from gyrinx.typed_manager import HistoryAwareObjects
 
 logger = logging.getLogger(__name__)
 SENSITIVE_CONTEXT_KEY = re.compile(
@@ -88,8 +86,6 @@ class EventField(models.TextChoices):
 
 
 class Event(AppBase):
-    objects: HistoryAwareObjects[Self]
-
     noun = models.CharField(
         max_length=50,
         choices=noun_choices,

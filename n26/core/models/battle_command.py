@@ -1,18 +1,13 @@
 """Durable battle-save receipts shared by HTML and JSON adapters."""
 
-from typing import Self
-
 from django.core.exceptions import ValidationError
 from django.db import models
 from ulid import ULID
 
-from gyrinx.typed_manager import ModelObjects
 from n26.core.models.abstract import Base
 
 
 class BattleCommand(Base):
-    objects: ModelObjects[Self]
-
     campaign = models.ForeignKey(
         "n26.Campaign", on_delete=models.CASCADE, related_name="battle_commands"
     )

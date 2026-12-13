@@ -1,18 +1,15 @@
 """A held or discarded Gang Tactic, its library table, roll and contributing fighter."""
 
-from typing import Self, cast
+from typing import cast
 
 from django.db import models
 from django.db.models import Q
 from ulid import ULID
 
-from gyrinx.typed_manager import ModelObjects
 from n26.core.models.abstract import Archived, Base
 
 
 class GangTactic(Base, Archived):
-    objects: ModelObjects[Self]
-
     gang = models.ForeignKey(
         "n26.Gang", on_delete=models.CASCADE, related_name="tactics"
     )
@@ -74,7 +71,6 @@ class GangTactic(Base, Archived):
 class GangTacticNotes(Base):
     """Notes belong to the gang and library tactic, so regaining a card restores them."""
 
-    objects: ModelObjects[Self]
     revision = cast(int, models.PositiveIntegerField(default=0))
     gang = models.ForeignKey(
         "n26.Gang", on_delete=models.CASCADE, related_name="tactic_notes"

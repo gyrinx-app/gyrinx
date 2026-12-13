@@ -34,7 +34,7 @@ def template_form_with_terms(form: forms.BaseForm, fighter: ListFighter | None =
         else "This fighter",
     )
     for field in form.fields.values():
-        if hasattr(field, "help_text"):
+        if field.help_text is not None:
             field.help_text = field.help_text.format(**terms)
-        if hasattr(field, "label"):
+        if field.label is not None:
             field.label = field.label.format(**terms)

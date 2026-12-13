@@ -1,11 +1,10 @@
-from typing import Protocol, Self
+from typing import Protocol
 
 from django.db import models
 from django.db.models import OuterRef, Subquery, Value
 from django.db.models.functions import Coalesce
 from ulid import ULID
 
-from gyrinx.typed_manager import ModelObjects
 from n26.core.models.abstract import Archived, Base, Owned, Rated
 
 
@@ -42,8 +41,6 @@ def open_visit_points(gang="pk"):
 
 
 class Gang(Base, Owned, Archived, Rated):
-    objects: ModelObjects[Self]
-
     # Instance values. The assignments below are the columns.
     name: str
     gang_type: _NamedContent

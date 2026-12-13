@@ -122,6 +122,15 @@ def test_introduction_field_uses_the_rich_text_editor():
     assert isinstance(formfield.widget, TinyMCEWithUpload)
 
 
+def test_other_option_fields_accept_a_missing_request():
+    inline = FlatPageOptionsInline(FlatPage, admin.site)
+    formfield = inline.formfield_for_dbfield(
+        FlatPageOptions._meta.get_field("show_contents")
+    )
+
+    assert formfield is not None
+
+
 def test_change_page_saves_the_introduction(client, site, admin_user):
     page = make_page(site, "/guide/", "Guide", "<h2>Intro</h2>")
     client.force_login(admin_user)

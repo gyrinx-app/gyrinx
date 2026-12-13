@@ -27,8 +27,12 @@ def arrange_for_graph(self, changes, graph, migration_name=None):
             continue
         first = migrations[0]
         for leaf in graph.leaf_nodes(app_label):
-            if leaf not in first.dependencies:
-                first.dependencies.append(leaf)
+            dependencies = first.dependencies
+            if not isinstance(dependencies, list):
+                dependencies = list(dependencies)
+                first.dependencies = dependencies
+            if leaf not in dependencies:
+                dependencies.append(leaf)
         # A dependency on one tip of another app must include that app's other leaves.
         for migration in migrations:
             for dep in list(migration.dependencies):
@@ -37,8 +41,12 @@ def arrange_for_graph(self, changes, graph, migration_name=None):
                 other_leaves = graph.leaf_nodes(dep[0])
                 if dep in other_leaves:
                     for leaf in other_leaves:
-                        if leaf not in migration.dependencies:
-                            migration.dependencies.append(leaf)
+                        dependencies = migration.dependencies
+                        if not isinstance(dependencies, list):
+                            dependencies = list(dependencies)
+                            migration.dependencies = dependencies
+                        if leaf not in dependencies:
+                            dependencies.append(leaf)
     return changes
 
 

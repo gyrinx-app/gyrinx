@@ -56,7 +56,7 @@ def sections(person, request):
             name=gang.name,
             href=reverse("core:list", args=[gang.pk]),
             detail=gang.content_house_name,
-            stars=gang.star_count,
+            stars=getattr(gang, "star_count"),  # noqa: B009
             amount=f"{gang.wealth_current:,}¢"
             if gang.status == List.LIST_BUILDING
             else "",
@@ -101,7 +101,7 @@ def sections(person, request):
         ProfileEntry(
             campaign.name,
             reverse("core:campaign", args=[campaign.pk]),
-            stars=campaign.star_count,
+            stars=getattr(campaign, "star_count"),  # noqa: B009
             state=campaign.get_status_display(),
         )
         for campaign in campaigns

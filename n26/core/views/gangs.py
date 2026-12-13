@@ -4,6 +4,7 @@ import json
 from dataclasses import dataclass
 from urllib.parse import urlencode
 
+from django import forms
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required
 from django.core.paginator import Paginator
@@ -49,6 +50,13 @@ class CampaignBudgetNotice:
     variant: str
     show_budget_options: bool
     dismiss_signature: str
+
+
+def _name_max(form: forms.BaseForm) -> int:
+    field = form.fields["name"]
+    assert isinstance(field, forms.CharField)
+    assert field.max_length is not None
+    return field.max_length
 
 
 def _active_campaign_membership(gang):
@@ -1364,7 +1372,7 @@ def edit_gang(request, pk):
             "csrfToken": get_token(request),
             "cancelUrl": reverse("n26-gang", args=[gang.pk]),
             "name": _gang_field_value(form["name"]),
-            "nameMaxLength": form.fields["name"].max_length,
+            "nameMaxLength": _name_max(form),
             "gangType": str(gang.gang_type),
             "budget": _gang_field_value(form["starting_credits"]),
             "wealth": gang.wealth,
@@ -1489,7 +1497,7 @@ def _save_gang_detail(request, gang, action, notes_at, json_requested):
             return JsonResponse({"errors": _gang_form_errors(form)}, status=422)
         for error_list in form.errors.values():
             for message in error_list:
-                messages.error(request, message)
+                messages.error(request, str(message))
         return stay_or_redirect(request, notes_at)
 
     with operation(gang, actor=request.user) as op:

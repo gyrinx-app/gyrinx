@@ -201,9 +201,7 @@ def gang_post_battle(request, pk):
         .annotate(
             is_participant=Exists(
                 # ``through`` is on the field class. ty has no Django stub for it.
-                Battle.gangs.through.objects.filter(  # ty: ignore[missing-attribute]
-                    battle_id=OuterRef("pk"), gang=gang
-                )
+                Battle.gangs.through.objects.filter(battle_id=OuterRef("pk"), gang=gang)
             )
         )
         .filter(

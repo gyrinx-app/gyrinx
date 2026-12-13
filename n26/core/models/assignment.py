@@ -65,8 +65,6 @@ HOST_FIELDS = ("gang", "miniature", "parent", "stash")
 
 
 class Assignment(NamesAnAssignable, Base, Archived):
-    objects: ModelObjects[Self]
-
     # Django's metaclass installs ``_meta``. The annotation is for type checkers.
     _meta: ClassVar[Options]
 

@@ -2,6 +2,7 @@ import sys
 
 from django.conf import settings
 from django.contrib.auth.views import redirect_to_login
+from django.contrib.sites.models import Site
 from django.contrib.sites.shortcuts import get_current_site
 from django.http import (
     Http404,
@@ -42,7 +43,8 @@ def robots_txt(request):
 def flatpage(request, url):
     if not url.startswith("/"):
         url = "/" + url
-    site_id = get_current_site(request).id
+    current = get_current_site(request)
+    site_id = current.id if isinstance(current, Site) else settings.SITE_ID
     try:
         f = get_object_or_404(
             accessible_flatpages(site_id=site_id, user=request.user), url=url
@@ -62,7 +64,9 @@ def flatpage(request, url):
     if f.template_name:
         selected = loader.select_template((f.template_name, "flatpages/default.html"))
         template = selected
-        custom_template = selected.template.name != "flatpages/default.html"
+        origin = getattr(selected, "template", None)
+        template_name = getattr(origin, "name", None)
+        custom_template = template_name != "flatpages/default.html"
     return render_flatpage(
         request, f, site_id=site_id, template=template, custom_template=custom_template
     )

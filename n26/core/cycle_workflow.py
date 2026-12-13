@@ -180,6 +180,7 @@ class CycleEditorForm(forms.Form):
 
     def clean(self):
         values = super().clean()
+        assert values is not None
         if (
             self.action == "setup"
             and not values.get("template_id")

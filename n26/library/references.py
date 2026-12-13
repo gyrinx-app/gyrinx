@@ -182,9 +182,13 @@ def reading_sentences(modifiers):
     for half in (*SCOPE_FIELDS, *EFFECT_FIELDS):
         paths.append(half)
         related = Modifier._meta.get_field(half).related_model
+        if related is None:
+            continue
         paths.extend(f"{half}__{name}" for name in forward_relations(related))
         for condition in getattr(related, "CONDITIONS", ()):
             model = related._meta.get_field(condition).related_model
+            if model is None:
+                continue
             paths.append(f"{half}__{condition}")
             # Prefetch many-to-many condition values; they are absent from concrete fields
             # and would otherwise add a query for each description.

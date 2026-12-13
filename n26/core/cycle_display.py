@@ -2,13 +2,13 @@
 
 from dataclasses import asdict, dataclass
 from datetime import date
-from typing import Protocol, TypedDict, runtime_checkable
+from typing import Protocol, TypedDict, cast, runtime_checkable
 from urllib.parse import urlencode
 
 from django.contrib.auth.models import AbstractBaseUser
 from django.core.paginator import Paginator
 from django.db import transaction
-from django.db.models import Count, F, Max, OuterRef, Q, Subquery, Window
+from django.db.models import Count, F, Max, OuterRef, Q, QuerySet, Subquery, Window
 from django.db.models.functions import Lag
 from django.urls import reverse
 
@@ -902,12 +902,15 @@ def _build_locked(
                 order_by=F("order").asc(),
             ),
             battle_count=Subquery(
-                _battles(campaign)
-                .filter(cycle_id=OuterRef("pk"), archived=False)
-                .order_by()
-                .values("cycle_id")
-                .annotate(total=Count("pk"))
-                .values("total")
+                cast(
+                    QuerySet,
+                    _battles(campaign)
+                    .filter(cycle_id=OuterRef("pk"), archived=False)
+                    .order_by()
+                    .values("cycle_id")
+                    .annotate(total=Count("pk"))
+                    .values("total"),
+                )
             ),
         )
         .order_by("order"),
@@ -1006,7 +1009,9 @@ def _build_locked(
         key = str(cycle.pk)
         if metadata is None:
             predecessors[key] = (
-                str(cycle.previous_cycle) if cycle.previous_cycle else None
+                str(previous)
+                if (previous := getattr(cycle, "previous_cycle", None))
+                else None
             )
         visible_order = (selected.number - 1) * SAVED_PAGE_SIZE + index
         phase_number = numbers.number(visible_order) if numbers else ""
@@ -1031,7 +1036,7 @@ def _build_locked(
                 cycle.effects,
                 editor_url(campaign, "cycle", cycle=key) if manage else "",
                 reverse("n26-campaign-cycle", args=[campaign.pk, cycle.pk]),
-                battleCount=cycle.battle_count or 0,
+                battleCount=getattr(cycle, "battle_count", 0) or 0,
                 deleteHref=editor_url(campaign, "delete-cycle", cycle=key)
                 if manage and cycle.order > frontier
                 else "",

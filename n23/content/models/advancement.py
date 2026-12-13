@@ -6,13 +6,9 @@ This module contains:
 - ContentAdvancementEquipment: Equipment-based advancements
 """
 
-from typing import Self
-
 from django.core.exceptions import ValidationError
 from django.db import models
 from simple_history.models import HistoricalRecords
-
-from gyrinx.typed_manager import ContentObjects
 
 from .base import Content
 
@@ -22,8 +18,6 @@ class ContentAdvancementAssignment(Content):
     Represents a specific equipment configuration (with upgrades)
     that can be gained through advancement.
     """
-
-    objects: ContentObjects[Self]
 
     # Link to advancement equipment
     advancement = models.ForeignKey(

@@ -1,9 +1,6 @@
 from django import forms
 
-from gyrinx.forms import (
-    group_select,
-    group_sorter,
-)
+from gyrinx.forms import choice_field, group_select, group_sorter, model_choice
 from gyrinx.models import SMART_QUOTES
 from gyrinx.widgets import (
     TINYMCE_EXTRA_ATTRS,
@@ -92,7 +89,7 @@ class NewListForm(forms.ModelForm):
         else:
             self._pack_house_ids = set()
 
-        self.fields["content_house"].queryset = base_qs
+        model_choice(self.fields["content_house"]).queryset = base_qs
 
         def house_group_key(house):
             if str(house.id) in self._pack_house_ids:
@@ -211,7 +208,7 @@ class ListFighterForm(forms.ModelForm):
         super().__init__(*args, **kwargs)
         inst = kwargs.get("instance", {})
         self.fields["content_fighter"] = ContentFighterChoiceField(
-            queryset=self.fields["content_fighter"].queryset,
+            queryset=model_choice(self.fields["content_fighter"]).queryset,
             label=self.fields["content_fighter"].label,
             help_text=self.fields["content_fighter"].help_text,
         )
@@ -223,21 +220,23 @@ class ListFighterForm(forms.ModelForm):
 
             # Use the available_for_house method to get available fighters
             # Include fighters from subscribed packs if any
-            self.fields["content_fighter"].queryset = ContentFighter.objects.with_packs(
+            model_choice(
+                self.fields["content_fighter"]
+            ).queryset = ContentFighter.objects.with_packs(
                 inst.list.packs.all(), include_archived_items=True
             ).available_for_house(inst.list.content_house)
 
-            self.fields[
-                "legacy_content_fighter"
-            ].queryset = ContentFighter.objects.filter(
+            model_choice(
+                self.fields["legacy_content_fighter"]
+            ).queryset = ContentFighter.objects.filter(
                 can_be_legacy=True
             ).select_related("house")
 
             # If the fighter is linked to a parent via an assignment, don't allow the content_fighter to be changed
             if inst.is_child_fighter:
-                self.fields["content_fighter"].queryset = ContentFighter.objects.filter(
-                    id=inst.content_fighter.id
-                )
+                model_choice(
+                    self.fields["content_fighter"]
+                ).queryset = ContentFighter.objects.filter(id=inst.content_fighter.id)
                 self.fields["content_fighter"].disabled = True
 
             # The instance only has a content_fighter if it is being edited
@@ -359,13 +358,19 @@ class CloneListFighterForm(forms.Form):
         if fighter:
             # Set querysets based on the fighter being cloned
             # Exclude stash fighters from the dropdown
-            self.fields["content_fighter"].queryset = ContentFighter.objects.filter(
+            model_choice(
+                self.fields["content_fighter"]
+            ).queryset = ContentFighter.objects.filter(
                 house=fighter.list.content_house, is_stash=False
             )
-            self.fields["content_fighter"].content_house = fighter.list.content_house
+            setattr(  # noqa: B010
+                self.fields["content_fighter"],
+                "content_house",
+                fighter.list.content_house,
+            )
 
             if user:
-                self.fields["list"].queryset = List.objects.filter(
+                model_choice(self.fields["list"]).queryset = List.objects.filter(
                     owner=user,
                     content_house=fighter.list.content_house,
                 )
@@ -490,9 +495,9 @@ class ListFighterEquipmentAssignmentUpgradeForm(forms.ModelForm):
             # Set empty_label after construction because Django's ModelChoiceField
             # clears it when using a RadioSelect widget
             self.fields["upgrades_field"].empty_label = "None"
-            self.fields[
-                "upgrades_field"
-            ].label_from_instance = self._upgrade_label_from_instance
+            model_choice(
+                self.fields["upgrades_field"]
+            ).label_from_instance = self._upgrade_label_from_instance
             # Set initial value from the current upgrades
             current_upgrades = self.instance.upgrades_field.all()
             if current_upgrades.exists():
@@ -502,10 +507,10 @@ class ListFighterEquipmentAssignmentUpgradeForm(forms.ModelForm):
         else:
             # For MULTI mode, keep the M2M field with checkboxes
             self.fields["upgrades_field"].label = label
-            self.fields["upgrades_field"].queryset = upgrade_queryset
-            self.fields[
-                "upgrades_field"
-            ].label_from_instance = self._upgrade_label_from_instance
+            model_choice(self.fields["upgrades_field"]).queryset = upgrade_queryset
+            model_choice(
+                self.fields["upgrades_field"]
+            ).label_from_instance = self._upgrade_label_from_instance
 
     def clean_upgrades_field(self):
         """Normalize single-mode radio value to a list for consistent handling."""
@@ -658,7 +663,9 @@ class AddInjuryForm(forms.Form):
         from gyrinx.forms import group_select
 
         # Filter injuries to those applicable to this fighter (shared helper).
-        self.fields["injury"].queryset = available_injuries_for_fighter(fighter)
+        model_choice(self.fields["injury"]).queryset = available_injuries_for_fighter(
+            fighter
+        )
 
         # Group injuries by their injury_group field
         group_select(
@@ -685,7 +692,7 @@ class AddInjuryForm(forms.Form):
                 (ListFighter.IN_REPAIR, "In Repair"),
             ]
 
-        self.fields["fighter_state"].choices = choices
+        choice_field(self.fields["fighter_state"]).choices = choices
 
         template_form_with_terms(self, fighter=fighter)
 
@@ -713,7 +720,7 @@ class EditFighterStateForm(forms.Form):
         super().__init__(*args, **kwargs)
 
         # Set all state choices
-        self.fields["fighter_state"].choices = [
+        choice_field(self.fields["fighter_state"]).choices = [
             (ListFighter.ACTIVE, "Active"),
             (ListFighter.RECOVERY, "Recovery"),
             (ListFighter.CONVALESCENCE, "Convalescence"),
@@ -725,7 +732,7 @@ class EditFighterStateForm(forms.Form):
             and fighter.content_fighter.category == FighterCategoryChoices.VEHICLE
         ):
             # If the fighter is a vehicle, add In Repair state
-            self.fields["fighter_state"].choices = [
+            choice_field(self.fields["fighter_state"]).choices = [
                 (ListFighter.ACTIVE, "Active"),
                 (ListFighter.IN_REPAIR, "In Repair"),
             ]
@@ -781,6 +788,7 @@ class EditFighterXPForm(forms.Form):
 
     def clean(self):
         cleaned_data = super().clean()
+        assert cleaned_data is not None
         amount = cleaned_data.get("amount")
 
         if amount and amount <= 0:
@@ -834,6 +842,7 @@ class EditListCreditsForm(forms.Form):
 
     def clean(self):
         cleaned_data = super().clean()
+        assert cleaned_data is not None
         amount = cleaned_data.get("amount")
 
         if amount and amount <= 0:
@@ -856,8 +865,8 @@ class EquipmentReassignForm(forms.Form):
     def __init__(self, *args, **kwargs):
         fighters = kwargs.pop("fighters", ListFighter.objects.none())
         super().__init__(*args, **kwargs)
-        self.fields["target_fighter"].queryset = fighters
-        self.fields["target_fighter"].label_from_instance = lambda obj: (
+        model_choice(self.fields["target_fighter"]).queryset = fighters
+        model_choice(self.fields["target_fighter"]).label_from_instance = lambda obj: (
             obj.fully_qualified_name
         )
 
@@ -905,6 +914,7 @@ class EquipmentSellSelectionForm(forms.Form):
 
     def clean(self):
         cleaned_data = super().clean()
+        assert cleaned_data is not None
         price_method = cleaned_data.get("price_method")
         roll_manual_d6 = cleaned_data.get("roll_manual_d6")
         price_manual_value = cleaned_data.get("price_manual_value")
@@ -990,13 +1000,18 @@ class EditListFighterStatsForm(forms.Form):
             )
 
             # Store metadata for template rendering
-            self.fields[field_name].stat_def = stat_def
-            self.fields[field_name].is_first_of_group = stat_def.is_first_of_group
-            self.fields[field_name].base_value = placeholder
+            setattr(self.fields[field_name], "stat_def", stat_def)  # noqa: B010
+            setattr(  # noqa: B010
+                self.fields[field_name],
+                "is_first_of_group",
+                stat_def.is_first_of_group,
+            )
+            setattr(self.fields[field_name], "base_value", placeholder)  # noqa: B010
 
     def clean(self):
         """Validate that no smart quotes are used in stat values."""
         cleaned_data = super().clean()
+        assert cleaned_data is not None
 
         # Smart quotes to check for
         smart_quotes = SMART_QUOTES.values()
@@ -1008,10 +1023,13 @@ class EditListFighterStatsForm(forms.Form):
                 and any(quote in value for quote in smart_quotes)
             ):
                 # Get a more user-friendly field label
-                if hasattr(self.fields[field_name], "full_name"):
-                    field_label = self.fields[field_name].full_name
-                elif hasattr(self.fields[field_name], "label"):
-                    field_label = self.fields[field_name].label
+                field = self.fields[field_name]
+                full_name = getattr(field, "full_name", None)
+                label = getattr(field, "label", None)
+                if full_name:
+                    field_label = full_name
+                elif label:
+                    field_label = label
                 else:
                     field_label = field_name
 
@@ -1104,6 +1122,7 @@ class RollFlowDiceForm(forms.Form):
 
     def clean(self):
         cleaned_data = super().clean()
+        assert cleaned_data is not None
         if cleaned_data.get("roll_action") == "roll_manual":
             needed = ["d6_1", "d6_2"][: self.dice_count]
             if any(cleaned_data.get(field) is None for field in needed):

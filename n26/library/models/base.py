@@ -33,7 +33,7 @@ where the gate is; who may see past it is decided by
 decision in as ``include_staged``.
 """
 
-from typing import ClassVar
+from typing import TYPE_CHECKING, ClassVar, Self
 
 from django.conf import settings
 from django.db import models
@@ -43,7 +43,7 @@ from n26.core.models import Archived, Base
 from n26.library.models.pack import ContentPack, default_pack_id
 
 
-class ContentQuerySet(models.QuerySet):
+class ContentQuerySet[ModelT: models.Model](models.QuerySet[ModelT]):
     """Explicit, opt-in narrowing helpers.
 
     None of these are applied by default. Reach for them at discovery and
@@ -109,8 +109,31 @@ class ContentQuerySet(models.QuerySet):
         return self.select_related("pack")
 
 
-#: Plain manager — no implicit filtering, by design. See the module docstring.
-ContentManager = models.Manager.from_queryset(ContentQuerySet)
+class ContentManager[ModelT: models.Model](
+    models.Manager[ModelT, ContentQuerySet[ModelT]]
+):
+    _queryset_class = ContentQuerySet
+
+    def in_packs(self, packs) -> ContentQuerySet[ModelT]:
+        return self.get_queryset().in_packs(packs)
+
+    def in_default_pack(self) -> ContentQuerySet[ModelT]:
+        return self.get_queryset().in_default_pack()
+
+    def outside_campaign_packs(self) -> ContentQuerySet[ModelT]:
+        return self.get_queryset().outside_campaign_packs()
+
+    def unarchived(self) -> ContentQuerySet[ModelT]:
+        return self.get_queryset().unarchived()
+
+    def live(self) -> ContentQuerySet[ModelT]:
+        return self.get_queryset().live()
+
+    def selectable(self, packs=(), *, include_staged=False) -> ContentQuerySet[ModelT]:
+        return self.get_queryset().selectable(packs, include_staged=include_staged)
+
+    def with_pack(self) -> ContentQuerySet[ModelT]:
+        return self.get_queryset().with_pack()
 
 
 class Content(Base, Archived):
@@ -147,7 +170,9 @@ class Content(Base, Archived):
         ),
     )
 
-    objects = ContentManager()
+    objects: ContentManager[Self]
+    if not TYPE_CHECKING:
+        objects = ContentManager()
 
     class Meta:
         abstract = True

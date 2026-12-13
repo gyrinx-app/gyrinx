@@ -464,6 +464,7 @@ class GeneratedForm(forms.Form):
 
     def clean(self):
         cleaned = super().clean()
+        assert cleaned is not None
         for name, kind in self.spec.fields.items():
             if isinstance(kind, One) and kind.within and self.carrier is not None:
                 picked = cleaned.get(name)
@@ -1234,6 +1235,7 @@ class ModifierComposerForm(forms.Form):
 
     def clean(self):
         cleaned = super().clean()
+        assert cleaned is not None
         scope_kind = cleaned.get("scope_kind")
         effect_kind = cleaned.get("effect_kind")
         if not scope_kind or not effect_kind:

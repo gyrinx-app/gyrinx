@@ -60,6 +60,7 @@ class ListAttributeForm(forms.Form):
 
     def clean(self):
         cleaned_data = super().clean()
+        assert cleaned_data is not None
 
         # Check if list is archived
         if self.list_obj.archived:

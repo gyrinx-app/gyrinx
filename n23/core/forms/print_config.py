@@ -1,6 +1,7 @@
 from django import forms
 from django.forms import CheckboxSelectMultiple
 
+from gyrinx.forms import model_choice
 from n23.core.models import ListFighter, PrintConfig
 
 
@@ -67,13 +68,15 @@ class PrintConfigForm(forms.ModelForm):
 
         if self.list_obj:
             # Filter fighters to only show those belonging to this list
-            self.fields["included_fighters"].queryset = ListFighter.objects.filter(
+            model_choice(
+                self.fields["included_fighters"]
+            ).queryset = ListFighter.objects.filter(
                 list=self.list_obj, archived=False, content_fighter__is_stash=False
             )
 
             # Customize the label for each fighter
-            self.fields["included_fighters"].label_from_instance = lambda obj: (
-                f"{obj.name} ({obj.get_injury_state_display()})"
+            model_choice(self.fields["included_fighters"]).label_from_instance = (
+                lambda obj: f"{obj.name} ({obj.get_injury_state_display()})"
             )
 
     def clean_orientation(self):
@@ -82,6 +85,7 @@ class PrintConfigForm(forms.ModelForm):
     def clean(self):
         """Validate fighter selection and clear included_fighters for non-specific modes."""
         cleaned_data = super().clean()
+        assert cleaned_data is not None
         mode = cleaned_data.get("fighter_selection_mode")
 
         if mode == PrintConfig.SPECIFIC_FIGHTERS:

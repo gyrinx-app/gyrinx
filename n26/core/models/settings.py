@@ -5,12 +5,11 @@ model from models/__init__.py so its decorator runs and registers it in
 SETTING_GROUPS. New setting kinds require a model and migration.
 """
 
-from typing import TYPE_CHECKING, Self
+from typing import TYPE_CHECKING
 
 from django.db import models
 from ulid import ULID
 
-from gyrinx.typed_manager import ModelObjects
 from n26.core.models.abstract import Base
 
 # Library models import n26.core.models, so a runtime import cycles.
@@ -32,8 +31,6 @@ def setting_group(key, applies_to):
 
 @setting_group("profile-role", "assignment")
 class ProfileRole(Base):
-    objects: ModelObjects[Self]
-
     class Role(models.TextChoices):
         PRIMARY = "primary", "Primary"
         LEGACY = "legacy", "Legacy"
@@ -59,8 +56,6 @@ class ChosenProfileOption(Base):
     can show the option's name directly and a later edit can read the
     previous option. One row per set taken.
     """
-
-    objects: ModelObjects[Self]
 
     default_set: DefaultAssignmentSet
 
@@ -91,8 +86,6 @@ class CounterValue(Base):
     User changes go through ``op.tally``, which records a ledger event.
     Hiring and cloning also create it.
     """
-
-    objects: ModelObjects[Self]
 
     assignment = models.OneToOneField(
         "n26.Assignment", on_delete=models.CASCADE, related_name="counter_value"

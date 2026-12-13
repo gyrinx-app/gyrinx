@@ -8,6 +8,7 @@ from functools import wraps
 
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required
+from django.contrib.messages.storage.base import BaseStorage
 from django.core.paginator import Paginator
 from django.db.models import Count, OuterRef, Subquery
 from django.db.models.functions import Coalesce
@@ -2318,6 +2319,7 @@ def _addition_feedback(request, key, message):
         return
     tag = f"asset-creation-{key}"
     storage = messages.get_messages(request)
+    assert isinstance(storage, BaseStorage)
     queued = any(tag in (item.extra_tags or "").split() for item in storage)
     storage.used = False
     if not queued:

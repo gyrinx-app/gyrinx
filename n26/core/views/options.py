@@ -6,6 +6,7 @@ from uuid import uuid4
 
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required
+from django.contrib.messages.storage.base import BaseStorage
 from django.http import Http404, JsonResponse
 from django.middleware.csrf import get_token
 from django.shortcuts import redirect, render
@@ -136,6 +137,7 @@ def _feedback(request, result):
         record(request, N26Noun.MODEL, EventVerb.UPDATE, result.subject, **result.facts)
     tag = f"model-options-{result.form.cleaned_data['request_key']}"
     storage = messages.get_messages(request)
+    assert isinstance(storage, BaseStorage)
     queued = any(tag in (message.extra_tags or "").split() for message in storage)
     storage.used = False
     if not queued:

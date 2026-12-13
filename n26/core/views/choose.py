@@ -16,6 +16,7 @@ from uuid import uuid4
 
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required
+from django.contrib.messages.storage.base import BaseStorage
 from django.http import Http404, JsonResponse
 from django.shortcuts import redirect, render
 from django.urls import reverse
@@ -216,6 +217,7 @@ def _choice_feedback(request, gang, result):
             )
         tag = f"computed-choice-{result.form.cleaned_data['request_key']}"
         storage = messages.get_messages(request)
+        assert isinstance(storage, BaseStorage)
         retained = list(storage)
         queued = any(tag in (item.extra_tags or "").split() for item in retained)
         storage.used = False
