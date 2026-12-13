@@ -773,10 +773,14 @@ def collect(root, *, template_roots=None, cotton_dirs=None, pre_existing=None):
             # default, including `not` and dict literals.
             if name != "vars":
                 for prop, value in _colon_prop_values(attrs):
-                    # A block in the value is the attribute-block finding.
-                    # Judge only the text outside that tag, so the default
-                    # words are not mistaken for the block itself.
-                    if _is_prop_expression(_without_block_tags(value).strip()):
+                    # A {% block %} in the value is its own finding. Judge
+                    # the text outside that tag. Other values keep their
+                    # surrounding whitespace: Cotton looks up the raw string,
+                    # so " fighter.name " arrives empty.
+                    checked = value
+                    if BLOCK_TAG.search(value):
+                        checked = _without_block_tags(value).strip()
+                    if _is_prop_expression(checked):
                         found.append(
                             _prop_expression_message(rel, line, name, prop, value)
                         )

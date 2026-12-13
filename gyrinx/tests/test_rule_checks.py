@@ -385,7 +385,8 @@ def test_cotton_rejects_a_comment_inside_c_vars(tmp_path, monkeypatch, capsys):
 def test_cotton_rejects_a_prop_expression(tmp_path, monkeypatch, capsys):
     """A call-site :prop filter, comparison, or negation exits 1.
 
-    A dotted path, a number, and a static True stay. A <c-vars> default
+    A dotted path, a number, and a static True stay. Surrounding whitespace
+    on a path still fails: Cotton looks up the raw string. A <c-vars> default
     may contain not: it is Python, not a call-site lookup. Text inside
     another attribute is not a :prop. Whitespace around = and a value
     that mixes quotes are still the prop's own text.
@@ -420,7 +421,9 @@ def test_cotton_rejects_a_prop_expression(tmp_path, monkeypatch, capsys):
         '<c-btn :disabled="not ready"></c-btn>\n'
         "<c-btn :disabled='not ready'></c-btn>\n"
         '<c-ui.button :disabled="ready and open"></c-ui.button>\n'
-        '<c-btn :shown="count != 1"></c-btn>\n',
+        '<c-btn :shown="count != 1"></c-btn>\n'
+        '<c-btn :title=" fighter.name "></c-btn>\n'
+        '<c-btn :title="   "></c-btn>\n',
         encoding="utf-8",
     )
     assert runner.main(["cotton"]) == 1
@@ -432,9 +435,11 @@ def test_cotton_rejects_a_prop_expression(tmp_path, monkeypatch, capsys):
     assert "not ready" in failed
     assert "ready and open" in failed
     assert "count != 1" in failed
+    assert "fighter.name" in failed
+    assert ':title=""' in failed
     assert "Example :label" not in failed
     assert "is not a bare dotted path" in failed
-    assert failed.count("is not a bare dotted path") == 8
+    assert failed.count("is not a bare dotted path") == 10
 
     page.write_text(
         '{# <c-btn :disabled="not ready">Save</c-btn> #}\n'
