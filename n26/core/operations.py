@@ -1994,7 +1994,11 @@ class Operation:
 
             role = getattr(source, "profile_role", None)
             if role is not None:
-                ProfileRole.objects.create(assignment=clone, role=role.role)
+                ProfileRole.objects.create(
+                    assignment=clone,
+                    role=role.role,
+                    converted_from_id=role.converted_from_id,
+                )
             ChosenProfileOption.objects.bulk_create(
                 [
                     ChosenProfileOption(

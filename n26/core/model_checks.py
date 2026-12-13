@@ -1,6 +1,6 @@
 """Resolve an authored check on another fighter under the action's gang lock."""
 
-from n26.core import model_treatment
+from n26.core import fighter_check_results, model_treatment
 from n26.core.card import build_gang_card
 from n26.core.models import Assignment, LedgerEvent
 from n26.core.operations import Refusal
@@ -20,6 +20,17 @@ def definition(config):
         ),
         "exclude_recovery": config.exclude_recovery,
         "stat": str(config.stat_id),
+        **(
+            {
+                "results": [str(config.pass_result_id), str(config.fail_result_id)],
+                "excluded_profiles": fighter_check_results.ids(
+                    config.excluded_profiles
+                ),
+                "cycle_injuries": fighter_check_results.ids(config.cycle_injuries),
+            }
+            if config.pass_result_id
+            else {}
+        ),
         "counter": str(config.counter_id),
         "pass": config.pass_amount,
         "fail": config.fail_amount,
@@ -40,9 +51,12 @@ def roster(record, config):
             membership__profile__profile_type_id=config.model_type_id,
         )
         .exclude(pk=record.fighter_id)
-        .exclude(status=Status.DEAD)
         .order_by("name", "pk")
     )
+    if config.pass_result_id:
+        patients = fighter_check_results.eligible(patients, record, config)
+    else:
+        patients = patients.exclude(status=Status.DEAD)
     if config.exclude_recovery:
         patients = patients.exclude(status=Status.RECOVERY)
     return [
@@ -105,6 +119,27 @@ def preview(record, config, terms):
     if patient is None:
         raise Refusal("Choose an eligible fighter from this gang.")
     threshold = characteristic(folds[record.fighter_id], config.stat, record.fighter)
+    if config.pass_result_id:
+        return {
+            "subject": str(patient.pk),
+            "subject_name": patient.name,
+            "patient": str(patient.pk),
+            "patient_name": patient.name,
+            "actor": record.fighter.name,
+            "stat": config.stat.full_name,
+            "threshold": threshold,
+            "status_revision": patient.status_revision,
+            "warn_patient_action": config.warn_patient_action,
+            "conflicts": fighter_check_results.ids(config.conflicting_actions),
+            "branches": {
+                "pass": fighter_check_results.branch(
+                    record, patient, config.pass_result
+                ),
+                "fail": fighter_check_results.branch(
+                    record, patient, config.fail_result
+                ),
+            },
+        }
     from n26.core.action_records import _counter_assignment
 
     balance = _counter_assignment(
@@ -131,8 +166,6 @@ def apply(op, record, config, target):
     faces = [Dice.roll(Dice.D6), Dice.roll(Dice.D6)]
     rolled = sum(faces)
     passed = rolled <= target["threshold"]
-    delta = config.pass_amount if passed else config.fail_amount
-    balance = Assignment.objects.get(pk=target["balance"], gang_root=record.gang)
     op.event(
         record.fighter,
         LedgerEvent.Kind.ROLLED,
@@ -141,6 +174,24 @@ def apply(op, record, config, target):
         action_record=record,
         note=config.stat.full_name,
     )
+    if config.pass_result_id:
+        branch = target["branches"]["pass" if passed else "fail"]
+        fighter_check_results.apply(
+            op,
+            record,
+            config.pass_result if passed else config.fail_result,
+            target,
+            branch,
+        )
+        return {
+            "roll": rolled,
+            "faces": faces,
+            "passed": passed,
+            "details": branch["details"],
+            "status": branch.get("status"),
+        }
+    delta = config.pass_amount if passed else config.fail_amount
+    balance = Assignment.objects.get(pk=target["balance"], gang_root=record.gang)
     after = op.tally(balance, delta, note=str(record.action), action_record=record)
     return {
         "roll": rolled,
@@ -200,6 +251,30 @@ def roll_receipts(target, result):
 def summary(target, result):
     if "treatment" in target:
         return model_treatment.summary(target, result)
+    if "branches" in target:
+        title = f"{target['actor']} will roll for {target['subject_name']}"
+        description = f"Roll 2D6. A total of {target['threshold']} or less passes the {target['stat']} check."
+        if result:
+            verdict = "passed" if result["passed"] else "failed"
+            title = f"{target['actor']} {verdict} the {target['stat']} check for {target['subject_name']}"
+            return {
+                "label": "",
+                "title": title,
+                "description": "",
+                "details": result["details"],
+                "meta": "",
+            }
+        groups = [
+            {"label": label, "items": target["branches"][key]["details"]}
+            for key, label in (("pass", "On a pass"), ("fail", "On a failure"))
+        ]
+        return {
+            "label": "",
+            "title": title,
+            "description": description,
+            "groups": groups,
+            "meta": "",
+        }
     if result:
         verdict = "passed" if result["passed"] else "failed"
         return {

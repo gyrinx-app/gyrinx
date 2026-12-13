@@ -14,7 +14,7 @@ from dataclasses import dataclass
 from django.core.exceptions import ValidationError
 from django.db import transaction
 
-from n26.library import enhance_weapon, modify_mount
+from n26.library import death_rites, enhance_weapon, modify_mount
 from n26.library.models.profile import TYPE_NAMES
 from n26.write_pause import guarded_write
 
@@ -4281,6 +4281,13 @@ STANDARD_CONTENT = {
             help="Give an Arthromite Herder the action to treat an eligible creature.",
             check=_check_tend,
             create=_create_tend,
+        ),
+        StandardContent(
+            key="death-rites",
+            name=death_rites.NAME,
+            help="Give Chymist Cult fighters the action to convert another fighter at the start of Update Roster. Import the Escher Death-Maiden profile to finish setup.",
+            check=death_rites.check,
+            create=death_rites.create,
         ),
         StandardContent(
             key="modify-mount",

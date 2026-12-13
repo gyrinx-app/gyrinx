@@ -82,6 +82,7 @@ export type ActionFactsData = {
         description: string;
         meta: string;
         details?: string[];
+        groups?: { label: string; items: string[] }[];
         source?: string;
         roll?: number | null;
         rolls?: {
@@ -201,6 +202,21 @@ function ActionSummary({ facts: f }: { facts: ActionFactsData }) {
                                         {selected.description}
                                     </p>
                                 )}
+                                {selected.groups?.map((group) => (
+                                    <div
+                                        key={group.label}
+                                        className={recipe.outcome}
+                                    >
+                                        <h4 className={recipe.title}>
+                                            {group.label}
+                                        </h4>
+                                        <ul className={recipe.description}>
+                                            {group.items.map((item, index) => (
+                                                <li key={index}>{item}</li>
+                                            ))}
+                                        </ul>
+                                    </div>
+                                ))}
                                 {selected.meta && (
                                     <p className={recipe.description}>
                                         {selected.meta}

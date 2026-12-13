@@ -54,7 +54,20 @@ type Improvement = {
     minimum: string;
     modifiers: WeaponModifier[];
 };
+type CheckResult = {
+    profile?: string;
+    effects?: string;
+    clearType?: string;
+    status?: string;
+    stashEquipment?: boolean;
+};
 type Outcome = {
+    checkMode?: string;
+    onPass?: CheckResult;
+    onFail?: CheckResult;
+    excludedProfiles?: string[];
+    cycleInjuries?: string[];
+    conflictingActions?: string[];
     ratingGain?: string;
     includeStash?: boolean;
     weaponGroups?: WeaponGroup[];
@@ -125,6 +138,10 @@ export type ActionBuilderProps = {
     rankTables: RankOption[];
     effectTypes?: Option[];
     medicalCare?: Option[];
+    statuses?: Option[];
+    effectBundles?: Option[];
+    injuryResults?: Option[];
+    postCycleActions?: Option[];
     profiles?: Option[];
     stats?: Option[];
     subtypes?: Option[];
@@ -1002,6 +1019,165 @@ function readChange(value: unknown): Change | null {
     };
 }
 
+function strings(value: unknown): string[] {
+    return Array.isArray(value)
+        ? value.filter((item): item is string => typeof item === "string")
+        : [];
+}
+
+function readResult(value: unknown): CheckResult {
+    const result = record(value) || {};
+    return {
+        profile: string(result.profile),
+        effects: string(result.effects),
+        clearType: string(result.clearType),
+        status: string(result.status),
+        stashEquipment: result.stashEquipment === true,
+    };
+}
+
+function FighterResultFields({
+    label,
+    value,
+    props,
+    change,
+}: {
+    label: string;
+    value: CheckResult;
+    props: ActionBuilderProps;
+    change: (value: CheckResult) => void;
+}) {
+    const id = useId();
+    const fields: [
+        keyof Omit<CheckResult, "stashEquipment">,
+        string,
+        Option[] | undefined,
+    ][] = [
+        ["profile", "Convert to profile", props.profiles],
+        ["effects", "Apply effect bundle", props.effectBundles],
+        ["clearType", "Clear lasting effects", props.effectTypes],
+        ["status", "Set status", props.statuses],
+    ];
+    return (
+        <fieldset className={panel}>
+            <legend>{label}</legend>
+            <Stack>
+                {fields.map(([key, title, options]) => (
+                    <Field key={key} label={title} htmlFor={id + key}>
+                        <Select
+                            id={id + key}
+                            labelText={title}
+                            placeholder="No change"
+                            value={value[key] || ""}
+                            options={options || []}
+                            onChange={(next) =>
+                                change({ ...value, [key]: next })
+                            }
+                        />
+                    </Field>
+                ))}
+                <Field
+                    variant="toggle"
+                    htmlFor={id + "kit"}
+                    label="Move equipment to the gang stash"
+                >
+                    <Checkbox
+                        id={id + "kit"}
+                        checked={!!value.stashEquipment}
+                        onChange={(e) =>
+                            change({
+                                ...value,
+                                stashEquipment: e.target.checked,
+                            })
+                        }
+                    />
+                </Field>
+            </Stack>
+        </fieldset>
+    );
+}
+
+function FighterResultOptions({
+    value,
+    props,
+    change,
+}: {
+    value: Outcome;
+    props: ActionBuilderProps;
+    change: (patch: Partial<Outcome>) => void;
+}) {
+    const id = useId();
+    const selectors: [
+        "excludedProfiles" | "cycleInjuries" | "conflictingActions",
+        string,
+        Option[] | undefined,
+    ][] = [
+        ["excludedProfiles", "Exclude these profiles", props.profiles],
+        [
+            "cycleInjuries",
+            "Injury results that allow critical or dead fighters this cycle",
+            props.injuryResults,
+        ],
+        [
+            "conflictingActions",
+            "Warn about other actions on this fighter",
+            props.postCycleActions,
+        ],
+    ];
+    return (
+        <>
+            {selectors.map(([key, label, options]) => (
+                <Field key={key} htmlFor={id + key} label={label}>
+                    <NativeSelect
+                        id={id + key}
+                        multiple
+                        value={value[key] || []}
+                        onChange={(e) =>
+                            change({
+                                [key]: Array.from(
+                                    e.target.selectedOptions,
+                                    (option) => option.value,
+                                ),
+                            })
+                        }
+                    >
+                        {options?.map((option) => (
+                            <option key={option.value} value={option.value}>
+                                {option.label}
+                            </option>
+                        ))}
+                    </NativeSelect>
+                </Field>
+            ))}
+            <Field
+                variant="toggle"
+                htmlFor={id + "warn"}
+                label="Warn if the selected fighter takes an action this cycle"
+            >
+                <Checkbox
+                    id={id + "warn"}
+                    checked={!!value.warnPatientAction}
+                    onChange={(e) =>
+                        change({ warnPatientAction: e.target.checked })
+                    }
+                />
+            </Field>
+            <FighterResultFields
+                label="On a pass"
+                value={value.onPass || {}}
+                props={props}
+                change={(onPass) => change({ onPass })}
+            />
+            <FighterResultFields
+                label="On a failure"
+                value={value.onFail || {}}
+                props={props}
+                change={(onFail) => change({ onFail })}
+            />
+        </>
+    );
+}
+
 export function readOutcome(value: unknown): Outcome | null {
     const outcome = record(value);
     if (!outcome) return null;
@@ -1084,6 +1260,12 @@ export function readOutcome(value: unknown): Outcome | null {
             : [],
         restrictProfiles: outcome.restrictProfiles === true,
         recoverCritical: outcome.recoverCritical === true,
+        checkMode: string(outcome.checkMode) || "counter",
+        onPass: readResult(outcome.onPass),
+        onFail: readResult(outcome.onFail),
+        excludedProfiles: strings(outcome.excludedProfiles),
+        cycleInjuries: strings(outcome.cycleInjuries),
+        conflictingActions: strings(outcome.conflictingActions),
         checkStat: string(outcome.checkStat),
         checkCounter: string(outcome.checkCounter),
         passAmount: string(outcome.passAmount),
@@ -1179,6 +1361,8 @@ function outcomeDetail(outcome: Outcome, props: ActionBuilderProps): string {
         return "Improve every profile on one owned weapon";
     if (outcome.operation === "modify_weapon_profile")
         return `Modify one equipped weapon profile · ${outcome.duration === "permanent" ? "Permanent" : "End of next cycle"}`;
+    if (outcome.operation === "model_check" && outcome.checkMode === "fighter")
+        return "Roll 2D6 against the acting fighter’s characteristic and apply the matching changes to the selected fighter.";
     if (outcome.operation === "model_check")
         return "Roll 2D6 against the acting fighter’s characteristic and change the selected fighter’s counter.";
     if (outcome.operation === "generate_tactic")
@@ -2589,81 +2773,134 @@ export function ActionBuilder(props: ActionBuilderProps) {
                                                         />
                                                     </Field>
                                                     <Field
-                                                        label="Target fighter’s counter"
-                                                        htmlFor={`model-check-3-${index}`}
+                                                        label="Check results"
+                                                        htmlFor={`check-mode-${index}`}
                                                     >
                                                         <Select
-                                                            id={`model-check-3-${index}`}
-                                                            labelText="Target fighter’s counter"
+                                                            id={`check-mode-${index}`}
+                                                            labelText="Check results"
                                                             value={
-                                                                outcome.checkCounter ||
-                                                                ""
+                                                                outcome.checkMode ||
+                                                                "counter"
                                                             }
-                                                            options={
-                                                                props.counters
-                                                            }
+                                                            options={[
+                                                                {
+                                                                    value: "counter",
+                                                                    label: "Change a counter",
+                                                                },
+                                                                {
+                                                                    value: "fighter",
+                                                                    label: "Change the fighter",
+                                                                },
+                                                            ]}
                                                             onChange={(
-                                                                checkCounter,
+                                                                checkMode,
                                                             ) =>
                                                                 editOutcome(
                                                                     index,
                                                                     {
+                                                                        checkMode,
+                                                                    },
+                                                                )
+                                                            }
+                                                        />
+                                                    </Field>
+                                                    {outcome.checkMode ===
+                                                    "fighter" ? (
+                                                        <FighterResultOptions
+                                                            value={outcome}
+                                                            props={props}
+                                                            change={(patch) =>
+                                                                editOutcome(
+                                                                    index,
+                                                                    patch,
+                                                                )
+                                                            }
+                                                        />
+                                                    ) : (
+                                                        <>
+                                                            <Field
+                                                                label="Target fighter’s counter"
+                                                                htmlFor={`model-check-3-${index}`}
+                                                            >
+                                                                <Select
+                                                                    id={`model-check-3-${index}`}
+                                                                    labelText="Target fighter’s counter"
+                                                                    value={
+                                                                        outcome.checkCounter ||
+                                                                        ""
+                                                                    }
+                                                                    options={
+                                                                        props.counters
+                                                                    }
+                                                                    onChange={(
                                                                         checkCounter,
-                                                                    },
-                                                                )
-                                                            }
-                                                        />
-                                                    </Field>
-                                                    <Field
-                                                        label="Change on a pass"
-                                                        htmlFor={`model-check-4-${index}`}
-                                                    >
-                                                        <Input
-                                                            id={`model-check-4-${index}`}
-                                                            aria-label="Change on a pass"
-                                                            type="number"
-                                                            value={
-                                                                outcome.passAmount ||
-                                                                ""
-                                                            }
-                                                            onChange={(event) =>
-                                                                editOutcome(
-                                                                    index,
-                                                                    {
-                                                                        passAmount:
-                                                                            event
-                                                                                .target
-                                                                                .value,
-                                                                    },
-                                                                )
-                                                            }
-                                                        />
-                                                    </Field>
-                                                    <Field
-                                                        label="Change on a failure"
-                                                        htmlFor={`model-check-5-${index}`}
-                                                    >
-                                                        <Input
-                                                            id={`model-check-5-${index}`}
-                                                            aria-label="Change on a failure"
-                                                            type="number"
-                                                            value={
-                                                                outcome.failAmount ||
-                                                                ""
-                                                            }
-                                                            onChange={(event) =>
-                                                                editOutcome(
-                                                                    index,
-                                                                    {
-                                                                        failAmount:
-                                                                            event
-                                                                                .target
-                                                                                .value,
-                                                                    },
-                                                                )
-                                                            }
-                                                        />
-                                                    </Field>
+                                                                    ) =>
+                                                                        editOutcome(
+                                                                            index,
+                                                                            {
+                                                                                checkCounter,
+                                                                            },
+                                                                        )
+                                                                    }
+                                                                />
+                                                            </Field>
+                                                            <Field
+                                                                label="Change on a pass"
+                                                                htmlFor={`model-check-4-${index}`}
+                                                            >
+                                                                <Input
+                                                                    id={`model-check-4-${index}`}
+                                                                    aria-label="Change on a pass"
+                                                                    type="number"
+                                                                    value={
+                                                                        outcome.passAmount ||
+                                                                        ""
+                                                                    }
+                                                                    onChange={(
+                                                                        event,
+                                                                    ) =>
+                                                                        editOutcome(
+                                                                            index,
+                                                                            {
+                                                                                passAmount:
+                                                                                    event
+                                                                                        .target
+                                                                                        .value,
+                                                                            },
+                                                                        )
+                                                                    }
+                                                                />
+                                                            </Field>
+                                                            <Field
+                                                                label="Change on a failure"
+                                                                htmlFor={`model-check-5-${index}`}
+                                                            >
+                                                                <Input
+                                                                    id={`model-check-5-${index}`}
+                                                                    aria-label="Change on a failure"
+                                                                    type="number"
+                                                                    value={
+                                                                        outcome.failAmount ||
+                                                                        ""
+                                                                    }
+                                                                    onChange={(
+                                                                        event,
+                                                                    ) =>
+                                                                        editOutcome(
+                                                                            index,
+                                                                            {
+                                                                                failAmount:
+                                                                                    event
+                                                                                        .target
+                                                                                        .value,
+                                                                            },
+                                                                        )
+                                                                    }
+                                                                />
+                                                            </Field>
+                                                        </>
+                                                    )}
                                                 </>
                                             )}
                                             {outcome.operation ===

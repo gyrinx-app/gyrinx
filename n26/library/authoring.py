@@ -1394,30 +1394,69 @@ def set_weapon_profile_modifiers(config, *, modifiers):
 
 
 @guarded_write
+def fighter_check_result(
+    profile=None,
+    effects=None,
+    clear_effect_type=None,
+    status="",
+    stash_equipment=False,
+    **kwargs,
+):
+    from n26.library.models import FighterCheckResult
+
+    result = FighterCheckResult(
+        profile=profile,
+        effects=effects,
+        clear_effect_type=clear_effect_type,
+        status=status,
+        stash_equipment=stash_equipment,
+        **kwargs,
+    )
+    result.full_clean()
+    result.save()
+    return result
+
+
+@guarded_write
 def model_check(
     model_type,
     stat,
-    counter,
-    pass_amount,
-    fail_amount,
+    counter=None,
+    pass_amount=0,
+    fail_amount=0,
     subtypes=(),
     exclude_recovery=False,
+    pass_result=None,
+    fail_result=None,
+    excluded_profiles=(),
+    cycle_injuries=(),
+    warn_patient_action=False,
+    conflicting_actions=(),
     **kwargs,
 ):
     from n26.library.models import ModelCheck
 
+    cycle_injuries = tuple(cycle_injuries)
+    if any(not row.slot_type.is_lasting_effect for row in cycle_injuries):
+        raise ValidationError("Choose injuries from a lasting effect type.")
     configured = ModelCheck(
         model_type=model_type,
         stat=stat,
         counter=counter,
         pass_amount=pass_amount,
         fail_amount=fail_amount,
+        pass_result=pass_result,
+        fail_result=fail_result,
         exclude_recovery=exclude_recovery,
+        warn_patient_action=warn_patient_action,
         **kwargs,
     )
     configured.full_clean()
     configured.save()
     configured.subtypes.set(subtypes)
+    configured.excluded_profiles.set(excluded_profiles)
+    configured.cycle_injuries.set(cycle_injuries)
+    configured.conflicting_actions.set(conflicting_actions)
     return configured
 
 

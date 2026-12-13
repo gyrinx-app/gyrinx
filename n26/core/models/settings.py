@@ -42,6 +42,15 @@ class ProfileRole(Base):
         "n26.Assignment", on_delete=models.CASCADE, related_name="profile_role"
     )
     role = models.CharField(max_length=20, choices=Role, default=Role.PRIMARY)
+    # A conversion grants the new profile's rules, subtypes and equipment lists.
+    # Later built-in propagation must also preserve the fighter's existing kit and XP.
+    converted_from = models.ForeignKey(
+        "library.Profile",
+        null=True,
+        blank=True,
+        on_delete=models.PROTECT,
+        related_name="+",
+    )
 
     class Meta:
         verbose_name = "profile role"

@@ -10,6 +10,7 @@ from django.db.models import Q
 from django.http import JsonResponse
 from django.shortcuts import get_object_or_404, redirect, render
 
+from n26.core.status import Status
 from n26.library.action_builder import (
     create_from_draft,
     fighter_detail_counters,
@@ -22,9 +23,11 @@ from n26.library.models import (
     Category,
     Collection,
     Counter,
+    Hidden,
     MedicalCare,
     Modifier,
     Outcome,
+    Pickable,
     Profile,
     ProfileType,
     RankTable,
@@ -266,6 +269,8 @@ def _outcome_detail(row):
         return "Improve every profile on one owned weapon"
     if row.modify_weapon_profile_id:
         return f"Modify one equipped profile · {row.modify_weapon_profile.get_duration_display()}"
+    if row.model_check_id and row.model_check.pass_result_id:
+        return f"Test {row.model_check.stat.full_name} and apply fighter changes on a pass or failure"
     if row.model_check_id:
         return f"Test {row.model_check.stat.full_name} and change the selected fighter’s {row.model_check.counter}"
     if row.generate_gang_tactic_id:
@@ -351,6 +356,12 @@ def new_action(request):
                 ],
                 "slotTypes": _options(SlotType),
                 "medicalCare": _options(MedicalCare),
+                "effectBundles": _options(Hidden),
+                "injuryResults": _options(Pickable, slot_type__is_lasting_effect=True),
+                "postCycleActions": _options(Action, timing=Action.Timing.POST_CYCLE),
+                "statuses": [
+                    {"value": value, "label": label} for value, label in Status.choices
+                ],
                 "profiles": _options(Profile),
                 "subtypes": _options(Subtype),
                 "equippedRanged": {

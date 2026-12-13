@@ -2104,6 +2104,17 @@ def _review(command, fighter, record, *, correction, start_form=None, start=None
         if cycle_review.limit is not None
         else ""
     )
+    roll_label = "Confirm"
+    if (
+        isinstance(record.review.get("target"), dict)
+        and "branches" in record.review["target"]
+    ):
+        price = record.review.get("price", [])
+        roll_label = (
+            f"Pay {price[0]['amount']}¢ and roll"
+            if len(price) == 1 and price[0]["resource"] == "credits"
+            else "Roll check"
+        )
     return _page(
         command,
         fighter,
@@ -2153,7 +2164,7 @@ def _review(command, fighter, record, *, correction, start_form=None, start=None
             if warning and credit_rewards
             else "Continue anyway"
             if warning
-            else "Confirm"
+            else roll_label
         ),
         submit_variant="danger" if record.terms.get("plan") == "decline" else "success",
     )

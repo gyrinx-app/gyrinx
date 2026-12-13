@@ -65,11 +65,13 @@ def kinds_for(carrier):
 
     Legacy profiles grant collection access without duplicating equipment.
     """
-    from n26.library.models import Collection
+    from n26.library.models import Collection, Rule, Subtype
 
     role = getattr(carrier, "profile_role", None)
     if role is not None and role.role == ProfileRole.Role.LEGACY:
         return (Collection,)
+    if role is not None and role.converted_from_id:
+        return (Collection, Rule, Subtype)
     return None
 
 

@@ -1,0 +1,215 @@
+"""Freeze and apply the selected branch of an authored fighter check."""
+
+from django.db.models import F, Q
+
+from n26.core import medical_care
+from n26.core.models import Assignment, LedgerEvent, Miniature
+from n26.core.status import Status
+
+
+def ids(rows):
+    return sorted(str(key) for key in rows.values_list("pk", flat=True))
+
+
+def eligible(roster, record, config):
+    roster = roster.exclude(membership__profile__in=config.excluded_profiles.all())
+    if not config.cycle_injuries.exists():
+        return roster.exclude(status=Status.DEAD)
+    # Post-battle receipts identify the battle's cycle even when the pick's
+    # ledger event predates direct attribution of actions to a cycle.
+    recent = (
+        Assignment.objects.filter(
+            Q(ledger_events__cycle_id=record.cycle_id)
+            | Q(ledger_events__battle__cycle_id=record.cycle_id),
+            gang_root_id=record.gang_id,
+            archived=False,
+            pickable__in=config.cycle_injuries.all(),
+            pickable__modifiers__op_sets_status__status=F("miniature_root__status"),
+            ledger_events__kind__in=[LedgerEvent.Kind.ADDED, LedgerEvent.Kind.GRANTED],
+        ).values("miniature_root_id")
+        if record.cycle_id
+        else []
+    )
+    from n26.core.post_cycle import completed_actions
+
+    # An old injury cannot make a dead patient available for another roll
+    # after a fighter check settled their fate.
+    resolved = (
+        completed_actions(record.gang, record.cycle_id)
+        .filter(
+            review__model_result__status=Status.DEAD, review__target__has_key="patient"
+        )
+        .values_list("review__target__patient", flat=True)
+    )
+    return roster.filter(
+        ~Q(status__in=[Status.DEAD, Status.CRITICAL]) | Q(pk__in=recent)
+    ).exclude(status=Status.DEAD, pk__in=list(resolved))
+
+
+def _profile_data(profile):
+    line = getattr(profile, "statline", None)
+    return (
+        {str(cell.statline_type_stat_id): cell.value for cell in line.stats.all()}
+        if line
+        else {}
+    )
+
+
+def branch(record, patient, result):
+    details = []
+    plan = {"result": str(result.pk), "details": details}
+    if result.profile_id:
+        old = patient.membership.profile
+        profile = result.profile
+        plan["profile"] = str(profile.pk)
+        # Preserve base values. Existing advancements, injuries and other
+        # modifiers still fold over those values on the converted fighter.
+        plan["old_values"] = _profile_data(old)
+        plan["new_values"] = _profile_data(profile)
+        details.append(f"{old.name} → {profile.name}")
+        if profile.built_ins_id:
+            grants = (
+                profile.built_ins.members.filter(archived=False)
+                .filter(Q(rule__isnull=False) | Q(subtype__isnull=False))
+                .select_related("rule", "subtype")
+            )
+            for field, label in (("subtype", "Subtypes"), ("rule", "Rules")):
+                names = [
+                    str(getattr(row, field))
+                    for row in grants
+                    if getattr(row, f"{field}_id")
+                ]
+                if names:
+                    details.append(f"{label} · {', '.join(names)}")
+        if not result.stash_equipment:
+            details.append("Equipment · stays with the fighter")
+    if result.effects_id:
+        plan["effects"] = str(result.effects_id)
+        for modifier in result.effects.modifiers.select_related(
+            "changes_stat__stat"
+        ).order_by("pk"):
+            if change := modifier.changes_stat:
+                if change.mode == "set":
+                    details.append(f"{change.stat.full_name} · set to {change.amount}")
+                else:
+                    delta = (
+                        change.amount if change.mode == "improve" else -change.amount
+                    )
+                    if change.stat.is_inverted:
+                        delta = -delta
+                    details.append(f"{change.stat.full_name} {delta:+d}")
+            else:
+                details.append(str(modifier.effect))
+    if result.clear_effect_type_id:
+        from n26.core.effect_removal import held_picks
+
+        rows = (
+            held_picks(record)
+            .filter(
+                miniature_root=patient, pickable__slot_type=result.clear_effect_type
+            )
+            .order_by("pk")
+        )
+        injuries = list(rows.values_list("pk", "pickable__name"))
+        plan["remove"] = [str(key) for key, _ in injuries]
+        names = [name for _, name in injuries]
+        details.append(
+            f"{result.clear_effect_type.plural_name or result.clear_effect_type.name} · "
+            + (f"remove {', '.join(names)}" if names else "none recorded")
+        )
+    if result.status:
+        plan["status"] = result.status
+        details.append(f"Status · {Status(result.status).label}")
+    if result.stash_equipment:
+        kit = medical_care.equipment(record, patient)
+        plan["kit"] = kit
+        details.append(
+            "Move equipment to the stash"
+            + (
+                f" · {', '.join(kit['names'])}"
+                if kit["names"]
+                else " · no movable equipment"
+            )
+        )
+        details.extend(kit["exclusions"])
+    return plan
+
+
+def _convert(op, record, patient, profile, plan):
+    from n26.library.models import StatlineTypeStat
+
+    membership = patient.membership
+    old = membership.profile
+    # Replace the old profile's equipment access and ranks, while keeping
+    # purchases, XP, advancements and gear already on the card.
+    for row in Assignment.objects.filter(miniature_root=patient, archived=False).filter(
+        Q(subtype__isnull=False)
+        | Q(collection__isnull=False, materialised_for=membership)
+    ):
+        op.remove(row, note=str(record.action), action_record=record)
+    values = plan["old_values"]
+    current = {
+        str(pk): value
+        for pk, value in patient.stat_overrides.values_list(
+            "statline_type_stat_id", "value"
+        )
+    }
+    changed = {
+        key: values.get(key, "-")
+        for key in set(values) | set(plan["new_values"])
+        if key not in current and values.get(key) != plan["new_values"].get(key)
+    }
+    op.set_stats(
+        patient,
+        [
+            (
+                cell,
+                changed[str(cell.pk)],
+                f"{record.action} · keep {cell.stat.full_name}",
+            )
+            for cell in StatlineTypeStat.objects.filter(pk__in=changed).select_related(
+                "stat"
+            )
+        ],
+    )
+    from n26.core.models import ProfileRole
+
+    ProfileRole.objects.update_or_create(
+        assignment=membership,
+        defaults={"role": ProfileRole.Role.PRIMARY, "converted_from": old},
+    )
+    # Memberships loaded by older callers can cache an absent profile role.
+    membership.refresh_from_db()
+    membership.profile = profile
+    membership.save(update_fields=["profile", "modified"])
+    membership.chosen_options.all().delete()
+    op.reconcile_defaults(membership)
+    op.event(
+        patient,
+        LedgerEvent.Kind.AMENDED,
+        note=f"{old} → {profile}"[:255],
+        action_record=record,
+    )
+    op.touched(patient)
+
+
+def apply(op, record, result, target, plan):
+    patient = Miniature.objects.select_related("membership__profile").get(
+        pk=target["subject"], membership__gang=record.gang
+    )
+    for row in Assignment.objects.filter(
+        pk__in=plan.get("remove", []), gang_root=record.gang
+    ):
+        op.remove(row, before_pick=row, action_record=record)
+    if result.profile_id:
+        _convert(op, record, patient, result.profile, plan)
+    if result.effects_id:
+        op.assign(result.effects, miniature=patient, paid=0, action_record=record)
+    for row in Assignment.objects.filter(
+        pk__in=plan.get("kit", {}).get("roots", []), gang_root=record.gang
+    ):
+        op.move(row, record.gang.stash, note=str(record.action), action_record=record)
+    if result.status:
+        op.set_status(
+            patient, result.status, note=str(record.action), action_record=record
+        )
