@@ -5077,7 +5077,7 @@ def test_record_only_action_warns_names_and_releases_cycle_use(
     assert first.name in second_page["facts"]["post_cycle_warning"]
     assert second_page["facts"]["submit_label"] == "Continue anyway"
     other_receipt = confirm(second_page)
-    authoring.revise(action, name="Keep watch")
+    authoring.revise(action, name="Train")
     outcome = record.outcome
     original_name = outcome.name
     authored = outcome.record_action
@@ -5095,9 +5095,15 @@ def test_record_only_action_warns_names_and_releases_cycle_use(
     for result in (receipt, other_receipt):
         undo = client.get(result["facts"]["undo_href"]).context["action_props"]
         assert undo["facts"]["submit_label"] == "Undo Stand watch"
+        assert (
+            undo["facts"]["undo_detail"]
+            == "Recorded actions will show this action as undone."
+        )
         assert client.post(undo["commandHref"], undo["values"]).status_code == 200
     assert not ActionRecord.objects.filter(
         action=action, state=ActionRecord.State.COMPLETED
     ).exists()
     authoring.revise(outcome, record_action=authored, apply_changes=None)
-    assert not start(action, second)["facts"]["post_cycle_warning"]
+    retry = start(action, second)["facts"]
+    assert not retry["post_cycle_warning"]
+    assert retry["submit_label"] == "Record Train"

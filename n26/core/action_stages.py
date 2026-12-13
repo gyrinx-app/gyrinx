@@ -2232,8 +2232,8 @@ def _undo(command, fighter, record):
     from n26.core.advancements import advancement_undo_snapshot
     from n26.core.allowances import allowance_hold_reason
 
-    train = is_standard_action(record.action, TRAIN)
     record_only = undoable_record_only_receipt(record)
+    train = not record_only and is_standard_action(record.action, TRAIN)
     credit_action = credit_only_receipt(record)
     visit = visit_only_receipt(record)
     weapon = weapon_profile_actions.receipt(record)
