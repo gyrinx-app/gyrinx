@@ -223,7 +223,7 @@ def _detect_field_changes(
         # Pass old_cost_override so we can detect if cost_override also changed.
         # If it did, the content_fighter change shouldn't affect effective cost.
         effective_old_cost_override = (
-            old_cost_override if old_cost_override is not _UNCHANGED else None
+            None if isinstance(old_cost_override, _Unchanged) else old_cost_override
         )
         content_fighter_cost_delta = _calculate_content_fighter_cost_delta(
             fighter, old_content_fighter, effective_old_cost_override
@@ -275,7 +275,7 @@ def _detect_field_changes(
             )
 
     # Cost override change (can be set to None, and affects rating/stash)
-    if old_cost_override is not _UNCHANGED:
+    if not isinstance(old_cost_override, _Unchanged):
         new_value = fighter.cost_override
         if old_cost_override != new_value:
             # If content_fighter also changed, we need to use the OLD content_fighter's

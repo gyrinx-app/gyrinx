@@ -25,7 +25,6 @@ from django.utils.functional import cached_property
 from simple_history.models import HistoricalRecords
 
 from gyrinx.base_models import AppBase
-from gyrinx.models import QuerySetOf
 from gyrinx.tracing import traced
 from gyrinx.typed_manager import read_annotation
 from n23.content.models import (
@@ -1973,7 +1972,9 @@ class ListFighter(AppBase):
         return assign
 
     @traced("listfighter_direct_assignments")
-    def _direct_assignments(self) -> QuerySetOf[ListFighterEquipmentAssignment]:
+    def _direct_assignments(
+        self,
+    ) -> models.QuerySet[ListFighterEquipmentAssignment]:
         return self.listfighterequipmentassignment_set.all()
 
     @cached_property

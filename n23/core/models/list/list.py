@@ -655,7 +655,7 @@ class List(AppBase):
         return list(self.packs.all())
 
     @traced("list_fighters")
-    def fighters(self) -> QuerySetOf[ListFighter]:
+    def fighters(self) -> ListFighterQuerySet[ListFighter]:
         # Pass the subscribed packs so skill/rule prefetches are pack-aware,
         # letting ruleline()/skilline() read from the prefetch cache instead
         # of issuing ~6 fallback queries per fighter.
@@ -1141,7 +1141,7 @@ class List(AppBase):
         return result
 
     @cached_property
-    def expansion_cost_lookup_by_category(self) -> dict[str, dict]:
+    def expansion_cost_lookup_by_category(self) -> dict[str | None, dict]:
         """
         Build a cost override lookup from expansion_equipment_by_category.
 
@@ -1150,7 +1150,8 @@ class List(AppBase):
         expansion_equipment_by_category property.
 
         Returns:
-            dict mapping fighter category -> dict mapping equipment_id -> cost
+            dict mapping fighter category, or None for category-less
+            expansion, to a dict mapping equipment_id to cost
         """
         result = {}
         for category, equipment_list in self.expansion_equipment_by_category.items():

@@ -566,20 +566,25 @@ def span(
 Decorator to trace a function.
 
 ```python
-def traced(
-    name: Optional[str] = None,
-    **default_attributes: Any
-) -> Callable
+@overload
+def traced[**P, R](func: Callable[P, R], /) -> Callable[P, R]: ...
+
+@overload
+def traced[**P, R](
+    name: str | None = None,
+    **default_attributes: Any,
+) -> Callable[[Callable[P, R]], Callable[P, R]]: ...
 ```
 
 **Parameters:**
 
 | Parameter | Type | Description |
 |-----------|------|-------------|
-| `name` | `Optional[str]` | Span name. Default: function name |
+| `func` | wrapped callable | Bare `@traced`. The wrapped callable keeps its signature |
+| `name` | `str \| None` | Span name. Default: function name |
 | `**default_attributes` | `Any` | Attributes added to every span |
 
-**Returns:** Decorated function
+**Returns:** The wrapped callable, or a decorator that returns it. Parameters and return type are preserved, including methods and async functions. An async function still returns its coroutine.
 
 ### is_tracing_enabled()
 

@@ -1,5 +1,7 @@
 """span() and traced() stay transparent when tracing is off, and record real spans when it is on."""
 
+import asyncio
+
 import pytest
 from django.conf import settings
 from opentelemetry.sdk.trace import TracerProvider
@@ -124,6 +126,45 @@ def test_span_records_name_attributes_and_the_error(recorded_spans):
     assert failed.name == "failing_operation"
     assert failed.status.status_code == StatusCode.ERROR
     assert any(event.name == "exception" for event in failed.events)
+
+
+def test_bare_traced_keeps_the_call_and_the_function_name(tracing_disabled):
+    @tracing.traced
+    def add(x, y):
+        """Sum two numbers."""
+        return x + y
+
+    assert add(2, 3) == 5
+    assert add.__name__ == "add"
+    assert add.__doc__ == "Sum two numbers."
+
+    class Box:
+        @tracing.traced
+        def value(self, n):
+            return n + 1
+
+        @tracing.traced("box_label")
+        def label(self, text):
+            return text
+
+    box = Box()
+    assert box.value(4) == 5
+    assert box.label("ok") == "ok"
+
+
+def test_traced_async_returns_the_coroutine(recorded_spans):
+    @tracing.traced("async_named")
+    async def named(n):
+        return n + 1
+
+    @tracing.traced
+    async def bare(n):
+        return n + 1
+
+    assert asyncio.run(named(2)) == 3
+    assert asyncio.run(bare(2)) == 3
+    finished = recorded_spans.get_finished_spans()
+    assert [span.name for span in finished] == ["async_named", "bare"]
 
 
 def test_traced_uses_the_given_name_or_the_function_name(recorded_spans):
