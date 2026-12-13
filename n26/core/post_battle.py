@@ -792,6 +792,18 @@ def xp_eligible_models(report, *, actor, payload):
     return {model.id for model in plan.models if model.xp_available}
 
 
+@dataclass
+class _ProjectedCounter:
+    """One counter's projected stored balance while a report is checked.
+
+    ``assignment_id`` is absent when this report would create the counter.
+    """
+
+    value: int
+    assignment_id: str | None
+    counter: Counter
+
+
 def _project_counters(card, index, plan, result, facts, manual=None):
     """Mirror the ordered stored tallies, without writing or hiding a clamp.
 
@@ -803,9 +815,9 @@ def _project_counters(card, index, plan, result, facts, manual=None):
     manual = manual or {}
     effect_deltas = defaultdict(int)
     xp_delta = result.xp_change
-    created = {}
-    counters = {}
-    by_assignment = {}
+    created: dict[object, _ProjectedCounter] = {}
+    counters: dict[object, list[_ProjectedCounter]] = {}
+    by_assignment: dict[str, _ProjectedCounter] = {}
     for node in card.all_nodes():
         if (
             isinstance(node.assignable, Counter)
@@ -813,11 +825,11 @@ def _project_counters(card, index, plan, result, facts, manual=None):
             and not node.broadcast
         ):
             value = getattr(node.assignment, "counter_value", None)
-            held = [
+            held = _ProjectedCounter(
                 value.value if value else node.assignable.minimum,
                 str(node.assignment.pk),
                 node.assignable,
-            ]
+            )
             counters.setdefault(node.assignable.pk, []).append(held)
             by_assignment[str(node.assignment.pk)] = held
     reversed_deltas = defaultdict(int)
@@ -836,15 +848,15 @@ def _project_counters(card, index, plan, result, facts, manual=None):
     for key, delta in reversed_deltas.items():
         held = by_assignment.get(key)
         if held is not None:
-            held[0] += delta
-            if held[2].name.casefold() != XP_COUNTER.casefold():
+            held.value += delta
+            if held.counter.name.casefold() != XP_COUNTER.casefold():
                 effect_deltas[key] += delta
     if result.xp_assignment_id in by_assignment:
-        by_assignment[result.xp_assignment_id][0] += result.xp_change
+        by_assignment[result.xp_assignment_id].value += result.xp_change
     for key, delta in manual.items():
         if key in by_assignment:
-            by_assignment[key][0] += delta
-            if by_assignment[key][2].name.casefold() == XP_COUNTER.casefold():
+            by_assignment[key].value += delta
+            if by_assignment[key].counter.name.casefold() == XP_COUNTER.casefold():
                 xp_delta += delta
     moved = {key for key, delta in reversed_deltas.items() if delta} | {
         key for key, delta in manual.items() if delta
@@ -852,11 +864,11 @@ def _project_counters(card, index, plan, result, facts, manual=None):
     if result.xp_change:
         moved.add(result.xp_assignment_id)
     intermediate = [value for key, value in by_assignment.items() if key in moved]
-    if any(held[0] < 0 for held in intermediate):
+    if any(held.value < 0 for held in intermediate):
         result.errors.append(
             "These corrections would take a counter below zero. Correct its later changes first."
         )
-    elif any(held[0] < held[2].minimum for held in intermediate):
+    elif any(held.value < held.counter.minimum for held in intermediate):
         result.errors.append(
             "These corrections would take a counter below its minimum. Correct its later changes first."
         )
@@ -875,24 +887,33 @@ def _project_counters(card, index, plan, result, facts, manual=None):
                 continue
             if not matches:
                 counter = effect.counter
-                matches = [[counter.minimum, None, counter]]
+                matches = [_ProjectedCounter(counter.minimum, None, counter)]
                 counters[effect.counter_id] = matches
                 created[effect.counter_id] = matches[0]
             held = matches[0]
-            before = held[0]
+            before = held.value
             if effect.mode == OpChangesCounter.Mode.ADD:
-                held[0] = max(held[2].minimum, held[0] + effect.amount)
+                held.value = max(held.counter.minimum, held.value + effect.amount)
             elif effect.mode == OpChangesCounter.Mode.SUBTRACT:
-                held[0] = max(held[2].minimum, held[0] - effect.amount)
+                held.value = max(held.counter.minimum, held.value - effect.amount)
             else:
-                held[0] = max(held[2].minimum, effect.amount)
+                held.value = max(held.counter.minimum, effect.amount)
             facts.append(
-                ["stored-counter", result.id, str(effect.pk), held[1], held[0] - before]
+                [
+                    "stored-counter",
+                    result.id,
+                    str(effect.pk),
+                    held.assignment_id,
+                    held.value - before,
+                ]
             )
-            if held[2].name.casefold() != XP_COUNTER.casefold() and held[1] is not None:
-                effect_deltas[held[1]] += held[0] - before
-            elif held[2].name.casefold() == XP_COUNTER.casefold():
-                xp_delta += held[0] - before
+            if (
+                held.counter.name.casefold() != XP_COUNTER.casefold()
+                and held.assignment_id is not None
+            ):
+                effect_deltas[held.assignment_id] += held.value - before
+            elif held.counter.name.casefold() == XP_COUNTER.casefold():
+                xp_delta += held.value - before
     local_sources = {
         node.assignable.pk
         for node in card.all_nodes()
@@ -904,7 +925,7 @@ def _project_counters(card, index, plan, result, facts, manual=None):
         effect_deltas,
         created,
         {
-            key: max(values[0][2].minimum, values[0][0])
+            key: max(values[0].counter.minimum, values[0].value)
             for key, values in counters.items()
             if key in local_sources or key in created
         },
@@ -1736,8 +1757,8 @@ def preview_report(report, *, actor, payload=None):
                 xp_before.setdefault(reading.thing.pk, reading.value)
         xp_keys = set(xp_before) | {
             key
-            for key, (_, _, counter) in created.items()
-            if counter.name.casefold() == XP_COUNTER.casefold()
+            for key, projected in created.items()
+            if projected.counter.name.casefold() == XP_COUNTER.casefold()
         }
         # Keep separate stored balances when duplicate XP counters are held.
         result.xp_after = result.xp_before + sum(
@@ -1758,14 +1779,14 @@ def preview_report(report, *, actor, payload=None):
         result.counters.extend(
             CounterChange(
                 assignment_id="",
-                name=str(counter),
+                name=str(projected.counter),
                 before=0,
                 manual=0,
-                effect=value,
-                after=value,
+                effect=projected.value,
+                after=projected.value,
             )
-            for value, _, counter in created.values()
-            if value and changeable_counter(counter)
+            for projected in created.values()
+            if projected.value and changeable_counter(projected.counter)
         )
         facts.append(["model-counters", model_id, sorted(held_ids)])
         note = str(raw.get("note") or "").replace("\r\n", "\n").strip()

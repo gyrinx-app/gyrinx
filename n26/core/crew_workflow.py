@@ -57,8 +57,12 @@ class Submission:
         return self.receipt is not None and not self.roster_changed
 
     @property
-    def message(self):
-        return MESSAGES[self.receipt.result["action"]]
+    def message(self) -> str:
+        # No receipt means this save has no result yet, so there is no sentence.
+        receipt = self.receipt
+        if receipt is None:
+            return ""
+        return MESSAGES[receipt.result["action"]]
 
 
 def raw_inputs(data):

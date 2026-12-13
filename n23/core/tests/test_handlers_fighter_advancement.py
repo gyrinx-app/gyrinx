@@ -805,6 +805,74 @@ def test_handle_fighter_advancement_deletion_promotion_reversal(
 
 
 @pytest.mark.django_db
+def test_deleting_a_pre_mod_stat_advancement_names_the_characteristic(
+    user, fighter_with_xp
+):
+    """Removing a legacy stat advancement says which characteristic stayed put."""
+    fighter_with_xp.list.rating_current = 500
+    fighter_with_xp.list.save()
+    advancement = ListFighterAdvancement.objects.create(
+        fighter=fighter_with_xp,
+        owner=user,
+        advancement_type=ListFighterAdvancement.ADVANCEMENT_STAT,
+        stat_increased="weapon_skill",
+        xp_cost=10,
+        cost_increase=20,
+        uses_mod_system=False,
+    )
+
+    delete_result = handle_fighter_advancement_deletion(
+        user=user,
+        fighter=fighter_with_xp,
+        advancement=advancement,
+    )
+
+    assert delete_result.warnings == [
+        "Test Fighter's weapon skill was not changed: this advancement predates "
+        "the current stat system, so its improvement is held as a manual override. "
+        "Edit the fighter's stats if it should come back down."
+    ]
+    advancement.refresh_from_db()
+    fighter_with_xp.refresh_from_db()
+    assert advancement.archived
+    assert fighter_with_xp.xp_current == 110
+
+
+@pytest.mark.django_db
+def test_deleting_a_pre_mod_stat_advancement_with_no_stat_still_removes_it(
+    user, fighter_with_xp
+):
+    """Removing a legacy stat advancement still archives it when no characteristic was stored."""
+    fighter_with_xp.list.rating_current = 500
+    fighter_with_xp.list.save()
+    advancement = ListFighterAdvancement.objects.create(
+        fighter=fighter_with_xp,
+        owner=user,
+        advancement_type=ListFighterAdvancement.ADVANCEMENT_STAT,
+        stat_increased=None,
+        xp_cost=10,
+        cost_increase=0,
+        uses_mod_system=False,
+    )
+
+    delete_result = handle_fighter_advancement_deletion(
+        user=user,
+        fighter=fighter_with_xp,
+        advancement=advancement,
+    )
+
+    assert delete_result.warnings == [
+        "Test Fighter's stat was not changed: this advancement predates "
+        "the current stat system, so its improvement is held as a manual override. "
+        "Edit the fighter's stats if it should come back down."
+    ]
+    advancement.refresh_from_db()
+    fighter_with_xp.refresh_from_db()
+    assert advancement.archived
+    assert fighter_with_xp.xp_current == 110
+
+
+@pytest.mark.django_db
 def test_handle_fighter_advancement_deletion_equipment_warns(
     user, fighter_with_xp, content_advancement_assignment
 ):
