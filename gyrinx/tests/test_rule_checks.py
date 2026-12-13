@@ -217,6 +217,26 @@ def test_hash_comment_flags_an_unclosed_opener(tmp_path, monkeypatch, capsys):
     assert runner.main(["hash-comment"]) == 0
     assert "n26/core/templates/n26/page.html" not in capsys.readouterr().out
 
+    paths["gyrinx/templates/cotton/badge.html"].write_text(
+        '{% verbatim %}\n{% if "{#" %}\nleak\n#}\n{% endverbatim %}\n'
+    )
+    paths["n26/core/templates/n26/page.html"].write_text(
+        '{% verbatim %}{{ "{#" }}{% endverbatim %}\n'
+    )
+    assert runner.main(["hash-comment"]) == 1
+    leaked = capsys.readouterr().out
+    assert "gyrinx/templates/cotton/badge.html:2:" in leaked
+    assert "crosses a newline" in leaked
+    assert "n26/core/templates/n26/page.html:1:" in leaked
+    assert "has no closing" in leaked
+
+    paths["gyrinx/templates/cotton/badge.html"].write_text(
+        '{% if "{#" %}\nnot a comment\n#}\n'
+    )
+    paths["n26/core/templates/n26/page.html"].write_text('{{ "{#" }}\n')
+    assert runner.main(["hash-comment"]) == 0
+    assert "hash-comment: ok" in capsys.readouterr().out
+
 
 def test_microcopy_warn_exits_0_and_hook_exits_2(tmp_path, monkeypatch, capsys):
     """A warning prints and exits 0. --hook prints it on stderr and exits 2."""

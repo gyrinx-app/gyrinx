@@ -71,18 +71,22 @@ def _command(content: str) -> str:
     return content.split(None, 1)[0] if content else ""
 
 
-def _comment_bodies(text: str) -> list[tuple[int, int]]:
-    """Interiors of ``{% comment %}`` blocks. Offsets stay in ``text``.
+def _blocks(text: str) -> tuple[list[tuple[int, int]], list[tuple[int, int]]]:
+    """Comment interiors and verbatim interiors. Offsets stay in ``text``.
 
     ``{% verbatim %}`` is raw text until its closer, so a comment tag
-    inside it does not open a block. A ``{# #}`` comment and a ``{{ }}``
-    variable are skipped, so ``{% comment %}`` inside either does not
-    open a block. The closer is the exact tag ``{% endcomment %}``.
+    inside it does not open a block, and a ``{{ }}`` or ``{% %}`` there
+    does not cover a ``{#``. A ``{# #}`` comment and a ``{{ }}`` variable
+    are skipped, so ``{% comment %}`` inside either does not open a
+    block. The closer is the exact tag ``{% endcomment %}``. An unclosed
+    verbatim block runs to the end of the file.
     """
     bodies: list[tuple[int, int]] = []
+    verbatim_bodies: list[tuple[int, int]] = []
     in_comment = False
     body_start = 0
     verbatim_end: str | None = None
+    verbatim_start = 0
     for match in _TOKEN.finditer(text):
         token = match.group(0)
         if token.startswith(("{#", "{{")):
@@ -90,10 +94,12 @@ def _comment_bodies(text: str) -> list[tuple[int, int]]:
         content = token[2:-2].strip()
         if verbatim_end is not None:
             if content == verbatim_end:
+                verbatim_bodies.append((verbatim_start, match.start()))
                 verbatim_end = None
             continue
         if content[:9] in ("verbatim", "verbatim "):
             verbatim_end = "end" + content
+            verbatim_start = match.end()
             continue
         if in_comment:
             # skip_past("endcomment") compares the whole tag contents.
@@ -104,7 +110,9 @@ def _comment_bodies(text: str) -> list[tuple[int, int]]:
         if _command(content) == "comment":
             in_comment = True
             body_start = match.end()
-    return bodies
+    if verbatim_end is not None:
+        verbatim_bodies.append((verbatim_start, len(text)))
+    return bodies, verbatim_bodies
 
 
 def _inside(bodies: list[tuple[int, int]], index: int) -> bool:
@@ -117,7 +125,7 @@ def _covered(spans: list[tuple[int, int]], index: int) -> bool:
 
 
 def _findings(rel: str, text: str) -> list[Finding]:
-    bodies = _comment_bodies(text)
+    bodies, verbatim_bodies = _blocks(text)
     spans = [(match.start(), match.end()) for match in _TOKEN.finditer(text)]
     cotton = rel.startswith(COTTON_PREFIXES)
     findings = []
@@ -127,7 +135,10 @@ def _findings(rel: str, text: str) -> list[Finding]:
         if open_at < 0:
             return findings
         start = open_at + 2
-        if _inside(bodies, open_at) or _covered(spans, open_at):
+        # A tag inside verbatim is text, so it does not hide the opener.
+        if _inside(bodies, open_at) or (
+            not _inside(verbatim_bodies, open_at) and _covered(spans, open_at)
+        ):
             continue
         close_at = text.find("#}", open_at + 2)
         if close_at < 0:
