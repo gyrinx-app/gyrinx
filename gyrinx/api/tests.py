@@ -235,6 +235,22 @@ def test_discord_command_stores_webhook_request(
 
 
 @pytest.mark.django_db
+def test_discord_blank_required_fields_are_not_enqueued():
+    interaction = {
+        "channel_id": "channel-123",
+        "token": "interaction-token",  # nosec B105
+        "data": {"name": "Create Issue", "target_id": ""},
+    }
+
+    with patch("gyrinx.api.tasks.trigger_discord_issue_action") as task:
+        response = _handle_discord_command(interaction, "signature")
+
+    task.enqueue.assert_not_called()
+    assert response.status_code == 200
+    assert b"missing required information" in response.content
+
+
+@pytest.mark.django_db
 def test_discord_enqueue_error_omits_exception_details():
     interaction = {
         "channel_id": "channel-123",
