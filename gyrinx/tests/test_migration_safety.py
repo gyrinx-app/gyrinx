@@ -4,6 +4,7 @@ import pytest
 from django.db import migrations as m
 from django.db import models
 from django.db.migrations.graph import MigrationGraph
+from django.db.models.functions import NullIf
 
 from gyrinx.migration_safety import check_migration
 
@@ -346,3 +347,42 @@ def test_new_table_enabling_foreign_key_can_break_old_deletes(graph):
     assert len(result) == 1
     assert "2 AlterField" in result[0]
     assert "Old deletes" in result[0]
+
+
+def test_expression_default_requires_review_on_required_columns(graph):
+    expression = NullIf(models.Value(1), models.Value(1))
+    field = models.IntegerField(db_default=expression)
+    result = risks(
+        graph,
+        m.AddField("tree", "age", field),
+        m.AddField(
+            "tree", "optional", models.IntegerField(null=True, db_default=expression)
+        ),
+        m.AddField("tree", "count", models.IntegerField(db_default=models.Value(0))),
+    )
+    assert len(result) == 1
+    assert "age" in result[0] and "SQL expressions" in result[0]
+
+
+def test_changed_expression_and_removal_require_review_but_metadata_does_not(graph):
+    expression = NullIf(models.Value(1), models.Value(1))
+    parent = migration(
+        graph,
+        "existing",
+        m.AddField("tree", "age", models.IntegerField(db_default=1)),
+        parent=("orchard", "initial"),
+    )
+    key = migration(
+        graph,
+        "changed",
+        m.AlterField("tree", "age", models.IntegerField(db_default=expression)),
+        m.AlterField(
+            "tree", "age", models.IntegerField(db_default=expression, help_text="Years")
+        ),
+        m.AlterField("tree", "age", models.IntegerField()),
+        parent=parent,
+    )
+    findings = list(check_migration(graph, key, {key}))
+    assert len(findings) == 2
+    assert "1 AlterField" in findings[0]
+    assert "3 AlterField" in findings[1]

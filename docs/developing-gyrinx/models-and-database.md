@@ -254,7 +254,9 @@ Otherwise Django can hide operations that a partially upgraded database runs.
 
 - Add nullable columns or use a persistent database default such as
   `models.BooleanField(default=False, db_default=False)`. A Python default
-  or a one-off backfill leaves old inserts unprotected. When making an existing
+  or a one-off backfill leaves old inserts unprotected. For a required column,
+  a new SQL expression default needs review because it can return SQL NULL.
+  Show that an insert omitting the column succeeds. When making an existing
   column nullable, delay writing nulls until old readers can handle them.
 - For a rename, add the replacement, write both, backfill and switch readers.
   Stop using the old column in a separate release. Check that old inserts

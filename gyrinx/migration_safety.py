@@ -9,11 +9,15 @@ from django.db.migrations.utils import resolve_relation
 from django.db.models import Value
 
 
-def _usable_default(field):
+def _literal_default(field):
+    """Only a non-null literal gives static evidence for an omitted column."""
+    default = field.db_default
+    if type(default) is Value:
+        default = default.value
     return (
         field.has_db_default()
-        and field.db_default is not None
-        and not (isinstance(field.db_default, Value) and field.db_default.value is None)
+        and default is not None
+        and not hasattr(default, "resolve_expression")
     )
 
 
@@ -22,8 +26,8 @@ def _field_risks(op, state, app):
     if isinstance(op, m.AddField):
         if field.many_to_many:
             return
-        if not field.null and not field.generated and not _usable_default(field):
-            yield "Old inserts omit this required column. Use null=True or a persistent db_default, not a Python or one-off default."
+        if not field.null and not field.generated and not _literal_default(field):
+            yield "Old inserts omit this required column. Use null=True or a non-null literal db_default. For SQL expressions, document why omitted values cannot become NULL."
         if field.unique or field.db_index:
             yield "An implicit index can block writes. Stage uniqueness and build indexes concurrently."
         return
@@ -33,8 +37,13 @@ def _field_risks(op, state, app):
         yield "Old readers may require a value. Delay NULL writes until serving and rollback revisions handle them."
     if old.null and not field.null:
         yield "Old writers can still send NULL. Backfill and retire those writers before requiring a value."
-    if _usable_default(old) and not _usable_default(field) and not field.null:
-        yield "Keep the database default until every writer supplies this column."
+    if (
+        not field.null
+        and old.db_default != field.db_default
+        and (old.has_db_default() or field.has_db_default())
+        and not _literal_default(field)
+    ):
+        yield "Keep the database default until every writer supplies this column. Review any replacement expression for possible NULL results."
     if field.db_index != old.db_index or field.unique != old.unique:
         yield "Index or uniqueness change. Check old writes and build or remove indexes concurrently."
     if old.db_column != field.db_column or old.primary_key != field.primary_key:
