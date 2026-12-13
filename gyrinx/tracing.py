@@ -10,7 +10,7 @@ import sys
 from collections.abc import Callable, Generator
 from contextlib import contextmanager
 from functools import wraps
-from typing import Any
+from typing import Any, overload
 
 from django.conf import settings
 
@@ -161,23 +161,63 @@ def span(
             raise
 
 
-def traced(name: str | None = None, **default_attributes: Any) -> Callable:
+def _function_name(func: Callable[..., Any]) -> str:
+    """Return ``func.__name__``.
+
+    ``Callable`` does not declare ``__name__``. Real functions have it, and a
+    missing one still raises ``AttributeError``, as a direct read would.
+    """
+    found = getattr(func, "__name__", None)
+    if isinstance(found, str):
+        return found
+    raise AttributeError("__name__")
+
+
+def _trace_call[**P, R](
+    func: Callable[P, R], span_name: str, attributes: dict[str, Any]
+) -> Callable[P, R]:
+    """Call ``func`` inside a span and keep its parameters and return type."""
+
+    @wraps(func)
+    def wrapper(*args: P.args, **kwargs: P.kwargs) -> R:
+        with span(span_name, **attributes):
+            return func(*args, **kwargs)
+
+    return wrapper
+
+
+@overload
+def traced[**P, R](func: Callable[P, R], /) -> Callable[P, R]:
+    """Wrap ``func``; ``@traced`` with no arguments."""
+
+
+@overload
+def traced[**P, R](
+    name: str | None = None, **default_attributes: Any
+) -> Callable[[Callable[P, R]], Callable[P, R]]:
+    """Return a decorator; ``@traced()``, ``@traced("name")``, or attributes."""
+
+
+def traced[**P, R](
+    name: Callable[P, R] | str | None = None, **default_attributes: Any
+) -> Callable[P, R] | Callable[[Callable[P, R]], Callable[P, R]]:
     """Wrap a function in a span with optional name and default attributes.
 
-    Default to the function name and preserve its metadata.
+    Default to the function name and preserve its metadata. ``@traced`` and
+    ``@traced("name")`` both return a callable with the wrapped parameters
+    and return type, so a method or an async function keeps its signature.
+    An async function still returns its coroutine; the span covers the call
+    that creates it.
     """
+    if isinstance(name, str) or name is None:
+        label = name
 
-    def decorator(func: Callable) -> Callable:
-        span_name = name or func.__name__
+        def decorator(func: Callable[P, R]) -> Callable[P, R]:
+            return _trace_call(func, label or _function_name(func), default_attributes)
 
-        @wraps(func)
-        def wrapper(*args: Any, **kwargs: Any) -> Any:
-            with span(span_name, **default_attributes):
-                return func(*args, **kwargs)
+        return decorator
 
-        return wrapper
-
-    return decorator
+    return _trace_call(name, _function_name(name), default_attributes)
 
 
 def is_tracing_enabled() -> bool:
