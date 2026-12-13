@@ -1,11 +1,13 @@
 """Cotton call-site contract.
 
 Colon props, HTML boolean attributes, undeclared props, template tags
-in attribute position, and comments inside ``<c-vars>``. Suppressions live in
-scripts/rule_checks/allow/cotton.json: one normalised call, one violation.
-A suppression that matches nothing fails. Other violations on that call
-still fail. A comment inside ``<c-vars>`` is not a call, so it is not
-suppressible.
+in attribute position, and comments inside ``<c-vars>``. A call-site
+``:prop`` is a dotted lookup: a filter, comparison, or negation arrives
+empty. ``<c-vars>`` defaults are Python literals, not call sites.
+Suppressions live in scripts/rule_checks/allow/cotton.json: one normalised
+call, one violation. A suppression that matches nothing fails. Other
+violations on that call still fail. A comment inside ``<c-vars>`` is not
+a call, so it is not suppressible.
 
 Scan roots are gyrinx, n23, and n26. scripts/rule_checks/examples/ is
 outside those roots.
@@ -82,6 +84,9 @@ QUOTED = re.compile(r"\"[^\"]*\"|'[^']*'")
 WITH_NAME = re.compile(r"(?:^|\s)([A-Za-z_]\w*)=")
 COLON_PROP = re.compile(r"""(?:^|\s):([\w.-]+)=["']([^"']*)["']""")
 DOTTED_PATH = re.compile(r"[A-Za-z_][\w]*(\.[\w]+)*")
+# Same operators as test_dynamic_props_are_bare_variable_paths, which
+# still scans gyrinx and n23 only. A <c-vars> default is not a call site.
+PROP_EXPRESSION = re.compile(r"\s|\||==|!=|<|>|\bnot\b|\band\b|\bor\b")
 # A <c-vars> entry is `name="default"`, `:name="expr"`, or a bare `name` with
 # no default at all (n26's ui/error.html declares `name form message` that
 # way); the bare form is a declaration too, or every call passing it reads as
@@ -230,6 +235,19 @@ def firstof_bound_at(marks, position):
     """The firstof names in scope at `position`, from firstof_scopes."""
     index = bisect.bisect_right(marks, position, key=lambda mark: mark[0])
     return marks[index - 1][1] if index else frozenset()
+
+
+def _prop_expression_message(rel, line, name, prop, value):
+    shown = " ".join(value.split())
+    return (
+        f'{rel}:{line}: <c-{name} :{prop}="{shown}"> is not a bare dotted path.\n'
+        "    Cotton looks the name up. A filter (|), comparison "
+        "(==, !=, <, >), or not / and / or arrives empty, and the page "
+        "still returns 200.\n"
+        f'    Fix: compute it in the view and pass :{prop}="name", or '
+        "render text without the colon "
+        '(attr="{{ value }}").'
+    )
 
 
 def _firstof_message(rel, line, name, prop, value):
@@ -678,7 +696,16 @@ def collect(root, *, template_roots=None, cotton_dirs=None, pre_existing=None):
                     if DOTTED_PATH.fullmatch(value) and value.split(".", 1)[0] in bound:
                         found.append(_firstof_message(rel, line, name, prop, value))
 
-            # 6. a search control with no accessible name
+            # 6. a :prop that Cotton cannot look up. <c-vars> holds a Python
+            # default, including `not` and dict literals.
+            if name != "vars":
+                for prop, value in COLON_PROP.findall(attrs):
+                    if PROP_EXPRESSION.search(value):
+                        found.append(
+                            _prop_expression_message(rel, line, name, prop, value)
+                        )
+
+            # 7. a search control with no accessible name
             if name in NEEDS_LABEL and not re.search(r"(?:^|\s):?label=", attrs):
                 found.append(
                     f'{rel}:{line}: <c-{name}> needs label="…" — the specific '

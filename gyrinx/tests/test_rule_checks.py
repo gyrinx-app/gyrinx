@@ -382,6 +382,45 @@ def test_cotton_rejects_a_comment_inside_c_vars(tmp_path, monkeypatch, capsys):
     assert "comment inside <c-vars>" not in capsys.readouterr().out
 
 
+def test_cotton_rejects_a_prop_expression(tmp_path, monkeypatch, capsys):
+    """A call-site :prop filter, comparison, or negation exits 1.
+
+    A dotted path, a number, and a static True stay. A <c-vars> default
+    may contain not: it is Python, not a call-site lookup.
+    """
+    runner = _load_runner()
+    page = tmp_path / "n26" / "core" / "templates" / "page.html"
+    page.parent.mkdir(parents=True)
+    monkeypatch.setattr(runner, "repo_root", lambda: tmp_path)
+    monkeypatch.setattr(runner.sys, "stdin", io.StringIO(""))
+
+    page.write_text(
+        '<c-vars :flag="not ready"></c-vars>\n'
+        '<c-btn :label="fighter.name" :count="3" :disabled="True"></c-btn>\n',
+        encoding="utf-8",
+    )
+    assert runner.main(["cotton"]) == 0
+    assert "cotton: ok" in capsys.readouterr().out
+
+    page.write_text(
+        '<c-btn :url="back_url|default:home"></c-btn>\n'
+        '<c-btn :open="count == 0"></c-btn>\n'
+        '<c-btn :disabled="not ready"></c-btn>\n'
+        '<c-ui.button :disabled="ready and open"></c-ui.button>\n'
+        '<c-btn :shown="count != 1"></c-btn>\n',
+        encoding="utf-8",
+    )
+    assert runner.main(["cotton"]) == 1
+    failed = capsys.readouterr().out
+    assert "back_url|default:home" in failed
+    assert "count == 0" in failed
+    assert "not ready" in failed
+    assert "ready and open" in failed
+    assert "count != 1" in failed
+    assert "is not a bare dotted path" in failed
+    assert failed.count("is not a bare dotted path") == 5
+
+
 def test_cotton_newline_exits_1_for_a_trailing_newline(tmp_path, monkeypatch, capsys):
     """A trailing newline on an inline cotton component exits 1.
 
