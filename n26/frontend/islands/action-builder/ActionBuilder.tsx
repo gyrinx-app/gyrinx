@@ -91,6 +91,7 @@ type Outcome = {
         | "change_fittings"
         | "improve_weapon"
         | "model_check"
+        | "record_action"
         | "generate_tactic";
     hostCategory?: string;
     fittingCategory?: string;
@@ -1184,6 +1185,7 @@ export function readOutcome(value: unknown): Outcome | null {
             outcome.operation === "modify_weapon_profile" ||
             outcome.operation === "treat_model" ||
             outcome.operation === "model_check" ||
+            outcome.operation === "record_action" ||
             outcome.operation === "generate_tactic" ||
             outcome.operation === "remove_effects" ||
             outcome.operation === "advancement" ||
@@ -1360,6 +1362,8 @@ function outcomeDetail(outcome: Outcome, props: ActionBuilderProps): string {
         return "Roll 2D6 against the acting fighter’s characteristic and apply the matching changes to the selected fighter.";
     if (outcome.operation === "model_check")
         return "Roll 2D6 against the acting fighter’s characteristic and change the selected fighter’s counter.";
+    if (outcome.operation === "record_action")
+        return outcome.guidance || "Record action only";
     if (outcome.operation === "generate_tactic")
         return "Generate one Gang Tactic from the gang’s tables";
     if (outcome.operation === "remove_effects")
@@ -2351,6 +2355,10 @@ export function ActionBuilder(props: ActionBuilderProps) {
                                                             label: "Test a characteristic for another fighter",
                                                         },
                                                         {
+                                                            value: "record_action",
+                                                            label: "Record action only",
+                                                        },
+                                                        {
                                                             value: "generate_tactic",
                                                             label: "Generate a Gang Tactic",
                                                         },
@@ -3122,6 +3130,29 @@ export function ActionBuilder(props: ActionBuilderProps) {
                                                         onChange={(value) =>
                                                             editOutcome(index, {
                                                                 slot: value,
+                                                            })
+                                                        }
+                                                    />
+                                                </Field>
+                                            )}
+                                            {outcome.operation ===
+                                                "record_action" && (
+                                                <Field
+                                                    label="Player guidance"
+                                                    htmlFor={`record-guidance-${index}`}
+                                                >
+                                                    <Input
+                                                        id={`record-guidance-${index}`}
+                                                        maxLength={300}
+                                                        value={
+                                                            outcome.guidance ||
+                                                            ""
+                                                        }
+                                                        onChange={(event) =>
+                                                            editOutcome(index, {
+                                                                guidance:
+                                                                    event.target
+                                                                        .value,
                                                             })
                                                         }
                                                     />

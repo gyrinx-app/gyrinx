@@ -24,6 +24,40 @@ def author(client):
     return user
 
 
+def test_ritual_focus_completes_on_variant_import_and_preserves_edits(default_pack):
+    from django.core.exceptions import ValidationError
+
+    from n26.library import authoring, ritual_focus
+    from n26.library.models import Action
+
+    ritual_focus.create()
+    assert ritual_focus.check() == (2, 3)
+    action = Action.objects.get(name=ritual_focus.NAME)
+    authoring.revise(action, cycle_fighter_limit=2)
+    lookalike = authoring.create_pickable(
+        ritual_focus.VARIANT, authoring.create_slot_type("Skill")
+    )
+    ritual_focus.grant_imported([lookalike])
+    assert not lookalike.modifiers.exists()
+    authoring.revise(lookalike, name="Other skill")
+    variant = authoring.create_pickable(
+        ritual_focus.VARIANT, authoring.create_slot_type("Variant"), qualifier="Test"
+    )
+    ritual_focus.grant_imported([variant])
+    assert ritual_focus.check() == (2, 3)
+    authoring.revise(variant, qualifier="")
+    ritual_focus.grant_imported([variant])
+    ritual_focus.create()
+    assert ritual_focus.check() == (3, 3)
+    assert variant.modifiers.filter(adds_assignable__action=action).count() == 1
+    action.refresh_from_db()
+    assert action.cycle_fighter_limit == 2
+    authoring.revise(action, staged=True)
+    assert ritual_focus.check() == (0, 3)
+    with pytest.raises(ValidationError, match="different definition"):
+        ritual_focus.create()
+
+
 class TestTheSeedsThemselves:
     def test_there_is_something_to_check(self):
         assert {"model-characteristics", "weapon-characteristics"} <= set(
@@ -52,6 +86,12 @@ class TestTheSeedsThemselves:
             )
         elif key == "overcharge":
             request.getfixturevalue("make_profile")("Ammo-jack")
+        elif key == "ritual-focus":
+            from n26.library import authoring
+
+            authoring.create_pickable(
+                "Chaos Corrupted", authoring.create_slot_type("Variant")
+            )
         elif key == "death-rites":
             from n26.library import authoring
 

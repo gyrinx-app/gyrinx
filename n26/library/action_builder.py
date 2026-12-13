@@ -361,6 +361,11 @@ def _outcome(spec, *, warn_selected_fighter):
             exclude_recovery=exclude,
             **changes,
         )
+    elif kind == "record_action":
+        guidance = spec.get("guidance", "")
+        if not isinstance(guidance, str):
+            raise ValidationError("Enter guidance for this outcome.")
+        operation = authoring.record_action(guidance.strip())
     elif kind == "generate_tactic":
         operation = authoring.generate_gang_tactic()
     elif kind == "remove_effects":

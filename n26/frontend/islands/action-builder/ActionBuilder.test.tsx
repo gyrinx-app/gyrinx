@@ -13,6 +13,39 @@ const props: ActionBuilderProps = {
 };
 
 describe("action builder", () => {
+    it("keeps the author's guidance when reviewing a record-only outcome", async () => {
+        const user = userEvent.setup();
+        const { container } = render(
+            <ActionBuilder
+                {...props}
+                draft={JSON.stringify({
+                    name: "Stand watch",
+                    useMode: "free",
+                    outcomes: [{ name: "Keep watch", operation: "changes" }],
+                })}
+            />,
+        );
+        await user.click(screen.getByRole("button", { name: "3. Outcomes" }));
+        await user.selectOptions(
+            screen.getByRole("combobox", { name: "Outcome 1 operation" }),
+            "record_action",
+        );
+        await user.type(
+            screen.getByLabelText("Player guidance"),
+            "Check the watch roster.",
+        );
+        await user.click(screen.getByRole("button", { name: "4. Review" }));
+        expect(screen.getByText("Check the watch roster.")).toBeTruthy();
+        const draft = JSON.parse(
+            container.querySelector<HTMLInputElement>('input[name="draft"]')!
+                .value,
+        );
+        expect(draft.outcomes[0]).toMatchObject({
+            operation: "record_action",
+            guidance: "Check the watch roster.",
+        });
+    });
+
     it("retains separate pass and failure results and eligibility when revisiting an outcome", async () => {
         const user = userEvent.setup();
         const { container } = render(

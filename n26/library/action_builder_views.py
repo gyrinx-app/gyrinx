@@ -273,6 +273,8 @@ def _outcome_detail(row):
         return f"Test {row.model_check.stat.full_name} and apply fighter changes on a pass or failure"
     if row.model_check_id:
         return f"Test {row.model_check.stat.full_name} and change the selected fighter’s {row.model_check.counter}"
+    if row.record_action_id:
+        return row.record_action.guidance or "Record action only"
     if row.generate_gang_tactic_id:
         return "Generate one Gang Tactic from the gang’s tables"
     if row.remove_selected_effects_id:
@@ -396,6 +398,7 @@ def new_action(request):
                         "remove_selected_effects__slot_type",
                         "resolve_advancement__slot",
                         "apply_changes",
+                        "record_action",
                     )
                     .prefetch_related(
                         "apply_changes__changes__give_gang_credits",

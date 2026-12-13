@@ -2225,7 +2225,9 @@ def perform(plan, *, staged=False):
                 grant_imported as grant_weapon_improvements,
             )
             from n26.library.modify_mount import grant_imported as grant_fittings
+            from n26.library.ritual_focus import grant_imported as grant_focus
 
+            grant_focus(result.created.values())
             grant_rites(result.created.values())
             grant_fittings(result.created.values())
             grant_weapon_improvements(result.created.values())
@@ -2859,6 +2861,9 @@ def _imported(pack=None):
     spared |= visit_foundation_modifiers()
     # Authored weapon outcomes survive catalogue refreshes with their references.
     weapon_outcomes = ModifyWeaponProfile.objects.all()
+    from n26.library.ritual_focus import foundation_modifiers as focus_modifiers
+
+    spared |= focus_modifiers()
     from n26.library.death_rites import foundation_modifiers as conversion_modifiers
 
     spared |= Q(pk__in=conversion_modifiers())

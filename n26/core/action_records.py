@@ -27,6 +27,7 @@ from n26.library.models import (
     ImproveWeapon,
     ModelCheck,
     ModifyWeaponProfile,
+    RecordAction,
     RemoveSelectedEffects,
     TreatModel,
 )
@@ -291,6 +292,7 @@ def eligible_outcomes(action, fighter):
             "outcome__model_check",
             "outcome__treat_model",
             "outcome__generate_gang_tactic",
+            "outcome__record_action",
         )
     )
     if not any(member.eligibility_counter_id for member in members):
@@ -323,6 +325,7 @@ def _content_snapshot(action):
         "outcome__model_check",
         "outcome__treat_model",
         "outcome__generate_gang_tactic",
+        "outcome__record_action",
     ):
         configured = member.outcome.operation
         if configured is None:
@@ -378,6 +381,8 @@ def _operation_snapshot(configured):
         return weapon_profile_actions.definition(configured)
     if isinstance(configured, (ModelCheck, TreatModel)):
         return model_checks.definition(configured)
+    if isinstance(configured, RecordAction):
+        return {"guidance": configured.guidance}
     if isinstance(configured, GenerateGangTactic):
         return {}
     if isinstance(configured, RemoveSelectedEffects):
@@ -499,6 +504,13 @@ def _outcome_target_snapshot(record, configured, terms, *, quote=None, actor=Non
         )
     if isinstance(configured, (ModelCheck, TreatModel)):
         return model_checks.preview(record, configured, terms)
+    if isinstance(configured, RecordAction):
+        return {
+            "record_only": True,
+            "outcome_name": record.outcome.name,
+            "guidance": configured.guidance,
+            "action_name": record.action.name,
+        }
     if isinstance(configured, GenerateGangTactic):
         from n26.core.tactics import preview_develop
 
@@ -1145,6 +1157,8 @@ def _prepare_outcome(op, record, configured, quote, target):
         record, configured, record.terms, target, quote=quote
     ):
         raise Refusal("The fighter changed. Review this action again.")
+    if isinstance(configured, RecordAction):
+        return lambda: None  # The shared completion event is the entire result.
     if isinstance(configured, (ModifyWeaponProfile, ImproveWeapon)):
         from n26.core import weapon_profile_actions
 
@@ -1302,6 +1316,7 @@ def complete_action(op, record, *, revision, review, outcome):
                 ApplyChanges,
                 RemoveSelectedEffects,
                 GenerateGangTactic,
+                RecordAction,
                 ChangeFittings,
                 ImproveWeapon,
                 ModifyWeaponProfile,
@@ -1327,6 +1342,7 @@ def complete_action(op, record, *, revision, review, outcome):
             "outcome__model_check",
             "outcome__treat_model",
             "outcome__generate_gang_tactic",
+            "outcome__record_action",
         )
         .filter(outcome_id=outcome.pk)
         .first()
@@ -1743,6 +1759,49 @@ def _undo_visit(op, record, expected):
     return record
 
 
+def undoable_record_only_receipt(record):
+    target = record.review.get("target")
+    return (
+        isinstance(target, dict)
+        and target.get("record_only") is True
+        and not (record.payment_id or record.allowance_id)
+    )
+
+
+def record_only_undo_snapshot(record):
+    if record.state != ActionRecord.State.COMPLETED or not undoable_record_only_receipt(
+        record
+    ):
+        raise Refusal("There is no completed action to undo.")
+    return {
+        "record": str(record.pk),
+        "completed": str(record.completed_event_id),
+        "revision": record.revision,
+    }
+
+
+def _undo_record_only(op, record, expected):
+    if (
+        record.state == ActionRecord.State.UNDONE
+        and str(record.pk) == expected.get("record")
+        and str(record.completed_event_id) == expected.get("completed")
+        and expected.get("revision") == record.revision - 1
+    ):
+        return record
+    if expected != record_only_undo_snapshot(record):
+        raise Refusal("This action changed. Review it again before undoing it.")
+    record.state = ActionRecord.State.UNDONE
+    record.revision += 1
+    record.save(update_fields=["state", "revision", "modified"])
+    op.event(
+        record.fighter,
+        LedgerEvent.Kind.ACTION_USE_UNDONE,
+        action_record=record,
+        note=record.review["target"]["action_name"][:255],
+    )
+    return record
+
+
 def credit_only_receipt(record):
     target = record.review.get("target")
     return (
@@ -1808,6 +1867,8 @@ def undo_action(op, record, *, expected):
 
     record = _locked(op, record, historical=True)
     _refuse_unless_owned(op, record.fighter)
+    if undoable_record_only_receipt(record):
+        return _undo_record_only(op, record, expected)
     if is_standard_action(record.action, TRAIN):
         return _undo_train(op, record, expected)
     from n26.core import weapon_profile_actions
