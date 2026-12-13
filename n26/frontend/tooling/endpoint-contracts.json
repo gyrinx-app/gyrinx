@@ -238,6 +238,12 @@
       "n26/frontend/islands/campaign-table/CampaignTable.tsx#CampaignTable.removeEntry postForm"
     ],
     "django_test": "n26/tests/sandbox/test_asset_rolls.py::TestTableCommands::test_json_remove_table_entry_saves_once_and_replays",
-    "react_test": "n26/frontend/islands/campaign-table/CampaignTable.test.tsx::removes a row with its request key and opens the returned page"
+    "react_test": "n26/frontend/islands/campaign-table/CampaignTable.test.tsx::removes a row with its request key and opens the returned page",
+    "recovery_sites": [
+      {
+        "site": "n26/frontend/islands/campaign-table/CampaignTable.tsx#CampaignTable.restore reload",
+        "react_test": "n26/frontend/islands/campaign-table/CampaignTable.test.tsx::a restored editor reloads when a removal is still unconfirmed"
+      }
+    ]
   }
 }
