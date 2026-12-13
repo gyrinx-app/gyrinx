@@ -1,6 +1,17 @@
 from n26.frontend.tooling.export_cotton_recipes import recipes
 
 
+def test_changelog_recipes_keep_cotton_badge_and_sidebar_classes():
+    got = recipes()
+    assert "bg-sky-600" in got["badgeLink"]["solid"]["sky"]
+    assert "bg-amber-100" in got["badgeLink"]["soft"]["amber"]
+    assert "bg-ink-700" in got["badgeLink"]["solid"]["ink"]
+    assert "dark:bg-ink-300" in got["badgeLink"]["solid"]["ink"]
+    assert "is-current" in got["navlistSidebar"]["current"]
+    assert "n26-clamp-2" in got["changelog"]["summary"]
+    assert got["changelog"]["body"].startswith("rich-text")
+
+
 def test_layout_recipes_match_the_wrappers_recognised_by_the_design_check():
     assert recipes()["layout"] == {
         "tight-stack": "space-y-1",
