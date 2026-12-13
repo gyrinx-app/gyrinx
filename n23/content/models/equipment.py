@@ -13,7 +13,7 @@ This module contains:
 - ContentEquipmentEquipmentProfile: Links equipment to other equipment
 """
 
-from typing import ClassVar, Self
+from typing import TYPE_CHECKING, ClassVar, Self
 
 from django.core.exceptions import ObjectDoesNotExist, ValidationError
 from django.db import models
@@ -34,6 +34,11 @@ from n23.models import (
 from .base import Content, ContentManager, ContentQuerySet
 from .weapon import ContentWeaponProfile
 
+if TYPE_CHECKING:
+    from django.db.models.fields.related_descriptors import RelatedManager
+
+    from n23.content.models.injury import ContentEquipmentInjuryLink
+
 # Pack VEHICLE / EXOTIC_BEAST fighters are accompanied by an auto-created
 # ContentEquipment (see ``_ensure_auto_equipment_for_fighter`` in views/pack.py
 # and ``sync_auto_equipment_cost`` in signal_handlers.py). The mapping below
@@ -46,6 +51,9 @@ AUTO_EQUIPMENT_CATEGORY_BY_FIGHTER_CATEGORY = {
 
 
 class ContentEquipmentCategory(Content):
+    # Django fills this when prefetch_related runs.
+    _prefetched_objects_cache: dict[str, list[object]]
+
     name = models.CharField(max_length=255, unique=True)
     group = models.CharField(max_length=255, choices=equipment_category_group_choices)
     restricted_to = models.ManyToManyField(
@@ -389,6 +397,13 @@ class ContentEquipment(FighterCostMixin, Content):
     Represents an item of equipment that a fighter may acquire.
     Can be a weapon or other piece of gear. Cost and rarity are tracked.
     """
+
+    # Reverse names. injury_links is set on ContentEquipmentInjuryLink.
+    # contentweaponprofile_set is the default for ContentWeaponProfile.equipment.
+    # upgrades is set on ContentEquipmentUpgrade.equipment.
+    injury_links: RelatedManager[ContentEquipmentInjuryLink]
+    contentweaponprofile_set: RelatedManager[ContentWeaponProfile]
+    upgrades: RelatedManager[ContentEquipmentUpgrade]
 
     name = models.CharField(max_length=255, db_index=True)
     description = models.TextField(blank=True)

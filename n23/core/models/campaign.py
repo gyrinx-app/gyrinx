@@ -1,11 +1,11 @@
 import logging
 import random
-from typing import TYPE_CHECKING, ClassVar
+from typing import TYPE_CHECKING
 
 from django.conf import settings
 from django.contrib.auth import get_user_model
 from django.core import validators
-from django.core.exceptions import ObjectDoesNotExist, ValidationError
+from django.core.exceptions import ValidationError
 from django.db import models, transaction
 from simple_history.models import HistoricalRecords
 
@@ -18,6 +18,7 @@ User = get_user_model()
 if TYPE_CHECKING:
     from django.db.models.fields.related_descriptors import RelatedManager
 
+    from gyrinx.history_aware_manager import HistoryAwareQuerySet
     from n23.core.models.battle import Battle
 
 pylist = list  # Alias for type hinting JSONField to use list type
@@ -493,10 +494,6 @@ class CampaignContentPack(models.Model):
     signals. If we ever want a `required`-flip audit trail, log a
     ``CampaignAction`` instead."""
 
-    # Bare ``models.Model``: Django creates ``objects`` and ``DoesNotExist``
-    # in the metaclass. The declarations are for type checkers only.
-    DoesNotExist: ClassVar[type[ObjectDoesNotExist]]
-
     campaign = models.ForeignKey(
         Campaign,
         related_name="pack_links",
@@ -596,7 +593,11 @@ class CampaignAction(AppBase):
         ordering = ["-created"]  # Most recent first
 
     def __str__(self):
-        return f"{self.user.username}: {self.description[:50]}..."
+        user = self.user
+        if user is None:
+            # SET_NULL allows a missing user. The old code raised AttributeError.
+            raise AttributeError("user")
+        return f"{user.get_username()}: {self.description[:50]}..."
 
     def roll_dice(self):
         """Roll the specified number of D6 dice and store results"""
@@ -616,6 +617,8 @@ class CampaignAction(AppBase):
 
 class CampaignAssetType(AppBase):
     """Type of asset that can be held in a campaign (e.g., Territory, Relic)"""
+
+    assets: RelatedManager[CampaignAsset, HistoryAwareQuerySet[CampaignAsset]]
 
     campaign = models.ForeignKey(
         Campaign,
@@ -665,6 +668,8 @@ class CampaignAssetType(AppBase):
 
 class CampaignAsset(AppBase):
     """An asset that can be held by a list in a campaign"""
+
+    sub_assets: RelatedManager[CampaignSubAsset, HistoryAwareQuerySet[CampaignSubAsset]]
 
     asset_type = models.ForeignKey(
         CampaignAssetType,

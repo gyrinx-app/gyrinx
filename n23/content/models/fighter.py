@@ -8,6 +8,7 @@ This module contains:
 """
 
 import logging
+from typing import TYPE_CHECKING
 
 from django.core.exceptions import ValidationError
 from django.db import models
@@ -20,6 +21,11 @@ from simple_history.models import HistoricalRecords
 from n23.models import FighterCategoryChoices
 
 from .base import Content, ContentManager, ContentQuerySet
+
+if TYPE_CHECKING:
+    from django.db.models.fields.related_descriptors import RelatedManager
+
+    from n23.content.models.equipment_list import ContentFighterEquipmentListItem
 
 logger = logging.getLogger(__name__)
 
@@ -168,6 +174,11 @@ class ContentFighter(Content):
     Represents a fighter or character archetype. Includes stats, base cost,
     and relationships to skills, rules, and a house/faction.
     """
+
+    # Default reverse name of ContentFighterEquipmentListItem.fighter.
+    contentfighterequipmentlistitem_set: RelatedManager[ContentFighterEquipmentListItem]
+    # Django fills this when prefetch_related runs.
+    _prefetched_objects_cache: dict[str, list[object]]
 
     help_text = "The Content Fighter captures archetypal information about a fighter from the rulebooks."
     type = models.CharField(max_length=255)

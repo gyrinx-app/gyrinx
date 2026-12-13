@@ -40,6 +40,8 @@ from gyrinx.base_models import AppBase
 if TYPE_CHECKING:
     from django.db.models.fields.related_descriptors import RelatedManager
 
+    from gyrinx.history_aware_manager import HistoryAwareQuerySet
+
 __all__ = [
     "Crew",
     "CrewMember",
@@ -181,7 +183,9 @@ def default_included_categories():
 class Crew(AppBase):
     """A gang's crew for one battle: the recipe, then the frozen attendees."""
 
-    members: RelatedManager[CrewMember]
+    members: RelatedManager[CrewMember, HistoryAwareQuerySet[CrewMember]]
+    line_items: RelatedManager[CrewLineItem, HistoryAwareQuerySet[CrewLineItem]]
+    stash_items: RelatedManager[CrewStashItem, HistoryAwareQuerySet[CrewStashItem]]
 
     DRAFT = "draft"
     LOCKED = "locked"
