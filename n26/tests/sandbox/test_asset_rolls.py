@@ -2418,3 +2418,14 @@ class TestTableCommands:
             assert body["errors"]
             assert "nextUrl" not in body
         assert AssetTable.objects.filter(name="Dust Falls Turf").count() == 1
+
+    def test_a_signed_out_json_post_asks_for_sign_in(self, client, campaign):
+        response = json_post(
+            client, reverse("n26-campaign-tables", args=[campaign.pk]), {}
+        )
+        assert response.status_code == 401
+        assert response.json()["error"] == "Sign in again to save this change."
+        assert (
+            client.get(reverse("n26-campaign-tables", args=[campaign.pk])).status_code
+            == 302
+        )

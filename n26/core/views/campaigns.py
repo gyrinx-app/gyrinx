@@ -2865,7 +2865,7 @@ def unarchive_addition(request, pk, member_pk, kind):
     )
 
 
-@login_required
+@_campaign_form_login
 def campaign_tables(request, pk):
     """Open or close tables for every gang, grouped by Holding asset type.
 
@@ -2875,13 +2875,13 @@ def campaign_tables(request, pk):
     return campaign_tables_page(request, pk)
 
 
-@login_required
+@_campaign_form_login
 def new_table(request, pk):
     """Create a campaign table and redirect to its entry editor."""
     return new_table_page(request, pk)
 
 
-@login_required
+@_campaign_form_login
 def campaign_table(request, pk, table_pk):
     """Edit a campaign table and display its die coverage.
 
@@ -2891,7 +2891,7 @@ def campaign_table(request, pk, table_pk):
     return campaign_table_page(request, pk, table_pk)
 
 
-@login_required
+@_campaign_form_login
 def remove_table_entry(request, pk, table_pk, entry_pk):
     """Remove a campaign table entry on POST; redirect GET without changing it."""
     return remove_table_entry_page(request, pk, table_pk, entry_pk)
