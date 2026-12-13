@@ -284,3 +284,47 @@ test("an open choice and its dismiss share one tinted group", () => {
     expect(choose.className).not.toContain("bg-transparent");
     expect(dismiss.className).toContain("n26-button-tint");
 });
+
+test("a held injury uses the same vertical padding as Add", () => {
+    render(
+        <ModelCard
+            card={{
+                ...card,
+                details: [
+                    {
+                        key: "injuries",
+                        label: "Lasting Injuries",
+                        editHref: "",
+                        parts: [
+                            {
+                                kind: "choice",
+                                key: "injury",
+                                chosen: "Head Injury",
+                                prompt: "Add",
+                                control: {
+                                    key: "injury",
+                                    label: "Lasting Injuries",
+                                    href: "/injury/",
+                                    back: "/equip/",
+                                    dismissHref: "/dismiss-injury/",
+                                    restoreHref: "",
+                                    resolved: true,
+                                    full: false,
+                                    several: true,
+                                    followsStatus: false,
+                                },
+                            },
+                        ],
+                    },
+                ],
+            }}
+            csrfToken="fresh"
+            frozen={false}
+        />,
+    );
+    const injury = screen.getByRole("link", { name: "Head Injury" });
+    const add = screen.getByRole("link", { name: "Add" });
+    expect(injury.className).toContain("py-0.5!");
+    expect(add.className).toContain("py-0.5!");
+    expect(injury.closest("dd")).toBe(add.closest("dd"));
+});

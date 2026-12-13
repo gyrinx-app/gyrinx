@@ -93,7 +93,32 @@ class TestChoiceControls:
         assert "bg-ink-100" in legacy["class"]
         assert "bg-transparent" in held["class"]
         assert "px-0!" in held["class"]
+        assert "py-0.5!" in held["class"]
         assert held.find_parent(class_="n26-choice-actions") is None
+
+    def test_a_held_injury_matches_the_add_button_beside_it(self):
+        card = card_with(
+            choices=[
+                ChoiceLine(
+                    "Lasting Injuries",
+                    "Head Injury",
+                    href="/injury/",
+                    takes_several=True,
+                    is_full=False,
+                    dismiss_href="/dismiss/",
+                    back="/back/",
+                )
+            ]
+        )
+        html = card_html(card, "edit")
+        links = html.find_all("a", href="/injury/")
+        injury = next(
+            link for link in links if link.get_text(strip=True) == "Head Injury"
+        )
+        add = next(link for link in links if link.get_text(strip=True) == "Add")
+        assert "py-0.5!" in injury["class"]
+        assert "py-0.5!" in add["class"]
+        assert injury.find_parent("dd") is add.find_parent("dd")
 
 
 class TestGearRowBaseline:
