@@ -294,3 +294,26 @@ def test_new_tables_can_reference_each_other(graph):
             [("seed", models.ForeignKey("orchard.Seed", on_delete=models.CASCADE))],
         ),
     )
+
+
+def test_new_table_enabling_foreign_key_can_break_old_deletes(graph):
+    result = risks(
+        graph,
+        m.CreateModel(
+            "Seed",
+            [
+                (
+                    "tree",
+                    models.ForeignKey(
+                        "orchard.Tree", on_delete=models.CASCADE, db_constraint=False
+                    ),
+                )
+            ],
+        ),
+        m.AlterField(
+            "seed", "tree", models.ForeignKey("orchard.Tree", on_delete=models.CASCADE)
+        ),
+    )
+    assert len(result) == 1
+    assert "2 AlterField" in result[0]
+    assert "Old deletes" in result[0]

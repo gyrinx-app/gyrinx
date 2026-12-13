@@ -109,7 +109,7 @@ def _risks(op, state, app, created):
     ):
         yield "Old queries can still reference this name. Deploy code that no longer uses it and drain rollback revisions first."
     elif type(op) in (m.AddField, m.AlterField):
-        if type(op) is m.AddField:
+        if type(op) is m.AddField or (app, model) in created:
             yield from _relation_risks(app, model, [(op.name, op.field)], created)
         if (app, model) not in created:
             yield from _field_risks(op, state, app)
