@@ -6,16 +6,20 @@ on the page that supplied the card.
 """
 
 from dataclasses import dataclass
+from typing import TYPE_CHECKING
 from urllib.parse import urlencode
 
 from n26.library.models.assignable import Family, Weapon, slots_of
+
+if TYPE_CHECKING:
+    from n26.core.models.gang import Gang
 
 
 @dataclass(frozen=True)
 class EquipHost:
     """The assignment roots and return address behind an equip screen."""
 
-    gang: object
+    gang: Gang
     at: str
     roots: tuple
     miniature: object | None = None

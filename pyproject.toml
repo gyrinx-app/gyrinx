@@ -272,7 +272,7 @@ exclude = [
     # analytics/: third-party stub limits (streamlit, pandas, plotly).
     # All 9 modules fail. sqlalchemy does not resolve here either.
     "analytics",
-    # backlog: 46 files still fail under ty 1.4.0 and django-stubs 6.1.3; remove as each file is fixed
+    # backlog: 27 files still fail under ty 1.4.0 and django-stubs 6.1.3; remove as each file is fixed
     "gyrinx/settings_prod.py",
     "gyrinx/site/models.py",
     "gyrinx/tasks/provisioning.py",
@@ -286,38 +286,21 @@ exclude = [
     "n23/core/models/list/virtual.py",
     "n23/core/views/fighter/equipment.py",
     "n23/core/views/pack.py",
-    "n26/core/action_records.py",
     "n26/core/action_stages.py",
     "n26/core/action_workflow.py",
-    "n26/core/admin.py",
-    "n26/core/advancements.py",
-    "n26/core/augmentations.py",
-    "n26/core/campaigns.py",
     "n26/core/crew_workflow.py",
-    "n26/core/cycle_selection.py",
-    "n26/core/cycles.py",
     "n26/core/hire_workflow.py",
-    "n26/core/options_workflow.py",
     "n26/core/post_battle.py",
-    "n26/core/post_cycle.py",
-    "n26/core/render.py",
-    "n26/core/views/battles.py",
-    "n26/core/views/campaigns.py",
-    "n26/core/views/owned.py",
-    "n26/core/views/scenarios.py",
+    # Gallery tests. BeautifulSoup Tag | None and User.objects; not an application module.
     "n26/designsystem/tests.py",
+    # Codegen. FlowStep state flags are bools where the drawn fields want str.
     "n26/frontend/tooling/export_cotton_recipes.py",
     "n26/library/authoring.py",
     "n26/library/conversion/affiliation.py",
-    "n26/library/empty_affiliations.py",
     "n26/library/ingest.py",
-    "n26/library/item_restrictions.py",
     "n26/library/models/assignable.py",
-    "n26/library/models/modifier.py",
-    "n26/library/models/slots.py",
     "n26/library/specs.py",
     "n26/library/standard_content.py",
-    "n26/library/territory_boon_choices.py",
     "n26/library/views.py",
 ]
 

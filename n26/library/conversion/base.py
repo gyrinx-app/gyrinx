@@ -22,22 +22,36 @@ production run. Local timings omit production database network latency.
 import logging
 from contextlib import contextmanager
 from dataclasses import dataclass, field
+from typing import Protocol
 
 from django.db import transaction
+
+
+class _Pack(Protocol):
+    slug: str
+
+
+class _NamedCarrier(Protocol):
+    """A library row that carries modifiers. Callers read its identity, name and pack."""
+
+    pk: object
+    name: str
+    pack: _Pack
+
 
 logger = logging.getLogger(__name__)
 
 
-def carriers_of(modifier):
+def carriers_of(modifier) -> list[tuple[str, _NamedCarrier]]:
     """Find all library carriers of a modifier before detaching or deleting it."""
     from django.apps import apps as django_apps
 
-    found = []
+    found: list[tuple[str, _NamedCarrier]] = []
     for model in django_apps.get_app_config("library").get_models():
         if not any(f.name == "modifiers" for f in model._meta.many_to_many):
             continue
         for row in model.objects.filter(modifiers=modifier):
-            found.append((model.__name__, row))
+            found.append((model.__name__, row))  # ty: ignore[invalid-argument-type]  # get_models() yields Model; these carriers have pk and pack
     return found
 
 

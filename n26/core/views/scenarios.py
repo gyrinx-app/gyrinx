@@ -199,10 +199,14 @@ def _render_generator(request, *, dialog=None, dialog_form=None, data=None):
         + picks_query
     )
     dialog_props = None
-    if dialog:
+    if dialog and dialog_form is not None:
         from django.middleware.csrf import get_token
 
-        battles = list(dialog_form.fields["battle"].queryset) if dialog == SAVE else []
+        battles = (
+            list(dialog_form.fields["battle"].queryset)  # ty: ignore[missing-union-attribute]  # choice field; BaseForm.fields values are typed as Field
+            if dialog == SAVE
+            else []
+        )
         if dialog == SAVE and not dialog_form.is_bound:
             selected = next(
                 (b for b in battles if str(b.pk) == connection.get("battle")), None
@@ -218,7 +222,7 @@ def _render_generator(request, *, dialog=None, dialog_form=None, data=None):
             "rolls": rolls,
             "campaigns": [
                 {"value": str(c.pk), "label": c.name}
-                for c in dialog_form.fields["campaign"].queryset
+                for c in dialog_form.fields["campaign"].queryset  # ty: ignore[missing-union-attribute]  # choice field; BaseForm.fields values are typed as Field
             ],
             "campaign": str(dialog_form["campaign"].value() or ""),
             "battles": [

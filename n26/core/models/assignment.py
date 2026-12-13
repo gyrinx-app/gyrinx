@@ -26,7 +26,7 @@ from n26.core.constraints import NamesAnAssignable, exactly_one_of
 from n26.core.models.abstract import Archived, Base
 from n26.core.models.gang import Gang
 from n26.core.models.ledger import LedgerEntry
-from n26.core.models.settings import ChosenProfileOption
+from n26.core.models.settings import ChosenProfileOption, CounterValue
 from n26.core.models.stash import Stash
 
 # Miniature imports Assignment, so a runtime import cycles.
@@ -95,6 +95,8 @@ class Assignment(NamesAnAssignable, Base, Archived):
     materialised_for_id: object | None
     ledger_entry: LedgerEntry
     chosen_options: ModelObjects[ChosenProfileOption]
+    # Reverse one-to-one from CounterValue.assignment.
+    counter_value: CounterValue
 
     profile = models.ForeignKey(
         "library.Profile",

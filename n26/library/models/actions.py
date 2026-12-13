@@ -143,6 +143,8 @@ class Action(Content, Assignable, UsableBy):
     """
 
     use_price: RelatedManager[ActionPriceComponent]
+    # Reverse relation from ActionOutcome.action.
+    outcomes: RelatedManager[ActionOutcome]
 
     family = Family.MODEL
 

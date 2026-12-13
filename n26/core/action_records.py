@@ -613,7 +613,7 @@ def battle_action_for_slot(anchor, *, record=None):
     if (
         owner
         and owner.allowance_id
-        and owner.allowance.source_kind == ActionAllowance.Source.BATTLE
+        and owner.allowance.source_kind == ActionAllowance.Source.BATTLE  # ty: ignore[missing-union-attribute]  # allowance_id is set, so the allowance row is present
     ):
         return owner
     return None
@@ -1245,8 +1245,8 @@ def _review_target_matches(record, configured, terms, reviewed, *, quote=None):
         and "effect_text_version" not in reviewed
         and {
             **reviewed,
-            "effect": current["effect"],
-            "effect_text_version": current["effect_text_version"],
+            "effect": current["effect"],  # ty: ignore[invalid-argument-type]  # ty keeps the list from the isinstance branch; a ResolveAdvancement snapshot is a dict
+            "effect_text_version": current["effect_text_version"],  # ty: ignore[invalid-argument-type]  # ty keeps the list from the isinstance branch; a ResolveAdvancement snapshot is a dict
         }
         == current
         and "effect" in reviewed

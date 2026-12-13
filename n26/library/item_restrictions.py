@@ -13,8 +13,12 @@ writing them again.
 """
 
 from dataclasses import dataclass
+from typing import TYPE_CHECKING
 
 from django.conf import settings
+
+if TYPE_CHECKING:
+    from n26.library.models.assignable import UsableBy
 from django.db import transaction
 
 
@@ -101,12 +105,12 @@ def listable_kinds():
     found = []
     for column in ENTRY_ASSIGNABLE_FIELDS:
         model = CollectionEntry._meta.get_field(column).related_model
-        if issubclass(model, UsableBy):
+        if model is not None and issubclass(model, UsableBy):
             found.append((column, model))
     return found
 
 
-def _restricted_and_listed(column, model):
+def _restricted_and_listed(column, model: type[UsableBy]):
     """The rows of one kind that some entry lists and that name at least
     one fighter entry, with their packs and profiles read alongside."""
     from n26.library.models import CollectionEntry
@@ -176,7 +180,10 @@ def find():
                     pk=str(row.pk),
                     label=_label(row),
                     pack="" if pack is None else _pack_words(pack.slug, pack.name),
-                    profile_ids=tuple(str(profile.pk) for profile in profiles),
+                    profile_ids=tuple(
+                        str(profile.pk)  # ty: ignore[missing-attribute]  # usable_by_profiles yields profiles
+                        for profile in profiles
+                    ),
                     profiles=tuple(str(profile) for profile in profiles),
                     lists=lists.get(str(row.pk), ()),
                 )

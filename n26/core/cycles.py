@@ -148,7 +148,7 @@ def _load_locked(campaign):
                 c.effects,
             ),
             s.CycleSource(
-                s.PlannedPosition(str(c.source_plan_id), c.source_position)
+                s.PlannedPosition(str(c.source_plan_id), c.source_position)  # ty: ignore[invalid-argument-type]  # cycle_source_complete sets source_position when source_plan_id is set
                 if c.source_plan_id is not None
                 else None,
                 c.source_step,
@@ -884,7 +884,7 @@ def configure(
             raise Refusal("Select an initial cycle within the first 1,000 cycles.")
         definition_value = template_from_data(
             template.name if template else "Custom",
-            definition if definition is not None else template.definition,
+            definition if definition is not None else template.definition,  # ty: ignore[missing-union-attribute]  # the refusal above returns when both template and definition are missing
         )
         if (
             mode == "fixed"
