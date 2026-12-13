@@ -134,6 +134,13 @@ def test_hash_comment_flags_cotton_directories_djlint_skips(
     assert "gyrinx/templates/cotton/badge.html:3:" in verbatim
     assert "n26/core/templates/cotton/n26/note.html" not in verbatim
 
+    library.write_text(
+        '{{ "{% comment %}" }}\n{#\nleak\n#}\n{{ "{% endcomment %}" }}\n'
+    )
+    assert runner.main(["hash-comment"]) == 1
+    quoted = capsys.readouterr().out
+    assert "gyrinx/templates/cotton/badge.html:2:" in quoted
+
 
 def test_microcopy_warn_exits_0_and_hook_exits_2(tmp_path, monkeypatch, capsys):
     """A warning prints and exits 0. --hook prints it on stderr and exits 2."""

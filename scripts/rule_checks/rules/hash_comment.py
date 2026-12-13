@@ -7,8 +7,10 @@ use ``{% comment %}``.
 
 A span inside ``{% comment %}`` does not render, so it is not a match.
 ``{# #}`` does not open that block, even when it contains the words
-``{% comment %}``. ``{% verbatim %}`` is text, so a span there still
-fails. A ``{#`` with no ``#}`` later in the file is not a match.
+``{% comment %}``. Neither does ``{{ "{% comment %}" }}``: that is a
+variable, so the quoted tag is text. ``{% verbatim %}`` is text, so a
+span there still fails. A ``{#`` with no ``#}`` later in the file is
+not a match.
 
 djlint D058 reports the live span in the templates it lints. These two
 directories are excluded from djlint, because a trailing newline there
@@ -28,8 +30,10 @@ COTTON_DIRS = (
     Path("n26") / "core" / "templates" / "cotton",
 )
 WHY = "{# #} crosses a newline, so Django renders it as page text. Use {% comment %}."
-# Same lexer as the safe rule: a tag or {# #} does not cross a newline.
-_TOKEN = re.compile(r"\{%.*?%\}|\{#.*?#\}")
+# Same lexer as the safe rule: a tag, variable, or {# #} does not cross
+# a newline. The variable alternative comes before a search could treat
+# {% comment %} inside {{ }} as a tag.
+_TOKEN = re.compile(r"\{%.*?%\}|\{\{.*?\}\}|\{#.*?#\}")
 
 
 def run(root: Path) -> list[Finding]:
@@ -60,8 +64,9 @@ def _comment_bodies(text: str) -> list[tuple[int, int]]:
     """Interiors of ``{% comment %}`` blocks. Offsets stay in ``text``.
 
     ``{% verbatim %}`` is raw text until its closer, so a comment tag
-    inside it does not open a block. A ``{# #}`` comment is skipped, so
-    one that contains ``{% comment %}`` does not open a block either.
+    inside it does not open a block. A ``{# #}`` comment and a ``{{ }}``
+    variable are skipped, so ``{% comment %}`` inside either does not
+    open a block.
     """
     bodies: list[tuple[int, int]] = []
     in_comment = False
@@ -69,7 +74,7 @@ def _comment_bodies(text: str) -> list[tuple[int, int]]:
     verbatim_end: str | None = None
     for match in _TOKEN.finditer(text):
         token = match.group(0)
-        if token.startswith("{#"):
+        if token.startswith(("{#", "{{")):
             continue
         content = token[2:-2].strip()
         if verbatim_end is not None:
