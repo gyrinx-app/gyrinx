@@ -255,8 +255,10 @@ def build_flatpage_presentation(
     )
 
     try:
-        introduction = page.options.introduction
-    except FlatPage.options.RelatedObjectDoesNotExist:
+        # Reverse one-to-one from FlatPageOptions. Stubs on FlatPage do not
+        # see a related name declared on the other model.
+        introduction = page.options.introduction  # ty: ignore[missing-attribute]
+    except FlatPage.options.RelatedObjectDoesNotExist:  # ty: ignore[invalid-attribute-access, missing-attribute]
         introduction = ""
 
     return FlatPagePresentation(

@@ -1,7 +1,8 @@
 import json
 import logging
 from collections import defaultdict
-from datetime import timedelta
+from datetime import datetime, timedelta
+from typing import TypedDict
 
 from django.contrib import admin
 from django.contrib.auth import get_user_model
@@ -19,7 +20,17 @@ User = get_user_model()
 logger = logging.getLogger(__name__)
 
 
-class AnalyticsAdminSite(admin.site.__class__):
+class _ChartDataset(TypedDict):
+    label: str
+    data: list[int]
+    borderColor: str
+    backgroundColor: str
+    tension: float
+
+
+# The live admin site class is whatever was installed before this module.
+# ty sees that expression as ``type[AdminSite]``, which is not a class base.
+class AnalyticsAdminSite(admin.site.__class__):  # ty: ignore[unsupported-base]
     def get_urls(self):
         urls = super().get_urls()
         custom_urls = [
@@ -155,7 +166,7 @@ class AnalyticsAdminSite(admin.site.__class__):
         for i, (event_type, date_data) in enumerate(series_data.items()):
             series_values = []
             for date_str in all_dates:
-                date_obj = timezone.datetime.strptime(date_str, "%Y-%m-%d").date()
+                date_obj = datetime.strptime(date_str, "%Y-%m-%d").date()
                 series_values.append(date_data.get(date_obj, 0))
 
             datasets.append(
@@ -177,7 +188,7 @@ class AnalyticsAdminSite(admin.site.__class__):
         series = growth_series(edition)
         counts_by_series = [s.daily_counts(start_date) for s in series]
 
-        datasets = [
+        datasets: list[_ChartDataset] = [
             {
                 "label": s.label,
                 "data": [],

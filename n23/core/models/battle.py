@@ -7,6 +7,7 @@ from simple_history.models import HistoricalRecords
 
 from gyrinx.base_models import AppBase
 from gyrinx.state_machine import StateMachine, StateMachineDescriptor
+from n23.content.models.battle import ContentBattleRoleOption
 
 User = get_user_model()
 
@@ -43,8 +44,10 @@ class Battle(AppBase):
         (RESULT_DRAW, "Draw"),
     ]
 
+    # ``finalize`` replaces this with the descriptor. The annotation is that
+    # installed descriptor; instance access goes through ``__get__``.
     states: StateMachineDescriptor
-    states = StateMachine(
+    states = StateMachine(  # ty: ignore[invalid-assignment]
         states=[
             (PRE_BATTLE, "Pre-battle"),
             (IN_PROGRESS, "In progress"),
@@ -281,8 +284,10 @@ class Battle(AppBase):
         result = [groups[key] for key in order]
         result.sort(
             key=lambda g: (
-                g["role_option"] is None,
-                g["role_option"].name if g["role_option"] else "",
+                not isinstance(g["role_option"], ContentBattleRoleOption),
+                g["role_option"].name
+                if isinstance(g["role_option"], ContentBattleRoleOption)
+                else "",
             )
         )
         return result

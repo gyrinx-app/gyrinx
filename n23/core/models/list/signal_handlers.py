@@ -120,6 +120,9 @@ def create_related_objects(sender, instance, **kwargs):
             )
 
         profile = equipment_fighter_profile.first()
+        # ``exists()`` already selected a row. ``first()`` is still ``None``
+        # in the stubs.
+        assert profile is not None
 
         if profile.content_fighter == instance.list_fighter.content_fighter:
             raise ValueError(

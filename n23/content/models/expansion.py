@@ -13,7 +13,7 @@ This module contains:
 
 import logging
 from dataclasses import dataclass
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, TypedDict
 
 from django.core.exceptions import ValidationError
 from django.db import models
@@ -27,6 +27,8 @@ from n23.models import FighterCategoryChoices, format_cost_display
 from .base import Content
 
 if TYPE_CHECKING:
+    from django.db.models.fields.related_descriptors import RelatedManager
+
     from n23.core.models.list import List, ListFighter
 
 logger = logging.getLogger(__name__)
@@ -48,11 +50,19 @@ class ExpansionRuleInputs:
     fighter_category: str | None = None
 
 
+class _ExpansionEquipment(TypedDict):
+    cost: object
+    profiles: dict[object, object]
+
+
 class ContentEquipmentListExpansion(Content):
     """
     Represents an expansion to equipment lists based on certain conditions.
     When all rules match for a fighter/list, the expansion items become available.
     """
+
+    # Reverse accessor from ContentEquipmentListExpansionItem.
+    items: RelatedManager[ContentEquipmentListExpansionItem]
 
     help_text = "An expansion to equipment lists that applies based on gang attributes, house, or fighter categories."
     name = models.CharField(
@@ -89,6 +99,7 @@ class ContentEquipmentListExpansion(Content):
         from .attribute import ContentAttribute  # noqa: F401
 
         input_list = rule_inputs.list
+        assert input_list is not None
         input_fighter = rule_inputs.fighter
         input_fighter_category = rule_inputs.fighter_category
 
@@ -179,7 +190,7 @@ class ContentEquipmentListExpansion(Content):
         expansions = cls.get_applicable_expansions(rule_inputs)
 
         # Get all equipment IDs and profile IDs from applicable expansions
-        equipment_data = {}  # Maps equipment_id -> {cost, profiles: {profile_id: cost}}
+        equipment_data: dict[object, _ExpansionEquipment] = {}
 
         # Prefetch items to avoid N+1 queries
         prefetched_expansions = cls.objects.filter(
@@ -380,6 +391,7 @@ class ContentEquipmentListExpansionRuleByAttribute(ContentEquipmentListExpansion
     def match(self, rule_inputs: ExpansionRuleInputs) -> bool:
         """Check if the list has the required attribute value."""
         list_obj = rule_inputs.list
+        assert list_obj is not None
 
         # Get the list's attribute values for this attribute
         list_values = list_obj.attributes.filter(
@@ -472,7 +484,8 @@ class ContentEquipmentListExpansionRuleByFighterCategory(
 
     def __str__(self):
         categories = ", ".join(
-            FighterCategoryChoices(cat).label for cat in self.fighter_categories[:3]
+            str(FighterCategoryChoices(cat).label)
+            for cat in self.fighter_categories[:3]
         )
         if len(self.fighter_categories) > 3:
             categories += "..."

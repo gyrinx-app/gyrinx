@@ -140,9 +140,9 @@ class BadgeSelectionForm(forms.Form):
         self.user = kwargs.pop("user")
         super().__init__(*args, **kwargs)
         self.profile = self.user.profile
-        self.fields["selected_badge"].choices = badge_choices(
-            self.profile.available_badges
-        )
+        selected_badge = self.fields["selected_badge"]
+        assert isinstance(selected_badge, forms.ChoiceField)
+        selected_badge.choices = badge_choices(self.profile.available_badges)
         # Use the resolved selection so the form matches the displayed badge.
         if self.profile.selected_badge == HIDE_BADGE:
             initial = HIDE_BADGE
@@ -183,7 +183,9 @@ class TimezoneForm(forms.Form):
         self.user = kwargs.pop("user")
         self.request = request
         super().__init__(*args, **kwargs)
-        self.fields["timezone"].choices = timezone_choices()
+        timezone_field = self.fields["timezone"]
+        assert isinstance(timezone_field, forms.ChoiceField)
+        timezone_field.choices = timezone_choices()
         initial = stored_timezone(self.user)
         if not initial and request is not None:
             initial = detect_timezone(request)
