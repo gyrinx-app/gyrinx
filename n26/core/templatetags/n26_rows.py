@@ -2,7 +2,6 @@
 
 from django import template
 
-from n26.core.printing import detail_columns
 from n26.core.rows import choice_rows, part_text, row_text, visible_parts
 
 register = template.Library()
@@ -16,11 +15,6 @@ def composed_choices(choices):
 @register.filter
 def read_row(row):
     return row_text(row)
-
-
-@register.simple_tag
-def campaign_columns(campaign):
-    return detail_columns(campaign)
 
 
 @register.filter

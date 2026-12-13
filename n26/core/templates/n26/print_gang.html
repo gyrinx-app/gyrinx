@@ -1,191 +1,20 @@
-{% load richtext n26_rows %}
-{% load static %}
+{% load react static %}
 <!DOCTYPE html>
 <html lang="en-gb">
     <head>
         <meta charset="utf-8">
         {% comment %}
-        Render a standalone print target with only a screen-only crew toolbar outside
-        the sheet.
+        @page is document-wide. Keep it in the first response so the browser
+        sizes the paper before the sheet island mounts.
         {% endcomment %}
         <meta name="viewport" content="width=device-width, initial-scale=1">
-        <meta name="description"
-              content="A printable {% if crew_sheet %}crew{% else %}gang{% endif %} sheet.">
-        <title>Print — {{ gang.name }}{% if crew_sheet %} crew{% endif %}</title>
+        <meta name="description" content="{{ document.description }}">
+        <title>{{ document.title }}</title>
         <link rel="stylesheet" href="{% static 'designsystem/app.css' %}">
+        <style>@page { size: {{ document.page }} {{ document.orientation }}; margin: {{ document.margin }}; }</style>
     </head>
     <body>
-        {% if crew_sheet %}
-            <nav aria-label="Crew print controls"
-                 class="flex flex-wrap items-center justify-between gap-3 border-b border-box-border bg-surface px-4 py-3 print:hidden">
-                <c-n26.link href="{{ crew_url }}">
-                    Back to crew
-                </c-n26.link>
-                <c-ui.button type="button" onclick="window.print()" data-busy="off">
-                    <span class="flex items-center justify-center gap-2">
-                        <c-n26.icon name="printer" class="size-4" />
-                        Print
-                    </span>
-                </c-ui.button>
-            </nav>
-        {% endif %}
-        <c-n26.print.sheet fit="1" scroll="1" orientation="{{ orientation|default:'portrait' }}">
-            {% if crew_sheet %}
-                <c-n26.print.card title="{{ gang.name }} crew"
-                                  subtitle="{{ battle.title }} · {{ battle.date|date:'j F Y' }}">
-                    <c-n26.print.columns>
-                        <c-n26.print.column>
-                            <c-n26.print.entry label="Starting crew">
-                                {{ crew_sheet.starting|length }} · {{ crew_sheet.starting_rating }}¢
-                            </c-n26.print.entry>
-                        </c-n26.print.column>
-                        <c-n26.print.column>
-                            <c-n26.print.entry label="Reinforcements">
-                                {{ crew_sheet.reserves|length }}{% if crew_sheet.reserves %} · {{ crew_sheet.reserve_rating }}¢{% endif %}
-                            </c-n26.print.entry>
-                            {% if not crew_sheet.crew.confirmed %}<c-n26.print.entry label="Crew">Draft</c-n26.print.entry>{% endif %}
-                        </c-n26.print.column>
-                    </c-n26.print.columns>
-                </c-n26.print.card>
-            {% elif include_header %}
-                {% comment %}
-                Keep the gang header in a card so print fragmentation preserves it as a
-                complete block.
-                {% endcomment %}
-                <c-n26.print.card title="{{ gang.name }}"
-                                  subtitle="{{ gang.gang_type.name }}"
-                                  badge="{{ gang.wealth }}¢">
-                    <c-n26.print.columns>
-                        <c-n26.print.column>
-                            <c-n26.print.entry label="Rating">
-                                {{ gang.rating }}¢
-                            </c-n26.print.entry>
-                            <c-n26.print.entry label="Credits">
-                                {{ gang.credits }}¢
-                            </c-n26.print.entry>
-                        </c-n26.print.column>
-                        <c-n26.print.column>
-                            <c-n26.print.entry label="Stash">
-                                {{ stash_rating }}¢
-                            </c-n26.print.entry>
-                            <c-n26.print.entry label="Wealth">
-                                {{ gang.wealth }}¢
-                            </c-n26.print.entry>
-                        </c-n26.print.column>
-                    </c-n26.print.columns>
-                </c-n26.print.card>
-            {% endif %}
-            {% if campaign %}
-                <c-n26.print.card title="{{ campaign.name }}">
-                    {% campaign_columns campaign as columns %}
-                    <c-n26.print.columns>
-                        {% for column in columns %}
-                            <c-n26.print.column>
-                                {% for group in column %}
-                                    <c-n26.print.entry label="{{ group.label }}">
-                                        {% include "n26/includes/print_row_parts.html" %}
-                                    </c-n26.print.entry>
-                                {% endfor %}
-                            </c-n26.print.column>
-                        {% endfor %}
-                    </c-n26.print.columns>
-                </c-n26.print.card>
-            {% endif %}
-            {% if include_notes and gang.notes and not crew_sheet %}
-                <c-n26.print.card title="Notes">
-                    {{ gang.notes|safe_rich_text }}
-                </c-n26.print.card>
-            {% endif %}
-            {% if include_stash and stash %}
-                <c-n26.print.card title="Stash" badge="{{ stash_rating }}¢">
-                    <c-n26.print.table>
-                        <c-slot name="head">
-                            <tr>
-                                <th>Item</th>
-                                <th>Kind</th>
-                                {# djlint:off H021 — print column widths live on the cells #}
-                                <th style="width: 18%" class="is-centered">Rating</th>
-                                {# djlint:on #}
-                            </tr>
-                        </c-slot>
-                        {% for line in stash %}
-                            <tr>
-                                <td>{{ line.name }}{{ line.slot_mark }}{{ line.brought_mark }}{{ line.count_mark }}</td>
-                                <td>{{ line.kind|capfirst }}</td>
-                                <td class="is-centered">{{ line.rating }}¢</td>
-                            </tr>
-                        {% endfor %}
-                    </c-n26.print.table>
-                </c-n26.print.card>
-            {% endif %}
-            {% comment %}
-            Reuse the print lab's auto-height card composition, with two portrait
-            columns or three landscape columns.
-            {% endcomment %}
-            <c-n26.print.grid columns="{{ grid_columns|default:2 }}" gutter="4mm">
-                {% for row in rows %}
-                    {% if row.card %}
-                        <c-n26.print.card title="{{ row.card.name }}"
-                                          subtitle="{{ row.subtitle }}"
-                                          badge="{{ row.card.rating }}¢">
-                            {% if include_notes %}
-                                {% comment %}
-                                Group notes, picture and writing space in one optional
-                                footer. Lore is excluded from the print.
-                                {% endcomment %}
-                                <c-slot name="foot">
-                                    <div class="n26-print-foot">
-                                        <div class="n26-print-foot-fields">
-                                            {% if row.card.notes %}
-                                                <div class="n26-print-notes">
-                                                    <div class="n26-print-label">Notes</div>
-                                                    <div class="n26-print-notes-body">{{ row.card.notes|safe_rich_text }}</div>
-                                                </div>
-                                            {% endif %}
-                                            <c-n26.print.field height="10mm"
-                                                               label="{% if not row.card.notes %}Notes{% endif %}" />
-                                        </div>
-                                        {% if row.card.image_url %}
-                                            <div class="n26-print-photo">
-                                                <img src="{{ row.card.image_url }}"
-                                                     alt="A picture of {{ row.card.name }}">
-                                            </div>
-                                        {% endif %}
-                                    </div>
-                                </c-slot>
-                            {% endif %}
-                            <c-n26.print.statline :statline="row.card.statline"
-                                                  type_line="{{ row.card.type_line }}"
-                                                  xp="{{ row.card.xp_display }}"
-                                                  class="n26-print-bleed" />
-                            {% if row.card.weapons %}
-                                <c-n26.print.weapons :card="row.card" />
-                            {% endif %}
-                            <c-n26.print.columns class="n26-print-mt">
-                                {% for column in row.columns %}
-                                    <c-n26.print.column>
-                                        {% for group in column %}
-                                            <c-n26.print.entry label="{{ group.label }}">
-                                                {% include "n26/includes/print_row_parts.html" %}
-                                            </c-n26.print.entry>
-                                        {% endfor %}
-                                    </c-n26.print.column>
-                                {% endfor %}
-                            </c-n26.print.columns>
-                            {% if row.missing_equipment %}
-                                <p class="n26-print-mt">Some saved equipment is no longer on this model. It is not shown on the card.</p>
-                            {% endif %}
-                            {% if row.member.eligibility_override %}
-                                <p class="n26-print-mt">Selected with an availability override.</p>
-                            {% endif %}
-                        </c-n26.print.card>
-                    {% else %}
-                        <c-n26.print.card title="{{ row.member.miniature_name }}" subtitle="{{ row.subtitle }}">
-                            This model is no longer on the roster.
-                        </c-n26.print.card>
-                    {% endif %}
-                {% endfor %}
-            </c-n26.print.grid>
-        </c-n26.print.sheet>
+        {% react_island "print-gang" document %}
+        <script src="{% static 'n26/print-fit.js' %}" defer></script>
     </body>
 </html>

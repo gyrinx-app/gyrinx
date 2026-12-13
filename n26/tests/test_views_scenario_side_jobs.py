@@ -185,9 +185,16 @@ def test_bold_text_is_drawn_bold_on_the_page_and_the_print(client, campaign):
     query = {"side_job": "goliath-6"}
     page = client.get(reverse(GENERATOR), query).content.decode()
     assert "<strong>at the same time</strong>" in page
-    printed = client.get(reverse("n26-scenario-print"), query).content.decode()
-    assert "<strong>at the same time</strong>" in printed
-    assert "Side job 1 (Goliath)" in printed
+    from n26.tests.fixtures import island_props
+
+    printed = client.get(reverse("n26-scenario-print"), query).content
+    props = island_props(printed, "print-scenario")
+    assert any(
+        part["bold"] and part["text"] == "at the same time"
+        for result in props["results"]
+        for part in result["parts"]
+    )
+    assert b"Side job 1 (Goliath)" in printed
 
 
 def test_creating_a_battle_saves_every_side_job(client, campaign):

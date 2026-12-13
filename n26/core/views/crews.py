@@ -348,23 +348,29 @@ def crew_sheet(request, pk, battle_pk, gang_pk):
                         "columns": detail_columns(pet),
                     }
                 )
+        from n26.core.print_document import crew_print_document
+
+        crew_url = reverse(
+            "n26-battle-crew-sheet",
+            kwargs={
+                "pk": campaign.pk,
+                "battle_pk": battle.pk,
+                "gang_pk": gang.pk,
+            },
+        )
         return render(
             request,
             "n26/print_gang.html",
             {
-                "gang": gang,
-                "battle": battle,
-                "crew_sheet": sheet,
-                "crew_url": reverse(
-                    "n26-battle-crew-sheet",
-                    kwargs={
-                        "pk": campaign.pk,
-                        "battle_pk": battle.pk,
-                        "gang_pk": gang.pk,
-                    },
-                ),
                 "rows": rows,
-                "include_notes": True,
+                "crew_sheet": sheet,
+                "document": crew_print_document(
+                    gang=gang,
+                    battle=battle,
+                    sheet=sheet,
+                    rows=rows,
+                    back_url=crew_url,
+                ),
             },
         )
     return render(

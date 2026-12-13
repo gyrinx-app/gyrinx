@@ -433,6 +433,7 @@ def print_gang(request, pk):
     from n26.analytics import EventVerb, N26Noun, record
     from n26.core.card import build_gang_card
     from n26.core.models import PrintConfig
+    from n26.core.print_document import gang_print_document
     from n26.core.render import brought_in_by, stash_lines
 
     gang = _any_gang_or_404(request, pk)
@@ -473,22 +474,23 @@ def print_gang(request, pk):
         own_gang=gang.owner_id == request.user.id,
     )
 
+    stash = stash_lines(gang_card, brought_in=brought)
+    grid_columns = 3 if orientation == PrintConfig.Orientation.LANDSCAPE else 2
     return render(
         request,
         "n26/print_gang.html",
         {
-            "gang": gang,
-            "rows": rows,
-            "campaign": campaign,
-            "stash": stash_lines(gang_card, brought_in=brought),
-            "stash_rating": gang_card.stash_rating,
-            "include_header": include_header,
-            "include_notes": include_notes,
-            "include_stash": include_stash,
-            "orientation": orientation,
-            # Use three columns for landscape and two for portrait.
-            "grid_columns": 3
-            if orientation == PrintConfig.Orientation.LANDSCAPE
-            else 2,
+            "document": gang_print_document(
+                gang=gang,
+                rows=rows,
+                orientation=orientation,
+                grid_columns=grid_columns,
+                include_header=include_header,
+                include_notes=include_notes,
+                include_stash=include_stash,
+                campaign=campaign,
+                stash=stash,
+                stash_rating=gang_card.stash_rating,
+            ),
         },
     )

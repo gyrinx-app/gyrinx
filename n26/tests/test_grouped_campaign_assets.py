@@ -85,7 +85,6 @@ def test_asset_dialog_links_receive_live_view_navigation_props(client, grouped):
 
 
 def test_screen_uses_one_row_and_links_the_named_list(client, grouped):
-    from bs4 import BeautifulSoup
 
     gang, campaign, _, _ = grouped
     html = client.get(reverse("n26-gang", args=[gang.pk])).content.decode()
@@ -109,12 +108,20 @@ def test_screen_uses_one_row_and_links_the_named_list(client, grouped):
 
 
 def test_print_and_text_follow_the_same_groups(client, grouped):
+    from n26.tests.fixtures import island_props
+
     gang, _, _, _ = grouped
-    html = client.get(reverse("n26-print", args=[gang.pk])).content.decode()
-    assert "Territories" in html
-    soup = BeautifulSoup(html, "html.parser")
-    items = soup.find("ul", attrs={"aria-label": "Territories"}).find_all("li")
-    assert [item.find_all("span")[-1].get_text(strip=True) for item in items] == [
+    html = client.get(reverse("n26-print", args=[gang.pk])).content
+    assert b"Territories" in html
+    props = island_props(html, "print-gang")
+    group = next(
+        item
+        for column in props["campaign"]["columns"]
+        for item in column
+        if item["label"] == "Territories"
+    )
+    names = next(part["names"] for part in group["parts"] if part["kind"] == "names")
+    assert names == [
         "Settlement",
         "Ruins, North",
         "Shop (x2)",
@@ -340,8 +347,7 @@ def test_campaign_choices_appear_once_in_text_and_stay_dismissed_on_print(
 
 
 def test_a_campaign_print_with_only_one_side_uses_one_column():
-    from django.template import Context, Template
-
+    from n26.core.print_document import grouped_columns
     from n26.core.render import CampaignAssetLine, CampaignBlock
 
     campaign = CampaignBlock(
@@ -349,14 +355,7 @@ def test_a_campaign_print_with_only_one_side_uses_one_column():
         campaign_id="campaign",
         holdings=[CampaignAssetLine("Territory", "Shop", type_plural="Territories")],
     )
-    rendered = Template('{% include "n26/print_gang.html" %}').render(
-        Context({"campaign": campaign})
-    )
-    from bs4 import BeautifulSoup
-
-    soup = BeautifulSoup(rendered, "html.parser")
-    card = soup.find(string="Dust Falls").find_parent(class_="n26-print-card")
-    assert len(card.select(".n26-print-column")) == 1
+    assert len(grouped_columns(campaign)) == 1
 
 
 def test_authored_display_groups_combine_arbitrary_types_on_both_sheets(grouped):

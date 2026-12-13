@@ -17,7 +17,7 @@ export function SectionHeading({
     children,
     ...props
 }: TypographyProps & {
-    level: 2 | 3 | 4 | 5 | 6;
+    level: 1 | 2 | 3 | 4 | 5 | 6;
     variant?: keyof typeof heading;
 }) {
     const Heading = `h${level}` as const;
