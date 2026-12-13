@@ -8,5 +8,5 @@ register = template.Library()
 
 
 @register.simple_tag
-def campaign_index(request, invitations, campaigns, query, total, pages):
-    return campaign_index_props(request, invitations, campaigns, query, total, pages)
+def campaign_index(campaigns, query, total, pages):
+    return campaign_index_props(campaigns, query, total, pages)

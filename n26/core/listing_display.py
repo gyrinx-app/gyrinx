@@ -5,7 +5,6 @@ otherwise add a second CSS declaration. The gangs list prints an owner as
 text. A campaign row links the arbitrator, and their badge is shared.
 """
 
-from django.middleware.csrf import get_token
 from django.urls import reverse
 
 from n26.badges import svg_tree
@@ -116,32 +115,15 @@ def campaign_row(row, badges):
     }
 
 
-def invitation_row(invitation, badges):
-    owner = invitation.campaign.owner
-    return {
-        "id": str(invitation.pk),
-        "name": invitation.campaign.name,
-        "href": reverse("n26-campaign", args=[invitation.campaign_id]),
-        "answerHref": reverse(
-            "n26-campaign-answer-invitation", args=[invitation.campaign_id]
-        ),
-        "owner": person_link(owner, badges) if owner else None,
-        "message": invitation.message or "",
-    }
-
-
-def campaign_index(request, invitations, campaigns, query, total, pages):
+def campaign_index(campaigns, query, total, pages):
+    """List props only. Accept and decline stay on the shared invitation include."""
     badges = {}
-    invitation_rows = [invitation_row(item, badges) for item in invitations]
     return {
         "filters": record_table_controls(
             reverse("n26-campaigns"), query or "", "campaigns", "campaign", []
         ),
         "rows": [campaign_row(row, badges) for row in campaigns],
-        "invitations": invitation_rows,
         "badges": badges,
-        "csrfToken": get_token(request) if invitation_rows else "",
-        "returnHref": request.get_full_path(),
         "total": total or 0,
         "pages": pagination_props(pages),
         "empty": _empty(
