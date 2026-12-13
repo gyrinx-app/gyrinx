@@ -1146,6 +1146,40 @@ export function Badge({
     return <span className={`${recipe} ${className}`}>{children}</span>;
 }
 
+const badgeLink = cotton.badgeLink as {
+    soft: Record<string, string>;
+    solid: Record<string, string>;
+};
+
+/** A small linked badge. Solid uses the filled colour. */
+export function BadgeLink({
+    href,
+    color,
+    solid = false,
+    current = false,
+    children,
+}: {
+    href: string;
+    color: string;
+    solid?: boolean;
+    current?: boolean;
+    children: ReactNode;
+}) {
+    const group = solid ? badgeLink.solid : badgeLink.soft;
+    return (
+        <a
+            href={href}
+            className={group[color] ?? group.ink}
+            aria-current={current ? "page" : undefined}
+        >
+            {children}
+        </a>
+    );
+}
+
+export const changelogRecipe = cotton.changelog;
+export const navlistSidebarRecipe = cotton.navlistSidebar;
+
 export function StagedBadge() {
     return <Badge className="ml-1">Staged</Badge>;
 }
