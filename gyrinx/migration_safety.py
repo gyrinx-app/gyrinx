@@ -5,6 +5,7 @@ from django.contrib.postgres.operations import (
     RemoveIndexConcurrently,
 )
 from django.db import migrations as m
+from django.db.migrations.utils import resolve_relation
 from django.db.models import Value
 
 
@@ -63,6 +64,23 @@ def _field_risks(op, state, app):
         yield "Type, storage or relation changed. Verify old values and writes, or migrate through a parallel column."
 
 
+def _relation_risks(app, model, fields, created):
+    # Older deletion collectors know neither the new foreign keys nor the
+    # implicit join table's foreign key back to the declaring model.
+    for name, field in fields:
+        relation = field.remote_field if field.many_to_many else field
+        if not getattr(relation, "db_constraint", False):
+            continue
+        target = resolve_relation(field.remote_field.model, app, model)
+        if target not in created or (
+            field.many_to_many and (app, model) not in created
+        ):
+            yield (
+                f"Old deletes can fail once {model}.{name} has referencing rows. "
+                "Delay those writes until rollback versions handle the relation."
+            )
+
+
 def _risks(op, state, app, created):
     model = (
         op.name_lower
@@ -71,8 +89,9 @@ def _risks(op, state, app, created):
     )
     if type(op) in (m.RunSQL, m.RunPython, m.SeparateDatabaseAndState):
         yield "Review database effects, locking, and whether old code can read and write after each step."
+    elif type(op) is m.CreateModel:
+        yield from _relation_risks(app, op.name_lower, op.fields, created)
     elif type(op) in (
-        m.CreateModel,
         m.AlterModelManagers,
         m.AlterModelOptions,
         m.AlterModelTableComment,
@@ -90,10 +109,12 @@ def _risks(op, state, app, created):
     ):
         yield "Old queries can still reference this name. Deploy code that no longer uses it and drain rollback revisions first."
     elif type(op) in (m.AddField, m.AlterField):
-        if model not in created:
+        if type(op) is m.AddField:
+            yield from _relation_risks(app, model, [(op.name, op.field)], created)
+        if (app, model) not in created:
             yield from _field_risks(op, state, app)
     elif type(op) in (m.AddIndex, m.RemoveIndex, m.AlterIndexTogether):
-        if model not in created:
+        if (app, model) not in created:
             yield "Ordinary index operations can block writes. Use a concurrent index operation in a reviewed non-atomic migration."
     elif type(op) in (
         m.AddConstraint,
@@ -101,7 +122,7 @@ def _risks(op, state, app, created):
         m.AlterConstraint,
         m.AlterUniqueTogether,
     ):
-        if model not in created:
+        if (app, model) not in created:
             yield "Check existing rows and old writes against the constraint. Stage enforcement after incompatible writers drain."
     else:
         yield "Unrecognised operation. Review its SQL and effects on old readers and writers."
@@ -113,9 +134,9 @@ def check_migration(graph, key, added):
     migration = graph.nodes[key]
     state = graph.make_state(key, at_end=False)
     created = {
-        op.name_lower
+        (parent[0], op.name_lower)
         for parent in graph.forwards_plan(key)
-        if parent in added and parent != key and parent[0] == app
+        if parent in added and parent != key and not graph.nodes[parent].replaces
         for op in graph.nodes[parent].operations
         if type(op) is m.CreateModel
     }
@@ -125,12 +146,13 @@ def check_migration(graph, key, added):
             "Partial commits survive failure. Document restart and rollback after each step."
         )
     for number, op in enumerate(migration.operations, 1):
+        # A squash may recreate an existing production table on fresh installs.
+        if type(op) is m.CreateModel and not migration.replaces:
+            created.add((app, op.name_lower))
         reasons = list(_risks(op, state, app, created))
         if reasons:
             risks[f"{number} {type(op).__name__} {op.describe()}"] = " ".join(reasons)
         op.state_forwards(app, state)
-        if type(op) is m.CreateModel:
-            created.add(op.name_lower)
 
     reviews = getattr(migration, "rolling_review", {})
     for label, reason in risks.items():

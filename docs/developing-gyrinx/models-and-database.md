@@ -258,6 +258,9 @@ Keep merged migrations immutable.
   Stop using the old column in a separate release. Check that old inserts
   can omit it. Only drop it once serving and rollback revisions no longer
   reference it.
+- New relations can block old deletes. Older Django revisions cannot collect
+  referencing rows from an unfamiliar table. Delay creating those rows until
+  serving and rollback versions understand the relation.
 - Review changes to types, nullability, constraints and indexes, including
   implicit foreign-key indexes. Build large indexes concurrently. Review
   non-atomic migrations for restart after a partial commit.

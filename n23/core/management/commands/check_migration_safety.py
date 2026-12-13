@@ -29,8 +29,16 @@ class Command(BaseCommand):
         }
         added = {
             (app, name)
-            for app, name in loader.graph.nodes
-            if app in project_apps and name not in base.get(app, set())
+            for (app, name), migration in loader.graph.nodes.items()
+            if app in project_apps
+            and name not in base.get(app, set())
+            and not (
+                migration.replaces
+                and all(
+                    replaced_name in base.get(replaced_app, set())
+                    for replaced_app, replaced_name in migration.replaces
+                )
+            )
         }
         failures = [
             message

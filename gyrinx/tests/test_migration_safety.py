@@ -246,3 +246,51 @@ def test_custom_operation_on_a_new_table_still_needs_review(graph):
             CustomAddField("seed", "age", models.IntegerField(null=True)),
         )[0]
     )
+
+
+def test_squashed_create_does_not_exempt_a_serving_table(graph):
+    squash = migration(
+        graph,
+        "squash",
+        m.CreateModel("Seed", [("id", models.AutoField(primary_key=True))]),
+    )
+    graph.nodes[squash].replaces = [("orchard", "old_seed")]
+    key = migration(
+        graph,
+        "next",
+        m.AddField("seed", "age", models.IntegerField(default=0)),
+        parent=squash,
+    )
+    assert "db_default" in next(check_migration(graph, key, {squash, key}))
+
+
+@pytest.mark.parametrize(
+    "op",
+    [
+        m.CreateModel(
+            "Seed",
+            [("tree", models.ForeignKey("orchard.Tree", on_delete=models.CASCADE))],
+        ),
+        m.AddField(
+            "tree",
+            "parent",
+            models.ForeignKey(
+                "self", on_delete=models.CASCADE, db_index=False, null=True
+            ),
+        ),
+        m.AddField("tree", "peers", models.ManyToManyField("self")),
+    ],
+)
+def test_new_relations_can_break_old_deletes(graph, op):
+    assert "Old deletes" in risks(graph, op)[0]
+
+
+def test_new_tables_can_reference_each_other(graph):
+    assert not risks(
+        graph,
+        m.CreateModel("Seed", [("id", models.AutoField(primary_key=True))]),
+        m.CreateModel(
+            "Plant",
+            [("seed", models.ForeignKey("orchard.Seed", on_delete=models.CASCADE))],
+        ),
+    )
