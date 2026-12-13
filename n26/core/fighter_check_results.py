@@ -164,9 +164,42 @@ def branch(record, patient, result):
     return plan
 
 
-def _convert(op, record, patient, profile, plan):
+def _retire_profile_grant(op, record, patient, row):
+    from collections import defaultdict
+
     from n26.core.operations import subtree
     from n26.core.owned import is_possession
+
+    dependants = subtree(row)
+    children = defaultdict(list)
+    pending = []
+    for item in dependants:
+        children[item.caused_by_id].append(item.pk)
+        children[item.parent_id].append(item.pk)
+        if not item.archived and (item.counter_id or is_possession(item.assignable)):
+            pending.append(item.pk)
+
+    # Retaining equipment also retains its whole package, including grants
+    # reached through an intermediate rule that is not itself equipment.
+    retained = set()
+    while pending:
+        key = pending.pop()
+        if key not in retained:
+            retained.add(key)
+            pending.extend(children[key])
+    removed = {row.pk, *(item.pk for item in dependants)} - retained
+    for item in dependants:
+        if item.pk not in retained:
+            continue
+        if item.caused_by_id in removed:
+            item.caused_by = patient.membership
+            item.save(update_fields=["caused_by", "modified"])
+        if item.parent_id in removed:
+            op.move(item, patient, note=str(record.action), action_record=record)
+    op.remove(row, note=str(record.action), action_record=record)
+
+
+def _convert(op, record, patient, profile, plan):
     from n26.library.models import StatlineTypeStat
 
     membership = patient.membership
@@ -181,29 +214,7 @@ def _convert(op, record, patient, profile, plan):
         )
     )
     for row in retiring:
-        dependants = subtree(row)
-        retired_ids = {row.pk, *(item.pk for item in dependants)}
-        for item in dependants:
-            if item.archived or not (item.counter_id or is_possession(item.assignable)):
-                continue
-            # A weapon keeps its profiles and accessories. Detach only a grant
-            # whose own carrier goes away, keeping its original provenance.
-            carrier = item.caused_by
-            if (
-                carrier
-                and carrier.pk in retired_ids
-                and not is_possession(carrier.assignable)
-            ):
-                item.caused_by = membership
-                item.save(update_fields=["caused_by", "modified"])
-            parent = item.parent
-            if (
-                parent
-                and parent.pk in retired_ids
-                and not is_possession(parent.assignable)
-            ):
-                op.move(item, patient, note=str(record.action), action_record=record)
-        op.remove(row, note=str(record.action), action_record=record)
+        _retire_profile_grant(op, record, patient, row)
     values = plan["old_values"]
     current = {
         str(pk): value

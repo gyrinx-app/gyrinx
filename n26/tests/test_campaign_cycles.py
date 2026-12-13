@@ -4804,6 +4804,10 @@ def test_death_rites_uses_authored_results_once(
     bundle_change.amount = 2
     bundle_change.save()
     gear = authoring.create_wargear("Patient’s respirator")
+    filter_kit = authoring.create_wargear("Spare filters")
+    case_rule = authoring.create_rule("Respirator supplies")
+    authoring.add_built_in(case_rule, filter_kit)
+    authoring.add_built_in(gear, case_rule)
     old_rule = authoring.create_rule("Old profile training")
     authoring.add_built_in(old_rule, gear)
     authoring.add_built_in(patient_profile, old_rule)
@@ -4818,6 +4822,7 @@ def test_death_rites_uses_authored_results_once(
         patient.membership.refresh_from_db()
         op.reconcile_defaults(patient.membership)
         kit = Assignment.objects.get(miniature_root=patient, wargear=gear)
+        filters = Assignment.objects.get(miniature_root=patient, wargear=filter_kit)
         independent_rule = op.assign(old_rule, miniature=patient)
         anchor = op.assign(injury_slot, miniature=patient)
         injury = op.choose(
@@ -4831,7 +4836,10 @@ def test_death_rites_uses_authored_results_once(
     assert destination.name in passed["summary"]
     assert failed["summary"] == f"{patient.name} dies."
     assert {"label": "Toughness", "value": "+2"} in passed["rows"]
-    assert {"label": "Equipment to stash", "value": gear.name} in failed["rows"]
+    to_stash = next(
+        row["value"] for row in failed["rows"] if row["label"] == "Equipment to stash"
+    )
+    assert set(to_stash.split(", ")) == {gear.name, filter_kit.name}
     gang.refresh_from_db()
     before = gang.credits
     scope = config.pass_result.effects.modifiers.get().targets_miniature
@@ -4917,6 +4925,10 @@ def test_death_rites_uses_authored_results_once(
             == 5
         )
         assert "Toughness +2" in " ".join(receipt["details"])
+        with operation(gang, actor=player) as op:
+            op.remove(kit)
+        filters.refresh_from_db()
+        assert filters.archived
     else:
         assert patient.status == Status.DEAD and kit.stash_root_id == gang.stash.pk
         assert not injury.archived
