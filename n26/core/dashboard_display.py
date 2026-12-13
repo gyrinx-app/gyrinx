@@ -7,6 +7,7 @@ from n26.badges import svg_tree
 from n26.core.people import person_link
 from n26.core.templatetags.artwork import safe_artwork
 from n26.core.templatetags.record_tables import record_table_controls
+from n26.core.templatetags.theme import css_color
 
 
 def _gang_row(gang):
@@ -15,7 +16,7 @@ def _gang_row(gang):
         "name": gang.name,
         "type": str(gang.gang_type),
         "artwork": svg_tree(safe_artwork(gang.gang_type.artwork)),
-        "colour": gang.colour,
+        "colour": css_color(gang.colour) if gang.colour else "",
         "href": reverse("n26-gang", args=[gang.pk]),
         "editHref": reverse("n26-edit-gang", args=[gang.pk]),
         "printHref": reverse("n26-print-setup", args=[gang.pk]),
