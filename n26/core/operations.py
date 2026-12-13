@@ -382,9 +382,14 @@ CLEAN_HOUSE = "Clean House"
 
 
 def _fit_note(note):
+    from django.db import models
+
     if not isinstance(note, str):
         return note
-    limit = LedgerEvent._meta.get_field("note").max_length
+    field = LedgerEvent._meta.get_field("note")
+    assert isinstance(field, models.CharField)
+    assert field.max_length is not None
+    limit = field.max_length
     if len(note) <= limit:
         return note
     if limit < 1:
