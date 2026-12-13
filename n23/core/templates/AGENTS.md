@@ -50,7 +50,9 @@ the gate, fix the call site.
 - **A filter or expression inside a `:prop` resolves to nothing.** `:url="a|default:b"` and
   `:disabled="not can_roll"` both evaluate to empty — the second ships the control
   **enabled**. Use `url="{{ a|default:b }}"` / `disabled="{% if not can_roll %}1{% endif %}"`.
-  A `:prop` may only be a bare dotted path.
+  A `:prop` may only be a bare dotted path or a Python literal (a constant, list, or dict).
+  `python scripts/rule_checks.py cotton` rejects anything else on a call site.
+  A `<c-vars>` default is Python, not a call site. Alpine `::attr` and `x-bind:` are not cotton props.
 - **`{% firstof a b as name %}` stores rendered text.** `:prop="name"` looks like a
   bare path and passes a string, so a dataclass, form, or user arrives with no
   attributes and the page still returns 200. Repeat the whole component in

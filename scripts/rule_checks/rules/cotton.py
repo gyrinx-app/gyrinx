@@ -1,16 +1,19 @@
 """Cotton call-site contract.
 
 Colon props, HTML boolean attributes, undeclared props, template tags
-in attribute position, and comments inside ``<c-vars>``. Suppressions live in
-scripts/rule_checks/allow/cotton.json: one normalised call, one violation.
-A suppression that matches nothing fails. Other violations on that call
-still fail. A comment inside ``<c-vars>`` is not a call, so it is not
-suppressible.
+in attribute position, and comments inside ``<c-vars>``. A call-site
+``:prop`` is a dotted lookup: a filter, comparison, or negation arrives
+empty. ``<c-vars>`` defaults are Python literals, not call sites.
+Suppressions live in scripts/rule_checks/allow/cotton.json: one normalised
+call, one violation. A suppression that matches nothing fails. Other
+violations on that call still fail. A comment inside ``<c-vars>`` is not
+a call, so it is not suppressible.
 
 Scan roots are gyrinx, n23, and n26. scripts/rule_checks/examples/ is
 outside those roots.
 """
 
+import ast
 import bisect
 import json
 import pathlib
@@ -71,6 +74,8 @@ CVARS = re.compile(r"<c-vars\b(.*?)/?>", re.S)
 # render_value_in_context). `:prop="name"` then looks like a bare path and
 # passes a string, so a dataclass, form, or user arrives with no attributes.
 DJANGO_COMMENT = re.compile(r"\{#.*?#\}", re.S)
+# Django's {# #} does not cross a newline. A commented-out tag is not a call.
+INLINE_COMMENT = re.compile(r"\{#(?:(?!#\}).)*#\}")
 DJANGO_TAG = re.compile(r"\{%\s*(\w+)\b(.*?)%\}", re.S)
 # These tags push a context and their end tags pop it, so a name bound inside
 # one is gone after it, and a name they bind shadows an outer one. A for loop's
@@ -81,6 +86,14 @@ AS_NAME = re.compile(r"\bas\s+([A-Za-z_]\w*)\s*$")
 QUOTED = re.compile(r"\"[^\"]*\"|'[^']*'")
 WITH_NAME = re.compile(r"(?:^|\s)([A-Za-z_]\w*)=")
 COLON_PROP = re.compile(r"""(?:^|\s):([\w.-]+)=["']([^"']*)["']""")
+# Cotton tokenises an attribute as a whole name, then a quoted value.
+# `x-bind:aria-label` and Alpine `::class` are not cotton `:prop`s.
+# The opening quote closes the value, so text inside another attribute
+# is not a second prop. Whitespace around = is part of the token.
+COTTON_ATTR = re.compile(
+    r"""([^\s/"'=<>`]+)(?:\s*=\s*(?:(["'])(.*?)\2|(\S+)))?""",
+    re.DOTALL,
+)
 DOTTED_PATH = re.compile(r"[A-Za-z_][\w]*(\.[\w]+)*")
 # A <c-vars> entry is `name="default"`, `:name="expr"`, or a bare `name` with
 # no default at all (n26's ui/error.html declares `name form message` that
@@ -110,8 +123,13 @@ NEEDS_LABEL = {"filter.query", "form.search"}
 
 
 def blank_comments(src):
-    """Replace {% comment %} blocks with same-length whitespace (keeps line numbers)."""
-    return COMMENT.sub(lambda m: re.sub(r"[^\n]", " ", m.group(0)), src)
+    """Replace comment text with spaces so a commented-out tag is not a call.
+
+    ``{% comment %}`` may span lines. ``{# #}`` does not. Length and newlines
+    stay put, so later findings keep their line numbers.
+    """
+    src = COMMENT.sub(_blank_kept, src)
+    return INLINE_COMMENT.sub(_blank_kept, src)
 
 
 def _blank_kept(match):
@@ -230,6 +248,51 @@ def firstof_bound_at(marks, position):
     """The firstof names in scope at `position`, from firstof_scopes."""
     index = bisect.bisect_right(marks, position, key=lambda mark: mark[0])
     return marks[index - 1][1] if index else frozenset()
+
+
+def _colon_prop_values(attrs):
+    """Yield ``(prop, value)`` for cotton ``:prop`` attributes.
+
+    A name has to start with one colon. ``::class`` and ``x-bind:name``
+    are Alpine bindings on the same tag.
+    """
+    for match in COTTON_ATTR.finditer(attrs):
+        key = match.group(1)
+        if not key.startswith(":") or key.startswith("::"):
+            continue
+        value = match.group(3)
+        if value is None:
+            value = match.group(4) or ""
+        yield key[1:], value
+
+
+def _is_prop_expression(value):
+    """A cotton :prop is a dotted lookup or a literal cotton evaluates.
+
+    ``ast.literal_eval`` is what django-cotton accepts for a constant,
+    list, or dict. A filter, comparison, or negation is neither.
+    """
+    if not value or DOTTED_PATH.fullmatch(value):
+        return False
+    try:
+        ast.literal_eval(value)
+    except ValueError, SyntaxError:
+        return True
+    return False
+
+
+def _prop_expression_message(rel, line, name, prop, value):
+    shown = " ".join(value.split())
+    return (
+        f'{rel}:{line}: <c-{name} :{prop}="{shown}"> is not a bare dotted path '
+        "or a Python literal.\n"
+        "    Cotton looks a name up and evaluates a constant, list, or dict. "
+        "A filter (|), comparison, or not / and / or arrives empty, and the "
+        "page still returns 200.\n"
+        f'    Fix: compute it in the view and pass :{prop}="name", or '
+        "render text without the colon "
+        '(attr="{{ value }}").'
+    )
 
 
 def _firstof_message(rel, line, name, prop, value):
@@ -678,7 +741,16 @@ def collect(root, *, template_roots=None, cotton_dirs=None, pre_existing=None):
                     if DOTTED_PATH.fullmatch(value) and value.split(".", 1)[0] in bound:
                         found.append(_firstof_message(rel, line, name, prop, value))
 
-            # 6. a search control with no accessible name
+            # 6. a :prop that Cotton cannot look up. <c-vars> holds a Python
+            # default, including `not` and dict literals.
+            if name != "vars":
+                for prop, value in _colon_prop_values(attrs):
+                    if _is_prop_expression(value):
+                        found.append(
+                            _prop_expression_message(rel, line, name, prop, value)
+                        )
+
+            # 7. a search control with no accessible name
             if name in NEEDS_LABEL and not re.search(r"(?:^|\s):?label=", attrs):
                 found.append(
                     f'{rel}:{line}: <c-{name}> needs label="…" — the specific '
