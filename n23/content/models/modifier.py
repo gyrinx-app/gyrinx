@@ -42,6 +42,21 @@ def _plain_int(value):
         return None
 
 
+def _choice_labels(instance: models.Model, field_name: str) -> dict[str, str]:
+    """Labels for a concrete choice field on ``instance``.
+
+    ``get_field`` is typed as a field or a relation. These names are columns.
+    """
+    field = instance._meta.get_field(field_name)
+    assert isinstance(field, models.Field)
+    choices = field.choices
+    assert choices is not None
+    labels: dict[str, str] = {}
+    for value, label in choices:
+        labels[str(value)] = str(label)
+    return labels
+
+
 # Stat names already reported as having no ContentStat, so each is only
 # warned about once per process. See _get_stat_configuration.
 _undefined_stats_warned: set[str] = set()
@@ -64,6 +79,11 @@ class ContentMod(PolymorphicModel, Content):
 
 
 class ContentModStatApplyMixin:
+    # Subclasses store these as columns. The mixin reads the values.
+    stat: str
+    mode: str
+    value: str
+
     def _get_stat_configuration(self, all_stats: dict[str, dict] | None = None):
         """
         Read this modification's stat classification from its ContentStat.
@@ -214,7 +234,7 @@ class ContentModStat(ContentMod, ContentModStatApplyMixin):
     """
 
     help_text = "A modification to a specific value in a weapon statline"
-    stat = models.CharField(
+    stat = models.CharField(  # ty: ignore[invalid-assignment]  # descriptor; the mixin annotation is the stored value
         max_length=50,
         choices=[
             ("strength", "Strength"),
@@ -227,15 +247,17 @@ class ContentModStat(ContentMod, ContentModStatApplyMixin):
             ("ammo", "Ammo"),
         ],
     )
-    mode = models.CharField(
+    mode = models.CharField(  # ty: ignore[invalid-assignment]  # descriptor; the mixin annotation is the stored value
         max_length=10,
         choices=[("improve", "Improve"), ("worsen", "Worsen"), ("set", "Set")],
     )
-    value = models.CharField(max_length=5)
+    value = models.CharField(  # ty: ignore[invalid-assignment]  # descriptor; the mixin annotation is the stored value
+        max_length=5
+    )
 
     def __str__(self):
-        mode_choices = dict(self._meta.get_field("mode").choices)
-        stat_choices = dict(self._meta.get_field("stat").choices)
+        mode_choices = _choice_labels(self, "mode")
+        stat_choices = _choice_labels(self, "stat")
         return f"{mode_choices[self.mode]} weapon {stat_choices[self.stat]} by {self.value}"
 
     class Meta:
@@ -259,16 +281,18 @@ class ContentModFighterStat(ContentMod, ContentModStatApplyMixin):
     """
 
     help_text = "A modification to a specific value in a fighter statline"
-    stat = models.CharField(
+    stat = models.CharField(  # ty: ignore[invalid-assignment]  # descriptor; the mixin annotation is the stored value
         max_length=50,
         # Choices are dynamically generated in ContentModFighterStatAdminForm
         # from ContentStat objects to ensure all defined stats are available
     )
-    mode = models.CharField(
+    mode = models.CharField(  # ty: ignore[invalid-assignment]  # descriptor; the mixin annotation is the stored value
         max_length=10,
         choices=[("improve", "Improve"), ("worsen", "Worsen"), ("set", "Set")],
     )
-    value = models.CharField(max_length=5)
+    value = models.CharField(  # ty: ignore[invalid-assignment]  # descriptor; the mixin annotation is the stored value
+        max_length=5
+    )
 
     @cached_property
     def stat_definition(self):
@@ -291,7 +315,7 @@ class ContentModFighterStat(ContentMod, ContentModStatApplyMixin):
             mod.__dict__["stat_definition"] = definitions.get(mod.stat)
 
     def __str__(self):
-        mode_choices = dict(self._meta.get_field("mode").choices)
+        mode_choices = _choice_labels(self, "mode")
         stat = self.stat_definition
         verb = "to" if self.mode == "set" else "by"
         return f"{mode_choices[self.mode]} fighter {stat.full_name if stat else f'`{self.stat}`'} {verb} {self.value}"
@@ -327,7 +351,7 @@ class ContentModTrait(ContentMod):
     )
 
     def __str__(self):
-        choices = dict(self._meta.get_field("mode").choices)
+        choices = _choice_labels(self, "mode")
         return f"{choices[self.mode]} {self.trait}"
 
     class Meta:
@@ -361,7 +385,7 @@ class ContentModFighterRule(ContentMod):
     )
 
     def __str__(self):
-        choices = dict(self._meta.get_field("mode").choices)
+        choices = _choice_labels(self, "mode")
         return f"{choices[self.mode]} rule {self.rule}"
 
     class Meta:
@@ -395,7 +419,7 @@ class ContentModFighterSkill(ContentMod):
     )
 
     def __str__(self):
-        choices = dict(self._meta.get_field("mode").choices)
+        choices = _choice_labels(self, "mode")
         return f"{choices[self.mode]} skill {self.skill}"
 
     class Meta:
@@ -437,7 +461,7 @@ class ContentModSkillTreeAccess(ContentMod):
     )
 
     def __str__(self):
-        choices = dict(self._meta.get_field("mode").choices)
+        choices = _choice_labels(self, "mode")
         return f"{choices[self.mode]} - {self.skill_category}"
 
     class Meta:
@@ -477,7 +501,7 @@ class ContentModPsykerDisciplineAccess(ContentMod):
     )
 
     def __str__(self):
-        choices = dict(self._meta.get_field("mode").choices)
+        choices = _choice_labels(self, "mode")
         return f"{choices[self.mode]} - {self.discipline}"
 
     class Meta:
@@ -563,12 +587,14 @@ class ContentModApplication(Content):
         # are also valid (mirrors CustomContentPackItem.clean).
         if self.target_object_id:
             model_class = ct.model_class()
+            # A content type whose model is gone cannot be the target.
+            assert model_class is not None
             manager = model_class._default_manager
-            qs = (
-                manager.all_content()
-                if hasattr(manager, "all_content")
-                else manager.all()
-            )
+            all_content = getattr(manager, "all_content", None)
+            if callable(all_content):
+                qs = all_content()
+            else:
+                qs = manager.all()
             if not qs.filter(pk=self.target_object_id).exists():
                 raise ValidationError(
                     {
