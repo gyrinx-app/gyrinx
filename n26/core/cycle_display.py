@@ -907,6 +907,7 @@ def _build_locked(
                     _battles(campaign)
                     .filter(cycle_id=OuterRef("pk"), archived=False)
                     .order_by()
+                    .values("cycle_id")
                     .annotate(total=Count("pk"))
                     .values("total"),
                 )
