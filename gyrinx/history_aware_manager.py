@@ -33,7 +33,7 @@ class HistoryAwareQuerySet[ModelT: models.Model](models.QuerySet[ModelT]):
 
 class HistoryAwareManager[
     ModelT: models.Model,
-    QueryT: HistoryAwareQuerySet = HistoryAwareQuerySet,
+    QueryT: HistoryAwareQuerySet = HistoryAwareQuerySet[ModelT],
 ](models.Manager[ModelT, QueryT]):
     """Create and update records with explicit history attribution when supported.
 
