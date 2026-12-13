@@ -4,6 +4,7 @@ import {
     ColorSwatch,
     Icon,
     Link,
+    Text,
     Tooltip,
     type SvgNode,
 } from "../../ui";
@@ -36,9 +37,6 @@ export type GangIndexProps = {
     empty: EmptyCopy;
 };
 
-const rowLink =
-    "n26-row-link rounded-control text-base font-semibold text-ink-900 focus-ring dark:text-ink-100";
-
 function Figure({
     short,
     icon,
@@ -58,7 +56,7 @@ function Figure({
         <div
             className={`flex flex-col items-center px-3 ${edge ? "border-r border-box-border" : ""}`}
         >
-            <dt className="text-xs font-semibold text-ink-900 dark:text-ink-100">
+            <Text as="dt" variant="compactLabel">
                 <Tooltip label={label} size="sm">
                     <span tabIndex={0} className="flex cursor-help focus-ring">
                         {icon ? (
@@ -73,20 +71,28 @@ function Figure({
                         )}
                     </span>
                 </Tooltip>
-            </dt>
+            </Text>
             {value === null ? (
-                <dd className="whitespace-nowrap text-sm text-muted">
+                <Text
+                    as="dd"
+                    variant="supporting"
+                    className="whitespace-nowrap"
+                >
                     <Tooltip label="Unlimited credits" size="sm">
                         <span tabIndex={0} className="cursor-help focus-ring">
                             —
                         </span>
                     </Tooltip>
-                </dd>
+                </Text>
             ) : (
-                <dd className="whitespace-nowrap text-sm text-ink-900 tabular-nums dark:text-ink-100">
+                <Text
+                    as="dd"
+                    variant="small-strong"
+                    className="whitespace-nowrap tabular-nums"
+                >
                     {value}
                     {unit}
-                </dd>
+                </Text>
             )}
         </div>
     );
@@ -127,11 +133,16 @@ function GangRowView({ gang }: { gang: GangRow }) {
     return (
         <div className="relative grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-4 gap-y-2 px-1 py-3 hover:bg-ink-500/5 @2xl:grid-cols-[minmax(0,1fr)_17rem_9rem]">
             <div className="col-start-1 row-start-1 min-w-0">
-                <a href={gang.href} className={rowLink}>
-                    {gang.colour && <ColorSwatch color={gang.colour} />}
-                    {gang.name}
-                </a>
-                <p className="text-sm text-muted">
+                <Text as="div" variant="name">
+                    <a
+                        href={gang.href}
+                        className="n26-row-link rounded-control focus-ring"
+                    >
+                        {gang.colour && <ColorSwatch color={gang.colour} />}
+                        {gang.name}
+                    </a>
+                </Text>
+                <Text variant="supporting">
                     <span className="inline-flex items-center whitespace-nowrap">
                         {gang.type}
                         {gang.artwork && (
@@ -142,14 +153,14 @@ function GangRowView({ gang }: { gang: GangRow }) {
                         )}
                     </span>
                     {gang.owner && <span> · {gang.owner}</span>}
-                </p>
+                </Text>
                 {gang.campaignHref && (
-                    <p className="relative mt-1 text-sm text-muted">
+                    <Text variant="supporting" className="relative mt-1">
                         Campaign:{" "}
                         <Link href={gang.campaignHref}>
                             {gang.campaignName}
                         </Link>
-                    </p>
+                    </Text>
                 )}
             </div>
             <div className="col-start-1 row-start-2 min-w-0 justify-self-start @2xl:col-start-2 @2xl:row-start-1">

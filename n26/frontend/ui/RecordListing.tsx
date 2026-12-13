@@ -1,5 +1,5 @@
 import { useState, type ReactNode } from "react";
-import { Link } from "./index";
+import { Link, Text } from "./index";
 import { Pagination, type PaginationData } from "./Pagination";
 import {
     RecordTableControls,
@@ -62,21 +62,24 @@ export function RecordIndex<Row extends Named>({
         <div className="flex flex-col gap-8">
             <div className="flex flex-col gap-3">
                 <RecordTableControls {...filters} onFilter={setFilter} />
-                <p className="text-sm text-muted">
-                    <span className="font-semibold text-ink-900 tabular-nums dark:text-ink-100">
+                <Text variant="supporting">
+                    <Text as="span" variant="compact" className="tabular-nums">
                         {visible.length}
-                    </span>
+                    </Text>
                     {total
                         ? ` of ${total} ${filters.noun}`
                         : ` ${visible.length === 1 ? filters.singular : filters.noun}`}
-                </p>
+                </Text>
                 <div className="@container divide-y divide-box-border border-y border-box-border">
                     {visible.map((row) => (
                         <div key={row.id}>{renderRow(row)}</div>
                     ))}
                 </div>
                 {!visible.length && (
-                    <p className="py-6 text-center text-sm text-muted">
+                    <Text
+                        variant="supporting"
+                        className="py-6 text-center"
+                    >
                         {narrowed || filters.query ? (
                             empty.matched
                         ) : (
@@ -85,7 +88,7 @@ export function RecordIndex<Row extends Named>({
                                 <Link href={empty.href}>{empty.action}</Link>.
                             </>
                         )}
-                    </p>
+                    </Text>
                 )}
             </div>
             {pages && <Pagination pages={pages} />}

@@ -45,9 +45,6 @@ export type CampaignIndexProps = {
     empty: EmptyCopy;
 };
 
-const rowLink =
-    "n26-row-link rounded-control text-base font-semibold text-ink-900 focus-ring dark:text-ink-100";
-
 function PersonName({
     person,
     badges,
@@ -78,10 +75,15 @@ function CampaignRowView({
     return (
         <div className="relative grid grid-cols-1 items-center gap-x-4 gap-y-2 px-1 py-3 hover:bg-ink-500/5 @2xl:grid-cols-[minmax(0,1fr)_20rem]">
             <div className="min-w-0">
-                <a href={row.href} className={rowLink}>
-                    {row.name}
-                </a>
-                <p className="text-sm text-muted">
+                <Text as="div" variant="name">
+                    <a
+                        href={row.href}
+                        className="n26-row-link rounded-control focus-ring"
+                    >
+                        {row.name}
+                    </a>
+                </Text>
+                <Text variant="supporting">
                     {row.type}
                     {row.owner && (
                         <>
@@ -95,23 +97,29 @@ function CampaignRowView({
                             </span>
                         </>
                     )}
-                </p>
+                </Text>
             </div>
-            <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-sm tabular-nums">
-                <span className="text-muted">{row.status}</span>
+            <Text
+                as="div"
+                variant="small"
+                className="flex flex-wrap items-center gap-x-4 gap-y-1 tabular-nums"
+            >
+                <Text as="span" variant="supporting">
+                    {row.status}
+                </Text>
                 <span>
                     {row.gangs}{" "}
-                    <span className="text-muted">
+                    <Text as="span" variant="supporting">
                         {noun(row.gangs, "gang", "gangs")}
-                    </span>
+                    </Text>
                 </span>
                 <span>
                     {row.battles}{" "}
-                    <span className="text-muted">
+                    <Text as="span" variant="supporting">
                         {noun(row.battles, "battle", "battles")}
-                    </span>
+                    </Text>
                 </span>
-            </div>
+            </Text>
         </div>
     );
 }
