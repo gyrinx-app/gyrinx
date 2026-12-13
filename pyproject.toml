@@ -238,7 +238,9 @@ custom_html = "c-[\\w.-]+"
 # logs/ is gitignored, but djlint does not read .gitignore. scripts/fmt.sh runs
 # `djlint --reformat .`, which would rewrite an HTTP capture saved as
 # logs/*.html and then fail the lint check on it.
-extend_exclude = "gyrinx/templates/cotton,n26/core/templates/cotton,design/exploration,logs"
+# scripts/rule_checks/examples/hash-comment/fail/ is a multiline {# #}
+# on purpose. D058 would fail it, and --reformat would pull it onto one line.
+extend_exclude = "gyrinx/templates/cotton,n26/core/templates/cotton,design/exploration,logs,scripts/rule_checks/examples/hash-comment/fail"
 
 [tool.ty.environment]
 # The runtime in requires-python. ty's own default is a newer version.

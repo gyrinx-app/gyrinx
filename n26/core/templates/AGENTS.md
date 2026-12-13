@@ -79,3 +79,8 @@ local step counter unless the interaction has a documented exception.
   or `<!-- -->` inside `<c-vars>` when it contains a quote, an apostrophe, or
   an angle bracket. Those characters can make the tokenizer drop later
   declarations and render the component empty.
+- A `{# #}` comment stays on one line. djlint D058 fails when `{#` and `#}`
+  have a newline between them, because Django renders that text into the page.
+  This directory's Cotton components are outside djlint;
+  `python scripts/rule_checks.py hash-comment` checks them. Longer notes use
+  `{% comment %}`.
