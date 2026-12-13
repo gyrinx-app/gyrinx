@@ -9,6 +9,9 @@ from .creation import DatabaseCreation
 class DatabaseSchemaEditor(PostgreSQLSchemaEditor):
     @property
     def sql_create_table(self) -> str:
+        override = getattr(self, "_sql_create_table", None)
+        if isinstance(override, str):
+            return override
         sql = super().sql_create_table
         name = self.connection.settings_dict.get("NAME") or ""
         if name.startswith("test_"):
