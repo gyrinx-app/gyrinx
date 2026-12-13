@@ -825,14 +825,16 @@ class CampaignListAttributeAssignmentForm(forms.Form):
         ).values_list("attribute_value_id", flat=True)
 
         if self.attribute_type.is_single_select:
-            self.fields["values"] = forms.ModelChoiceField(
+            values_field = forms.ModelChoiceField(
                 queryset=values,
                 widget=forms.RadioSelect,
                 required=False,
                 initial=current_assignments.first() if current_assignments else None,
                 label="",
-                empty_label="None",
             )
+            self.fields["values"] = values_field
+            # RadioSelect clears empty_label during construction.
+            values_field.empty_label = "None"
         else:
             self.fields["values"] = forms.ModelMultipleChoiceField(
                 queryset=values,
