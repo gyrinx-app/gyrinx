@@ -5,7 +5,7 @@ pull request. The guidance is the `AGENTS.md` files, `.agents/skills/`,
 `.github/instructions/`, and `.github/copilot-instructions.md`. This
 document is the target shape: one catalogue, the tool that already expresses
 each kind of rule, and one small runner for what those tools cannot say.
-Steps 1, 2, and 4 through 13 have landed; the inventory records what is wired now.
+Steps 1, 2, and 4 through 14 have landed; the inventory records what is wired now.
 
 ## Inventory
 
@@ -35,6 +35,7 @@ is still custom code; it is one program instead of a new script per rule.
 | `scripts/rule_checks.py` `cotton-newline` | file bytes of `gyrinx/templates/cotton/`, and of N26 components that say "This renders inline", end without `\n` | pre-commit `rule-checks` via `scripts/rule_checks.sh`; ci-checks; `gyrinx/tests/test_rule_checks.py` | Landed. Block components under `n26/core/templates/cotton/` may end with a newline. `n26/flair/staff.html` omits the newline and does not say the sentence, so it is not scanned. The pytest `test_component_files_have_no_trailing_newline` in `n23/core/tests/test_cotton_badge.py` stays until Pruner removes it. |
 | `scripts/rule_checks.py` `hash-comment` | a `{#` whose next `#}` is on a later line, in `*.html` under `gyrinx/templates/cotton/` and `n26/core/templates/cotton/` | pre-commit `rule-checks` via `scripts/rule_checks.sh`; ci-checks; `gyrinx/tests/test_rule_checks.py` | Landed. djlint D058 covers the templates it lints. These directories are excluded from djlint. A span inside `{% comment %}` is not a match. A `{#` with no `#}` is not a match. The pytest `test_no_multiline_hash_comments` in `n23/core/tests/test_cotton_call_site_gates.py` scans `gyrinx` and `n23` only. It stays until Pruner removes it. |
 | `scripts/rule_checks.py` `gallery-demos` | AST of `Component(slug=...)` literals in `n26/designsystem/catalog.py` against directory names under `templates/designsystem/demos/` | pre-commit `rule-checks` via `scripts/rule_checks.sh`; ci-checks; `gyrinx/tests/test_rule_checks.py` | Landed. `demos/refinement/` is the refinement lab, not a catalog slug. |
+| `scripts/rule_checks.py` `gallery-extends` | Django lexer scan of `{% extends %}` under `templates/designsystem/demos/` | pre-commit `rule-checks` via `scripts/rule_checks.sh`; ci-checks; `gyrinx/tests/test_rule_checks.py` | Landed. `{# #}`, `{% comment %}`, `{% verbatim %}`, and `{{ }}` are not the tag. Pages outside `demos/` may extend. |
 | `scripts/rule_checks.py` `gallery-template` | AST of non-empty `template` string literals on `Component` and `Part` in `n26/designsystem/catalog.py`, checked as files | pre-commit `rule-checks` via `scripts/rule_checks.sh`; ci-checks; `gyrinx/tests/test_rule_checks.py` | Landed. Roots match `designsystem.introspect`: `n26/core/templates/cotton/ui/`, `n26/core/templates/cotton/`, and installed `django-cotton-ui` `templates/cotton/ui/`. An empty path is not a file. |
 | `scripts/rule_checks.py` `n26-apps` | AST of `AppConfig.name` and `label` in the three `n26/*/apps.py` files, and of `INSTALLED_APPS` in `gyrinx/settings.py` | pre-commit `rule-checks` via `scripts/rule_checks.sh`; ci-checks; `gyrinx/tests/test_rule_checks.py` | Landed. Labels `n26`, `library`, and `designsystem`. `n26.core` before `django_cotton_ui`. |
 | `scripts/rule_checks.py` `spec-within` | AST of `within=` on `Spec(...)` in `n26/library/specs.py` against `LEAF_KINDS` string values in `n26/library/views.py` | pre-commit `rule-checks` via `scripts/rule_checks.sh`; ci-checks; `gyrinx/tests/test_rule_checks.py` | Landed. `create_slot` is the named exception. A custom view that forgets `carrier=` is outside the check. |
@@ -180,8 +181,12 @@ Formatter pins, mermaid fences, migration leaves, and "do not commit
 generated CSS" (`n23/core/static/core/css/`). The cotton newline is
 `cotton-newline` in the runner. Gallery demo directory names are
 `gallery-demos` (`python scripts/rule_checks.py gallery-demos`).
-`demos/refinement/` is the refinement lab, not a catalog slug. Catalog
-template paths are `gallery-template`
+`demos/refinement/` is the refinement lab, not a catalog slug. Demo
+bodies under that tree, including `refinement/`, are `gallery-extends`
+(`python scripts/rule_checks.py gallery-extends`). `{% extends %}`
+fails because the gallery includes the file. `{# #}`, `{% comment %}`,
+`{% verbatim %}`, and `{{ }}` are not that tag. Gallery pages outside
+`demos/` may extend. Catalog template paths are `gallery-template`
 (`python scripts/rule_checks.py gallery-template`). A non-empty
 `template` on a `Component` or `Part` must name a file. An empty path
 is not checked. Stock pre-commit already covers large files, private
@@ -315,8 +320,9 @@ the pulls below.
 One entry point, `scripts/rule_checks.py`, for rules the tools cannot express:
 count ratchets, the Cotton parser, the Alpine weights, microcopy's warn
 scan, `cotton-newline` (a component file's trailing byte), the `|safe`
-scan, gallery demo directory names, catalog template paths, N26 app
-labels plus Cotton UI order, and multiline `{# #}` comments.
+scan, gallery demo directory names, gallery demo `{% extends %}` tags,
+catalog template paths, N26 app labels plus Cotton UI order, and
+multiline `{# #}` comments.
 
 ```python
 # scripts/rule_checks/rules/raw_markup.py
@@ -409,7 +415,7 @@ pytest). Keep both so skipping the hook still fails CI.
 | Import and seam bans | `[tool.importlinter]` in `pyproject.toml` |
 | Scoped API ban | `n26/core/ruff.toml` extending the root Ruff config |
 | Structural Python | `scripts/rule_checks/ast-grep/<id>.yml` |
-| Ratchet, Cotton, Alpine, microcopy, bytes, `\|safe`, gallery demo paths, catalog template paths, multiline `{# #}` comments | `scripts/rule_checks/rules/<id>.py` |
+| Ratchet, Cotton, Alpine, microcopy, bytes, `\|safe`, gallery demo paths, gallery demo `{% extends %}`, catalog template paths, multiline `{# #}` comments | `scripts/rule_checks/rules/<id>.py` |
 | Registry agreement | the app's `checks.py`, id kept (`n26.E001`) |
 | Request query budget | the pytest that already owns it |
 
@@ -580,6 +586,18 @@ scripts it deletes. Do not combine them.
     `test_no_multiline_hash_comments` in
     `n23/core/tests/test_cotton_call_site_gates.py` scans `gyrinx` and
     `n23` only. It stays until Pruner removes it.
+14. **Gallery demo `{% extends %}`.** Done. `gallery-extends`
+    (`scripts/rule_checks/rules/gallery_extends.py`) reads `*.html` under
+    `n26/designsystem/templates/designsystem/demos/`, including
+    `refinement/`. Both are `{% include %}`d, and `{% extends %}`
+    replaces that include with the extended page. `{# #}`,
+    `{% comment %}`, `{% verbatim %}`, and `{{ }}` are not the tag.
+    Gallery pages outside `demos/` may extend. `--self-test` uses
+    `scripts/rule_checks/examples/gallery-extends/`. The fail fixture is
+    excluded from djlint, or T042 would fail the content after the tag.
+    The same
+    `rule-checks` hook and ci-checks step run it. The hook's `files`
+    pattern already includes `*.html`.
 
 Reactor, separately: island and tooling imports, and any change to
 `check_n26_design.mjs`.
