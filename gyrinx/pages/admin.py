@@ -78,9 +78,12 @@ class FlatPageOptionsInline(admin.StackedInline):
             return db_field.formfield(
                 widget=rich_text_widget(rows=8, height="20vh"), required=False
             )
-        if request is None:
-            return super().formfield_for_dbfield(db_field, **kwargs)
-        return super().formfield_for_dbfield(db_field, request, **kwargs)
+        # The stub requires HttpRequest. Callers omit request, and Django accepts None.
+        return super().formfield_for_dbfield(
+            db_field,
+            request,  # ty: ignore[invalid-argument-type]
+            **kwargs,
+        )
 
 
 class FlatPageAdmin(BaseFlatPageAdmin):
@@ -89,9 +92,12 @@ class FlatPageAdmin(BaseFlatPageAdmin):
     ):
         if db_field.name == "content":
             return db_field.formfield(widget=rich_text_widget(rows=30, height="66vh"))
-        if request is None:
-            return super().formfield_for_dbfield(db_field, **kwargs)
-        return super().formfield_for_dbfield(db_field, request, **kwargs)
+        # The stub requires HttpRequest. Callers omit request, and Django accepts None.
+        return super().formfield_for_dbfield(
+            db_field,
+            request,  # ty: ignore[invalid-argument-type]
+            **kwargs,
+        )
 
     inlines = [FlatPageOptionsInline, FlatPageVisibilityInline]
 
