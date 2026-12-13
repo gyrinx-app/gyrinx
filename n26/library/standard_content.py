@@ -4288,7 +4288,7 @@ STANDARD_CONTENT = {
             create=_create_tend,
         ),
         StandardContent(
-            key="ritual-focus",
+            key=ritual_focus.KEY,
             name=ritual_focus.NAME,
             help="Give fighters in Chaos Helot Cults and Chaos Corrupted gangs the action to serve as the focus of a ritual.",
             check=ritual_focus.check,

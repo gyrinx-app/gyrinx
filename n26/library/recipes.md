@@ -241,7 +241,8 @@ action to Fighters through the Chaos Helot Cult gang type and the Chaos
 Corrupted variant. Its outcome records participation. Authors can use the same
 **Record action only** operation for other actions and supply their own player
 guidance. If the variant is added after the foundation, run the foundation again
-to attach its grant. Lead Ritual can still be displayed as a rule until its result is authored.
+to attach its grant. The foundation key keeps that grant attached to the same
+action after an author renames it. Lead Ritual can still be displayed as a rule until its result is authored.
 
 **Counts and bans.** Each is one modifier on the pickable. For "0–2
 Aberrants": targets the gang, *notes a limit*, set to 2, naming the

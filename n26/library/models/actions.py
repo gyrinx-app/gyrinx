@@ -169,6 +169,14 @@ class Action(Content, Assignable, UsableBy):
         default=False,
         help_text="Start this action from an ended cycle’s post-cycle sequence.",
     )
+    foundation_key = models.SlugField(
+        max_length=80,
+        null=True,
+        blank=True,
+        editable=False,
+        db_index=False,
+        help_text="Identifies a seeded action across changes to its display name.",
+    )
     # Old application versions omit this column. NULL preserves their outcome settings.
     warn_selected_fighter_action = models.BooleanField(
         default=False,
@@ -217,6 +225,10 @@ class Action(Content, Assignable, UsableBy):
                 Lower("name"),
                 Lower("qualifier"),
                 name="action_unique_per_pack",
+            ),
+            models.UniqueConstraint(
+                fields=["pack", "foundation_key"],
+                name="action_foundation_unique_per_pack",
             ),
             models.CheckConstraint(
                 condition=models.Q(requires_ended_cycle=False)

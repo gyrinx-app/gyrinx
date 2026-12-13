@@ -2333,6 +2333,10 @@ class TestClearing:
 
         perform(plan_ingest(pack=None, **sheets))
 
+        from n26.library.models import Action
+
+        focus = Action.objects.get(foundation_key="ritual-focus")
+        authoring.revise(focus, name="Volunteer for the ritual")
         custom_grant = authoring.modifier(
             "Gang Queen may develop tactics",
             authoring.targets_model(

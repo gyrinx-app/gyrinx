@@ -24,6 +24,26 @@ def author(client):
     return user
 
 
+def test_foundation_adopts_an_existing_compatible_action(default_pack):
+    from n26.library import authoring, ritual_focus
+
+    outcome = authoring.create_outcome("Volunteer", authoring.record_action())
+    action = authoring.create_action(
+        ritual_focus.NAME,
+        "post_cycle",
+        outcomes=[outcome],
+        requires_ended_cycle=True,
+        cycle_fighter_limit=2,
+    )
+    ritual_focus.create()
+    action.refresh_from_db()
+    assert action.foundation_key == ritual_focus.KEY
+    assert action.cycle_fighter_limit == 2
+    authoring.revise(action, name="Volunteer")
+    ritual_focus.create()
+    assert ritual_focus.check() == (2, 3)
+
+
 def test_previous_revision_can_still_create_an_outcome(default_pack):
     from gyrinx.historical_state import historical_state
     from n26.library import authoring
@@ -71,6 +91,14 @@ def test_ritual_focus_completes_after_variant_creation_and_preserves_edits(
     ritual_focus.create()
     assert ritual_focus.check() == (3, 3)
     assert variant.modifiers.filter(adds_assignable__action=action).count() == 1
+    assert action.foundation_key == ritual_focus.KEY
+    authoring.revise(action, name="Stand watch")
+    lookalike_action = authoring.create_action(ritual_focus.NAME, "post_cycle")
+    ritual_focus.create()
+    assert ritual_focus.check() == (3, 3)
+    assert not variant.modifiers.filter(
+        adds_assignable__action=lookalike_action
+    ).exists()
     grant = variant.modifiers.get(adds_assignable__action=action)
     for edits in (
         {"staged": True},
@@ -816,7 +844,9 @@ def test_migrate_selected_fighter_warning_preserves_shared_and_mixed_outcomes(
     old_row.pk = None
     old_row.name = "During rollout"
     old_row.save(force_insert=True)
-    assert Action.objects.get(pk=old_row.pk).warn_selected_fighter_action is None
+    inserted = Action.objects.get(pk=old_row.pk)
+    assert inserted.warn_selected_fighter_action is None
+    assert inserted.foundation_key is None
     form = generate_form(specs()["create_action"]).opened_on(mixed)
     field = form.fields["warn_selected_fighter_action"]
     assert field.clean("") is None and field.clean("False") is False

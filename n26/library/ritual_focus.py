@@ -14,6 +14,7 @@ from n26.library.models import (
     ProfileType,
 )
 
+KEY = "ritual-focus"
 NAME = "Ritual Focus"
 OUTCOME = "Serve as the ritual focus"
 CULT = "Chaos Helot Cult"
@@ -32,8 +33,10 @@ def _carriers():
 
 
 def _action():
+    actions = Action.objects.in_default_pack()
     return (
-        Action.objects.in_default_pack().filter(name__iexact=NAME, qualifier="").first()
+        actions.filter(foundation_key=KEY).first()
+        or actions.filter(name__iexact=NAME, qualifier="").first()
     )
 
 
@@ -49,7 +52,7 @@ def _grants(action, fighter):
 def foundation_modifiers():
     action = _action()
     fighter = ProfileType.objects.in_default_pack().filter(name="Fighter").first()
-    if not action or not fighter:
+    if not action or action.foundation_key not in (None, KEY) or not fighter:
         return Q(pk__in=())
     result = Q(pk__in=())
     for carrier in _carriers():
@@ -65,6 +68,7 @@ def foundation_modifiers():
 def _configured(action):
     return (
         action
+        and action.foundation_key in (None, KEY)
         and not action.archived
         and not action.staged
         and action.timing == Action.Timing.POST_CYCLE
@@ -87,10 +91,11 @@ def check():
         .filter(name="Fighter")
         .first()
     )
+    seeded = int(action.foundation_key == KEY)
     if not fighter:
-        return 1, 3
+        return seeded, 3
     grants = _grants(action, fighter).selectable()
-    return 1 + sum(
+    return seeded + sum(
         bool(
             carrier
             and not carrier.staged
@@ -131,6 +136,8 @@ def create():
         raise ValidationError(
             "The existing Ritual Focus action uses a different definition."
         )
+    if action.foundation_key is None:
+        authoring.revise(action, foundation_key=KEY)
 
     fighter = (
         ProfileType.objects.in_default_pack()
