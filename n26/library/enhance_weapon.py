@@ -43,7 +43,7 @@ def carrier():
     return _find(
         Pickable,
         "Furnace Brutes",
-        qualifier="",
+        qualifier__in=("", "Goliath archetype"),
         slot_type__name__iexact="Gang Archetype",
     )
 

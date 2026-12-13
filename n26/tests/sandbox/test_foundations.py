@@ -86,6 +86,33 @@ class TestTheSeedsThemselves:
         assert present == total
         assert seed.status() == "complete"
 
+    @pytest.mark.parametrize(
+        "key,name,qualifier,total",
+        [
+            ("modify-mount", "Outrider", "Orlock archetype", 6),
+            ("enhance-weapon", "Furnace Brutes", "Goliath archetype", 2),
+        ],
+    )
+    def test_rerunning_grants_the_existing_action_once_to_the_house_archetype(
+        self, default_pack, key, name, qualifier, total
+    ):
+        from n26.library import authoring
+        from n26.library.models import Action
+
+        slot = authoring.create_slot_type("Gang Archetype")
+        other = authoring.create_pickable(name, slot, qualifier="Escher archetype")
+        seed = STANDARD_CONTENT[key]
+        seed.create()
+        assert seed.check() == (total - 1, total)
+        action = Action.objects.get()
+
+        archetype = authoring.create_pickable(name, slot, qualifier=qualifier)
+        seed.create()
+        seed.create()
+        assert seed.check() == (total, total)
+        assert archetype.modifiers.filter(adds_assignable__action=action).count() == 1
+        assert not other.modifiers.exists()
+
     def test_a_half_built_library_is_topped_up(self, default_pack):
         """Preserve existing definitions while completing the seed."""
         from n26.library.authoring import create_stat

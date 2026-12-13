@@ -94,7 +94,10 @@ def _seed_record(model, name, **filters):
 
 def _carrier():
     return _find(
-        Pickable, "Outrider", qualifier="", slot_type__name__iexact="Gang Archetype"
+        Pickable,
+        "Outrider",
+        qualifier__in=("", "Orlock archetype"),
+        slot_type__name__iexact="Gang Archetype",
     )
 
 
