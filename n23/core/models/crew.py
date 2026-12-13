@@ -348,7 +348,9 @@ class Crew(AppBase):
             "while readiness just says the player has finished setting up."
         ),
     )
-    ready_by = models.ForeignKey(
+    # settings.AUTH_USER_MODEL is not a str in the stubs, so the deprecated
+    # ``null: bool`` overload is the one that matches.
+    ready_by = models.ForeignKey(  # ty: ignore[deprecated]
         settings.AUTH_USER_MODEL,
         on_delete=models.SET_NULL,
         null=True,

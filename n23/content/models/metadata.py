@@ -10,6 +10,7 @@ This module contains:
 
 import hashlib
 from difflib import SequenceMatcher
+from typing import TYPE_CHECKING
 
 from django.core.cache import caches
 from django.db import models
@@ -19,6 +20,9 @@ from django.utils.functional import cached_property
 from simple_history.models import HistoricalRecords
 
 from .base import Content
+
+if TYPE_CHECKING:
+    from django.db.models.fields.related_descriptors import RelatedManager
 
 
 def similar(a, b):
@@ -161,6 +165,9 @@ class ContentPageRef(Content):
     Represents a reference to a page (or pages) in a rulebook (:model:`content.ContentBook`). Provides a parent
     relationship for nested references, used to resolve page numbers.
     """
+
+    # Self-referential ``related_name`` is not visible on this class.
+    children: RelatedManager[ContentPageRef]
 
     help_text = "Captures the page references for game content. Title is used to match with other entities (e.g. Skills)."
     book = models.ForeignKey(ContentBook, on_delete=models.CASCADE)

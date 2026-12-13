@@ -1,8 +1,8 @@
 import logging
-from typing import ClassVar
+from typing import TYPE_CHECKING
 
 from django.contrib import admin
-from django.core.exceptions import ObjectDoesNotExist, ValidationError
+from django.core.exceptions import ValidationError
 from django.db import models, transaction
 from django.db.models import (
     Prefetch,
@@ -31,6 +31,9 @@ from n23.models import format_cost_display
 
 logger = logging.getLogger(__name__)
 pylist = list
+
+if TYPE_CHECKING:
+    from django.db.models.fields.related_descriptors import RelatedManager
 
 
 class ListFighterEquipmentAssignmentQuerySet(models.QuerySet):
@@ -108,7 +111,9 @@ class ListFighterEquipmentAssignmentQuerySet(models.QuerySet):
 
 
 class ListFighterEquipmentAssignmentManager(
-    models.Manager.from_queryset(ListFighterEquipmentAssignmentQuerySet)
+    models.Manager.from_queryset(  # ty: ignore[unsupported-base]
+        ListFighterEquipmentAssignmentQuerySet
+    )
 ):
     def with_related_data(self) -> ListFighterEquipmentAssignmentQuerySet:
         return self.get_queryset().with_related_data()
@@ -143,6 +148,12 @@ class PinState(models.TextChoices):
 
 class ListFighterEquipmentAssignment(HistoryMixin, Base, Archived):
     """A ListFighterEquipmentAssignment is a link between a ListFighter and an Equipment."""
+
+    # Reverse accessors from the through models below. String foreign keys
+    # do not install those names on this class for the checker.
+    profile_rows: RelatedManager[ListFighterEquipmentAssignmentProfile]
+    accessory_rows: RelatedManager[ListFighterEquipmentAssignmentAccessory]
+    upgrade_rows: RelatedManager[ListFighterEquipmentAssignmentUpgrade]
 
     help_text = "A ListFighterEquipmentAssignment is a link between a ListFighter and an Equipment."
     list_fighter = models.ForeignKey(
@@ -1053,10 +1064,6 @@ class ListFighterEquipmentAssignmentProfile(models.Model):
     working because every extra field is nullable or defaulted.
     """
 
-    # Bare ``models.Model``: Django creates ``objects`` and ``DoesNotExist``
-    # in the metaclass. The declarations are for type checkers only.
-    DoesNotExist: ClassVar[type[ObjectDoesNotExist]]
-
     listfighterequipmentassignment = models.ForeignKey(
         "ListFighterEquipmentAssignment",
         on_delete=models.CASCADE,
@@ -1159,8 +1166,6 @@ class ListFighterEquipmentAssignmentAccessory(models.Model):
     same purpose.
     """
 
-    DoesNotExist: ClassVar[type[ObjectDoesNotExist]]
-
     listfighterequipmentassignment = models.ForeignKey(
         "ListFighterEquipmentAssignment",
         on_delete=models.CASCADE,
@@ -1229,8 +1234,6 @@ class ListFighterEquipmentAssignmentUpgrade(models.Model):
     See ListFighterEquipmentAssignmentProfile — same in-place declaration,
     same purpose.
     """
-
-    DoesNotExist: ClassVar[type[ObjectDoesNotExist]]
 
     listfighterequipmentassignment = models.ForeignKey(
         "ListFighterEquipmentAssignment",

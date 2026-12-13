@@ -158,8 +158,10 @@ class CrewSelectionForm(forms.Form):
 
             queryset = queryset.select_related("house").order_by("house__name", "type")
 
-            self.fields["crew_fighter"].queryset = queryset
-            self.fields["crew_fighter"].content_house = list_instance.content_house
+            crew_fighter = self.fields["crew_fighter"]
+            assert isinstance(crew_fighter, ContentFighterChoiceField)
+            crew_fighter.queryset = queryset
+            crew_fighter.content_house = list_instance.content_house
 
             group_select(
                 self,

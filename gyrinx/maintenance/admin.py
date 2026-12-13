@@ -83,7 +83,9 @@ class BackfillAdmin(admin.ModelAdmin):
         return False
 
 
-class MaintenanceAdminSite(admin.site.__class__):
+# The live admin site class is whatever was installed before this module.
+# ty sees that expression as ``type[AdminSite]``, which is not a class base.
+class MaintenanceAdminSite(admin.site.__class__):  # ty: ignore[unsupported-base]
     index_template = "admin/maintenance/admin_index.html"
 
     def get_urls(self):

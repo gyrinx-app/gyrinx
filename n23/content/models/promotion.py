@@ -249,7 +249,7 @@ class ContentPromotionPath(Content):
                     {"to_category": "A promotion must change the fighter's category."}
                 )
         if self.to_category and self.to_category not in PROMOTION_TARGET_CATEGORIES:
-            allowed = ", ".join(c.label for c in PROMOTION_TARGET_CATEGORIES)
+            allowed = ", ".join(str(c.label) for c in PROMOTION_TARGET_CATEGORIES)
             raise ValidationError(
                 {"to_category": f"Promotion target must be one of: {allowed}."}
             )
@@ -263,7 +263,7 @@ class ContentPromotionPath(Content):
                     }
                 )
             if self.dynamic_targets_category not in PROMOTION_TARGET_CATEGORIES:
-                allowed = ", ".join(c.label for c in PROMOTION_TARGET_CATEGORIES)
+                allowed = ", ".join(str(c.label) for c in PROMOTION_TARGET_CATEGORIES)
                 raise ValidationError(
                     {
                         "dynamic_targets_category": (
