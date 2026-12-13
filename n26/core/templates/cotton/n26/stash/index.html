@@ -19,7 +19,6 @@ The gear list scrolls after max-h-80. Line menus use fixed placement so that box
 <c-ui.card padding="none" class="{{ class }}">
     <c-slot name="header">
 
-        {# -mx-2: the kit header hardcodes px-6, and the rows below are px-4. #}
         <div class="-mx-2 flex flex-col gap-2">
             <c-n26.action-links class="text-sm">
                 <span class="font-semibold text-ink-900 dark:text-ink-100">Stash</span>
@@ -52,7 +51,6 @@ The gear list scrolls after max-h-80. Line menus use fixed placement so that box
     {% endif %}
     {% if lines %}
         <dl class="flex max-h-80 flex-col gap-1 overflow-y-auto overscroll-contain px-4 py-3 scrollbar-thin">
-            {# dictsort first, or regroup splits the same kind into several groups. #}
             {% regroup lines|dictsort:"kind" by kind as kinds %}
             {% for kind in kinds %}
                 <c-n26.stash.group label="{{ kind.grouper }}" :lines="kind.list" />

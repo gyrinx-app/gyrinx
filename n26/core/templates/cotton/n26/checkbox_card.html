@@ -25,7 +25,6 @@ Its body is dimmed while the box is clear but stays usable, because nothing woul
     class=""
 />
 
-{# Coerce checked once for the server-drawn face and the island props, so the string false is unchecked in both. #}
 {% with checked=checked|checkbox_card_flag %}
     {% if static %}
         {% with props_=None %}
@@ -33,7 +32,6 @@ Its body is dimmed while the box is clear but stays usable, because nothing woul
         {% endwith %}
     {% else %}
         {% checkbox_card_props name=name value=value checked=checked label=label description=description css_class=class meta=meta items=items body=slot attrs=attrs as props_ %}
-        {# contents keeps the card a direct child of the caller's grid or flex row. #}
         {% react_host "checkbox-card" props_ class="contents" %}
             {% include "n26/includes/checkbox_card_face.html" %}
         {% endreact_host %}

@@ -1,5 +1,3 @@
-"""Paired compositions for reviewing layout with the same sample content."""
-
 from dataclasses import dataclass
 
 from .demos import Demo, demos_for

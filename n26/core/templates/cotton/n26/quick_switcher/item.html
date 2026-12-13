@@ -17,7 +17,6 @@ Each row draws its own bottom rule. Filtering hides rows without removing them, 
    x-show="matches(facets)"
    @click="close()"
    @mouseenter="highlight(id)"
-   {# The highlight tint is marked important so it wins against the current row's hover colour. #}
    :class="{ 'bg-ink-200! dark:bg-ink-700!': active === id }"
    {% if current %}aria-current="page"{% endif %}
    {{ attrs }}

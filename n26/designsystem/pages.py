@@ -1,5 +1,3 @@
-"""Top-level gallery destinations and their shared page introductions."""
-
 from dataclasses import dataclass
 
 

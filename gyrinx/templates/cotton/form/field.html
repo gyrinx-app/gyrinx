@@ -1,7 +1,5 @@
 {% load form_tags %}
-{# djlint:off H026 #}
 <c-vars field="" label="" class="" />
-{# djlint:on #}
 {% require_bound_field field "form.field" %}
 {% if field.use_fieldset %}
     <fieldset{% if class %} class="{{ class }}"{% endif %}

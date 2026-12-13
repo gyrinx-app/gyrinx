@@ -12,5 +12,4 @@ rich-text does not cap at all, because stored content is nearly always already i
 
 <c-vars :measure="True" class="" />
 
-{# Tailwind preflight flattens bare headings and lists. This class puts those styles back. #}
 <div {{ attrs }} class="rich-text {% if measure %}max-w-prose{% endif %} {{ class }}">{{ slot }}</div>

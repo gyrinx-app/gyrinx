@@ -56,7 +56,6 @@ Use a legend, not a label. A label would point at one swatch and announce nothin
         <label class="group relative cursor-pointer" title="No colour">
             <input type="radio" name="{{ name }}" value=""
                    class="peer sr-only" {% if not value %}checked{% endif %}>
-            {# Ring on the page background, not inset: an inset ring vanishes on ink and glares on yellow. #}
             <span class="block aspect-square rounded-control border border-box-border
                          bg-[linear-gradient(to_top_right,transparent_calc(50%_-_1px),currentColor_calc(50%_-_1px),currentColor_calc(50%_+_1px),transparent_calc(50%_+_1px))]
                          text-ink-300 dark:text-ink-600
@@ -70,7 +69,6 @@ Use a legend, not a label. A label would point at one swatch and announce nothin
                 <input type="radio" name="{{ name }}" value="{{ colour }}"
                        class="peer sr-only" {% if value == colour %}checked{% endif %}>
 
-                {# A colour missing from swatches draws an unfilled square. #}
                 <span class="block aspect-square rounded-control {{ swatches|get_item:colour }}
                              ring-accent ring-offset-2 ring-offset-[var(--color-bg)]
                              peer-checked:ring-2 peer-focus-visible:ring-2"></span>

@@ -47,8 +47,6 @@ retotal subtracts base from each ticked total. A group's default is already in t
     </c-slot>
 
     <c-slot name="actions">
-        {# Keep the if inside the quoted value. Cotton parses attributes before Django, so a wrapping if never runs. #}
-        {# type in attrs beats the hardcoded type=button on the kit button. HTML keeps the first of a duplicate pair. #}
         <c-ui.button size="sm" variant="success"
                      type="{% if value %}submit{% else %}button{% endif %}"
                      name="{{ field }}" value="{{ value }}">Hire</c-ui.button>
@@ -77,7 +75,6 @@ retotal subtracts base from each ticked total. A group's default is already in t
 
                         {% for option in group.options %}
 
-                            {# Groups share a name per entry. Colliding names across profiles would merge their radios. #}
                             <label class="flex min-h-9 cursor-pointer items-center gap-2 rounded-control py-0.5 hover:bg-ink-500/5">
                                 <input type="{% if group.choose == 'any' %}checkbox{% else %}radio{% endif %}"
                                        name="{{ scope }}:{{ forloop.parentloop.counter0 }}"
@@ -94,8 +91,6 @@ retotal subtracts base from each ticked total. A group's default is already in t
                         {% endfor %}
 
                         {% if group.choose == "one-or-none" %}
-                            {# A radio cannot be unchecked, so a one-or-none group needs a None option. #}
-                            {# Empty value is what the submit parser skips. data-total is the base, so this pick adds nothing. #}
                             <label class="flex min-h-9 cursor-pointer items-center gap-2 rounded-control py-0.5 hover:bg-ink-500/5">
                                 <input type="radio"
                                        name="{{ scope }}:{{ forloop.counter0 }}"
@@ -115,7 +110,6 @@ retotal subtracts base from each ticked total. A group's default is already in t
 
     <c-slot name="details">
         {% if entry.card_url %}
-            {# follows card, which retotal rewrites as options are ticked. A static url would ignore the ticks. #}
             <c-n26.deferred url="{{ entry.default_option.card_url }}" follows="card" />
         {% else %}
             {% for option in entry.options %}

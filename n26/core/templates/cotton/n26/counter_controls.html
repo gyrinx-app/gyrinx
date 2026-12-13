@@ -14,7 +14,6 @@ Minus is disabled when the recorded value is zero. It cannot take off contributi
 <span class="ms-1 inline-flex items-center gap-1 align-middle">
         <form method="post"
               action="{{ counter.href }}"
-              {# Swap none and queue on body: the card updates out of band, and rapid clicks must not race. #}
               {% if htmx %}hx-post="{{ counter.href }}" hx-swap="none" hx-sync="body:queue all"{% endif %}
               class="inline">
             {% csrf_token %}

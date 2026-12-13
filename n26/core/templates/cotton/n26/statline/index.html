@@ -47,7 +47,6 @@ Pass xp and xp_target separately. A single joined string cannot mute the target 
 
                                         <td class="border-l border-box-border px-2 py-0.5 text-center tabular-nums text-ink-900 dark:text-ink-100">
                                             {% if xp_target %}
-                                                {# inline-flex drops whitespace-only children, so newlines here do not become gaps around the slash. #}
                                                 <span class="inline-flex items-baseline">
                                                     <c-ui.tooltip size="sm" content="Current">{{ xp }}</c-ui.tooltip>
                                                     <span class="text-muted">/</span>

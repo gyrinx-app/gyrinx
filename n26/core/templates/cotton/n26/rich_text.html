@@ -28,14 +28,12 @@ Keep the editor on x-show, not x-if. Hiding must not rebuild TinyMCE and drop un
 {% load richtext %}
 
 {% if field %}
-    {# The editor header owns the label and description. #}
     <c-ui.field label=""
                 description=""
                 error="{{ error }}"
                 :form="form"
                 name="{{ name }}"
                 class="{{ class }}">
-        {# json_dumps makes a JS literal. HTML-escaping this string would break the Alpine data. #}
         <div class="space-y-1.5" x-data="richText({{ value|safe_rich_text|json_dumps }})">
             {% if label or toggle %}
                 <div class="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1 [&_label]:mb-0">
@@ -74,7 +72,6 @@ Keep the editor on x-show, not x-if. Hiding must not rebuild TinyMCE and drop un
                 <template x-if="!html.trim()">
                     <p class="text-muted">Nothing to preview yet.</p>
                 </template>
-                {# Live editor HTML, not the sanitiser. Preview is what you are typing. #}
                 <div x-html="html"></div>
             </div>
         </div>

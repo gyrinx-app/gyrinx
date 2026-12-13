@@ -11,7 +11,6 @@ Needs Cropper.js and n26/imagecrop.js.
 
 <c-vars action="" id="" crop="" max="" image_url="" alt="" img_class="" class="" />
 
-{# n26/imagecrop.js replaces this box in place after a save. #}
 <div data-picture-box class="{{ class }}">
     {% if image_url %}
         <img src="{{ image_url }}"
@@ -35,7 +34,6 @@ Needs Cropper.js and n26/imagecrop.js.
                              crop="{{ crop }}"
                              max="{{ max }}"
                              :submit_on_crop="True" />
-        {# Scriptless Save. The crop script hides this when submit_on_crop is set. #}
         <div class="mt-3 flex justify-end" data-crop-fallback>
             <c-ui.button type="submit" variant="success" size="sm">
                 Save picture

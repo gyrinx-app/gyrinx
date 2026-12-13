@@ -18,8 +18,6 @@ A modified value gets a dotted underline only. Print has no tooltip to say what 
         {% for group in statline.groups %}
 
             {% with last=forloop.last wide=statline.groups.0|length narrow=group|length %}
-                {# The cell loops below shadow forloop, so the group's last is captured here. #}
-                {# leftover columns minus one, floored at 1, so XP sits in the last cell of the first group's grid #}
                 {% with span=wide|sub:narrow|sub:1|at_least:1 %}
                     <tr>
                         {% for cell in group %}
