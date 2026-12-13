@@ -826,3 +826,17 @@ class ManyRelatedObjects[ModelT: models.Model](
         through_defaults: object = None,
     ) -> None:
         raise NotImplementedError
+
+
+def read_annotation(instance: object, name: str) -> tuple[bool, object]:
+    """Whether ``QuerySet.annotate`` stored ``name`` on ``instance``, and the value.
+
+    An annotation is not a model field. Django assigns it with ``setattr``,
+    which writes the instance ``__dict__``. The boolean is false only when
+    the name was never set, so a stored ``None`` stays distinct from absence.
+    Callers narrow the value with ``isinstance`` before using it.
+    """
+    values = getattr(instance, "__dict__", None)
+    if not isinstance(values, dict) or name not in values:
+        return False, None
+    return True, values[name]

@@ -1,6 +1,6 @@
 import logging
 from collections import OrderedDict, defaultdict
-from typing import TYPE_CHECKING, Self
+from typing import TYPE_CHECKING, Protocol, Self
 
 from django.conf import settings
 from django.contrib import admin
@@ -22,6 +22,7 @@ from gyrinx.history_aware_manager import HistoryAwareManager
 from gyrinx.models import QuerySetOf
 from gyrinx.tracing import span, traced
 from gyrinx.tracker import track
+from gyrinx.typed_manager import read_annotation
 from n23.content.models import (
     ContentAttribute,
     ContentAttributeValue,
@@ -37,9 +38,16 @@ from n23.core.tasks import (
 from n23.models import FighterCategoryChoices, format_cost_display
 
 if TYPE_CHECKING:
-    from django.db.models.fields.related_descriptors import RelatedManager
+    from django.db.models.fields.related_descriptors import (
+        ManyRelatedManager,
+        RelatedManager,
+    )
 
-    from n23.core.models.list.fighter import ListFighter
+    from n23.core.models.list.campaign_state import (
+        ListAttributeAssignment,
+        ListSkillTreeAssignment,
+    )
+    from n23.core.models.list.fighter import ListFighter, ListFighterQuerySet
 
 logger = logging.getLogger(__name__)
 pylist = list
@@ -173,27 +181,47 @@ class ListManager[ModelT: models.Model](HistoryAwareManager[ModelT]):
             else:
                 obj = super().create(**filtered_kwargs)
 
-            # Calculate and cache facts from database
-            obj.facts_from_db(update=True)
+            # List has facts_from_db. ModelT is only Model, so look it up.
+            facts_from_db = getattr(obj, "facts_from_db", None)
+            if not callable(facts_from_db):
+                raise AttributeError("List is missing facts_from_db")
+            facts_from_db(update=True)
 
         return obj
 
     def with_latest_actions(self):
-        return self.get_queryset().with_latest_actions()
+        qs = self.get_queryset()
+        if isinstance(qs, ListQuerySet):
+            return qs.with_latest_actions()
+        return qs
 
     def with_related_data(self, with_fighters=False, packs=None):
-        return self.get_queryset().with_related_data(
-            with_fighters=with_fighters, packs=packs
-        )
+        qs = self.get_queryset()
+        if isinstance(qs, ListQuerySet):
+            return qs.with_related_data(with_fighters=with_fighters, packs=packs)
+        return qs
 
     def with_fighter_data(self, packs=None):
-        return self.get_queryset().with_fighter_data(packs=packs)
+        qs = self.get_queryset()
+        if isinstance(qs, ListQuerySet):
+            return qs.with_fighter_data(packs=packs)
+        return qs
+
+
+class _CachedListFighter(Protocol):
+    archived: bool
+    content_fighter: ContentFighter
 
 
 class List(AppBase):
     """A List is a reusable collection of fighters."""
 
-    listfighter_set: RelatedManager[ListFighter]
+    listfighter_set: RelatedManager[ListFighter, ListFighterQuerySet[ListFighter]]
+    actions: RelatedManager[ListAction]
+    campaigns: ManyRelatedManager[Campaign]
+    listattributeassignment_set: RelatedManager[ListAttributeAssignment]
+    listskilltreeassignment_set: RelatedManager[ListSkillTreeAssignment]
+    _prefetched_objects_cache: dict[str, list[_CachedListFighter]]
 
     # Status choices
     LIST_BUILDING = "list_building"
@@ -558,7 +586,11 @@ class List(AppBase):
             fighters = self.fighters()
 
         # Walk all fighters and calculate with lazy evaluation
+        from n23.core.models.list.fighter import ListFighter
+
         for fighter in fighters:
+            if not isinstance(fighter, ListFighter):
+                continue
             # Try cached facts first
             fighter_facts = fighter.facts()
             if fighter_facts is None:
@@ -627,15 +659,19 @@ class List(AppBase):
         # Pass the subscribed packs so skill/rule prefetches are pack-aware,
         # letting ruleline()/skilline() read from the prefetch cache instead
         # of issuing ~6 fallback queries per fighter.
-        return self.listfighter_set.with_related_data(
-            packs=self.subscribed_packs_cached
-        ).filter(archived=False)
+        return (
+            self.listfighter_set.all()
+            .with_related_data(packs=self.subscribed_packs_cached)
+            .filter(archived=False)
+        )
 
     @traced("list_archived_fighters")
     def archived_fighters(self) -> QuerySetOf[ListFighter]:
-        return self.listfighter_set.with_related_data(
-            packs=self.subscribed_packs_cached
-        ).filter(archived=True)
+        return (
+            self.listfighter_set.all()
+            .with_related_data(packs=self.subscribed_packs_cached)
+            .filter(archived=True)
+        )
 
     @cached_property
     @traced("list_fighters_cached")
@@ -958,8 +994,9 @@ class List(AppBase):
     @cached_property
     @traced("list_active_attributes_cached")
     def active_attributes_cached(self):
-        if hasattr(self, "active_attribute_assignments"):
-            return self.active_attribute_assignments
+        present, raw = read_annotation(self, "active_attribute_assignments")
+        if present and isinstance(raw, list):
+            return raw
 
         # If not prefetched, filter directly
         return self.listattributeassignment_set.filter(archived=False).select_related(
@@ -1049,7 +1086,7 @@ class List(AppBase):
 
     @cached_property
     @traced("list_expansion_equipment_by_category")
-    def expansion_equipment_by_category(self) -> dict[str, pylist]:
+    def expansion_equipment_by_category(self) -> dict[str | None, pylist]:
         """
         Compute expansion equipment for all fighter categories once at list level.
 
@@ -1182,8 +1219,11 @@ class List(AppBase):
 
         Performance: This requires prefetching latest_actions via with_related_data().
         """
-        if hasattr(self, "latest_actions") and self.latest_actions:
-            return self.latest_actions[0]
+        present, raw = read_annotation(self, "latest_actions")
+        if present and isinstance(raw, list) and raw:
+            first = raw[0]
+            if isinstance(first, ListAction):
+                return first
 
         return ListAction.objects.latest_for_list(self.id)
 

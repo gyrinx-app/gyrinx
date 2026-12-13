@@ -31,10 +31,16 @@ class HistoryAwareQuerySet[ModelT: models.Model](models.QuerySet[ModelT]):
         return super().delete()
 
 
-class HistoryAwareManager[ModelT: models.Model](
-    models.Manager[ModelT, HistoryAwareQuerySet[ModelT]]
-):
-    """Create and update records with explicit history attribution when supported."""
+class HistoryAwareManager[
+    ModelT: models.Model,
+    QueryT: HistoryAwareQuerySet = HistoryAwareQuerySet,
+](models.Manager[ModelT, QueryT]):
+    """Create and update records with explicit history attribution when supported.
+
+    ``QueryT`` is the queryset ``filter`` returns. It has to be a
+    ``HistoryAwareQuerySet`` so ``delete_with_user`` stays visible. A subclass
+    passes its own queryset when that queryset extends this one.
+    """
 
     _queryset_class = HistoryAwareQuerySet
 
