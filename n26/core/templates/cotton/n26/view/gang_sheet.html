@@ -83,7 +83,6 @@ The budget_notice slot holds campaign budget guidance below the header.
     {% if budget_notice %}{{ budget_notice }}{% endif %}
 
     <div class="flex flex-col gap-4 md:flex-row md:flex-wrap md:items-center md:justify-between">
-        {# min-w-0 lets a long pickable list shrink. Without it the row grows the page sideways. #}
         {% if details %}<div class="min-w-0 max-w-full">{{ details }}</div>{% endif %}
         <div class="flex flex-wrap items-center justify-end gap-x-2 gap-y-2 md:ml-auto md:shrink-0">
             <div class="flex flex-wrap items-center gap-2">
@@ -97,8 +96,6 @@ The budget_notice slot holds campaign budget guidance below the header.
         </div>
     </div>
 
-    {# auto-rows-min keeps a later row as tall as its own cards. #}
-    {# n26-roster-grid stretches only the first row, beside this stacked cell. The counts match md:grid-cols-2 and xl:grid-cols-3. #}
     <div class="n26-roster-grid grid auto-rows-min grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-3">
         {% if campaign_state.strip %}{{ campaign_state }}{% endif %}
         <div class="flex min-h-0 flex-col gap-4">

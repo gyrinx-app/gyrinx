@@ -16,4 +16,4 @@ Whitespace around the markup becomes a space in the surrounding sentence.
     tone="accent"
     label=""
     class=""
-/><c-n26.link href="{{ href }}" underline="{{ underline }}" tone="{{ tone }}" class="{{ class }}"><c-slot name="leading"><c-n26.color-swatch color="{{ color }}" shade="{{ shade }}" label="{{ label }}" /></c-slot>{# strip returns a plain string, so |safe is required or nested HTML renders as text. #}{{ slot.strip|safe }}</c-n26.link>
+/><c-n26.link href="{{ href }}" underline="{{ underline }}" tone="{{ tone }}" class="{{ class }}"><c-slot name="leading"><c-n26.color-swatch color="{{ color }}" shade="{{ shade }}" label="{{ label }}" /></c-slot>{{ slot.strip|safe }}</c-n26.link>

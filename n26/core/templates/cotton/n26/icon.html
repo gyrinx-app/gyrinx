@@ -15,6 +15,6 @@ viewBox comes from the resolver. A mark published on a canvas other than the 24 
     stroke_width="1.7"
     label=""
     class=""
-/>{# An unknown name raises KeyError. The page fails to render. #}{% resolve_icon name as icon %}<svg {{ attrs }} class="{{ class }}" viewBox="{{ icon.viewbox }}"
+/>{% resolve_icon name as icon %}<svg {{ attrs }} class="{{ class }}" viewBox="{{ icon.viewbox }}"
      {% if icon.solid %}fill="currentColor" stroke="none"{% else %}fill="none" stroke="currentColor" stroke-width="{{ stroke_width }}" stroke-linecap="round" stroke-linejoin="round"{% endif %}
      {% if label %}role="img" aria-label="{{ label }}"{% else %}aria-hidden="true"{% endif %}>{{ icon.body }}</svg>

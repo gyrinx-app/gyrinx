@@ -41,7 +41,6 @@ The kit range cannot take a programmatic change back in. Clear would move the th
          :style="`left: ${lowPct}%; right: ${100 - highPct}%`"></div>
 
     {% if model_min and model_max %}
-        {# CSS in app.css: inputs ignore pointer events; only the thumbs take a drag. #}
         <input type="range" aria-label="Minimum"
                min="{{ min }}" max="{{ max }}" step="{{ step }}"
                :value="{{ model_min }}"

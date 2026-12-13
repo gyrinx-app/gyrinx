@@ -34,10 +34,8 @@ The lg label wraps so a long choice name fits a phone screen.
 <div class="flex min-w-0 max-w-full items-baseline {% if size == 'lg' %}flex-wrap gap-x-3 gap-y-2{% else %}gap-1.5{% endif %} {{ class }}">
     <dt class="{% if size == 'lg' %}min-w-0 break-words{% else %}shrink-0 whitespace-nowrap{% endif %} {{ text_sizes|get_item:size }} text-muted">{{ label }}</dt>
     <dd class="flex min-w-0 items-center gap-0 {{ text_sizes|get_item:size }}">
-        {# Pass a boolean. The string False still draws a button. #}
         {% if not editable %}
 
-            {# Padded to the button's own inset so a read-only value lines up with editable ones. #}
             <span class="inline-block max-w-full {% if size == 'lg' %}px-4 py-2.5{% else %}px-2 py-1{% endif %} text-ink-900 dark:text-ink-100">{% if slot.strip %}{{ slot }}{% else %}{{ value }}{% endif %}</span>
         {% elif dialog %}
 

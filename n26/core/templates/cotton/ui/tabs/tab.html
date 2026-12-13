@@ -10,7 +10,6 @@ icon is HTML, passed into the parent and drawn with x-html.
 
 <c-vars name icon="" />
 
-{# Hidden until Alpine: without this, every panel paints before x-show runs. #}
 <div x-init="register('{{ name|escapejs }}', '{{ icon|default:''|escapejs }}')"
      x-show="isActive('{{ name|escapejs }}')"
      x-transition:enter="transition ease-out duration-200"

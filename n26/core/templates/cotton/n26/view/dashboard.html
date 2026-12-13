@@ -64,7 +64,6 @@ default_tab is the open panel. The home page reads it from ?tab=.
                 {{ panels }}
             {% else %}
             <c-ui.tabs default_tab="{{ default_tab }}" param="tab" :narrow_tabs="3">
-                {# Gangs has no empty state. An empty slot is a blank tab. #}
                 <c-ui.tabs.tab name="Gangs">{{ gangs }}</c-ui.tabs.tab>
 
                 <c-ui.tabs.tab name="Campaigns" icon="{{ campaigns_mark }}">

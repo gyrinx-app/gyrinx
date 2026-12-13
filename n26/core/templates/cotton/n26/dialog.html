@@ -38,7 +38,6 @@ footer False leaves Cancel and the submit to the slot. Its Cancel must link to c
 
 <dialog {% if open %}open{% endif %}
         id="{{ id }}"
-        {# open is non-modal. promote() strips it, then showModal(); the catch puts open back. #}
         {% if modal %}x-data="{
             promoted: false,
             clicked: false,
@@ -89,7 +88,6 @@ footer False leaves Cancel and the submit to the slot. Its Cancel must link to c
             }
         }"
 
-        {# A redrawn copy is already open on the page: mark clicked so dismiss removes it. #}
         {% if open %}x-init="{% if redrawn %}clicked = true; {% endif %}promote($el)"{% endif %}
         @n26-dialog-open.window="if ($event.detail.id === $el.id) reveal($el, $event.detail.url)"
         :class="{ 'static m-0': !promoted, 'm-auto': promoted }"
@@ -101,7 +99,6 @@ footer False leaves Cancel and the submit to the slot. Its Cancel must link to c
 
     <form method="post"
           action="{{ action }}"
-          {# Swap none: the response must update other hosts. Replacing this dialog would drop the modal. #}
           {% if htmx %}hx-post="{{ action }}" hx-swap="none"{% endif %}
           class="space-y-5 p-6">
         <div class="space-y-1.5">

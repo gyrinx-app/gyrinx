@@ -15,7 +15,6 @@ A refused save stays in this dialog so the same rectangle can be sent again.
 
 <c-vars id="" name="image" crop="" max="" :submit_on_crop="False" class="" />
 
-{# The crop script finds the dialog by this class. #}
 <div class="n26-picture-input {{ class }}">
     <input type="file"
            id="{{ id }}"
@@ -31,7 +30,6 @@ A refused save stays in this dialog so the same rectangle can be sent again.
         <div class="space-y-4 p-6">
             <h2 class="text-lg font-semibold tracking-tight">Crop the picture</h2>
             <p class="text-sm text-muted">Drag the rectangle, or its corners, to choose what shows.</p>
-            {# app.css caps this so a tall photograph does not push the buttons off screen. #}
             <div class="n26-crop-stage">
                 <img data-crop-image alt="">
             </div>
@@ -40,7 +38,6 @@ A refused save stays in this dialog so the same rectangle can be sent again.
                 <span data-crop-error-text></span>
             </c-ui.alert>
             <div class="flex justify-end gap-2">
-                {# type=button: these must not submit the form that wraps the input. #}
                 <c-ui.button type="button" variant="default" size="sm" data-crop-cancel>
                     Cancel
                 </c-ui.button>

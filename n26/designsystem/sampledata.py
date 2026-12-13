@@ -1,7 +1,3 @@
-"""Fixed sample data for composition demos. Use production display dataclasses without
-querying content so the gallery renders consistently on an empty database.
-"""
-
 from dataclasses import dataclass, replace
 from datetime import timedelta
 
@@ -174,19 +170,11 @@ LISTS = [
 ]
 
 
-# Sample catalogue data contains names, prices and availability only; rules text is
-# excluded. Track owned equipment separately because ownership is gang state, while
-# PricedLine describes an offer.
 IN_STASH = {"Autopistol", "Stub gun", "Shotgun", "Mesh armour", "Photo-goggles"}
 
 
 @dataclass(frozen=True)
 class _Category:
-    """Minimal library category with its section and position. The catalogue compares
-    category objects because names are unique only within their section, then sorts by
-    position.
-    """
-
     name: str
     section: str
     position: int
@@ -197,17 +185,11 @@ class _Category:
 
 @dataclass(frozen=True)
 class _Label:
-    """The one thing ``thing_key`` reads off a model's ``_meta``."""
-
     label_lower: str
 
 
 @dataclass(frozen=True)
 class _Stock:
-    """Minimal library assignable with category and content identity. Catalogue field names
-    require a unique combination of model label and primary key.
-    """
-
     name: str
     category: _Category
 
@@ -223,8 +205,6 @@ class _Stock:
         return _Label("library.wargear")
 
 
-# Catalogue entries are section, category and (name, credits, Trade Points, exclusive)
-# tuples. Exclusive entries exercise equipment-list-only availability.
 _CATALOGUE = [
     (
         "Weapons",
@@ -308,7 +288,6 @@ _CATALOGUE = [
 ]
 
 
-#: Static use notes match with_use_notes output without requiring a fighter or database.
 USE_NOTES = {
     "Master-crafted toolkit": (
         Note(text="usable by Specialist only", about=None, level=WARNING),
@@ -318,16 +297,11 @@ USE_NOTES = {
     ),
 }
 
-#: Paid parts are keyed by their parent item. Include an unowned Boltgun and an owned
-#: Meltagun to exercise part controls in both catalogue states.
 PAID_PARTS = {
     "Boltgun": [("Kraken round", 15, 10)],
     "Meltagun": [("Melta round", 20, 11)],
 }
 
-#: Option groups are keyed by item and contain selection limits plus surcharge
-#: alternatives. Include single-choice and optional groups; surcharges are relative to
-#: the base price.
 OFFERED = {
     "Grav-cutter": [
         (
@@ -340,8 +314,6 @@ OFFERED = {
         ),
         ("one-or-none", [("Smoke dispenser", 20)]),
     ],
-    #: The owned Ridge-runner shows selected options; the unowned Grav-cutter
-    #: shows purchase controls.
     "Ridge-runner": [
         (
             "one",
@@ -354,14 +326,11 @@ OFFERED = {
 
 @dataclass(frozen=True)
 class _Set:
-    """The identity and price of an option's set, without database access."""
-
     pk: str
     price: int
 
 
 def _offered_choices(name):
-    """Build option groups for a sample catalogue entry."""
     return tuple(
         OfferedGroup(
             choose=choose,
@@ -380,7 +349,6 @@ def _offered_choices(name):
 
 
 def _part_lines(name, category):
-    """Build priced parts for a sample catalogue entry."""
     return tuple(
         PricedLine(
             thing=_Stock(name=part, category=category),
@@ -395,9 +363,6 @@ def _part_lines(name, category):
 
 
 def trading_post() -> CollectionView:
-    """Build a CollectionView using the production browse dataclasses. Enable both Trade
-    Point display and charging on each line to model a Trading Post visit.
-    """
     sections: list[SectionGroup] = []
     for position, (section_name, category_name, items) in enumerate(_CATALOGUE):
         if not sections or sections[-1].name != section_name:
@@ -416,8 +381,6 @@ def trading_post() -> CollectionView:
                         is_exclusive=exclusive,
                         charges_trade_points=True,
                         shows_trade_points=True,
-                        # Inform rather than police. Include a use note without removing
-                        # the offered equipment.
                         notes=USE_NOTES.get(name, ()),
                         parts=_part_lines(name, category),
                         choices=_offered_choices(name),
@@ -430,8 +393,6 @@ def trading_post() -> CollectionView:
 
 
 class _Collection:
-    """Collection name and key required by the equipment tab builder."""
-
     def __init__(self, name, pk):
         self.name = name
         self.pk = pk
@@ -441,7 +402,6 @@ class _Collection:
 
 
 def _shop_tabs():
-    """Build equipment tabs with long collection names to exercise narrow layouts."""
     from n26.core.views.equip import collection_tabs
 
     collections = [
@@ -453,9 +413,6 @@ def _shop_tabs():
 
 
 def trading_post_context():
-    """Prepare the sample catalogue and filter ranges. Derive slider bounds from the data
-    so an unfiltered range includes every priced entry.
-    """
     from n26.core.listing import build_catalogue
 
     view = trading_post()
@@ -470,35 +427,27 @@ def trading_post_context():
     ]
     return {
         "trading_post": view,
-        # Use the production catalogue builder with sample ownership data so shared
-        # templates receive the real display structure.
         "trading_post_catalogue": build_catalogue(view, carried()),
-        # Compute nested first-section state here because Cotton attributes cannot
-        # evaluate a combined boolean expression.
         "trading_post_section_rows": [
             {"section": section, "first": index == 0}
             for index, section in enumerate(view.sections)
         ],
         "trading_post_categories": categories,
         "trading_post_sections": [section.name for section in view.sections],
-        # Use category names consistently as menu values and catalogue filter keys.
         "trading_post_category_options": [
             {"value": name, "label": name} for name in categories
         ],
         "trading_post_in_stash": IN_STASH,
-        # Use the production purchase limit in the sample price inputs.
         "trading_post_price_cap": PRICE_CEILING,
         "trading_post_tabs": _shop_tabs(),
         "trading_post_price_floor": min(line.credits for line in lines),
         "trading_post_price_ceiling": max(line.credits for line in lines),
-        # Exclude exclusive availability from numeric slider bounds.
         "trading_post_tp_ceiling": max(
             line.trade_points for line in lines if not line.is_exclusive
         ),
     }
 
 
-#: Uneven supplier sections exercise both long tab strips and large groups of entries.
 _CROWDED_SUPPLIERS = (
     ("Ashfall Reclamators", 7),
     ("Bay Nineteen Auctions", 10),
@@ -538,9 +487,6 @@ _CROWDED_WARES = (
 
 
 def crowded_catalogue() -> CollectionView:
-    """Build a deterministic catalogue with uneven section sizes for performance and
-    overflow checks.
-    """
     sections: list[SectionGroup] = []
     for supplier_index, (supplier, stocked) in enumerate(_CROWDED_SUPPLIERS):
         section = SectionGroup(name=supplier)
@@ -605,23 +551,15 @@ def crowded_catalogue_context():
     }
 
 
-#: Share the sample owner name across dashboard greetings and gang breadcrumbs.
 OWNER = "tom"
 
 
 @dataclass(frozen=True)
 class SampleUser:
-    """Username-only stand-in for gallery account displays. With no profile, the platform
-    badge lookup returns no badge.
-    """
-
     username: str
 
 
 def nav_context():
-    """Build fixed gang and model switchers using production navigation structures. Give
-    adjacent switchers distinct accessible names.
-    """
     from n26.core.navigation import Switcher, SwitcherItem
 
     gangs = (
@@ -648,8 +586,6 @@ def nav_context():
             empty="No gangs match",
             items=gangs,
         ),
-        # Provide the model switcher and a numeric unread count; the string "0" would be
-        # truthy.
         "sample_unread": 3,
         "sample_account_menu": _sample_account_menu(),
         "sample_account_menu_unread": _sample_account_menu(unread=3, theme=False),
@@ -670,16 +606,12 @@ def nav_context():
 
 
 def sample_miniature():
-    """Provide the pk and name read by model headers and edit previews, with no database
-    record.
-    """
     from types import SimpleNamespace
 
     return SimpleNamespace(pk="sample", name="Vesna Krail")
 
 
 def roster_summary():
-    """Build a RosterSummary with repeated profiles and pets to exercise grouped counts."""
     from n26.core.render import RosterGroup, RosterLine, RosterSummary
 
     groups = [
@@ -716,7 +648,6 @@ def roster_summary():
 
 
 def _sample_account_menu(*, unread=0, theme=True):
-    """Sample account-menu props matching n26.core.templatetags.account_menu."""
     from n26.core.templatetags.theme_choice import theme_choice_props
 
     unread_noun = "unread notification" if unread == 1 else "unread notifications"
@@ -932,7 +863,6 @@ def context():
         ),
         "houses": HOUSES,
         "gang_owner": OWNER,
-        # Use a fixed second user so previews remain the same for every viewer.
         "sample_user": SampleUser("kesh"),
         "sortable_table": {
             "label": "Example territory inventory",
@@ -990,22 +920,15 @@ def context():
         "campaign_sheet": campaign_sheet(),
         "sample_miniature": sample_miniature(),
         "sample_roster_summary": roster_summary(),
-        # Supply artwork as the stored SVG string consumed by the sanitising component.
         "sample_gang_icon": SAMPLE_GANG_ICON,
-        # Use a data URI so image previews need no upload storage.
         "sample_picture": CARD_IMAGE,
-        # Use the server image constants for crop settings so component previews match
-        # uploads.
         "sample_picture_shape": PORTRAIT,
         "sample_picture_max": MAX_PX,
         "choice_offer": choice_offer(),
         "empty_choice_offer": ChoiceOffer(label="Primary skill"),
         "arrival_screen": arrival_screen(),
-        # Include partially filled and full multi-pick offers to exercise different
-        # actions.
         "choice_picks_offer": choice_picks_offer(),
         "full_choice_picks_offer": choice_picks_offer(full=True),
-        # Include resolved, empty and applied roll states.
         "roll_table": RollTable(dice_label="D66", lowest=11, highest=66),
         "roll_landed": RollResult(
             key="roll-1",
@@ -1036,11 +959,8 @@ def context():
         "pick_list_addable": pick_list_addable(),
         "pick_list_grouped": pick_list_grouped(),
         "editable_statline": editable_statline(),
-        # Include an empty profile statline and a rejected value to exercise editor-only
-        # states.
         "blank_editable_statline": editable_statline(filled=False),
         "refused_editable_statline": refused_statline(),
-        # An empty owner override inherits the model's value.
         "owner_statline_editor": owner_statline_editor(),
         "statuses": STATUSES,
         "lists": LISTS,
@@ -1057,8 +977,6 @@ def context():
 
 @dataclass(frozen=True)
 class _Said:
-    """Minimal sentence object matching the fields read by the authoring about column."""
-
     text: str
     hint: str = ""
     href: str = ""
@@ -1078,7 +996,6 @@ class _AssignedSample:
 
 
 def sample_about():
-    """Build sample authoring descriptions and their source links."""
     return _AboutSample(
         referenced_by=(
             _Said(
@@ -1118,9 +1035,6 @@ def sample_about():
 
 
 def choice_offer():
-    """Build grouped skill choices with option details and a choice already taken for
-    another slot.
-    """
     return ChoiceOffer(
         label="Primary skill",
         groups=[
@@ -1152,7 +1066,6 @@ def choice_offer():
 
 
 def _gang_offer(label, options, chosen=None, first_key=1):
-    """Build a gang-hosted choice offer for the follow-up screen."""
     return ChoiceOffer(
         label=label,
         chosen=chosen,
@@ -1173,12 +1086,8 @@ def _gang_offer(label, options, chosen=None, first_key=1):
 
 
 def arrival_screen():
-    """Build compulsory, completed and optional gang choices for the screen after founding.
-    Model-specific choices are shown after hiring instead.
-    """
     from n26.core.render import ArrivalBlock, ArrivalQuestion, ArrivalScreen
 
-    # Use a local placeholder target because the gallery creates no gang.
     back = "#"
     bearer = "The Forgotten"
     return ArrivalScreen(
@@ -1261,9 +1170,6 @@ def arrival_screen():
 
 
 def choice_picks_offer(full=False):
-    """Build a multi-pick choice with two selections. When full, omit unselected options so
-    the demo shows removal without an add action.
-    """
     held = [
         Choosable(
             key="library.pickable:1",
@@ -1294,9 +1200,6 @@ def choice_picks_offer(full=False):
 
 
 def pick_list_held():
-    """Build owner-added, granted and purchased skills to exercise editable and fixed
-    selections.
-    """
     return ChoiceOffer(
         label="",
         groups=[
@@ -1328,7 +1231,6 @@ def pick_list_held():
 
 
 def pick_list_grouped():
-    """Build skill groups with tier captions and a fixed granted selection."""
     return ChoiceOffer(
         label="",
         groups=[
@@ -1363,7 +1265,6 @@ def pick_list_grouped():
 
 
 def pick_list_addable():
-    """Build enough additional skills to exercise filtering in the picker."""
     names = [
         "Backstab",
         "Ballistic Expert",
@@ -1393,7 +1294,6 @@ def pick_list_addable():
 
 
 def tick_list_offer():
-    """Build primary and secondary skill groups with selected and granted entries."""
     return ChoiceOffer(
         label="",
         groups=[
@@ -1427,23 +1327,15 @@ def tick_list_offer():
     )
 
 
-# ---------------------------------------------------------------- model cards
-
-# Use production render dataclasses so sample structures follow the components' actual
-# input contracts without database access.
-
-
 def _cell(short, full, value, **flags):
     return StatCell(short_name=short, full_name=full, value=value, **flags)
 
 
 def _printed(*names):
-    """Assignables that are simply on the card, with nothing to explain."""
     return [AssignableLine(name=name) for name in names]
 
 
 def _granted(name, source, source_kind):
-    """Build a computed assignable whose provenance identifies its grant source."""
     return AssignableLine(
         name=name,
         provenance=Provenance(source=source, source_kind=source_kind, computed=True),
@@ -1451,9 +1343,6 @@ def _granted(name, source, source_kind):
 
 
 def _fighter_statline():
-    """Build the sample fighter statline, including psychology highlighting and the group
-    boundary at Leadership.
-    """
     return Statline(
         cells=[
             _cell("M", "Movement", '5"'),
@@ -1461,13 +1350,11 @@ def _fighter_statline():
                 "WS",
                 "Weapon Skill",
                 "2+",
-                # Include the modifier source so the changed stat can explain its value.
                 modified_by=[
                     Provenance(
                         source="Weapon Skill", source_kind="advancement", computed=True
                     )
                 ],
-                # Weapon Skill cannot improve beyond 2+; include its limit explanation.
                 held_at="maximum",
             ),
             _cell("BS", "Ballistic Skill", "3+"),
@@ -1486,9 +1373,6 @@ def _fighter_statline():
 
 
 def _placeholder_for(value):
-    """Infer display-format placeholders from sample values. Production placeholders use
-    the stat's stored display flags.
-    """
     if value.endswith('"'):
         return '4"'
     if value.endswith("+"):
@@ -1497,9 +1381,6 @@ def _placeholder_for(value):
 
 
 def editable_statline(filled=True, errors=None):
-    """Build editable cells from the display statline so the columns agree. errors
-    identifies cells with validation errors.
-    """
     from n26.core.render import EditableStatCell
     from n26.library.models import Stat
 
@@ -1507,7 +1388,6 @@ def editable_statline(filled=True, errors=None):
         EditableStatCell(
             short_name=cell.short_name,
             full_name=cell.full_name,
-            # Derive input identifiers using the library's stat-name rule.
             name=Stat.derive_field_name(cell.full_name),
             value=cell.value if filled else "",
             placeholder=_placeholder_for(cell.value),
@@ -1520,9 +1400,6 @@ def editable_statline(filled=True, errors=None):
 
 
 def owner_statline_editor():
-    """Build model stat overrides with the inherited value as each empty field's
-    placeholder.
-    """
     return [
         replace(cell, value="", placeholder=printed.value)
         for cell, printed in zip(
@@ -1532,7 +1409,6 @@ def owner_statline_editor():
 
 
 def refused_statline():
-    """Build a validation-error cell retaining the submitted value."""
     refusal = (
         "Movement is longer than 10 characters — a statline cell holds a "
         "short value like 4, 3+ or S."
@@ -1544,9 +1420,6 @@ def refused_statline():
 
 
 def _weapon_statline(rng_s, rng_l, acc_s, acc_l, strength, ap, damage, ammo):
-    """Build a weapon statline with full names that disambiguate repeated S and L
-    abbreviations.
-    """
     return Statline(
         cells=[
             _cell("S", "Short range", rng_s, first_of_group=True),
@@ -1562,13 +1435,8 @@ def _weapon_statline(rng_s, rng_l, acc_s, acc_l, strength, ap, damage, ammo):
 
 
 def model_card():
-    """Build a sample ModelCard with modified stats, paid weapon profiles, granted traits
-    and unresolved choices.
-    """
     return ModelCard(
-        # An ID enables stored-model tabs. Gallery links supply their own targets.
         id="vesna-krail",
-        # Keep the model's chosen name separate from its library profile name.
         name="Vesna Krail",
         profile_name="Escher Gang Queen",
         rating=135,
@@ -1581,8 +1449,6 @@ def model_card():
                 base_rating=30,
                 profiles=[
                     WeaponProfileLine(
-                        # An unnamed profile uses the weapon's name. A named profile
-                        # with the same text would have a different meaning.
                         name="",
                         rating=0,
                         statline=_weapon_statline(
@@ -1605,24 +1471,18 @@ def model_card():
                         traits=_printed("Plentiful"),
                     ),
                     WeaponProfileLine(
-                        # The component adds its own marker for named profiles, so
-                        # profile names contain no leading dash.
                         name="Hotshot las pack",
                         rating=10,
                         statline=_weapon_statline(
                             '8"', '24"', "+1", "-", "4", "-1", "1", "5+"
                         ),
-                        # Mark Unstable as granted by a modifier so provenance explains
-                        # its source.
                         traits=[
                             *_printed("Plentiful"),
                             _granted("Unstable", "Hotshot las pack", "profile"),
                         ],
                     ),
                 ],
-                # Accessory scope identifies the weapon to which this sight is attached.
                 accessories=[AssignableLine(name="Telescopic sight")],
-                # Display the weapon's augmentation choice beneath that weapon.
                 choices=[
                     ChoiceLine(
                         kind_label="Augmentation",
@@ -1636,8 +1496,6 @@ def model_card():
                 ],
             ),
             WeaponLine(
-                # Two free named profiles must both remain separate from the weapon
-                # heading; neither is its default unnamed profile.
                 name="Grenade launcher",
                 base_rating=65,
                 profiles=[
@@ -1674,8 +1532,6 @@ def model_card():
                 ],
             ),
         ],
-        # List skills alphabetically with provenance. Skills chosen through offers routed
-        # to Skills remain here; only their resolved prompts are omitted.
         skills=[
             _granted("Gang Hierarchy", "Leader", "subtype"),
             _granted("Group Activation (2)", "Leader", "subtype"),
@@ -1694,33 +1550,24 @@ def model_card():
                     )
                 ],
             ),
-            # Include a repeated equipment assignment to exercise the count suffix.
             AssignableLine(name="Stimm-slug (25¢)", count=2),
-            # Include pet-granting equipment and identify the resulting pet, whose card
-            # is model_card_pet().
             AssignableLine(name="Phyrr Cat (pet) (120¢)", brought_in=("Fang",)),
         ],
-        # This equipment category uses a separate heading on the card.
         gear_groups=[
             GearGroup(
                 name="Gene-smithing",
                 lines=_printed("Iron flesh (30¢)"),
             )
         ],
-        # Keep the unresolved variant separate from skills, whose resolved choices
-        # appear in their own section.
         choices=[
             ChoiceLine(
                 kind_label="Gang Legacy",
                 chosen=None,
-                # A nonempty placeholder URL renders the choice as a control without
-                # requiring a stored gang.
                 href="#",
                 provenance=Provenance(
                     source="Specialist", source_kind="subtype", computed=True
                 ),
             ),
-            # A partially filled choice shows its current selections and an Add action.
             ChoiceLine(
                 kind_label="Lasting Injuries",
                 chosen="Eye Injury, Out Cold",
@@ -1731,8 +1578,6 @@ def model_card():
                     source="Ganger", source_kind="profile", computed=True
                 ),
             ),
-            # A gang-level choice has no model-level edit URL, so display its value as
-            # text.
             ChoiceLine(
                 kind_label="Archetype",
                 chosen="Brawler",
@@ -1742,8 +1587,6 @@ def model_card():
                 ),
             ),
         ],
-        # Unresolved skill choices appear within Skills. Resolved ones are displayed
-        # through their selected skill.
         skill_choices=[
             ChoiceLine(
                 kind_label="Primary skill",
@@ -1754,22 +1597,15 @@ def model_card():
                 ),
             ),
         ],
-        # Only cards with a selection URL offer the skill picker; print cards leave it
-        # empty.
         skills_href="#",
-        # Keep powers separate from skills, matching ModelCard.powers.
         powers=[
             _printed("Assail")[0],
             _granted("Mind Lock", "Wyrd", "subtype"),
         ],
-        # Collections describe buying access and are displayed separately from owned
-        # gear.
         collections=[
             _granted("House Escher Equipment List", "Escher", "profile"),
             *_printed("Trading Post"),
         ],
-        # Display stored effects without executing them; happened controls whether
-        # wording describes a completed effect or a preview.
         effects=[
             EffectLine(
                 description="Adds a Cyber-mastiff to the gang",
@@ -1779,20 +1615,13 @@ def model_card():
                 ),
             ),
         ],
-        # This independently hired model has no granting owner; the pet variant supplies
-        # one.
         owned_by=None,
-        # Read-only cards omit adjustment URLs. XP appears in the statline; its separate
-        # counter control is supplied by model_card_editable().
         counters=[
             CounterLine(
                 name="XP", value=61, tallied=61, assignment_id="xp", is_xp=True
             ),
             CounterLine(name="Kill Count", value=3, tallied=3, assignment_id="kills"),
-            # A zero stored value leaves nothing to subtract.
             CounterLine(name="Glitch Count", value=0, assignment_id="glitch"),
-            # The displayed 2 comes entirely from a rule; the stored value available for
-            # adjustment remains zero.
             CounterLine(name="Bounty", value=2, assignment_id="bounty"),
         ],
         xp=61,
@@ -1800,14 +1629,8 @@ def model_card():
     )
 
 
-# Hiring uses authored collection sections and categories, matching the other catalogue
-# displays.
-
-
 @dataclass(frozen=True)
 class _Named:
-    """Provide the name attribute read by HireEntry.profile_type."""
-
     name: str
 
     def __str__(self):
@@ -1816,8 +1639,6 @@ class _Named:
 
 @dataclass(frozen=True)
 class _Hireable:
-    """Stands in for library.Profile: a name, a type, and a home category."""
-
     name: str
     profile_type: _Named
     category: _Category
@@ -1826,8 +1647,6 @@ class _Hireable:
         return self.name
 
 
-#: Sample entries contain section, category, price, subtype and option surcharges.
-#: Invented values exercise profiles with different option counts.
 _GANG_LIST = [
     (
         "Gang List",
@@ -1893,9 +1712,6 @@ _GANG_LIST = [
     ),
 ]
 
-#: Independent option groups use radios or checkboxes according to their selection limit.
-#: Each option preview starts from defaults; group labels are author-facing and omitted
-#: here.
 _OPTION_GROUPS = {
     "Gang Queen": [
         ("any", [("photo-goggles", 35), ("bio-booster", 35)]),
@@ -1907,9 +1723,6 @@ _OPTION_GROUPS = {
 
 
 def extra_groups(profile_name, subtype, base_price):
-    """Build preview cards for additional option groups. Each preview applies one surcharge
-    to the default selection, without combining independent groups.
-    """
     return [
         HireGroup(
             choose=choose,
@@ -1918,8 +1731,6 @@ def extra_groups(profile_name, subtype, base_price):
                     name=option_name,
                     price=surcharge,
                     total_price=base_price + surcharge,
-                    # Only single-choice groups receive a default; optional groups start
-                    # empty.
                     is_default=(choose == "one" and number == 0),
                     card=_hire_card(
                         profile_name, subtype, base_price + surcharge, 1 + number
@@ -1932,35 +1743,26 @@ def extra_groups(profile_name, subtype, base_price):
     ]
 
 
-#: Mark sample hire entries for the gallery’s composition display. Production composition
-#: breaches produce notes without blocking hires.
 LIMITED_SUBTYPES = frozenset({"Champion", "Brute", "Hanger-on"})
 
 
 def _hire_card(name, subtype, rating, weapons):
-    """Build a hire preview with production ModelCard dataclasses."""
     base = model_card()
     return replace(
         base,
-        # Preview cards have no stored-model ID, so they display no tab strip.
         id="",
         name=name,
         rating=rating,
         subtypes=_printed(subtype),
         weapons=base.weapons[:weapons],
-        # Unhired previews have no XP or owner.
         xp=0,
         xp_target=None,
         owned_by=None,
-        # Use preview wording for stored effects without executing them.
         effects=base.effects,
     )
 
 
 def hire_list():
-    """Build the production hire-list display structures with sample profiles, options and
-    preview cards, without database access.
-    """
     sections = []
     for position, (section_name, category_name, profiles) in enumerate(_GANG_LIST):
         if not sections or sections[-1].name != section_name:
@@ -1988,8 +1790,6 @@ def hire_list():
                         profile_type=_Named("Fighter"),
                         category=category,
                     ),
-                    # Always supply the default group, including a synthetic As standard
-                    # option when there are no alternatives.
                     groups=[HireGroup(choose="one", options=options)]
                     + extra_groups(name, subtype, price),
                 )
@@ -2001,7 +1801,6 @@ def hire_list():
 
 
 def hire_entry(value):
-    """Find the sample hire entry by the slugified name submitted by its button."""
     if not value:
         return None
     for section in hire_list():
@@ -2012,7 +1811,6 @@ def hire_entry(value):
 
 
 def model_preview_cards():
-    """Configured, vehicle and empty hire cards for renderer comparisons."""
     configured = next(hire_list()[0].all_entries()).default_option.card
     configured = replace(configured, weapons=model_card().weapons)
     vehicle = ModelCard(
@@ -2050,7 +1848,6 @@ def model_preview_cards():
 
 
 def _hire_scope_tabs():
-    """Build the three hire-list scope tabs."""
     from n26.core.views.hire import HIRE_SCOPES
 
     return [
@@ -2060,7 +1857,6 @@ def _hire_scope_tabs():
 
 
 def hire_context():
-    """Prepare sample hire sections and the price filter bounds."""
     sections = hire_list()
     entries = [entry for section in sections for entry in section.all_entries()]
     categories = [
@@ -2076,26 +1872,16 @@ def hire_context():
         ],
         "hire_price_floor": min(entry.base_price for entry in entries),
         "hire_price_ceiling": max(entry.base_price for entry in entries),
-        # Preserve the selected entry's identity in the hire dialog's hidden fields.
         "hire_dialog_choices": ["Chainsword"],
         "hire_dialog_fields": [
             {"name": "profile", "value": "ganger"},
             {"name": "ganger:1", "value": "1"},
         ],
-        # Display sample gang limits without enforcing them in the gallery.
     }
-
-
-# ------------------------------------------------------------------ gang sheet
-
-# Use the production GangSheet dataclass so component input changes also affect the
-# gallery.
 
 
 @dataclass(frozen=True)
 class _Counter:
-    """Stands in for library.Counter: something a CounterReading can name."""
-
     name: str
     drawn: bool = True
 
@@ -2104,27 +1890,20 @@ class _Counter:
 
 
 def _reading(name, value):
-    """Build the CounterReading structure used by GangSheet.counters."""
     from n26.core.effects import CounterReading
 
     return CounterReading(thing=_Counter(name), value=value)
 
 
-#: Keep stash entries flat; the component groups them by kind. Kind labels use lower-case
-#: verbose names and are capitalised only when rendered as headings.
 STASH = [
     StashLine(name="Lasgun", rating=15, kind="weapon"),
     StashLine(name="Shotgun", rating=30, kind="weapon"),
     StashLine(name="Stub gun", rating=5, kind="weapon"),
-    # Stack identical wargear with a count and unit rating. Weapons remain separate
-    # because their profiles, accessories and choices can differ.
     StashLine(name="Mesh armour", rating=15, kind="wargear", count=2),
     StashLine(name="Photo-goggles", rating=35, kind="wargear"),
-    # Name the pet granted by the collar; its model card appears on the gang sheet.
     StashLine(
         name="Cyber-mastiff (pet)", rating=100, kind="wargear", brought_in=("Rust",)
     ),
-    # Display modifier-granted equipment with its provenance marker.
     StashLine(
         name="Respirator",
         rating=0,
@@ -2133,8 +1912,6 @@ STASH = [
             computed=True, source="Ash Wastes Nomads", source_kind="gang type"
         ),
     ),
-    # Include equipment that is both granted and rated to exercise a tooltip trigger
-    # with a price.
     StashLine(
         name="Blindsnake pouch",
         rating=60,
@@ -2143,42 +1920,29 @@ STASH = [
             computed=True, source="Ash Wastes Nomads", source_kind="gang type"
         ),
     ),
-    # Supply unsorted kinds to verify that dictsort groups equal kinds before Django
-    # regroup processes consecutive entries.
     StashLine(name="Fighting knife", rating=15, kind="weapon"),
 ]
 
 
-#: Use # for editable choices and an empty URL for display-only offers without stored
-#: assignments.
 CHOICES = [
     ChoiceLine(kind_label="Skill trees", chosen="Ferocity, Brawn, Cunning", href="#"),
-    # Long selected values must wrap within one choice control on narrow screens.
     ChoiceLine(
         kind_label="Variant",
         chosen="Genestealer Cult Corrupted, Chaos Corrupted, Malstrain Corrupted",
         href="#",
     ),
-    # Inform rather than police. Display unresolved choices without treating them as
-    # errors.
     ChoiceLine(kind_label="Territory", chosen=None, href="#"),
     ChoiceLine(kind_label="Alliance", chosen=None),
 ]
 
 
 def gang_sheet():
-    """Build a GangSheet with counters, granted stash equipment and campaign provenance.
-    Include unresolved, multi-value and unlinked choices to exercise their display
-    states.
-    """
     return GangSheet(
         name="The Ashen Choir",
         campaign=CampaignBlock(
             name="Dust Falls",
             campaign_id="dust-falls",
             choices=[ChoiceLine(kind_label="Faction", chosen="Nomads", href="#")],
-            # Provide URLs to exercise linked campaign assets; empty URLs render plain
-            # text.
             href="#",
             assets_href="#",
             lines=[
@@ -2193,7 +1957,6 @@ def gang_sheet():
                     ),
                 )
             ],
-            # Provide adjustment URLs to show owner counter controls.
             counters=[
                 CounterLine(
                     name="Reputation",
@@ -2206,8 +1969,6 @@ def gang_sheet():
                         source="Territory campaign", source_kind="campaign type"
                     ),
                 ),
-                # This territory contributes the full displayed value through rules; its
-                # stored counter remains zero.
                 CounterLine(
                     name="Income",
                     value=30,
@@ -2236,8 +1997,6 @@ def gang_sheet():
         rating=360,
         credits=1037,
         wealth=1397,
-        # Provide both visit state and remaining Trade Points; otherwise the strip
-        # displays an unset value.
         visiting_trading_post=True,
         trade_points_left=3,
         colour="violet",
@@ -2245,7 +2004,6 @@ def gang_sheet():
             AssignableLine(name="Founded in Cycle 3"),
             AssignableLine(name="Escher house list"),
         ],
-        # Show direct and founding-granted assignments with distinct provenance.
         rules=[
             AssignableLine(name="Chem Dealers"),
             AssignableLine(
@@ -2261,7 +2019,6 @@ def gang_sheet():
     )
 
 
-#: Use stored editor markup so note previews follow the card's sanitising path.
 CARD_NOTES = (
     "<p>Base needs redoing after the sump run — the flock came off. "
     "Owes Kaine a favour from the Ash Wastes job.</p>"
@@ -2273,7 +2030,6 @@ CARD_LORE = (
 )
 
 
-#: Use a generated SVG data URI to exercise image rendering without a stored upload.
 CARD_IMAGE = (
     "data:image/svg+xml,"
     "%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 200 250'%3E"
@@ -2285,29 +2041,22 @@ CARD_IMAGE = (
 
 
 def model_card_as(variant, **changes):
-    """Copy the sample card with a distinct anchor ID and the supplied changes. Each
-    rendered variant needs a unique ID; the pet links to the single base card.
-    """
     return replace(model_card(), id=f"vesna-krail-{variant}", **changes)
 
 
 def model_card_digital():
-    """Build the digital card variant with its own anchor."""
     return model_card_as("digital")
 
 
 def model_card_unwritten():
-    """Build a card with empty Lore and Notes tabs and their Edit actions."""
     return model_card_as("unwritten")
 
 
 def model_card_founding():
-    """Build a founding card showing the model's remaining Trade Points."""
     return model_card_as("founding", founding_budget=True, trade_points_left=3)
 
 
 def model_card_actions_waiting():
-    """Build an owner card with several pending actions for its summary strip."""
     return model_card_as(
         "actions-waiting",
         action_names=("Advancement", "Suit Evolution"),
@@ -2315,19 +2064,16 @@ def model_card_actions_waiting():
 
 
 def model_card_written():
-    """Build a card with a picture and populated Lore and Notes tabs."""
     return model_card_as(
         "written", notes=CARD_NOTES, lore=CARD_LORE, image_url=CARD_IMAGE
     )
 
 
 def model_card_in_recovery():
-    """Build a card displaying the In Recovery status."""
     return model_card_as("in-recovery", status="recovery", status_label="In Recovery")
 
 
 def model_card_pet():
-    """Build a pet card with a link to its owner's card on the same gallery page."""
     return ModelCard(
         id="fang",
         name="Fang",
@@ -2346,7 +2092,6 @@ def model_card_pet():
 
 
 def model_card_in_the_stash():
-    """Build a pet card identifying the stash as the location of its granting collar."""
     return replace(
         model_card_pet(),
         id="fang-in-the-stash",
@@ -2357,7 +2102,6 @@ def model_card_in_the_stash():
 
 
 def model_card_dead():
-    """Build a dead card with its status styling and excluded rating."""
     return model_card_as(
         "dead",
         rating=0,
@@ -2366,7 +2110,6 @@ def model_card_dead():
     )
 
 
-#: Short and long model and owner names exercise header wrapping.
 SHORT_HEADER_NAME = "Vesna Krail"
 LONG_HEADER_NAME = "Vashti Corvinus-Kane the Thrice-Wounded"
 SHORT_HEADER_OWNER = "Yolanda"
@@ -2374,9 +2117,6 @@ LONG_HEADER_OWNER = "Archregent Hollis Varn-Mortenkeep"
 
 
 def _header_card(name, owned_by, **changes):
-    """Build a minimal statline card for header layout checks. Omit its ID to avoid tabs
-    and anchors; optional status fields select the active control or status badge.
-    """
     return ModelCard(
         name=name,
         profile_name="Escher Death-Maiden",
@@ -2384,7 +2124,6 @@ def _header_card(name, owned_by, **changes):
         profile_type="Fighter",
         statline=_fighter_statline(),
         owned_by=owned_by,
-        # The header demo supplies the link to this model separately.
         owned_by_id="vesna-krail",
         founding_budget=True,
         trade_points_left=3,
@@ -2396,27 +2135,22 @@ def _header_card(name, owned_by, **changes):
 
 
 def model_card_header_short():
-    """Build a header with short model and owner names."""
     return _header_card(SHORT_HEADER_NAME, SHORT_HEADER_OWNER)
 
 
 def model_card_header_long_name():
-    """Build a header with a long model name."""
     return _header_card(LONG_HEADER_NAME, SHORT_HEADER_OWNER)
 
 
 def model_card_header_long_owner():
-    """Build a header with a long owner name."""
     return _header_card(SHORT_HEADER_NAME, LONG_HEADER_OWNER)
 
 
 def model_card_header_long_both():
-    """Build a header with long model and owner names."""
     return _header_card(LONG_HEADER_NAME, LONG_HEADER_OWNER)
 
 
 def model_card_header_badged():
-    """Build a header combining long names with a long status badge."""
     return _header_card(
         LONG_HEADER_NAME,
         LONG_HEADER_OWNER,
@@ -2426,10 +2160,6 @@ def model_card_header_badged():
 
 
 def model_card_editable():
-    """Build the model-page card with counter and equipment actions. Keep these controls
-    out of the base card used for sheets, hire previews and printing; gallery targets
-    use #.
-    """
     from n26.core.listing import DANGER, LINK, SECONDARY, Action
 
     sell = Action("Sell", LINK, "#", DANGER)
@@ -2452,8 +2182,6 @@ def model_card_editable():
     ]
 
     card.counters = [replace(line, href="#", adjust_href="#") for line in card.counters]
-    # Expand stacked equipment into individual assignments so each receives its own
-    # action menu.
     card.equipment = [
         replace(line, sell=sell, more=more, count=1)
         for line in card.equipment
@@ -2474,7 +2202,6 @@ def model_card_editable():
 
 
 def model_card_equip_examples():
-    """Matched editing cards covering compact controls and crowded headers."""
     from copy import deepcopy
 
     from n26.core.progression import RankSummary
@@ -2541,7 +2268,6 @@ def model_card_equip_examples():
 
 
 def gang_sheet_context():
-    """Prepare the gang sheet and its surrounding demo controls."""
     from n26.core.founding import FoundingBudget
     from n26.core.models import Activity
     from n26.core.render import RosterGroup, RosterLine, RosterSummary
@@ -2554,7 +2280,6 @@ def gang_sheet_context():
         ("Vex", "Ganger", 55),
         ("Sull", "Ganger", 55),
     ]
-    # Match the summary count and rating to the model cards rendered by this demo.
     sheet.summary = RosterSummary(
         groups=[
             RosterGroup(profile="Escher Gang Queen", category="Leader", count=1),
@@ -2583,13 +2308,10 @@ def gang_sheet_context():
     recovery_sheet = replace(sheet, models=[model_card_in_recovery()])
     return {
         "gang": sheet,
-        # Use the production action-card builder to show visits with figures and
-        # founding without them.
         "sample_action_visit": open_card(
             Activity.Kind.TRADING_POST_VISIT, "#", help=VISIT_HELP, facts=visit_facts
         ),
         "sample_action_founding": founding_open,
-        # Offer founding only in samples without an open founding action.
         "sample_square_empty": ActivitiesSquare(start_founding="#", history_href="#"),
         "sample_square_founding": ActivitiesSquare(
             founding=founding_open, history_href="#"
@@ -2600,7 +2322,6 @@ def gang_sheet_context():
         "sample_square_both": ActivitiesSquare(
             founding=founding_open, visit=a_visit, history_href="#"
         ),
-        # Keep the history link available even when the gang has no recorded actions.
         "sample_square_no_history": ActivitiesSquare(
             start_founding="#", history_href="#"
         ),
@@ -2621,18 +2342,13 @@ def gang_sheet_context():
                 post_battle_at="#post-battle",
             ),
         ),
-        # Show a model founding allowance alongside an open gang visit using the
-        # production budget structure.
         "sample_founding_budget": FoundingBudget(
             activity=Activity(kind=Activity.Kind.FOUNDING), granted=5, spent=2
         ),
         "sample_founding_model": {"name": "Yolanda Kray"},
-        # Include a gang without an open visit to exercise the start-visit action.
         "sample_sheet_no_visit": replace(
             sheet, visiting_trading_post=False, trade_points_left=None
         ),
-        # Exercise a simple visit tally and an overspend confirmation with two
-        # emphasised totals.
         "tally_facts": visit_facts,
         "unit_payment_facts": (
             Fact("Available", "400¢"),
@@ -2646,8 +2362,6 @@ def gang_sheet_context():
             Fact("This purchase", "3"),
             Fact("Remaining after", "-2", ruled=True, strong=True),
         ),
-        # Use distinct copies and anchor IDs for each model in the roster grid. Include
-        # two models sharing a profile to exercise separate personal names.
         "gang_members": [
             replace(
                 sheet.models[0],
@@ -2662,9 +2376,6 @@ def gang_sheet_context():
     }
 
 
-# --------------------------------------------------------------------- campaign
-
-#: Include per-gang Settlements and transferable Territories.
 CAMPAIGN_ASSET_TYPES = [
     AssetTypeColumn(
         asset_type_id="settlement",
@@ -2683,7 +2394,6 @@ CAMPAIGN_ASSET_TYPES = [
 ]
 
 
-#: Supply a rolled table to exercise campaign roll controls.
 SELECTION_TABLE = HeldTable(
     table_id="territory-selection-table",
     name="Territory Selection Table",
@@ -2694,9 +2404,6 @@ SELECTION_TABLE = HeldTable(
 
 
 def campaign_sheet():
-    """Build a campaign sheet with varied gangs, missing counters and held or unclaimed
-    assets. Use # targets to display arbitrator controls without writing data.
-    """
     return CampaignSheet(
         name="Dust Falls",
         campaign_id="dust-falls",
@@ -2900,13 +2607,10 @@ def campaign_sheet():
 
 
 def campaign_sheet_context():
-    """Prepare the campaign sheet and its surrounding shell context."""
     from n26.core.history import Act, Span
     from n26.core.navigation import Switcher, SwitcherItem
 
     now = timezone.now()
-    # Render the campaign from its arbitrator's perspective: their actions use You,
-    # while others use account names and badges.
     acts = [
         Act(
             when=now - timedelta(minutes=minutes),
@@ -2956,13 +2660,6 @@ def campaign_sheet_context():
     }
 
 
-# -------------------------------------------------------------------- dashboard
-
-# Use GangSheet inputs for c-n26.wealth so dashboard amounts share the production
-# display structure.
-
-
-#: Synthetic monochrome SVG artwork inherits the surrounding text colour.
 SAMPLE_GANG_ICON = (
     '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24">'
     '<path d="M12 2 3 6v6c0 5.1 3.8 8.8 9 10 5.2-1.2 9-4.9 9-10V6l-9-4Zm0 2.2 '
@@ -2970,7 +2667,6 @@ SAMPLE_GANG_ICON = (
     '<path d="M9 9h6v2H9Zm2 3h2v5h-2Z"/></svg>'
 )
 
-#: Only one type has artwork so the table also exercises alignment without a badge.
 GANG_TYPE_ICONS = {"Goliath (HoC)": SAMPLE_GANG_ICON}
 
 
@@ -2989,8 +2685,6 @@ def _gang_summary(
     )
 
 
-#: Vary name length, repeated types, zero stash rating and missing colours to exercise
-#: table filtering and alignment.
 GANGS = [
     _gang_summary(
         "The Ashen Choir", "Escher (HoB)", 360, 1037, 100, "violet", model_count=4
@@ -3012,7 +2706,6 @@ GANGS = [
     _gang_summary("Cog and Coil", "Goliath (HoC)", 1105, 430, 75, model_count=8),
 ]
 
-#: Long changelog summaries exercise the two-line clamp.
 CHANGELOG = [
     {
         "title": "Vehicles",
@@ -3050,25 +2743,13 @@ CHANGELOG = [
 ]
 
 
-# ------------------------------------------------------------- what is owned
-
-# Use production owned-equipment structures and conversion helpers for catalogue entries
-# and dialogs. Placeholder URLs keep the demos on the gallery page.
-
-
 @dataclass(frozen=True)
 class _Roster:
-    """Minimal model offered by the move dialog."""
-
     pk: str
     name: str
 
 
 def carried():
-    """Build OwnedThing instances keyed by content identity for build_catalogue. Include
-    repeated weapons, a paid weapon part and selected mount options to exercise owned-
-    entry states.
-    """
     from n26.core.owned import OwnedPart, OwnedThing, thing_key
 
     def entry(name, rating, index=0, parts=(), chosen=(), fit_href=""):
@@ -3102,14 +2783,11 @@ def carried():
         entry("Meltagun", 135, parts=(round_,)),
         entry("Stub gun", 5, index=0),
         entry("Stub gun", 5, index=1),
-        # Include a mount with one selected option from each group, alongside an unowned
-        # mount that still offers purchase controls.
         entry(
             "Ridge-runner",
             125,
             chosen=("Ridge-runner harpoon", "Ridge-runner spikes"),
         ),
-        # An unattached accessory offers fitting to one of the owned weapons.
         entry("Infra-sight", 40, fit_href="#"),
     ):
         held.setdefault(key, []).append(thing)
@@ -3117,7 +2795,6 @@ def carried():
 
 
 def _stock(name):
-    """Find a catalogue assignable or paid part by name."""
     for line in trading_post().all_lines():
         if line.name == name:
             return line.thing
@@ -3128,7 +2805,6 @@ def _stock(name):
 
 
 def owned_context():
-    """Prepare owned equipment and its sale, refund, fitting and option dialogs."""
     from n26.core.listing import copy_row, pick_group_props, pick_groups
 
     named = {"cancel_url": "#", "action": "#", "list": "", "name": "Meltagun"}
@@ -3142,7 +2818,6 @@ def owned_context():
         "owned_copies": [
             copy_row(thing) for entries in carried().values() for thing in entries
         ],
-        # Sale proceeds include the gun and its paid ammunition.
         "owned_sell_dialog": {
             **named,
             "kind": "sell",
@@ -3161,9 +2836,6 @@ def owned_context():
             "submit_label": "Move",
             "submit_variant": "primary",
         },
-        # Offer fitting dialogs with and without eligible weapons; the empty case omits
-        # submission. The refund below returns the 120 credits paid, independently of
-        # the 155-credit rating.
         "owned_fit_dialog": {
             **named,
             "kind": "fit",
@@ -3202,7 +2874,6 @@ def owned_context():
             "submit_label": "Refund",
             "submit_variant": "danger",
         },
-        # Keeping the sight yields 78 credits for the gun; selling both yields 91.
         "owned_sell_kitted_dialog": {
             **named,
             "kind": "sell",
@@ -3218,8 +2889,6 @@ def owned_context():
             "submit_label": "Sell",
             "submit_variant": "danger",
         },
-        # Use the production option loader with the mount's existing harpoon and spike
-        # selections.
         "owned_rechoose_dialog": {
             **named,
             "kind": "rechoose",
@@ -3279,9 +2948,6 @@ def owned_context():
 
 
 def dashboard_context():
-    """Prepare gang sheets, type artwork and changelog entries. Wrap each sheet with its
-    type artwork so markup stays outside GangSheet.
-    """
     return {
         "dashboard_gangs": [
             {
@@ -3293,8 +2959,6 @@ def dashboard_context():
             }
             for gang in GANGS
         ],
-        # Preserve type order from the displayed gangs when removing duplicates for the
-        # filter.
         "dashboard_types": [
             {"value": name, "label": name}
             for name in dict.fromkeys(gang.gang_type for gang in GANGS)

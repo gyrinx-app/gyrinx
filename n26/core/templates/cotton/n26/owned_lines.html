@@ -26,8 +26,6 @@ Rating zero draws as nothing.
                     {{ copy.marked_name }}
 
                     {% if copy.accessorise %}
-                        {# The island opens the dialog whose id is n26-accessorise- plus the copy id. The page must host it. #}
-                        {# Without a script this link navigates, and the server draws the panel open. #}
                         {% accessorise_link_props href=copy.accessorise.target copy_id=copy.id label=copy.accessorise.label name=copy.marked_name as props_ %}
                         {% react_host "accessorise-link" props_ class="inline" %}
                             <c-ui.button variant="text"
@@ -47,7 +45,6 @@ Rating zero draws as nothing.
                 {% endif %}
             </span>
 
-            {# This column has a fixed min-width so ratings and actions line up across copies. #}
             <span class="n26-cp-price shrink-0 text-sm text-ink-900 dark:text-ink-100">
                 {% if copy.rating %}{{ copy.rating }}¢{% endif %}
             </span>

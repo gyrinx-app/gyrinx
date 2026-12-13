@@ -26,7 +26,6 @@ Pass disabled as a boolean the view computed. A Cotton attribute expression eval
                 {% for option in group.options %}
                     <label class="flex items-start gap-2 {% if disabled or option.granted_by or option.fixed_because %}cursor-not-allowed opacity-60{% else %}cursor-pointer{% endif %}"
                            {% if option.granted_by %}title="From {{ option.granted_by }}"{% elif option.fixed_because %}title="{{ option.fixed_because }}"{% endif %}>
-                        {# Disabled boxes are omitted from the POST. The view must already know granted and fixed values. #}
                         <input type="checkbox"
                                name="{{ name }}"
                                value="{{ option.key }}"

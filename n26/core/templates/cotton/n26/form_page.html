@@ -37,7 +37,6 @@ Forward heading markup as slots, not attributes. An attribute would print it as 
         {% if breadcrumb %}<c-slot name="breadcrumb">{{ breadcrumb }}</c-slot>{% endif %}
         {% if leading %}<c-slot name="leading">{{ leading }}</c-slot>{% endif %}
         {% if trailing %}<c-slot name="trailing">{{ trailing }}</c-slot>{% endif %}
-        {# header_actions, not actions: actions is the footer's extra controls. #}
         {% if header_actions %}<c-slot name="actions">{{ header_actions }}</c-slot>{% endif %}
     </c-n26.page-header>
 

@@ -9,7 +9,6 @@ The hint is CSS only, so it works without script.
 <c-vars :sentence="None" class="" />
 
 <span class="group/hint relative inline {{ class }}"
-      {# Keyboard focus must land here so group-focus-within can open the hint. #}
       {% if sentence.hint %}tabindex="0" title="{{ sentence.hint }}"{% endif %}>
     {% if sentence.href %}
         <c-n26.link href="{{ sentence.href }}">{{ sentence.text }}</c-n26.link>

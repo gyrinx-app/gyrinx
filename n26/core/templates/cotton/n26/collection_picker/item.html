@@ -39,7 +39,6 @@ Details bring their own inset. This pane does not indent, because a card with it
     rows=""
 />
 
-{# state is spliced as fields. A wrapped object here is a syntax error in x-data. #}
 <div x-data="{ facets: {
         name: {{ name|json_dumps }},
         price: {{ price|default:0 }},
@@ -58,7 +57,6 @@ Details bring their own inset. This pane does not indent, because a card with it
         register({{ row_key|json_dumps }}, facets)"
      x-show="matches(facets)"
 
-     {# listing.row_dom_id must match the partial that swaps this line, or HTMX cannot find it. #}
      {% if row_key %}id="{{ row_key|row_dom_id }}" data-row="{{ row_key }}"{% endif %}
 
      {% if redrawn and row_key %}hx-swap-oob="true"{% endif %}
@@ -98,7 +96,6 @@ Details bring their own inset. This pane does not indent, because a card with it
               title="{{ trade_points }} trade points">{{ trade_points }}TP</span>
     {% endif %}
 
-    {# A div: a price control is its own element, and a span cannot hold one. #}
     <div class="n26-cp-price shrink-0 text-sm text-ink-900 dark:text-ink-100">{% if price_control %}{{ price_control }}{% else %}{{ price }}¢{% endif %}</div>
 
     {% if actions %}<span class="flex shrink-0 items-center gap-1">{{ actions }}</span>{% endif %}
@@ -119,7 +116,6 @@ Details bring their own inset. This pane does not indent, because a card with it
                 <div class="pb-2 pt-1">{{ details }}</div>
             </div>
         {% else %}
-            {# x-if keeps a closed model card out of the DOM until the reader opens it. #}
             <div x-show="expanded" x-collapse x-cloak>
                 <template x-if="expanded">
                     <div class="pb-2 pt-1">{{ details }}</div>

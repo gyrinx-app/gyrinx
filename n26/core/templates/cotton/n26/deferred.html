@@ -30,7 +30,6 @@ A failed fetch draws a retry control, so a failure does not look like missing co
                 const response = await fetch(at);
                 if (!response.ok) throw new Error(response.status);
                 const drawn = await response.text();
-                {# Drop the response unless this request is still for the latest URL. #}
                 if (this.at === at) { this.html = drawn; }
             } catch {
                 if (this.at === at) { this.failed = true; }

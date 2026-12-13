@@ -59,7 +59,6 @@ Pass the query as default_tab as well, so Alpine's initial state matches the URL
 class="w-full space-y-4"
 {{ attrs }}>
     <noscript>
-        {# display none on panels is what noscript overrides. x-cloak would keep them hidden without JS. #}
         <style>
             .n26-tabs-panel { display: block !important; }
         </style>
@@ -153,7 +152,6 @@ class="w-full space-y-4"
                     </button>
                 </template>
 
-                {# order-last: Alpine appends x-for clones at the end of the container. #}
                 <span x-show="tabs.length > {{ narrow_tabs }}" x-cloak
                       @quick-switcher-choose="select($event.detail.value)"
                       class="order-last flex shrink-0 items-center border-b-2 border-box-border"
@@ -166,7 +164,6 @@ class="w-full space-y-4"
                             <span x-text="'+' + (tabs.length - 1) + ' more'"></span>
                         </c-slot>
 
-                        {# register here is the switcher's, not the tabs register. #}
                         <template x-for="tab in tabs" :key="tab.name">
                             <button type="button"
                                     role="menuitem"

@@ -34,7 +34,6 @@ status_hx needs the host in n26/includes/status_dialogs.html.
 
 <c-ui.card padding="none" class="{% if card.status == 'dead' %}opacity-60 {% endif %}{{ class }}">
 
-    {# Drawn here, not in the kit header slot, which hardcodes px-6 where every row below is px-4. #}
     <div class="border-b border-box-border px-4 py-3"{% if card.id %} id="model-{{ card.id }}"{% endif %}>
 
         <div class="grid grid-cols-[minmax(0,1fr)_auto] items-start gap-x-3">
@@ -49,7 +48,6 @@ status_hx needs the host in n26/includes/status_dialogs.html.
                                          variant="ghost" :compact="True"
                                          href="{{ owner_href }}"
                                          aria-label="Owned by {{ card.owned_by }}">
-                                {# Height is 1lh so an icon-only button matches a labelled sibling. #}
                                 <span class="n26-icon-only">
                                     <c-n26.icon name="cat" class="size-3" />
                                 </span>
@@ -83,7 +81,6 @@ status_hx needs the host in n26/includes/status_dialogs.html.
                 {% endif %}
             </div>
 
-            {# contents puts these children on the header grid. Drop it and the two-column layout collapses. #}
             <div class="contents">
                 <div class="col-start-2 row-start-1 flex min-w-0 items-baseline justify-end gap-1 whitespace-nowrap text-sm font-medium tabular-nums">
 
@@ -104,7 +101,6 @@ status_hx needs the host in n26/includes/status_dialogs.html.
                             <c-n26.model-card.mode when="gang edit">
                                 <c-ui.tooltip size="sm">
 
-                                    {# Inline, not flex: a flex box takes its baseline from the mark, which sits a pixel off the rating. #}
                                     <span class="text-muted">
                                         <span class="inline-block align-[-0.1875em]"><c-n26.founding-mark class="size-3.5" /></span>
                                         <span>{{ card.trade_points_left }} TP<span class="sr-only"> Trade Points left to spend at the Trading Post during this action</span></span>

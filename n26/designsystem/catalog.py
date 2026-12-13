@@ -1,8 +1,3 @@
-"""Component groups and gallery registration. Read public props from each template's c-vars
-block through designsystem.introspect; document internal implementation templates
-through their public wrapper.
-"""
-
 from __future__ import annotations
 
 from dataclasses import dataclass, field, replace
@@ -15,13 +10,10 @@ from .demos import Demo, demos_for
 
 @dataclass(frozen=True)
 class Part:
-    """A subcomponent documented on its parent's gallery page."""
-
     tag: str
     template: str
     summary: str
     required: bool = False
-    """True when the parent does not work without it."""
 
 
 @dataclass(frozen=True)
@@ -32,15 +24,12 @@ class Component:
     summary: str
     group: str = ""
     notes: str = ""
-    """Usage guidance and constraints that the prop list does not show."""
 
     needs: tuple[str, ...] = ()
-    """Runtime requirements beyond the base CSS — Alpine plugins, kit JS factories."""
 
     parts: tuple[Part, ...] = ()
 
     has_react_adapter: bool = False
-    """A React adapter is available for use inside an existing island."""
 
     @property
     def api(self) -> introspect.ComponentApi | None:
@@ -56,7 +45,6 @@ class Component:
 
     @property
     def uses_react(self) -> bool:
-        """Whether the component has a React adapter or mounts React from Cotton."""
         return self.has_react_adapter or any(
             introspect.mounts_react(template)
             for template in (self.template, *(part.template for part in self.parts))
@@ -64,7 +52,6 @@ class Component:
 
     @property
     def search_term(self) -> str:
-        """Lower-case terms used by the sidebar filter."""
         return f"{self.slug} {self.tag} {self.group}".lower()
 
 
@@ -1268,8 +1255,6 @@ GROUPS: list[Group] = [
                 ),
             ),
             Component(
-                # Use a distinct slug because c-ui.dialog already occupies the dialog
-                # gallery URL.
                 slug="server-dialog",
                 tag="c-n26.dialog",
                 template="n26/dialog.html",
@@ -3049,7 +3034,6 @@ GROUPS: list[Group] = [
 ]
 
 
-# Derive each component's group name from its containing group.
 for _group in GROUPS:
     _group.components[:] = [
         replace(component, group=_group.name) for component in _group.components
