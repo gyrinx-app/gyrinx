@@ -710,6 +710,9 @@ def test_migrate_selected_fighter_warning_preserves_shared_and_mixed_outcomes(
     shared = action("Shared", [flagged])
     mixed = action("Mixed", [ordinary, flagged])
     unflagged = action("Unflagged", [ordinary])
+    outside_sequence = authoring.create_action(
+        "After a cycle", "post_cycle", outcomes=[flagged]
+    )
     node = "0145_action_selected_fighter_warning"
     migration = import_module(f"n26.library.migrations.{node}")
     migration.move_warnings(
@@ -721,6 +724,7 @@ def test_migrate_selected_fighter_warning_preserves_shared_and_mixed_outcomes(
         (shared, True),
         (mixed, None),
         (unflagged, False),
+        (outside_sequence, None),
     ]:
         row.refresh_from_db()
         assert row.warn_selected_fighter_action is expected
@@ -736,3 +740,58 @@ def test_migrate_selected_fighter_warning_preserves_shared_and_mixed_outcomes(
     form = generate_form(specs()["create_action"]).opened_on(mixed)
     field = form.fields["warn_selected_fighter_action"]
     assert field.clean("") is None and field.clean("False") is False
+
+
+def test_existing_bionics_and_unseeded_death_rites_with_catalogue(
+    default_pack, make_profile
+):
+    from importlib import import_module
+    from types import SimpleNamespace
+
+    from django.db import connection
+
+    from gyrinx.historical_state import historical_state
+    from n26.library import authoring
+    from n26.library.models import Action
+
+    make_profile("Rogue Doc")
+    make_profile("Death-Maiden")
+    slot = authoring.create_slot_type("Gang Archetype")
+    cult = authoring.create_pickable("Chymist Cult", slot, qualifier="Escher archetype")
+    STANDARD_CONTENT["medical-escort"].create()
+    bionics, rites = STANDARD_CONTENT["fit-bionics"], STANDARD_CONTENT["death-rites"]
+    bionics.create()
+    action = Action.objects.get(name="Fit Bionics")
+    outcome = action.outcomes.get().outcome
+    config = outcome.remove_selected_effects
+    assert config.warn_patient_action is True
+    Action.objects.filter(pk=action.pk).update(warn_selected_fighter_action=False)
+
+    node = "0145_action_selected_fighter_warning"
+    import_module(f"n26.library.migrations.{node}").move_warnings(
+        historical_state([("library", node)]).apps,
+        SimpleNamespace(connection=connection),
+    )
+    action.refresh_from_db()
+    assert action.warn_selected_fighter_action is True
+    assert bionics.status() == "complete" and rites.status() == "missing"
+
+    for _ in range(2):
+        bionics.create()
+        rites.create()
+    assert bionics.status() == rites.status() == "complete"
+    assert action.outcomes.get().outcome == outcome
+    conversion = Action.objects.get(name="Death Rites")
+    assert conversion.warn_selected_fighter_action is True
+    assert conversion.outcomes.get().outcome.model_check.warn_patient_action is True
+    assert conversion.use_price.get().amount == 60
+    assert cult.modifiers.filter(adds_assignable__action=conversion).count() == 1
+
+    for item in (action, conversion):
+        authoring.revise(item, warn_selected_fighter_action=False)
+    bionics.create()
+    rites.create()
+    assert bionics.status() == rites.status() == "complete"
+    for item in (action, conversion):
+        item.refresh_from_db()
+        assert item.warn_selected_fighter_action is False

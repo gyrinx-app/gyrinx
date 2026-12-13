@@ -163,6 +163,7 @@ def create():
             ],
             cycle_injuries=injury_results,
             conflicting_actions=[escort],
+            warn_patient_action=True,  # For workers reading the earlier outcome schema.
         )
         outcome = authoring.create_outcome(
             "Convert a fighter", check_model, fighter_details=[None]

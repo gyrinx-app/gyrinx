@@ -4048,9 +4048,16 @@ def test_fit_bionics_warns_in_both_orders_and_undo_restores_only_treatment(
         return client.get(url, follow=True).context["action_props"]
 
     training = page(submit(start(train, patient)))
+    # The first saved draft predates the author's warning. Reloading review must
+    # show the new setting and let the player confirm it.
+    action.warn_selected_fighter_action = False
+    action.save()
     review_url = submit(
         start(action, doc), selection=",".join(str(row.pk) for row in hands)
     )
+    assert not page(review_url)["facts"]["post_cycle_warning"]
+    action.warn_selected_fighter_action = True
+    action.save()
     review = page(review_url)
     assert "Mara already took Train" in review["facts"]["post_cycle_warning"]
     assert review["facts"]["submit_label"] == "Continue anyway"
@@ -4065,7 +4072,7 @@ def test_fit_bionics_warns_in_both_orders_and_undo_restores_only_treatment(
     if legacy_receipt:
         record.review["target"].pop("restricted_fighter")
         record.review["target"].pop("subject")
-        record.review["target"]["warn_patient_action"] = True
+        assert record.review["target"]["warn_patient_action"] is True
         record.save(update_fields=["review"])
     # Changing today's content cannot change the rule on a completed receipt.
     action.warn_selected_fighter_action = False

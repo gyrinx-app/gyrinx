@@ -301,6 +301,17 @@ class TestCreatingAnAction:
         )
         check = action.outcomes.get().outcome.model_check
         assert check.counter_id is None and action.warn_selected_fighter_action
+        assert check.warn_patient_action
+        shared = create_from_draft(
+            draft(
+                name="Second qualification",
+                requiresEndedCycle=True,
+                useMode="free",
+                outcomes=[{"existing": str(action.outcomes.get().outcome_id)}],
+            )
+        )
+        check.refresh_from_db()
+        assert not shared.warn_selected_fighter_action and check.warn_patient_action
         assert check.excluded_profiles.get() == profile
         assert (check.pass_result.profile, check.pass_result.effects) == (
             profile,

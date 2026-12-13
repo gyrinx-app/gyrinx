@@ -27,12 +27,12 @@ def move_warnings(apps, schema_editor):
     # A shared outcome can belong to several actions. Preserve mixed rules until
     # an author explicitly chooses one action-wide policy for those actions.
     affected = actions.filter(pk__in=enabled)
-    affected.exclude(pk__in=unflagged_selection).update(
-        warn_selected_fighter_action=True
+    # The previous builder also allowed warnings outside the post-cycle sequence.
+    inherit = models.Q(pk__in=unflagged_selection) | models.Q(
+        requires_ended_cycle=False
     )
-    affected.filter(pk__in=unflagged_selection).update(
-        warn_selected_fighter_action=None
-    )
+    affected.exclude(inherit).update(warn_selected_fighter_action=True)
+    affected.filter(inherit).update(warn_selected_fighter_action=None)
 
 
 class Migration(migrations.Migration):

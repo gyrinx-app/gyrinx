@@ -1976,22 +1976,24 @@ def _review(command, fighter, record, *, correction, start_form=None, start=None
             change_href = flow_url(
                 fighter, record, "correct" if correction else "choose"
             )
+    form = with_start_fields(ConfirmActionForm(command.data or None), start_form)
+    reviewed = None
+    review_record = record
+    if command.submitted and form.is_valid():
+        reviewed = _submitted_review(record, form.cleaned_data["review"])
+        # Use the target shown on the signed review, including edits made since the draft.
+        review_record = copy(record)
+        review_record.review = reviewed["review"]
     cycle_review = (
-        action_review(record)
+        action_review(review_record)
         if not correction and flags.post_cycle_enabled(command.actor)
         else PostCycleActionReview()
     )
     warning = cycle_review.warning
-    form = with_start_fields(
-        ConfirmActionForm(
-            command.data or None,
-            initial={"review": _review_token(record, warning=warning)},
-        ),
-        start_form,
-    )
-    if command.submitted and form.is_valid():
+    if not command.submitted:
+        form.initial["review"] = _review_token(record, warning=warning)
+    if reviewed is not None:
         try:
-            reviewed = _submitted_review(record, form.cleaned_data["review"])
             correction = reviewed["review"].get("correction") is True
             if (
                 not correction

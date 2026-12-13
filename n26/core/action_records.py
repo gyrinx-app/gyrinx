@@ -472,6 +472,9 @@ def _target_snapshot(record, configured, terms, *, quote=None, actor=None):
             ) and configured.warn_patient_action
         if warn:
             target["restricted_fighter"] = selected
+            if target.get("patient") == selected:
+                # Workers from before the action-wide rule read this receipt key.
+                target["warn_patient_action"] = True
     return target
 
 

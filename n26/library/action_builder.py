@@ -246,7 +246,7 @@ def _fighter_result(spec):
     )
 
 
-def _outcome(spec):
+def _outcome(spec, *, warn_selected_fighter):
     if not isinstance(spec, dict):
         raise ValidationError("Choose a valid outcome.")
     if spec.get("existing"):
@@ -330,6 +330,8 @@ def _outcome(spec):
             raise ValidationError("Choose valid target fighter requirements.")
         if spec.get("checkMode", "counter") == "fighter":
             changes = {
+                # Older workers read the warning from these newly created operations.
+                "warn_patient_action": warn_selected_fighter,
                 "pass_result": _fighter_result(spec.get("onPass")),
                 "fail_result": _fighter_result(spec.get("onFail")),
                 "excluded_profiles": _choices(
@@ -383,6 +385,8 @@ def _outcome(spec):
             if spec.get("discountCounter")
             else None,
             exclude_critical=exclude,
+            warn_patient_action=warn_selected_fighter
+            and bool(spec.get("otherModelType")),
         )
     elif kind == "advancement":
         operation = authoring.resolve_advancement(
@@ -535,7 +539,16 @@ def create_from_draft(raw):
         )
     elif mode != "free":
         raise ValidationError("Choose how uses work.")
-    outcomes = [_outcome(spec) for spec in specs]
+    warn = draft.get(
+        "warnSelectedFighterAction",
+        any(
+            isinstance(spec, dict) and spec.get("warnPatientAction") is True
+            for spec in specs
+        ),
+    )
+    if not isinstance(warn, bool):
+        raise ValidationError("Choose a valid selected fighter warning.")
+    outcomes = [_outcome(spec, warn_selected_fighter=warn) for spec in specs]
     if not ended_cycle and any(
         row.apply_changes_id
         and row.apply_changes.changes.filter(
@@ -554,13 +567,7 @@ def create_from_draft(raw):
         raise ValidationError(
             "Start this action from an ended cycle to use the next cycle as its duration."
         )
-    warn = draft.get(
-        "warnSelectedFighterAction",
-        any(spec.get("warnPatientAction") is True for spec in specs),
-    )
-    if not isinstance(warn, bool) or (
-        warn and not (ended_cycle and any(row.chooses_fighter for row in outcomes))
-    ):
+    if warn and not (ended_cycle and any(row.chooses_fighter for row in outcomes)):
         raise ValidationError(
             "The selected fighter warning needs an ended cycle and an outcome that chooses another fighter."
         )
