@@ -138,6 +138,24 @@ test("retries a lost removal with the same request key", async () => {
     expect(gone.defaultPrevented).toBe(false);
 });
 
+test("a restored editor reloads when a removal is still unconfirmed", () => {
+    sessionStorage.setItem(
+        `${page.recoveryKey}:remove`,
+        JSON.stringify({
+            href: page.rows[0].removeHref,
+            requestKey: page.rows[0].requestKey,
+            entry: page.rows[0].entry,
+        }),
+    );
+    const reload = vi.fn();
+    render(<CampaignTable {...page} onReload={reload} />);
+    window.dispatchEvent(
+        new PageTransitionEvent("pageshow", { persisted: true }),
+    );
+    expect(reload).toHaveBeenCalledOnce();
+    expect(sessionStorage.getItem(`${page.recoveryKey}:remove`)).toBeTruthy();
+});
+
 test("a blocked browser store does not leave an unload warning", async () => {
     vi.spyOn(Storage.prototype, "setItem").mockImplementation(() => {
         throw new DOMException("denied", "SecurityError");

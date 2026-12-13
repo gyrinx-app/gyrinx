@@ -119,8 +119,12 @@ function readPending(key: string): PendingRemove | null {
 
 export function CampaignTable({
     onNavigate,
+    onReload,
     ...props
-}: CampaignTableProps & { onNavigate?: (url: string) => void }) {
+}: CampaignTableProps & {
+    onNavigate?: (url: string) => void;
+    onReload?: () => void;
+}) {
     const form = useWorkflowForm({
         values: props.values,
         errors: props.errors,
@@ -162,6 +166,16 @@ export function CampaignTable({
             setRemoveNotice("");
         }
     }, [pendingRemove, props.rows, removeStore]);
+
+    useEffect(() => {
+        const restore = (event: PageTransitionEvent) => {
+            if (!event.persisted) return;
+            if (readPending(removeStore) || warnOnUnload.current)
+                (onReload ?? (() => window.location.reload()))();
+        };
+        window.addEventListener("pageshow", restore);
+        return () => window.removeEventListener("pageshow", restore);
+    }, [onReload, removeStore]);
 
     useEffect(() => {
         const warn = (event: BeforeUnloadEvent) => {
