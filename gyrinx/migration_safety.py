@@ -34,8 +34,8 @@ def _field_risks(op, state, app):
         yield "Old writers can still send NULL. Backfill and retire those writers before requiring a value."
     if _usable_default(old) and not _usable_default(field) and not field.null:
         yield "Keep the database default until every writer supplies this column."
-    if (field.db_index and not old.db_index) or field.unique != old.unique:
-        yield "Index or uniqueness change. Check old writes and build indexes concurrently."
+    if field.db_index != old.db_index or field.unique != old.unique:
+        yield "Index or uniqueness change. Check old writes and build or remove indexes concurrently."
     if old.db_column != field.db_column or old.primary_key != field.primary_key:
         yield "Column identity changed. Add a parallel column and migrate readers and writers first."
     # Compare historical declarations without importing today's model classes.
@@ -47,6 +47,7 @@ def _field_risks(op, state, app):
         "to_field",
         "db_constraint",
         "db_collation",
+        "db_table",
         "through",
         "base_field",
         "size",
@@ -63,6 +64,11 @@ def _field_risks(op, state, app):
 
 
 def _risks(op, state, app, created):
+    model = (
+        op.name_lower
+        if type(op) in (m.AlterIndexTogether, m.AlterUniqueTogether)
+        else getattr(op, "model_name_lower", None)
+    )
     if type(op) in (m.RunSQL, m.RunPython, m.SeparateDatabaseAndState):
         yield "Review database effects, locking, and whether old code can read and write after each step."
     elif type(op) in (
@@ -83,20 +89,20 @@ def _risks(op, state, app, created):
         m.AlterModelTable,
     ):
         yield "Old queries can still reference this name. Deploy code that no longer uses it and drain rollback revisions first."
-    elif getattr(op, "model_name_lower", None) in created:
-        # New tables have no serving readers or writers.
-        return
     elif type(op) in (m.AddField, m.AlterField):
-        yield from _field_risks(op, state, app)
+        if model not in created:
+            yield from _field_risks(op, state, app)
     elif type(op) in (m.AddIndex, m.RemoveIndex, m.AlterIndexTogether):
-        yield "Ordinary index operations can block writes. Use a concurrent index operation in a reviewed non-atomic migration."
+        if model not in created:
+            yield "Ordinary index operations can block writes. Use a concurrent index operation in a reviewed non-atomic migration."
     elif type(op) in (
         m.AddConstraint,
         m.RemoveConstraint,
         m.AlterConstraint,
         m.AlterUniqueTogether,
     ):
-        yield "Check existing rows and old writes against the constraint. Stage enforcement after incompatible writers drain."
+        if model not in created:
+            yield "Check existing rows and old writes against the constraint. Stage enforcement after incompatible writers drain."
     else:
         yield "Unrecognised operation. Review its SQL and effects on old readers and writers."
 

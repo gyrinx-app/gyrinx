@@ -78,6 +78,8 @@ def test_additive_and_metadata_only_changes(graph):
         m.AlterField("tree", "fruit", models.CharField(max_length=40)),
         m.AlterField("tree", "fruit", models.CharField(max_length=10, null=True)),
         m.AlterField("tree", "fruit", models.IntegerField(null=True)),
+        m.AlterIndexTogether("tree", {("fruit", "id")}),
+        m.AlterUniqueTogether("tree", {("fruit", "id")}),
         m.AddIndex("tree", models.Index(fields=["fruit"], name="fruit_idx")),
         m.AddField("tree", "age", models.IntegerField(null=True, db_index=True)),
         m.AddConstraint(
@@ -206,3 +208,41 @@ def test_old_readers_expect_a_required_value(graph):
         parent=parent,
     )
     assert "Old readers" in next(check_migration(graph, key, {key}))
+
+
+@pytest.mark.parametrize(
+    ("old", "new", "reason"),
+    [
+        (
+            models.ManyToManyField("orchard.Tree"),
+            models.ManyToManyField("orchard.Tree", db_table="other_trees"),
+            "storage",
+        ),
+        (models.IntegerField(db_index=True), models.IntegerField(), "Index"),
+    ],
+)
+def test_alter_field_checks_join_table_and_index_removal(graph, old, new, reason):
+    parent = migration(
+        graph,
+        "existing",
+        m.AddField("tree", "related", old),
+        parent=("orchard", "initial"),
+    )
+    key = migration(
+        graph, "changed", m.AlterField("tree", "related", new), parent=parent
+    )
+    assert reason in next(check_migration(graph, key, {key}))
+
+
+def test_custom_operation_on_a_new_table_still_needs_review(graph):
+    class CustomAddField(m.AddField):
+        pass
+
+    assert (
+        "Unrecognised operation"
+        in risks(
+            graph,
+            m.CreateModel("Seed", [("id", models.AutoField(primary_key=True))]),
+            CustomAddField("seed", "age", models.IntegerField(null=True)),
+        )[0]
+    )
