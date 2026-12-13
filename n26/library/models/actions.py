@@ -9,6 +9,7 @@ from ulid import ULID
 
 from gyrinx.typed_manager import ModelObjects
 from n26.core.constraints import exactly_one_of
+from n26.core.status import Status
 from n26.library.models.assignable import (
     Assignable,
     Family,
@@ -755,17 +756,130 @@ class TreatModel(Content):
             raise ValidationError({"slot_type": "Choose a lasting effect type."})
 
 
+class FighterCheckResult(Content):
+    """Changes made to the selected fighter on one branch of a characteristic check."""
+
+    family = Family.FOUNDATION
+    profile = models.ForeignKey(
+        "library.Profile", null=True, blank=True, on_delete=models.PROTECT
+    )
+    effects = models.ForeignKey(
+        "library.Hidden", null=True, blank=True, on_delete=models.PROTECT
+    )
+    clear_effect_type = models.ForeignKey(
+        "library.SlotType", null=True, blank=True, on_delete=models.PROTECT
+    )
+    status = models.CharField(max_length=12, choices=Status.choices, blank=True)
+    stash_equipment = models.BooleanField(default=False)
+
+    def __str__(self):
+        return " · ".join(
+            filter(
+                None,
+                [
+                    self.profile.name if self.profile_id else "",
+                    self.effects.name if self.effects_id else "",
+                    f"Clear {self.clear_effect_type}"
+                    if self.clear_effect_type_id
+                    else "",
+                    str(Status(self.status).label) if self.status else "",
+                    "Equipment to stash" if self.stash_equipment else "",
+                ],
+            )
+        )
+
+    def clean(self):
+        super().clean()
+        if self.clear_effect_type_id and not self.clear_effect_type.is_lasting_effect:
+            raise ValidationError(
+                {"clear_effect_type": "Choose a lasting effect type."}
+            )
+        if not any(
+            (
+                self.profile_id,
+                self.effects_id,
+                self.clear_effect_type_id,
+                self.status,
+                self.stash_equipment,
+            )
+        ):
+            raise ValidationError("Choose at least one change for this result.")
+
+
 class ModelCheck(Content):
-    """Test an acting model's characteristic and change another model's counter."""
+    """Test an acting model's characteristic and apply the selected branch to another model."""
 
     family = Family.FOUNDATION
     model_type = models.ForeignKey("library.ProfileType", on_delete=models.PROTECT)
     subtypes = models.ManyToManyField("library.Subtype", blank=True)
     exclude_recovery = models.BooleanField(default=False)
     stat = models.ForeignKey("library.Stat", on_delete=models.PROTECT)
-    counter = models.ForeignKey("library.Counter", on_delete=models.PROTECT)
-    pass_amount = models.SmallIntegerField()
-    fail_amount = models.SmallIntegerField()
+    counter = models.ForeignKey(
+        "library.Counter", on_delete=models.PROTECT, null=True, blank=True
+    )
+    pass_amount = models.SmallIntegerField(default=0)
+    fail_amount = models.SmallIntegerField(default=0)
+    pass_result = models.ForeignKey(
+        FighterCheckResult,
+        related_name="+",
+        null=True,
+        blank=True,
+        on_delete=models.PROTECT,
+    )
+    fail_result = models.ForeignKey(
+        FighterCheckResult,
+        related_name="+",
+        null=True,
+        blank=True,
+        on_delete=models.PROTECT,
+    )
+    excluded_profiles = models.ManyToManyField("library.Profile", blank=True)
+    cycle_injuries = models.ManyToManyField(
+        "library.Pickable",
+        blank=True,
+        help_text="Allow critically injured or dead fighters with one of these injury results in the action's cycle.",
+    )
+    warn_patient_action = models.BooleanField(default=False, db_default=False)
+    conflicting_actions = models.ManyToManyField("library.Action", blank=True)
+
+    class Meta:
+        constraints = [
+            models.CheckConstraint(
+                condition=models.Q(
+                    counter__isnull=False,
+                    pass_result__isnull=True,
+                    fail_result__isnull=True,
+                )
+                | models.Q(
+                    counter__isnull=True,
+                    pass_result__isnull=False,
+                    fail_result__isnull=False,
+                ),
+                name="model_check_has_counter_or_results",
+            )
+        ]
+
+    def __str__(self):
+        return f"{self.stat.full_name} check · {self.model_type}"
+
+    def clean(self):
+        super().clean()
+        if self.counter_id:
+            if self.pass_result_id or self.fail_result_id:
+                raise ValidationError(
+                    "Choose either counter changes or fighter results."
+                )
+        elif not (self.pass_result_id and self.fail_result_id):
+            raise ValidationError("Choose a result for both a pass and a failure.")
+        for branch in (self.pass_result, self.fail_result):
+            if (
+                branch
+                and branch.profile_id
+                and branch.profile.profile_type_id != self.model_type_id
+            ):
+                raise ValidationError(
+                    "Choose a destination profile of the selected model type."
+                )
 
 
 class GenerateGangTactic(Content):

@@ -2244,6 +2244,8 @@ class TestClearing:
                 assert seed.check() == (3, 6)
             elif key == "tend-arthromite":
                 assert seed.check() == (1, 6)
+            elif key == "death-rites":
+                assert seed.check() == (1, 3)
             elif key == "modify-mount":
                 assert seed.check() == (5, 6)
             elif key in {"overcharge", "enhance-weapon"}:
@@ -2380,6 +2382,7 @@ class TestClearing:
             VISIT_CONTRIBUTION_MODIFIERS
             + TACTICS_CONTRIBUTION_MODIFIERS
             + DEVELOP_TACTICS_MODIFIERS
+            + ["Death Rites conversion benefits: improve T by 1"]
             + [table.modifier_name for table in SEED_TABLES]
         )
         assert standing.filter(lasting_effect_status_modifiers()).exists()

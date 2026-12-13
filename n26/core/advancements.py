@@ -485,7 +485,7 @@ def _gainable(record, pickable, *, offer, evaluation=None, skills_for=None):
     )
 
 
-def _configuration(row):
+def modifier_configuration(row):
     """Return stable semantic fields for a modifier scope or effect."""
     fields = []
     for field in row._meta.concrete_fields:
@@ -504,7 +504,7 @@ def _configuration(row):
     ]
     conditions = sorted(
         (
-            _configuration(condition)
+            modifier_configuration(condition)
             for related in getattr(row, "CONDITIONS", ())
             for condition in getattr(row, related).all()
         ),
@@ -569,8 +569,8 @@ def _roll_table(configured):
                     [
                         str(modifier.pk),
                         modifier.modified.isoformat(),
-                        _configuration(modifier.scope),
-                        _configuration(modifier.effect),
+                        modifier_configuration(modifier.scope),
+                        modifier_configuration(modifier.effect),
                     ]
                     for modifier in member.pickable.modifiers.all()
                 ),

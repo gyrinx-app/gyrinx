@@ -10,8 +10,12 @@ do satisfy it, preventing automatic replacement of removed equipment.
 """
 
 from dataclasses import dataclass
+from typing import TYPE_CHECKING
 
 from n26.core.models import Assignment, ProfileRole
+
+if TYPE_CHECKING:
+    from n26.library.models import Assignable
 
 
 def copies_of(member, carrier, include_archived=True):
@@ -60,16 +64,27 @@ def sets_for(carrier, built_ins=True):
     return sets
 
 
-def kinds_for(carrier):
+def kinds_for(carrier, default_set_id) -> tuple[type[Assignable], ...] | None:
     """Return grant kinds permitted by the carrier role, or None for all.
 
     Legacy profiles grant collection access without duplicating equipment.
     """
-    from n26.library.models import Collection
+    from n26.library.models import Collection, Rule, Subtype
 
-    role = getattr(carrier, "profile_role", None)
-    if role is not None and role.role == ProfileRole.Role.LEGACY:
-        return (Collection,)
+    # Propagation may start at a nested grant. Follow its provenance only
+    # through inherited sets; explicit option purchases grant their full kit.
+    while carrier is not None:
+        role = getattr(carrier, "profile_role", None)
+        if role is not None and role.role == ProfileRole.Role.LEGACY:
+            return (Collection,)
+        if default_set_id != getattr(carrier.assignable, "built_ins_id", None):
+            return None
+        if role is not None and role.converted_from_id:
+            return (Collection, Rule, Subtype)
+        if not carrier.materialised_from_id:
+            return None
+        default_set_id = carrier.materialised_from.default_set_id
+        carrier = carrier.materialised_for
     return None
 
 
@@ -115,18 +130,17 @@ def plan_defaults(carrier, kinds=None, built_ins=True, fresh=(), omit=()):
 
     ``omit`` lists member IDs the caller considers satisfied by another route.
     """
-    if kinds is None:
-        kinds = kinds_for(carrier)
     fresh_pks = {default_set.pk for default_set in fresh}
     omitted = set(omit)
     entries = []
     for default_set in sets_for(carrier, built_ins=built_ins):
+        permitted = kinds if kinds is not None else kinds_for(carrier, default_set.pk)
         include_archived = default_set.pk not in fresh_pks
         for member in default_set.members.filter(archived=False):
             assignable = member.assignable
             if assignable is None:
                 continue
-            if kinds is not None and not isinstance(assignable, kinds):
+            if permitted is not None and not isinstance(assignable, permitted):
                 continue
             entries.append(
                 MemberPlan(

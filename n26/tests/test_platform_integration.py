@@ -1614,6 +1614,7 @@ class TestTheFoundationsBackfill:
             "overcharge": (1, 2),
             "enhance-weapon": (1, 2),
             "modify-mount": (5, 6),
+            "death-rites": (1, 3),
             "auguries": (1, 2),
             "tend-arthromite": (1, 6),
             "medical-escort": (3, 6),

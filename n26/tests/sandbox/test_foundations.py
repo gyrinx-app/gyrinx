@@ -52,6 +52,14 @@ class TestTheSeedsThemselves:
             )
         elif key == "overcharge":
             request.getfixturevalue("make_profile")("Ammo-jack")
+        elif key == "death-rites":
+            from n26.library import authoring
+
+            request.getfixturevalue("make_profile")("Death-Maiden")
+            slot = authoring.create_slot_type("Gang Archetype")
+            authoring.create_pickable(
+                "Chymist Cult", slot, qualifier="Escher archetype"
+            )
         elif key == "auguries":
             request.getfixturevalue("make_profile")("Shivver")
         elif key == "territory-credit-actions":
@@ -634,3 +642,30 @@ def test_foundations_page_reports_an_existing_conflicting_train(
     )
     assert Action.objects.get(name="Train") == existing
     assert Counter.objects.count() == counters
+
+
+def test_death_rites_finishes_after_import_and_keeps_authored_changes(
+    default_pack, make_profile
+):
+    from n26.library import authoring, death_rites
+    from n26.library.models import Action
+
+    death_rites.create()
+    assert death_rites.check() == (1, 3)
+    profile = make_profile("Death-Maiden")
+    death_rites.grant_imported([profile])
+    assert death_rites.check() == (2, 3)
+    slot = authoring.create_slot_type("Gang Archetype")
+    cult = authoring.create_pickable("Chymist Cult", slot, qualifier="Escher archetype")
+    death_rites.grant_imported([cult])
+    rule = Action.objects.get(name="Death Rites").outcomes.get().outcome.model_check
+    modifier = rule.pass_result.effects.modifiers.get().changes_stat
+    modifier.amount = 2
+    modifier.save()
+    death_rites.create()
+    modifier.refresh_from_db()
+    assert modifier.amount == 2
+    assert death_rites.check() == (3, 3)
+    assert (
+        cult.modifiers.filter(adds_assignable__action__name="Death Rites").count() == 1
+    )
