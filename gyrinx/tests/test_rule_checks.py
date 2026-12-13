@@ -64,6 +64,8 @@ def test_rule_checks_self_test_and_repo_scan():
     assert "n26-apps ok: passed" in self_test.stdout
     assert "spec-within fail: passed" in self_test.stdout
     assert "spec-within ok: passed" in self_test.stdout
+    assert "hash-comment fail: passed" in self_test.stdout
+    assert "hash-comment ok: passed" in self_test.stdout
     assert "raw-markup: ok" in repo.stdout
     assert "cotton: ok" in repo.stdout
     assert "alpine: ok" in repo.stdout
@@ -73,6 +75,71 @@ def test_rule_checks_self_test_and_repo_scan():
     assert "gallery-template: ok" in repo.stdout
     assert "n26-apps: ok" in repo.stdout
     assert "spec-within: ok" in repo.stdout
+    assert "hash-comment: ok" in repo.stdout
+
+
+def test_hash_comment_flags_cotton_directories_djlint_skips(
+    tmp_path, monkeypatch, capsys
+):
+    """Component directories excluded from djlint are scanned. A page is not."""
+    runner = _load_runner()
+    monkeypatch.setattr(runner, "repo_root", lambda: tmp_path)
+    library = tmp_path / "gyrinx" / "templates" / "cotton" / "badge.html"
+    component = tmp_path / "n26" / "core" / "templates" / "cotton" / "n26" / "note.html"
+    page = tmp_path / "n26" / "core" / "templates" / "n26" / "page.html"
+    for path in (library, component, page):
+        path.parent.mkdir(parents=True)
+        path.write_text("{#\nnote\n#}\n")
+
+    assert runner.main(["hash-comment"]) == 1
+    failed = capsys.readouterr().out
+    assert "hash-comment: error: gyrinx/templates/cotton/badge.html:1:" in failed
+    assert "hash-comment: error: n26/core/templates/cotton/n26/note.html:1:" in failed
+    assert "n26/core/templates/n26/page.html" not in failed
+    assert "crosses a newline" in failed
+
+    for path in (library, component):
+        path.write_text(
+            "{# kept #}\n"
+            "{% comment %}\n"
+            "{#\n"
+            "note\n"
+            "#}\n"
+            "{% endcomment %}\n"
+            "{# {% comment %} #}\n"
+            "{#\n"
+            "leak\n"
+            "#}\n"
+            "{# {% endcomment %} #}\n"
+        )
+
+    assert runner.main(["hash-comment"]) == 1
+    blocked = capsys.readouterr().out
+    assert "gyrinx/templates/cotton/badge.html:8:" in blocked
+    assert "n26/core/templates/cotton/n26/note.html:8:" in blocked
+    assert blocked.count("crosses a newline") == 2
+
+    library.write_text(
+        "{% verbatim %}\n"
+        "{% comment %}\n"
+        "{#\n"
+        "leak\n"
+        "#}\n"
+        "{% endcomment %}\n"
+        "{% endverbatim %}\n"
+    )
+    component.write_text("{# kept #}\n{% comment %}\n{#\nnote\n#}\n{% endcomment %}\n")
+    assert runner.main(["hash-comment"]) == 1
+    verbatim = capsys.readouterr().out
+    assert "gyrinx/templates/cotton/badge.html:3:" in verbatim
+    assert "n26/core/templates/cotton/n26/note.html" not in verbatim
+
+    library.write_text(
+        '{{ "{% comment %}" }}\n{#\nleak\n#}\n{{ "{% endcomment %}" }}\n'
+    )
+    assert runner.main(["hash-comment"]) == 1
+    quoted = capsys.readouterr().out
+    assert "gyrinx/templates/cotton/badge.html:2:" in quoted
 
 
 def test_microcopy_warn_exits_0_and_hook_exits_2(tmp_path, monkeypatch, capsys):

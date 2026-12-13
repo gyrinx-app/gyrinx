@@ -76,8 +76,13 @@ the gate, fix the call site.
 - **A form passed without the colon is stringified.** `field="{{ form.x }}"` renders the
   widget to HTML; every `field.*` lookup then resolves to nothing and the field ships with
   no label, no help text and **no errors**. Always `:field="form.x"`.
-- **Multi-line comments must use `{% comment %}`** — Django's `{# #}` is single-line only,
-  and a multi-line one renders into the page as visible text.
+- **A `{# #}` comment stays on one line.** djlint D058 fails when `{#` and `#}`
+  have a newline between them. Django does not treat that span as a comment,
+  so the text renders into the page. `gyrinx/templates/cotton/` and
+  `n26/core/templates/cotton/` are outside djlint;
+  `python scripts/rule_checks.py hash-comment` checks those. A `{# #}` inside
+  `{% comment %}` does not render, and that check leaves it. Longer notes use
+  `{% comment %}`.
 - **Inline Cotton component files stay dense.** `python scripts/rule_checks.py cotton-newline`
   fails when a file in `gyrinx/templates/cotton/` ends with a newline, and when an N26
   component whose comment says "This renders inline" does. django-cotton emits that byte
