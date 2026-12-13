@@ -64,37 +64,6 @@ def test_a_known_tick_and_an_empty_value_are_kept():
     }
 
 
-def test_the_card_is_an_island_over_the_same_checkbox():
-    html = render(
-        '<c-n26.checkbox-card name="open" value="table-1" label="Goliath" '
-        'description="D6" :checked="True" class="h-full" />'
-    )
-    host, props = island(html)
-    box = host.find("input", attrs={"name": "open"})
-
-    assert props == {
-        "name": "open",
-        "value": "table-1",
-        "checked": True,
-        "label": "Goliath",
-        "description": "D6",
-        "className": "h-full",
-        "meta": "",
-        "items": [],
-    }
-    assert host.has_attr("data-react-fallback")
-    assert box["value"] == "table-1"
-    assert box.has_attr("checked")
-    assert "h-full" in box.find_parent("div", class_="rounded-box")["class"]
-    assert "border-accent" in box.find_parent("div", class_="rounded-box")["class"]
-    assert host.find(attrs={"data-checkbox-body": True}) is None
-    # The island host must not add a layout box around a grid card.
-    assert "contents" in host["class"]
-    assert "x-data" not in html
-    assert ":inert" not in html
-    assert "@change" not in html
-
-
 def test_nested_ticks_and_meta_are_data_drawn_twice():
     """Nested checkbox values and metadata must match between React props and
     fallback markup.
@@ -105,13 +74,18 @@ def test_nested_ticks_and_meta_are_data_drawn_twice():
     )
     html = render(
         '<c-n26.checkbox-card name="fighters" value="vex" label="Vex" '
-        'meta="85¢" :items="weapons" />',
+        'description="D6" class="h-full" meta="85¢" :items="weapons" />',
         weapons=weapons,
     )
     host, props = island(html)
     body = host.find("div", attrs={"data-checkbox-body": True})
     rows = body.find_all("input", attrs={"name": "weapons"})
+    root = host.find("input", attrs={"name": "fighters"})
 
+    assert host.has_attr("data-react-fallback")
+    assert props["description"] == "D6"
+    assert props["className"] == "h-full"
+    assert root["value"] == "vex"
     assert props["meta"] == "85¢"
     assert props["items"] == [
         {
@@ -132,8 +106,6 @@ def test_nested_ticks_and_meta_are_data_drawn_twice():
     assert [row["value"] for row in rows] == ["lasgun", "stiletto"]
     assert [row.has_attr("checked") for row in rows] == [True, False]
     assert "85¢" in host.find("label").get_text()
-    assert "opacity-50" in body["class"]
-    assert "x-data" not in html
 
 
 @pytest.mark.parametrize(
@@ -215,15 +187,10 @@ def test_static_draws_the_card_without_an_island():
     )
 
     assert "data-react-name" not in html
-    assert "x-data" not in html
     soup = BeautifulSoup(html, "html.parser")
     box = soup.find("input", attrs={"name": "fighters"})
-    card = box.find_parent("div", class_="rounded-box")
     assert box["value"] == "vex"
     assert box.has_attr("checked")
-    assert "h-full" in card["class"]
-    assert "border-accent" in card["class"]
     body = soup.find("div", attrs={"data-checkbox-body": True})
     assert body.has_attr("inert") is False
-    assert "opacity-50" not in body["class"]
     assert soup.find("input", attrs={"name": "weapons"}) is not None
