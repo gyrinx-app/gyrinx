@@ -1056,23 +1056,26 @@ export function Card({
     children,
     header,
     flush = false,
+    className = "",
 }: {
     children: ReactNode;
     header?: ReactNode;
     flush?: boolean;
+    className?: string;
 }) {
+    const extra = className ? ` ${className}` : "";
     if (header !== undefined) {
         const [root, heading, body] = flush
             ? cotton.flushCardWithHeader
             : cotton.cardWithHeader;
         return (
-            <div className={root}>
+            <div className={`${root}${extra}`}>
                 <div className={heading}>{header}</div>
                 <div className={body}>{children}</div>
             </div>
         );
     }
-    return <div className={cotton.card}>{children}</div>;
+    return <div className={`${cotton.card}${extra}`}>{children}</div>;
 }
 
 export function Table({

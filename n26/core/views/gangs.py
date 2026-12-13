@@ -1670,18 +1670,43 @@ def _edit_tabs(gang, current):
     return tabs
 
 
-@login_required
-def gang_other_actions(request, pk):
+def other_actions_page(gang):
+    """Props for the other-actions island.
+
+    Visit Trading Post is the only action kept off the gang page. A gang
+    type that already shows it gets the empty sentence instead.
+    """
     from n26.core.built_in_actions import trading_post_visit_relevant
 
+    visit = None
+    if not trading_post_visit_relevant(gang):
+        visit = {
+            "title": "Visit Trading Post",
+            "body": (
+                f"This action is not normally used by {gang.gang_type} gangs. "
+                "You can still use it for house rules or an exception."
+            ),
+            "href": reverse("n26-gang-trade-points", args=[gang.pk]),
+            "label": "Set up Trading Post visit →",
+        }
+    return {
+        "gangName": gang.name,
+        "gangHref": reverse("n26-gang", args=[gang.pk]),
+        "visit": visit,
+        "empty": (
+            "No other actions for this gang. Available actions are shown on the gang page."
+        ),
+    }
+
+
+@login_required
+def gang_other_actions(request, pk):
+    """Show actions this gang type does not list on the gang page."""
     gang = _own_gang_or_404(request, pk)
     return render(
         request,
         "n26/other_actions.html",
-        {
-            "gang": gang,
-            "visit_excluded": not trading_post_visit_relevant(gang),
-        },
+        {"gang": gang, "page": other_actions_page(gang)},
     )
 
 
