@@ -3166,8 +3166,10 @@ class ListFighter(AppBase):
     @traced("listfighter_clean_fields")
     def clean_fields(self, exclude=None):
         super().clean_fields()
-        # exclude=None still raises TypeError here. Left as it is.
-        if "list" not in exclude:  # ty: ignore[unsupported-operator]
+        # Model.clean_fields uses None to mean "exclude nothing".
+        if exclude is None:
+            exclude = set()
+        if "list" not in exclude:
             cf = self.content_fighter
             cf_house = cf.house
             list_house = self.list.content_house
