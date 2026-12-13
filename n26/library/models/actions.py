@@ -920,6 +920,9 @@ class RecordAction(Content):
         help_text="Explain what recording the action means for the player.",
     )
 
+    def __str__(self):
+        return self.guidance or "Record action only"
+
 
 class GenerateGangTactic(Content):
     """Add one Gang Tactic from the table the player chooses."""

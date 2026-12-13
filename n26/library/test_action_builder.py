@@ -915,6 +915,8 @@ def test_a_battle_xp_allowance_is_authored_with_an_existing_outcome(default_pack
 
 
 def test_authors_can_reuse_a_record_only_outcome(default_pack):
+    from n26.library import authoring
+
     first = create_from_draft(
         draft(
             name="Stand watch",
@@ -936,7 +938,8 @@ def test_authors_can_reuse_a_record_only_outcome(default_pack):
         )
     )
     assert second.outcomes.get().outcome == outcome
-    assert outcome.record_action.guidance == "Record the fighter on watch."
+    assert str(outcome.record_action) == "Record the fighter on watch."
+    assert str(authoring.record_action()) == "Record action only"
     with pytest.raises(ValidationError):
         create_from_draft(
             draft(
