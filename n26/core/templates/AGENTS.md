@@ -65,6 +65,7 @@ local step counter unless the interaction has a documented exception.
   A static off control is the bare HTML attribute `disabled`.
 - Declare `class` in `<c-vars>` before passing it. An undeclared `class` can
   produce a second attribute that the browser drops with the component styles.
-- Comments inside `<c-vars>` must contain no quote marks, apostrophes or angle
-  brackets. The tokenizer can otherwise swallow later declarations and render
-  the component empty.
+- `python scripts/rule_checks.py cotton` rejects a `{# #}`, `{% comment %}`,
+  or `<!-- -->` inside `<c-vars>` when it contains a quote, an apostrophe, or
+  an angle bracket. Those characters can make the tokenizer drop later
+  declarations and render the component empty.

@@ -18,7 +18,7 @@ is still custom code; it is one program instead of a new script per rule.
 | `scripts/check_formatter_versions.py` | `tomllib` on `uv.lock`, regex on `.pre-commit-config.yaml` | pre-commit `--config-only`; ci-checks; `gyrinx/tests/test_formatter_versions.py` | No. Two pins must agree. |
 | `scripts/update_package_lock.sh --check` | npm 11.x (`package.json` `devEngines`) regenerates the lockfile with `--package-lock-only` and compares it | ci-checks "Check the npm lockfile satisfies overrides"; `gyrinx/tests/test_update_package_lock.py` | No. The committed lockfile must match. |
 | `scripts/rule_checks.py` `raw-markup` | regex counts of Bootstrap classes and includes | pre-commit `rule-checks` via `scripts/rule_checks.sh`; ci-checks; `gyrinx/tests/test_rule_checks.py` | Landed. Ceiling baseline `scripts/rule_checks/baseline/raw-markup.json`. |
-| `scripts/rule_checks.py` `cotton` | regex over `<c-*>` tags; reads `<c-vars>` for declared props | pre-commit `rule-checks` via `scripts/rule_checks.sh`; ci-checks; `gyrinx/tests/test_rule_checks.py`; behavior in `test_cotton_call_site_gates.py`, `test_cotton_callouts.py`, `test_cotton_form.py` | Landed. Suppressions in `scripts/rule_checks/allow/cotton.json`. |
+| `scripts/rule_checks.py` `cotton` | regex over `<c-*>` tags; reads `<c-vars>` for declared props; rejects a `{# #}`, `{% comment %}`, or `<!-- -->` inside `<c-vars>` that contains a quote, apostrophe, or angle bracket | pre-commit `rule-checks` via `scripts/rule_checks.sh`; ci-checks; `gyrinx/tests/test_rule_checks.py`; behavior in `test_cotton_call_site_gates.py`, `test_cotton_callouts.py`, `test_cotton_form.py` | Landed. Call-site suppressions in `scripts/rule_checks/allow/cotton.json`. A `<c-vars>` comment is not a call, so it is not suppressible. |
 | `scripts/check_migrations.sh` | `makemigrations --check` | pre-commit `--pre-commit` (hides untracked migrations first) | No. Django command. |
 | `scripts/check_migration_conflicts.sh` | migration graph against `origin/main`, one new leaf per app | pre-commit; ci-checks; `migration-watch.yml` | No. |
 | `manage check_migration_overlap` | git diff of migration operations | `migration-watch.yml`; manual | No. |
@@ -122,8 +122,11 @@ imports stay with Reactor.
 ### Template and markup patterns
 
 - Cotton call sites: colon props, boolean attributes, undeclared props,
-  template tags in attribute position. Enforced by `python scripts/rule_checks.py cotton`, with
-  suppressions in `scripts/rule_checks/allow/cotton.json` that go stale when the call changes.
+  and template tags in attribute position. A `{# #}`, `{% comment %}`, or
+  `<!-- -->` inside `<c-vars>` that contains a quote, apostrophe, or angle
+  bracket fails the same check. Enforced by `python scripts/rule_checks.py cotton`.
+  Call-site suppressions in `scripts/rule_checks/allow/cotton.json` go stale
+  when the call changes. A `<c-vars>` comment is not one of those calls.
 - Hand-written Bootstrap (`btn`, `badge`, `alert`, `border rounded`, and
   three includes) must not rise, and a fall must update
   `scripts/rule_checks/baseline/raw-markup.json`. Path exclusions for component
