@@ -57,7 +57,14 @@ def _profile_data(profile):
 
 def branch(record, patient, result):
     details = []
+    rows = []
+    summary = []
     plan = {"result": str(result.pk), "details": details}
+
+    def fact(label, value, separator=" · "):
+        rows.append({"label": label, "value": value})
+        details.append(f"{label}{separator}{value}")
+
     if result.profile_id:
         old = patient.membership.profile
         profile = result.profile
@@ -66,6 +73,7 @@ def branch(record, patient, result):
         # modifiers still fold over those values on the converted fighter.
         plan["old_values"] = _profile_data(old)
         plan["new_values"] = _profile_data(profile)
+        summary.append(f"{patient.name} converts to {profile.name}.")
         details.append(f"{old.name} → {profile.name}")
         if profile.built_ins_id:
             grants = (
@@ -80,8 +88,9 @@ def branch(record, patient, result):
                     if getattr(row, f"{field}_id")
                 ]
                 if names:
-                    details.append(f"{label} · {', '.join(names)}")
+                    fact(label, ", ".join(names))
         if not result.stash_equipment:
+            summary.append("They keep their equipment.")
             details.append("Equipment · stays with the fighter")
     if result.effects_id:
         plan["effects"] = str(result.effects_id)
@@ -90,48 +99,52 @@ def branch(record, patient, result):
         ).order_by("pk"):
             if change := modifier.changes_stat:
                 if change.mode == "set":
-                    details.append(f"{change.stat.full_name} · set to {change.amount}")
+                    fact(change.stat.full_name, f"Set to {change.amount}")
                 else:
                     delta = (
                         change.amount if change.mode == "improve" else -change.amount
                     )
                     if change.stat.is_inverted:
                         delta = -delta
-                    details.append(f"{change.stat.full_name} {delta:+d}")
+                    fact(change.stat.full_name, f"{delta:+d}", separator=" ")
             else:
-                details.append(str(modifier.effect))
+                fact("Effect", str(modifier.effect))
     if result.clear_effect_type_id:
         from n26.core.effect_removal import held_picks
 
-        rows = (
+        held = (
             held_picks(record)
             .filter(
                 miniature_root=patient, pickable__slot_type=result.clear_effect_type
             )
             .order_by("pk")
         )
-        injuries = list(rows.values_list("pk", "pickable__name"))
+        injuries = list(held.values_list("pk", "pickable__name"))
         plan["remove"] = [str(key) for key, _ in injuries]
         names = [name for _, name in injuries]
-        details.append(
-            f"{result.clear_effect_type.plural_name or result.clear_effect_type.name} · "
-            + (f"remove {', '.join(names)}" if names else "none recorded")
+        fact(
+            result.clear_effect_type.plural_name or result.clear_effect_type.name,
+            f"Remove {', '.join(names)}" if names else "None recorded",
         )
     if result.status:
         plan["status"] = result.status
-        details.append(f"Status · {Status(result.status).label}")
+        if result.status == Status.DEAD:
+            verdict = "remains dead" if patient.status == Status.DEAD else "dies"
+            summary.append(f"{patient.name} {verdict}.")
+            details.append(f"Status · {Status.DEAD.label}")
+        else:
+            fact("Status", Status(result.status).label)
     if result.stash_equipment:
         kit = medical_care.equipment(record, patient)
         plan["kit"] = kit
-        details.append(
-            "Move equipment to the stash"
-            + (
-                f" · {', '.join(kit['names'])}"
-                if kit["names"]
-                else " · no movable equipment"
-            )
-        )
-        details.extend(kit["exclusions"])
+        fact("Equipment to stash", ", ".join(kit["names"]) or "None")
+        for exclusion in kit["exclusions"]:
+            fact("Equipment exception", exclusion)
+    plan["preview"] = {
+        "summary": " ".join(summary),
+        "rows": rows,
+        "disclosure": "Conversion details" if result.profile_id and rows else "",
+    }
     return plan
 
 

@@ -4815,7 +4815,12 @@ def test_death_rites_uses_authored_results_once(
         )
     review = start(action, actor)
     assert review["facts"]["stage"] == "review"
-    assert "Toughness +2" in review["facts"]["reviewChoice"]["groups"][0]["items"]
+    passed, failed = review["facts"]["reviewChoice"]["groups"]
+    assert (passed["label"], failed["label"]) == ("Pass", "Fail")
+    assert destination.name in passed["summary"]
+    assert failed["summary"] == f"{patient.name} dies."
+    assert {"label": "Toughness", "value": "+2"} in passed["rows"]
+    assert {"label": "Equipment to stash", "value": gear.name} in failed["rows"]
     gang.refresh_from_db()
     before = gang.credits
     rolls = iter(faces)

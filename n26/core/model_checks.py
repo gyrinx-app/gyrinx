@@ -264,10 +264,11 @@ def summary(target, result):
                 "details": result["details"],
                 "meta": "",
             }
-        groups = [
-            {"label": label, "items": target["branches"][key]["details"]}
-            for key, label in (("pass", "On a pass"), ("fail", "On a failure"))
-        ]
+        groups = []
+        for key, label in (("pass", "Pass"), ("fail", "Fail")):
+            branch = target["branches"][key]
+            preview = branch.get("preview", {"items": branch["details"]})
+            groups.append({"result": key, "label": label, **preview})
         return {
             "label": "",
             "title": title,
