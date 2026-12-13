@@ -240,7 +240,9 @@ custom_html = "c-[\\w.-]+"
 # logs/*.html and then fail the lint check on it.
 # scripts/rule_checks/examples/hash-comment/fail/ is a multiline {# #}
 # on purpose. D058 would fail it, and --reformat would pull it onto one line.
-extend_exclude = "gyrinx/templates/cotton,n26/core/templates/cotton,design/exploration,logs,scripts/rule_checks/examples/hash-comment/fail"
+# scripts/rule_checks/examples/gallery-extends/fail/ is a demo that uses
+# {% extends %}. T042 would fail the content after that tag.
+extend_exclude = "gyrinx/templates/cotton,n26/core/templates/cotton,design/exploration,logs,scripts/rule_checks/examples/hash-comment/fail,scripts/rule_checks/examples/gallery-extends/fail"
 
 [tool.ty.environment]
 # The runtime in requires-python. ty's own default is a newer version.

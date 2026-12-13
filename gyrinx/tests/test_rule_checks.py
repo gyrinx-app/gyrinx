@@ -58,6 +58,8 @@ def test_rule_checks_self_test_and_repo_scan():
     assert "cotton-newline ok: passed" in self_test.stdout
     assert "gallery-demos fail: passed" in self_test.stdout
     assert "gallery-demos ok: passed" in self_test.stdout
+    assert "gallery-extends fail: passed" in self_test.stdout
+    assert "gallery-extends ok: passed" in self_test.stdout
     assert "gallery-template fail: passed" in self_test.stdout
     assert "gallery-template ok: passed" in self_test.stdout
     assert "n26-apps fail: passed" in self_test.stdout
@@ -72,6 +74,7 @@ def test_rule_checks_self_test_and_repo_scan():
     assert "safe: ok" in repo.stdout
     assert "cotton-newline: ok" in repo.stdout
     assert "gallery-demos: ok" in repo.stdout
+    assert "gallery-extends: ok" in repo.stdout
     assert "gallery-template: ok" in repo.stdout
     assert "n26-apps: ok" in repo.stdout
     assert "spec-within: ok" in repo.stdout
@@ -717,6 +720,67 @@ def test_gallery_demos_rejects_a_directory_that_is_not_a_slug(
         'no .html demo, so the gallery page says "No examples yet"' in empty
     )
     assert "refinement" not in empty
+
+
+def _write_demo(tmp_path: Path, relative: str, body: str) -> None:
+    path = tmp_path / relative
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(body, encoding="utf-8")
+
+
+def test_gallery_extends_rejects_extends_and_keeps_literals(
+    tmp_path, monkeypatch, capsys
+):
+    """A live {% extends %} in a demo fails. Comments, verbatim, and {{ }} do not.
+
+    A gallery page outside demos/ may extend. A {# #} that contains
+    {% comment %} does not swallow the next tag.
+    """
+    runner = _load_runner()
+    monkeypatch.setattr(runner, "repo_root", lambda: tmp_path)
+    demo = "n26/designsystem/templates/designsystem/demos/badge/10-basic.html"
+    page = "n26/designsystem/templates/designsystem/page.html"
+    _write_demo(
+        tmp_path,
+        demo,
+        '{# {% comment %} #}\n{% extends "designsystem/page.html" %}\n',
+    )
+    _write_demo(tmp_path, page, '{% extends "designsystem/base.html" %}\n')
+
+    assert runner.main(["gallery-extends"]) == 1
+    failed = capsys.readouterr().out
+    assert (
+        "gallery-extends: error: "
+        "n26/designsystem/templates/designsystem/demos/badge/10-basic.html:2: "
+        "{% extends %} replaces the gallery include with a full page" in failed
+    )
+    assert "page.html" not in failed
+
+    _write_demo(
+        tmp_path,
+        demo,
+        "{# note: The class prop extends the muted defaults. "
+        '{% extends "designsystem/page.html" %} #}\n'
+        '{% comment "shown as text" %}\n'
+        '{% extends "designsystem/page.html" %}\n'
+        "{% endcomment %}\n"
+        "{% comment %}\n"
+        "{% endcomment example %}\n"
+        '{% extends "designsystem/page.html" %}\n'
+        "{% endcomment %}\n"
+        "{% verbatim sample %}\n"
+        "{% endverbatim %}\n"
+        '{% extends "designsystem/page.html" %}\n'
+        "{% endverbatim sample %}\n"
+        "<c-ui.badge>{{ \"{% extends 'designsystem/page.html' %}\" }}</c-ui.badge>\n"
+        '{% if label == "{% extends %}" %}literal{% endif %}\n'
+        '{%extends "designsystem/page.html"%}\n',
+    )
+    assert runner.main(["gallery-extends"]) == 1
+    nospace = capsys.readouterr().out
+    assert "10-basic.html:15:" in nospace
+    assert nospace.count("gallery-extends: error:") == 1
+    assert "page.html" not in nospace
 
 
 def _write_gallery_template(tmp_path: Path, catalog: str, files: dict[str, str]):

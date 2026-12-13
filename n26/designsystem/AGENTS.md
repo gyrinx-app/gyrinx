@@ -63,8 +63,10 @@ or another introductory block. Review the shell as well as its examples.
 
 - Metadata is a run of `{# key: value #}` comments at the top: `title`,
   `note`, `layout` (`row` default, `col`, or `full` for whole screens).
-- The body must be a copy-pasteable fragment: no `{% extends %}`, no
-  wrapper markup a call site wouldn't have.
+- The body is a copy-pasteable fragment.
+  `python scripts/rule_checks.py gallery-extends` rejects `{% extends %}`:
+  the gallery includes the file, and that tag replaces the demo with a
+  full page. Leave out wrapper markup a call site wouldn't have.
 - One demo per axis of variation. `demos/badge/` is the shape to copy
   for a primitive; `demos/action-links/` for a composition;
   `demos/view-gang-sheet/` for a whole screen.
