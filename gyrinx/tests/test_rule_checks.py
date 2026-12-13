@@ -436,6 +436,24 @@ def test_cotton_rejects_a_prop_expression(tmp_path, monkeypatch, capsys):
     assert "is not a bare dotted path" in failed
     assert failed.count("is not a bare dotted path") == 8
 
+    page.write_text(
+        '{# <c-btn :disabled="not ready">Save</c-btn> #}\n'
+        '<c-btn :label="fighter.name"></c-btn>\n',
+        encoding="utf-8",
+    )
+    assert runner.main(["cotton"]) == 0
+    assert "not ready" not in capsys.readouterr().out
+
+    page.write_text(
+        '{# <c-btn :disabled="not ready">Save</c-btn> #}\n'
+        '<c-btn :disabled="not ready"></c-btn>\n',
+        encoding="utf-8",
+    )
+    assert runner.main(["cotton"]) == 1
+    live = capsys.readouterr().out
+    assert live.count("is not a bare dotted path") == 1
+    assert "not ready" in live
+
 
 def test_cotton_newline_exits_1_for_a_trailing_newline(tmp_path, monkeypatch, capsys):
     """A trailing newline on an inline cotton component exits 1.

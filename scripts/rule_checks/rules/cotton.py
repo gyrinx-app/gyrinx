@@ -74,6 +74,8 @@ CVARS = re.compile(r"<c-vars\b(.*?)/?>", re.S)
 # render_value_in_context). `:prop="name"` then looks like a bare path and
 # passes a string, so a dataclass, form, or user arrives with no attributes.
 DJANGO_COMMENT = re.compile(r"\{#.*?#\}", re.S)
+# Django's {# #} does not cross a newline. A commented-out tag is not a call.
+INLINE_COMMENT = re.compile(r"\{#(?:(?!#\}).)*#\}")
 DJANGO_TAG = re.compile(r"\{%\s*(\w+)\b(.*?)%\}", re.S)
 # These tags push a context and their end tags pop it, so a name bound inside
 # one is gone after it, and a name they bind shadows an outer one. A for loop's
@@ -89,7 +91,7 @@ COLON_PROP = re.compile(r"""(?:^|\s):([\w.-]+)=["']([^"']*)["']""")
 # The opening quote closes the value, so text inside another attribute
 # is not a second prop. Whitespace around = is part of the token.
 COTTON_ATTR = re.compile(
-    r"""([^\s/>"'=<>`]+)(?:\s*=\s*(?:(["'])(.*?)\2|(\S+)))?""",
+    r"""([^\s/"'=<>`]+)(?:\s*=\s*(?:(["'])(.*?)\2|(\S+)))?""",
     re.DOTALL,
 )
 DOTTED_PATH = re.compile(r"[A-Za-z_][\w]*(\.[\w]+)*")
@@ -121,8 +123,13 @@ NEEDS_LABEL = {"filter.query", "form.search"}
 
 
 def blank_comments(src):
-    """Replace {% comment %} blocks with same-length whitespace (keeps line numbers)."""
-    return COMMENT.sub(lambda m: re.sub(r"[^\n]", " ", m.group(0)), src)
+    """Replace comment text with spaces so a commented-out tag is not a call.
+
+    ``{% comment %}`` may span lines. ``{# #}`` does not. Length and newlines
+    stay put, so later findings keep their line numbers.
+    """
+    src = COMMENT.sub(_blank_kept, src)
+    return INLINE_COMMENT.sub(_blank_kept, src)
 
 
 def _blank_kept(match):
