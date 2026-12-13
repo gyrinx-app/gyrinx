@@ -126,7 +126,7 @@ function GroupValue({ group }: { group: PrintGroup }) {
             ) : (
                 part.text
             )}
-            {index < group.parts.length - 1 ? "," : null}
+            {index < group.parts.length - 1 ? ", " : null}
         </span>
     ));
 }

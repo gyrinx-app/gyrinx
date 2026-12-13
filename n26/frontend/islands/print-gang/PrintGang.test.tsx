@@ -238,3 +238,34 @@ it("leaves the write-in, picture and gang notes off when the sheet says so", () 
             ?.getAttribute("data-print-cols"),
     ).toBe("2");
 });
+
+it("separates a group's parts with a comma and a space", () => {
+    render(
+        <PrintGang
+            {...sheet}
+            models={[
+                {
+                    ...sheet.models[1],
+                    columns: [
+                        [
+                            {
+                                label: "Gear",
+                                text: "",
+                                parts: [
+                                    { kind: "text", text: "Respirator" },
+                                    { kind: "text", text: "Photo-goggles" },
+                                ],
+                            },
+                        ],
+                    ],
+                },
+            ]}
+        />,
+    );
+    expect(
+        screen
+            .getByText("Gear")
+            .closest(".n26-print-entry")
+            ?.querySelector(".n26-print-entry-value")?.textContent,
+    ).toBe("Respirator, Photo-goggles");
+});
