@@ -512,6 +512,31 @@ def test_cotton_rejects_a_block_inside_an_attribute(tmp_path, monkeypatch, capsy
     assert "template tag in attribute position" in mixed
     assert "has a {% block %} inside an attribute" not in mixed
 
+    page.write_text(
+        "<c-card {% endblock %}>Body</c-card>\n"
+        '<c-card :title="{% endblock %}"></c-card>\n',
+        encoding="utf-8",
+    )
+    assert runner.main(["cotton"]) == 1
+    stray = capsys.readouterr().out
+    assert "template tag in attribute position" in stray
+    assert "is not a bare dotted path" in stray
+    assert "has a {% block %} inside an attribute" not in stray
+
+    page.write_text(
+        '<c-card title="{% verbatim %}{% block heading %}{% endblock %}{% endverbatim %}">'
+        "</c-card>\n"
+        '<c-card title="{% verbatim note %}{% block heading %}Hi{% endblock %}'
+        '{% endverbatim %}still{% endverbatim note %}"></c-card>\n'
+        '<c-card title="{% verbatim %}ok{% endverbatim %}{% block heading %}'
+        '{% endblock %}"></c-card>\n',
+        encoding="utf-8",
+    )
+    assert runner.main(["cotton"]) == 1
+    verbatim = capsys.readouterr().out
+    assert verbatim.count("has a {% block %} inside an attribute") == 1
+    assert "page.html:3:" in verbatim
+
 
 def test_cotton_newline_exits_1_for_a_trailing_newline(tmp_path, monkeypatch, capsys):
     """A trailing newline on an inline cotton component exits 1.

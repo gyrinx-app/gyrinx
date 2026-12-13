@@ -134,6 +134,9 @@ imports stay with Reactor.
   block of the same name leaves the default in place, and an empty block
   renders nothing. The fix is `<c-slot>`. `{% blocktrans %}` and
   `{% blocktranslate %}` are other tags and stay valid in a quoted value.
+  A `{% block %}` inside `{% verbatim %}` stays text; the closer must
+  repeat the opening name. An `{% endblock %}` with no opening block
+  stays an attribute-position tag.
   A `{# #}`,
   `{% comment %}`, or `<!-- -->` inside `<c-vars>` that contains a quote,
   apostrophe, or angle bracket fails the same check. Enforced by

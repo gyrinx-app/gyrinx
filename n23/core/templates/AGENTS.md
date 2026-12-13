@@ -65,7 +65,8 @@ the gate, fix the call site.
   template's block of the same name leaves the default in place, and an empty
   block renders nothing. Put the block in `<c-slot>`.
   `python scripts/rule_checks.py cotton` rejects it. `{% blocktrans %}` and
-  `{% blocktranslate %}` stay valid in a quoted value.
+  `{% blocktranslate %}` stay valid in a quoted value. A `{% block %}` inside
+  `{% verbatim %}` stays text.
 - **`:disabled="False"` still disables the control.** HTML boolean attributes are live
   when present. `c-btn` declares `disabled` and only emits the attribute when truthy.
   Kit buttons that passthrough `{{ attrs }}` (including `<c-ui.button>`) need `:attrs`

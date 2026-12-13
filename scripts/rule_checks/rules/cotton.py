@@ -6,7 +6,9 @@ inside ``<c-vars>``. A call-site ``:prop`` is a dotted lookup: a filter,
 comparison, or negation arrives empty. ``{% block name %}`` inside an
 attribute is compiled as its own template, so a child block of that name
 leaves the default, and an empty block renders nothing. ``{% blocktrans %}``
-and ``{% blocktranslate %}`` are not that tag. ``<c-vars>`` defaults are
+and ``{% blocktranslate %}`` are not that tag. A block inside ``{% verbatim %}``
+stays text. An ``{% endblock %}`` with no opening block stays an
+attribute-position tag. ``<c-vars>`` defaults are
 Python literals, not call sites. Suppressions live in
 scripts/rule_checks/allow/cotton.json: one normalised call, one violation.
 A suppression that matches nothing fails. Other violations on that call
@@ -104,6 +106,9 @@ DOTTED_PATH = re.compile(r"[A-Za-z_][\w]*(\.[\w]+)*")
 # are different tags: "block" there is not followed by whitespace.
 BLOCK_TAG = re.compile(r"\{%-?\s*block\s+[^\s%]+?\s*-?%\}")
 ENDBLOCK_TAG = re.compile(r"\{%-?\s*endblock(?:\s+[^\s%]+)?\s*-?%\}")
+# Django's lexer: a tag does not cross a newline. Inside {% verbatim %},
+# only the matching {% endverbatim %} (same name, when one was given) is a tag.
+_DJANGO_TAG = re.compile(r"\{%.*?%\}")
 # A <c-vars> entry is `name="default"`, `:name="expr"`, or a bare `name` with
 # no default at all (n26's ui/error.html declares `name form message` that
 # way); the bare form is a declaration too, or every call passing it reads as
@@ -290,8 +295,45 @@ def _is_prop_expression(value):
     return False
 
 
+def _blank_verbatim(text):
+    """Spaces out a {% verbatim %} region, including a named closer.
+
+    Django renders the inside as text, so a {% block %} there is not a
+    block of the page. A closer must repeat the opening name. An unclosed
+    region stays visible. Newlines stay put.
+    """
+    chars = None
+    verbatim_end = None
+    start = None
+    for match in _DJANGO_TAG.finditer(text):
+        content = match.group(0)[2:-2].strip()
+        if verbatim_end is not None:
+            if content != verbatim_end:
+                continue
+            if chars is None:
+                chars = list(text)
+            for index in range(start, match.end()):
+                if chars[index] != "\n":
+                    chars[index] = " "
+            verbatim_end = None
+            start = None
+            continue
+        if content[:9] in ("verbatim", "verbatim "):
+            verbatim_end = "end" + content
+            start = match.start()
+    if chars is None:
+        return text
+    return "".join(chars)
+
+
 def _without_block_tags(text):
-    """Drop {% block %} and {% endblock %} so the rest can be judged alone."""
+    """Drop a {% block %} and its {% endblock %} so the rest can be judged.
+
+    An {% endblock %} with no opening block stays, so the attribute-position
+    check still sees that tag.
+    """
+    if BLOCK_TAG.search(text) is None:
+        return text
     return ENDBLOCK_TAG.sub("", BLOCK_TAG.sub("", text))
 
 
@@ -673,7 +715,7 @@ def collect(root, *, template_roots=None, cotton_dirs=None, pre_existing=None):
                     "-- an expression in a :prop resolves to nothing. Otherwise "
                     "leave the element raw HTML."
                 )
-            if BLOCK_TAG.search(attrs):
+            if BLOCK_TAG.search(_blank_verbatim(attrs)):
                 found.append(_block_attribute_message(rel, line, name))
 
             # 2. HTML boolean False at a call site. `<c-vars :disabled="False">`
@@ -778,8 +820,9 @@ def collect(root, *, template_roots=None, cotton_dirs=None, pre_existing=None):
                     # surrounding whitespace: Cotton looks up the raw string,
                     # so " fighter.name " arrives empty.
                     checked = value
-                    if BLOCK_TAG.search(value):
-                        checked = _without_block_tags(value).strip()
+                    visible = _blank_verbatim(value)
+                    if BLOCK_TAG.search(visible):
+                        checked = _without_block_tags(visible).strip()
                     if _is_prop_expression(checked):
                         found.append(
                             _prop_expression_message(rel, line, name, prop, value)
