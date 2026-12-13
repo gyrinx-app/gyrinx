@@ -25,6 +25,7 @@ ALL_RAN = {
     "MERGE": "success",
     "REPLAY_MAIN": "success",
     "REPLAY": "success",
+    "PREVIOUS": "success",
     "DRIFT": "success",
     "LEAVES": "success",
     "OVERLAP": "success",
@@ -41,6 +42,7 @@ def run(monkeypatch, tmp_path):
             "MERGE",
             "REPLAY_MAIN",
             "REPLAY",
+            "PREVIOUS",
             "DRIFT",
             "LEAVES",
             "OVERLAP",
@@ -192,3 +194,11 @@ def test_a_run_that_checked_nothing_does_not_claim_it_checked(run):
     state, headline, problems, notes = run(FETCH="success", MERGE="success")
     body = report.render(state, headline, problems, notes, "https://run", "abc1234567")
     assert "migrated a database to main" not in body
+
+
+def test_previous_writer_failure_is_reported(run, tmp_path):
+    (tmp_path / "previous.log").write_text("IntegrityError: missing column default")
+    state, _, problems, _ = run(findings="[]", **{**ALL_RAN, "PREVIOUS": "failure"})
+    assert state == "failure"
+    assert "Previous application" in problems[0]
+    assert "IntegrityError" in problems[0]

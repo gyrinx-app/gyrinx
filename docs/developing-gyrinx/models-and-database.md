@@ -232,6 +232,72 @@ not pass `--pre-commit`, so it still sees untracked migration files.
   `historical_state(...).apps` from `gyrinx/historical_state.py`. The live
   app registry already includes later fields.
 
+### Rolling deployment safety
+
+The release job upgrades PostgreSQL while the deployed revision still takes
+requests. The previous code must also work if traffic rolls back.
+
+```bash
+git fetch origin main
+./scripts/check_migration_conflicts.sh
+# Run only the rolling check
+.codex/run.sh manage check_migration_safety --base origin/main
+```
+
+Pre-commit and CI Checks run the leaf check and the rolling check. The latter
+checks every new project migration by name against the base tree, including
+intermediate migrations on parallel branches. It reconstructs the historical
+state before each operation. Existing migration files are outside this check.
+Keep merged migrations immutable. Ship original migrations before squashing.
+A new squash may only replace migrations already present on the base branch.
+Otherwise Django can hide operations that a partially upgraded database runs.
+
+- Add nullable columns or use a persistent database default such as
+  `models.BooleanField(default=False, db_default=False)`. A Python default
+  or a one-off backfill leaves old inserts unprotected. For a required column,
+  a new SQL expression default needs review because it can return SQL NULL.
+  Show that an insert omitting the column succeeds. When making an existing
+  column nullable, delay writing nulls until old readers can handle them.
+- For a rename, add the replacement, write both, backfill and switch readers.
+  Stop using the old column in a separate release. Check that old inserts
+  can omit it. Only drop it once serving and rollback revisions no longer
+  reference it.
+- New relations can block old deletes. Older Django revisions cannot collect
+  referencing rows from an unfamiliar table. Delay creating those rows until
+  serving and rollback versions understand the relation.
+- Review changes to types, nullability, constraints and indexes, including
+  implicit foreign-key indexes. Build large indexes concurrently. Review
+  non-atomic migrations for restart after a partial commit.
+
+For a justified exception, copy the exact label inside the diagnostic's
+brackets into the generated Migration class. Give each operation its own
+evidence. For example, after a state-only removal, the later database drop
+could have this review in its migration.
+
+```python
+rolling_review = {
+    "1 RunSQL Raw SQL operation": {
+        "rollout": "Release 42 stopped selecting legacy_code. All earlier workers drained.",
+        "rollback": "Release 42 is the oldest rollback target. Its insert and read passed without legacy_code.",
+    },
+}
+```
+
+Use real release references and verification results. Reviewers must check
+the evidence and actual operation body. The command checks for both entries
+and rejects stale labels. It cannot verify the claims or interpret arbitrary
+SQL, Python, or separate database and state operations. A label can stay the
+same when code changes. Renew the review when editing an operation.
+
+Migration Watch also runs main's ORM against the upgraded PostgreSQL database
+after replaying real migrations. It reads an N23 list and exercises an N26
+counter-based ModelCheck insert, update and read in a rolled-back transaction.
+Run `manage shell --no-imports < scripts/check_previous_application.py` from
+the previous checkout against a disposable upgraded database. Migration Watch
+reports separately from required CI Checks. These examples cannot prove
+compatibility for all data, old readers of new rows, lock duration or task
+delivery. Rehearse risky changes on a representative clone.
+
 ### Parallel branches and the migration graph
 
 Django normally refuses to run while an app has two leaf migrations and asks

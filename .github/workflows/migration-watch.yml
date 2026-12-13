@@ -156,7 +156,7 @@ jobs:
           PGPASSWORD: postgres
         run: psql -h localhost -U postgres -c 'CREATE DATABASE gyrinx_replay;'
 
-      # What the next container boot does after this pull request lands: the
+      # What the release job does after this pull request lands: the
       # database already holds main, then the merge's migrations apply on top.
       - name: Migrate main
         id: replay_main
@@ -178,6 +178,18 @@ jobs:
           source .venv/bin/activate
           git checkout -q merged
           manage migrate 2>&1 | tee "$REPORT_DIR/replay.log"
+          test "${PIPESTATUS[0]}" -eq 0
+
+      # A fresh process loads the previous ORM, without migrating backwards.
+      - name: Exercise main against the upgraded database
+        id: previous
+        if: steps.replay.outcome == 'success'
+        continue-on-error: true
+        timeout-minutes: 5
+        run: |
+          source .venv/bin/activate
+          git checkout -q origin/main
+          manage shell --no-imports < scripts/check_previous_application.py 2>&1 | tee "$REPORT_DIR/previous.log"
           test "${PIPESTATUS[0]}" -eq 0
 
       - name: Models and migrations agree
@@ -223,6 +235,7 @@ jobs:
           MERGE: ${{ steps.merge.outcome }}
           REPLAY_MAIN: ${{ steps.replay_main.outcome }}
           REPLAY: ${{ steps.replay.outcome }}
+          PREVIOUS: ${{ steps.previous.outcome }}
           DRIFT: ${{ steps.drift.outcome }}
           LEAVES: ${{ steps.leaves.outcome }}
           OVERLAP: ${{ steps.overlap.outcome }}

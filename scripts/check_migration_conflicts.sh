@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 #
-# Refuse a branch that adds more than one migration leaf to an app.
+# Check branch leaves and compatibility with the serving revision.
 #
 # Several leaves per app are allowed on main (see gyrinx/migration_graph.py):
 # branches merge without renaming or repointing, and a generated migration
@@ -17,5 +17,11 @@ ROOT="$(cd "${SCRIPT_DIR}/.." && pwd)"
 source "${SCRIPT_DIR}/lib/worktree.sh"
 
 cd "$ROOT"
+# shellcheck source=lib/untracked_migrations.sh
+source "${SCRIPT_DIR}/lib/untracked_migrations.sh"
+trap restore_untracked_migrations EXIT
+hide_untracked_migrations "$@"
+
 PYTHON=$(worktree_python "$ROOT") || exit 1
 "$PYTHON" scripts/manage.py check_migration_conflicts --base "${MIGRATION_BASE:-origin/main}"
+"$PYTHON" scripts/manage.py check_migration_safety --base "${MIGRATION_BASE:-origin/main}"
