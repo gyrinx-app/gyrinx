@@ -57,10 +57,10 @@ class BattleParticipant:
     id: str
     name: str
     winner: bool
-    gang: object
+    gang: Gang
     may_record: bool
     crew: object = None
-    report: object = None
+    report: PostBattleReport | None = None
 
     @property
     def report_label(self):
@@ -291,7 +291,7 @@ def _sorted_battle_lines(lines, sort):
     }[key]
     known = [line for line in lines if value(line) is not None]
     unknown = [line for line in lines if value(line) is None]
-    return sorted(known, key=value, reverse=reverse) + unknown
+    return sorted(known, key=value, reverse=reverse) + unknown  # ty: ignore[no-matching-overload]  # one column is selected; its values compare with each other
 
 
 @login_required

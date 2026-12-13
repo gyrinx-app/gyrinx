@@ -273,7 +273,7 @@ def change(gang, actor, model_key, data):
                 ).get(pk=model_key, membership__gang=gang)
             except Miniature.DoesNotExist, ValidationError:
                 miniature = None
-            if miniature is None or miniature.membership.archived:
+            if miniature is None or miniature.membership.archived:  # ty: ignore[missing-union-attribute]  # the query filters membership__gang, so the membership is present
                 from n26.core.model_choice_recovery import target_for
 
                 target = target_for(model_key, actor, action="options")
@@ -310,7 +310,7 @@ def change(gang, actor, model_key, data):
                 raise Refusal(
                     "This form belongs to another model or account. Reload the page."
                 )
-            profile = miniature.membership.profile
+            profile = miniature.membership.profile  # ty: ignore[missing-union-attribute]  # the query filters membership__gang, so the membership is present
 
             def conflict():
                 result.conflict = True
@@ -368,7 +368,7 @@ def change(gang, actor, model_key, data):
             if indexed_reordered or (not same and snapshot != compared):
                 return conflict()
             before = current["payment"] or 0
-            op.rechoose(miniature.membership, option=selected)
+            op.rechoose(miniature.membership, option=selected)  # ty: ignore[invalid-argument-type]  # the query filters membership__gang, so the membership is present
             entry = getattr(miniature.membership, "ledger_entry", None)
             if entry:
                 entry.refresh_from_db()

@@ -203,7 +203,7 @@ class TargetsMiniature(models.Model):
     #: ``TargetsAttachedWeapon``.
     reach = models.CharField(
         max_length=20,
-        choices=Reach,
+        choices=Reach,  # ty: ignore[invalid-argument-type]  # TextChoices class; stubs want an iterable of pairs
         default=Reach.BEARER,
         help_text=(
             "The model carrying it: only the model this is directly "
@@ -528,7 +528,9 @@ class HasStatus(models.Model):
         TargetsMiniature, on_delete=models.CASCADE, related_name="has_status"
     )
     status = models.CharField(
-        max_length=12, choices=Status, help_text="The model must have this status."
+        max_length=12,
+        choices=Status,  # ty: ignore[invalid-argument-type]  # TextChoices class; stubs want an iterable of pairs
+        help_text="The model must have this status.",
     )
 
     class Meta:
@@ -1365,6 +1367,9 @@ class OffersChoice(models.Model):
     resolve at read time.
     """
 
+    # Reverse one-to-one from Modifier.offers_choice. A missing row raises DoesNotExist.
+    modifier: Modifier
+
     is_stored = False
 
     class Mode(models.TextChoices):
@@ -1373,7 +1378,7 @@ class OffersChoice(models.Model):
 
     mode = models.CharField(
         max_length=20,
-        choices=Mode,
+        choices=Mode,  # ty: ignore[invalid-argument-type]  # TextChoices class; stubs want an iterable of pairs
         default=Mode.SELECT,
         help_text=(
             "How the choice is resolved. Select lets the player choose; random "
@@ -1444,7 +1449,7 @@ class OffersChoice(models.Model):
 
     will_be_assigned_to = models.CharField(
         max_length=20,
-        choices=WillBeAssignedTo,
+        choices=WillBeAssignedTo,  # ty: ignore[invalid-argument-type]  # TextChoices class; stubs want an iterable of pairs
         default=WillBeAssignedTo.BEARER,
         help_text=(
             "Where the chosen thing's assignment will land. Almost always "
@@ -1889,7 +1894,7 @@ class OpChangesCounter(models.Model):
     )
     mode = models.CharField(
         max_length=10,
-        choices=Mode,
+        choices=Mode,  # ty: ignore[invalid-argument-type]  # TextChoices class; stubs want an iterable of pairs
         default=Mode.SET,
         help_text=(
             "How the amount is applied: added to the value, subtracted "
@@ -1975,7 +1980,7 @@ class OpSetsStatus(models.Model):
 
     status = models.CharField(
         max_length=12,
-        choices=Status,
+        choices=Status,  # ty: ignore[invalid-argument-type]  # TextChoices class; stubs want an iterable of pairs
         help_text="The status the model is put into when this arrives.",
     )
 
@@ -2106,7 +2111,11 @@ class ChangesStat(models.Model):
         SET = "set", "Set to"
 
     stat = models.ForeignKey("library.Stat", on_delete=models.PROTECT, related_name="+")
-    mode = models.CharField(max_length=20, choices=Mode, default=Mode.WORSEN)
+    mode = models.CharField(
+        max_length=20,
+        choices=Mode,  # ty: ignore[invalid-argument-type]  # TextChoices class; stubs want an iterable of pairs
+        default=Mode.WORSEN,
+    )
     amount = models.IntegerField(default=1)
 
     class Meta:

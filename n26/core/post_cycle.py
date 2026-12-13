@@ -172,11 +172,11 @@ def action_review(record):
         for prior_action, prior_name, conflicts in completed.filter(
             review__target__patient=subject
         ).values_list("action_id", "action__name", "review__target__conflicts"):
-            if str(prior_action) in target.get("conflicts", []) or str(
+            if str(prior_action) in target.get("conflicts", []) or str(  # ty: ignore[missing-union-attribute]  # subject is set only when target is a dict
                 record.action_id
             ) in (conflicts or []):
                 warnings.append(
-                    f"{target['patient_name']} already received {prior_name} in {record.cycle.name}. A fighter normally cannot receive both treatments in the same cycle."
+                    f"{target['patient_name']} already received {prior_name} in {record.cycle.name}. A fighter normally cannot receive both treatments in the same cycle."  # ty: ignore[not-subscriptable]  # subject is set only when target is a dict
                 )
                 break
     for row in history:
@@ -429,7 +429,7 @@ def links(actor, *, campaign=None, gang=None, card=None):
         drafts = list(drafts_for(gang))
         tracking = counter_tracking_active()
         fighters = fighter_rows(gang, card, index, cycle, drafts, tracking=tracking)
-        if actor.pk == gang.owner_id and tracking:
+        if actor.pk == gang.owner_id and tracking:  # ty: ignore[missing-union-attribute]  # the gang sheet passes gang together with card
             offered = {action["id"] for row in fighters for action in row["actions"]}
             offered.update(str(d.action_id) for d in drafts if d.cycle_id == cycle.pk)
             visit_action = (

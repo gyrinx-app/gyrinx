@@ -4,6 +4,8 @@ Plan steps are immutable structured data. Saved cycles have independent identiti
 and order, so replacing a plan or editing dates cannot recreate linked history.
 """
 
+from typing import Literal
+
 from django.core.exceptions import ValidationError
 from django.db import models
 from django.urls import reverse
@@ -105,7 +107,11 @@ class CampaignPlan(Base):
     campaign = models.ForeignKey(
         "n26.Campaign", on_delete=models.CASCADE, related_name="cycle_plans"
     )
-    mode = models.CharField(max_length=12, choices=Mode.choices)
+    # The schedule plan accepts only these two stored values.
+    mode: Literal["fixed", "repeating"]
+    mode = models.CharField(  # ty: ignore[invalid-assignment]  # descriptor; the annotation is the stored mode
+        max_length=12, choices=Mode.choices
+    )
     starts_after_order = models.PositiveIntegerField(default=0)
     start_position = models.PositiveIntegerField(default=0)
     steps = models.JSONField(default=list)

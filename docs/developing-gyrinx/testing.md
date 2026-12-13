@@ -396,9 +396,9 @@ Three exclude groups come before the per-file backlog:
 Every other file with a diagnostic is one path in `[tool.ty.src] exclude`,
 under the backlog comment. Those entries are files, not directory globs, so
 a new file is always checked. On ty 1.4.0 with django-stubs 6.1.3,
-`uv run ty check -v` reports `Indexed 678 file(s)`: 321 under `n26`, 216
-under `n23`, and 141 under `gyrinx`. The per-file backlog is 46 paths
-(33 `n26`, 9 `n23`, 4 `gyrinx`). A warning fails the check, so a file
+`uv run ty check -v` reports `Indexed 697 file(s)`: 340 under `n26`, 216
+under `n23`, and 141 under `gyrinx`. The per-file backlog is 27 paths
+(14 `n26`, 9 `n23`, 4 `gyrinx`). A warning fails the check, so a file
 with only a warning stays on the backlog. Fixing a backlog file means
 removing its line in the same pull request.
 

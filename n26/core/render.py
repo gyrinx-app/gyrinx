@@ -138,7 +138,7 @@ class SlotMarked:
 
     @property
     def slot_mark(self):
-        return slot_mark(self.slots)
+        return slot_mark(self.slots)  # ty: ignore[missing-attribute]  # each SlotMarked line stores slots
 
 
 #: The words a pet's card opens its owner line with, and what it says
@@ -2858,7 +2858,7 @@ def card_to_model_card(
         # the kit does and of what it has done: a collar whose pet is on
         # the roster stands alone whatever the pet is called.
         if any(
-            thing_key(each.assignable) in brings or str(each.key) in brought_in
+            thing_key(each.assignable) in brings or str(each.key) in brought_in  # ty: ignore[unsupported-operator]  # brought_in is a dict after the empty mapping is substituted
             for each in node.walk()
         ):
             return ""
@@ -2929,7 +2929,7 @@ def card_to_model_card(
             name
             for each in node.walk()
             if str(each.key) not in claimed
-            for name in brought_in.get(str(each.key), ())
+            for name in brought_in.get(str(each.key), ())  # ty: ignore[missing-union-attribute]  # brought_in is a dict after the empty mapping is substituted
         )
         for child in profile_nodes:
             weapon_state = computed.weapon(child) if computed else None
@@ -3381,7 +3381,9 @@ def _provenance_within(card, *, nodes_by_key=None, computed=None):
             and (node.chosen_for_offer_id is not None or node.key in chosen_keys),
         )
 
-    provenance_of.standing_here = nodes_by_key.keys() | holdings_by_key.keys()
+    provenance_of.standing_here = (  # ty: ignore[missing-attribute]  # the closure records the nodes this provenance was built from
+        nodes_by_key.keys() | holdings_by_key.keys()
+    )
     return provenance_of
 
 
@@ -3957,7 +3959,8 @@ def stash_lines(gang_card, collapse_repeats=True, brought_in=None):
         # whole of the line is asked, as a card asks: the purchase a
         # pet names may be a hidden part riding under the collar.
         return isinstance(node.assignable, Weapon) or any(
-            str(each.key) in brought_in for each in node.walk()
+            str(each.key) in brought_in  # ty: ignore[unsupported-operator]  # brought_in is a dict after the empty mapping is substituted
+            for each in node.walk()
         )
 
     lines = [
