@@ -46,9 +46,10 @@ class HistoryAwareManager[ModelT: models.Model](
         """
         obj = self.model(**kwargs)
 
-        owner = getattr(obj, "owner", None)
-        if user is None and owner:
-            user = owner
+        if user is None:
+            owner = getattr(obj, "owner", None)
+            if owner:
+                user = owner
 
         save_with_user = getattr(obj, "save_with_user", None)
         if callable(save_with_user):

@@ -549,6 +549,7 @@ def show_verification_links(modeladmin, request, queryset):
 try:
     admin.site.unregister(EmailAddress)
 except NotRegistered:
+    # allauth has not registered EmailAddress in this process.
     pass
 
 
