@@ -13,7 +13,7 @@ from n26.library.models.assignable import (
 from n26.library.models.base import Content
 from n26.library.models.collection import Collection
 from n26.library.models.gang_type import GangType
-from n26.library.models.statline import StatlineType
+from n26.library.models.statline import Statline, StatlineType
 from n26.library.offers import Suggest
 
 #: The core profile types. Other model classifications use subtypes.
@@ -73,6 +73,8 @@ class Profile(Content, Assignable, Optioned):
     """
 
     family = Family.GANG
+    # Reverse one-to-one created by Statline.profile. Nothing is assigned here.
+    statline: Statline
 
     #: What a new profile usually comes with, offered on its create
     #: page as a quick build-out (library/offers.py). The class

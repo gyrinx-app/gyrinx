@@ -1,5 +1,5 @@
 import datetime
-from typing import Self
+from typing import TYPE_CHECKING, Self
 
 from django.db import models
 from django.utils.dateformat import format as format_date
@@ -7,6 +7,9 @@ from django.utils.dateformat import format as format_date
 from gyrinx.typed_manager import ModelObjects
 from n26.core.models.abstract import Archived, Base, Owned
 from n26.core.models.assignment import Assignment
+
+if TYPE_CHECKING:
+    from django.db.models.fields.related_descriptors import RelatedManager
 
 
 class CampaignQuerySet[ModelT: models.Model](models.QuerySet[ModelT]):
@@ -55,6 +58,9 @@ class Campaign(Base, Owned, Archived):
     (design/campaign-assets.md). The additions type is internal: no page
     names it, and authoring lists exclude it.
     """
+
+    # Reverse relation created by CampaignMembership.campaign.
+    memberships: RelatedManager[CampaignMembership]
 
     class Status(models.TextChoices):
         PRE_CAMPAIGN = "pre_campaign", "Pre-campaign"
@@ -319,6 +325,9 @@ class CampaignMembership(Base):
     campaign_id: object
     type_carrier: Assignment | None
     additions_carrier: Assignment | None
+    # Django creates these columns from the one-to-one fields.
+    type_carrier_id: object | None
+    additions_carrier_id: object | None
 
     campaign = models.ForeignKey(  # ty: ignore[invalid-assignment]  # string FK; the annotation is the campaign
         "n26.Campaign",

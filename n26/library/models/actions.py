@@ -153,8 +153,15 @@ class Action(Content, Assignable, UsableBy):
         RECRUITMENT = "recruitment", "recruitment"
         POST_CYCLE = "post_cycle", "after a cycle"
 
-    subject = models.CharField(max_length=20, choices=Subject, default=Subject.FIGHTER)
-    timing = models.CharField(max_length=20, choices=Timing)
+    subject = models.CharField(
+        max_length=20,
+        choices=Subject,  # ty: ignore[invalid-argument-type]  # TextChoices class; stubs want an iterable of pairs
+        default=Subject.FIGHTER,
+    )
+    timing = models.CharField(
+        max_length=20,
+        choices=Timing,  # ty: ignore[invalid-argument-type]  # TextChoices class; stubs want an iterable of pairs
+    )
     requires_ended_cycle = models.BooleanField(
         default=False,
         help_text="Start this action from an ended cycle’s post-cycle sequence.",
@@ -170,21 +177,21 @@ class Action(Content, Assignable, UsableBy):
     rank_allowance_rule_id: object | None
     battle_allowance_rule_id: object | None
     # The annotation names the loaded row. The assignment is the field.
-    recruitment_allowance_rule: RecruitmentAllowanceRule | None = models.OneToOneField(
+    recruitment_allowance_rule: RecruitmentAllowanceRule | None = models.OneToOneField(  # ty: ignore[invalid-assignment]  # descriptor; the annotation is the related row
         RecruitmentAllowanceRule,
         on_delete=models.PROTECT,
         null=True,
         blank=True,
         related_name="action",
     )
-    rank_allowance_rule: RankAllowanceRule | None = models.OneToOneField(
+    rank_allowance_rule: RankAllowanceRule | None = models.OneToOneField(  # ty: ignore[invalid-assignment]  # descriptor; the annotation is the related row
         RankAllowanceRule,
         on_delete=models.PROTECT,
         null=True,
         blank=True,
         related_name="action",
     )
-    battle_allowance_rule: BattleAllowanceRule | None = models.OneToOneField(
+    battle_allowance_rule: BattleAllowanceRule | None = models.OneToOneField(  # ty: ignore[invalid-assignment]  # descriptor; the annotation is the related row
         BattleAllowanceRule,
         on_delete=models.PROTECT,
         null=True,
@@ -300,7 +307,9 @@ class ModifyWeaponProfile(Content):
     )
     modifiers = models.ManyToManyField("library.Modifier")
     duration = models.CharField(
-        max_length=16, choices=Duration, default=Duration.NEXT_CYCLE
+        max_length=16,
+        choices=Duration,  # ty: ignore[invalid-argument-type]  # TextChoices class; stubs want an iterable of pairs
+        default=Duration.NEXT_CYCLE,
     )
 
     def __str__(self):
@@ -638,8 +647,14 @@ class ActionPriceComponent(Content):
     action = models.ForeignKey(
         Action, on_delete=models.CASCADE, related_name="use_price"
     )
-    resource = models.CharField(max_length=20, choices=Resource)
-    payer = models.CharField(max_length=20, choices=Payer)
+    resource = models.CharField(
+        max_length=20,
+        choices=Resource,  # ty: ignore[invalid-argument-type]  # TextChoices class; stubs want an iterable of pairs
+    )
+    payer = models.CharField(
+        max_length=20,
+        choices=Payer,  # ty: ignore[invalid-argument-type]  # TextChoices class; stubs want an iterable of pairs
+    )
     counter = models.ForeignKey(
         "library.Counter",
         on_delete=models.PROTECT,
@@ -724,8 +739,9 @@ class TreatModel(Content):
     def clean(self):
         super().clean()
         if self.medical_care_id and (
-            self.medical_care.stabilised_from >= self.threshold
-            or self.medical_care.injury_slot.slot_type_id != self.slot_type_id
+            self.medical_care.stabilised_from >= self.threshold  # ty: ignore[missing-union-attribute]  # medical_care_id is set, so the row is present
+            or self.medical_care.injury_slot.slot_type_id  # ty: ignore[missing-union-attribute]  # medical_care_id is set, so the row is present
+            != self.slot_type_id
             or self.recover_critical
         ):
             raise ValidationError(
@@ -982,7 +998,10 @@ class CounterChange(Content):
     counter = models.ForeignKey(
         "library.Counter", on_delete=models.PROTECT, related_name="action_changes"
     )
-    mode = models.CharField(max_length=20, choices=Mode)
+    mode = models.CharField(
+        max_length=20,
+        choices=Mode,  # ty: ignore[invalid-argument-type]  # TextChoices class; stubs want an iterable of pairs
+    )
     amount = models.IntegerField(default=0)
 
 
