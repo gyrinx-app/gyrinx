@@ -592,6 +592,7 @@ scripts it deletes. Do not combine them.
     `refinement/`. Both are `{% include %}`d, and `{% extends %}`
     replaces that include with the extended page. `{# #}`,
     `{% comment %}`, `{% verbatim %}`, and `{{ }}` are not the tag.
+    The comment closer is the exact tag `{% endcomment %}`.
     Gallery pages outside `demos/` may extend. `--self-test` uses
     `scripts/rule_checks/examples/gallery-extends/`. The fail fixture is
     excluded from djlint, or T042 would fail the content after the tag.

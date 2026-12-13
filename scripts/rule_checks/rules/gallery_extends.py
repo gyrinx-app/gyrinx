@@ -9,8 +9,9 @@ The scan follows Django's lexer. A tag does not cross a line.
 ``{% verbatim %}`` (including a name) turns the inside into text until
 the matching closer. ``{# #}`` and ``{{ }}`` are not block tags. A
 ``{# #}`` that contains ``{% comment %}`` does not open a block.
-``{% comment %}`` through ``{% endcomment %}`` is text, including a note
-on the comment tag. The first word of the tag is the command, so
+``{% comment %}`` through the exact tag ``{% endcomment %}`` is text,
+including a note on the comment tag. ``{% endcomment example %}`` does
+not close it. The first word of the tag is the command, so
 ``{% extends %}`` inside a quoted argument belongs to the outer tag
 when the lexer stops at the first ``%}``.
 """
@@ -63,7 +64,8 @@ def _extends_lines(text: str) -> list[int]:
             continue
         word = _command(content)
         if in_comment:
-            if word == "endcomment":
+            # skip_past("endcomment") compares the whole tag contents.
+            if content == "endcomment":
                 in_comment = False
             continue
         if word == "comment":

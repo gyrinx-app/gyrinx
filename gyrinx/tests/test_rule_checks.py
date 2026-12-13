@@ -764,6 +764,10 @@ def test_gallery_extends_rejects_extends_and_keeps_literals(
         '{% comment "shown as text" %}\n'
         '{% extends "designsystem/page.html" %}\n'
         "{% endcomment %}\n"
+        "{% comment %}\n"
+        "{% endcomment example %}\n"
+        '{% extends "designsystem/page.html" %}\n'
+        "{% endcomment %}\n"
         "{% verbatim sample %}\n"
         "{% endverbatim %}\n"
         '{% extends "designsystem/page.html" %}\n'
@@ -774,7 +778,7 @@ def test_gallery_extends_rejects_extends_and_keeps_literals(
     )
     assert runner.main(["gallery-extends"]) == 1
     nospace = capsys.readouterr().out
-    assert "10-basic.html:11:" in nospace
+    assert "10-basic.html:15:" in nospace
     assert nospace.count("gallery-extends: error:") == 1
     assert "page.html" not in nospace
 
