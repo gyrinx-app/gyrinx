@@ -17,6 +17,10 @@ from django.db import models
 
 from gyrinx.models import Base
 
+if TYPE_CHECKING:
+    from django.contrib.auth.base_user import AbstractBaseUser
+    from django.contrib.auth.models import AnonymousUser
+
 
 class ContentQuerySet[ModelT: models.Model](models.QuerySet[ModelT]):
     """Base QuerySet for content models with pack-awareness.
@@ -114,6 +118,12 @@ class Content(Base):
     An abstract base model that captures common fields for all content-related
     models. Subclasses should inherit from this to store standard metadata.
     """
+
+    if TYPE_CHECKING:
+        # simple_history reads this on the instance in ``get_history_user``.
+        # It is not a model field. Content models declare ``HistoricalRecords``
+        # themselves; this base does not install that descriptor.
+        _history_user: AbstractBaseUser | AnonymousUser | None
 
     objects: ContentManager[Self]
     if not TYPE_CHECKING:

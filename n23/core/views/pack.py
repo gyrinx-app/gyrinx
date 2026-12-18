@@ -4,7 +4,8 @@ import itertools
 import mimetypes
 import uuid
 from collections import defaultdict
-from typing import NamedTuple
+from collections.abc import Iterator
+from typing import NamedTuple, Protocol, Self, runtime_checkable
 from urllib.parse import urlencode
 
 from django.contrib.auth.decorators import login_required
@@ -105,7 +106,7 @@ from n23.models import FighterCategoryChoices
 
 
 class ContentTypeEntry(NamedTuple):
-    model_class: type
+    model_class: type[models.Model]
     label: str
     description: str
     icon: str
@@ -418,6 +419,42 @@ def _resolve_item_description(record):
     return ct_name
 
 
+class _HistoricalRow(Protocol):
+    """Fields this view reads off a simple-history row.
+
+    Class access ``Model.history`` is the ``HistoricalRecords`` descriptor.
+    ``HistoryDescriptor.__get__`` returns the history manager, which the
+    checker does not see.
+    """
+
+    history_type: str
+    archived: bool
+    id: object
+    name: str
+    equipment_id: object
+
+
+class _HistoryQuery(Protocol):
+    def select_related(self, *fields: str) -> Self: ...
+
+    def all(self) -> Self: ...
+
+    def __iter__(self) -> Iterator[_HistoricalRow]: ...
+
+
+@runtime_checkable
+class _HistoryManager(Protocol):
+    def filter(self, *args: object, **kwargs: object) -> _HistoryQuery: ...
+
+
+def _history_manager(model: type[models.Model]) -> _HistoryManager:
+    """The history manager ``HistoricalRecords`` installs on ``model``."""
+    history = getattr(model, "history", None)
+    if not isinstance(history, _HistoryManager):
+        raise AttributeError("history")
+    return history
+
+
 def _get_pack_activity(pack, limit=None):
     """Get unified activity history for a pack and its items.
 
@@ -428,7 +465,8 @@ def _get_pack_activity(pack, limit=None):
     """
     pack_history = pack.history.select_related("history_user").all()
     item_history = (
-        CustomContentPackItem.history.filter(pack_id=pack.id)
+        _history_manager(CustomContentPackItem)
+        .filter(pack_id=pack.id)
         .select_related("history_user", "content_type")
         .all()
     )
@@ -488,7 +526,8 @@ def _get_pack_activity(pack, limit=None):
         if model_class is None or not hasattr(model_class, "history"):
             continue
         for r in (
-            model_class.history.filter(id__in=obj_ids, history_type="~")
+            _history_manager(model_class)
+            .filter(id__in=obj_ids, history_type="~")
             .select_related("history_user")
             .all()
         ):
@@ -524,7 +563,8 @@ def _get_pack_activity(pack, limit=None):
     equipment_ids = ids_by_ct.get(equipment_ct.id, set())
     if equipment_ids:
         for r in (
-            ContentWeaponProfile.history.filter(equipment_id__in=equipment_ids)
+            _history_manager(ContentWeaponProfile)
+            .filter(equipment_id__in=equipment_ids)
             .select_related("history_user")
             .all()
         ):
@@ -637,7 +677,7 @@ class PackDetailView(generic.DetailView):
     template_name = "core/pack/pack.html"
     context_object_name = "pack"
 
-    def get_object(self):
+    def get_object(self, queryset=None):
         pack = get_object_or_404(
             CustomContentPack.objects.filter(archived=False)
             # owner__profile and the grants are for the breadcrumb supporter badge.
@@ -686,12 +726,12 @@ class PackDetailView(generic.DetailView):
             # Use all_content() to include pack-owned content that the
             # default ContentManager would exclude. Fall back to .all()
             # for models that don't use ContentManager.
-            manager = model._default_manager
-            base_qs = (
-                manager.all_content()
-                if hasattr(manager, "all_content")
-                else manager.all()
-            )
+            manager = model._default_manager  # ty: ignore[missing-union-attribute]  # stored content types point at installed models
+            all_content = getattr(manager, "all_content", None)
+            if callable(all_content):
+                base_qs = all_content()
+            else:
+                base_qs = manager.all()
             qs = base_qs.filter(id__in=object_ids)
 
             if ct_id == fighter_ct.id:
@@ -763,7 +803,7 @@ class PackDetailView(generic.DetailView):
                 )
 
             for obj in qs:
-                content_objects_map[(ct_id, obj.id)] = obj
+                content_objects_map[(ct_id, obj.pk)] = obj
 
         # Pre-compute content_type_id → slug mapping for non-equipment types.
         ct_slug_map = {}
@@ -784,6 +824,7 @@ class PackDetailView(generic.DetailView):
                 continue
             entry_data = {"pack_item": item, "content_object": content_obj}
             if item.content_type_id == equipment_ct.id:
+                assert isinstance(content_obj, ContentEquipment)
                 slug = "weapon" if content_obj.is_weapon() else "gear"
             else:
                 slug = ct_slug_map.get(item.content_type_id)
@@ -1113,8 +1154,10 @@ class PackDetailView(generic.DetailView):
                                 "is_auto_equipment": False,
                             }
                         )
-                    weapon_section["items"].extend(customised_entries)
-                    weapon_section["count"] = len(weapon_section["items"])
+                    # ``section["items"]`` is this same list.
+                    weapon_items = active_by_slug["weapon"]
+                    weapon_items.extend(customised_entries)
+                    weapon_section["count"] = len(weapon_items)
                     weapon_section["has_content"] = weapon_section["count"] > 0
 
         context["content_sections"] = content_sections
@@ -1261,7 +1304,7 @@ class PackArchivedItemsView(LoginRequiredMixin, generic.DetailView):
     template_name = "core/pack/pack_archived.html"
     context_object_name = "pack"
 
-    def get_object(self):
+    def get_object(self, queryset=None):
         pack = get_object_or_404(
             CustomContentPack.objects.select_related("owner").prefetch_related(
                 "items__content_type"
@@ -1459,8 +1502,10 @@ def _get_entry_for_pack_item(pack_item):
     equipment_ct = ContentType.objects.get_for_model(ContentEquipment)
     if pack_item.content_type == equipment_ct:
         content_obj = pack_item.content_object
-        if content_obj is not None and content_obj.is_weapon():
-            return _CONTENT_TYPE_BY_SLUG["weapon"]
+        if content_obj is not None:
+            assert isinstance(content_obj, ContentEquipment)
+            if content_obj.is_weapon():
+                return _CONTENT_TYPE_BY_SLUG["weapon"]
         return _CONTENT_TYPE_BY_SLUG["gear"]
 
     for e in SUPPORTED_CONTENT_TYPES:
@@ -5040,7 +5085,7 @@ def _house_rule_target_for_slug(slug, pack, target_id):
     model = _HOUSE_RULE_TARGET_MODEL.get(slug)
     if model is None:
         raise Http404
-    qs = model._default_manager.with_packs([pack])
+    qs = model.objects.with_packs([pack])
     return get_object_or_404(qs, pk=target_id)
 
 
@@ -5081,10 +5126,12 @@ def _list_house_rule_applications(pack):
     for ct_id, oids in by_ct.items():
         ct = ContentType.objects.get_for_id(ct_id)
         m = ct.model_class()
-        manager = m._default_manager
-        base_qs = (
-            manager.all_content() if hasattr(manager, "all_content") else manager.all()
-        )
+        manager = m._default_manager  # ty: ignore[missing-union-attribute]  # stored content types point at installed models
+        all_content = getattr(manager, "all_content", None)
+        if callable(all_content):
+            base_qs = all_content()
+        else:
+            base_qs = manager.all()
         for obj in base_qs.filter(pk__in=oids):
             targets_by_ctid_oid[(ct_id, obj.pk)] = obj
 

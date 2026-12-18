@@ -1,8 +1,10 @@
+from typing import TYPE_CHECKING
+
 from django import forms
 from django.core.exceptions import ValidationError
 from django.db.models import Case, When
 
-from gyrinx.forms import group_select
+from gyrinx.forms import choice_field, group_select, model_choice
 from gyrinx.widgets import (
     TINYMCE_EXTRA_ATTRS,
     BsCheckboxSelectMultipleCompact,
@@ -29,6 +31,20 @@ from n23.core.models.pack import (
     CustomContentPackAttachment,
 )
 from n23.models import FighterCategoryChoices, equipment_category_groups
+
+if TYPE_CHECKING:
+    # Mixins are not model forms at runtime. Typing them as one gives
+    # ``instance``, ``fields``, and ``_meta`` without changing the MRO.
+    _FormMixinBase = forms.ModelForm
+else:
+    _FormMixinBase = object
+
+
+def _field_queryset(field: object):
+    """The model-choice queryset. Django sets it before these reads."""
+    queryset = model_choice(field).queryset
+    assert queryset is not None
+    return queryset
 
 
 def rich_text_description_widget(height="200px"):
@@ -84,7 +100,7 @@ def _append_cost_propagation_help(form, field_name="cost"):
         form.fields[field_name].help_text = existing + COST_PROPAGATION_HELP_SUFFIX
 
 
-class PackItemFormMixin:
+class PackItemFormMixin(_FormMixinBase):
     """Shared helpers for the ``Content*PackForm`` family.
 
     Collapses three repeated shapes without forcing a single ``clean_name``
@@ -114,7 +130,7 @@ class PackItemFormMixin:
     # Forms that are never pack-scoped (and so never assign ``self._pack``)
     # still inherit these helpers; the default keeps their "no pack" branches
     # working rather than raising AttributeError.
-    _pack = None
+    _pack: CustomContentPack | None = None
 
     def _raise_if_name_taken(self, qs, message):
         """Exclude the current instance, then raise ``ValidationError`` if any
@@ -181,7 +197,7 @@ class PackItemFormMixin:
             grouped.append(("Custom", custom_choices))
         if default_choices:
             grouped.append(("Default", default_choices))
-        self.fields[field_name].choices = grouped
+        choice_field(self.fields[field_name]).choices = grouped
 
 
 class PackForm(forms.ModelForm):
@@ -318,7 +334,7 @@ class ContentFighterPackForm(PackItemFormMixin, forms.ModelForm):
         _append_cost_propagation_help(self, "base_cost")
 
         # Filter category choices.
-        self.fields["category"].choices = [("", "---------")] + [
+        choice_field(self.fields["category"]).choices = [("", "---------")] + [
             (value, label)
             for value, label in FighterCategoryChoices.choices
             if value not in _EXCLUDED_FIGHTER_CATEGORIES
@@ -336,10 +352,10 @@ class ContentFighterPackForm(PackItemFormMixin, forms.ModelForm):
             for st in ContentStatlineType.objects.all()
             if set(st.default_for_categories) & allowed_categories
         ]
-        self.fields["statline_type"].queryset = ContentStatlineType.objects.filter(
-            pk__in=relevant_ids
-        )
-        self.fields["statline_type"].empty_label = "Default"
+        model_choice(
+            self.fields["statline_type"]
+        ).queryset = ContentStatlineType.objects.filter(pk__in=relevant_ids)
+        model_choice(self.fields["statline_type"]).empty_label = "Default"
         # Remove disabled attr when override is checked so the value submits.
         if self.data.get("override_statline"):
             del self.fields["statline_type"].widget.attrs["disabled"]
@@ -358,7 +374,9 @@ class ContentFighterPackForm(PackItemFormMixin, forms.ModelForm):
 
         # Filter house queryset: base library + pack houses.
         if pack is not None:
-            self.fields["house"].queryset = ContentHouse.objects.with_packs([pack])
+            model_choice(
+                self.fields["house"]
+            ).queryset = ContentHouse.objects.with_packs([pack])
             # Default to the first house defined in the pack.
             if self.instance._state.adding and not self.initial.get("house"):
                 from django.contrib.contenttypes.models import ContentType
@@ -376,13 +394,15 @@ class ContentFighterPackForm(PackItemFormMixin, forms.ModelForm):
                 if first_pack_house:
                     self.initial["house"] = first_pack_house
         else:
-            self.fields["house"].queryset = ContentHouse.objects.all()
+            model_choice(self.fields["house"]).queryset = ContentHouse.objects.all()
 
         # Filter rules queryset: base library + pack rules.
         if pack is not None:
-            self.fields["rules"].queryset = ContentRule.objects.with_packs([pack])
+            model_choice(
+                self.fields["rules"]
+            ).queryset = ContentRule.objects.with_packs([pack])
         else:
-            self.fields["rules"].queryset = ContentRule.objects.all()
+            model_choice(self.fields["rules"]).queryset = ContentRule.objects.all()
 
         # Fix initial values for the rules M2M field when editing.
         # model_to_dict() uses instance.rules.all() which goes through
@@ -391,53 +411,57 @@ class ContentFighterPackForm(PackItemFormMixin, forms.ModelForm):
         # Use the field queryset to stay consistent with available choices.
         if not self.instance._state.adding:
             self.initial["rules"] = list(
-                self.fields["rules"]
-                .queryset.filter(contentfighter=self.instance)
+                _field_queryset(self.fields["rules"])
+                .filter(contentfighter=self.instance)
                 .values_list("pk", flat=True)
             )
 
         # Filter skills and skill categories: base library + pack content.
         if pack is not None:
             if "skills" in self.fields:
-                self.fields["skills"].queryset = ContentSkill.objects.with_packs([pack])
+                model_choice(
+                    self.fields["skills"]
+                ).queryset = ContentSkill.objects.with_packs([pack])
             if "primary_skill_categories" in self.fields:
-                self.fields[
-                    "primary_skill_categories"
-                ].queryset = ContentSkillCategory.objects.with_packs([pack])
+                model_choice(
+                    self.fields["primary_skill_categories"]
+                ).queryset = ContentSkillCategory.objects.with_packs([pack])
             if "secondary_skill_categories" in self.fields:
-                self.fields[
-                    "secondary_skill_categories"
-                ].queryset = ContentSkillCategory.objects.with_packs([pack])
+                model_choice(
+                    self.fields["secondary_skill_categories"]
+                ).queryset = ContentSkillCategory.objects.with_packs([pack])
         else:
             if "skills" in self.fields:
-                self.fields["skills"].queryset = ContentSkill.objects.all()
+                model_choice(
+                    self.fields["skills"]
+                ).queryset = ContentSkill.objects.all()
             if "primary_skill_categories" in self.fields:
-                self.fields[
-                    "primary_skill_categories"
-                ].queryset = ContentSkillCategory.objects.all()
+                model_choice(
+                    self.fields["primary_skill_categories"]
+                ).queryset = ContentSkillCategory.objects.all()
             if "secondary_skill_categories" in self.fields:
-                self.fields[
-                    "secondary_skill_categories"
-                ].queryset = ContentSkillCategory.objects.all()
+                model_choice(
+                    self.fields["secondary_skill_categories"]
+                ).queryset = ContentSkillCategory.objects.all()
 
         # Fix initial values for skills M2M fields when editing (same issue as rules).
         if not self.instance._state.adding:
             if "skills" in self.fields:
                 self.initial["skills"] = list(
-                    self.fields["skills"]
-                    .queryset.filter(contentfighter=self.instance)
+                    _field_queryset(self.fields["skills"])
+                    .filter(contentfighter=self.instance)
                     .values_list("pk", flat=True)
                 )
             if "primary_skill_categories" in self.fields:
                 self.initial["primary_skill_categories"] = list(
-                    self.fields["primary_skill_categories"]
-                    .queryset.filter(primary_fighters=self.instance)
+                    _field_queryset(self.fields["primary_skill_categories"])
+                    .filter(primary_fighters=self.instance)
                     .values_list("pk", flat=True)
                 )
             if "secondary_skill_categories" in self.fields:
                 self.initial["secondary_skill_categories"] = list(
-                    self.fields["secondary_skill_categories"]
-                    .queryset.filter(secondary_fighters=self.instance)
+                    _field_queryset(self.fields["secondary_skill_categories"])
+                    .filter(secondary_fighters=self.instance)
                     .values_list("pk", flat=True)
                 )
 
@@ -497,7 +521,9 @@ class ContentFighterPackForm(PackItemFormMixin, forms.ModelForm):
                 ContentFighterPsykerDisciplineAssignment.objects.all_content()
                 .filter(
                     fighter=self.instance,
-                    discipline__in=self.fields["psyker_disciplines"].queryset,
+                    discipline__in=model_choice(
+                        self.fields["psyker_disciplines"]
+                    ).queryset,
                 )
                 .values_list("discipline_id", flat=True)
             )
@@ -520,7 +546,7 @@ class ContentFighterPackForm(PackItemFormMixin, forms.ModelForm):
         return value
 
     def _save_m2m(self):
-        super()._save_m2m()
+        super()._save_m2m()  # ty: ignore[missing-attribute]  # django-stubs omits BaseModelForm._save_m2m
         self._sync_psyker_disciplines()
 
     def _sync_psyker_disciplines(self):
@@ -691,7 +717,7 @@ class ContentWeaponTraitPackForm(PackItemFormMixin, forms.ModelForm):
         return value
 
 
-class StandardFieldsMixin:
+class StandardFieldsMixin(_FormMixinBase):
     """Exposes ``standard_fields`` for templates that render synthetic-field
     pickers alongside the regular ``Meta.fields`` (used by both the accessory
     mod picker and the equipment fighter-mod picker).
@@ -700,7 +726,11 @@ class StandardFieldsMixin:
     @property
     def standard_fields(self):
         """Iterate the bound fields for the regular ModelForm fields only."""
-        for name in self.Meta.fields:
+        # ``_meta.fields`` is the same list as the inner ``Meta.fields``.
+        # The checker types it as ``Collection[str] | "__all__" | None``.
+        declared = self._meta.fields
+        assert declared is not None and not isinstance(declared, str)
+        for name in declared:
             yield self[name]
 
 
@@ -884,7 +914,7 @@ class ContentWeaponAccessoryPackForm(
         return value
 
     def _save_m2m(self):
-        super()._save_m2m()
+        super()._save_m2m()  # ty: ignore[missing-attribute]  # django-stubs omits BaseModelForm._save_m2m
         self._save_mods(self.instance)
 
     def _save_mods(self, instance):
@@ -963,7 +993,7 @@ class ContentSkillPackForm(PackItemFormMixin, forms.ModelForm):
             qs = ContentSkillCategory.objects.with_packs([pack])
         else:
             qs = ContentSkillCategory.objects.all()
-        self.fields["category"].queryset = qs
+        model_choice(self.fields["category"]).queryset = qs
 
         # Group choices into "Default" (base game) and "Custom" (pack content)
         self._apply_grouped_pack_choices("category", qs, ContentSkillCategory)
@@ -1010,9 +1040,9 @@ class ContentAttributePackForm(PackItemFormMixin, forms.ModelForm):
         self._pack = pack
         if pack is not None:
             # Pack-aware so houses authored in this pack are selectable.
-            self.fields["restricted_to"].queryset = ContentHouse.objects.with_packs(
-                [pack]
-            ).order_by("name")
+            model_choice(
+                self.fields["restricted_to"]
+            ).queryset = ContentHouse.objects.with_packs([pack]).order_by("name")
 
     def clean_name(self):
         value = self.cleaned_data["name"]
@@ -1053,7 +1083,7 @@ class ContentAttributeValuePackForm(PackItemFormMixin, forms.ModelForm):
             qs = ContentAttribute.objects.with_packs([pack])
         else:
             qs = ContentAttribute.objects.all()
-        self.fields["attribute"].queryset = qs
+        model_choice(self.fields["attribute"]).queryset = qs
 
         # Group choices into "Default" (base game) and "Custom" (pack content)
         self._apply_grouped_pack_choices("attribute", qs, ContentAttribute)
@@ -1072,6 +1102,9 @@ class ContentAttributeValuePackForm(PackItemFormMixin, forms.ModelForm):
 
 
 class FighterModPickerMixin(StandardFieldsMixin):
+    if TYPE_CHECKING:
+        instance: ContentEquipment
+
     """Form mixin that exposes a fighter mod picker for ``ContentEquipment``.
 
     Adds synthetic fields that find-or-create ``ContentModFighterStat``,
@@ -1299,7 +1332,7 @@ class FighterModPickerMixin(StandardFieldsMixin):
         instance.modifiers.set([*preserved, *new_mods])
 
     def _save_m2m(self):
-        super()._save_m2m()
+        super()._save_m2m()  # ty: ignore[missing-attribute]  # django-stubs omits BaseModelForm._save_m2m
         self._save_fighter_mods(self.instance)
 
 
@@ -1355,7 +1388,7 @@ class ContentGearPackForm(PackItemFormMixin, forms.ModelForm):
         # Filter to gear categories only (exclude weapons), ordered by group then name.
         # "Vehicles" is also excluded — pack vehicles are auto-created from
         # VEHICLE fighters, so users should never pick it manually.
-        self.fields["category"].queryset = (
+        model_choice(self.fields["category"]).queryset = (
             ContentEquipmentCategory.objects.exclude(
                 group__in=["Weapons & Ammo", "Other"]
             ).exclude(name="Vehicles")
@@ -1420,7 +1453,7 @@ class ContentWeaponPackForm(PackItemFormMixin, forms.ModelForm):
         _append_cost_propagation_help(self, "cost")
 
         # Filter to weapon categories only (exclude Ammo), ordered by name.
-        self.fields["category"].queryset = (
+        model_choice(self.fields["category"]).queryset = (
             ContentEquipmentCategory.objects.filter(group="Weapons & Ammo").exclude(
                 name="Ammo"
             )
@@ -1472,9 +1505,9 @@ class ContentWeaponProfilePackForm(forms.ModelForm):
         super().__init__(*args, **kwargs)
         _append_cost_propagation_help(self, "cost")
         if pack is not None:
-            self.fields["traits"].queryset = ContentWeaponTrait.objects.with_packs(
-                [pack]
-            )
+            model_choice(
+                self.fields["traits"]
+            ).queryset = ContentWeaponTrait.objects.with_packs([pack])
 
         # Fix initial values for traits M2M when editing.
         # model_to_dict() uses instance.traits.all() which goes through
@@ -1482,8 +1515,8 @@ class ContentWeaponProfilePackForm(forms.ModelForm):
         if not self.instance._state.adding and pack is not None:
             instance_trait_ids = self.instance.traits.values_list("pk", flat=True)
             self.initial["traits"] = list(
-                self.fields["traits"]
-                .queryset.filter(pk__in=instance_trait_ids)
+                _field_queryset(self.fields["traits"])
+                .filter(pk__in=instance_trait_ids)
                 .values_list("pk", flat=True)
             )
 
@@ -1552,7 +1585,7 @@ class ContentPsykerPowerPackForm(PackItemFormMixin, forms.ModelForm):
             qs = ContentPsykerDiscipline.objects.with_packs([pack])
         else:
             qs = ContentPsykerDiscipline.objects.all()
-        self.fields["discipline"].queryset = qs
+        model_choice(self.fields["discipline"]).queryset = qs
 
         # Group choices into "Custom" (pack content) and "Default" (base game).
         self._apply_grouped_pack_choices("discipline", qs, ContentPsykerDiscipline)
@@ -1723,18 +1756,20 @@ class ContentHouseRuleForm(forms.Form):
 
         # Per-kind configuration.
         if mod_kind == "stat":
-            self.fields["mode"].choices = self.STAT_MODE_CHOICES
-            self.fields["stat"].choices = self._stat_choices_for_target()
+            choice_field(self.fields["mode"]).choices = self.STAT_MODE_CHOICES
+            choice_field(self.fields["stat"]).choices = self._stat_choices_for_target()
         else:
-            self.fields["mode"].choices = self.ADD_REMOVE_MODE_CHOICES
+            choice_field(self.fields["mode"]).choices = self.ADD_REMOVE_MODE_CHOICES
             if mod_kind == "trait":
-                self.fields["trait"].queryset = ContentWeaponTrait.objects.with_packs(
-                    [pack]
-                ).order_by("name")
+                model_choice(
+                    self.fields["trait"]
+                ).queryset = ContentWeaponTrait.objects.with_packs([pack]).order_by(
+                    "name"
+                )
             elif mod_kind == "rule":
-                self.fields["rule"].queryset = ContentRule.objects.with_packs(
-                    [pack]
-                ).order_by("name")
+                model_choice(
+                    self.fields["rule"]
+                ).queryset = ContentRule.objects.with_packs([pack]).order_by("name")
 
     def _stat_choices_for_target(self):
         """Compute the stat dropdown choices for the form's target type."""

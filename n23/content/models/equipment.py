@@ -215,6 +215,16 @@ class ContentEquipmentManager(ContentManager):
             super().with_packs(packs, include_archived_items=include_archived_items)
         )
 
+    def weapons(self) -> ContentEquipmentQuerySet:
+        """Equipment that has weapon profiles.
+
+        ``Manager.from_queryset`` copies ``ContentEquipmentQuerySet.weapons``
+        only when this class does not already define it, and the copy is
+        ``get_queryset().weapons()``. Defining it here is that copy, so the
+        checker can see the method.
+        """
+        return self.get_queryset().weapons()
+
 
 class ContentEquipmentQuerySet(ContentQuerySet):
     """
