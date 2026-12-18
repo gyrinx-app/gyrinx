@@ -20,6 +20,7 @@ from n26.library.action_builder import (
 from n26.library.forms import cross_pack_refusal
 from n26.library.models import (
     Action,
+    AssetType,
     Category,
     Collection,
     Counter,
@@ -369,6 +370,18 @@ def new_action(request):
             "builder": {
                 "draft": draft,
                 "counters": _options(Counter),
+                "boonTypes": [
+                    {
+                        "value": str(row.pk),
+                        "label": f"{row.label_singular} ({row.campaign_type.name})",
+                    }
+                    for row in _available(
+                        AssetType,
+                        ownership=AssetType.Ownership.HOLDING,
+                        campaign_type__archived=False,
+                        campaign_type__staged=False,
+                    ).select_related("campaign_type")
+                ],
                 "purchaseCollections": _options(Collection, prices_its_entries=True),
                 "rankTables": [
                     {

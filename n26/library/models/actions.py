@@ -504,7 +504,11 @@ class RollForResult(Content):
     results: ModelObjects[RollResult]
 
     def __str__(self):
-        return f"Roll {self.dice.upper()} for a result"
+        return (
+            f"Roll {self.dice.upper()} for a result"
+            if self.dice
+            else "Apply a fixed result"
+        )
 
 
 class RollResult(Content):
@@ -525,6 +529,23 @@ class RollResult(Content):
         related_name="+",
     )
     replacement_rolls = models.JSONField(blank=True, null=True)
+
+    class BoonSource(models.TextChoices):
+        OWN = "own", "Choose one held by your gang"
+        OPPONENT = "opponent", "Draw one at random from an opponent this cycle"
+
+    boon_type = models.ForeignKey(
+        "library.AssetType",
+        null=True,
+        blank=True,
+        on_delete=models.PROTECT,
+        related_name="+",
+        db_index=False,
+    )
+    boon_source = models.CharField(
+        max_length=16, choices=BoonSource.choices, blank=True, null=True
+    )
+    boon_guidance = models.CharField(max_length=300, blank=True, null=True)
 
     class GangEffect(models.TextChoices):
         KEEP = "", "Keep current selection"

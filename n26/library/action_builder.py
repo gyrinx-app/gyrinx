@@ -361,6 +361,10 @@ def _outcome(spec, *, warn_selected_fighter):
             exclude_recovery=exclude,
             **changes,
         )
+    elif kind == "collect_boon":
+        from n26.library.roll_tables import compile_boon
+
+        operation = compile_boon(spec, _choice)
     elif kind == "roll_for_result":
         from n26.library.roll_tables import compile_table
 
@@ -558,6 +562,14 @@ def create_from_draft(raw):
     if not isinstance(warn, bool):
         raise ValidationError("Choose a valid selected fighter warning.")
     outcomes = [_outcome(spec, warn_selected_fighter=warn) for spec in specs]
+    if not ended_cycle and any(
+        row.roll_for_result_id
+        and row.roll_for_result.results.filter(boon_type__isnull=False).exists()
+        for row in outcomes
+    ):
+        raise ValidationError(
+            "Start this action from an ended cycle to collect an asset boon."
+        )
     if not ended_cycle and any(
         row.roll_for_result_id and row.roll_for_result.participant_action_id
         for row in outcomes

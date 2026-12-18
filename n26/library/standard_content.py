@@ -15,6 +15,7 @@ from django.core.exceptions import ValidationError
 from django.db import transaction
 
 from n26.library import (
+    asset_actions,
     death_rites,
     enhance_weapon,
     lead_ritual,
@@ -4301,6 +4302,13 @@ STANDARD_CONTENT = {
             help="Give fighters in Chaos Helot Cults and Chaos Corrupted gangs the action to serve as the focus of a ritual.",
             check=ritual_focus.check,
             create=ritual_focus.create,
+        ),
+        StandardContent(
+            key=asset_actions.KEY,
+            name="Territory boons",
+            help="Add Collect Tithe for Imperial House allies and Claim Jump for the Claim Jumper. Set up the Territory campaign and import the Claim Jumper to complete setup.",
+            check=asset_actions.check,
+            create=asset_actions.create,
         ),
         StandardContent(
             key=lead_ritual.KEY,

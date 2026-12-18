@@ -5518,3 +5518,103 @@ def test_lead_ritual_uses_focus_and_does_not_change_dedication(
     )
     gang.refresh_from_db()
     assert_reconciled(gang)
+
+
+@pytest.mark.parametrize("case", ["own", "miss", "hit", "stale", "unrecorded", "empty"])
+def test_asset_boon_receipt(
+    ended_sequence, campaign, gang_type, owner, player, client, monkeypatch, case
+):
+    import json
+
+    from n26.core.operations import operation
+    from n26.library import authoring
+    from n26.library.action_builder import create_from_draft
+    from n26.library.models import Dice
+    from n26.tests.sandbox.actions import add_asset, assign_asset, unassign_asset
+
+    gang, fighter, start = ended_sequence
+    kind = authoring.add_asset_type(campaign.campaign_type, "Route", "pooled")
+    other = found_gang("The visitors", gang_type, owner=owner, budget=400)
+    join_campaign(other, campaign)
+    own = case == "own"
+    if case not in {"unrecorded", "empty", "own"}:
+        cycle = campaign.cycle_transitions.get(kind="advanced").previous_cycle
+        with campaign_operation(campaign, actor=owner) as op:
+            op.record_battle(
+                date.today(),
+                [gang, other],
+                scenario="Showdown",
+                cycle=s.SavedCycleRef(str(cycle.pk)),
+            )
+    asset = authoring.create_asset("River", kind, income=13)
+    holdings = []
+    if case != "empty":
+        for name in ("North", "South"):
+            holding = add_asset(campaign, asset, name=name)
+            assign_asset(holding, gang if own else other)
+            holdings.append(holding)
+    action = create_from_draft(
+        json.dumps(
+            dict(
+                name="Reap",
+                timing="post_cycle",
+                requiresEndedCycle=True,
+                useMode="free",
+                acquisitionPrice="0",
+                outcomes=[
+                    dict(
+                        name="Income",
+                        operation="collect_boon",
+                        boonType=str(kind.pk),
+                        boonSource="own" if own else "opponent",
+                        boonDice="" if own else "d6",
+                        threshold=5,
+                    )
+                ],
+            )
+        )
+    )
+    with operation(gang, actor=player) as op:
+        op.assign(action, miniature=fighter)
+    page = start(action)
+    review = page["facts"]["reviewChoice"]
+    choices = review["boon"]["options"]
+    before = gang.recompute_credits()
+    old = other.recompute_credits()
+    rolls = iter([] if own else [4 if case == "miss" else 5])
+    monkeypatch.setattr(Dice, "roll", lambda dice: next(rolls))
+    monkeypatch.setattr("n26.core.asset_rewards.secrets.choice", lambda rows: rows[-1])
+    if case == "empty":
+        assert not choices
+        body = {**page["values"], "roll_boon": str(other.pk)}
+        assert client.post(page["commandHref"], body).status_code in (400, 409, 422)
+        return
+    assert len(choices) == (2 if own else 1)
+    assert choices[-1]["assets"][-1]["credits"] == 13
+    body = {**page["values"], "roll_boon": choices[-1]["value"]}
+    if case == "stale":
+        unassign_asset(holdings[-1])
+        assign_asset(holdings[-1], other)
+        assert client.post(page["commandHref"], body).status_code in (400, 409, 422)
+        assert next(rolls) == 5
+        return
+    if case == "unrecorded":
+        assert choices[0]["unrecorded"]
+        assert client.post(page["commandHref"], body).status_code in (400, 409, 422)
+        body["roll_override"] = str(other.pk)
+    result = client.post(page["commandHref"], body)
+    assert result.status_code == 200, result.content
+    assert client.post(page["commandHref"], body).json()["replayed"]
+    receipt = client.get(result.json()["nextUrl"], follow=True).context["action_props"][
+        "facts"
+    ]["reviewChoice"]
+    assert len(receipt["rolls"]) == (0 if own else 1)
+    assert ("South (River)" in receipt["details"]) == (case != "miss")
+    assert gang.recompute_credits() == before + (0 if case == "miss" else 13)
+    assert other.recompute_credits() == old
+    for holding in holdings:
+        holding.refresh_from_db()
+        assert holding.holder.gang_id == (gang if own else other).pk
+    for changed in (gang, other):
+        changed.refresh_from_db()
+        assert_reconciled(changed)

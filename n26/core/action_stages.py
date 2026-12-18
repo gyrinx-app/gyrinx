@@ -2054,7 +2054,7 @@ def _review(command, fighter, record, *, correction, start_form=None, start=None
         if rolls_result:
             reviewed["review"]["target"]["selected"] = {
                 key: command.data.get("roll_" + key, "")
-                for key in ("modifiers", "choice", "participant")
+                for key in ("modifiers", "choice", "participant", "boon", "override")
             }
         # Use the target shown on the signed review, including edits made since the draft.
         review_record = copy(record)
@@ -2186,7 +2186,11 @@ def _review(command, fighter, record, *, correction, start_form=None, start=None
     if cycle_review.limit == 1:
         usage = f"Fighters this cycle: {cycle_review.count} of 1."
     roll_label = (
-        f"Roll {record.outcome.operation.dice.upper()}" if rolls_result else "Confirm"
+        f"Roll {record.outcome.operation.dice.upper()}"
+        if rolls_result and record.outcome.operation.dice
+        else "Collect boon"
+        if rolls_result
+        else "Confirm"
     )
     if (
         isinstance(record.review.get("target"), dict)

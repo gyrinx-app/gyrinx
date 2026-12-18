@@ -1134,7 +1134,11 @@ function readable(
                     : `Roll ${roll.dice} in Gyrinx`),
         );
     if (f.reviewChoice) {
-        const { option, helper, applied } = rollInputs(f.reviewChoice, values);
+        const { option, helper, applied, boon } = rollInputs(
+            f.reviewChoice,
+            values,
+        );
+        if (boon) parts.push(boon.label);
         if (option) parts.push(option.label);
         if (helper) parts.push(helper.label);
         for (const modifier of applied) parts.push(modifier.label);
@@ -1162,8 +1166,8 @@ function readable(
 type RollReview = NonNullable<ActionFactsData["reviewChoice"]>;
 function rollInputs(review: RollReview, values: Values) {
     const { choice, previous } = review;
-    const pick = (
-        options: { value: string; label: string }[] = [],
+    const pick = <T extends { value: string; label: string }>(
+        options: T[] = [],
         value: string,
     ) =>
         options.length === 1
@@ -1183,7 +1187,8 @@ function rollInputs(review: RollReview, values: Values) {
             ? m.source === comparison(option?.value)
             : selected.has(String(i)),
     );
-    return { option, helper, selected, applied, comparison };
+    const boon = pick(review.boon?.options, values.roll_boon);
+    return { option, helper, selected, applied, comparison, boon };
 }
 
 function signed(amount: number) {
@@ -1193,7 +1198,41 @@ function signed(amount: number) {
 function rollFacts(f: Facts, values: Values): Facts {
     const review = f.reviewChoice;
     if (f.stage !== "review" || !review?.modifiers) return f;
-    const { option, helper, applied } = rollInputs(review, values);
+    const { option, helper, applied, boon } = rollInputs(review, values);
+    if (review.boon && !review.dice) {
+        const own = review.boon.source === "own";
+        const asset = boon?.assets[0];
+        return {
+            ...f,
+            reviewChoice: {
+                ...review,
+                title: boon?.label || "Extra boon",
+                details: !boon
+                    ? [
+                          `Choose a ${review.boon.label.toLowerCase()} to preview its boon.`,
+                      ]
+                    : !own
+                      ? ["Gain the boons of one random holding."]
+                      : asset?.manual.length
+                        ? asset.manual
+                        : asset?.credits
+                          ? []
+                          : ["No credits. Resolve the boon manually."],
+                calculation:
+                    own && asset?.credits
+                        ? [
+                              {
+                                  label: asset.name,
+                                  value: signed(asset.credits) + "¢",
+                                  strong: true,
+                                  ruled: false,
+                                  sub: "Extra income",
+                              },
+                          ]
+                        : undefined,
+            },
+        };
+    }
     const { choice } = review;
     const current = choice?.options.find((o) => o.value === choice.current);
     const total = applied.reduce((sum, m) => sum + m.amount, 0);
@@ -1272,11 +1311,117 @@ function RollChoices({
     frozen: boolean;
 }) {
     const { choice, previous, modifiers = [] } = review;
-    const { option, helper, selected, comparison } = rollInputs(review, values);
+    const { option, helper, selected, comparison, boon } = rollInputs(
+        review,
+        values,
+    );
     const hasManual = modifiers.some((m) => !m.source);
     const current = choice?.options.find((o) => o.value === choice.current);
     return (
-        <FormSection boxed title="Before rolling">
+        <FormSection
+            boxed
+            title={
+                review.boon
+                    ? review.boon.source === "own"
+                        ? `Choose a ${review.boon.label.toLowerCase()}`
+                        : "Choose an opponent"
+                    : "Before rolling"
+            }
+        >
+            {review.boon && (
+                <>
+                    {review.boon.guidance && (
+                        <Text variant="body">{review.boon.guidance}</Text>
+                    )}
+                    {review.boon.options.length === 0 ? (
+                        <Alert tone="warning">
+                            {review.boon.source === "own"
+                                ? "Your gang has no matching holdings."
+                                : "No other gang has a matching holding."}{" "}
+                            Check campaign assets with the arbitrator.
+                        </Alert>
+                    ) : (
+                        <RadioCards
+                            legend={
+                                review.boon.source === "own"
+                                    ? review.boon.label
+                                    : "Campaign gangs"
+                            }
+                            min="min(100%, 18rem)"
+                        >
+                            {review.boon.options.map((row) => (
+                                <RadioCard
+                                    key={row.value}
+                                    name="roll_boon"
+                                    label={row.label}
+                                    value={row.value}
+                                    checked={row.value === boon?.value}
+                                    disabled={frozen}
+                                    description={
+                                        review.boon?.source === "opponent"
+                                            ? row.unrecorded
+                                                ? "No battle recorded"
+                                                : "Fought this cycle"
+                                            : row.last
+                                              ? "Last collected"
+                                              : ""
+                                    }
+                                    details={
+                                        <Stack spacing="tight">
+                                            {row.assets.map((a) => (
+                                                <Text
+                                                    key={a.id}
+                                                    variant="supporting"
+                                                >
+                                                    {review.boon?.source ===
+                                                    "opponent"
+                                                        ? a.name + ": "
+                                                        : a.name !== a.catalogue
+                                                          ? a.catalogue + ": "
+                                                          : ""}
+                                                    {a.credits
+                                                        ? a.credits + "¢ income"
+                                                        : a.manual.length
+                                                          ? a.manual.join(" ")
+                                                          : "Resolve manually"}
+                                                </Text>
+                                            ))}
+                                        </Stack>
+                                    }
+                                    onChange={() =>
+                                        change("roll_boon", row.value)
+                                    }
+                                />
+                            ))}
+                        </RadioCards>
+                    )}
+                    {boon?.unrecorded && (
+                        <>
+                            <Alert tone="warning">
+                                No battle with {boon.label} is recorded this
+                                cycle.
+                            </Alert>
+                            <input
+                                type="hidden"
+                                name="roll_override"
+                                value={values.roll_override || ""}
+                            />
+                            <CheckboxCard
+                                label="Continue anyway"
+                                checked={values.roll_override === boon.value}
+                                disabled={frozen}
+                                onCheckedChange={(checked) =>
+                                    change(
+                                        "roll_override",
+                                        checked ? boon.value : "",
+                                    )
+                                }
+                            />
+                        </>
+                    )}
+                </>
+            )}
+
             {choice?.reminder && (
                 <Alert tone="warning">{choice.reminder}</Alert>
             )}
@@ -1489,6 +1634,10 @@ export function ActionWorkflow(props: ActionWorkflowProps) {
     const rollReview = f.stage === "review" ? f.reviewChoice : null;
     const inputs = rollReview && rollInputs(rollReview, values);
     const missingChoice =
+        (rollReview?.boon &&
+            (!inputs?.boon ||
+                (inputs.boon.unrecorded &&
+                    values.roll_override !== inputs.boon.value))) ||
         (rollReview?.choice && !inputs?.option) ||
         (rollReview?.previous?.options.length && !inputs?.helper);
     const effects = f.effectSelection;
@@ -2613,6 +2762,7 @@ export function ActionWorkflow(props: ActionWorkflowProps) {
                                         {f.stage === "review" &&
                                         f.reviewChoice &&
                                         (f.reviewChoice.modifiers?.length ||
+                                            f.reviewChoice.boon ||
                                             f.reviewChoice.choice ||
                                             f.reviewChoice.previous) ? (
                                             <RollChoices
