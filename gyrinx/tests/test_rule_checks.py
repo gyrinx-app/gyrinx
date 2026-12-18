@@ -77,6 +77,8 @@ def test_rule_checks_self_test_and_repo_scan():
     assert "icon-class ok: passed" in self_test.stdout
     assert "badge-class fail: passed" in self_test.stdout
     assert "badge-class ok: passed" in self_test.stdout
+    assert "small-class fail: passed" in self_test.stdout
+    assert "small-class ok: passed" in self_test.stdout
     assert "cotton-comment fail: passed" in self_test.stdout
     assert "cotton-comment ok: passed" in self_test.stdout
     assert "raw-markup: ok" in repo.stdout
@@ -94,6 +96,7 @@ def test_rule_checks_self_test_and_repo_scan():
     assert "hash-comment: ok" in repo.stdout
     assert "icon-class: ok" in repo.stdout
     assert "badge-class: ok" in repo.stdout
+    assert "small-class: ok" in repo.stdout
     assert "cotton-comment: ok" in repo.stdout
 
 
@@ -2174,3 +2177,242 @@ def test_badge_class_rejects_colour_background_on_a_badge(
     assert 'class uses "bg-danger" on a badge; write "text-bg-danger".' in out
     assert "bg-warning" not in out
     assert out.count("badge-class: error:") == 1
+
+
+def test_small_class_rejects_the_small_token(tmp_path, monkeypatch, capsys):
+    """A small class token fails. Neighbouring tokens and other shells do not."""
+    runner = _load_runner()
+    monkeypatch.setattr(runner, "repo_root", lambda: tmp_path)
+
+    def check(files: dict[str, str]) -> tuple[int, str]:
+        for path in tmp_path.rglob("*.html"):
+            path.unlink()
+        for rel, text in files.items():
+            path = tmp_path / rel
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_text(text)
+        code = runner.main(["small-class"])
+        return code, capsys.readouterr().out
+
+    clean = (
+        '<a class="fs-7 text-secondary">N23</a>\n'
+        '<small class="form-text text-secondary">Help</small>\n'
+        '<span class="btn-sm form-control-sm small-text x-small smaller"></span>\n'
+        "<p>\n"
+        "    <code>small</code>\n"
+        '    <code>class="small"</code>\n'
+        "</p>\n"
+        '<span class="small{{ extra }}"></span>\n'
+    )
+    code, out = check({"n23/core/templates/core/small.html": clean})
+    assert code == 0, out
+    assert "small-class: ok" in out
+
+    code, out = check(
+        {
+            "n23/core/templates/core/small.html": (
+                '<p>keep</p>\n<a class="small text-secondary">N23</a>\n'
+            )
+        }
+    )
+    assert code == 1
+    assert (
+        "small-class: error: n23/core/templates/core/small.html:2: "
+        'class uses "small"; write "fs-7". Compact text is fs-7.'
+    ) in out
+
+    code, out = check(
+        {
+            "gyrinx/templates/cotton/small.html": '<span class="small"></span>\n',
+            "gyrinx/templates/platform/includes/small.html": (
+                "<span class='small'></span>\n"
+            ),
+            "gyrinx/pages/templates/pages/small.html": (
+                '<span class="fw-medium small"></span>\n'
+            ),
+            "n26/core/templates/n26/small.html": '<span class="small"></span>\n',
+            "gyrinx/pages/templates/flatpages/small.html": (
+                '<span class="small"></span>\n'
+            ),
+            "gyrinx/templates/500.html": '<div class="small">CDN</div>\n',
+            "gyrinx/templates/platform/layouts/base.html": (
+                '<span class="small"></span>\n'
+            ),
+            "gyrinx/templates/admin/small.html": '<span class="small"></span>\n',
+            "docs/note.html": '<span class="small"></span>\n',
+        }
+    )
+    assert code == 1
+    assert (
+        "small-class: error: gyrinx/templates/cotton/small.html:1: "
+        'class uses "small"; write "fs-7".'
+    ) in out
+    assert (
+        "small-class: error: gyrinx/templates/platform/includes/small.html:1: "
+        'class uses "small"; write "fs-7".'
+    ) in out
+    assert (
+        "small-class: error: gyrinx/pages/templates/pages/small.html:1: "
+        'class uses "small"; write "fs-7".'
+    ) in out
+    assert "n26/core/templates/n26/small.html" not in out
+    assert "flatpages/small.html" not in out
+    assert "gyrinx/templates/500.html" not in out
+    assert "platform/layouts/base.html" not in out
+    assert "admin/small.html" not in out
+    assert "docs/note.html" not in out
+    assert out.count("small-class: error:") == 3
+
+    code, out = check(
+        {
+            "gyrinx/templates/cotton/small.html": (
+                '<{% if link %}a href="{{ link }}"{% else %}span{% endif %}'
+                ' class="small">x</span>\n'
+            )
+        }
+    )
+    assert code == 1
+    assert 'class uses "small"; write "fs-7".' in out
+    assert out.count("small-class: error:") == 1
+
+    code, out = check(
+        {
+            "gyrinx/templates/cotton/small.html": (
+                '<{% if link %}a href="{{ link }}"{% else %}span{% endif %}'
+                ' class="fs-7">x</span>\n'
+            )
+        }
+    )
+    assert code == 0, out
+
+    code, out = check(
+        {
+            "n23/core/templates/core/small.html": (
+                '<span class="{% if compact %}fs-7{% else %}small{% endif %}"></span>\n'
+                '<span class="{% if x %}small{% endif %}"></span>\n'
+                "<span\n"
+                '    class="text-muted small"\n'
+                "></span>\n"
+                "<div class=\"{{ 'small' }}\"></div>\n"
+                "<span class=\"{% if el == 'small' %}on{% endif %}\"></span>\n"
+            )
+        }
+    )
+    assert code == 1
+    assert "n23/core/templates/core/small.html:1:" in out
+    assert "n23/core/templates/core/small.html:2:" in out
+    assert "n23/core/templates/core/small.html:4:" in out
+    assert 'class uses "small"; write "fs-7".' in out
+    assert out.count("small-class: error:") == 4
+
+    hidden = (
+        '{# class="small" #}\n'
+        "{% comment %}\n"
+        '<span class="small"></span>\n'
+        "{% endcomment %}\n"
+        '<!-- <span class="small"></span> -->\n'
+        '{% comment "retired" %}\n'
+        '<span class="small"></span>\n'
+        "{% endcomment %}\n"
+        '<span class="fs-7"></span>\n'
+        '<div class="btn {% if el == "small" %}on{% endif %}"></div>\n'
+        '<code>class="small"</code>\n'
+    )
+    code, out = check({"n23/core/templates/core/small.html": hidden})
+    assert code == 0, out
+
+    code, out = check(
+        {
+            "n23/core/templates/core/small.html": (
+                "{# {% comment %} #}\n"
+                '<span class="small"></span>\n'
+                "{% verbatim %}\n"
+                "{% comment %}\n"
+                '<span class="small"></span>\n'
+                "{% endcomment %}\n"
+                "{% endverbatim %}\n"
+            )
+        }
+    )
+    assert code == 1
+    assert "n23/core/templates/core/small.html:2:" in out
+    assert "n23/core/templates/core/small.html:5:" in out
+    assert out.count("small-class: error:") == 2
+
+    code, out = check(
+        {
+            "n23/core/templates/core/small.html": (
+                '<span class="fs-7" title=\'class="small"\'></span>\n'
+                "{# <!-- #}\n"
+                '<span class="small"></span>\n'
+                "-->\n"
+            ),
+            "n23/core/templates/core/debug/design_system.html": (
+                '<span class="small" data-measure-target>Fox</span>\n'
+            ),
+            "n23/core/templates/core/other/design_system.html": (
+                '<span class="small"></span>\n'
+            ),
+        }
+    )
+    assert code == 1
+    assert 'class uses "small"; write "fs-7".' in out
+    assert "debug/design_system.html" not in out
+    assert "other/design_system.html" in out
+    assert out.count("small-class: error:") == 2
+
+    code, out = check(
+        {
+            "n23/core/templates/core/change_username.html": (
+                '{% extends "account/base_manage.html" %}\n'
+                '<span class="small">Name</span>\n'
+            ),
+            "n23/core/templates/admin/maintenance/n23/backfill_pins.html": (
+                "{% extends 'admin/base_site.html' %}\n<p class=\"small\">Pins</p>\n"
+            ),
+            "n23/core/templates/core/page.html": (
+                '{# {% extends "admin/base_site.html" %} #}\n'
+                "{% comment %}\n"
+                '{% extends "account/base_manage.html" %}\n'
+                "{% endcomment %}\n"
+                '<span class="small">Shown</span>\n'
+            ),
+        }
+    )
+    assert code == 1
+    assert "change_username.html" not in out
+    assert "backfill_pins.html" not in out
+    assert "n23/core/templates/core/page.html:5:" in out
+    assert out.count("small-class: error:") == 1
+
+    code, out = check(
+        {
+            "n23/core/templates/core/verbatim.html": (
+                '{% extends "core/layouts/base.html" %}\n'
+                "{% verbatim %}\n"
+                '{% extends "admin/base_site.html" %}\n'
+                "{% endverbatim %}\n"
+                '<span class="small">Shown</span>\n'
+            )
+        }
+    )
+    assert code == 1
+    assert "n23/core/templates/core/verbatim.html:5:" in out
+    assert out.count("small-class: error:") == 1
+
+    code, out = check(
+        {
+            "n23/core/templates/core/small.html": (
+                "<span class=\"{{ small|yesno:'fs-7,fw-bold' }}\"></span>\n"
+                '<span class="{{ small }}"></span>\n'
+                "<span class=\"{{ small|default:'small' }}\"></span>\n"
+                "<span class=\"{{ 'small' }}\"></span>\n"
+            )
+        }
+    )
+    assert code == 1
+    assert "n23/core/templates/core/small.html:1:" not in out
+    assert "n23/core/templates/core/small.html:2:" not in out
+    assert "n23/core/templates/core/small.html:3:" in out
+    assert "n23/core/templates/core/small.html:4:" in out
+    assert out.count("small-class: error:") == 2

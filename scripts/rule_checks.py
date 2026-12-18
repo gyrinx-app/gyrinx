@@ -18,6 +18,7 @@
     python scripts/rule_checks.py hash-comment
     python scripts/rule_checks.py icon-class
     python scripts/rule_checks.py badge-class
+    python scripts/rule_checks.py small-class
     python scripts/rule_checks.py cotton-comment
     python scripts/rule_checks.py --self-test
     python scripts/rule_checks.py raw-markup --update

@@ -5,7 +5,7 @@
         {% if request.edition == "n26" %}
             <a href="{% url 'core:index' %}?edition=n23"
                title="Go to the classic app"
-               class="small text-secondary text-decoration-none px-1">N23</a>
+               class="fs-7 text-secondary text-decoration-none px-1">N23</a>
             <c-badge href="{% url 'n26-dashboard' %}"
                      :pill="True"
                      title="You are in the N26 preview"
@@ -17,7 +17,7 @@
                      aria-current="true">N23</c-badge>
             <a href="{% url 'n26-dashboard' %}"
                title="Go to the N26 preview"
-               class="small text-secondary text-decoration-none px-1">N26</a>
+               class="fs-7 text-secondary text-decoration-none px-1">N26</a>
         {% endif %}
     </div>
 {% endif %}

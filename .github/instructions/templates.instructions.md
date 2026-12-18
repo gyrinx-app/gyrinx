@@ -111,5 +111,15 @@ not work — so they will not show up in manual testing.
   token beside `badge` in a `class` attribute in HTML under `gyrinx/`,
   `n23/`, and `n26/`. `text-bg-*` stays. `bg-opacity-*`, `bg-transparent`,
   `bg-body*`, and `bg-gradient` are not colour utilities.
-- `fs-7` for small text (not `.small`); `text-secondary` for de-emphasis (not
-  `text-muted`).
+- **Compact text uses `fs-7`.** Bootstrap `.small` is `0.875em`; screen
+  `fs-7` is `$font-size-base * 0.9`.
+  `python scripts/rule_checks.py small-class` rejects a `small` token in a
+  `class` attribute where that sheet is loaded: HTML under `n23/`,
+  `gyrinx/templates/cotton/`, `gyrinx/templates/platform/includes/`, and
+  `gyrinx/pages/templates/pages/`. N26 and the flatpage shell are Tailwind
+  (`text-xs`); `fs-7` is not a Tailwind utility. An `{% extends %}` of
+  `account/` or `admin/` is that shell or Django admin, so the page is
+  not scanned. `gyrinx/templates/500.html` loads Bootstrap from a CDN, which has
+  no `fs-7`. `<small>`, `btn-sm`, and `form-control-sm` are other tokens.
+  The design-system comparison row stays.
+- `text-secondary` for de-emphasis (not `text-muted`).
