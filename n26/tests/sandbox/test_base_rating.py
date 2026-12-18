@@ -89,7 +89,15 @@ class TestTheRatingPencil:
         response = client.get(rating_url(vex))
         assert response.status_code == 200
         assert response.context["form"].initial["rating"] == 100
-        assert 'value="100"' in response.content.decode()
+        props = island_props(response.content, "base-rating")
+        assert props["rating"] == "100"
+        assert props["defaultRating"] == 100
+        assert props["sectionTitle"] == "Base rating"
+        form = BeautifulSoup(response.content, "html.parser").find("form")
+        assert "max-w-3xl" in form["class"]
+        assert "n26-form-section-card" not in form["class"]
+        host = form.find(attrs={"data-react-name": "base-rating"})
+        assert host is not None
         assert_reconciled(gang)
 
 
@@ -314,6 +322,9 @@ class TestSavingBaseRating:
         response = client.post(rating_url(vex), {"rating": rating})
         assert response.status_code == 200
         assert "rating" in response.context["form"].errors
+        props = island_props(response.content, "base-rating")
+        assert props["errors"]
+        assert props["rating"] == rating
         assert not gang.ledger_events.filter(kind=LedgerEvent.Kind.RATING_SET).exists()
         vex.refresh_from_db()
         assert vex.rating == 120

@@ -585,9 +585,32 @@ def base_rating(request, pk):
             "gang": gang,
             "form": form,
             "back": back,
-            "default_rating": miniature.membership.ledger_entry.rating_without_override,
+            "rating_page": _base_rating_page(request, miniature, form, back),
         },
     )
+
+
+def _base_rating_page(request, miniature, form, back):
+    from django.middleware.csrf import get_token
+
+    field = form["rating"]
+    gang = miniature.gang
+    return {
+        "title": "Override base rating",
+        "sectionTitle": "Base rating",
+        "breadcrumbs": [
+            {"label": gang.name, "href": reverse("n26-gang", args=[gang.pk])},
+            {"label": miniature.name, "href": back},
+            {"label": "Override base rating"},
+        ],
+        "rating": "" if field.value() is None else str(field.value()),
+        "errors": [str(error) for error in field.errors],
+        "formErrors": [str(error) for error in form.non_field_errors()],
+        "description": str(field.help_text),
+        "cancelUrl": back,
+        "defaultRating": miniature.membership.ledger_entry.rating_without_override,
+        "csrfToken": get_token(request),
+    }
 
 
 def _base_rating_dialog(request, miniature, form=None):

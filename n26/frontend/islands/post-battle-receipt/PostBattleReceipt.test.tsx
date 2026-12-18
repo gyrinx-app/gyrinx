@@ -1,0 +1,124 @@
+import { render, screen } from "@testing-library/react";
+import { expect, test } from "vitest";
+import {
+    PostBattleReceipt,
+    type PostBattleReceiptProps,
+} from "./PostBattleReceipt";
+
+const props: PostBattleReceiptProps = {
+    title: "Recorded results",
+    lead: "Stand-off · 20 Sep 2026",
+    gangHref: "/n26/gangs/ash/",
+    recorded:
+        "Recorded by player on 20 September 2026, 18:00. This receipt keeps the values recorded at that time.",
+    breadcrumbs: [
+        { label: "Ashen Choir", href: "/n26/gangs/ash/" },
+        { label: "Post-battle", href: "/n26/gangs/ash/post-battle/" },
+        { label: "Stand-off" },
+    ],
+    mission: {
+        totalText: "+20¢",
+        changeText: "",
+        balanceText: "1020¢",
+        reason: "",
+        creditLines: [{ reason: "Scenario reward", amountText: "+20¢" }],
+        gangCounters: [{ name: "Reputation", before: 5, after: 7 }],
+    },
+    stake: null,
+    models: [
+        {
+            name: "Cinder",
+            participated: true,
+            awards: ["Last fighter standing"],
+            xpChanged: true,
+            xpChange: 2,
+            xpBefore: 0,
+            xpAfter: 2,
+            counters: [
+                {
+                    name: "Kill Count",
+                    before: 2,
+                    after: 3,
+                    parts: "+1 entered",
+                },
+            ],
+            effects: ["Bloodied"],
+            statusChanged: true,
+            statusBefore: "Active",
+            statusBeforeColour: "ink",
+            statusAfter: "Recovery",
+            statusAfterColour: "amber",
+            equipmentChanged: true,
+            equipmentDisposition: "stash",
+            equipmentNames: ["Stub gun"],
+            equipmentExclusions: ["Knife"],
+            note: "Held the bridge.",
+        },
+    ],
+    revisions: [
+        { sequence: 2, href: "/receipt/2/", current: false },
+        { sequence: 1, href: "", current: true },
+    ],
+    correction: { kind: "correct", formId: "n26-correct-results" },
+};
+
+test("shows the recorded figures and keeps the success notice full width", () => {
+    render(<PostBattleReceipt {...props} />);
+    expect(
+        screen.getByRole("heading", { level: 1, name: "Recorded results" }),
+    ).toBeTruthy();
+    const notice = screen.getByRole("alert");
+    expect(notice.textContent).toContain("Recorded by player");
+    expect(notice.textContent).not.toContain("Recorded results");
+    expect(notice.className).toContain("rounded-box");
+    expect(notice.className).toContain("bg-green-50");
+    expect(notice.className).not.toContain("rounded-xl");
+    expect(notice.className).not.toContain("emerald");
+    expect(notice.querySelector(".font-medium")).toBeNull();
+    expect(notice.parentElement?.className).toContain("w-full");
+    expect(notice.parentElement?.className).not.toContain("max-w-4xl");
+    const text = document.body.textContent ?? "";
+    expect(text).toContain("Credits from this battle");
+    expect(text).toContain("+20¢");
+    expect(text).not.toContain("Change from the last version");
+    expect(text).toContain("Scenario reward");
+    expect(text).toContain("Reputation");
+    expect(text).toContain("5 → 7");
+    expect(text).toContain("Kill Count: 2 → 3 (+1 entered)");
+    expect(text).toContain("+2 XP · 0 → 2 XP");
+    expect(text.indexOf("+2 XP")).toBeLessThan(text.indexOf("Bloodied"));
+    expect(text.indexOf("Bloodied")).toBeLessThan(text.indexOf("Status:"));
+    expect(text).toContain("Moved to the stash: Stub gun.");
+    expect(text).toContain("Held the bridge.");
+    expect(screen.getByText("Revision 1").closest("a")).toBeNull();
+    expect(screen.getByRole("link", { name: "Revision 2" })).toBeTruthy();
+    expect(
+        screen
+            .getByRole("button", { name: "Correct results" })
+            .getAttribute("form"),
+    ).toBe("n26-correct-results");
+});
+
+test("a draft offers continue, and a closed report has no correction control", () => {
+    const { rerender } = render(
+        <PostBattleReceipt
+            {...props}
+            correction={{ kind: "continue", href: "/editor/" }}
+            models={[]}
+            mission={{ ...props.mission, creditLines: [], gangCounters: [] }}
+        />,
+    );
+    expect(
+        screen
+            .getByRole("link", { name: "Continue correction" })
+            .getAttribute("href"),
+    ).toBe("/editor/");
+    expect(screen.getByText("No model updates.")).toBeTruthy();
+    rerender(<PostBattleReceipt {...props} correction={null} />);
+    expect(
+        screen.queryByRole("button", { name: "Correct results" }),
+    ).toBeNull();
+    expect(
+        screen.queryByRole("link", { name: "Continue correction" }),
+    ).toBeNull();
+});

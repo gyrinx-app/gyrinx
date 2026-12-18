@@ -222,6 +222,13 @@ def editor_props(response):
     return json.loads(document.find(id=host["data-react-props"]).string)
 
 
+def receipt_props(response):
+    document = BeautifulSoup(response.content, "html.parser")
+    host = document.select_one('[data-react-name="post-battle-receipt"]')
+    assert host is not None, response.content.decode()[:500]
+    return json.loads(document.find(id=host["data-react-props"]).string)
+
+
 def model_props(response, model):
     return next(
         row for row in editor_props(response)["models"] if row["id"] == str(model.pk)
@@ -1091,24 +1098,19 @@ class TestApplyingAndCorrecting:
         assert_books(table)
         assert table.gang.credits == 1020
         assert report.revisions.count() == 1
-        document = BeautifulSoup(receipt.content, "html.parser")
-        assert document.find("h1").get_text(strip=True) == "Recorded results"
-        breadcrumb = document.select_one('[aria-label="Breadcrumb"]')
-        assert breadcrumb.select_one('[aria-current="page"]').get_text(strip=True) == (
-            "Stand-off" if standalone else "Recorded results"
+        props = receipt_props(receipt)
+        assert props["title"] == "Recorded results"
+        assert props["breadcrumbs"][-1] == {
+            "label": "Stand-off" if standalone else "Recorded results"
+        }
+        assert props["recorded"].startswith("Recorded by ")
+        assert "Recorded results" not in props["recorded"]
+        assert "Results applied" not in props["recorded"]
+        assert props["correction"]["formId"] == "n26-correct-results"
+        form = BeautifulSoup(receipt.content, "html.parser").find(
+            "form", id="n26-correct-results"
         )
-        callout = document.select_one('[role="alert"]:not([data-message])')
-        assert "rounded-box" in callout["class"]
-        assert "bg-green-50" in callout["class"]
-        assert "rounded-xl" not in callout["class"]
-        assert not any("emerald" in value for value in callout["class"])
-        assert "Recorded by" in callout.get_text(" ", strip=True)
-        assert "Recorded results" not in callout.get_text()
-        assert "Results applied" not in callout.get_text()
-        assert callout.find(class_="font-medium") is None
-        assert "w-full" in callout.parent["class"]
-        assert "mx-auto" not in callout.parent["class"]
-        assert "max-w-4xl" not in callout.parent["class"]
+        assert form["method"] == "post"
 
     def test_participation_confirmation_is_mandatory_and_entries_survive_refusal(
         self, client, table
@@ -1774,18 +1776,14 @@ class TestRecordResultsEntry:
             response = client.get(
                 editor_url(report) if page == "editor" else receipt_url(report)
             )
-            if page == "editor":
-                crumbs = [
-                    (item["label"], item.get("href"))
-                    for item in editor_props(response)["breadcrumbs"]
-                ]
-            else:
-                document = BeautifulSoup(response.content, "html.parser")
-                header = document.find("h1").find_parent("div", class_="gap-1")
-                crumbs = [
-                    (item.get_text(strip=True), item.get("href"))
-                    for item in header.select("nav li a, nav li [aria-current]")
-                ]
+            crumbs = [
+                (item["label"], item.get("href"))
+                for item in (
+                    editor_props(response)
+                    if page == "editor"
+                    else receipt_props(response)
+                )["breadcrumbs"]
+            ]
             assert crumbs == [
                 (
                     table.battle.title,
@@ -2172,13 +2170,12 @@ class TestWhatTheSummaryAndReceiptList:
         applied = client.post(editor_url(report), data)
         assert applied.status_code == 302
 
-        receipt = BeautifulSoup(client.get(applied.url).content, "html.parser")
-        models = receipt.select("main li h3")
-        assert [h.get_text(strip=True) for h in models] == ["Cinder"]
-        text = " ".join(models[0].find_parent("li").get_text(" ").split())
-        assert text.index("+2 XP") < text.index("Grievous Wound")
-        assert text.index("Grievous Wound") < text.index("Status:")
-        assert "XP adjustment" not in text
+        (model,) = receipt_props(client.get(applied.url))["models"]
+        assert model["name"] == "Cinder"
+        assert model["xpChange"] == 2
+        assert "Grievous Wound" in model["effects"]
+        assert model["statusChanged"]
+        assert "XP adjustment" not in model["effects"]
 
     def test_a_receipt_leaves_out_an_unchanged_status(self, client, table):
         report = start(client, table)
@@ -2194,9 +2191,9 @@ class TestWhatTheSummaryAndReceiptList:
         assert "+2 XP (0 → 2)" in summary_text(response)
         applied = client.post(editor_url(report), awards(response, table))
 
-        text = client.get(applied.url).content.decode()
-        assert "Status:" not in text
-        assert "+2 XP" in text
+        (model,) = receipt_props(client.get(applied.url))["models"]
+        assert not model["statusChanged"]
+        assert model["xpChange"] == 2
 
     def test_a_model_that_cannot_take_xp_shows_no_xp_figures(
         self, client, table, make_profile
@@ -2374,10 +2371,13 @@ class TestMissionResults:
         applied = client.post(editor_url(report), html_fields(checked, intent="apply"))
         assert applied.status_code == 302
         assert CounterValue.objects.get(assignment=reputation).value == 7
-        receipt = BeautifulSoup(
-            client.get(receipt_url(report)).content, "html.parser"
-        ).get_text(" ", strip=True)
-        assert "Reputation 5 → 7" in " ".join(receipt.split())
+        mission = receipt_props(client.get(receipt_url(report)))["mission"]
+        (counter,) = mission["gangCounters"]
+        assert (counter["name"], counter["before"], counter["after"]) == (
+            "Reputation",
+            5,
+            7,
+        )
 
     def test_a_correction_applies_after_a_changed_counter_is_removed(
         self, client, table, reputation
@@ -2418,9 +2418,9 @@ class TestMissionResults:
             receipt.pop(key)
         receipt["reason"] = "Old single reason"
         PostBattleRevision.objects.filter(pk=revision.pk).update(receipt=receipt)
-        text = client.get(receipt_url(report)).content.decode()
-        assert "Old single reason" in text
-        assert "Mission results" in text
+        mission = receipt_props(client.get(receipt_url(report)))["mission"]
+        assert mission["reason"] == "Old single reason"
+        assert mission["creditLines"] == []
 
 
 class TestMissionResultsAddUp:
@@ -2483,18 +2483,13 @@ class TestMissionResultsAddUp:
         applied = client.post(editor_url(report), html_fields(checked, intent="apply"))
         assert applied.status_code == 302
 
-        second = " ".join(
-            BeautifulSoup(client.get(receipt_url(report, 2)).content, "html.parser")
-            .find("main")
-            .get_text(" ", strip=True)
-            .split()
-        )
-        assert "Credits from this battle +5¢" in second
-        assert "Change from the last version −15¢" in second
-        first = client.get(receipt_url(report, 1)).content.decode()
-        assert "+20¢" in first
-        assert "Change from the last version" not in first
-        assert "Credits adjustment" not in first
+        second = receipt_props(client.get(receipt_url(report, 2)))["mission"]
+        assert second["totalText"] == "+5¢"
+        assert second["changeText"] == "−15¢"
+        first = receipt_props(client.get(receipt_url(report, 1)))["mission"]
+        assert first["totalText"] == "+20¢"
+        assert first["changeText"] == ""
+        assert first["reason"] != "Credits adjustment"
 
 
 @pytest.fixture
@@ -2558,12 +2553,19 @@ class TestModelCounters:
         applied = client.post(editor_url(report), html_fields(checked, intent="apply"))
         assert applied.status_code == 302
         assert CounterValue.objects.get(assignment=kills).value == 3
-        receipt = " ".join(
-            BeautifulSoup(client.get(receipt_url(report)).content, "html.parser")
-            .get_text(" ", strip=True)
-            .split()
+        (model,) = receipt_props(client.get(receipt_url(report)))["models"]
+        (counter,) = model["counters"]
+        assert (
+            counter["name"],
+            counter["before"],
+            counter["after"],
+            counter["parts"],
+        ) == (
+            "Kill Count",
+            2,
+            3,
+            "+1 entered",
         )
-        assert "Kill Count: 2 → 3 (+1 entered)" in receipt
         assert_books(table)
 
     def test_a_correction_shows_where_the_counter_started(self, client, table, kills):

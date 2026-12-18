@@ -34,7 +34,7 @@ from n26.tests.sandbox.actions import (
     transfer_asset,
     unassign_asset,
 )
-from n26.tests.test_views_post_battle import editor_props, html_fields
+from n26.tests.test_views_post_battle import editor_props, html_fields, receipt_props
 
 
 def battle_fields(response, **changes):
@@ -552,6 +552,10 @@ def stake_text(response):
         return " ".join(
             territory[key] for key in ("name", "outcome", "currentHolder", "note")
         )
+    if document.select_one('[data-react-name="post-battle-receipt"]'):
+        recorded = receipt_props(response)["stake"]
+        assert recorded is not None
+        return " ".join(recorded[key] for key in ("label", "name", "outcome", "note"))
     stake = document.select_one("[data-battle-stake]")
     assert stake is not None
     return " ".join(stake.get_text().split())

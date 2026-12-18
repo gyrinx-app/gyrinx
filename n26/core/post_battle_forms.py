@@ -7,7 +7,9 @@ from typing import Protocol
 from uuid import uuid4
 
 from django import forms
+from django.urls import reverse
 from django.utils import timezone
+from django.utils.formats import date_format
 
 from n26.core.counter_changes import LIMIT as COUNTER_LIMIT
 from n26.core.counter_changes import CounterChange
@@ -16,6 +18,7 @@ from n26.core.models.post_battle import (
     PostBattleDraft,
     PostBattleEffectDraft,
     PostBattleModelDraft,
+    PostBattleReport,
 )
 from n26.core.post_battle import (
     MAX_CREDIT_LINES,
@@ -811,6 +814,144 @@ def receipt_models(receipt):
             }
         )
     return models
+
+
+RECEIPT_CORRECT_FORM = "n26-correct-results"
+
+
+def _receipt_model(model):
+    return {
+        "name": model["name"],
+        "participated": bool(model.get("participated")),
+        "awards": list(model.get("battle_awards") or []),
+        "xpChanged": bool(model.get("xp_changed")),
+        "xpChange": model.get("xp_change") or 0,
+        "xpBefore": model.get("xp_before"),
+        "xpAfter": model.get("xp_after"),
+        "counters": [
+            {
+                "name": line["name"],
+                "before": line["before"],
+                "after": line["after"],
+                "parts": line.get("parts") or "",
+            }
+            for line in model.get("counters") or []
+        ],
+        "effects": list(model.get("effects") or []),
+        "statusChanged": bool(model.get("status_changed")),
+        "statusBefore": model.get("status_before_label")
+        or model.get("status_before")
+        or "",
+        "statusBeforeColour": model.get("status_before_colour") or "ink",
+        "statusAfter": model.get("status_after_label")
+        or model.get("status_after")
+        or "",
+        "statusAfterColour": model.get("status_after_colour") or "ink",
+        "equipmentChanged": bool(model.get("equipment_changed")),
+        "equipmentDisposition": model.get("equipment_disposition") or "keep",
+        "equipmentNames": list(model.get("equipment_names") or []),
+        "equipmentExclusions": list(model.get("equipment_exclusions") or []),
+        "note": model.get("note_appended") or "",
+    }
+
+
+def receipt_page(report, revision, *, stake, may_edit):
+    receipt = revision.receipt
+    mission = receipt_mission(receipt, revision)
+    gang_href = reverse("n26-gang", args=[report.gang_id])
+    when = date_format(timezone.localtime(revision.created), "j F Y, H:i")
+    who = f" by {revision.actor.username}" if revision.actor_id else ""
+    if report.battle_id:
+        battle = report.battle
+        breadcrumbs = [
+            {
+                "label": battle.title,
+                "href": reverse("n26-battle", args=[battle.campaign_id, battle.pk]),
+            },
+            {"label": report.gang.name, "href": gang_href},
+            {"label": "Recorded results"},
+        ]
+        lead = f"{receipt.get('battle') or battle.title} · {date_format(report.date, 'j M Y')}"
+    else:
+        breadcrumbs = [
+            {"label": report.gang.name, "href": gang_href},
+            {
+                "label": "Post-battle",
+                "href": reverse("n26-gang-post-battle", args=[report.gang_id]),
+            },
+            {"label": report.reference or "Post-battle report"},
+        ]
+        lead = date_format(report.date, "j M Y")
+    if not may_edit:
+        correction = None
+    elif report.state == PostBattleReport.State.DRAFT:
+        correction = {
+            "kind": "continue",
+            "href": reverse("n26-post-battle-editor", args=[report.pk]),
+        }
+    else:
+        correction = {"kind": "correct", "formId": RECEIPT_CORRECT_FORM}
+    credits_after = receipt.get("credits_after")
+    return {
+        "title": "Recorded results",
+        "lead": lead,
+        "gangHref": gang_href,
+        "recorded": (
+            f"Recorded{who} on {when}. "
+            "This receipt keeps the values recorded at that time."
+        ),
+        "breadcrumbs": breadcrumbs,
+        "mission": {
+            "totalText": mission["total_text"],
+            "changeText": mission["change_text"],
+            "balanceText": "Untracked"
+            if credits_after is None
+            else f"{credits_after}¢",
+            "reason": mission["reason"],
+            "creditLines": [
+                {
+                    "reason": line.get("reason") or "",
+                    "amountText": line["amount_text"],
+                }
+                for line in mission["credit_lines"]
+            ],
+            "gangCounters": [
+                {
+                    "name": change["name"],
+                    "before": change["before"],
+                    "after": change["after"],
+                }
+                for change in mission["gang_counters"]
+            ],
+        },
+        "stake": (
+            None
+            if stake is None
+            else {
+                "label": stake.label,
+                "name": stake.name,
+                "outcome": stake.outcome,
+                "note": stake.note,
+            }
+        ),
+        "models": [_receipt_model(model) for model in receipt_models(receipt)],
+        "revisions": [
+            {
+                "sequence": previous.sequence,
+                "href": (
+                    ""
+                    if previous.sequence == revision.sequence
+                    else reverse(
+                        "n26-post-battle-revision",
+                        args=[report.pk, previous.sequence],
+                    )
+                ),
+                "current": previous.sequence == revision.sequence,
+            }
+            for previous in report.revisions.only("sequence")
+        ],
+        "correction": correction,
+    }
 
 
 def _plural(count, one, many):
