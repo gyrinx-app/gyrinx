@@ -75,6 +75,8 @@ def test_rule_checks_self_test_and_repo_scan():
     assert "hash-comment ok: passed" in self_test.stdout
     assert "icon-class fail: passed" in self_test.stdout
     assert "icon-class ok: passed" in self_test.stdout
+    assert "badge-class fail: passed" in self_test.stdout
+    assert "badge-class ok: passed" in self_test.stdout
     assert "cotton-comment fail: passed" in self_test.stdout
     assert "cotton-comment ok: passed" in self_test.stdout
     assert "raw-markup: ok" in repo.stdout
@@ -91,6 +93,7 @@ def test_rule_checks_self_test_and_repo_scan():
     assert "setting-groups: ok" in repo.stdout
     assert "hash-comment: ok" in repo.stdout
     assert "icon-class: ok" in repo.stdout
+    assert "badge-class: ok" in repo.stdout
     assert "cotton-comment: ok" in repo.stdout
 
 
@@ -1850,3 +1853,141 @@ def test_icon_class_rejects_space_separated_bootstrap_icons(
     assert 'class uses "bi bi-trash"; write "bi-trash".' in out
     assert "bi-pencil" not in out
     assert out.count("icon-class: error:") == 1
+
+
+def test_badge_class_rejects_colour_background_on_a_badge(
+    tmp_path, monkeypatch, capsys
+):
+    """A colour bg-* token beside badge fails. text-bg-* and prose do not."""
+    runner = _load_runner()
+    monkeypatch.setattr(runner, "repo_root", lambda: tmp_path)
+
+    def check(files: dict[str, str]) -> tuple[int, str]:
+        for path in tmp_path.rglob("*.html"):
+            path.unlink()
+        for rel, text in files.items():
+            path = tmp_path / rel
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_text(text)
+        code = runner.main(["badge-class"])
+        return code, capsys.readouterr().out
+
+    clean = (
+        '<span class="badge text-bg-warning">Hurt</span>\n'
+        "<p>\n"
+        "    <code>badge bg-warning</code>\n"
+        '    <code>class="badge bg-warning"</code>\n'
+        "</p>\n"
+        '<div class="bg-warning">Not a badge</div>\n'
+        '<span class="badge bg-transparent bg-opacity-10 bg-body-secondary"></span>\n'
+        '<span class="badge text-bg-primary bg-gradient">Gloss</span>\n'
+    )
+    code, out = check({"n23/core/templates/core/badge.html": clean})
+    assert code == 0, out
+    assert "badge-class: ok" in out
+
+    code, out = check(
+        {
+            "n23/core/templates/core/badge.html": (
+                '<p>keep</p>\n<span class="badge bg-warning">Hurt</span>\n'
+            )
+        }
+    )
+    assert code == 1
+    assert (
+        "badge-class: error: n23/core/templates/core/badge.html:2: "
+        'class uses "bg-warning" on a badge; write "text-bg-warning". '
+        "bg-* alone fails dark-mode contrast."
+    ) in out
+
+    code, out = check(
+        {
+            "gyrinx/templates/badge.html": "<span class='bg-danger badge'>Dead</span>\n",
+            "n26/core/templates/n26/badge.html": (
+                '<span class="ms-2 badge bg-primary-subtle">Tag</span>\n'
+            ),
+            "docs/note.html": '<span class="badge bg-warning">Hurt</span>\n',
+        }
+    )
+    assert code == 1
+    assert (
+        "badge-class: error: gyrinx/templates/badge.html:1: "
+        'class uses "bg-danger" on a badge; write "text-bg-danger".'
+    ) in out
+    assert (
+        "badge-class: error: n26/core/templates/n26/badge.html:1: "
+        'class uses "bg-primary-subtle" on a badge; write "text-bg-primary-subtle".'
+    ) in out
+    assert "docs/note.html" not in out
+
+    code, out = check(
+        {
+            "n23/core/templates/core/badge.html": (
+                '<span class="badge bg-{{ color }}">State</span>\n'
+                "<span\n"
+                '    class="badge bg-secondary"\n'
+                "></span>\n"
+                "<div class=\"{{ 'badge bg-info' }}\"></div>\n"
+                '<span class="badge {% if on %}bg-warning{% else %}text-bg-success{% endif %}"></span>\n'
+                "<span class=\"{% if kind == 'badge' %}bg-dark{% endif %}\"></span>\n"
+                '<span class="rounded-circle bg-{{ color }}"></span>\n'
+            )
+        }
+    )
+    assert code == 1
+    assert 'class uses "bg-{{ color }}" on a badge; write "text-bg-{{ color }}".' in out
+    assert "n23/core/templates/core/badge.html:3:" in out
+    assert 'class uses "bg-secondary" on a badge; write "text-bg-secondary".' in out
+    assert 'class uses "bg-info" on a badge; write "text-bg-info".' in out
+    assert 'class uses "bg-warning" on a badge; write "text-bg-warning".' in out
+    assert "bg-dark" not in out
+    assert out.count("badge-class: error:") == 4
+
+    hidden = (
+        '{# class="badge bg-warning" #}\n'
+        "{% comment %}\n"
+        '<span class="badge bg-danger"></span>\n'
+        "{% endcomment %}\n"
+        '<!-- <span class="badge bg-info"></span> -->\n'
+        '{% comment "retired" %}\n'
+        '<span class="badge bg-primary"></span>\n'
+        "{% endcomment %}\n"
+        '<span class="badge text-bg-secondary"></span>\n'
+        '<div class="btn {% if el == "badge bg-warning" %}on{% endif %}"></div>\n'
+        '<code>class="badge bg-warning"</code>\n'
+    )
+    code, out = check({"n23/core/templates/core/badge.html": hidden})
+    assert code == 0, out
+
+    code, out = check(
+        {
+            "n23/core/templates/core/badge.html": (
+                "{# {% comment %} #}\n"
+                '<span class="badge bg-warning"></span>\n'
+                "{% verbatim %}\n"
+                "{% comment %}\n"
+                '<span class="badge bg-danger"></span>\n'
+                "{% endcomment %}\n"
+                "{% endverbatim %}\n"
+            )
+        }
+    )
+    assert code == 1
+    assert "n23/core/templates/core/badge.html:2:" in out
+    assert "n23/core/templates/core/badge.html:5:" in out
+    assert out.count("badge-class: error:") == 2
+
+    code, out = check(
+        {
+            "n23/core/templates/core/badge.html": (
+                '<span class="badge text-bg-warning" title=\'class="badge bg-warning"\'></span>\n'
+                "{# <!-- #}\n"
+                '<span class="badge bg-danger"></span>\n'
+                "-->\n"
+            )
+        }
+    )
+    assert code == 1
+    assert 'class uses "bg-danger" on a badge; write "text-bg-danger".' in out
+    assert "bg-warning" not in out
+    assert out.count("badge-class: error:") == 1

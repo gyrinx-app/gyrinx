@@ -17,6 +17,7 @@
     python scripts/rule_checks.py setting-groups
     python scripts/rule_checks.py hash-comment
     python scripts/rule_checks.py icon-class
+    python scripts/rule_checks.py badge-class
     python scripts/rule_checks.py cotton-comment
     python scripts/rule_checks.py --self-test
     python scripts/rule_checks.py raw-markup --update
@@ -71,6 +72,7 @@ def discover() -> list:
     directory = _rules_dir()
     _load("rule_checks_finding", directory / "finding.py")
     _load("rule_checks_allow", directory / "allow.py")
+    _load("rule_checks_html_class", directory / "html_class.py")
     rules = []
     seen: dict[str, Path] = {}
     for path in sorted((directory / "rules").glob("*.py")):

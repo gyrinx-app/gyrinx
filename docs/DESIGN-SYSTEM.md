@@ -42,11 +42,13 @@
 | What | Use | Don't use |
 |------|-----|-----------|
 | De-emphasised text | `text-secondary` | ~~`text-muted`~~ (deprecated) |
-| Badges | `text-bg-primary`, `text-bg-secondary`, etc. | ~~`bg-primary`~~ (deprecated) |
+| Badges | `text-bg-primary`, `text-bg-secondary`, etc. | ~~`bg-primary`~~ |
 | Links: edit/reset | `link-secondary` | |
 | Links: delete/archive | `link-danger` | |
 | Links: add/create | `link-primary` | |
 | Hardcoded colours | Never. Use SCSS vars or Bootstrap classes. | |
+
+`bg-*` alone on a badge fails dark-mode contrast. `text-bg-*` sets the text colour with the background. `python scripts/rule_checks.py badge-class` rejects a colour `bg-*` token beside `badge`.
 
 ---
 

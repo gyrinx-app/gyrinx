@@ -103,6 +103,11 @@ not work — so they will not show up in manual testing.
   `class` attribute in HTML under `gyrinx/`, `n23/`, and `n26/`. Prose,
   `<code>`, and comments are not that attribute. Decorative icons need
   `aria-hidden="true"`. Icon-only controls need an accessible name.
-- Badges use `text-bg-*`; `bg-*` alone is deprecated and fails dark-mode contrast.
+- **Badges use `text-bg-*`.** `bg-*` alone sets the background and leaves
+  the text colour, so the badge fails dark-mode contrast.
+  `python scripts/rule_checks.py badge-class` rejects a colour `bg-*`
+  token beside `badge` in a `class` attribute in HTML under `gyrinx/`,
+  `n23/`, and `n26/`. `text-bg-*` stays. `bg-opacity-*`, `bg-transparent`,
+  `bg-body*`, and `bg-gradient` are not colour utilities.
 - `fs-7` for small text (not `.small`); `text-secondary` for de-emphasis (not
   `text-muted`).

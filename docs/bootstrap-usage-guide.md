@@ -83,7 +83,7 @@ For list/campaign detail pages:
     <div class="d-flex flex-column flex-md-row flex-grow-1 align-items-start align-items-md-center gap-2">
       <h2 class="mb-0">Page Title</h2>
       <div class="ms-md-auto">
-        <span class="badge bg-success">Active</span>
+        <span class="badge text-bg-success">Active</span>
       </div>
     </div>
   </div>
@@ -96,6 +96,8 @@ For list/campaign detail pages:
   </div>
 </div>
 ```
+
+The status badge is `text-bg-*`. `bg-*` alone fails dark-mode contrast. `python scripts/rule_checks.py badge-class` rejects a colour `bg-*` token beside `badge`.
 
 ## Component Usage
 
