@@ -935,6 +935,69 @@ def test_gallery_meta_rejects_unknown_keys(tmp_path, monkeypatch, capsys):
     assert wrong_case.count("gallery-meta: error:") == 1
 
 
+def test_gallery_meta_rejects_a_layout_value(tmp_path, monkeypatch, capsys):
+    """layout must be row, col, or full. Omitting it keeps the row default.
+
+    A bad value fails in the leading run, including after a {# #} that is
+    not key: value, because that line does not end the run. The same value
+    after the first other line is body source. A gallery page outside
+    demos/ is not a demo.
+    """
+    runner = _load_runner()
+    monkeypatch.setattr(runner, "repo_root", lambda: tmp_path)
+    demo = "n26/designsystem/templates/designsystem/demos/badge/10-basic.html"
+    page = "n26/designsystem/templates/designsystem/page.html"
+    _write_demo(
+        tmp_path,
+        demo,
+        "{# title: Solid #}\n{# layout: column #}\n<p>solid</p>\n",
+    )
+    _write_demo(tmp_path, page, "{# layout: column #}\n")
+
+    assert runner.main(["gallery-meta"]) == 1
+    failed = capsys.readouterr().out
+    assert (
+        "gallery-meta: error: "
+        "n26/designsystem/templates/designsystem/demos/badge/10-basic.html:2: "
+        "layout 'column' is not row, col, or full, so the demo canvas "
+        "gets neither the flex classes nor the plain full canvas" in failed
+    )
+    assert failed.count("gallery-meta: error:") == 1
+    assert "page.html" not in failed
+
+    for body in (
+        "{# title: Solid #}\n<p>solid</p>\n",
+        "{# layout: row #}\n<p>solid</p>\n",
+        "{# layout: col #}\n<p>solid</p>\n",
+        "{# layout: full #}\n<p>solid</p>\n",
+        "{# title: Solid #}\n<p>solid</p>\n{# layout: column #}\n",
+    ):
+        _write_demo(tmp_path, demo, body)
+        assert runner.main(["gallery-meta"]) == 0, body
+        assert "gallery-meta: ok" in capsys.readouterr().out
+
+    _write_demo(
+        tmp_path,
+        demo,
+        "{# not a key #}\n{# layout: column #}\n<p>solid</p>\n",
+    )
+    assert runner.main(["gallery-meta"]) == 1
+    continued = capsys.readouterr().out
+    assert "10-basic.html:2: layout 'column'" in continued
+    assert continued.count("gallery-meta: error:") == 1
+
+    _write_demo(
+        tmp_path,
+        demo,
+        "{# layout: column #}\n{# titel: dropped #}\n<p>solid</p>\n",
+    )
+    assert runner.main(["gallery-meta"]) == 1
+    both = capsys.readouterr().out
+    assert "10-basic.html:1: layout 'column'" in both
+    assert "10-basic.html:2: unknown metadata key 'titel'" in both
+    assert both.count("gallery-meta: error:") == 2
+
+
 def _write_gallery_template(tmp_path: Path, catalog: str, files: dict[str, str]):
     catalog_path = tmp_path / "n26" / "designsystem" / "catalog.py"
     catalog_path.parent.mkdir(parents=True, exist_ok=True)
