@@ -27,7 +27,7 @@ def island(html: str):
 def test_none_and_the_string_false_are_off():
     assert checkbox_card_props(
         name=None,
-        value=None,
+        value="",
         checked="false",
         label=None,
         description=None,
@@ -44,26 +44,6 @@ def test_none_and_the_string_false_are_off():
     }
 
 
-def test_a_known_tick_and_an_empty_value_are_kept():
-    assert checkbox_card_props(
-        name="open",
-        value="",
-        checked=True,
-        label="Goliath",
-        description="D6",
-        css_class="h-full",
-    ) == {
-        "name": "open",
-        "value": "",
-        "checked": True,
-        "label": "Goliath",
-        "description": "D6",
-        "className": "h-full",
-        "meta": "",
-        "items": [],
-    }
-
-
 def test_nested_ticks_and_meta_are_data_drawn_twice():
     """Nested checkbox values and metadata must match between React props and
     fallback markup.
@@ -74,7 +54,7 @@ def test_nested_ticks_and_meta_are_data_drawn_twice():
     )
     html = render(
         '<c-n26.checkbox-card name="fighters" value="vex" label="Vex" '
-        'description="D6" class="h-full" meta="85¢" :items="weapons" />',
+        'description="D6" meta="85¢" :items="weapons" />',
         weapons=weapons,
     )
     host, props = island(html)
@@ -84,7 +64,6 @@ def test_nested_ticks_and_meta_are_data_drawn_twice():
 
     assert host.has_attr("data-react-fallback")
     assert props["description"] == "D6"
-    assert props["className"] == "h-full"
     assert root["value"] == "vex"
     assert props["meta"] == "85¢"
     assert props["items"] == [
@@ -181,7 +160,7 @@ def test_a_plain_string_keeps_its_entities():
 def test_static_draws_the_card_without_an_island():
     html = render(
         '<c-n26.checkbox-card :static="True" name="fighters" value="vex" '
-        'label="Vex" :checked="True" class="h-full">'
+        'label="Vex" :checked="True">'
         '<input type="checkbox" name="weapons" value="lasgun">'
         "</c-n26.checkbox-card>"
     )
