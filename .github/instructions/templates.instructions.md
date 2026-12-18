@@ -76,13 +76,13 @@ not work — so they will not show up in manual testing.
 
 ## Other template rules
 
-- **A `{# #}` comment stays on one line.** djlint D058 fails when `{#` and `#}`
-  have a newline between them. Django does not treat that span as a comment,
-  so the delimiters and the text render into the page.
-  `gyrinx/templates/cotton/` and `n26/core/templates/cotton/` are outside
-  djlint; `python scripts/rule_checks.py hash-comment` checks those. A `{# #}`
-  inside `{% comment %}` does not render, and that check leaves it. Longer
-  notes use `{% comment %}`.
+- **Close `{#` on the same line.** Django renders the text when `#}` is
+  missing or on a later line. Longer notes use `{% comment %}`.
+  `python scripts/rule_checks.py hash-comment` fails an unclosed `{#` in
+  HTML under `gyrinx/`, `n23/`, and `n26/`, and a cross-line `{# #}` in
+  the Cotton directories djlint skips. djlint D058 covers that cross-line
+  span elsewhere. A `{#` inside `{% comment %}` does not render, and the
+  check leaves it.
 - **Inline Cotton component files stay dense.**
   `python scripts/rule_checks.py cotton-newline` fails when a file in
   `gyrinx/templates/cotton/` ends with a newline, and when an N26 component

@@ -113,12 +113,15 @@ beyond its summary, source documentation and prop table has no notes.
 A comment states a constraint, an invariant, or a consequence the code
 cannot show — briefly, in plain words. It must make sense to a reader
 who has never seen any earlier version of this code: no people, no
-tickets or PRs, no changelog narration. A `{# #}` comment stays on one
-line. djlint D058 fails when `{#` and `#}` have a newline between them,
-because Django then renders the text into the page. Component files are
-outside djlint; `python scripts/rule_checks.py hash-comment` checks them.
-A `{# #}` inside `{% comment %}` does not render, and that check leaves it.
-Longer prose uses `{% comment %}`.
+tickets or PRs, no changelog narration.
+
+Close `{#` on the same line. Django renders the text when `#}` is
+missing or on a later line.
+`python scripts/rule_checks.py hash-comment` fails an unclosed `{#` in
+HTML under `gyrinx/`, `n23/`, and `n26/`, and a cross-line `{# #}` in
+the Cotton directories djlint skips. A `{#` inside `{% comment %}`
+does not render, and that check leaves it. Longer prose uses
+`{% comment %}`.
 
 A component's leading `{% comment %}` block is its gallery description:
 first line `<c-tag> — one-sentence summary.`, then only sentences that

@@ -145,6 +145,94 @@ def test_hash_comment_flags_cotton_directories_djlint_skips(
     assert "gyrinx/templates/cotton/badge.html:2:" in quoted
 
 
+def test_hash_comment_flags_an_unclosed_opener(tmp_path, monkeypatch, capsys):
+    runner = _load_runner()
+    monkeypatch.setattr(runner, "repo_root", lambda: tmp_path)
+    paths = {
+        "gyrinx/templates/cotton/badge.html": tmp_path
+        / "gyrinx"
+        / "templates"
+        / "cotton"
+        / "badge.html",
+        "gyrinx/templates/page.html": tmp_path / "gyrinx" / "templates" / "page.html",
+        "n23/core/templates/page.html": tmp_path
+        / "n23"
+        / "core"
+        / "templates"
+        / "page.html",
+        "n26/core/templates/n26/page.html": tmp_path
+        / "n26"
+        / "core"
+        / "templates"
+        / "n26"
+        / "page.html",
+    }
+    for path in paths.values():
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text("<p>{# unclosed\n")
+
+    assert runner.main(["hash-comment"]) == 1
+    opened = capsys.readouterr().out
+    assert opened.count("has no closing") == 4
+    for rel in paths:
+        assert f"hash-comment: error: {rel}:1:" in opened
+    assert "crosses a newline" not in opened
+
+    for path in paths.values():
+        path.write_text(
+            "{# kept #}\n"
+            '{{ "{#" }}\n'
+            '{% if "{#" %}{% endif %}\n'
+            "{% comment %}\n"
+            "{#\n"
+            "not closed\n"
+            "{% endcomment extra %}\n"
+            "{# still inside\n"
+            '{{ "{% endcomment %}" }}\n'
+            "{% endcomment %}\n"
+            "{# outer {# inner #}\n"
+        )
+    assert runner.main(["hash-comment"]) == 0
+    assert "hash-comment: ok" in capsys.readouterr().out
+
+    paths["gyrinx/templates/cotton/badge.html"].write_text(
+        "{% verbatim %}\n{# unclosed\n{% endverbatim %}\n"
+    )
+    for rel, path in paths.items():
+        if rel != "gyrinx/templates/cotton/badge.html":
+            path.write_text("{# kept #}\n")
+    assert runner.main(["hash-comment"]) == 1
+    verbatim = capsys.readouterr().out
+    assert "gyrinx/templates/cotton/badge.html:2:" in verbatim
+    assert "has no closing" in verbatim
+    assert verbatim.count("hash-comment: error:") == 1
+
+    paths["n26/core/templates/n26/page.html"].write_text("{#\nnote\n#}\n")
+    paths["gyrinx/templates/cotton/badge.html"].write_text("{# kept #}\n")
+    assert runner.main(["hash-comment"]) == 0
+    assert "n26/core/templates/n26/page.html" not in capsys.readouterr().out
+
+    paths["gyrinx/templates/cotton/badge.html"].write_text(
+        '{% verbatim %}\n{% if "{#" %}\nleak\n#}\n{% endverbatim %}\n'
+    )
+    paths["n26/core/templates/n26/page.html"].write_text(
+        '{% verbatim %}{{ "{#" }}{% endverbatim %}\n'
+    )
+    assert runner.main(["hash-comment"]) == 1
+    leaked = capsys.readouterr().out
+    assert "gyrinx/templates/cotton/badge.html:2:" in leaked
+    assert "crosses a newline" in leaked
+    assert "n26/core/templates/n26/page.html:1:" in leaked
+    assert "has no closing" in leaked
+
+    paths["gyrinx/templates/cotton/badge.html"].write_text(
+        '{% if "{#" %}\nnot a comment\n#}\n'
+    )
+    paths["n26/core/templates/n26/page.html"].write_text('{{ "{#" }}\n')
+    assert runner.main(["hash-comment"]) == 0
+    assert "hash-comment: ok" in capsys.readouterr().out
+
+
 def test_microcopy_warn_exits_0_and_hook_exits_2(tmp_path, monkeypatch, capsys):
     """A warning prints and exits 0. --hook prints it on stderr and exits 2."""
     runner = _load_runner()
