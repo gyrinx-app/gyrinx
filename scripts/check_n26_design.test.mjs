@@ -399,6 +399,33 @@ test("checks colour channels separately from opacity and relative colours", () =
     assert.deepEqual(review, []);
 });
 
+test("checks fixed output channels in relative colours", () => {
+    const { findings, review } = scan(
+        path,
+        `
+        const Page = () => <>
+            <div style={{ backgroundColor: "rgb(from currentColor 255 0 0 / 1)" }} />
+            <div className="bg-[rgb(from_currentColor_255_0_0_/_var(--alpha))]" />
+            <div style={{ stroke: "color(from var(--accent) display-p3 1 0 0)", fill: "rgb(from var(--ink) calc(255 - 10) g b)" }} />
+            <div style={{ background: "oklch(from var(--ink) calc(l*0.8) c h)", outlineColor: "color(from var(--accent) display-p3 r g b)" }} />
+            <div className="bg-[rgb(from_currentColor_r_g_b_/_0.25)]" />
+            <div style={{ fill: "rgb(from currentColor clamp(0, calc(r * 1.2), 255) g b)", stroke: "rgb(from var(--ink) calc(r + var(--boost)) g b)" }} />
+            <div style={{ background: "rgb(from #fff r g b)", outlineColor: "rgb(from var(--brand) r 25 b)" }} />
+        </>;
+        `,
+    );
+    assert.deepEqual(
+        findings.map(({ line, details }) => [line, details]),
+        [
+            [3, ["style.backgroundColor"]],
+            [4, ["bg-[rgb(from_currentColor_255_0_0_/_var(--alpha))]"]],
+            [5, ["style.fill", "style.stroke"]],
+            [9, ["style.background", "style.outlineColor"]],
+        ],
+    );
+    assert.deepEqual(review, []);
+});
+
 test("leaves interpolated player colour channels for review", () => {
     const { findings, review } = scan(
         path,
