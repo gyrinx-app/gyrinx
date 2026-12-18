@@ -1,0 +1,306 @@
+"""Capture the staff gallery and real player workflows in a disposable database.
+
+Set N26_DESIGN_CAPTURE to a new output directory. N26_DESIGN_FULL=1 includes
+every component and a tablet viewport. No production URL is accepted.
+"""
+
+import json
+import os
+from collections import Counter
+from datetime import UTC, datetime
+from pathlib import Path
+from unittest.mock import patch
+
+import pytest
+from django.conf import settings
+from django.contrib.auth.models import User
+from django.urls import reverse
+from playwright.sync_api import Page, expect, sync_playwright
+
+from n26.designsystem import catalog, pages
+from n26.tests.sandbox.actions import (
+    found_campaign,
+    found_gang,
+    hire_with_option,
+    join_campaign,
+)
+
+CAPTURE = os.environ.get("N26_DESIGN_CAPTURE")
+FULL = os.environ.get("N26_DESIGN_FULL") == "1"
+FOCUS = ("button", "layout", "typography", "radio")
+MEASURE = Path(__file__).with_name("design_measurements.js")
+AXE = Path(settings.BASE_DIR) / "node_modules/axe-core/axe.min.js"
+INSTANT = datetime(2026, 6, 18, 12, tzinfo=UTC)
+# Floating gallery controls can cover a demo when Playwright scrolls it into view.
+ISOLATE = """
+body > [x-data^="cottonThemeBuilderWidget"],
+header.sticky:has([aria-label="Open navigation"]) {
+    visibility: hidden !important;
+}
+"""
+
+
+def targets(gang, campaign):
+    yield "gang", reverse("n26-gang", args=[gang.pk]), None
+    yield "credits", reverse("n26-gang-credits", args=[gang.pk]), None
+    yield "campaign", reverse("n26-campaign", args=[campaign.pk]), None
+    yield "hire", reverse("n26-hire-fighter", args=[gang.pk]), None
+    for name in pages.PAGES if FULL else ["index"]:
+        yield f"gallery/{name}", reverse(f"designsystem:{name}"), None
+    yield "gallery/model-preview", reverse("designsystem:react_model_preview"), None
+    for component in catalog.COMPONENTS:
+        if FULL or component.slug in FOCUS:
+            yield (
+                f"components/{component.slug}",
+                reverse("designsystem:component", args=[component.slug]),
+                component,
+            )
+
+
+def screenshot(target, path):
+    options = {
+        "path": path.with_suffix(".png"),
+        "animations": "disabled",
+        "caret": "hide",
+    }
+    if isinstance(target, Page):
+        target.screenshot(**options, full_page=True)
+    else:
+        target.screenshot(**options, style=ISOLATE)
+
+
+def button_states(page, directory):
+    sizes = page.locator("#demo-sizes .demo-canvas button")
+    heights = sizes.evaluate_all("buttons => buttons.map(b => b.offsetHeight)")
+    assert len(heights) == 6 and heights == sorted(set(heights)), heights
+    expect(page.locator("#demo-states .demo-canvas button").first).to_be_disabled()
+    variants = page.locator("#demo-variants .demo-canvas")
+    primary = variants.get_by_role("button", name="Primary", exact=True)
+    variants.get_by_role("button", name="Default", exact=True).focus()
+    page.keyboard.press("Tab")
+    expect(primary).to_be_focused()
+    assert primary.evaluate("""el => {
+        const style = getComputedStyle(el);
+        return el.matches(':focus-visible') &&
+            (style.outlineStyle !== 'none' || style.boxShadow !== 'none');
+    }""")
+    screenshot(variants, directory / "keyboard-focus")
+    primary.blur()
+    primary.hover()
+    screenshot(variants, directory / "hover")
+
+
+def credit_states(page, directory, command):
+    page.get_by_text("Remove credits", exact=True).click()
+    page.locator("#credits-amount").fill("101")
+    save = page.get_by_role("button", name="Save", exact=True)
+    initial = save.bounding_box()
+    # Hold the real request until the pending state has been inspected.
+    held = []
+    page.route(command, lambda route: held.append(route), times=1)
+    save.click()
+    expect(save).to_be_disabled()
+    pending = save.bounding_box()
+    assert pending and initial
+    for key in ("height", "width"):
+        assert pending[key] == initial[key]
+    screenshot(page, directory / "pending")
+    with page.expect_response(command) as response:
+        held[0].continue_()
+    assert response.value.status == 422
+    expect(page.get_by_role("alert", name="Save errors")).to_be_visible()
+    expect(page.locator("#credits-amount")).to_have_attribute("aria-invalid", "true")
+    expect(save).to_be_enabled()
+    screenshot(page, directory / "invalid")
+    return page.evaluate("measureDesign()")
+
+
+def visit(page, url, theme):
+    response = page.goto(url)
+    assert response and response.status == 200 and page.url == url, (url, page.url)
+    page.evaluate("document.fonts.ready")
+    page.wait_for_function(
+        "() => window.initialHosts.every(([host, first]) => !host.isConnected || host.firstChild !== first)"
+    )
+    expect(page.locator("[data-react-error-message]")).to_have_count(0)
+    expect(page.locator("html")).to_have_css("color-scheme", theme)
+    page.add_script_tag(path=AXE)
+    page.add_script_tag(path=MEASURE)
+    result = page.evaluate("measureDesign()")
+    assert result["accent"], "Build the N26 stylesheet with npm run css-n26"
+    return result
+
+
+def local_asset(route, server):
+    if route.request.url.startswith(server + "/"):
+        route.continue_()
+    elif route.request.url == "https://i.pravatar.cc/96?img=12":
+        route.fulfill(
+            content_type="image/svg+xml",
+            body='<svg xmlns="http://www.w3.org/2000/svg" width="96" height="96"><circle cx="48" cy="48" r="48" fill="#854d0e"/></svg>',
+        )
+    else:
+        route.abort()
+
+
+def check_workflow(name, theme, result):
+    assert result["overflow"] == 0, name
+    findings = Counter((item["id"], item["label"]) for item in result["violations"])
+    allowed = Counter()
+    # The unselected model tabs measure 4.39:1 and the dark Save button 3.22:1.
+    if theme == "light" and name == "gang":
+        allowed.update([("color-contrast", "Lore"), ("color-contrast", "Notes")])
+    if theme == "dark" and name.startswith("credits"):
+        allowed.update([("color-contrast", "Save")])
+    if name == "hire":
+        # Compact figure labels use abbreviations and sit beside their values.
+        allowed.update(
+            ("label-content-name-mismatch", label)
+            for label in ("Trade points", "Credits", "Stashed equipment value")
+        )
+        allowed.update(
+            ("target-size", label)
+            for label in (
+                "Trade points",
+                "No Visit Trading Post action open",
+                "Credits",
+                "100¢",
+            )
+        )
+    assert not findings - allowed, (name, findings - allowed)
+
+
+def capture(context, server, directory, theme, gang, campaign):
+    directory.mkdir(parents=True)
+    errors = []
+    results = {}
+    for name, path, component in targets(gang, campaign):
+        print(directory.name, name, flush=True)
+        page = context.new_page()
+        page.set_default_timeout(10000)
+        page.on("pageerror", lambda error: errors.append(str(error)))
+        page.on(
+            "console",
+            lambda message: (
+                errors.append(message.text)
+                if "React island failed to load" in message.text
+                else None
+            ),
+        )
+        results[name] = visit(page, server + path, theme)
+        destination = directory / name
+        if component:
+            assert component.demos
+            for demo in component.demos:
+                canvas = page.locator(f"section#{demo.dom_id} .demo-canvas")
+                screenshot(canvas, destination / demo.slug)
+            if component.slug == "button":
+                button_states(page, destination)
+        else:
+            screenshot(page, destination)
+            if name == "credits":
+                command = reverse("n26-gang-credits-command", args=[gang.pk])
+                results["credits/invalid"] = credit_states(
+                    page, destination, server + command
+                )
+        expect(page.locator("[data-react-error-message]")).to_have_count(0)
+        assert not errors, (name, errors)
+        page.close()
+    (directory / "measurements.json").write_text(json.dumps(results, indent=2))
+    for name in ("gang", "credits", "credits/invalid", "campaign", "hire"):
+        check_workflow(name, theme, results[name])
+    return results
+
+
+@pytest.mark.skipif(not CAPTURE, reason="set N26_DESIGN_CAPTURE to capture the gallery")
+@pytest.mark.django_db(transaction=True)
+def test_n26_design(
+    live_server, client, gang_type, campaign_type, counter_tracking, make_profile
+):
+    assert CAPTURE
+    assert set(FOCUS) <= catalog.BY_SLUG.keys()
+    directory = Path(CAPTURE)
+    directory.mkdir(parents=True, exist_ok=False)
+    owner = User.objects.create_user("design-reader", is_staff=True)
+    # Campaign history displays creation times. Session expiry must use real time.
+    with patch("django.utils.timezone.now", return_value=INSTANT):
+        campaign = found_campaign("Dust Falls", campaign_type, owner=owner)
+        gang = found_gang("Ashen Choir", gang_type, owner=owner, budget=235)
+        hire_with_option(gang, make_profile("Gang Queen", price=135), "Yolanda")
+        make_profile("Sister", price=50)
+        join_campaign(gang, campaign)
+    client.force_login(owner)
+    cookie = settings.SESSION_COOKIE_NAME
+    widths = [375, 768, 1440] if FULL else [375, 1440]
+    with (
+        sync_playwright() as playwright,
+        patch("n26.designsystem.sampledata.timezone") as clock,
+    ):
+        clock.now.return_value = INSTANT
+        # Software rasterisation avoids GPU-dependent differences in glyph edges.
+        browser = playwright.chromium.launch(
+            args=["--disable-gpu", "--force-color-profile=srgb"]
+        )
+        (directory / "browser.txt").write_text(browser.version + "\n")
+        for width in widths:
+            reports = {}
+            for theme in ("light", "dark"):
+                context = browser.new_context(
+                    viewport={"width": width, "height": 900},
+                    color_scheme=theme,
+                    reduced_motion="reduce",
+                    locale="en-GB",
+                    timezone_id="UTC",
+                    device_scale_factor=1,
+                )
+                # Snapshot fallbacks after parsing and before deferred modules mount.
+                context.add_init_script("""
+                    document.addEventListener("readystatechange", () => {
+                        if (document.readyState === "interactive") {
+                            window.initialHosts = [...document.querySelectorAll("[data-react-module]")]
+                                .map(host => [host, host.firstChild]);
+                        }
+                    });
+                """)
+                context.clock.set_fixed_time(INSTANT)
+                context.add_cookies(
+                    [
+                        {
+                            "url": live_server.url,
+                            "name": cookie,
+                            "value": client.cookies[cookie].value,
+                        }
+                    ]
+                )
+                # Use the system fallback font and keep test sessions on this server.
+                context.route("**/*", lambda route: local_asset(route, live_server.url))
+                reports[theme] = capture(
+                    context,
+                    live_server.url,
+                    directory / f"{width}-{theme}",
+                    theme,
+                    gang,
+                    campaign,
+                )
+                context.close()
+            for name, light in reports["light"].items():
+                dark = reports["dark"][name]
+                assert dark["accent"] != light["accent"], name
+                assert dark["background"] != light["background"], name
+        browser.close()
+    gang.refresh_from_db()
+    assert gang.credits == 100
+
+
+def test_a_new_contrast_failure_cannot_replace_an_allowed_one():
+    result = {
+        "overflow": 0,
+        "violations": [{"id": "color-contrast", "label": "Cancel"}],
+    }
+    with pytest.raises(AssertionError, match="Cancel"):
+        check_workflow("credits", "dark", result)
+
+
+def test_a_single_pixel_of_page_overflow_fails_the_workflow_check():
+    with pytest.raises(AssertionError, match="campaign"):
+        check_workflow("campaign", "light", {"overflow": 1, "violations": []})

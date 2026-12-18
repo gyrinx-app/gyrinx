@@ -143,6 +143,57 @@ a branch would pull into that subset:
 scripts/changed_test_paths.py origin/main
 ```
 
+### N26 design checks
+
+The Django suite renders every registered component and checks each demo against
+its source. For changes to shared styles, controls or layouts, also compare the
+rendered examples and real player pages. The **N26 design** workflow captures a
+focused set on UI pull requests and keeps the images and measurements for 14
+days. Run it manually with **full** to cover the whole catalogue. CI checks the
+current revision. Compare pixels separately using matching local runs or the
+downloaded artifacts.
+
+For a local comparison, use a clean worktree with the normal project setup.
+Run the following on the target revision first, then on your change using a
+fresh output directory such as `screenshots/after`. In Codex, prefix Python,
+pytest and npm commands with `.codex/run.sh`.
+
+```bash
+source .venv/bin/activate
+playwright install --only-shell chromium
+npm run js
+npm run css-n26
+N26_DESIGN_CAPTURE=screenshots/before python -m pytest -n 0 -s n26/tests/test_design_browser.py
+```
+
+Set `N26_DESIGN_FULL=1` on both runs for all components, gallery destinations
+and a 768px viewport. Both modes cover light and dark at 375px and 1440px,
+including the gang sheet, Hire, a campaign and a rejected credit adjustment in an
+isolated test database. The browser uses a fixed clock, local assets and system
+fallback fonts. Compare on the same OS with the same browser and installed
+fonts. Each capture directory records the Playwright Chromium version.
+
+```bash
+python scripts/compare_n26_design.py screenshots/before screenshots/after logs/review
+```
+
+Open `logs/review/index.html`. Exit 0 means all PNG pixels match,
+1 means a change needs review, and 2 means invalid input. Inspect every change,
+including additions, removals and resizes. Explain intentional differences in
+the PR and check the affected workflow at actual size. Keep captures outside Git.
+
+Each viewport's `measurements.json` records computed colours, gaps, control
+dimensions, typography, overflow and axe findings. Axe checks the demo canvases
+or main content. Horizontal page overflow and new axe violations fail the
+player workflow checks. The allowances in `check_workflow` identify each known
+control by page, theme, rule and label. Remove them as fixes land. The gallery
+also includes intentionally incomplete controls and examples of poor design.
+Review its findings, incomplete checks and controlled scroll regions in context.
+
+Run `npm run lint:n26-design` for the React ratchet. Its `-- --report` mode
+lists source locations and dynamic expressions for inspection. The report
+alone does not enforce the baseline.
+
 ### Per-Worktree Testing
 
 Each worktree has its own database and its own `.venv`. The session hook
