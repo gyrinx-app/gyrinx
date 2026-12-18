@@ -1,6 +1,7 @@
 import {
     Breadcrumbs,
     Field,
+    FieldErrors,
     FormSection,
     Input,
     Text,
@@ -103,30 +104,31 @@ export function SaveScenario(page: SaveScenarioProps) {
             ))}
             <FormSection boxed title="Scenario">
                 {page.scenario.rows.length > 0 ? (
-                    <dl className="divide-y divide-box-border text-sm">
+                    <dl className="divide-y divide-box-border">
                         {page.scenario.rows.map((row) => (
                             <div
                                 key={row.heading}
                                 className="flex items-baseline justify-between gap-4 py-2"
                             >
-                                <dt className="text-muted">{row.heading}</dt>
-                                <dd className="text-right font-medium">
-                                    {row.label}
-                                </dd>
+                                <Text as="dt" variant="supporting">
+                                    {row.heading}
+                                </Text>
+                                <Text
+                                    as="dd"
+                                    variant="small"
+                                    className="text-right"
+                                >
+                                    <Text as="span" variant="emphasis">
+                                        {row.label}
+                                    </Text>
+                                </Text>
                             </div>
                         ))}
                     </dl>
+                ) : page.scenario.tone === "wrong" ? (
+                    <FieldErrors errors={[page.scenario.message]} />
                 ) : (
-                    <Text
-                        variant="small"
-                        className={
-                            page.scenario.tone === "wrong"
-                                ? "text-red-600 dark:text-red-400"
-                                : "text-muted"
-                        }
-                    >
-                        {page.scenario.message}
-                    </Text>
+                    <Text variant="supporting">{page.scenario.message}</Text>
                 )}
             </FormSection>
             <FormSection boxed>
