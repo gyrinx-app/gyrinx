@@ -1181,12 +1181,15 @@ def preview_report(report, *, actor, payload=None):
     if not inputs["participation_confirmed"]:
         errors.append("Confirm which models took part before applying these results.")
     change = sum(amount for amount, _ in credit_events)
+    credits_after = report.gang.credits + change
+    if not report.gang.credits_unlimited and credits_after < 0:
+        errors.append("The gang does not have enough credits to make this correction.")
     plan = PostBattlePlan(
         False,
         errors,
         [],
         report.gang.credits,
-        report.gang.credits + change,
+        credits_after,
         change,
         "",
         inputs,
@@ -1196,8 +1199,6 @@ def preview_report(report, *, actor, payload=None):
         correcting=previous is not None,
         _credit_events=credit_events,
     )
-    if not report.gang.credits_unlimited and plan.credits_after < 0:
-        errors.append("The gang does not have enough credits to make this correction.")
     if report.gang.credits_unlimited:
         plan.credits_before = plan.credits_after = None
     gang_card = build_gang_card(report.gang)
@@ -1331,9 +1332,10 @@ def preview_report(report, *, actor, payload=None):
     for event in LedgerEvent.objects.filter(
         pk__in=kept, kind=LedgerEvent.Kind.TALLIED
     ).exclude(counter_delta=0):
-        earlier_results[kept[str(event.pk)]][str(event.assignment_id)] += (
-            event.counter_delta
-        )
+        if event.counter_delta is not None:
+            earlier_results[kept[str(event.pk)]][str(event.assignment_id)] += (
+                event.counter_delta
+            )
     for _, root, events in plan._removals:
         for event in events:
             if event.kind == LedgerEvent.Kind.TALLIED and event.counter_delta:
