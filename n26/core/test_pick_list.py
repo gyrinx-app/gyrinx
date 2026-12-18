@@ -40,7 +40,6 @@ def offer():
 
 class TestThePickListsProps:
     def test_every_box_says_what_it_is_and_whether_it_is_ticked(self, offer):
-        """A supplied caption and sell-reason pass through; an unset reason stays blank."""
         props = pick_list_props(offer, [], save="Save skills")
         (drawn,) = props["groups"]
         assert (drawn["name"], drawn["caption"]) == ("Agility", "Primary")
@@ -117,4 +116,5 @@ class TestTheOverflowTabs:
             ("Rules", "/rules/", ""),
             ("Notes", "/notes/", "Notes and lore"),
         ]
+        assert switcher.menu_label == "Other tabs"
         assert switcher.heading == "Model screens"
