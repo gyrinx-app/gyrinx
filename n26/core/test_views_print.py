@@ -481,7 +481,6 @@ class TestThePrintPage:
 
 
 def _paper(body):
-    """The print island's document. Card layout is covered in the island tests."""
     return island_props(body, "print-gang")
 
 
@@ -527,8 +526,6 @@ class TestNotesOnPaper:
         paper = _paper(client.get(print_url(gang)).content)
         vex = next(model for model in paper["models"] if model["title"] == "Vex")
         assert "Remember the toxin reroll" in str(vex["foot"]["notes"])
-        # A separate notes card used this as its subtitle. The write-in
-        # label is also "Notes", so a model subtitle must not be that word.
         assert all(model["subtitle"] != "Notes" for model in paper["models"])
 
     def test_each_card_leaves_space_to_write(self, client, tester, gang, written):
@@ -550,7 +547,6 @@ class TestNotesOnPaper:
         paper = _paper(response.content)
         assert "Remember the toxin reroll" not in body
         assert "Meet at the sump gate" not in body
-        # An empty write-in has no text of its own, so the foot is the sign it left.
         assert all(model["foot"] is None for model in paper["models"])
 
     def test_a_config_remembers_the_choice(self, client, tester, gang, written):

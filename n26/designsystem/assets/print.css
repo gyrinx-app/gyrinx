@@ -844,7 +844,6 @@
     }
 }
 
-/* Scenario print keeps the kicker, stack and die size off Tailwind type utilities. */
 .n26-print-scenario-list {
     display: flex;
     flex-direction: column;

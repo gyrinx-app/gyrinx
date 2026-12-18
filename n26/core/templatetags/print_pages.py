@@ -1,5 +1,3 @@
-"""Template adapters for print documents built outside the view."""
-
 from django import template
 
 from n26.core.print_document import scenario_print_document

@@ -1,10 +1,3 @@
-"""JSON documents for the printable gang and scenario sheets.
-
-The islands paint the same print classes the paper stylesheet already
-targets. Values here are display text: marks, separators and sanitised
-notes are resolved before they leave the server.
-"""
-
 from django.template.defaultfilters import capfirst, date
 
 from n26.core.printing import detail_columns
@@ -37,7 +30,6 @@ def gang_print_document(
     include_gang_notes=True,
     crew=False,
 ):
-    """The gang or crew sheet. A supplied header replaces the gang masthead."""
     notes = None
     if include_gang_notes and include_notes and gang.notes:
         rendered = rich_text_nodes(gang.notes)
@@ -63,7 +55,6 @@ def gang_print_document(
 
 
 def crew_print_document(*, gang, battle, sheet, rows, back_url):
-    """The crew paper: a masthead, then the saved cards, with no gang stash."""
     reserves = sheet.reserves
     reserve = str(len(reserves))
     if reserves:
@@ -104,7 +95,6 @@ def crew_print_document(*, gang, battle, sheet, rows, back_url):
 
 
 def scenario_print_document(scenario, back_url):
-    """One card per scenario result, in the order the generator resolved them."""
     return {
         "page": PAGE,
         "orientation": "portrait",
@@ -130,7 +120,6 @@ def scenario_print_document(scenario, back_url):
 
 
 def grouped_columns(card):
-    """Print columns for a card or campaign block, with display parts attached."""
     return [[_group(group) for group in column] for column in detail_columns(card)]
 
 
@@ -209,7 +198,6 @@ def _model(row, *, include_notes):
 
 
 def _given(row):
-    """Use columns the caller already balanced, such as a saved crew card."""
     return [[_group(group) for group in column] for column in row["columns"]]
 
 
@@ -278,7 +266,6 @@ def _cells(cells):
 
 
 def _subname(weapon):
-    """Keep the print table's separators: a semicolon between fittings, not after the last choice."""
     accessories = list(weapon.accessories)
     rows = list(weapon.other_choice_rows)
     if not accessories and not weapon.other_choices:
