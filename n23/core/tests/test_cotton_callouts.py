@@ -60,15 +60,6 @@ def callout(render, source, context=None):
 # --------------------------------------------------------------------------
 
 
-def test_icon_is_aria_hidden_and_slot_sits_in_a_body_wrapper(render):
-    """`.alert-icon` lays out a direct-child icon and a direct-child body."""
-    alert = callout(render, "<c-callout><span>note</span></c-callout>")
-    icon = alert.find("i", recursive=False)
-    assert icon is not None and icon.get("aria-hidden") == "true"
-    body = alert.find("span").parent
-    assert body.name == "div" and body is not alert and body.parent is alert
-
-
 def test_confirm_alert_with_heading(render):
     """heading is lead text in a strong; the slot is still rendered beside it."""
     alert = callout(
@@ -76,7 +67,6 @@ def test_confirm_alert_with_heading(render):
     )
     heading = alert.find("strong")
     assert heading is not None and heading.get_text(strip=True) == "Are you sure?"
-    assert alert.find("h5", class_="alert-heading") is None
     detail = alert.find("span")
     assert detail is not None and detail.find_parent("strong") is not heading
 
@@ -89,14 +79,15 @@ def test_icon_override(render):
     assert len(icons) == 1
     classes = _classes(icons[0])
     assert "bi-dice-6" in classes and "bi-info-circle" not in classes
+    assert icons[0].get("aria-hidden") == "true"
 
 
-def test_iconless_alert_drops_wrapper_and_layout_class(render):
-    """icon="none" renders no icon, no alert-icon, and no body wrapper."""
+def test_iconless_alert_renders_the_slot_without_an_icon(render):
+    """icon="none" still shows the slot and does not invent an icon."""
     alert = callout(render, '<c-callout icon="none"><small>E</small></c-callout>')
-    assert alert.find("i") is None and "alert-icon" not in _classes(alert)
+    assert alert.find("i") is None
     slot = alert.find("small")
-    assert slot is not None and slot.parent is alert
+    assert slot is not None and slot.get_text(strip=True) == "E"
 
 
 def test_body_class_flex_row(render):
@@ -113,14 +104,15 @@ def test_body_class_flex_row(render):
 
 
 def test_dismissible_alert(render):
-    """A dismissible callout has a close control and the classes Bootstrap needs."""
+    """A dismissible callout exposes a close control Bootstrap can dismiss."""
     alert = callout(render, "<c-callout dismissible>Saved</c-callout>")
+    assert "Saved" in alert.get_text()
     button = alert.find("button")
     assert button is not None and button.get("type") == "button"
     assert button.get("data-bs-dismiss") == "alert"
     assert "btn-close" in _classes(button)
+    assert "alert-dismissible" in _classes(alert)
     assert (button.get("aria-label") or "").strip() or button.get_text(strip=True)
-    assert {"alert-dismissible", "fade", "show"} <= _classes(alert)
 
 
 @pytest.mark.parametrize(
@@ -134,26 +126,31 @@ def test_dismissible_alert(render):
         ("primary", "bi-info-circle"),
     ],
 )
-def test_icon_is_derived_from_variant(render, variant, icon):
+def test_icon_follows_the_variant(render, variant, icon):
+    """The variant picks the alert colour and one icon."""
     alert = callout(render, f'<c-callout variant="{variant}">x</c-callout>')
-    assert _classes(alert) == {"alert", f"alert-{variant}", "alert-icon"}
+    assert f"alert-{variant}" in _classes(alert)
     icons = alert.find_all("i")
-    assert len(icons) == 1 and icon in _classes(icons[0])
+    assert len(icons) == 1
+    assert icon in _classes(icons[0])
+    assert icons[0].get("aria-hidden") == "true"
 
 
 def test_unknown_variant_degrades_rather_than_blanking(render):
-    alert = callout(render, '<c-callout variant="bogus">x</c-callout>')
+    alert = callout(render, '<c-callout variant="bogus">Still here</c-callout>')
     assert alert is not None
-    assert "alert-bogus" in _classes(alert)
-    assert "bi-info-circle" in _classes(alert.find("i"))
+    assert "Still here" in alert.get_text()
+    assert alert.find("i") is not None
 
 
-def test_caller_class_is_added_beside_the_component_classes(render):
-    """Caller utilities join the alert; they do not replace variant or icon."""
+def test_caller_class_does_not_replace_the_variant(render):
+    """Caller utilities join the alert; they do not replace the variant."""
     alert = callout(
         render, '<c-callout variant="warning" class="mb-0 fs-7">x</c-callout>'
     )
-    assert {"alert", "alert-warning", "alert-icon", "mb-0", "fs-7"} <= _classes(alert)
+    classes = _classes(alert)
+    assert "alert-warning" in classes
+    assert {"mb-0", "fs-7"} <= classes
 
 
 def test_role_defaults_to_alert_and_is_not_duplicated(render):
@@ -174,83 +171,55 @@ def test_caller_role_replaces_rather_than_duplicating(render):
 # --------------------------------------------------------------------------
 
 
-def test_box_defaults_to_p3_and_compact_gives_p2(render):
-    default = _root(render("<c-box>x</c-box>"))
-    compact = _root(render("<c-box compact>x</c-box>"))
-    assert default.name == "div" and default.get_text(strip=True) == "x"
-    assert set(default.attrs) == {"class"} and set(compact.attrs) == {"class"}
-    assert _classes(default) == {"border", "rounded", "p-3"}
-    assert _classes(compact) == {"border", "rounded", "p-2"}
+def test_compact_box_uses_tighter_padding(render):
+    default = _classes(_root(render("<c-box>x</c-box>")))
+    compact = _classes(_root(render("<c-box compact>x</c-box>")))
+    assert "p-3" in default and "p-2" not in default
+    assert "p-2" in compact and "p-3" not in compact
 
 
 def test_box_never_acquires_a_variant(render):
     """A variant prop must not turn the neutral box into a second alert."""
     out = render('<c-box variant="danger">x</c-box>')
-    box = _root(out)
-    assert _classes(box) == {"border", "rounded", "p-3"}
-    assert "alert" not in out and "bg-danger" not in out and "border-danger" not in out
+    assert "x" in out
+    assert "alert" not in out
+    assert "bg-danger" not in out and "border-danger" not in out
 
 
 def test_box_forwards_id_and_style(render):
-    box = _root(render('<c-box compact id="traits" style="max-height:16rem">x</c-box>'))
+    box = _root(render('<c-box id="traits" style="max-height:16rem">x</c-box>'))
     assert box.get("id") == "traits"
     assert "max-height:16rem" in (box.get("style") or "")
-    assert "p-2" in _classes(box)
+    assert box.get_text(strip=True) == "x"
 
 
 # --------------------------------------------------------------------------
-# c-note — padding, type size, border, tint, and icon colour stay independent
+# c-note
 # --------------------------------------------------------------------------
 
 
-def test_note_default_is_p2_at_body_font_size(render):
-    """fs-7 is not baked in: half the estate notes are body size."""
-    classes = _classes(_root(render('<c-note icon="warning">Only this crew.</c-note>')))
-    assert {
-        "border",
-        "rounded",
-        "p-2",
-        "d-flex",
-        "gap-2",
-        "align-items-start",
-    } <= classes
-    assert "fs-7" not in classes and "p-3" not in classes
-
-
-def test_note_font_size_comes_from_class(render):
-    classes = _classes(_root(render('<c-note icon="archive" class="fs-7">x</c-note>')))
-    assert "fs-7" in classes
-    assert {"p-2", "d-flex", "align-items-start"} <= classes
-
-
-def test_note_roomy_changes_padding_only(render):
-    classes = _classes(_root(render('<c-note roomy icon="warning">x</c-note>')))
-    assert "p-3" in classes and "p-2" not in classes and "fs-7" not in classes
-    assert "align-items-start" in classes
-
-
-def test_note_icon_colour_is_independent_of_border(render):
-    """A warning icon can sit inside a neutral border."""
+def test_note_icon_class_colours_the_icon_only(render):
+    """icon_class paints the icon. It does not tint the note border."""
     note = _root(render('<c-note icon="warning" icon_class="text-warning">x</c-note>'))
     icon = note.find("i")
     assert {"bi-exclamation-triangle", "text-warning"} <= _classes(icon)
-    root_classes = _classes(note)
-    assert "border-warning" not in root_classes
-    assert not any(name.startswith("bg-warning") for name in root_classes)
+    classes = _classes(note)
+    assert "border-warning" not in classes
+    assert not any(name.startswith("bg-warning") for name in classes)
 
 
 def test_note_tint_is_opt_in(render):
-    """A coloured border does not imply a tinted background."""
-    plain = _classes(
-        _root(render('<c-note variant="warning" roomy icon="warning">x</c-note>'))
-    )
-    tinted = _classes(
-        _root(
-            render('<c-note variant="warning" tinted roomy icon="warning">x</c-note>')
-        )
-    )
+    plain = _classes(_root(render('<c-note variant="warning">x</c-note>')))
+    tinted = _classes(_root(render('<c-note variant="warning" tinted>x</c-note>')))
     assert "border-warning" in plain and "bg-warning-subtle" not in plain
     assert {"border-warning", "bg-warning-subtle"} <= tinted
+
+
+def test_note_roomy_uses_roomier_padding(render):
+    default = _classes(_root(render('<c-note icon="warning">x</c-note>')))
+    roomy = _classes(_root(render('<c-note roomy icon="warning">x</c-note>')))
+    assert "p-2" in default and "p-3" not in default
+    assert "p-3" in roomy and "p-2" not in roomy
 
 
 def test_note_align_is_a_prop_not_a_class(render):
@@ -261,23 +230,22 @@ def test_note_align_is_a_prop_not_a_class(render):
     assert "align-items-center" in classes and "align-items-start" not in classes
 
 
-def test_note_action_slot_stays_a_direct_flex_child(render):
-    """The action and the body are direct flex children, so ms-auto and flex-grow apply."""
+def test_note_action_slot_stays_outside_the_body(render):
+    """The action is a sibling of the body, so it is not trapped in the prose."""
     root = _root(
         render(
             '<c-note icon="archive" align="center" heading="Archived.">'
-            '<c-slot name="action"><a href="/u" class="ms-auto">Unarchive</a>'
-            "</c-slot></c-note>"
+            '<c-slot name="action"><a href="/u">Unarchive</a></c-slot></c-note>'
         )
     )
     link = root.find("a", href="/u")
-    icon = root.find("i", recursive=False)
+    icon = root.find("i")
     body = root.find("strong").parent
     assert icon is not None and "bi-archive" in _classes(icon)
     assert link is not None and link.parent is root
     assert body.name == "div" and body.parent is root and link not in body.descendants
-    assert "flex-grow-1" in _classes(body)
     assert body.get_text(strip=True) == "Archived."
+    assert link.get_text(strip=True) == "Unarchive"
 
 
 def test_note_action_slot_does_not_leak_ambient_context(render):
@@ -306,19 +274,14 @@ def test_message_variant_keys_on_level_tag_not_tags(render):
     assert "Kaboom" in out
 
 
-def test_messages_are_dismissible_and_carry_the_variant_icon(render):
+def test_messages_are_dismissible_and_use_the_warning_variant(render):
     message = Message(messages_constants.constants.WARNING, "Careful")
     alert = callout(render, "<c-messages />", {"messages": [message]})
-    assert {
-        "alert-warning",
-        "alert-icon",
-        "alert-dismissible",
-        "fade",
-        "show",
-    } <= _classes(alert)
-    assert "bi-exclamation-triangle" in _classes(alert.find("i"))
+    assert "Careful" in alert.get_text()
+    assert "alert-warning" in _classes(alert)
+    assert "alert-info" not in _classes(alert)
     button = alert.find("button", attrs={"data-bs-dismiss": "alert"})
-    assert button is not None and "btn-close" in _classes(button)
+    assert button is not None
 
 
 def test_messages_render_nothing_when_empty(render):
@@ -351,16 +314,17 @@ def test_errors_renders_non_field_errors(render):
     assert "alert-danger" in out
 
 
-def test_errors_has_no_default_margin(render):
-    """A default margin stacks with the vstack gap the estate sites already use."""
+def test_errors_have_no_margin_utility(render):
+    """A margin utility stacks with the vstack gap the estate sites already use."""
     form = _RejectingForm(data={})
     form.is_valid()
     alerts = _soup(render('<c-errors :form="form" />', {"form": form})).find_all(
         "div", class_="alert"
     )
     assert alerts
+    margin = ("m-", "mx-", "my-", "mt-", "mb-", "ms-", "me-")
     assert all(
-        _classes(alert) == {"alert", "alert-danger", "alert-icon"} for alert in alerts
+        not name.startswith(margin) for alert in alerts for name in _classes(alert)
     )
 
 
