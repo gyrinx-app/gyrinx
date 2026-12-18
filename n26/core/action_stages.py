@@ -415,6 +415,32 @@ def _submitted_review(record, token):
 def _review_payments(record):
     target = record.review.get("target")
     unit_charges = {}
+    breakdowns = {}
+    free_payment = ()
+    if isinstance(target, dict) and target.get("care") and target["plan"] != "decline":
+        from n26.core.action_flow import Fact, PaymentTally
+        from n26.core.medical_care import treatment_charges
+
+        cost = next(
+            (
+                part["amount"]
+                for part in record.review.get("price", [])
+                if part["resource"] == "credits"
+            ),
+            0,
+        )
+        charges = treatment_charges(target)
+        if cost:
+            extra = cost - target["price"]
+            if extra > 0:
+                charges.append(Fact("Action price", f"{extra}¢"))
+            breakdowns[Balance(Resource.CREDITS, str(record.gang_id))] = charges
+        else:
+            free_payment = (
+                PaymentTally(
+                    (*charges, Fact("This action", "0¢", ruled=True, strong=True))
+                ),
+            )
     if isinstance(target, dict) and target.get("effects") and "unit_price" in target:
         unit_charges[Balance(Resource.CREDITS, str(record.gang_id))] = UnitCharge(
             len(target["effects"]),
@@ -444,8 +470,6 @@ def _review_payments(record):
                 )
             ),
         )
-    else:
-        free_payment = ()
     return free_payment + payment_tallies(
         Quote(
             tuple(
@@ -464,6 +488,7 @@ def _review_payments(record):
             )
         ),
         unit_charges=unit_charges,
+        breakdowns=breakdowns,
     )
 
 
@@ -779,12 +804,24 @@ def _review_choice(record, *, include_roll=True):
     if "table_name" in target and isinstance(
         record.outcome.operation, GenerateGangTactic
     ):
+        from n26.library.models import Dice
+
         gained = record.review.get("generated_tactic")
         return {
             "label": "Gang Tactic" if gained else "Gang Tactics table",
             "title": gained["name"] if gained else target["table_name"],
+            "rolls": [
+                {
+                    "dice": target["dice_label"],
+                    "total": gained["roll"],
+                    "faces": list(Dice.faces(target.get("dice"), gained["roll"])),
+                    "description": target["table_name"],
+                }
+            ]
+            if gained
+            else [],
             "description": (
-                f"{target['table_name']} · {target['dice_label']} roll {gained['roll']}"
+                ""
                 if gained
                 else f"Roll {target['dice_label']} and add one new tactic to the gang."
             ),
@@ -947,7 +984,7 @@ def _applied_facts(record):
         "review_choice": choice,
         "receipt": receipt,
         "payment_tallies": _review_payments(record)
-        if record.payment_id and applied_review
+        if applied_review and (record.payment_id or not record.review.get("price"))
         else (),
         "change_preview": [
             change
@@ -2192,15 +2229,17 @@ def _review(command, fighter, record, *, correction, start_form=None, start=None
         if rolls_result
         else "Confirm"
     )
-    if (
-        isinstance(record.review.get("target"), dict)
-        and "branches" in record.review["target"]
-    ):
+    target = review_record.review.get("target")
+    if generates_tactic and isinstance(target, dict) and target.get("dice_label"):
+        roll_label = f"Roll {target['dice_label']}"
+    if checks_model and isinstance(target, dict) and not target.get("automatic"):
         price = record.review.get("price", [])
         roll_label = (
             f"Pay {price[0]['amount']}¢ and roll"
             if len(price) == 1 and price[0]["resource"] == "credits"
-            else "Roll check"
+            else "Roll D6"
+            if target.get("treatment")
+            else "Roll 2D6"
         )
     return _page(
         command,

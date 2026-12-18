@@ -3,12 +3,18 @@ import { choiceRecipes } from "./ChoiceRecipes";
 
 const recipe = choiceRecipes.rollResult;
 
-function Die({ value }: { value: number }) {
+export function Die({
+    value,
+    compact = false,
+}: {
+    value: number;
+    compact?: boolean;
+}) {
     const die = choiceRecipes.die;
     const faces = die.faces as Record<string, readonly boolean[]>;
     return (
         <span
-            className={recipe.face}
+            className={compact ? `${die.root} text-3xl` : recipe.face}
             role="img"
             aria-label={`A die showing ${value}`}
         >
@@ -61,7 +67,9 @@ export function RollResult({
                         ) : (
                             `Rolled ${total}`
                         )}{" "}
-                        <span className={recipe.diceLabel}>
+                        <span
+                            className={`${recipe.diceLabel} whitespace-nowrap`}
+                        >
                             {dice === "2D6" ? "on" : "on a"} {dice}
                         </span>
                     </span>
