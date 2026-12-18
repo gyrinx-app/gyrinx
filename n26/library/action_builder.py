@@ -364,9 +364,7 @@ def _outcome(spec, *, warn_selected_fighter):
     elif kind == "roll_for_result":
         from n26.library.roll_tables import compile_table
 
-        operation = compile_table(
-            spec.get("table"), lambda key: _choice(Counter, key, "counter")
-        )
+        operation = compile_table(spec.get("table"), _choice)
     elif kind == "record_action":
         guidance = spec.get("guidance", "")
         if not isinstance(guidance, str):
@@ -560,6 +558,13 @@ def create_from_draft(raw):
     if not isinstance(warn, bool):
         raise ValidationError("Choose a valid selected fighter warning.")
     outcomes = [_outcome(spec, warn_selected_fighter=warn) for spec in specs]
+    if not ended_cycle and any(
+        row.roll_for_result_id and row.roll_for_result.participant_action_id
+        for row in outcomes
+    ):
+        raise ValidationError(
+            "Start this action from an ended cycle to include a previous participant."
+        )
     if not ended_cycle and any(
         row.apply_changes_id
         and row.apply_changes.changes.filter(

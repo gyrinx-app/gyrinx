@@ -6,6 +6,7 @@ import {
     Alert,
     ButtonLink,
     FormSection,
+    LiveRegion,
     Icon,
     Stack,
     Table,
@@ -79,6 +80,8 @@ export function ActionAttempts({ attempts }: { attempts: Attempt[] }) {
 type TallyFact = ComponentProps<typeof Tally>["facts"][number];
 
 type CheckOutcome = {
+    participantItems?: number[];
+    gangEffect?: string;
     result: string;
     label: string;
     summary?: string;
@@ -101,7 +104,18 @@ export type ActionFactsData = {
         meta: string;
         details?: string[];
         groups?: CheckOutcome[];
-        modifiers?: { label: string; amount: number }[];
+        dice?: string;
+        calculation?: TallyFact[];
+        choice?: {
+            label: string;
+            current: string;
+            options: { value: string; label: string }[];
+        } | null;
+        previous?: {
+            label: string;
+            options: { value: string; label: string }[];
+        } | null;
+        modifiers?: { label: string; amount: number; source?: string }[];
         source?: string;
         roll?: number | null;
         rolls?: {
@@ -204,9 +218,15 @@ function ActionSummary({ facts: f }: { facts: ActionFactsData }) {
                         )}
                         {selected && (
                             <div className={recipe.selection}>
-                                <h3 className={recipe.title}>
-                                    {selected.title}
-                                </h3>
+                                {selected.calculation ? (
+                                    <LiveRegion>
+                                        <Tally facts={selected.calculation} />
+                                    </LiveRegion>
+                                ) : (
+                                    <h3 className={recipe.title}>
+                                        {selected.title}
+                                    </h3>
+                                )}
                                 {selected.details && (
                                     <ul className={recipe.description}>
                                         {selected.details.map(

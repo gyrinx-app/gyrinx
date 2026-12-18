@@ -5203,3 +5203,170 @@ def test_roll_table_signed_review_and_replay(
     assert held.counter_value.value == (5 if earned else 0)
     gang.refresh_from_db()
     assert_reconciled(gang)
+
+
+@pytest.mark.parametrize(
+    "choice,adjustment,reward,case",
+    [
+        ("North", 2, True, "one"),
+        ("South", -2, False, "one"),
+        ("South", -2, True, "several"),
+        ("North", 0, True, "absent"),
+        ("North", 2, True, "stale"),
+        ("North", 2, True, "unavailable"),
+    ],
+)
+def test_cycle_roll_context(
+    ended_sequence,
+    player,
+    client,
+    make_profile,
+    monkeypatch,
+    choice,
+    adjustment,
+    reward,
+    case,
+):
+    import json
+
+    from n26.core.models import Assignment
+    from n26.core.operations import operation
+    from n26.library import authoring
+    from n26.library.action_builder import create_from_draft
+    from n26.library.models import Dice
+    from n26.tests.sandbox.actions import hire
+
+    gang, first, start = ended_sequence
+    helper = hire(gang, make_profile("Volunteer"), "Mara")
+    counter = authoring.create_counter("Scout points")
+    kind = authoring.create_slot_type("Direction")
+    options = {
+        name: authoring.create_pickable(name, kind) for name in ["North", "South"]
+    }
+    route = authoring.create_picklist("Route", kind, members=options.values())
+
+    def create(name, spec):
+        return create_from_draft(
+            json.dumps(
+                dict(
+                    name=name,
+                    timing="post_cycle",
+                    requiresEndedCycle=True,
+                    useMode="free",
+                    acquisitionPrice="0",
+                    outcomes=[dict(name=name, **spec)],
+                )
+            )
+        )
+
+    previous = create("Scout", {"operation": "record_action"})
+    action = create(
+        "Navigate",
+        {
+            "operation": "roll_for_result",
+            "table": {
+                "dice": "d6",
+                "previous": str(previous.pk),
+                "picklist": str(route.pk),
+                "modifiers": [
+                    {"label": "Known route", "source": "same", "amount": 2},
+                    {"label": "New route", "source": "different", "amount": -2},
+                ],
+                "results": [
+                    {
+                        "name": "Lost",
+                        "bands": [{"kind": "below", "value": 3}],
+                        "gangEffect": "clear",
+                    },
+                    {
+                        "name": "Arrival",
+                        "bands": [{"kind": "above", "value": 4}],
+                        "gangEffect": "set",
+                        "changes": [
+                            {
+                                "kind": "counter",
+                                "counter": str(counter.pk),
+                                "amount": 3,
+                                "mode": "add",
+                                "recipient": "participant",
+                                "dice": "d3",
+                            }
+                        ],
+                    },
+                ],
+            },
+        },
+    )
+    with operation(gang, actor=player) as op:
+        op.assign(previous, miniature=helper)
+        op.assign(action, miniature=first)
+        if case != "absent":
+            op.assign(options["North"], gang=gang)
+        held = op.assign(counter, miniature=helper)
+        op.open_counter(held, 0)
+
+    def scout(fighter):
+        page = start(previous, fighter)
+        response = client.post(page["commandHref"], page["values"])
+        assert response.status_code == 200
+        return client.get(response.json()["nextUrl"], follow=True).context[
+            "action_props"
+        ]["facts"]
+
+    if case != "absent":
+        completed = scout(helper)
+    if case == "several":
+        extra = hire(gang, make_profile("Backup"), "Rune")
+        with operation(gang, actor=player) as op:
+            op.assign(previous, miniature=extra)
+            op.open_counter(op.assign(counter, miniature=extra), 0)
+        scout(extra)
+        missing = hire(gang, make_profile("Reserve"), "Fern")
+        with operation(gang, actor=player) as op:
+            op.assign(previous, miniature=missing)
+        scout(missing)
+    page = start(action)
+    review = page["facts"]["reviewChoice"]
+    assert {"roll_modifiers", "roll_choice", "roll_participant"} <= set(page["fields"])
+    assert [o["label"] for o in review["previous"]["options"]] == (
+        [] if case == "absent" else ["Mara", "Rune"] if case == "several" else ["Mara"]
+    )
+    assert review["choice"]["current"] == (
+        "" if case == "absent" else str(options["North"].pk)
+    )
+    rolls = iter([6 if reward else 3, 2])
+    monkeypatch.setattr(Dice, "roll", lambda dice: next(rolls))
+    body = {**page["values"], "roll_choice": str(options[choice].pk)}
+    if case == "several":
+        body["roll_participant"] = str(helper.pk)
+    if case == "unavailable":
+        authoring.revise(options["North"], staged=True)
+        response = client.post(page["commandHref"], body)
+        assert response.status_code in (400, 409, 422), response.content
+        assert next(rolls) == 6
+        return
+    if case == "stale":
+        undo = client.get(completed["undo_href"]).context["action_props"]
+        assert client.post(undo["commandHref"], undo["values"]).status_code == 200
+        response = client.post(page["commandHref"], body)
+        assert response.status_code in (400, 409, 422), response.content
+        assert next(rolls) == 6
+        return
+    response = client.post(page["commandHref"], body)
+    assert response.status_code == 200, response.content
+    receipt = client.get(response.json()["nextUrl"], follow=True).context[
+        "action_props"
+    ]["facts"]["reviewChoice"]
+    if case == "absent":
+        assert len(receipt["rolls"]) == 1
+    assert f"{adjustment:+}" in receipt["rolls"][0]["description"]
+    assert client.post(page["commandHref"], body).json()["replayed"]
+    held.refresh_from_db()
+    assert held.counter_value.value == (5 if reward and case != "absent" else 0)
+    assert list(
+        Assignment.objects.filter(
+            gang=gang, archived=False, pickable__slot_type=kind
+        ).values_list("pickable__name", flat=True)
+    ) == ([choice] if reward else [])
+    gang.refresh_from_db()
+    assert_reconciled(gang)

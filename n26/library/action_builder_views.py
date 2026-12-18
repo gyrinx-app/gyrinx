@@ -28,6 +28,7 @@ from n26.library.models import (
     Modifier,
     Outcome,
     Pickable,
+    Picklist,
     Profile,
     ProfileType,
     RankTable,
@@ -362,6 +363,7 @@ def new_action(request):
                 "medicalCare": _options(MedicalCare),
                 "effectBundles": _options(Hidden),
                 "injuryResults": _options(Pickable, slot_type__is_lasting_effect=True),
+                "gangPicklists": _options(Picklist),
                 "postCycleActions": _options(Action, timing=Action.Timing.POST_CYCLE),
                 "statuses": [
                     {"value": value, "label": label} for value, label in Status.choices

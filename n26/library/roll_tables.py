@@ -2,7 +2,7 @@
 
 from django.core.exceptions import ValidationError
 
-from n26.library.models import Dice
+from n26.library.models import Action, Counter, Dice, Picklist, RollResult
 
 DICE = (Dice.D3, Dice.D6, Dice.TWO_D6)
 
@@ -33,16 +33,42 @@ def _number(value):
     return number
 
 
-def compile_table(spec, counter):
+def compile_table(spec, choice):
     from n26.library import authoring
 
     if not isinstance(spec, dict) or spec.get("dice") not in DICE:
         raise ValidationError("Choose the dice to roll.")
     dice = spec["dice"]
-    modifiers = [
-        {"label": _label(m.get("label")), "amount": _number(m.get("amount"))}
-        for m in _rows(spec.get("modifiers", []))
-    ]
+    picklist = (
+        choice(Picklist, spec["picklist"], "gang picklist")
+        if spec.get("picklist")
+        else None
+    )
+    if picklist and not picklist.members.exists():
+        raise ValidationError("Add options to the gang picklist first.")
+    previous = (
+        choice(Action, spec["previous"], "previous action")
+        if spec.get("previous")
+        else None
+    )
+    if previous and previous.timing != Action.Timing.POST_CYCLE:
+        raise ValidationError(
+            "Choose a post-cycle action for the previous participant."
+        )
+    modifiers = []
+    for row in _rows(spec.get("modifiers", [])):
+        source = row.get("source", "manual")
+        if source not in ("manual", "same", "different") or (
+            source != "manual" and not picklist
+        ):
+            raise ValidationError("Choose a gang picklist to compare selections.")
+        modifier = {
+            "label": _label(row.get("label")),
+            "amount": _number(row.get("amount")),
+        }
+        if source != "manual":
+            modifier["source"] = source
+        modifiers.append(modifier)
     results = []
     natural = set()
     intervals = []
@@ -103,14 +129,27 @@ def compile_table(spec, counter):
                 "set",
             ):
                 change = authoring.counter_change(
-                    counter(item.get("counter")), item["mode"], amount
+                    choice(Counter, item.get("counter"), "counter"),
+                    item["mode"],
+                    amount,
                 )
             else:
                 raise ValidationError(
                     "Choose a counter change or a positive credit reward."
                 )
-            changes.append((change, reward))
-        results.append((name, bands, changes))
+            recipient = item.get("recipient", "actor")
+            if recipient not in ("actor", "participant") or (
+                recipient == "participant"
+                and (not previous or item["kind"] != "counter")
+            ):
+                raise ValidationError(
+                    "Choose a previous action to change its participant’s counter."
+                )
+            changes.append((change, reward, recipient == "participant"))
+        effect = result.get("gangEffect", "")
+        if effect not in RollResult.GangEffect.values or (effect and not picklist):
+            raise ValidationError("Choose a gang picklist before changing a selection.")
+        results.append((name, bands, changes, effect))
     expected = -float("inf")
     for low, high in sorted(intervals):
         if low != expected:
@@ -120,4 +159,6 @@ def compile_table(spec, counter):
         expected = high + 1
     if expected != float("inf"):
         raise ValidationError("Include both an upper and a lower open-ended result.")
-    return authoring.roll_for_result(dice, modifiers, results)
+    return authoring.roll_for_result(
+        dice, modifiers, results, gang_picklist=picklist, participant_action=previous
+    )

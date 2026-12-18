@@ -1902,3 +1902,60 @@ test("confirmed modifier choices are submitted with the roll", async () => {
         new FormData(container.querySelector("form")!).get("roll_modifiers"),
     ).toBe("0");
 });
+
+test("the current gang pick determines the adjustment without a checkbox", async () => {
+    const { container } = render(
+        <ActionWorkflow
+            {...props}
+            facts={{
+                ...props.facts,
+                stage: "review",
+                roll: null,
+                reviewChoice: {
+                    title: "Roll D6",
+                    dice: "D6",
+                    label: "",
+                    description: "",
+                    meta: "",
+                    choice: {
+                        label: "Route",
+                        current: "a",
+                        options: [
+                            { label: "North", value: "a" },
+                            { label: "South", value: "b" },
+                        ],
+                    },
+                    previous: {
+                        label: "Scout",
+                        options: [{ label: "Rune", value: "r" }],
+                    },
+                    groups: [
+                        {
+                            result: "0",
+                            label: "4+",
+                            items: ["Set", "gains D3+3 Points"],
+                            participantItems: [1],
+                            gangEffect: "set",
+                        },
+                    ],
+                    modifiers: [
+                        { label: "Known", source: "same", amount: 2 },
+                        { label: "Unknown", source: "different", amount: -2 },
+                    ],
+                },
+            }}
+        />,
+    );
+    const north = screen.getByRole("radio", { name: /North.*Current/ });
+    expect(screen.getByText(/completed Scout this cycle/)).toBeTruthy();
+    await userEvent.click(north);
+    expect(screen.getByText("D6 + 2")).toBeTruthy();
+    expect(screen.getByText("Keep North")).toBeTruthy();
+    await userEvent.click(screen.getByRole("radio", { name: /South/ }));
+    expect(screen.getByText("D6 − 2")).toBeTruthy();
+    expect(screen.getByText("North → South")).toBeTruthy();
+    expect(screen.getByText("Rune gains D3+3 Points")).toBeTruthy();
+    expect(
+        new FormData(container.querySelector("form")!).get("roll_choice"),
+    ).toBe("b");
+});

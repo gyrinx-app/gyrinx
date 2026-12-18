@@ -2052,9 +2052,10 @@ def _review(command, fighter, record, *, correction, start_form=None, start=None
     if command.submitted and form.is_valid():
         reviewed = _submitted_review(record, form.cleaned_data["review"])
         if rolls_result:
-            reviewed["review"]["target"]["selected"] = command.data.get(
-                "roll_modifiers", ""
-            )
+            reviewed["review"]["target"]["selected"] = {
+                key: command.data.get("roll_" + key, "")
+                for key in ("modifiers", "choice", "participant")
+            }
         # Use the target shown on the signed review, including edits made since the draft.
         review_record = copy(record)
         review_record.review = reviewed["review"]
