@@ -335,6 +335,70 @@ test("distinguishes literal inline fills from player colours and token reference
     assert.equal(review.length, 2);
 });
 
+test("finds fixed colours beside tokens and inside gradients without flagging URLs", () => {
+    const { findings, review } = scan(
+        path,
+        `
+        const Page = () => <>
+            <div style={{ border: "var(--width) solid #f00", outlineColor: "var(--line, #fff)" }} />
+            <div className="[border:var(--width)_solid_#f00] bg-[#fff]/[0.5]" />
+            <div style={{ background: "linear-gradient(#fff,#000)", backgroundImage: "linear-gradient(var(--accent), rgb(30 50 70))" }} />
+            <div className="bg-[linear-gradient(#fff,#000)] bg-[linear-gradient(var(--ink),oklch(55%_0.3_20))]" />
+            <div style={{ background: "url(#abc) var(--surface)", fill: "url('#fff')", stroke: "var(--ink)" }} />
+            <div className="bg-[linear-gradient(var(--ink),var(--surface))] bg-[url(#aaa)]" />
+        </>;
+        `,
+    );
+    assert.deepEqual(
+        findings.map(({ details }) => details),
+        [
+            ["style.border", "style.outlineColor"],
+            ["[border:var(--width)_solid_#f00]", "bg-[#fff]/[0.5]"],
+            ["style.background", "style.backgroundImage"],
+            [
+                "bg-[linear-gradient(#fff,#000)]",
+                "bg-[linear-gradient(var(--ink),oklch(55%_0.3_20))]",
+            ],
+        ],
+    );
+    assert.deepEqual(review, []);
+});
+
+test("leaves interpolated player colour channels for review", () => {
+    const { findings, review } = scan(
+        path,
+        "const Page = ({ house }) => <div style={{ backgroundColor: `rgb(${house.red} ${house.green} ${house.blue})` }} />;",
+    );
+    assert.deepEqual(findings, []);
+    assert.equal(review.length, 1);
+});
+
+test("checks each possible style object and leaves unknown values for review", () => {
+    const { findings, review } = scan(
+        path,
+        `
+        const active = { borderColor: "#fff" };
+        const Page = ({ selected, style }) => <>
+            <div style={selected ? active : { background: "#000" }} />
+            <div style={selected && active} />
+            <div style={style || { fill: "#abc" }} />
+            <div style={{ ...active, stroke: "var(--ink)" }} />
+            <div style={selected ? { stroke: "var(--ink)" } : undefined} />
+        </>;
+        `,
+    );
+    assert.deepEqual(
+        findings.map(({ details }) => details),
+        [
+            ["style.background", "style.borderColor"],
+            ["style.borderColor"],
+            ["style.fill"],
+            ["style.borderColor"],
+        ],
+    );
+    assert.equal(review.length, 1);
+});
+
 test("requires the dots-and-chevron trigger for feature action menus", () => {
     const { findings } = scan(
         path,

@@ -3,6 +3,7 @@ import { createHash } from "node:crypto";
 import { readFileSync, readdirSync, writeFileSync } from "node:fs";
 import { dirname, normalize, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
+import valueParser from "postcss-value-parser";
 import { parseSync } from "rolldown/utils";
 import { scanHooks } from "./check_n26_react_hooks.mjs";
 
@@ -76,18 +77,31 @@ const typographyProperty =
 // Text colours already belong to the typography rule. An arbitrary length,
 // CSS variable or SVG fragment reference can be a legitimate utility.
 const colourUtility =
-    /^(?:(?:bg|border(?:-[xysetrbl])?|ring(?:-offset)?|outline|accent|fill|stroke|decoration|caret|divide|from|via|to)-\[(?:color:)?|\[(?:background|border(?:-top|-right|-bottom|-left)?|outline|fill|stroke)(?:-color)?:)(.+)\](?:\/.*)?$/;
+    /^(?:(?:bg|border(?:-[xysetrbl])?|ring(?:-offset)?|outline|accent|fill|stroke|decoration|caret|divide|from|via|to)-\[(?:color:)?|\[(?:background(?:-image)?|border(?:-top|-right|-bottom|-left)?|outline|fill|stroke)(?:-color)?:)(.+?)\](?:\/.*)?$/;
 const colourProperty =
-    /^(?:background|border(?:Top|Right|Bottom|Left)?|outline|fill|stroke|[a-z]\w*Color)$/;
+    /^(?:background(?:Image)?|border(?:Top|Right|Bottom|Left)?|outline|fill|stroke|[a-z]\w*Color)$/;
 
 function literalColour(value) {
-    return (
-        value &&
-        !value.includes("var(") &&
-        /(?:^|[ _])(?:#(?:[\da-f]{3,4}|[\da-f]{6}|[\da-f]{8})(?=$|[ _])|(?:rgba?|hsla?|hwb|oklab|oklch|lab|lch|color)\([^)]+\))/i.test(
-            value,
+    // Inspect gradient stops and var() fallbacks separately. A token can supply
+    // the channels of a colour function, or just the width of a fixed border.
+    function fixed(node) {
+        if (node.type === "word")
+            return /^#(?:[\da-f]{3,4}|[\da-f]{6}|[\da-f]{8})$/i.test(
+                node.value,
+            );
+        if (node.type !== "function" || node.value.toLowerCase() === "url")
+            return false;
+        if (
+            !node.unclosed &&
+            /^(?:rgba?|hsla?|hwb|oklab|oklch|lab|lch|color)$/i.test(
+                node.value,
+            ) &&
+            !valueParser.stringify(node.nodes).includes("var(")
         )
-    );
+            return true;
+        return node.nodes.some(fixed);
+    }
+    return valueParser(value).nodes.some(fixed);
 }
 
 // Tailwind variants end at top-level colons. Selectors and arbitrary values
@@ -364,6 +378,30 @@ export function scan(path, content) {
         }
     }
 
+    function* styleProperties(expression, unknown, seen = new Set()) {
+        const value = localValue(expression);
+        if (!value || seen.has(value)) {
+            unknown();
+            return;
+        }
+        const parents = new Set([...seen, value]);
+        if (value.type === "ConditionalExpression") {
+            yield* styleProperties(value.consequent, unknown, parents);
+            yield* styleProperties(value.alternate, unknown, parents);
+        } else if (value.type === "LogicalExpression") {
+            if (value.operator !== "&&")
+                yield* styleProperties(value.left, unknown, parents);
+            yield* styleProperties(value.right, unknown, parents);
+        } else if (value.type === "ObjectExpression") {
+            for (const property of value.properties) {
+                if (property.type === "SpreadElement")
+                    yield* styleProperties(property.argument, unknown, parents);
+                else if (property.computed) unknown();
+                else yield property;
+            }
+        } else if (value.type !== "Literal" || value.value != null) unknown();
+    }
+
     function add(rule, node, details) {
         const identity = node.attributes
             .filter((attribute) =>
@@ -507,38 +545,32 @@ export function scan(path, content) {
                         if (typographyUtility.test(utility))
                             overrides.add(token);
                         const colour = colourUtility.exec(utility)?.[1];
-                        if (literalColour(colour)) colours.add(token);
+                        if (
+                            colour &&
+                            literalColour(colour.replaceAll("_", " "))
+                        )
+                            colours.add(token);
                     }
                 },
                 () => flagReview(node, "className"),
             );
             const style = attrs.get("style");
             if (style) {
-                const value = localValue(style);
-                if (value?.type === "ObjectExpression") {
-                    for (const property of value.properties) {
-                        const name = property.key?.name ?? property.key?.value;
-                        if (typographyProperty.test(name ?? ""))
-                            overrides.add(`style.${name}`);
-                        if (
-                            !property.computed &&
-                            colourProperty.test(name ?? "")
-                        )
-                            strings(
-                                property.value,
-                                (value) => {
-                                    if (literalColour(value.trim()))
-                                        colours.add(`style.${name}`);
-                                },
-                                () => flagReview(node, "style"),
-                            );
-                        if (
-                            property.type === "SpreadElement" ||
-                            property.computed
-                        )
-                            flagReview(node, "style");
-                    }
-                } else flagReview(node, "style");
+                const unknown = () => flagReview(node, "style");
+                for (const property of styleProperties(style, unknown)) {
+                    const name = property.key?.name ?? property.key?.value;
+                    if (typographyProperty.test(name ?? ""))
+                        overrides.add(`style.${name}`);
+                    if (colourProperty.test(name ?? ""))
+                        strings(
+                            property.value,
+                            (value) => {
+                                if (literalColour(value.trim()))
+                                    colours.add(`style.${name}`);
+                            },
+                            unknown,
+                        );
+                }
             }
             if (overrides.size) add("typography", node, [...overrides].sort());
             if (colours.size) add("literal-colour", node, [...colours].sort());
