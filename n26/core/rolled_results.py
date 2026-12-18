@@ -239,7 +239,7 @@ def apply(op, record, target, selected):
     if chosen:
         choice = target["choice"]
         effect = result["gangEffect"]
-        details.insert(0, f"{choice['label']} · {chosen['label']}")
+        details.insert(0, f"Selected {chosen['label']}")
         if effect:
             after = chosen["value"] if effect == "set" else ""
             names = {o["value"]: o["label"] for o in choice["options"]}
@@ -257,9 +257,14 @@ def apply(op, record, target, selected):
                         gang=op.gang,
                         action_record=record,
                     )
-            details.append(f"{names.get(current, 'None')} → {names.get(after, 'None')}")
+            if current != after:
+                details.append(
+                    f"{names.get(current, 'None')} → {names.get(after, 'None')}"
+                )
     if participant:
-        details.append(f"{target['previous']['label']} · {participant['label']}")
+        details.append(
+            f"{participant['label']} completed {target['previous']['label']} this cycle."
+        )
     for change in result["changes"]:
         if change["participant"] and not participant:
             continue
@@ -268,7 +273,7 @@ def apply(op, record, target, selected):
             extra = _roll(op, record, change["dice"], change["name"])
             amount += extra["total"]
             extra["description"] = (
-                f"{change['name']} · {extra['total']} + {change['amount']} = {amount}"
+                f"{change['name']} ({extra['total']} + {change['amount']} = {amount})"
             )
             rolls.append(extra)
         if change["mode"] == "credits":
@@ -300,8 +305,8 @@ def apply(op, record, target, selected):
                 raise Refusal("This counter cannot hold that much.")
             if delta:
                 op.tally(balance, delta, action_record=record)
-            prefix = participant["label"] + " · " if change["participant"] else ""
-            details.append(f"{prefix}{change['name']} · {before} → {before + delta}")
+            prefix = participant["label"] + "’s " if change["participant"] else ""
+            details.append(f"{prefix}{change['name']} {before} → {before + delta}")
     return {"title": result["name"], "details": details, "rolls": rolls}
 
 
@@ -321,12 +326,17 @@ def _change(change):
     if change["dice"]:
         amount = change["dice"].upper() + ("+" + amount if change["amount"] else "")
     if change["mode"] == "credits":
-        return " · ".join(
+        return ", ".join(
             [
                 f"Gain {amount}¢",
                 *(f"{b['name']} {b['amount']:+}¢" for b in change.get("bonuses", [])),
             ]
         )
+    if change.get("participant"):
+        if change["mode"] == "set":
+            return f"sets {change['name']} to {amount}"
+        verb = "gains" if change["mode"] == "add" else "loses"
+        return f"{verb} {amount} {change['name']}"
     sign = {"set": "→", "add": "+", "subtract": "−"}[change["mode"]]
     return f"{change['name']} {sign}{amount}"
 
@@ -338,6 +348,7 @@ def summary(target, result):
     return {
         **base,
         "title": "Roll " + target["dice"].upper(),
+        "dice": target["dice"].upper(),
         "modifiers": target["modifiers"],
         "choice": target.get("choice"),
         "previous": target.get("previous"),

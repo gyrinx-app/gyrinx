@@ -1913,6 +1913,7 @@ test("the current gang pick determines the adjustment without a checkbox", async
                 roll: null,
                 reviewChoice: {
                     title: "Roll D6",
+                    dice: "D6",
                     label: "",
                     description: "",
                     meta: "",
@@ -1932,7 +1933,7 @@ test("the current gang pick determines the adjustment without a checkbox", async
                         {
                             result: "0",
                             label: "4+",
-                            items: ["Set", "Points"],
+                            items: ["Set", "gains D3+3 Points"],
                             participantItems: [1],
                             gangEffect: "set",
                         },
@@ -1945,13 +1946,15 @@ test("the current gang pick determines the adjustment without a checkbox", async
             }}
         />,
     );
-    const route = screen.getByRole("combobox", { name: "Route" });
-    await userEvent.selectOptions(route, "a");
-    expect(screen.getByText("Total modifier · +2")).toBeTruthy();
-    await userEvent.selectOptions(route, "b");
-    expect(screen.getByText("Total modifier · -2")).toBeTruthy();
-    expect(screen.getByText("Route · North → South")).toBeTruthy();
-    expect(screen.getByText("Rune · Points")).toBeTruthy();
+    const north = screen.getByRole("radio", { name: /North.*Current/ });
+    expect(screen.getByText(/completed Scout this cycle/)).toBeTruthy();
+    await userEvent.click(north);
+    expect(screen.getByText("D6 + 2")).toBeTruthy();
+    expect(screen.getByText("Keep North")).toBeTruthy();
+    await userEvent.click(screen.getByRole("radio", { name: /South/ }));
+    expect(screen.getByText("D6 − 2")).toBeTruthy();
+    expect(screen.getByText("North → South")).toBeTruthy();
+    expect(screen.getByText("Rune gains D3+3 Points")).toBeTruthy();
     expect(
         new FormData(container.querySelector("form")!).get("roll_choice"),
     ).toBe("b");

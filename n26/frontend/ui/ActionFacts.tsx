@@ -6,6 +6,7 @@ import {
     Alert,
     ButtonLink,
     FormSection,
+    LiveRegion,
     Icon,
     Stack,
     Table,
@@ -103,6 +104,8 @@ export type ActionFactsData = {
         meta: string;
         details?: string[];
         groups?: CheckOutcome[];
+        dice?: string;
+        calculation?: TallyFact[];
         choice?: {
             label: string;
             current: string;
@@ -215,9 +218,15 @@ function ActionSummary({ facts: f }: { facts: ActionFactsData }) {
                         )}
                         {selected && (
                             <div className={recipe.selection}>
-                                <h3 className={recipe.title}>
-                                    {selected.title}
-                                </h3>
+                                {selected.calculation ? (
+                                    <LiveRegion>
+                                        <Tally facts={selected.calculation} />
+                                    </LiveRegion>
+                                ) : (
+                                    <h3 className={recipe.title}>
+                                        {selected.title}
+                                    </h3>
+                                )}
                                 {selected.details && (
                                     <ul className={recipe.description}>
                                         {selected.details.map(

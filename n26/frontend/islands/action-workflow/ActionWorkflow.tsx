@@ -17,6 +17,7 @@ import {
     ActionDetail,
     ActionFooterLink,
     ActionAttempts,
+    Badge,
     Breadcrumbs,
     BusyControlScope,
     Button,
@@ -1170,53 +1171,86 @@ function rollInputs(review: RollReview, values: Values) {
             : options.find((o) => o.value === value);
     const option = pick(choice?.options, values.roll_choice);
     const helper = pick(previous?.options, values.roll_participant);
-    const comparison =
-        option && choice?.current
-            ? option.value === choice.current
-                ? "same"
-                : "different"
-            : null;
+    function comparison(value?: string) {
+        if (!choice?.current || !value) return null;
+        return value === choice.current ? "same" : "different";
+    }
     const selected = new Set(
         (values.roll_modifiers || "").split(",").filter(Boolean),
     );
     const applied = (review.modifiers || []).filter((m, i) =>
-        m.source ? m.source === comparison : selected.has(String(i)),
+        m.source
+            ? m.source === comparison(option?.value)
+            : selected.has(String(i)),
     );
-    return { option, helper, selected, applied };
+    return { option, helper, selected, applied, comparison };
+}
+
+function signed(amount: number) {
+    return amount > 0 ? "+" + amount : String(amount);
 }
 
 function rollFacts(f: Facts, values: Values): Facts {
     const review = f.reviewChoice;
-    if (!review?.choice && !review?.previous) return f;
-    const { option, helper } = rollInputs(review, values);
-    const current = review.choice?.options.find(
-        (o) => o.value === review.choice?.current,
-    );
+    if (f.stage !== "review" || !review?.modifiers) return f;
+    const { option, helper, applied } = rollInputs(review, values);
+    const { choice } = review;
+    const current = choice?.options.find((o) => o.value === choice.current);
+    const total = applied.reduce((sum, m) => sum + m.amount, 0);
+    const dice = review.dice;
     const groups = review.groups?.map((group) => ({
         ...group,
         items: group.items?.map((text, index) => {
             if (group.participantItems?.includes(index))
-                return (helper?.label || "Participant") + " · " + text;
-            if (index === 0 && group.gangEffect && review.choice) {
-                const next =
-                    group.gangEffect === "clear"
-                        ? "None"
-                        : option?.label || "Chosen option";
-                return (
-                    review.choice.label +
-                    " · " +
-                    (current?.label || "None") +
-                    " → " +
-                    next
-                );
+                return (helper?.label || "The participant") + " " + text;
+            if (index === 0 && group.gangEffect && choice) {
+                if (group.gangEffect === "clear")
+                    return current
+                        ? "Clear " + current.label
+                        : "No selection to clear";
+                if (!option) return "Use the chosen option";
+                if (option.value === current?.value)
+                    return "Keep " + option.label;
+                return current
+                    ? current.label + " → " + option.label
+                    : "Select " + option.label;
             }
             return text;
         }),
     }));
-    return { ...f, reviewChoice: { ...review, groups } };
+    const calculation =
+        dice && review.modifiers.length
+            ? [
+                  ...applied.map((m) => ({
+                      label: m.label,
+                      sub:
+                          m.source && current && option
+                              ? m.source === "same"
+                                  ? option.label + " is the current selection."
+                                  : option.label +
+                                    " differs from " +
+                                    current.label +
+                                    "."
+                              : "",
+                      value: signed(m.amount),
+                      strong: false,
+                      ruled: false,
+                  })),
+                  {
+                      label: "Roll",
+                      value: total
+                          ? dice + (total > 0 ? " + " : " − ") + Math.abs(total)
+                          : dice,
+                      sub: "",
+                      strong: true,
+                      ruled: applied.length > 0,
+                  },
+              ]
+            : undefined;
+    return { ...f, reviewChoice: { ...review, groups, calculation } };
 }
 
-function RollModifiers({
+function RollChoices({
     review,
     values,
     change,
@@ -1228,122 +1262,135 @@ function RollModifiers({
     frozen: boolean;
 }) {
     const { choice, previous, modifiers = [] } = review;
-    const { option, helper, selected, applied } = rollInputs(review, values);
-    const total = applied.reduce((sum, m) => sum + m.amount, 0);
-    const value = values.roll_modifiers || "";
-    const onChange = (v: string) => change("roll_modifiers", v);
+    const { option, helper, selected, comparison } = rollInputs(review, values);
+    const hasManual = modifiers.some((m) => !m.source);
     const current = choice?.options.find((o) => o.value === choice.current);
     return (
-        <>
-            {(choice || previous) && (
-                <FormSection title="Before rolling">
-                    {choice && (
-                        <Field label={choice.label} htmlFor="roll_choice">
-                            {choice.options.length === 1 ? (
-                                <ActionText tone="strong">
-                                    {option?.label}
-                                </ActionText>
-                            ) : (
-                                <NativeSelect
-                                    id="roll_choice"
-                                    name="roll_choice"
-                                    required
-                                    disabled={frozen}
-                                    value={option?.value || ""}
-                                    onChange={(e) =>
-                                        change("roll_choice", e.target.value)
-                                    }
-                                >
-                                    <option value="">Choose an option</option>
-                                    {choice.options.map((o) => (
-                                        <option key={o.value} value={o.value}>
-                                            {o.label}
-                                        </option>
-                                    ))}
-                                </NativeSelect>
-                            )}
-                            <ActionText>
-                                Current selection · {current?.label || "None"}
-                            </ActionText>
-                        </Field>
-                    )}
-                    {previous && (
-                        <Field
-                            label={previous.label}
-                            htmlFor="roll_participant"
-                        >
-                            {previous.options.length < 2 ? (
-                                <ActionText>
-                                    {helper?.label ||
-                                        "No other fighter completed this action this cycle."}
-                                </ActionText>
-                            ) : (
-                                <NativeSelect
-                                    id="roll_participant"
-                                    name="roll_participant"
-                                    required
-                                    value={helper?.value || ""}
-                                    disabled={frozen}
-                                    onChange={(e) =>
-                                        change(
-                                            "roll_participant",
-                                            e.target.value,
-                                        )
-                                    }
-                                >
-                                    <option value="">
-                                        Choose a participant
-                                    </option>
-                                    {previous.options.map((o) => (
-                                        <option key={o.value} value={o.value}>
-                                            {o.label}
-                                        </option>
-                                    ))}
-                                </NativeSelect>
-                            )}
-                        </Field>
-                    )}
-                </FormSection>
-            )}
-            {modifiers.length > 0 && (
-                <FormSection title="Roll modifiers">
-                    <input type="hidden" name="roll_modifiers" value={value} />
+        <FormSection boxed title="Before rolling">
+            {choice &&
+                (choice.options.length === 1 ? (
+                    <Text variant="body">
+                        <Text as="span" variant="strong">
+                            {choice.label}
+                        </Text>{" "}
+                        {option?.label}
+                        {current && (
+                            <>
+                                {" "}
+                                <Badge color="ink">Current</Badge>
+                            </>
+                        )}
+                    </Text>
+                ) : (
+                    <RadioCards
+                        legend={choice.label}
+                        min={
+                            choice.options.length === 2
+                                ? "min(100%, 16rem)"
+                                : "min(100%, 14rem)"
+                        }
+                        description={
+                            current ? "" : "The gang has no current selection."
+                        }
+                    >
+                        {choice.options.map((o) => (
+                            <RadioCard
+                                key={o.value}
+                                name="roll_choice"
+                                description={modifiers
+                                    .filter(
+                                        (m) => m.source === comparison(o.value),
+                                    )
+                                    .map(
+                                        (m) =>
+                                            m.label +
+                                            " (" +
+                                            signed(m.amount) +
+                                            ")",
+                                    )
+                                    .join(", ")}
+                                value={o.value}
+                                label={o.label}
+                                flair={
+                                    o.value === choice.current && (
+                                        <Badge color="ink">Current</Badge>
+                                    )
+                                }
+                                checked={o.value === option?.value}
+                                disabled={frozen}
+                                onChange={() => change("roll_choice", o.value)}
+                            />
+                        ))}
+                    </RadioCards>
+                ))}
+            {previous &&
+                (previous.options.length > 1 ? (
+                    <RadioCards
+                        legend="Choose a participant"
+                        description={
+                            "These fighters completed " +
+                            previous.label +
+                            " this cycle."
+                        }
+                    >
+                        {previous.options.map((o) => (
+                            <RadioCard
+                                key={o.value}
+                                name="roll_participant"
+                                value={o.value}
+                                label={o.label}
+                                checked={helper?.value === o.value}
+                                disabled={frozen}
+                                onChange={() =>
+                                    change("roll_participant", o.value)
+                                }
+                            />
+                        ))}
+                    </RadioCards>
+                ) : (
+                    <Text variant="body">
+                        <Text as="span" variant="strong">
+                            {helper?.label || "No other fighter"}
+                        </Text>{" "}
+                        completed {previous.label} this cycle.
+                    </Text>
+                ))}
+            {hasManual && (
+                <Stack spacing="tight">
+                    <SectionHeading level={3} variant="emphasis">
+                        Which conditions apply?
+                    </SectionHeading>
+                    <input
+                        type="hidden"
+                        name="roll_modifiers"
+                        value={values.roll_modifiers || ""}
+                    />
                     {modifiers.map((m, i) => {
-                        if (m.source)
-                            return applied.includes(m) ? (
-                                <ActionText key={i}>
-                                    {m.label} · {m.amount > 0 ? "+" : ""}
-                                    {m.amount}
-                                </ActionText>
-                            ) : null;
+                        if (m.source) return null;
                         const key = String(i);
                         return (
                             <CheckboxCard
                                 key={key}
                                 wrap
                                 label={m.label}
-                                description={
-                                    m.amount > 0
-                                        ? "+" + m.amount
-                                        : String(m.amount)
-                                }
+                                description={signed(m.amount)}
                                 checked={selected.has(key)}
                                 disabled={frozen}
                                 onCheckedChange={(checked) => {
                                     const next = new Set(selected);
                                     if (checked) next.add(key);
                                     else next.delete(key);
-                                    onChange(Array.from(next).join(","));
+                                    change(
+                                        "roll_modifiers",
+                                        Array.from(next).join(","),
+                                    );
                                 }}
                             />
                         );
                     })}
-                    <ActionText tone="strong">
-                        Total modifier · {total > 0 ? "+" + total : total}
-                    </ActionText>
-                </FormSection>
+                </Stack>
             )}
-        </>
+        </FormSection>
     );
 }
 
@@ -1417,6 +1464,11 @@ export function ActionWorkflow(props: ActionWorkflowProps) {
     });
     const { values, errors, frozen } = workflow;
     const checkedKeys = new Set((values.selection || "").split(","));
+    const rollReview = f.stage === "review" ? f.reviewChoice : null;
+    const inputs = rollReview && rollInputs(rollReview, values);
+    const missingChoice =
+        (rollReview?.choice && !inputs?.option) ||
+        (rollReview?.previous?.options.length && !inputs?.helper);
     const effects = f.effectSelection;
     const patients = effects?.patients || [];
     const savedPatient = effects?.choices.find((row) =>
@@ -1743,6 +1795,7 @@ export function ActionWorkflow(props: ActionWorkflowProps) {
                             variant={f.submit_variant || "primary"}
                             disabled={
                                 frozen ||
+                                !!missingChoice ||
                                 (f.stage === "choose" &&
                                     !!f.fittings &&
                                     !canReviewFittings(
@@ -2540,7 +2593,7 @@ export function ActionWorkflow(props: ActionWorkflowProps) {
                                         (f.reviewChoice.modifiers?.length ||
                                             f.reviewChoice.choice ||
                                             f.reviewChoice.previous) ? (
-                                            <RollModifiers
+                                            <RollChoices
                                                 review={f.reviewChoice}
                                                 values={values}
                                                 frozen={frozen}
