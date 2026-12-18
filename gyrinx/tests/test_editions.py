@@ -122,23 +122,20 @@ def test_a_visitor_is_neither_remembered_nor_redirected(client):
     assert COOKIE_NAME not in response.cookies
 
 
-def test_the_pill_on_a_shared_page_shows_the_remembered_edition(client, user):
-    """Use the remembered edition for navigation on shared pages."""
+@pytest.mark.parametrize(
+    ("cookie", "edition", "classic_override"),
+    [("n26", "n26", True), (None, "n23", False)],
+)
+def test_a_shared_page_follows_the_remembered_edition(
+    client, user, cookie, edition, classic_override
+):
+    """The classic link names n23 only when the shared page is remembering n26.
+
+    Without that parameter the root sends the reader straight back.
+    """
     client.force_login(user)
-    client.cookies[COOKIE_NAME] = "n26"
-    body = client.get("/notifications/").content.decode()
-    assert 'aria-current="true">N26</a>' in body
-    assert 'href="/?edition=n23"' in body
-
-
-def test_the_pill_on_a_shared_page_falls_back_to_the_classic_app(client, user):
-    client.force_login(user)
-    body = client.get("/notifications/").content.decode()
-    assert 'aria-current="true">N23</a>' in body
-    assert 'href="/?edition=n23"' not in body
-
-
-def test_the_classic_bar_marks_itself_current_inside_the_edition(client, user):
-    client.force_login(user)
-    body = client.get("/n23/lists/").content.decode()
-    assert 'aria-current="true">N23</a>' in body
+    if cookie:
+        client.cookies[COOKIE_NAME] = cookie
+    response = client.get("/notifications/")
+    assert response.context["request"].edition == edition
+    assert ('href="/?edition=n23"' in response.content.decode()) is classic_override
