@@ -148,8 +148,10 @@ agent users are named `agent` or `agent-<purpose>`.
 Before pushing:
 
 1. Run `./scripts/fmt.sh`.
-2. Run focused tests for the changed behaviour; run `./scripts/test.sh` when the
-   scope warrants the full suite.
+2. Run focused tests for the changed behaviour. For a bug fix, show that the
+   regression test fails for the reported reason before the fix and passes
+   after it. If you can't, explain why. Run `./scripts/test.sh` when the scope
+   warrants the full suite.
 3. Manually exercise non-trivial rendered or interactive changes.
 4. For database-backed pages, use the `sql-performance` skill and check query
    growth with representative repeated data.
