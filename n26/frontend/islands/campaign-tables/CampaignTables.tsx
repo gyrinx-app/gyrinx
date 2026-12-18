@@ -10,6 +10,7 @@ import {
     FieldErrors,
     FormActions,
     FormSection,
+    InlineGroup,
     Text,
     UserLink,
     WorkflowPage,
@@ -35,7 +36,6 @@ type TableRow = {
     name: string;
     detail: string;
     checked: boolean;
-    href: string;
 };
 
 type Section = {
@@ -63,6 +63,7 @@ export type CampaignTablesProps = {
     breadcrumbs: Crumb[];
     errors: FormErrors;
     values: { request_key: string };
+    manageHref: string;
     createHref: string;
     createLabel: string;
     sections: Section[];
@@ -139,9 +140,18 @@ export function CampaignTables({
                 />
             }
             actions={
-                <ButtonLink href={props.createHref} size="sm" variant="primary">
-                    {props.createLabel}
-                </ButtonLink>
+                <InlineGroup>
+                    <ButtonLink href={props.manageHref} size="sm">
+                        Manage tables
+                    </ButtonLink>
+                    <ButtonLink
+                        href={props.createHref}
+                        size="sm"
+                        variant="primary"
+                    >
+                        {props.createLabel}
+                    </ButtonLink>
+                </InlineGroup>
             }
             footer={
                 <FormActions>
@@ -240,36 +250,19 @@ export function CampaignTables({
                                 </Text>
                                 <div className="flex flex-col gap-2">
                                     {section.offered.map((table) => (
-                                        <div
+                                        <CheckboxCard
                                             key={table.value}
-                                            className="flex flex-col gap-1.5"
-                                        >
-                                            <CheckboxCard
-                                                wrap
-                                                className="wrap-anywhere"
-                                                name="open"
-                                                value={table.value}
-                                                label={table.name}
-                                                description={table.detail}
-                                                checked={selected.has(
-                                                    table.value,
-                                                )}
-                                                onCheckedChange={(checked) =>
-                                                    toggle(table.value, checked)
-                                                }
-                                            />
-                                            {table.href && (
-                                                <ButtonLink
-                                                    href={table.href}
-                                                    size="sm"
-                                                    className="max-w-full self-end"
-                                                >
-                                                    <span className="whitespace-normal wrap-anywhere">
-                                                        Edit {table.name} table
-                                                    </span>
-                                                </ButtonLink>
-                                            )}
-                                        </div>
+                                            wrap
+                                            className="wrap-anywhere"
+                                            name="open"
+                                            value={table.value}
+                                            label={table.name}
+                                            description={table.detail}
+                                            checked={selected.has(table.value)}
+                                            onCheckedChange={(checked) =>
+                                                toggle(table.value, checked)
+                                            }
+                                        />
                                     ))}
                                 </div>
                             </fieldset>

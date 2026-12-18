@@ -352,6 +352,11 @@ urlpatterns = [
         name="n26-campaign-tables",
     ),
     path(
+        "campaigns/<str:pk>/tables/manage/",
+        views.manage_tables,
+        name="n26-campaign-manage-tables",
+    ),
+    path(
         "campaigns/<str:pk>/tables/new/",
         views.new_table,
         name="n26-campaign-new-table",

@@ -15,12 +15,14 @@ from django.db.models.functions import Coalesce
 from django.http import HttpResponse, JsonResponse
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
+from django.views.decorators.http import require_GET
 
 from n26.core.listing import DANGER, LINK, SECONDARY, Action
 from n26.core.post_cycle import links as post_cycle_links
 from n26.core.views.campaign_table_pages import (
     campaign_table_page,
     campaign_tables_page,
+    manage_tables_page,
     new_table_page,
     remove_table_entry_page,
 )
@@ -2873,6 +2875,14 @@ def campaign_tables(request, pk):
     submitted selection differs from the campaign's current additions.
     """
     return campaign_tables_page(request, pk)
+
+
+@login_required
+@require_GET
+def manage_tables(request, pk):
+    """List the tables the campaign owner can edit, including withdrawn tables."""
+    campaign = _own_campaign_or_404(request, pk)
+    return manage_tables_page(request, campaign)
 
 
 @_campaign_form_login

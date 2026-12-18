@@ -24,6 +24,7 @@ const page: CampaignTablesProps = {
     ],
     errors: {},
     values: { request_key: "46ebdbaa-4618-45b6-8d27-e25ca7c2b200" },
+    manageHref: "/n26/campaigns/dust/tables/manage/",
     createHref: "/n26/campaigns/dust/tables/new/",
     createLabel: "Create table",
     emptyState: null,
@@ -51,7 +52,6 @@ const page: CampaignTablesProps = {
                     name: "Goliath Territories",
                     detail: "D6 · 6 territories",
                     checked: false,
-                    href: "/n26/campaigns/dust/tables/goliath/",
                 },
             ],
         },
@@ -70,19 +70,14 @@ afterEach(() => {
     sessionStorage.clear();
 });
 
-test("keeps the table editor available independently of roll availability", async () => {
+test("links to table management separately from availability", () => {
     render(<CampaignTables {...page} />);
-    const box = screen.getByRole("checkbox", { name: "Goliath Territories" });
-    const edit = () =>
-        screen.getByRole("link", { name: "Edit Goliath Territories table" });
-    expect((box as HTMLInputElement).checked).toBe(false);
-    expect(edit().getAttribute("href")).toBe(
-        "/n26/campaigns/dust/tables/goliath/",
-    );
-    await userEvent.click(box);
-    expect(edit().getAttribute("href")).toBe(
-        "/n26/campaigns/dust/tables/goliath/",
-    );
+    expect(
+        screen
+            .getByRole("link", { name: "Manage tables" })
+            .getAttribute("href"),
+    ).toBe(page.manageHref);
+    expect(screen.queryByRole("link", { name: /^Edit/ })).toBeNull();
 });
 
 test("saves the ticked tables and request key, then opens the returned page", async () => {

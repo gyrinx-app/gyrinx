@@ -1338,6 +1338,35 @@ class TestThePages:
         assert not CampaignAsset.objects.filter(campaign=campaign).exists()
         assert list(tables_in_play(campaign)) == [selection_table]
 
+    def test_manage_tables_lists_only_this_campaigns_tables_even_when_closed(
+        self, client, page_campaign, page_catalogue, arbitrator, owner
+    ):
+        core, territory, _ = page_catalogue
+        client.force_login(arbitrator)
+        available = client.get(reverse("n26-campaign-tables", args=[page_campaign.pk]))
+        address = island_props(available, "campaign-tables")["manageHref"]
+        assert island_props(client.get(address), "manage-tables")["tables"] == []
+
+        other = found_campaign("Elsewhere", core, owner=arbitrator)
+        create_campaign_table(other, territory, "Other turf")
+        closed = create_campaign_table(
+            page_campaign, territory, "Ash Wastes", dice="d6"
+        )
+        close_table(page_campaign, closed)
+        opened = create_campaign_table(page_campaign, territory, "Dust Falls Turf")
+        page = island_props(client.get(address), "manage-tables")
+        assert [row["name"] for row in page["tables"]] == [closed.name, opened.name]
+        assert page["tablesHref"] == available.wsgi_request.path
+        for row, table in zip(page["tables"], (closed, opened), strict=True):
+            assert row["href"] == reverse(
+                "n26-campaign-table", args=[page_campaign.pk, table.pk]
+            )
+            editor = island_props(client.get(row["href"]), "campaign-table")
+            assert editor["cancelUrl"] == address
+
+        client.force_login(owner)
+        assert client.get(address).status_code == 404
+
     def test_the_tables_page_ticks_a_table_open_and_closed(
         self,
         client,

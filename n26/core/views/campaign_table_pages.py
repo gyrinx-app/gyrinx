@@ -258,12 +258,6 @@ def _table_said(table):
     return contains
 
 
-def _table_href(campaign, table):
-    if table.pack_id != campaign.pack_id:
-        return ""
-    return reverse("n26-campaign-table", args=[campaign.pk, table.pk])
-
-
 def _tables_lead(asset_types):
     from n26.library.territory_table import TERRITORY
 
@@ -281,6 +275,10 @@ def _tables_lead(asset_types):
 
 def _tables_url(campaign):
     return reverse("n26-campaign-tables", args=[campaign.pk])
+
+
+def _manage_tables_url(campaign):
+    return reverse("n26-campaign-manage-tables", args=[campaign.pk])
 
 
 def _table_url(campaign, table):
@@ -420,7 +418,6 @@ def _tables_props(request, campaign):
                         "name": str(table),
                         "detail": _table_said(table),
                         "checked": table.pk in was_open,
-                        "href": _table_href(campaign, table),
                     }
                     for table in tables
                     if table.pk not in given
@@ -442,6 +439,7 @@ def _tables_props(request, campaign):
         cancel_url=_assets_anchor(campaign),
     )
     page["submitVariant"] = "primary"
+    page["manageHref"] = _manage_tables_url(campaign)
     page["createHref"] = reverse("n26-campaign-new-table", args=[campaign.pk])
     page["createLabel"] = "Create table"
     page["sections"] = sections
@@ -458,6 +456,32 @@ def _tables_props(request, campaign):
     )
     page["breadcrumbs"] = _trail(campaign, ("Tables", ""))
     return page
+
+
+def manage_tables_page(request, campaign):
+    from n26.library.staged import sees_staged
+
+    tables = _tables_offered(campaign, include_staged=sees_staged(request.user)).filter(
+        pack_id=campaign.pack_id
+    )
+    page = {
+        "breadcrumbs": _trail(
+            campaign, ("Tables", _tables_url(campaign)), ("Manage tables", "")
+        ),
+        "createHref": reverse("n26-campaign-new-table", args=[campaign.pk]),
+        "tablesHref": _tables_url(campaign),
+        "tables": [
+            {
+                "name": str(table),
+                "detail": _table_said(table),
+                "href": _table_url(campaign, table),
+            }
+            for table in tables
+        ],
+    }
+    return render(
+        request, "n26/manage_tables.html", {"campaign": campaign, "page": page}
+    )
 
 
 def new_table_page(request, pk):
@@ -725,10 +749,10 @@ def _table_props(request, campaign, table, form, offered):
         lead=lead,
         action=_table_url(campaign, table),
         submit_label=f"Add {label}",
-        cancel_url=_tables_url(campaign),
+        cancel_url=_manage_tables_url(campaign),
     )
     page["submitVariant"] = "success"
-    page["cancelLabel"] = "Back to tables"
+    page["cancelLabel"] = "Manage tables"
     page["errors"] = form_errors(form)
     values = {
         "request_key": str(uuid4()),
@@ -767,6 +791,7 @@ def _table_props(request, campaign, table, form, offered):
     page["breadcrumbs"] = _trail(
         campaign,
         ("Tables", _tables_url(campaign)),
+        ("Manage tables", _manage_tables_url(campaign)),
         (str(table), ""),
     )
     return page

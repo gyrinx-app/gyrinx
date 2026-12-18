@@ -10,8 +10,8 @@ const page: CampaignTableProps = {
     csrfToken: "csrf",
     submitLabel: "Add territory",
     submitVariant: "success",
-    cancelUrl: "/n26/campaigns/dust/tables/",
-    cancelLabel: "Back to tables",
+    cancelUrl: "/n26/campaigns/dust/tables/manage/",
+    cancelLabel: "Manage tables",
     recoveryKey: "n26-campaign-table:dust:1",
     breadcrumbs: [{ label: "Dust Falls Turf" }],
     errors: {},
@@ -88,7 +88,7 @@ test("adds the chosen asset and roll band with the request key", async () => {
     expect(body.get("request_key")).toBe(page.values.request_key);
     expect(
         screen
-            .getByRole("link", { name: "Back to tables" })
+            .getByRole("link", { name: "Manage tables" })
             .getAttribute("href"),
     ).toBe(page.cancelUrl);
 });
