@@ -323,11 +323,11 @@ export function scan(path, content) {
         );
     }
 
-    // Visit strings in class-producing positions, excluding condition expressions.
-    function strings(node, emit, unknown, seen = new Set()) {
+    // Visit possible string values, excluding condition expressions.
+    function strings(node, emit, unknown, css = false, seen = new Set()) {
         if (!node || seen.has(node)) return;
-        const next = (child) =>
-            strings(child, emit, unknown, new Set([...seen, node]));
+        const parents = new Set([...seen, node]);
+        const next = (child) => strings(child, emit, unknown, css, parents);
         switch (node.type) {
             case "Literal":
                 if (typeof node.value === "string") emit(node.value);
@@ -345,13 +345,43 @@ export function scan(path, content) {
             case "ArrayExpression":
                 node.elements.forEach(next);
                 break;
-            case "TemplateLiteral":
-                node.quasis.forEach(({ value }) =>
-                    emit(value.cooked ?? value.raw),
-                );
-                node.expressions.forEach(next);
+            case "TemplateLiteral": {
                 if (node.expressions.length) unknown();
+                const parts = node.quasis.map(
+                    ({ value }) => value.cooked ?? value.raw,
+                );
+                if (!css) {
+                    parts.forEach(emit);
+                    node.expressions.forEach(next);
+                    break;
+                }
+                // Keep interpolated SVG references inside url(). Check each
+                // alternative in place without multiplying conditional branches.
+                const slots = node.expressions.map((expr) =>
+                    staticString(localValue(expr)),
+                );
+                function render(index, value) {
+                    let text = parts[0];
+                    for (const [i, slot] of slots.entries()) {
+                        text +=
+                            i === index ? value : (slot ?? "var(--dynamic)");
+                        text += parts[i + 1];
+                    }
+                    return text;
+                }
+                emit(render());
+                node.expressions.forEach((expr, i) => {
+                    if (slots[i] === undefined)
+                        strings(
+                            expr,
+                            (value) => emit(render(i, value)),
+                            unknown,
+                            css,
+                            parents,
+                        );
+                });
                 break;
+            }
             case "LogicalExpression":
                 if (node.operator !== "&&") next(node.left);
                 next(node.right);
@@ -604,6 +634,7 @@ export function scan(path, content) {
                                     colours.add(`style.${name}`);
                             },
                             unknown,
+                            true,
                         );
                 }
             }

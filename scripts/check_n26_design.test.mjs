@@ -373,6 +373,30 @@ test("leaves interpolated player colour channels for review", () => {
     assert.equal(review.length, 1);
 });
 
+test("checks interpolated colours in their CSS context", () => {
+    const { findings, review } = scan(
+        path,
+        [
+            'const ref = "#abc";',
+            "const Page = ({ active, source }) => <>",
+            '    <svg style={{ fill: `url(${ref})`, stroke: `url(${active ? "#fff" : source})` }} />',
+            "    <div style={{ background: `url(${source}) #abc` }} />",
+            '    <div style={{ border: `1px solid ${active ? "#fff" : "var(--ink)"}` }} />',
+            "    <div style={{ backgroundColor: `${ref}` }} />",
+            "</>;",
+        ].join("\n"),
+    );
+    assert.deepEqual(
+        findings.map(({ line, details }) => [line, details]),
+        [
+            [4, ["style.background"]],
+            [5, ["style.border"]],
+            [6, ["style.backgroundColor"]],
+        ],
+    );
+    assert.equal(review.length, 4);
+});
+
 test("checks each possible style object and leaves unknown values for review", () => {
     const { findings, review } = scan(
         path,
