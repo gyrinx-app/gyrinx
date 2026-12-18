@@ -1,136 +1,17 @@
 {% extends "n26/layouts/base.html" %}
+{% load react %}
 {% block head_title %}Recorded results · {{ receipt.gang }}{% endblock %}
 {% block nav_items %}
     {% include "n26/_nav.html" with here="campaigns" %}
 {% endblock %}
 {% block content %}
-    <div class="w-full space-y-6">
-        <c-n26.page-header title="Recorded results"
-                           lead="{% if battle %}{{ receipt.battle }} · {% endif %}{{ report.date|date:'j M Y' }}">
-            <c-slot name="breadcrumb">
-                <c-ui.breadcrumbs>
-                    {% include "n26/includes/post_battle_breadcrumbs.html" with current="Recorded results" %}
-                </c-ui.breadcrumbs>
-            </c-slot>
-            <c-slot name="actions"><c-ui.button href="{% url 'n26-gang' gang.pk %}">View gang</c-ui.button></c-slot>
-        </c-n26.page-header>
-        <c-ui.alert variant="success">
-            Recorded{% if revision.actor %} by {{ revision.actor.username }}{% endif %} on {{ revision.created|date:'j F Y, H:i' }}. This receipt keeps the values recorded at that time.
-        </c-ui.alert>
-        <c-n26.section title="Mission results">
-            <dl class="grid gap-3 text-sm sm:grid-cols-2">
-                <div>
-                    <dt class="text-muted">Credits from this battle</dt>
-                    <dd class="mt-1 text-lg font-semibold tabular-nums">
-                        {{ mission.total_text }}
-                    </dd>
-                </div>
-                {% if mission.change_text %}
-                    <div>
-                        <dt class="text-muted">Change from the last version</dt>
-                        <dd class="mt-1 text-lg font-semibold tabular-nums">
-                            {{ mission.change_text }}
-                        </dd>
-                    </div>
-                {% endif %}
-                <div>
-                    <dt class="text-muted">Credits balance after applying</dt>
-                    <dd class="mt-1 text-lg font-semibold tabular-nums">
-                        {% if receipt.credits_after != None %}
-                            {{ receipt.credits_after }}¢
-                        {% else %}
-                            Untracked
-                        {% endif %}
-                    </dd>
-                </div>
-                {% if mission.reason %}
-                    <div class="sm:col-span-2">
-                        <dt class="text-muted">Reason</dt>
-                        <dd class="mt-1">
-                            {{ mission.reason }}
-                        </dd>
-                    </div>
-                {% endif %}
-            </dl>
-            {% if mission.credit_lines %}
-                <h3 class="mt-4 text-sm font-semibold">Lines of credits</h3>
-                <ul class="mt-2 space-y-1 text-sm">
-                    {% for line in mission.credit_lines %}
-                        <li class="flex justify-between gap-3">
-                            <span>{{ line.reason }}</span><span class="tabular-nums">{{ line.amount_text }}</span>
-                        </li>
-                    {% endfor %}
-                </ul>
-            {% endif %}
-            {% if stake %}
-                <div class="mt-4">{% include "n26/includes/battle_stake.html" %}</div>
-            {% endif %}
-            {% if mission.gang_counters %}
-                <h3 class="mt-4 text-sm font-semibold">Gang counters</h3>
-                <ul class="mt-2 space-y-1 text-sm">
-                    {% for change in mission.gang_counters %}
-                        <li class="flex justify-between gap-3">
-                            <span>{{ change.name }}</span><span class="tabular-nums">{{ change.before }} → {{ change.after }}</span>
-                        </li>
-                    {% endfor %}
-                </ul>
-            {% endif %}
-        </c-n26.section>
-        <c-n26.section title="Model results">
-            <ul class="divide-y divide-box-border">
-                {% for model in receipt_models %}
-                    <li class="space-y-2 py-4">
-                        <div class="flex flex-wrap items-baseline justify-between gap-2">
-                            <h3 class="font-semibold">{{ model.name }}</h3>
-                            <span class="text-sm text-muted">{% if model.participated %}Took part{% else %}Did not take part{% endif %}</span>
-                        </div>
-                        {% for award in model.battle_awards %}<p class="text-sm text-muted">{{ award }}</p>{% endfor %}
-                        {% if model.xp_changed %}
-                            <p class="text-sm">
-                                {% if model.xp_change %}{{ model.xp_change|stringformat:'+d' }} XP ·{% endif %}
-                                {{ model.xp_before }} → {{ model.xp_after }} XP
-                            </p>
-                        {% endif %}
-                        {% if model.counters %}
-                            <ul class="space-y-1 text-sm">
-                                {% for line in model.counters %}
-                                    <li>
-                                        {{ line.name }}: {{ line.before }} → {{ line.after }}
-                                        {% if line.parts %}<span class="text-muted">({{ line.parts }})</span>{% endif %}
-                                    </li>
-                                {% endfor %}
-                            </ul>
-                        {% endif %}
-                        {% if model.effects %}<ul class="list-disc space-y-1 pl-5 text-sm">{% for effect in model.effects %}<li>{{ effect }}</li>{% endfor %}</ul>{% endif %}
-                        {% if model.status_changed %}
-                            <p class="flex flex-wrap items-center gap-2 text-sm text-muted">
-                                Status:
-                                <c-ui.badge size="sm" color="{{ model.status_before_colour }}">
-                                    {{ model.status_before_label|default:model.status_before }}
-                                </c-ui.badge>
-                                <span aria-hidden="true">→</span><span class="sr-only">to</span>
-                                <c-ui.badge size="sm" color="{{ model.status_after_colour }}">
-                                    {{ model.status_after_label|default:model.status_after }}
-                                </c-ui.badge>
-                            </p>
-                        {% endif %}
-                        {% if model.equipment_changed %}
-                            <p class="text-sm">{% if model.equipment_disposition == "stash" %}Moved to the stash{% else %}Marked lost{% endif %}: {{ model.equipment_names|join:', '|default:'No equipment' }}.</p>
-                            {% if model.equipment_exclusions %}<p class="text-sm text-muted">Stayed with the model: {{ model.equipment_exclusions|join:', ' }}.</p>{% endif %}
-                        {% endif %}
-                        {% if model.note_appended %}
-                            <div class="text-sm">
-                                <p class="text-muted">Added to {{ model.name }}'s notes:</p>
-                                <p class="whitespace-pre-line">{{ model.note_appended }}</p>
-                            </div>
-                        {% endif %}
-                    </li>
-{% empty %}<li class="text-sm text-muted">No model updates.</li>{% endfor %}
-    </ul>
-    </c-n26.section>
-    <div class="flex flex-wrap items-center justify-between gap-4 border-t border-box-border pt-4">
-        <div class="flex flex-wrap gap-3 text-sm">{% for previous in revisions %}{% if previous.sequence == revision.sequence %}<span class="font-semibold">Revision {{ previous.sequence }}</span>{% else %}<c-n26.link href="{% url 'n26-post-battle-revision' report.pk previous.sequence %}">Revision {{ previous.sequence }}</c-n26.link>{% endif %}{% endfor %}</div>
-        {% if may_edit %}{% if report.state == "draft" %}<c-ui.button href="{% url 'n26-post-battle-editor' report.pk %}">Continue correction</c-ui.button>{% else %}<form method="post" action="{% url 'n26-post-battle-correct' report.pk %}">{% csrf_token %}<c-ui.button type="submit">Correct results</c-ui.button></form>{% endif %}{% endif %}
-    </div>
-    </div>
+    {% if may_edit and report.state != "draft" %}
+        <form id="{{ correct_form_id }}"
+              method="post"
+              action="{% url 'n26-post-battle-correct' report.pk %}"
+              class="hidden">
+            {% csrf_token %}
+        </form>
+    {% endif %}
+    {% react_island "post-battle-receipt" receipt_page %}
 {% endblock %}

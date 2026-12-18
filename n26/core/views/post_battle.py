@@ -24,11 +24,11 @@ from n26.core.models import (
 from n26.core.models.post_battle import PostBattleDraft
 from n26.core.operations import Refusal
 from n26.core.post_battle_forms import (
+    RECEIPT_CORRECT_FORM,
     StartReportForm,
     editor_models,
     preview_display,
-    receipt_mission,
-    receipt_models,
+    receipt_page,
 )
 from n26.core.views.battles import battle_or_404
 from n26.core.views.htmx import is_htmx, redirect_page
@@ -455,6 +455,7 @@ def post_battle_receipt(request, pk, sequence=None):
         report.revisions.select_related("actor"),
         sequence=sequence or report.latest_sequence,
     )
+    may_edit = can_edit_report(report, request.user)
     return render(
         request,
         "n26/post_battle_receipt.html",
@@ -464,11 +465,14 @@ def post_battle_receipt(request, pk, sequence=None):
             "battle": report.battle,
             "revision": revision,
             "receipt": revision.receipt,
-            "receipt_models": receipt_models(revision.receipt),
-            "mission": receipt_mission(revision.receipt, revision),
-            "stake": battle_stake(report.battle, request.user),
-            "revisions": report.revisions.only("sequence", "created"),
-            "may_edit": can_edit_report(report, request.user),
+            "may_edit": may_edit,
+            "correct_form_id": RECEIPT_CORRECT_FORM,
+            "receipt_page": receipt_page(
+                report,
+                revision,
+                stake=battle_stake(report.battle, request.user),
+                may_edit=may_edit,
+            ),
         },
     )
 
