@@ -148,8 +148,10 @@ scripts/changed_test_paths.py origin/main
 The Django suite renders every registered component and checks each demo against
 its source. For changes to shared styles, controls or layouts, also compare the
 rendered examples and real player pages. The **N26 design** workflow captures a
-focused set on UI pull requests and keeps the images and measurements for 14
-days. Run it manually with **full** to cover the whole catalogue. CI checks the
+focused set on pull requests touching `n26/`, shared `gyrinx/` code or the
+build and test inputs listed in `.github/workflows/n26-design.yml`. Images and
+measurements are available for 14 days. Run it manually with **full** to
+cover the whole catalogue. CI checks the
 current revision. Compare pixels separately using matching local runs or the
 downloaded artifacts.
 

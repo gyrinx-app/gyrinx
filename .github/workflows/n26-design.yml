@@ -4,14 +4,18 @@ on:
   pull_request:
     paths:
       - ".github/workflows/n26-design.yml"
-      - "n26/core/templates/**"
-      - "n26/core/static/**"
-      - "n26/designsystem/**"
-      - "n26/frontend/**"
-      - "n26/tests/test_design_browser.py"
-      - "n26/tests/design_measurements.js"
+      - ".github/actions/python-env/**"
+      - ".github/actions/react-build/**"
+      # The screens include Django view data, shared account and site
+      # templates, React islands and assets. Changes to any can affect layout.
+      - "n26/**"
+      - "gyrinx/**"
+      - "conftest.py"
       - "scripts/compare_n26_design.py"
+      - "package.json"
       - "package-lock.json"
+      - "vite.config.mts"
+      - "pyproject.toml"
       - "uv.lock"
   workflow_dispatch:
     inputs:
