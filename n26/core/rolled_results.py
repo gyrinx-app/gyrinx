@@ -2,9 +2,9 @@
 
 from django.db.models import Prefetch
 
-from n26.core.models import Assignment, LedgerEvent
+from n26.core.models import ActionRecord, Assignment, LedgerEvent
 from n26.core.operations import Refusal
-from n26.library.models import ApplyChange, Dice
+from n26.library.models import ApplyChange, Dice, Pickable
 
 
 def definition(table):
@@ -23,6 +23,7 @@ def definition(table):
             effects.append(
                 {
                     "dice": member.reward_dice,
+                    "participant": member.for_participant,
                     "amount": counter.amount
                     if counter
                     else member.give_gang_credits.amount,
@@ -31,8 +32,37 @@ def definition(table):
                     "name": counter.counter.name if counter else "Stash",
                 }
             )
-        results.append({"name": result.name, "bands": result.bands, "changes": effects})
+        results.append(
+            {
+                "name": result.name,
+                "bands": result.bands,
+                "changes": effects,
+                "gangEffect": result.gang_effect,
+            }
+        )
+    inputs = {}
+    if table.gang_picklist_id:
+        picklist = table.gang_picklist
+        inputs["choice"] = {
+            "id": str(picklist.pk),
+            "label": picklist.name,
+            "options": [
+                {
+                    "value": str(m.pickable_id),
+                    "label": m.label_override or m.pickable.name,
+                }
+                for m in picklist.members.select_related("pickable")
+                .filter(archived=False, pickable__archived=False)
+                .order_by("position", "pk")
+            ],
+        }
+    if table.participant_action_id:
+        inputs["previous"] = {
+            "id": str(table.participant_action_id),
+            "label": table.participant_action.name,
+        }
     return {
+        **inputs,
         "roll_table": True,
         "dice": table.dice,
         "modifiers": table.adjustments,
@@ -52,22 +82,73 @@ def preview(record, table):
                     bonuses = action_credit_bonuses(record)
                 change["bonuses"] = bonuses
                 break
-    counters = {
-        c["counter"] for r in target["results"] for c in r["changes"] if c["counter"]
+    if choice := target.get("choice"):
+        if not choice["options"]:
+            raise Refusal("This gang choice has no available options.")
+        held = list(
+            Assignment.objects.select_related("ledger_entry").filter(
+                gang=record.gang,
+                archived=False,
+                pickable_id__in=[o["value"] for o in choice["options"]],
+            )
+        )
+        if len(held) > 1 or any(
+            a.caused_by_id
+            or a.chosen_for_holding_id
+            or a.materialised_from_id
+            or a.chosen_for_id
+            or a.ledger_entry.paid
+            for a in held
+        ):
+            raise Refusal("Check the gang’s current selection before rolling.")
+        choice["current"] = str(held[0].pickable_id) if held else ""
+        choice["assignment"] = str(held[0].pk) if held else ""
+    participants = {}
+    if previous := target.get("previous"):
+        if not record.cycle_id:
+            raise Refusal("Start this action from an ended cycle.")
+        for row in (
+            ActionRecord.objects.filter(
+                gang=record.gang,
+                cycle_id=record.cycle_id,
+                action_id=previous["id"],
+                state=ActionRecord.State.COMPLETED,
+                fighter__membership__archived=False,
+                fighter__membership__gang=record.gang,
+            )
+            .exclude(fighter_id=record.fighter_id)
+            .order_by("fighter__name", "fighter_id", "pk")
+            .values("fighter_id", "fighter__name", "pk")
+        ):
+            key = str(row["fighter_id"])
+            person = participants.setdefault(
+                key, {"value": key, "label": row["fighter__name"], "records": []}
+            )
+            person["records"].append(str(row["pk"]))
+        previous["options"] = list(participants.values())
+    required = {
+        (who, c["counter"])
+        for r in target["results"]
+        for c in r["changes"]
+        if c["counter"]
+        for who in (participants if c["participant"] else [str(record.fighter_id)])
     }
     balances = {}
     for assignment in Assignment.objects.filter(
         gang_root=record.gang,
-        miniature_root=record.fighter,
+        miniature_root_id__in={k[0] for k in required},
         archived=False,
-        counter_id__in=counters,
+        counter_id__in={k[1] for k in required},
     ).select_related("counter_value"):
-        key = str(assignment.counter_id)
-        if key in balances or not hasattr(assignment, "counter_value"):
-            raise Refusal("Check this fighter’s counters before rolling.")
-        balances[key] = [str(assignment.pk), assignment.counter_value.value]
-    if counters != balances.keys():
-        raise Refusal("This fighter needs a counter used by the roll table.")
+        who, key = str(assignment.miniature_root_id), str(assignment.counter_id)
+        if (who, key) not in required:
+            continue
+        held_counters = balances.setdefault(who, {})
+        if key in held_counters or not hasattr(assignment, "counter_value"):
+            raise Refusal("Check the fighters’ counters before rolling.")
+        held_counters[key] = [str(assignment.pk), assignment.counter_value.value]
+    if any(k not in balances.get(w, {}) for w, k in required):
+        raise Refusal("A fighter needs a counter used by the roll table.")
     return {**target, "balances": balances}
 
 
@@ -113,11 +194,39 @@ def apply(op, record, target, selected):
     from n26.core.action_records import _counter_change_delta
     from n26.library.models import CounterChange
 
-    keys = selected.split(",") if selected else []
-    available = {str(i): row for i, row in enumerate(target["modifiers"])}
+    def resolve_choice(field, value):
+        options = target.get(field, {}).get("options", [])
+        if len(options) == 1 and not value:
+            return options[0]
+        if not options and not value:
+            return None
+        for option in options:
+            if option["value"] == value:
+                return option
+        raise Refusal("Review your choices before rolling.")
+
+    chosen = resolve_choice("choice", selected.get("choice"))
+    participant = resolve_choice("previous", selected.get("participant"))
+    current = target.get("choice", {}).get("current")
+    comparison = (
+        ("same" if chosen["value"] == current else "different")
+        if current and chosen
+        else None
+    )
+    manual = selected.get("modifiers", "")
+    keys = manual.split(",") if manual else []
+    available = {
+        str(i): row
+        for i, row in enumerate(target["modifiers"])
+        if not row.get("source")
+    }
     if len(set(keys)) != len(keys) or not set(keys) <= available.keys():
         raise Refusal("Review the roll modifiers again.")
-    modifiers = [available[k] for k in keys]
+    modifiers = [
+        m
+        for i, m in enumerate(target["modifiers"])
+        if str(i) in keys or (comparison and m.get("source") == comparison)
+    ]
     bonus = sum(m["amount"] for m in modifiers)
     roll = _roll(op, record, target["dice"], record.action.name)
     total = roll["total"] + bonus
@@ -127,7 +236,33 @@ def apply(op, record, target, selected):
         roll["description"] += f" Natural {roll['total']} takes priority."
     rolls = [roll]
     details = [f"{m['label']} {m['amount']:+}" for m in modifiers]
+    if chosen:
+        choice = target["choice"]
+        effect = result["gangEffect"]
+        details.insert(0, f"{choice['label']} · {chosen['label']}")
+        if effect:
+            after = chosen["value"] if effect == "set" else ""
+            names = {o["value"]: o["label"] for o in choice["options"]}
+            if after != current:
+                if current:
+                    op.remove(
+                        Assignment.objects.get(
+                            pk=choice["assignment"], gang=op.gang, archived=False
+                        ),
+                        action_record=record,
+                    )
+                if after:
+                    op.assign(
+                        Pickable.objects.get(pk=after),
+                        gang=op.gang,
+                        action_record=record,
+                    )
+            details.append(f"{names.get(current, 'None')} → {names.get(after, 'None')}")
+    if participant:
+        details.append(f"{target['previous']['label']} · {participant['label']}")
     for change in result["changes"]:
+        if change["participant"] and not participant:
+            continue
         amount = change["amount"]
         if change["dice"]:
             extra = _roll(op, record, change["dice"], change["name"])
@@ -147,7 +282,12 @@ def apply(op, record, target, selected):
                 op.receive_credits(bonus["amount"], bonus["name"], action_record=record)
                 details.append(f"{bonus['name']} {bonus['amount']:+}¢")
         else:
-            pk = target["balances"][change["counter"]][0]
+            who = (
+                participant["value"]
+                if change["participant"]
+                else str(record.fighter_id)
+            )
+            pk = target["balances"][who][change["counter"]][0]
             balance = Assignment.objects.select_related("counter", "counter_value").get(
                 pk=pk, gang_root=op.gang, archived=False
             )
@@ -160,7 +300,8 @@ def apply(op, record, target, selected):
                 raise Refusal("This counter cannot hold that much.")
             if delta:
                 op.tally(balance, delta, action_record=record)
-            details.append(f"{change['name']} · {before} → {before + delta}")
+            prefix = participant["label"] + " · " if change["participant"] else ""
+            details.append(f"{prefix}{change['name']} · {before} → {before + delta}")
     return {"title": result["name"], "details": details, "rolls": rolls}
 
 
@@ -198,13 +339,38 @@ def summary(target, result):
         **base,
         "title": "Roll " + target["dice"].upper(),
         "modifiers": target["modifiers"],
+        "choice": target.get("choice"),
+        "previous": target.get("previous"),
         "groups": [
             {
                 "result": str(i),
                 "label": " / ".join(map(_label, row["bands"])),
                 "summary": row["name"],
-                "items": [_change(c) for c in row["changes"]] or ["No change."],
+                "items": _items(target, row),
+                "gangEffect": row.get("gangEffect"),
+                "participantItems": [
+                    i + int(bool(row.get("gangEffect")))
+                    for i, c in enumerate(row["changes"])
+                    if c.get("participant") and target["previous"]["options"]
+                ],
             }
             for i, row in enumerate(target["results"])
         ],
     }
+
+
+def _items(target, row):
+    items = []
+    if effect := row.get("gangEffect"):
+        items.append(
+            "Set the gang’s selection"
+            if effect == "set"
+            else "Clear the gang’s selection"
+        )
+    for change in row["changes"]:
+        if change.get("participant"):
+            if target["previous"]["options"]:
+                items.append(_change(change))
+        else:
+            items.append(_change(change))
+    return items or ["No change."]

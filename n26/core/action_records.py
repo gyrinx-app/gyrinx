@@ -1161,7 +1161,7 @@ def _prepare_outcome(op, record, configured, quote, target):
         return fitting_actions.prepare(op, record, configured, quote, target)
     if isinstance(configured, RollForResult):
         target = dict(target)
-        selected = target.pop("selected", "")
+        selected = target.pop("selected", {})
     if not _review_target_matches(
         record, configured, record.terms, target, quote=quote
     ):

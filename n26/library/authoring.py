@@ -1471,18 +1471,35 @@ def model_check(
 
 
 @guarded_write
-def roll_for_result(dice, modifiers, results):
+def roll_for_result(
+    dice, modifiers, results, *, gang_picklist=None, participant_action=None
+):
     """Create one change set per named result, shared by all its conditions."""
     from n26.library.models import RollForResult, RollResult
 
-    table = RollForResult.objects.create(dice=dice, adjustments=modifiers)
-    for name, bands, changes in results:
+    table = RollForResult.objects.create(
+        dice=dice,
+        adjustments=modifiers,
+        gang_picklist=gang_picklist,
+        participant_action=participant_action,
+    )
+    for name, bands, changes, gang_effect in results:
         effects = apply_changes()
-        for position, (change, reward_dice) in enumerate(changes):
+        for position, (change, reward_dice, participant) in enumerate(changes):
             add_apply_change(
-                effects, change, position=position, reward_dice=reward_dice
+                effects,
+                change,
+                position=position,
+                reward_dice=reward_dice,
+                for_participant=participant,
             )
-        RollResult.objects.create(table=table, name=name, bands=bands, effects=effects)
+        RollResult.objects.create(
+            table=table,
+            name=name,
+            bands=bands,
+            effects=effects,
+            gang_effect=gang_effect,
+        )
     return table
 
 

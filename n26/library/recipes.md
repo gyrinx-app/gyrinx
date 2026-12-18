@@ -1446,3 +1446,16 @@ a salvage kit. The player can tick that condition before rolling.
    and enter 5 under **Add to roll** for a reward of D6+5 credits.
 3. If a natural 1 always fails, add another condition to **Empty-handed**
    and choose **Natural** 1. This takes priority over the modified total.
+
+### Compare a selection and reward a previous participant
+
+Choose a **Gang choice** picklist for the options. Use a dedicated list of
+free, standalone gang picks. A match or difference applies automatically
+when the gang already holds an option. Without a current pick neither
+modifier applies. Each result can keep, clear or replace the selection.
+
+For an action started from an ended cycle, choose a **Previous action**.
+A different fighter who completed that action for this gang in that cycle
+can receive a counter change. Select **Previous participant** on the
+change. If several fighters qualify, the player chooses one. If none do,
+the action skips that change and its reward dice.

@@ -469,6 +469,22 @@ class RollForResult(Content):
     family = Family.FOUNDATION
     dice = models.CharField(max_length=4)
     adjustments = models.JSONField(default=list, blank=True)
+    gang_picklist = models.ForeignKey(
+        "library.Picklist",
+        null=True,
+        blank=True,
+        on_delete=models.PROTECT,
+        related_name="+",
+        db_index=False,
+    )
+    participant_action = models.ForeignKey(
+        "library.Action",
+        null=True,
+        blank=True,
+        on_delete=models.PROTECT,
+        related_name="+",
+        db_index=False,
+    )
     results: ModelObjects[RollResult]
 
     def __str__(self):
@@ -484,6 +500,15 @@ class RollResult(Content):
     )
     name = models.CharField(max_length=200)
     bands = models.JSONField()
+
+    class GangEffect(models.TextChoices):
+        KEEP = "", "Keep current selection"
+        SET = "set", "Set to chosen option"
+        CLEAR = "clear", "Clear current selection"
+
+    gang_effect = models.CharField(
+        max_length=5, choices=GangEffect.choices, blank=True, default="", db_default=""
+    )
     effects = models.OneToOneField(
         "library.ApplyChanges", on_delete=models.PROTECT, related_name="roll_result"
     )
@@ -1225,6 +1250,7 @@ class RemovePicks(Content):
 class ApplyChange(Content):
     """One typed change in an apply-changes outcome, in execution order."""
 
+    for_participant = models.BooleanField(default=False, db_default=False)
     reward_dice = models.CharField(max_length=4, blank=True, default="", db_default="")
     apply_changes = models.ForeignKey(
         ApplyChanges, on_delete=models.CASCADE, related_name="changes"

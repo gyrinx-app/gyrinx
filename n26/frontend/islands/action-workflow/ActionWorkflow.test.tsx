@@ -1902,3 +1902,57 @@ test("confirmed modifier choices are submitted with the roll", async () => {
         new FormData(container.querySelector("form")!).get("roll_modifiers"),
     ).toBe("0");
 });
+
+test("the current gang pick determines the adjustment without a checkbox", async () => {
+    const { container } = render(
+        <ActionWorkflow
+            {...props}
+            facts={{
+                ...props.facts,
+                stage: "review",
+                roll: null,
+                reviewChoice: {
+                    title: "Roll D6",
+                    label: "",
+                    description: "",
+                    meta: "",
+                    choice: {
+                        label: "Route",
+                        current: "a",
+                        options: [
+                            { label: "North", value: "a" },
+                            { label: "South", value: "b" },
+                        ],
+                    },
+                    previous: {
+                        label: "Scout",
+                        options: [{ label: "Rune", value: "r" }],
+                    },
+                    groups: [
+                        {
+                            result: "0",
+                            label: "4+",
+                            items: ["Set", "Points"],
+                            participantItems: [1],
+                            gangEffect: "set",
+                        },
+                    ],
+                    modifiers: [
+                        { label: "Known", source: "same", amount: 2 },
+                        { label: "Unknown", source: "different", amount: -2 },
+                    ],
+                },
+            }}
+        />,
+    );
+    const route = screen.getByRole("combobox", { name: "Route" });
+    await userEvent.selectOptions(route, "a");
+    expect(screen.getByText("Total modifier · +2")).toBeTruthy();
+    await userEvent.selectOptions(route, "b");
+    expect(screen.getByText("Total modifier · -2")).toBeTruthy();
+    expect(screen.getByText("Route · North → South")).toBeTruthy();
+    expect(screen.getByText("Rune · Points")).toBeTruthy();
+    expect(
+        new FormData(container.querySelector("form")!).get("roll_choice"),
+    ).toBe("b");
+});

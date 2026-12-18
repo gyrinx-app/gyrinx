@@ -153,8 +153,13 @@ def page_data(request, page, target, *, errors=None, conflict=False):
         }
     draft_key = f"n26-action-draft:{request.user.pk}:{fighter.pk}:{target.kind}:{target.key}:{target.step}:{target.pick}:{target.allowance}"
     fields = list(form.fields) if form else []
-    if context["stage"] == "review" and (facts["reviewChoice"] or {}).get("modifiers"):
-        fields.append("roll_modifiers")
+    if context["stage"] == "review" and (review := facts["reviewChoice"]):
+        if review.get("modifiers"):
+            fields.append("roll_modifiers")
+        if review.get("choice"):
+            fields.append("roll_choice")
+        if review.get("previous"):
+            fields.append("roll_participant")
     values["draft_key"] = draft_key
     here = request.path
     recovery_href = (

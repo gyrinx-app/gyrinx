@@ -79,6 +79,8 @@ export function ActionAttempts({ attempts }: { attempts: Attempt[] }) {
 type TallyFact = ComponentProps<typeof Tally>["facts"][number];
 
 type CheckOutcome = {
+    participantItems?: number[];
+    gangEffect?: string;
     result: string;
     label: string;
     summary?: string;
@@ -101,7 +103,16 @@ export type ActionFactsData = {
         meta: string;
         details?: string[];
         groups?: CheckOutcome[];
-        modifiers?: { label: string; amount: number }[];
+        choice?: {
+            label: string;
+            current: string;
+            options: { value: string; label: string }[];
+        } | null;
+        previous?: {
+            label: string;
+            options: { value: string; label: string }[];
+        } | null;
+        modifiers?: { label: string; amount: number; source?: string }[];
         source?: string;
         roll?: number | null;
         rolls?: {

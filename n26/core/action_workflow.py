@@ -32,6 +32,8 @@ BUSINESS_FIELDS = (
     "plan",
     "units",
     "roll_modifiers",
+    "roll_choice",
+    "roll_participant",
     "suppliers",
     "kit",
     "request_key",

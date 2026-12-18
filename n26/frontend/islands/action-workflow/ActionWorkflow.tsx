@@ -1133,10 +1133,10 @@ function readable(
                     : `Roll ${roll.dice} in Gyrinx`),
         );
     if (f.reviewChoice) {
-        const selected = new Set((values.roll_modifiers || "").split(","));
-        f.reviewChoice.modifiers?.forEach((modifier, index) => {
-            if (selected.has(String(index))) parts.push(modifier.label);
-        });
+        const { option, helper, applied } = rollInputs(f.reviewChoice, values);
+        if (option) parts.push(option.label);
+        if (helper) parts.push(helper.label);
+        for (const modifier of applied) parts.push(modifier.label);
         parts.push(
             f.reviewChoice.title,
             ...(f.reviewChoice.details || []),
@@ -1158,50 +1158,192 @@ function readable(
     return parts.filter(Boolean).join("\n");
 }
 
-function RollModifiers({
-    modifiers,
-    value,
-    frozen,
-    onChange,
-}: {
-    modifiers: { label: string; amount: number }[];
-    value: string;
-    frozen: boolean;
-    onChange: (value: string) => void;
-}) {
-    const selected = new Set(value.split(",").filter(Boolean));
-    const total = modifiers.reduce(
-        (sum, m, i) => sum + (selected.has(String(i)) ? m.amount : 0),
-        0,
+type RollReview = NonNullable<ActionFactsData["reviewChoice"]>;
+function rollInputs(review: RollReview, values: Values) {
+    const { choice, previous } = review;
+    const pick = (
+        options: { value: string; label: string }[] = [],
+        value: string,
+    ) =>
+        options.length === 1
+            ? options[0]
+            : options.find((o) => o.value === value);
+    const option = pick(choice?.options, values.roll_choice);
+    const helper = pick(previous?.options, values.roll_participant);
+    const comparison =
+        option && choice?.current
+            ? option.value === choice.current
+                ? "same"
+                : "different"
+            : null;
+    const selected = new Set(
+        (values.roll_modifiers || "").split(",").filter(Boolean),
     );
-    return (
-        <FormSection title="Roll modifiers">
-            <input type="hidden" name="roll_modifiers" value={value} />
-            {modifiers.map((m, i) => {
-                const key = String(i);
+    const applied = (review.modifiers || []).filter((m, i) =>
+        m.source ? m.source === comparison : selected.has(String(i)),
+    );
+    return { option, helper, selected, applied };
+}
+
+function rollFacts(f: Facts, values: Values): Facts {
+    const review = f.reviewChoice;
+    if (!review?.choice && !review?.previous) return f;
+    const { option, helper } = rollInputs(review, values);
+    const current = review.choice?.options.find(
+        (o) => o.value === review.choice?.current,
+    );
+    const groups = review.groups?.map((group) => ({
+        ...group,
+        items: group.items?.map((text, index) => {
+            if (group.participantItems?.includes(index))
+                return (helper?.label || "Participant") + " · " + text;
+            if (index === 0 && group.gangEffect && review.choice) {
+                const next =
+                    group.gangEffect === "clear"
+                        ? "None"
+                        : option?.label || "Chosen option";
                 return (
-                    <CheckboxCard
-                        key={key}
-                        wrap
-                        label={m.label}
-                        description={
-                            m.amount > 0 ? "+" + m.amount : String(m.amount)
-                        }
-                        checked={selected.has(key)}
-                        disabled={frozen}
-                        onCheckedChange={(checked) => {
-                            const next = new Set(selected);
-                            if (checked) next.add(key);
-                            else next.delete(key);
-                            onChange(Array.from(next).join(","));
-                        }}
-                    />
+                    review.choice.label +
+                    " · " +
+                    (current?.label || "None") +
+                    " → " +
+                    next
                 );
-            })}
-            <ActionText tone="strong">
-                Total modifier · {total > 0 ? "+" + total : total}
-            </ActionText>
-        </FormSection>
+            }
+            return text;
+        }),
+    }));
+    return { ...f, reviewChoice: { ...review, groups } };
+}
+
+function RollModifiers({
+    review,
+    values,
+    change,
+    frozen,
+}: {
+    review: RollReview;
+    values: Values;
+    change: (name: string, value: string) => void;
+    frozen: boolean;
+}) {
+    const { choice, previous, modifiers = [] } = review;
+    const { option, helper, selected, applied } = rollInputs(review, values);
+    const total = applied.reduce((sum, m) => sum + m.amount, 0);
+    const value = values.roll_modifiers || "";
+    const onChange = (v: string) => change("roll_modifiers", v);
+    const current = choice?.options.find((o) => o.value === choice.current);
+    return (
+        <>
+            {(choice || previous) && (
+                <FormSection title="Before rolling">
+                    {choice && (
+                        <Field label={choice.label} htmlFor="roll_choice">
+                            {choice.options.length === 1 ? (
+                                <ActionText tone="strong">
+                                    {option?.label}
+                                </ActionText>
+                            ) : (
+                                <NativeSelect
+                                    id="roll_choice"
+                                    name="roll_choice"
+                                    required
+                                    disabled={frozen}
+                                    value={option?.value || ""}
+                                    onChange={(e) =>
+                                        change("roll_choice", e.target.value)
+                                    }
+                                >
+                                    <option value="">Choose an option</option>
+                                    {choice.options.map((o) => (
+                                        <option key={o.value} value={o.value}>
+                                            {o.label}
+                                        </option>
+                                    ))}
+                                </NativeSelect>
+                            )}
+                            <ActionText>
+                                Current selection · {current?.label || "None"}
+                            </ActionText>
+                        </Field>
+                    )}
+                    {previous && (
+                        <Field
+                            label={previous.label}
+                            htmlFor="roll_participant"
+                        >
+                            {previous.options.length < 2 ? (
+                                <ActionText>
+                                    {helper?.label ||
+                                        "No other fighter completed this action this cycle."}
+                                </ActionText>
+                            ) : (
+                                <NativeSelect
+                                    id="roll_participant"
+                                    name="roll_participant"
+                                    required
+                                    value={helper?.value || ""}
+                                    disabled={frozen}
+                                    onChange={(e) =>
+                                        change(
+                                            "roll_participant",
+                                            e.target.value,
+                                        )
+                                    }
+                                >
+                                    <option value="">
+                                        Choose a participant
+                                    </option>
+                                    {previous.options.map((o) => (
+                                        <option key={o.value} value={o.value}>
+                                            {o.label}
+                                        </option>
+                                    ))}
+                                </NativeSelect>
+                            )}
+                        </Field>
+                    )}
+                </FormSection>
+            )}
+            {modifiers.length > 0 && (
+                <FormSection title="Roll modifiers">
+                    <input type="hidden" name="roll_modifiers" value={value} />
+                    {modifiers.map((m, i) => {
+                        if (m.source)
+                            return applied.includes(m) ? (
+                                <ActionText key={i}>
+                                    {m.label} · {m.amount > 0 ? "+" : ""}
+                                    {m.amount}
+                                </ActionText>
+                            ) : null;
+                        const key = String(i);
+                        return (
+                            <CheckboxCard
+                                key={key}
+                                wrap
+                                label={m.label}
+                                description={
+                                    m.amount > 0
+                                        ? "+" + m.amount
+                                        : String(m.amount)
+                                }
+                                checked={selected.has(key)}
+                                disabled={frozen}
+                                onCheckedChange={(checked) => {
+                                    const next = new Set(selected);
+                                    if (checked) next.add(key);
+                                    else next.delete(key);
+                                    onChange(Array.from(next).join(","));
+                                }}
+                            />
+                        );
+                    })}
+                    <ActionText tone="strong">
+                        Total modifier · {total > 0 ? "+" + total : total}
+                    </ActionText>
+                </FormSection>
+            )}
+        </>
     );
 }
 
@@ -2394,27 +2536,19 @@ export function ActionWorkflow(props: ActionWorkflowProps) {
                                 ].includes(f.stage) && (
                                     <>
                                         {f.stage === "review" &&
-                                            !!f.reviewChoice?.modifiers
-                                                ?.length && (
-                                                <RollModifiers
-                                                    modifiers={
-                                                        f.reviewChoice.modifiers
-                                                    }
-                                                    value={
-                                                        values.roll_modifiers ||
-                                                        ""
-                                                    }
-                                                    frozen={frozen}
-                                                    onChange={(value) =>
-                                                        change(
-                                                            "roll_modifiers",
-                                                            value,
-                                                        )
-                                                    }
-                                                />
-                                            )}
+                                        f.reviewChoice &&
+                                        (f.reviewChoice.modifiers?.length ||
+                                            f.reviewChoice.choice ||
+                                            f.reviewChoice.previous) ? (
+                                            <RollModifiers
+                                                review={f.reviewChoice}
+                                                values={values}
+                                                frozen={frozen}
+                                                change={change}
+                                            />
+                                        ) : null}
                                         <ActionFacts
-                                            facts={f}
+                                            facts={rollFacts(f, values)}
                                             completedAction={link(
                                                 f.weapon_bearer_href ||
                                                     f.tactics_href ||

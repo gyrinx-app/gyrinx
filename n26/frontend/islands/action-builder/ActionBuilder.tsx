@@ -24,6 +24,7 @@ type Price = {
     amount: string;
 };
 type Change = {
+    recipient?: string;
     dice?: string;
     kind:
         | "counter"
@@ -145,6 +146,7 @@ export type ActionBuilderProps = {
     statuses?: Option[];
     effectBundles?: Option[];
     injuryResults?: Option[];
+    gangPicklists?: Option[];
     postCycleActions?: Option[];
     profiles?: Option[];
     stats?: Option[];
@@ -860,9 +862,16 @@ export function ImprovementFields({
 
 type Band = { kind: string; value: string; end: string };
 type RollTable = {
+    previous?: string;
+    picklist?: string;
     dice: string;
-    modifiers: { label: string; amount: string }[];
-    results: { name: string; bands: Band[]; changes: Change[] }[];
+    modifiers: { label: string; amount: string; source?: string }[];
+    results: {
+        gangEffect?: string;
+        name: string;
+        bands: Band[];
+        changes: Change[];
+    }[];
 };
 const diceOptions = ["d3", "d6", "2d6"].map((value) => ({
     value,
@@ -879,11 +888,15 @@ function readTable(value: unknown): RollTable | undefined {
         return undefined;
     return {
         dice: string(table.dice),
+        previous: string(table.previous),
+        picklist: string(table.picklist),
         modifiers: table.modifiers.map((m) => ({
+            source: string(m?.source) || "manual",
             label: string(m?.label),
             amount: string(m?.amount),
         })),
         results: table.results.map((r) => ({
+            gangEffect: string(r?.gangEffect),
             name: string(r?.name),
             bands: Array.isArray(r?.bands)
                 ? r.bands.map((b: Band) => ({
@@ -900,11 +913,15 @@ function readTable(value: unknown): RollTable | undefined {
 }
 function RollEditor({
     table = emptyTable,
+    picklists,
+    actions,
     save,
     counters,
     number,
 }: {
     table?: RollTable;
+    picklists: Option[];
+    actions: Option[];
     save: (value: RollTable) => void;
     counters: Option[];
     number: number;
@@ -927,11 +944,56 @@ function RollEditor({
                     onChange={(dice) => save({ ...table, dice })}
                 />
             </Field>
+            <Field label="Gang choice" htmlFor={prefix + "-picklist"}>
+                <Select
+                    id={prefix + "-picklist"}
+                    labelText="Gang choice"
+                    placeholder="No gang choice"
+                    options={picklists}
+                    value={table.picklist || ""}
+                    onChange={(picklist) => save({ ...table, picklist })}
+                />
+            </Field>
+            <Field label="Previous action" htmlFor={prefix + "-previous"}>
+                <Select
+                    id={prefix + "-previous"}
+                    labelText="Previous action"
+                    placeholder="No previous participant"
+                    options={actions}
+                    value={table.previous || ""}
+                    onChange={(previous) => save({ ...table, previous })}
+                />
+            </Field>
+            {!table.previous &&
+                results.some((r) =>
+                    r.changes.some((c) => c.recipient === "participant"),
+                ) && (
+                    <Text variant="supporting">
+                        Choose a previous action or change the reward recipient.
+                    </Text>
+                )}
+            {!table.picklist &&
+                (modifiers.some((m) => m.source && m.source !== "manual") ||
+                    results.some((r) => r.gangEffect)) && (
+                    <Text variant="supporting">
+                        Choose a gang picklist or remove the comparisons and
+                        selection changes.
+                    </Text>
+                )}
+            {table.previous && (
+                <Text variant="supporting">
+                    Another fighter who completed this action in the same cycle
+                    can receive a reward. If nobody qualifies, skip their
+                    changes.
+                </Text>
+            )}
             <SectionHeading level={4} variant="emphasis">
                 Roll modifiers
             </SectionHeading>
             <Text variant="supporting">
-                Players tick the conditions that apply before rolling.
+                {table.picklist
+                    ? "Compare the chosen option with the gang’s current selection or ask the player. Neither comparison applies without a current selection."
+                    : "Players tick the conditions that apply before rolling."}
             </Text>
             {modifiers.map((m, i) => {
                 const edit = (patch: Partial<typeof m>) =>
@@ -946,6 +1008,30 @@ function RollEditor({
                         key={i}
                         className="grid grid-cols-[minmax(0,1fr)_5rem_auto] items-end gap-2"
                     >
+                        {(table.picklist ||
+                            (m.source && m.source !== "manual")) && (
+                            <div className="col-span-full">
+                                <Select
+                                    labelText="When to apply"
+                                    options={[
+                                        {
+                                            label: "Player confirms",
+                                            value: "manual",
+                                        },
+                                        {
+                                            label: "Matches current selection",
+                                            value: "same",
+                                        },
+                                        {
+                                            label: "Differs from current selection",
+                                            value: "different",
+                                        },
+                                    ]}
+                                    value={m.source || "manual"}
+                                    onChange={(source) => edit({ source })}
+                                />
+                            </div>
+                        )}
                         <Field
                             label="Condition"
                             htmlFor={`${prefix}-condition-${i}`}
@@ -1145,7 +1231,33 @@ function RollEditor({
                             <SectionHeading level={4} variant="emphasis">
                                 Changes
                             </SectionHeading>
-                            {!r.changes.length && (
+                            {(table.picklist || r.gangEffect) && (
+                                <Field
+                                    label="Gang selection"
+                                    htmlFor={prefix + "-effect-" + i}
+                                >
+                                    <Select
+                                        id={prefix + "-effect-" + i}
+                                        labelText="Gang selection"
+                                        placeholder="Keep current selection"
+                                        value={r.gangEffect || ""}
+                                        options={[
+                                            {
+                                                value: "set",
+                                                label: "Set to chosen option",
+                                            },
+                                            {
+                                                value: "clear",
+                                                label: "Clear current selection",
+                                            },
+                                        ]}
+                                        onChange={(gangEffect) =>
+                                            edit({ gangEffect })
+                                        }
+                                    />
+                                </Field>
+                            )}
+                            {!r.gangEffect && !r.changes.length && (
                                 <Text variant="supporting">
                                     No changes for this result.
                                 </Text>
@@ -1155,6 +1267,10 @@ function RollEditor({
                                     <OutcomeChange
                                         key={j}
                                         rolled
+                                        participant={
+                                            !!table.previous ||
+                                            change.recipient === "participant"
+                                        }
                                         onMoveUp={
                                             j === 0
                                                 ? undefined
@@ -1261,6 +1377,7 @@ function RollEditor({
 function OutcomeChange({
     onMoveUp,
     rolled = false,
+    participant,
     change,
     outcomeNumber,
     number,
@@ -1270,6 +1387,7 @@ function OutcomeChange({
     onRemove,
 }: {
     onMoveUp?: () => void;
+    participant?: boolean;
     rolled?: boolean;
     change: Change;
     outcomeNumber: number;
@@ -1322,9 +1440,26 @@ function OutcomeChange({
                                 ["credits", "counter"].includes(option.value),
                         )}
                         onChange={(value) =>
-                            onChange({ kind: value as Change["kind"] })
+                            onChange({
+                                kind: value as Change["kind"],
+                                recipient: "actor",
+                            })
                         }
                     />
+                    {participant && change.kind === "counter" && (
+                        <Select
+                            labelText="Reward recipient"
+                            value={change.recipient || "actor"}
+                            options={[
+                                { value: "actor", label: "Acting fighter" },
+                                {
+                                    value: "participant",
+                                    label: "Previous participant",
+                                },
+                            ]}
+                            onChange={(recipient) => onChange({ recipient })}
+                        />
+                    )}
                     {rolled && (
                         <Select
                             labelText="Reward dice"
@@ -1456,6 +1591,7 @@ function readChange(value: unknown): Change | null {
             change.kind === "trade_points_from_counter"
                 ? change.kind
                 : "counter",
+        recipient: string(change.recipient) || "actor",
         dice: string(change.dice),
         counter: string(change.counter),
         mode:
@@ -3598,6 +3734,14 @@ export function ActionBuilder(props: ActionBuilderProps) {
                                             {outcome.operation ===
                                                 "roll_for_result" && (
                                                 <RollEditor
+                                                    picklists={
+                                                        props.gangPicklists ||
+                                                        []
+                                                    }
+                                                    actions={
+                                                        props.postCycleActions ||
+                                                        []
+                                                    }
                                                     table={outcome.table}
                                                     number={index + 1}
                                                     counters={props.counters}
