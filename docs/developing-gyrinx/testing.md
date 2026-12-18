@@ -186,10 +186,10 @@ Each viewport's `measurements.json` records computed colours, gaps, control
 dimensions, typography, overflow and axe findings. Axe checks the demo canvases
 or main content. New page overflow and axe violations fail the player workflow
 checks. The allowances in `check_workflow` identify each known control by page,
-theme, rule and label. Linux reserves a 15px scrollbar gutter at 375px, where
-the gang page currently overflows by 5px and the campaign has a small link
-target. Remove these allowances as fixes land. The gallery
-also includes intentionally incomplete controls and examples of poor design.
+theme, rule and label. Linux fallback fonts put the gang link too close to the
+owner link in the campaign table. At 375px the Linux scrollbar gutter also
+leaves the gang screen 5px too wide. Remove these allowances as fixes land.
+The gallery includes incomplete controls and counterexamples.
 Review its findings, incomplete checks and controlled scroll regions in context.
 
 Run `npm run lint:n26-design` for the React ratchet. Its `-- --report` mode
