@@ -196,7 +196,6 @@ class TestTheGangRows:
         assert 'r="9"' in body
 
     def test_the_gangs_page_still_has_the_edit_button(self, client, tester, gang):
-        """The gangs index keeps a sheet link labelled Edit. The home row uses a menu."""
         client.force_login(tester)
         response = client.get(reverse("n26-gangs"))
         row = island_props(response, "gang-index")["rows"][0]

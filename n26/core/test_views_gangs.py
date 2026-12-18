@@ -95,8 +95,6 @@ def test_a_wider_list_says_whose_each_gang_is(client, tester, make_gang):
 
 
 def test_an_ownerless_gang_is_still_listed(client, tester, make_gang, gang_type):
-    """A gang can outlive its account. The everyone list prints no owner
-    rather than failing the page."""
     make_gang("The Ashen Choir")
     Gang.objects.create(
         name="No One's",
@@ -129,7 +127,6 @@ def test_the_toggle_says_which_list_this_is(client, tester, make_gang):
 
 
 def test_the_scriptless_search_keeps_everyones_gangs_selected(client, tester):
-    """The island's search form is built from these props, including the wider scope."""
     client.force_login(tester)
     filters = _gang_index(
         client.get(reverse("n26-gangs"), {"everyone": "1", "q": "ashen"})
@@ -192,8 +189,6 @@ def test_each_row_links_to_its_sheet(client, tester, make_gang):
 
 
 def test_a_gangs_colour_is_a_mark_before_its_name(client, tester, make_gang):
-    """Resolved to the palette's variable. A class built from the colour's
-    name is a string Tailwind never sees, so the island receives the variable."""
     make_gang("The Ashen Choir", colour="teal")
 
     client.force_login(tester)
@@ -202,8 +197,6 @@ def test_a_gangs_colour_is_a_mark_before_its_name(client, tester, make_gang):
 
 
 def test_a_stored_colour_outside_the_palette_is_never_drawn(client, tester, make_gang):
-    """A colour saved before the forms checked it can still hold any
-    text. It is drawn as transparent, and the stored text is not sent."""
     make_gang(
         "The Ashen Choir", colour="red; background-image: url(https://example.com/x)"
     )
@@ -361,11 +354,6 @@ def test_the_second_page_holds_the_rest(client, tester, make_gang):
 
 
 def test_the_page_the_pager_cannot_turn_to_is_dead(client, tester, make_gang):
-    """At either end the address is empty, so the control cannot navigate.
-
-    An empty previous on the first page must not become a link that drops
-    the question the reader asked.
-    """
     from n26.core.views.gangs import GANGS_PER_PAGE
 
     for number in range(GANGS_PER_PAGE + 5):
@@ -426,7 +414,6 @@ def test_a_page_number_past_the_end_lands_on_the_last_one(client, tester, make_g
 def test_the_count_says_how_many_are_on_the_page_without_script(
     client, tester, make_gang
 ):
-    """The live count replaces a server count that has to be right on its own."""
     make_gang("The Ashen Choir")
     make_gang("The Bad Girls")
 

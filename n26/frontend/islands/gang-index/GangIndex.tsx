@@ -173,7 +173,6 @@ function GangRowView({ gang }: { gang: GangRow }) {
                 <Figures gang={gang} />
             </div>
             <div className="relative col-start-2 row-span-2 row-start-1 flex shrink-0 flex-col items-stretch gap-2 justify-self-end @2xl:col-start-3 @2xl:row-span-1 @2xl:flex-row @2xl:items-center">
-                {/* Edit opens the gang sheet. Settings live on the home menu. */}
                 <ButtonLink href={gang.href} size="sm" variant="default">
                     Edit
                 </ButtonLink>

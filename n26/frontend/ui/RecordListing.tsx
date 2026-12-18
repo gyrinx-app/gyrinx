@@ -34,7 +34,6 @@ export function matchingRows<Row extends Named>(
     });
 }
 
-/** Search, count, rows and pager for one index. The filter form stays a toolbar. */
 export function RecordIndex<Row extends Named>({
     filters,
     total,

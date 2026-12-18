@@ -381,8 +381,6 @@ class TestTheBadgeEverywhereElse:
             )
 
     def test_on_the_gangs_page(self, client, tester, gangs):
-        """The places drawer still draws the type mark. The list carries
-        the same path in its island props. A type with no artwork adds neither."""
         client.force_login(tester)
         response = client.get(reverse("n26-gangs"))
         body = response.content.decode()

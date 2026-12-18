@@ -1,10 +1,3 @@
-"""JSON props for the gangs and campaigns index islands.
-
-A gang colour is resolved before it reaches the browser. Stored text can
-otherwise add a second CSS declaration. The gangs list prints an owner as
-text. A campaign row links the arbitrator, and their badge is shared.
-"""
-
 from django.urls import reverse
 
 from n26.badges import svg_tree
@@ -15,11 +8,6 @@ from n26.core.templatetags.theme import css_color
 
 
 def swatch(colour):
-    """Return a style colour, or empty when the gang has none.
-
-    A non-empty invalid value stays transparent, so the disc is present and
-    the stored text is not.
-    """
     if not colour:
         return ""
     return css_color(colour)
@@ -44,8 +32,6 @@ def pagination_props(pages):
 
 
 def _empty(matched, none, action, href, *, offer):
-    # The founding sentence is only on a list with nothing to find. A search
-    # that matches nothing must not carry it in the page data.
     return {
         "matched": matched,
         "none": none if offer else "",
@@ -74,7 +60,6 @@ def gang_row(gang, *, owner):
 
 
 def gang_index(table):
-    """Props for the gangs index. The list does not post."""
     everyone = table["everyone"]
     return {
         "filters": record_table_controls(
@@ -119,7 +104,6 @@ def campaign_row(row, badges):
 
 
 def campaign_index(campaigns, query, total, pages):
-    """List props only. Accept and decline stay on the shared invitation include."""
     badges = {}
     return {
         "filters": record_table_controls(
