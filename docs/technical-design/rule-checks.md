@@ -5,7 +5,7 @@ pull request. The guidance is the `AGENTS.md` files, `.agents/skills/`,
 `.github/instructions/`, and `.github/copilot-instructions.md`. This
 document is the target shape: one catalogue, the tool that already expresses
 each kind of rule, and one small runner for what those tools cannot say.
-Steps 1, 2, and 4 through 14 have landed; the inventory records what is wired now.
+Steps 1, 2, and 4 through 15 have landed; the inventory records what is wired now.
 
 ## Inventory
 
@@ -33,6 +33,7 @@ is still custom code; it is one program instead of a new script per rule.
 | `scripts/lint_templates.py` | regex for old Bootstrap classes | not wired | Do not hook it. It overlaps the raw-markup ratchet. |
 | `n26/tests/sandbox/test_money_words.py` | discovers model fields and dataclass fields | pytest | No. Needs the Django app registry. |
 | `scripts/rule_checks.py` `cotton-newline` | file bytes of `gyrinx/templates/cotton/`, and of N26 components that say "This renders inline", end without `\n` | pre-commit `rule-checks` via `scripts/rule_checks.sh`; ci-checks; `gyrinx/tests/test_rule_checks.py` | Landed. Block components under `n26/core/templates/cotton/` may end with a newline. `n26/flair/staff.html` omits the newline and does not say the sentence, so it is not scanned. The pytest `test_component_files_have_no_trailing_newline` in `n23/core/tests/test_cotton_badge.py` stays until Pruner removes it. |
+| `scripts/rule_checks.py` `cotton-comment` | N26 `n26/core/templates/cotton/**/*.html` opens with `{% comment %}...{% endcomment %}` | pre-commit `rule-checks` via `scripts/rule_checks.sh`; ci-checks; `gyrinx/tests/test_rule_checks.py` | Landed. Leading whitespace and `{% load %}` may come first. Matches `introspect._COMMENT`: `{% comment "name" %}` and `{%- comment %}` are not the block. "This renders inline" stays on `cotton-newline`. |
 | `scripts/rule_checks.py` `hash-comment` | a `{#` with no later `#}`, in `*.html` under `gyrinx/`, `n23/`, and `n26/`; and a `{#` whose next `#}` is on a later line, in `*.html` under `gyrinx/templates/cotton/` and `n26/core/templates/cotton/` | pre-commit `rule-checks` via `scripts/rule_checks.sh`; ci-checks; `gyrinx/tests/test_rule_checks.py` | Landed. djlint D058 covers a cross-line span in the templates it lints and skips a `{#` with no `#}`. Cotton directories are excluded from djlint. A `{#` inside `{% comment %}`, `{{ }}`, or `{% %}` is not a match. The pytest `test_no_multiline_hash_comments` in `n23/core/tests/test_cotton_call_site_gates.py` scans `gyrinx` and `n23` only. It stays until Pruner removes it. |
 | `scripts/rule_checks.py` `gallery-demos` | AST of `Component(slug=...)` literals in `n26/designsystem/catalog.py` against directory names under `templates/designsystem/demos/` | pre-commit `rule-checks` via `scripts/rule_checks.sh`; ci-checks; `gyrinx/tests/test_rule_checks.py` | Landed. `demos/refinement/` is the refinement lab, not a catalog slug. |
 | `scripts/rule_checks.py` `gallery-extends` | Django lexer scan of `{% extends %}` under `templates/designsystem/demos/` | pre-commit `rule-checks` via `scripts/rule_checks.sh`; ci-checks; `gyrinx/tests/test_rule_checks.py` | Landed. `{# #}`, `{% comment %}`, `{% verbatim %}`, and `{{ }}` are not the tag. Pages outside `demos/` may extend. |
@@ -156,6 +157,12 @@ imports stay with Reactor.
   inline". A block component in the N26 directory may end with a newline.
   djlint and `end-of-file-fixer` exclude both directories. The pytest in
   `test_cotton_badge.py` still checks the library bytes.
+- An N26 Cotton component opens with `{% comment %}...{% endcomment %}`
+  (`python scripts/rule_checks.py cotton-comment`). The gallery
+  documentation panel is that block (`n26/designsystem/introspect.py`).
+  Leading whitespace and `{% load %}` may come first. `{% comment "…" %}`
+  and `{%- comment %}` do not match the parser. "This renders inline"
+  stays with `cotton-newline`.
 - A `{#` comment closes on the same line. Django's lexer does not treat a
   missing `#}`, or a `#}` on a later line, as a comment, so the text
   renders into the page. Longer notes use `{% comment %}`. A `{#` inside
@@ -324,8 +331,9 @@ One entry point, `scripts/rule_checks.py`, for rules the tools cannot express:
 count ratchets, the Cotton parser, the Alpine weights, microcopy's warn
 scan, `cotton-newline` (a component file's trailing byte), the `|safe`
 scan, gallery demo directory names, gallery demo `{% extends %}` tags,
-catalog template paths, N26 app labels plus Cotton UI order, and
-`{#` comments that cross a line or never close.
+catalog template paths, N26 app labels plus Cotton UI order,
+`{#` comments that cross a line or never close, and the opening
+`{% comment %}` block on an N26 Cotton component.
 
 ```python
 # scripts/rule_checks/rules/raw_markup.py
@@ -418,7 +426,7 @@ pytest). Keep both so skipping the hook still fails CI.
 | Import and seam bans | `[tool.importlinter]` in `pyproject.toml` |
 | Scoped API ban | `n26/core/ruff.toml` extending the root Ruff config |
 | Structural Python | `scripts/rule_checks/ast-grep/<id>.yml` |
-| Ratchet, Cotton, Alpine, microcopy, bytes, `\|safe`, gallery demo paths, gallery demo `{% extends %}`, catalog template paths, multiline and unclosed `{#` comments | `scripts/rule_checks/rules/<id>.py` |
+| Ratchet, Cotton, Alpine, microcopy, bytes, `\|safe`, gallery demo paths, gallery demo `{% extends %}`, catalog template paths, multiline and unclosed `{#` comments, N26 cotton opening `{% comment %}` | `scripts/rule_checks/rules/<id>.py` |
 | Registry agreement | the app's `checks.py`, id kept (`n26.E001`) |
 | Request query budget | the pytest that already owns it |
 
@@ -434,6 +442,7 @@ Root `AGENTS.md` links this file beside `docs/developing-gyrinx/testing.md`:
 
 `n26/AGENTS.md` links the import contracts. The cotton, raw-markup, newline,
 `|safe`, and `hash-comment` pointers stay in `n23/core/templates/AGENTS.md`.
+`cotton-comment` stays in `n26/core/templates/AGENTS.md`.
 
 ## Migration
 
@@ -601,6 +610,20 @@ scripts it deletes. Do not combine them.
     `scripts/rule_checks/examples/gallery-extends/`. The fail fixture is
     excluded from djlint, or T042 would fail the content after the tag.
     The same
+    `rule-checks` hook and ci-checks step run it. The hook's `files`
+    pattern already includes `*.html`.
+15. **N26 Cotton opening comment.** Done. `cotton-comment`
+    (`scripts/rule_checks/rules/cotton_comment.py`) reads `*.html` under
+    `n26/core/templates/cotton/`. The file must open with
+    `{% comment %}...{% endcomment %}`, the block
+    `n26/designsystem/introspect.py` copies into the gallery docs.
+    Leading whitespace and one-line `{% load %}` tags (including
+    `{%- load %}`) may come first. `{% comment "name" %}` and
+    `{%- comment %}` do not match that parser. A comment later in the
+    file does not count: the gallery would still show it, and the
+    component contract says the block opens the file. "This renders
+    inline" stays with `cotton-newline`. `--self-test` uses
+    `scripts/rule_checks/examples/cotton-comment/`. The same
     `rule-checks` hook and ci-checks step run it. The hook's `files`
     pattern already includes `*.html`.
 

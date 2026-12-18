@@ -22,8 +22,11 @@ local step counter unless the interaction has a documented exception.
 
 ## Component contract
 
-- Start every component with a `{% comment %}` block containing the tag, an
-  example, the reason for the component and its props.
+- Open with a `{% comment %}` block the gallery can read: the tag, an
+  example, the reason, and the props.
+  `python scripts/rule_checks.py cotton-comment` requires that block at
+  the top of each file here. Leading whitespace and `{% load %}` may
+  come first. `{% comment "…" %}` and `{%- comment %}` are not that block.
 - An inline component says "This renders inline" in that comment.
   `python scripts/rule_checks.py cotton-newline` fails when that file, or
   any file in `gyrinx/templates/cotton/`, ends with a newline. django-cotton

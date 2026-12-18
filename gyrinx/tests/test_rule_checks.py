@@ -68,6 +68,8 @@ def test_rule_checks_self_test_and_repo_scan():
     assert "spec-within ok: passed" in self_test.stdout
     assert "hash-comment fail: passed" in self_test.stdout
     assert "hash-comment ok: passed" in self_test.stdout
+    assert "cotton-comment fail: passed" in self_test.stdout
+    assert "cotton-comment ok: passed" in self_test.stdout
     assert "raw-markup: ok" in repo.stdout
     assert "cotton: ok" in repo.stdout
     assert "alpine: ok" in repo.stdout
@@ -79,6 +81,7 @@ def test_rule_checks_self_test_and_repo_scan():
     assert "n26-apps: ok" in repo.stdout
     assert "spec-within: ok" in repo.stdout
     assert "hash-comment: ok" in repo.stdout
+    assert "cotton-comment: ok" in repo.stdout
 
 
 def test_hash_comment_flags_cotton_directories_djlint_skips(
@@ -1067,3 +1070,81 @@ def test_n26_apps_pins_labels_and_installed_apps_order(tmp_path, monkeypatch, ca
     assert runner.main(["n26-apps"]) == 1
     missing = capsys.readouterr().out
     assert "n26-apps: error: n26/designsystem/apps.py: missing file" in missing
+
+
+def _write_cotton(tmp_path: Path, relative: str, body: str) -> None:
+    path = tmp_path / relative
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(body, encoding="utf-8")
+
+
+def test_cotton_comment_requires_the_gallery_block(tmp_path, monkeypatch, capsys):
+    """The gallery docs block opens the component. Load tags may come first.
+
+    A named comment and a whitespace-control dash do not match
+    introspect._COMMENT. A page outside cotton/ is not scanned.
+    """
+    runner = _load_runner()
+    monkeypatch.setattr(runner, "repo_root", lambda: tmp_path)
+    component = "n26/core/templates/cotton/n26/badge.html"
+    page = "n26/core/templates/n26/page.html"
+    _write_cotton(tmp_path, page, "<div>not a component</div>\n")
+    _write_cotton(
+        tmp_path,
+        component,
+        "{% load static %}\n\n{% comment %}\n<c-n26.badge>\n{% endcomment %}\n",
+    )
+
+    assert runner.main(["cotton-comment"]) == 0
+    assert "cotton-comment: ok" in capsys.readouterr().out
+
+    _write_cotton(
+        tmp_path,
+        component,
+        "{%- load static %}\n{% load n26_rows %}\n{% comment %}{% endcomment %}",
+    )
+    assert runner.main(["cotton-comment"]) == 0
+    assert "cotton-comment: ok" in capsys.readouterr().out
+
+    _write_cotton(
+        tmp_path,
+        component,
+        "<div>no docs</div>\n{% comment %}\nlate\n{% endcomment %}\n",
+    )
+    assert runner.main(["cotton-comment"]) == 1
+    failed = capsys.readouterr().out
+    assert (
+        "cotton-comment: error: "
+        "n26/core/templates/cotton/n26/badge.html:1: "
+        "open with {% comment %} so the gallery can read the component docs. "
+        "{% load %} may come first." in failed
+    )
+    assert "n26/core/templates/n26/page.html" not in failed
+
+    _write_cotton(tmp_path, component, '{% comment "docs" %}\n{% endcomment %}\n')
+    assert runner.main(["cotton-comment"]) == 1
+    named = capsys.readouterr().out
+    assert "badge.html:1:" in named
+    assert "open with {% comment %}" in named
+
+    _write_cotton(tmp_path, component, "{%- comment %}\n{% endcomment %}\n")
+    assert runner.main(["cotton-comment"]) == 1
+    dashed = capsys.readouterr().out
+    assert "badge.html:1:" in dashed
+    assert "open with {% comment %}" in dashed
+
+    _write_cotton(tmp_path, component, "{% comment %}\nno closer\n")
+    assert runner.main(["cotton-comment"]) == 1
+    unclosed = capsys.readouterr().out
+    assert (
+        "cotton-comment: error: "
+        "n26/core/templates/cotton/n26/badge.html:1: "
+        "close the opening {% comment %} with {% endcomment %} "
+        "so the gallery can read the docs." in unclosed
+    )
+
+    _write_cotton(tmp_path, component, "{% load static %}\n<div></div>\n")
+    assert runner.main(["cotton-comment"]) == 1
+    after_load = capsys.readouterr().out
+    assert "badge.html:2:" in after_load
+    assert "open with {% comment %}" in after_load

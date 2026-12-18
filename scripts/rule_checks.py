@@ -14,6 +14,7 @@
     python scripts/rule_checks.py n26-apps
     python scripts/rule_checks.py spec-within
     python scripts/rule_checks.py hash-comment
+    python scripts/rule_checks.py cotton-comment
     python scripts/rule_checks.py --self-test
     python scripts/rule_checks.py raw-markup --update
     python scripts/rule_checks.py alpine --update
