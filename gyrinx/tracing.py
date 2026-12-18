@@ -40,10 +40,10 @@ def _get_exporter():
 
         return ConsoleSpanExporter()
 
-    from opentelemetry.exporter.cloud_trace import CloudTraceSpanExporter
+    from opentelemetry.exporter.cloud_trace import CloudTraceSpanExporter  # ty: ignore[deprecated]  # this process still builds the Cloud Trace exporter
 
     project_id = _get_project_id()
-    return CloudTraceSpanExporter(project_id=project_id)
+    return CloudTraceSpanExporter(project_id=project_id)  # ty: ignore[deprecated]  # this process still builds the Cloud Trace exporter
 
 
 def _get_processor(exporter):

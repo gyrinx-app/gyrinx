@@ -1,6 +1,7 @@
 import operator
 import uuid
 from collections import defaultdict
+from collections.abc import Callable
 from functools import reduce
 from itertools import groupby
 
@@ -24,7 +25,7 @@ from polymorphic.admin import (
     StackedPolymorphicInline,
 )
 
-from gyrinx.forms import group_select
+from gyrinx.forms import group_select, model_choice
 from gyrinx.models import SMART_QUOTES
 from n23.content.actions import copy_selected_to_fighter, copy_selected_to_house
 from n23.content.models.availability_preset import ContentAvailabilityPreset
@@ -173,8 +174,14 @@ class _CachedAutocompleteLabels:
     the inline queryset, which has already loaded those relations.
     """
 
+    # Supplied by AutocompleteSelect, which this mixin is combined with.
+    is_required: bool
+    allow_multiple_selected: bool
+    labels: dict[str, str]
+    create_option: Callable[..., dict[str, object]]
+
     def optgroups(self, name, value, attr=None):
-        field = getattr(self.choices, "field", None)
+        field = getattr(self.choices, "field", None)  # ty: ignore[missing-attribute]  # AutocompleteSelect.choices is the choice iterator
         empty_values = field.empty_values if field is not None else (None, "")
         selected = {
             str(item)
@@ -183,7 +190,7 @@ class _CachedAutocompleteLabels:
         }
         labels = getattr(self, "labels", None) or {}
         if selected and not selected <= labels.keys():
-            return super().optgroups(name, value, attr)
+            return super().optgroups(name, value, attr)  # ty: ignore[missing-attribute]  # AutocompleteSelect.optgroups is the next implementation
 
         default = (None, [], 0)
         groups = [default]
@@ -204,18 +211,18 @@ class _ProfileAutocompleteMedia:
     def media(self):
         # Loaded with the autocomplete widget. The script waits until select2
         # has been initialised, whichever script tag comes first.
-        return super().media + forms.Media(
+        return super().media + forms.Media(  # ty: ignore[missing-attribute]  # AutocompleteSelect.media is the next implementation
             js=("content/admin/fighter_profile_autocomplete.js",)
         )
 
 
-class CachedAutocompleteSelect(
+class CachedAutocompleteSelect(  # ty: ignore[lost-keyword-for-regular-parameter]  # AutocompleteMixin names this parameter attr; ChoiceWidget names it attrs
     _ProfileAutocompleteMedia, _CachedAutocompleteLabels, AutocompleteSelect
 ):
     pass
 
 
-class CachedAutocompleteSelectMultiple(
+class CachedAutocompleteSelectMultiple(  # ty: ignore[lost-keyword-for-regular-parameter]  # AutocompleteMixin names this parameter attr; ChoiceWidget names it attrs
     _ProfileAutocompleteMedia, _CachedAutocompleteLabels, AutocompleteSelectMultiple
 ):
     pass
@@ -249,7 +256,7 @@ def _inner_autocomplete(widget):
     return None
 
 
-def _install_label_cache(field, labels):
+def _install_label_cache(field, labels: dict[str, str]):
     """Use a label-cached autocomplete for ``field``. Return whether it did."""
     widget = field.widget
     target = _inner_autocomplete(widget)
@@ -282,7 +289,7 @@ def with_cached_autocomplete_labels(formset, field_names):
         field = formset.form.base_fields.get(name)
         if field is None:
             continue
-        cache = {}
+        cache: dict[str, str] = {}
         if not _install_label_cache(field, cache):
             continue
         labels_by_field[name] = cache
@@ -304,9 +311,10 @@ def with_cached_autocomplete_labels(formset, field_names):
 
 class _AutocompleteLabelCacheMixin:
     def get_formset(self, request, obj=None, **kwargs):
-        formset = super().get_formset(request, obj, **kwargs)
+        formset = super().get_formset(request, obj, **kwargs)  # ty: ignore[missing-attribute]  # InlineModelAdmin.get_formset is the next implementation
         return with_cached_autocomplete_labels(
-            formset, self.get_autocomplete_fields(request)
+            formset,
+            self.get_autocomplete_fields(request),  # ty: ignore[missing-attribute]  # ModelAdmin.get_autocomplete_fields is on the combined admin
         )
 
 
@@ -321,11 +329,11 @@ class _AllContentChoicesMixin:
 
     def formfield_for_foreignkey(self, db_field, request, **kwargs):
         _use_all_content_queryset(db_field, kwargs)
-        return super().formfield_for_foreignkey(db_field, request, **kwargs)
+        return super().formfield_for_foreignkey(db_field, request, **kwargs)  # ty: ignore[missing-attribute]  # ModelAdmin.formfield_for_foreignkey is the next implementation
 
     def formfield_for_manytomany(self, db_field, request, **kwargs):
         _use_all_content_queryset(db_field, kwargs)
-        return super().formfield_for_manytomany(db_field, request, **kwargs)
+        return super().formfield_for_manytomany(db_field, request, **kwargs)  # ty: ignore[missing-attribute]  # ModelAdmin.formfield_for_manytomany is the next implementation
 
 
 def _use_all_content_queryset(db_field, kwargs):
@@ -526,19 +534,21 @@ class _AllContentInlineMixin:
     """
 
     show_change_link = True
+    # The inline's model. get_ordering stays the InlineModelAdmin method.
+    model: type[models.Model]
 
     def get_queryset(self, request):
         manager = self.model._default_manager
         if hasattr(manager, "all_content"):
-            qs = manager.all_content()
-            ordering = self.get_ordering(request)
+            qs = manager.all_content()  # ty: ignore[not-callable]  # content managers define all_content; Model.objects does not
+            ordering = self.get_ordering(request)  # ty: ignore[missing-attribute]  # InlineModelAdmin.get_ordering is on the combined inline
             if ordering:
                 qs = qs.order_by(*ordering)
             return qs
-        return super().get_queryset(request)
+        return super().get_queryset(request)  # ty: ignore[missing-attribute]  # InlineModelAdmin.get_queryset is the next implementation
 
     def get_formset(self, request, obj=None, **kwargs):
-        formset = super().get_formset(request, obj, **kwargs)
+        formset = super().get_formset(request, obj, **kwargs)  # ty: ignore[missing-attribute]  # InlineModelAdmin.get_formset is the next implementation
         manager = self.model._default_manager
         if not hasattr(manager, "all_content"):
             return formset
@@ -816,7 +826,8 @@ class ContentEquipmentAdminForm(forms.ModelForm):
 
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
-        self.fields["category"].queryset = self.fields["category"].queryset.order_by(
+        category = model_choice(self.fields["category"])
+        category.queryset = category.queryset.order_by(  # ty: ignore[missing-union-attribute]  # category is a model choice and already has a queryset
             Case(
                 *[
                     When(
@@ -841,7 +852,8 @@ class ContentEquipmentAdminForm(forms.ModelForm):
         # fighter.
         companion_field = self.fields.get("auto_companion_for_fighter")
         if companion_field is not None:
-            companion_field.queryset = companion_field.queryset.select_related("house")
+            companion = model_choice(companion_field)
+            companion.queryset = companion.queryset.select_related("house")  # ty: ignore[missing-union-attribute]  # companion is a model choice and already has a queryset
 
         group_select(self, "category", key=lambda x: x.group)
 
@@ -885,7 +897,7 @@ class ContentEquipmentAdmin(ContentAdmin, admin.ModelAdmin):
                     for profile in profiles:
                         # Store the original traits before clearing the pk
                         original_traits = list(profile.traits.all())
-                        profile.pk = None
+                        profile.pk = None  # ty: ignore[invalid-assignment]  # unsaved clone; Django accepts a null pk until save()
                         profile.equipment = item
                         profile.save()
                         # Copy the traits from the original profile
@@ -918,7 +930,7 @@ class ContentFighterEquipmentListItemAdminForm(forms.ModelForm):
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
 
-        self.fields["weapon_profile"].queryset = _paid_profiles(
+        model_choice(self.fields["weapon_profile"]).queryset = _paid_profiles(
             _chosen_equipment_id(self)
         )
         _stamp_equipment_id(self, "weapon_profile")
@@ -984,7 +996,7 @@ class ContentFighterEquipmentListUpgradeAdmin(ContentAdmin, admin.ModelAdmin):
 class ContentFighterDefaultAssignmentAdminForm(forms.ModelForm):
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
-        self.fields["weapon_profiles_field"].queryset = _paid_profiles(
+        model_choice(self.fields["weapon_profiles_field"]).queryset = _paid_profiles(
             _chosen_equipment_id(self)
         )
         _stamp_equipment_id(self, "weapon_profiles_field")
@@ -1003,7 +1015,7 @@ class ContentFighterDefaultAssignmentAdminForm(forms.ModelForm):
         profiles = self.cleaned_data.get("weapon_profiles_field")
         equipment = self.cleaned_data.get("equipment")
         if profiles is None or equipment is None:
-            super()._post_clean()
+            super()._post_clean()  # ty: ignore[missing-attribute]  # ModelForm._post_clean validates the model; django-stubs omits it
             return
 
         from django.core.exceptions import ValidationError
@@ -1021,7 +1033,7 @@ class ContentFighterDefaultAssignmentAdminForm(forms.ModelForm):
 
         self.instance.clean = clean
         try:
-            super()._post_clean()
+            super()._post_clean()  # ty: ignore[missing-attribute]  # ModelForm._post_clean validates the model; django-stubs omits it
         finally:
             self.instance.clean = original
 
@@ -1126,7 +1138,7 @@ class ContentFighterEquipmentCategoryLimitForFighterForm(forms.ModelForm):
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
         # Only show equipment categories that have fighter restrictions
-        self.fields["equipment_category"].queryset = (
+        model_choice(self.fields["equipment_category"]).queryset = (
             ContentEquipmentCategory.objects.filter(fighter_restrictions__isnull=False)
             .distinct()
             .order_by("group", "name")
@@ -1179,7 +1191,7 @@ def build_statline_fields(fighter):
             ),
             help_text=type_stat.short_name,
         )
-        field.type_stat = type_stat
+        field.type_stat = type_stat  # ty: ignore[missing-attribute]  # save_related reads this stat row back off the field
         fields[statline_field_name(type_stat)] = field
     return fields
 
@@ -1447,9 +1459,9 @@ class ContentAdvancementAssignmentForm(forms.ModelForm):
         super().__init__(*args, **kwargs)
         if self.instance and self.instance.equipment_id:
             # Restrict upgrades to those available for the selected equipment
-            self.fields[
-                "upgrades_field"
-            ].queryset = ContentEquipmentUpgrade.objects.filter(
+            model_choice(
+                self.fields["upgrades_field"]
+            ).queryset = ContentEquipmentUpgrade.objects.filter(
                 equipment=self.instance.equipment
             )
 
@@ -1472,10 +1484,9 @@ class ContentAdvancementAssignmentAdmin(ContentAdmin, admin.ModelAdmin):
         ),
     )
 
+    @admin.display(description="Upgrades")
     def get_upgrade_count(self, obj):
         return obj.upgrades_field.count()
-
-    get_upgrade_count.short_description = "Upgrades"
 
 
 class ContentAdvancementEquipmentAdminForm(forms.ModelForm):
@@ -1549,11 +1560,11 @@ class ContentAdvancementEquipmentAdmin(ContentAdmin, admin.ModelAdmin):
         ),
     )
 
+    @admin.display(description="Assignment Options")
     def get_equipment_count(self, obj):
         return obj.assignments.count()
 
-    get_equipment_count.short_description = "Assignment Options"
-
+    @admin.display(description="Restrictions")
     def get_restrictions(self, obj):
         restrictions = []
         if obj.restricted_to_houses.exists():
@@ -1565,8 +1576,6 @@ class ContentAdvancementEquipmentAdmin(ContentAdmin, admin.ModelAdmin):
                 f"Categories: {', '.join(obj.restricted_to_fighter_categories[:2])}"
             )
         return " | ".join(restrictions) if restrictions else "-"
-
-    get_restrictions.short_description = "Restrictions"
 
 
 class ContentPromotionPathAdminForm(forms.ModelForm):
@@ -1865,7 +1874,7 @@ class ContentModPsykerDisciplineAccessAdmin(ContentModChildAdmin):
 @admin.register(ContentMod)
 class ContentModAdmin(PolymorphicParentModelAdmin, ContentAdmin):
     base_model = ContentMod
-    child_models = (
+    child_models = (  # ty: ignore[invalid-assignment]  # polymorphic child_models is a sequence of models; the stub asks for a list
         ContentModStat,
         ContentModFighterStat,
         ContentModTrait,
@@ -2020,10 +2029,9 @@ class ContentInjuryAdmin(ContentAdmin, admin.ModelAdmin):
 
     inlines = [ContentModInline, ContentEquipmentInjuryLinkInline]
 
+    @admin.display(description="Modifiers")
     def get_modifier_count(self, obj):
         return obj.modifiers.count()
-
-    get_modifier_count.short_description = "Modifiers"
 
 
 class ContentBattleRoleOptionInline(ContentTabularInline):
@@ -2068,10 +2076,9 @@ class ContentAttributeAdmin(ContentAdmin, admin.ModelAdmin):
 
     inlines = [ContentAttributeValueInline]
 
+    @admin.display(description="Values")
     def get_value_count(self, obj):
         return obj.values.count()
-
-    get_value_count.short_description = "Values"
 
 
 @admin.register(ContentAttributeValue)
@@ -2111,10 +2118,9 @@ class ContentStatlineTypeAdmin(ContentAdmin, admin.ModelAdmin):
 
     inlines = [ContentStatlineTypeStatInline]
 
+    @admin.display(description="Stats")
     def get_stat_count(self, obj):
         return obj.stats.count()
-
-    get_stat_count.short_description = "Stats"
 
 
 class ContentStatlineStatForm(forms.ModelForm):
@@ -2250,15 +2256,13 @@ class ContentEquipmentListExpansionAdmin(ContentAdmin):
     filter_horizontal = ["rules"]
     inlines = [ContentEquipmentListExpansionItemInline]
 
+    @admin.display(description="Rules")
     def get_rule_count(self, obj):
         return obj.rules.count()
 
-    get_rule_count.short_description = "Rules"
-
+    @admin.display(description="Items")
     def get_item_count(self, obj):
         return obj.items.count()
-
-    get_item_count.short_description = "Items"
 
 
 # Polymorphic admin for expansion rules
@@ -2291,16 +2295,15 @@ class ContentEquipmentListExpansionRuleByFighterCategoryAdmin(
 ):
     list_display = ["__str__", "get_categories"]
 
+    @admin.display(description="Categories")
     def get_categories(self, obj):
         return ", ".join(obj.fighter_categories[:3])
-
-    get_categories.short_description = "Categories"
 
 
 @admin.register(ContentEquipmentListExpansionRule)
 class ContentEquipmentListExpansionRuleParentAdmin(PolymorphicParentModelAdmin):
     base_model = ContentEquipmentListExpansionRule
-    child_models = (
+    child_models = (  # ty: ignore[invalid-assignment]  # polymorphic child_models is a sequence of models; the stub asks for a list
         ContentEquipmentListExpansionRuleByAttribute,
         ContentEquipmentListExpansionRuleByHouse,
         ContentEquipmentListExpansionRuleByFighterCategory,
@@ -2318,7 +2321,7 @@ class ContentAvailabilityPresetAdmin(ContentAdmin):
 
     def __init__(self, model, admin_site):
         super().__init__(model, admin_site)
-        self.list_display = ["preset_name_display"] + self.list_display
+        self.list_display = ["preset_name_display"] + self.list_display  # ty: ignore[unsupported-operator]  # ContentAdmin.__init__ assigns a list of field names
         self.list_display_links = ["preset_name_display"]
 
     @admin.display(description="Name")

@@ -17,6 +17,7 @@ import json
 import logging
 import os
 from pathlib import Path
+from typing import NotRequired, TypedDict
 
 from dotenv import load_dotenv
 
@@ -262,7 +263,33 @@ if "password" not in DB_CONFIG:
     logger.error("DB_CONFIG is missing 'password' key")
 
 
-DATABASES = {
+class _DatabasePool(TypedDict):
+    min_size: int
+    max_size: int
+    timeout: int
+    max_idle: int
+
+
+class _DatabaseOptions(TypedDict, total=False):
+    connect_timeout: int
+    pool: _DatabasePool
+
+
+class _DatabaseDefault(TypedDict, total=False):
+    ENGINE: str
+    NAME: str
+    USER: str
+    PASSWORD: str
+    HOST: str
+    PORT: str
+    CONN_HEALTH_CHECKS: bool
+    OPTIONS: _DatabaseOptions
+
+
+# Keys added in settings_prod (pool options, health checks) are part of the
+# same dict. A bare literal is inferred as dict[str, str], so those writes
+# are rejected.
+DATABASES: dict[str, _DatabaseDefault] = {
     "default": {
         "ENGINE": "django.db.backends.postgresql",
         "NAME": os.getenv("DB_NAME", "gyrinx"),
@@ -394,7 +421,44 @@ STORAGES = {
 # edition package. Consumed by the LOGGING config below and by settings_prod.
 APP_LOGGER_ROOTS = ("gyrinx", "n23", "n26")
 
-LOGGING = {
+
+class _LogFormatter(TypedDict):
+    format: str
+    style: str
+
+
+# "class" is the logging-config key for the handler class.
+_LogHandler = TypedDict(
+    "_LogHandler",
+    {
+        "class": str,
+        "formatter": str,
+        "project_id": str,
+    },
+    total=False,
+)
+
+
+class _LoggerConfig(TypedDict, total=False):
+    handlers: list[str]
+    level: str
+    propagate: bool
+
+
+class _Logging(TypedDict):
+    version: int
+    disable_existing_loggers: bool
+    formatters: dict[str, _LogFormatter]
+    handlers: dict[str, _LogHandler]
+    loggers: dict[str, _LoggerConfig]
+    root: _LoggerConfig
+    filters: NotRequired[dict[str, dict[str, object]]]
+
+
+# settings_prod replaces handlers and logger flags in place. Without this
+# annotation the literal's values collapse to one union, and a handler dict
+# is then not subscriptable.
+LOGGING: _Logging = {
     "version": 1,
     "disable_existing_loggers": False,
     "formatters": {
