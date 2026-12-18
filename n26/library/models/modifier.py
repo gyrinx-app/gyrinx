@@ -357,6 +357,9 @@ class HasSubtypes(models.Model):
     does not name.
     """
 
+    # Authoring assigns this before the row is saved. It is not a column.
+    _pending_m2m: dict[str, tuple[object, ...]]
+
     scope = models.ForeignKey(
         TargetsMiniature,
         on_delete=models.CASCADE,
@@ -401,6 +404,9 @@ class IsProfile(models.Model):
     folds to ``Exactly`` where ``HasSubtypes`` folds to ``Has``.
     """
 
+    # Authoring assigns this before the row is saved. It is not a column.
+    _pending_m2m: dict[str, tuple[object, ...]]
+
     scope = models.ForeignKey(
         TargetsMiniature,
         on_delete=models.CASCADE,
@@ -442,6 +448,9 @@ class IsProfileType(models.Model):
     the lasting damage choice every vehicle carries. A Type is something
     a model has, so this folds to ``Has`` like ``HasSubtypes``.
     """
+
+    # Authoring assigns this before the row is saved. It is not a column.
+    _pending_m2m: dict[str, tuple[object, ...]]
 
     scope = models.ForeignKey(
         TargetsMiniature,
@@ -488,6 +497,9 @@ class HasPickable(models.Model):
     matched here either: a pickable nobody was offered says nothing about
     the model holding it.
     """
+
+    # Authoring assigns this before the row is saved. It is not a column.
+    _pending_m2m: dict[str, tuple[object, ...]]
 
     scope = models.ForeignKey(
         TargetsMiniature,
@@ -681,6 +693,9 @@ class IsOneOf(models.Model):
     reliably.
     """
 
+    # Authoring assigns this before the row is saved. It is not a column.
+    _pending_m2m: dict[str, tuple[object, ...]]
+
     scope = models.ForeignKey(
         TargetsWeapons,
         on_delete=models.CASCADE,
@@ -716,6 +731,9 @@ class InCategories(models.Model):
     "Van Saar gangs get an AP improvement of 1 on all Las weapons" is
     one row naming the Las Weapons category.
     """
+
+    # Authoring assigns this before the row is saved. It is not a column.
+    _pending_m2m: dict[str, tuple[object, ...]]
 
     scope = models.ForeignKey(
         TargetsWeapons,
@@ -758,6 +776,9 @@ class HasTraits(models.Model):
     added counts — a scope naming Melee reaches a knife that was given
     Melee, not only one printed with it.
     """
+
+    # Authoring assigns this before the row is saved. It is not a column.
+    _pending_m2m: dict[str, tuple[object, ...]]
 
     scope = models.ForeignKey(
         TargetsWeapons,
@@ -982,6 +1003,9 @@ class GangHasPickable(models.Model):
     type ever authored, and a Clan House Goliath Outcast gang matches it
     exactly as a Goliath gang does.
     """
+
+    # Authoring assigns this before the row is saved. It is not a column.
+    _pending_m2m: dict[str, tuple[object, ...]]
 
     scope = models.ForeignKey(
         TargetsGang,

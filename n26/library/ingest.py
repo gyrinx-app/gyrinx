@@ -2127,10 +2127,12 @@ def _lock_append_collections(plan):
             "An equipment list changed during import. Nothing was imported. "
             "Review the updated preview and try again."
         )
-    fields_by_kind = {
-        CollectionEntry._meta.get_field(name).related_model.__name__: name
-        for name in CollectionEntry.ASSIGNABLE_FIELDS
-    }
+    fields_by_kind = {}
+    for name in CollectionEntry.ASSIGNABLE_FIELDS:
+        # ASSIGNABLE_FIELDS are foreign keys, so each field names a model.
+        related = CollectionEntry._meta.get_field(name).related_model
+        assert related is not None
+        fields_by_kind[related.__name__] = name
     items_by_field = {}
     planned_members = set()
     for collection_id, entries in appends.items():
@@ -2899,7 +2901,9 @@ def _imported(pack=None):
 
     parts = []
     for field_name in (*SCOPE_FIELDS, *EFFECT_FIELDS):
+        # Scope and effect columns are one-to-one fields, so each names a model.
         model = Modifier._meta.get_field(field_name).related_model
+        assert model is not None
         unused_parts = model.objects.filter(
             Q(modifier__pk__in=doomed) | Q(modifier__isnull=True)
         )
@@ -3063,7 +3067,8 @@ def clear_imported(pack=None):
         protected = list(named.distinct())
         if protected:
             raise ProtectedError(
-                "Weapon improvements reference weapons in this catalogue.", protected
+                "Weapon improvements reference weapons in this catalogue.",
+                protected,  # ty: ignore[invalid-argument-type]  # stubs require set[Model]; Django stores the collection it is given
             )
         for label, rows in _imported(pack):
             found = rows.count()

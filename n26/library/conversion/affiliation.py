@@ -20,6 +20,7 @@ from n26.library.conversion.base import (
     carriers_of,
     duplicate_names,
     one_answer_per_question,
+    read_name,
     refuse_if_granted,
     solely_carried,
     spread,
@@ -111,7 +112,8 @@ def plan_outcast_affiliation():
         offers_choice__isnull=False,
         offers_choice__of_kind__model="affiliation",
     ).select_related("offers_choice", "offers_choice__from_section"):
-        if modifier.offers_choice.label.casefold() != OFFER_LABEL:
+        choice = modifier.offers_choice
+        if choice is None or choice.label.casefold() != OFFER_LABEL:
             continue
         held = carriers_of(modifier)
         if held:
@@ -138,9 +140,12 @@ def plan_outcast_affiliation():
     offer, held = hidden_offers[0]
     hidden = held[0][1]
     solely_carried(offer, hidden, problems)
-    refuse_if_granted(hidden, f"the “{hidden.name}” hidden", problems)
+    refuse_if_granted(hidden, f"the “{read_name(hidden)}” hidden", problems)
 
-    section = offer.offers_choice.from_section
+    # The query filters offers_choice__isnull=False. The field is still optional.
+    affiliation_choice = offer.offers_choice
+    assert affiliation_choice is not None
+    section = affiliation_choice.from_section
     if section is None:
         problems.append("the offer names no menu — expected the Affiliations list")
         top_rows = []
@@ -175,11 +180,14 @@ def plan_outcast_affiliation():
             )
         else:
             house_offer = house_offers[0]
+            # _offers_of_kind keeps only modifiers whose offers_choice is set.
+            offered = house_offer.offers_choice
+            assert offered is not None
             solely_carried(house_offer, house_row, problems)
             refuse_if_granted(
                 house_row, f"the “{house_row.name}” affiliation", problems
             )
-            house_section = house_offer.offers_choice.from_section
+            house_section = offered.from_section
             if house_section is None:
                 problems.append(
                     "the Clan House offer names no menu — expected the house list"
@@ -286,6 +294,11 @@ def plan_outcast_affiliation():
     if problems:
         return Plan(system=SYSTEM, problems=tuple(problems))
 
+    # Every path that leaves these unset has already recorded a problem.
+    assert house_offer is not None and house_row is not None
+    house_choice = house_offer.offers_choice
+    assert house_choice is not None
+
     def pickable_steps(rows, slot_type, qualifiers):
         return [
             CreatePickable(
@@ -300,8 +313,8 @@ def plan_outcast_affiliation():
 
     # Preserve the offer's displayed choice label when constructing the slot.
     # Capture comparison is case-sensitive after the initial-letter formatting.
-    top_label = offer.offers_choice.kind_label
-    house_label = house_offer.offers_choice.kind_label
+    top_label = affiliation_choice.kind_label
+    house_label = house_choice.kind_label
 
     steps = [
         CreateSlotType(
@@ -342,10 +355,10 @@ def plan_outcast_affiliation():
         ),
         SwapCarrier(
             carrier=("library.Hidden", hidden.pk),
-            carrier_name=f"the “{hidden.name}” hidden",
+            carrier_name=f"the “{read_name(hidden)}” hidden",
             drop_modifier_id=offer.pk,
             drop_modifier_name=offer.name,
-            grant_name=f"{hidden.name}: the gang is asked its Affiliation",
+            grant_name=f"{read_name(hidden)}: the gang is asked its Affiliation",
             slot=AFFILIATION_SLOT,
             reach="gang",
         ),

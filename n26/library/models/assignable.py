@@ -16,7 +16,7 @@ Two consequences follow, both deliberate:
   been forgotten. See ``n26.core.models.assignment``.
 """
 
-from typing import ClassVar
+from typing import TYPE_CHECKING, ClassVar
 
 from django.core.exceptions import ValidationError
 from django.core.validators import MaxValueValidator
@@ -27,6 +27,11 @@ from ulid import ULID
 
 from n26.library.models.base import Content
 from n26.library.models.modifier import Modifier
+
+if TYPE_CHECKING:
+    from django.db.models.fields.related_descriptors import RelatedManager
+
+    from n26.library.models.defaults import DefaultAssignmentSet, Option
 
 
 class Family(models.TextChoices):
@@ -89,7 +94,7 @@ class Assignable(models.Model):
 
     # Instance value. The assignment below is the column.
     name: str
-    name = models.CharField(max_length=200)
+    name = models.CharField(max_length=200)  # ty: ignore[invalid-assignment]  # descriptor; the annotation is the stored str
     # As long as a name: a weapon profile's annotation defaults to its
     # weapon's name, so a shorter column here would refuse a name the
     # name column accepted.
@@ -146,7 +151,7 @@ class Assignable(models.Model):
     # Gene-smithing upgrade that weakens the fighter takes credits off
     # what they are worth. The ledger has always been signed, so this is
     # the content column catching up with it.
-    price = models.IntegerField(
+    price = models.IntegerField(  # ty: ignore[invalid-assignment]  # descriptor; the annotation is the stored int
         default=0,
         help_text=(
             "Credit price at reference — what the catalogue prints. Gear may "
@@ -391,6 +396,13 @@ class Optioned(models.Model):
     because coming with something is universal while being *swappable* is
     not.
     """
+
+    # Reverse relation from Option.profile / Option.wargear.
+    options: RelatedManager[Option]
+    # Every optioned kind is also Assignable. These are that mixin's columns.
+    name: str
+    price: int
+    built_ins: DefaultAssignmentSet | None
 
     class Meta:
         abstract = True
@@ -721,6 +733,9 @@ class Weapon(Content, Assignable, UsableBy):
     entry wherever they are listed — "Wyld bow (Wyld Runner only)".
     """
 
+    # Reverse relation from WeaponProfile.weapon.
+    profiles: RelatedManager[WeaponProfile]
+
     family = Family.GEAR
 
     slots = models.PositiveIntegerField(
@@ -790,7 +805,7 @@ class WeaponProfile(Content, Assignable, UsableBy):
 
     #: A blank profile name identifies the weapon's own line; named profiles
     #: identify ammunition or other additional lines.
-    name = models.CharField(
+    name = models.CharField(  # ty: ignore[invalid-assignment]  # descriptor; the annotation is the stored str
         max_length=200,
         blank=True,
         default="",
@@ -886,6 +901,10 @@ class Subtype(Content, Assignable):
 class D6Rollable(models.Model):
     """A skill or power with an optional numbered result in its family."""
 
+    # Skill and Power also inherit Content and Assignable, which own these.
+    archived: bool
+    category_id: ULID | None
+
     position = models.PositiveIntegerField(
         default=0,
         verbose_name="D6 roll number",
@@ -916,9 +935,11 @@ class D6Rollable(models.Model):
             if isinstance(self, kind):
                 others = others.exclude(pk=self.pk)
             if others.exists():
+                # Annotating category here would replace Assignable's descriptor.
+                category = getattr(self, "category")  # noqa: B009
                 raise ValidationError(
                     {
-                        "position": f"Another skill or power in {self.category} already uses D6 result {self.position}."
+                        "position": f"Another skill or power in {category} already uses D6 result {self.position}."
                     }
                 )
 

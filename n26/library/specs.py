@@ -25,7 +25,7 @@ from dataclasses import field as dataclass_field
 
 @dataclass(frozen=True)
 class _Sourced:
-    source: tuple = None
+    source: tuple | None = None
     #: The verb that writes this parameter onto a row that already
     #: exists, ``written_by(row, value)``, for a parameter that is no
     #: column of the row. An edit form routes the value there instead of
@@ -120,7 +120,7 @@ class One(_Sourced):
     such as its ``option_groups``.
     """
 
-    model: type = None
+    model: type | None = None
     optional: bool = False
     filtered_by: tuple = ()
     within: str = ""
@@ -135,7 +135,7 @@ class Many(_Sourced):
     Fields without a replacement function can be supplied only at creation.
     """
 
-    model: type = None
+    model: type | None = None
     replaced_by: object = None
 
 
@@ -186,7 +186,10 @@ class Choice(_Sourced):
     def choices(self):
         if self.options:
             return tuple((option, option) for option in self.options)
-        model, field_name = self.source
+        # A choice with no options reads its pairs from the sourced field.
+        source = self.source
+        assert source is not None
+        model, field_name = source
         return tuple(model._meta.get_field(field_name).choices)
 
 
@@ -212,7 +215,7 @@ class Union:
     """
 
     over: dict = dataclass_field(default_factory=dict)
-    through: type = None
+    through: type | None = None
     filters: dict = dataclass_field(default_factory=dict)
 
     help = ""
@@ -230,12 +233,12 @@ class Spec:
     #: What the verb makes. Inferred from the ``name`` field's source
     #: where there is one, named here where there isn't — a stat has a
     #: short name and a full one, and a through row has neither.
-    model: type = None
+    model: type | None = None
     #: The field an author reads as this thing's name, and so where a
     #: refusal about a duplicate belongs. Every creating kind but one
     #: calls it ``name``; a stat is told apart by its full name, which
     #: is what its uniqueness is derived from.
-    identity: str = "name"
+    identity: str | None = "name"
     #: What a verb picker calls this verb. Usually blank — the model's
     #: verbose name reads well and two names for one thing drift — but
     #: two verbs can write the same model (``ef_places`` and
@@ -264,11 +267,20 @@ class Spec:
 
     @property
     def name(self):
-        return self.verb.__name__
+        verb = self.verb
+        assert callable(verb)
+        # callable() narrows to a signature, which has no __name__.
+        name = getattr(verb, "__name__")  # noqa: B009
+        assert isinstance(name, str)
+        return name
 
     @property
     def creates(self):
-        return self.model or self.fields["name"].source[0]
+        if self.model is not None:
+            return self.model
+        source = self.fields["name"].source
+        assert source is not None
+        return source[0]
 
     def compile(self, data):
         """Call the authoring function with form-shaped data and its own defaults.
@@ -276,7 +288,9 @@ class Spec:
         Compile each ``Conditions`` entry, supplied as ``(verb_name, payload)``,
         and pass the results positionally.
         """
-        signature = inspect.signature(self.verb)
+        verb = self.verb
+        assert callable(verb)
+        signature = inspect.signature(verb)
         args, kwargs = [], {}
         for name, kind in self.fields.items():
             if name not in data:
@@ -304,7 +318,7 @@ class Spec:
         for name, value in data.items():
             if name not in self.fields and name in signature.parameters:
                 kwargs[name] = value
-        return self.verb(*args, **kwargs)
+        return verb(*args, **kwargs)
 
 
 def _offerable_kind_to_model(kind_name):
@@ -443,16 +457,19 @@ def _build_registry():
     # itself so the union can never drift from the model's own keys.
     # A kind declaring itself off the generic picker — a weapon's extra
     # profile, attached from its gun member's own row — is left out.
-    built_in_kinds = {
-        name: f"library.{DefaultAssignment._meta.get_field(name).related_model.__name__}"
-        for name in DEFAULT_ASSIGNABLE_FIELDS
-        if DefaultAssignment._meta.get_field(name).related_model.offered_as_built_in
-    }
-    # What a collection entry may list, derived the same way.
-    entry_kinds = {
-        name: f"library.{CollectionEntry._meta.get_field(name).related_model.__name__}"
-        for name in CollectionEntry.ASSIGNABLE_FIELDS
-    }
+    # These fields are foreign keys, so related_model is the kind's class.
+    built_in_kinds = {}
+    for name in DEFAULT_ASSIGNABLE_FIELDS:
+        related = DefaultAssignment._meta.get_field(name).related_model
+        assert related is not None
+        # related_model is type[Model]. The flag lives on the concrete kind.
+        if getattr(related, "offered_as_built_in"):  # noqa: B009
+            built_in_kinds[name] = f"library.{related.__name__}"
+    entry_kinds = {}
+    for name in CollectionEntry.ASSIGNABLE_FIELDS:
+        related = CollectionEntry._meta.get_field(name).related_model
+        assert related is not None
+        entry_kinds[name] = f"library.{related.__name__}"
 
     specs = [
         # -- scopes, and the conditions that nest inside them ---------

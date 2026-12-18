@@ -392,6 +392,9 @@ class OptionGroup(NamesAnAssignable, Content):
     one form the main pick-one set on their own.
     """
 
+    # Reverse relation from Option.group.
+    options: RelatedManager[Option]
+
     # The carrier is a union of one nullable key per kind — the same
     # shape ``Assignment`` and ``DefaultAssignment`` use, because
     # assignables are a mixin with no shared table. Both keys share a

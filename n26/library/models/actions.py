@@ -454,6 +454,9 @@ class WeaponImprovementRank(Content):
 class Outcome(Content):
     """A named result an action may produce, with one typed operation."""
 
+    # Reverse relation from FighterChoiceDetail.outcome.
+    fighter_details: RelatedManager[FighterChoiceDetail]
+
     family = Family.FOUNDATION
 
     name = models.CharField(max_length=200)
