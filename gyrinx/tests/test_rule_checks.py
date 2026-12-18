@@ -73,6 +73,8 @@ def test_rule_checks_self_test_and_repo_scan():
     assert "setting-groups ok: passed" in self_test.stdout
     assert "hash-comment fail: passed" in self_test.stdout
     assert "hash-comment ok: passed" in self_test.stdout
+    assert "icon-class fail: passed" in self_test.stdout
+    assert "icon-class ok: passed" in self_test.stdout
     assert "cotton-comment fail: passed" in self_test.stdout
     assert "cotton-comment ok: passed" in self_test.stdout
     assert "raw-markup: ok" in repo.stdout
@@ -88,6 +90,7 @@ def test_rule_checks_self_test_and_repo_scan():
     assert "spec-within: ok" in repo.stdout
     assert "setting-groups: ok" in repo.stdout
     assert "hash-comment: ok" in repo.stdout
+    assert "icon-class: ok" in repo.stdout
     assert "cotton-comment: ok" in repo.stdout
 
 
@@ -1639,3 +1642,133 @@ def test_setting_groups_requires_the_package_import(tmp_path, monkeypatch, capsy
     )
     assert code == 0, out
     assert "setting-groups: ok" in out
+
+
+def test_icon_class_rejects_space_separated_bootstrap_icons(
+    tmp_path, monkeypatch, capsys
+):
+    """A bi bi- class fails. Prose, code, and comments do not."""
+    runner = _load_runner()
+    monkeypatch.setattr(runner, "repo_root", lambda: tmp_path)
+
+    def check(files: dict[str, str]) -> tuple[int, str]:
+        for path in tmp_path.rglob("*.html"):
+            path.unlink()
+        for rel, text in files.items():
+            path = tmp_path / rel
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_text(text)
+        code = runner.main(["icon-class"])
+        return code, capsys.readouterr().out
+
+    clean = (
+        '<i class="bi-pencil" aria-hidden="true"></i>\n'
+        "<p>\n"
+        "    <code>bi bi-pencil</code>\n"
+        '    <code>class="bi bi-pencil"</code>\n'
+        "</p>\n"
+    )
+    code, out = check({"n23/core/templates/core/icon.html": clean})
+    assert code == 0, out
+    assert "icon-class: ok" in out
+
+    code, out = check(
+        {
+            "n23/core/templates/core/icon.html": (
+                '<p>keep</p>\n<i class="bi bi-pencil" aria-hidden="true"></i>\n'
+            )
+        }
+    )
+    assert code == 1
+    assert (
+        "icon-class: error: n23/core/templates/core/icon.html:2: "
+        'class uses "bi bi-pencil"; write "bi-pencil". '
+        "The icon is the hyphenated class."
+    ) in out
+
+    code, out = check(
+        {
+            "gyrinx/templates/icon.html": "<i class='bi bi-info-circle'></i>\n",
+            "n26/core/templates/n26/icon.html": (
+                '<i class="me-1 bi bi-trash" aria-hidden="true"></i>\n'
+            ),
+            "docs/note.html": '<i class="bi bi-pencil"></i>\n',
+        }
+    )
+    assert code == 1
+    assert (
+        "icon-class: error: gyrinx/templates/icon.html:1: "
+        'class uses "bi bi-info-circle"; write "bi-info-circle".'
+    ) in out
+    assert (
+        "icon-class: error: n26/core/templates/n26/icon.html:1: "
+        'class uses "bi bi-trash"; write "bi-trash".'
+    ) in out
+    assert "docs/note.html" not in out
+
+    code, out = check(
+        {
+            "n23/core/templates/core/icon.html": (
+                '<i class="bi bi-dice-{{ roll }}"></i>\n'
+                "<i\n"
+                '    class="bi bi-plus-lg"\n'
+                "></i>\n"
+                "<div class=\"{{ 'bi bi-pencil' }}\"></div>\n"
+            )
+        }
+    )
+    assert code == 1
+    assert 'class uses "bi bi-dice-{{ roll }}"; write "bi-dice-{{ roll }}".' in out
+    assert "n23/core/templates/core/icon.html:3:" in out
+    assert 'class uses "bi bi-plus-lg"; write "bi-plus-lg".' in out
+    assert 'class uses "bi bi-pencil"; write "bi-pencil".' in out
+    assert out.count("icon-class: error:") == 3
+
+    hidden = (
+        '{# class="bi bi-pencil" #}\n'
+        "{% comment %}\n"
+        '<i class="bi bi-trash"></i>\n'
+        "{% endcomment %}\n"
+        '<!-- <i class="bi bi-info-circle"></i> -->\n'
+        '{% comment "retired" %}\n'
+        '<i class="bi bi-plus-lg"></i>\n'
+        "{% endcomment %}\n"
+        '<i class="bi-pencil"></i>\n'
+        '<div class="btn {% if el == "bi bi-pencil" %}on{% endif %}"></div>\n'
+        '<code>class="bi bi-pencil"</code>\n'
+    )
+    code, out = check({"n23/core/templates/core/icon.html": hidden})
+    assert code == 0, out
+
+    code, out = check(
+        {
+            "n23/core/templates/core/icon.html": (
+                "{# {% comment %} #}\n"
+                '<i class="bi bi-pencil"></i>\n'
+                "{% verbatim %}\n"
+                "{% comment %}\n"
+                '<i class="bi bi-trash"></i>\n'
+                "{% endcomment %}\n"
+                "{% endverbatim %}\n"
+            )
+        }
+    )
+    assert code == 1
+    assert "n23/core/templates/core/icon.html:2:" in out
+    assert "n23/core/templates/core/icon.html:5:" in out
+    assert out.count("icon-class: error:") == 2
+
+    code, out = check(
+        {
+            "n23/core/templates/core/icon.html": (
+                '<i class="bi-pencil" title=\'class="bi bi-pencil"\'></i>\n'
+                "{# <!-- #}\n"
+                '<i class="bi bi-trash"></i>\n'
+                "-->\n"
+            )
+        }
+    )
+    assert code == 1
+    assert 'class uses "bi bi-trash"; write "bi-trash".' in out
+    assert "bi-pencil" not in out
+    assert out.count("icon-class: error:") == 1
