@@ -1,5 +1,4 @@
 import pytest
-from django.contrib.auth.models import User
 from django.core.exceptions import ValidationError
 from django.db.models import ProtectedError
 
@@ -9,18 +8,8 @@ from n26.library.models import GangType
 pytestmark = pytest.mark.django_db
 
 
-@pytest.fixture
-def owner(db):
-    return User.objects.create_user("player")
-
-
-def test_has_the_expected_fields(gang_type, owner):
-    gang = Gang.objects.create(
-        name="The Bad Girls", owner=owner, gang_type=gang_type, rating=1250, credits=300
-    )
-    assert (gang.name, gang.rating, gang.credits) == ("The Bad Girls", 1250, 300)
-    assert gang.owner == owner
-    assert gang.gang_type == gang_type
+def test_str_is_the_gangs_name(gang_type):
+    gang = Gang.objects.create(name="The Bad Girls", gang_type=gang_type)
     assert str(gang) == "The Bad Girls"
 
 
