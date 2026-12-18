@@ -1084,6 +1084,12 @@ def tally_counter(request, pk):
         }
     try:
         with operation(gang, actor=request.user) as op:
+            if (
+                type(assignment)
+                .objects.filter(pk=assignment.pk, archived=True)
+                .exists()
+            ):
+                raise Refusal(f"{name} is no longer on {gang.name}.")
             assignment = _campaign_counter_or_404(request, pk)
             if assignment.gang_root_id != gang.pk:
                 raise Http404
