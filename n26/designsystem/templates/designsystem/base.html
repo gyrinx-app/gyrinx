@@ -7,9 +7,6 @@
         <meta name="description"
               content="The n26 design system: every component, its API and its demos.">
         <title>{% block title %}Design system{% endblock %} — n26</title>
-        {% comment %} Blocking script that reads the stored mode and sets .dark before first paint.
-       Must come before the stylesheet, and its props must match the toggle below.
-        {% endcomment %}
         <c-ui.mode-toggle.head storage_key="n26-theme" default="system" />
         {% comment %}
     Mynor, from Typekit — the one asset the gallery fetches from the network;
@@ -70,12 +67,6 @@
                     {{ component_count }} entries
                 </c-n26.typography>
             </aside>
-            {% comment %}
-    The header below is sticky, so anything else on the page that sticks has to
-    start beneath it — see --n26-sticky-top in <c-n26.collection-picker>. It is
-    declared here rather than in app.css so the offset and the header it clears
-    stay in view of each other, and returns to zero at lg, where the header is gone.
-            {% endcomment %}
             <div class="min-w-0 flex-1 [--n26-sticky-top:3.9375rem] lg:[--n26-sticky-top:0px]">
                 <header class="sticky top-0 z-30 flex items-center gap-3 border-b border-box-border bg-surface/80 px-5 py-3 backdrop-blur lg:hidden">
                     <button type="button"
@@ -91,25 +82,13 @@
                 </main>
             </div>
         </div>
-        {# Toasts need a container present once; the demo on the toast page dispatches into it. #}
         <c-ui.toast.container position="bottom-left" />
         {% include "n26/includes/react_error.html" %}
-        {# Theme overrides in the parent document do not apply inside isolated examples. #}
         {% if not gallery_props %}
             <c-ui.theme-builder-widget position="bottom-right" storage_key="n26-theme-builder" />
         {% endif %}
-        {% comment %}
-        The app shell loads this so a focused number field does not take the
-        wheel. The gallery loads it too, or its number inputs demonstrate the
-        behaviour the app has switched off.
-        {% endcomment %}
         <script defer src="{% static 'platform/js/number-input-wheel.js' %}"></script>
         <script defer src="{% static 'platform/js/number-input-characters.js' %}"></script>
-        {% comment %}
-        The busy state a control takes on while its click is being served. The
-        app loads this from its own shell; the gallery loads it so the button
-        page demonstrates the real behaviour rather than a picture of it.
-        {% endcomment %}
         <script defer src="{% static 'n26/busy.js' %}"></script>
         <script defer src="{% static 'n26/menu-position.js' %}"></script>
         <script defer src="{% static 'django_cotton_ui/cotton-ui.min.js' %}"></script>

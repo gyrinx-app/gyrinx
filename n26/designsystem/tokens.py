@@ -1,7 +1,3 @@
-"""Theme token names and purposes. Read computed values in the browser so the reference
-follows the active theme and playground edits.
-"""
-
 from __future__ import annotations
 
 from dataclasses import dataclass
@@ -12,7 +8,6 @@ class Token:
     name: str
     purpose: str
     kind: str = "color"
-    """color renders a swatch, font a specimen; length and shadow show the value."""
 
 
 @dataclass(frozen=True)
@@ -231,7 +226,6 @@ PRESETS = (
 )
 
 
-# Mynor uses one variable font file for all specimen weights.
 WEIGHTS = (
     (300, "Light"),
     (400, "Regular"),

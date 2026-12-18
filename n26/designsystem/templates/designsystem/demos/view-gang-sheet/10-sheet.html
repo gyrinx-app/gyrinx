@@ -7,11 +7,6 @@
                        owner_flair_label="Gyrinx staff"
                        type_flair_label="Goliath"
                        gangs_href="#">
-    {% comment %}
-    The artwork is the caller's, which is what flair-link is built for: it sizes
-    whatever it is given in em and lets it inherit the text colour, so the view
-    never has to know which house or which standing it is drawing.
-    {% endcomment %}
     <c-slot name="switcher">
         <c-n26.quick-switcher.of :switcher="sample_heading_switcher" />
     </c-slot>
@@ -56,33 +51,12 @@
         </c-ui.button>
     </c-slot>
     <c-slot name="secondary_actions">
-        {% comment %}
-        Print and the overflow joined into one control, which is what the group is
-        for — the split "⋮ ▾" on the end of a toolbar is the case its own
-        documentation names. Joined, the two read as one place to look for "things
-        you can do to this gang that are not hiring".
-
-        Delete lives behind the click rather than beside Hire. The dropdown is not
-        decoration: it is the second deliberate click an irreversible thing should
-        ask for, and it keeps a destructive control out of thumb range of a safe
-        one.
-        {% endcomment %}
         <c-n26.button-group>
             <c-ui.button size="sm" variant="default" href="#">
                 Print
             </c-ui.button>
             <c-ui.dropdown :scriptless="True">
                 <c-slot name="trigger">
-                    {% comment %}
-                    The glyphs say two different things: the ellipsis is "there is
-                    more here", the chevron is "and it opens downward". Both in one
-                    n26-icon-only span, because a size-4 icon is 16px where a line
-                    of text is 20 — the group's stretch rule happens to hide that,
-                    which is exactly why it is worth setting rather than relying on.
-
-                    aria-label because there is no text: "More" is what a screen
-                    reader needs and what the icon means.
-                    {% endcomment %}
                     <c-ui.button size="sm" variant="default" aria-label="More actions">
                         <span class="n26-icon-only gap-0.5">
                             <c-n26.icon name="ellipsis-vertical" class="size-4" />
@@ -90,12 +64,6 @@
                         </span>
                     </c-ui.button>
                 </c-slot>
-                {% comment %}
-                c-ui.dropdown.item, not c-ui.menu.item. They look identical and are
-                not: menu.item calls selectOption(), which belongs to the combobox
-                machinery and is not in a dropdown's scope, so clicking one throws
-                "selectOption is not defined" and the panel never closes.
-                {% endcomment %}
                 <c-ui.dropdown.item href="#">
                     Clone gang
                 </c-ui.dropdown.item>
@@ -109,13 +77,6 @@
         Nothing in the stash yet.
     </c-slot>
     <c-slot name="members">
-        {% comment %}
-        An open choice draws as a link when the card's own ChoiceLine carries an
-        href, which a view fills in because only a view knows where pickers live.
-        Nothing here turns that on: with no href the line still reads as a
-        sentence — c-n26.link renders a span — which is what a print sheet and a
-        hire preview want, and a live screen has somewhere to send you.
-        {% endcomment %}
         {% for member in gang_members %}
             <c-n26.model-card :card="member">
                 <c-slot name="actions">

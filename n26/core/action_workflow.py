@@ -1,5 +1,3 @@
-"""Locked action commands shared by native forms and the React workflow."""
-
 import json
 from dataclasses import dataclass, field
 from uuid import NAMESPACE_URL, UUID, uuid5
@@ -249,8 +247,6 @@ def _request_key(data, target, actor, fighter):
             return UUID(str(supplied))
         except ValueError:
             raise Refusal("Reload this page before continuing.") from None
-    # Old confirmation forms already identify an immutable signed revision.
-    # Other old forms cannot distinguish a delayed retry from a new intent.
     if data.get("review") and target.step in {"review", "undo"}:
         exact = {name: data.get(name, "") for name in BUSINESS_FIELDS if name in data}
         return uuid5(
@@ -312,11 +308,6 @@ def _current_review_url(gang, pk, saved):
 
 
 def _removed_tier_item(record, target, data):
-    """Only an absent carried-item target can settle this selection as unavailable.
-
-    Other offer and form validation failures do not prove a no-write outcome.
-    The caller holds the gang lock shared by item removal and restoration.
-    """
     from n26.core.models import Assignment
     from n26.library.models import AugmentCarriedItem, Pickable
 
@@ -419,17 +410,10 @@ def _terminal(
 
 @guarded_write
 def change(actor, pk, target, data):
-    """Recall saved facts under current ownership, before mutable stage lookup.
-
-    The outer gang lock also serialises terminal refusals with delayed writers.
-    A failed operation rolls back before a no-write receipt can be recorded.
-    """
     result = ActionResult()
     try:
         fighter = fighter_for(actor, pk, recover=True, target=target)
     except Http404:
-        # A saved receipt can prove the old model scope after deletion. An
-        # unconfirmed body alone cannot establish authority over a missing model.
         try:
             gang = get_object_or_404(Gang, pk=data.get("gang_id"), owner=actor)
             prior = ModelChoiceReceipt.objects.filter(
@@ -445,8 +429,6 @@ def change(actor, pk, target, data):
     else:
         gang = fighter.gang
     try:
-        # The missing-model case is accepted only for recall of an already saved
-        # explicit key; no cached identity is invented after target deletion.
         if fighter is None:
             request_key = UUID(str(data.get("command_key") or data.get("request_key")))
         else:
@@ -610,7 +592,6 @@ def change(actor, pk, target, data):
                         resume_record=record if target.kind == "flow" else None,
                     )
                 return result
-            # Settlement can still refuse. Publish success only after it exits.
             result.saved = True
             result.next_url = response.href
             result.facts = facts

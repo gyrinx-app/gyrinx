@@ -1,5 +1,3 @@
-"""JSON-native page facts for the complete model action workflow."""
-
 from dataclasses import asdict
 from urllib.parse import urlencode
 from uuid import uuid4
@@ -38,7 +36,6 @@ def page_data(request, page, target, *, errors=None, conflict=False):
             values[name] = "" if value is None else str(value)
     if context.get("decline_promotion"):
         values["request_key"] = str(context["promotion_request_key"])
-    # Preserve submitted business fields exactly on known rejections as well.
     if request.method == "POST":
         for name in values:
             if name in request.POST:

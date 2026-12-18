@@ -1,12 +1,4 @@
 {% extends "n26/layouts/base.html" %}
-{% comment %}
-A gang's sheet, in the shell it will live in.
-
-The view has its own preview at /design/view/view-gang-sheet/, which answers "does
-this fit a phone". This answers a different question: what the sheet looks like
-under a nav, above a footer, and with a banner over the lot — the spacing between
-a page and its chrome is not visible in either one alone.
-{% endcomment %}
 {% block head_title %}{{ gang.name }}{% endblock head_title %}
 {% block nav_switcher %}
     <c-n26.quick-switcher.of :switcher="sample_switcher" hotkey="f" />
@@ -21,11 +13,6 @@ a page and its chrome is not visible in either one alone.
                            owner_flair_label="Gyrinx staff"
                            type_flair_label="Goliath"
                            gangs_href="{% url 'designsystem:shell_home' %}">
-        {% comment %}
-        The same list the bar offers, beside the name instead of in the bar —
-        which is what the application does, and the pair is only worth judging
-        together.
-        {% endcomment %}
         <c-slot name="switcher">
             <c-n26.quick-switcher.of :switcher="sample_heading_switcher" hotkey="r" />
         </c-slot>
@@ -40,13 +27,6 @@ a page and its chrome is not visible in either one alone.
         </c-slot>
         <c-slot name="details">
             <c-n26.detail-list>
-                {% comment %}
-                The gang's rules, open questions and counters in one strip:
-                the rules are settled facts from the gang type (one row —
-                one answer to one question), the choices know where their
-                own pickers are, the gang's own counters have nowhere to
-                go. What the campaign gave follows, under its own name.
-                {% endcomment %}
                 {% if gang.rules %}
                     <c-n26.detail-list.row label="Rules" :editable="False">
                         {% for rule in gang.rules %}{{ rule.name }}{% if not forloop.last %}, {% endif %}{% endfor %}
@@ -58,13 +38,6 @@ a page and its chrome is not visible in either one alone.
                 {% endfor %}
             </c-n26.detail-list>
         </c-slot>
-        {% comment %}
-        Hiring is a gang-level act: it adds a fighter to the roster. Buying is
-        not — equipment is bought for a particular model and lives on that
-        model's card — so the way to the trading post is the Equip on each card
-        below. A gang-level Buy would have to ask "for whom?" after you clicked
-        it, which is a question the button should not have needed to ask.
-        {% endcomment %}
         <c-slot name="campaign_state">
             <c-n26.campaign-block :campaign="gang.campaign" />
         </c-slot>
@@ -96,11 +69,6 @@ a page and its chrome is not visible in either one alone.
                 </c-ui.dropdown>
             </c-n26.button-group>
         </c-slot>
-        {% comment %}
-        The Actions square, first in the grid. Here rather than only on its
-        own component page: whether it reads as one of the grid's squares
-        depends on the stash and the cards beside it.
-        {% endcomment %}
         <c-slot name="activities_square">
             <c-n26.activities-square :square="sample_square_both" />
         </c-slot>
@@ -114,20 +82,6 @@ a page and its chrome is not visible in either one alone.
             {% for member in gang_members %}
                 <c-n26.model-card :card="member">
                     <c-slot name="actions">
-                        {% comment %}
-                    Equip is the one you came for and the only per-model act that
-                    is not destructive, so it is the primary and it is on its own.
-
-                    Not joined into a c-n26.button-group with the overflow, which
-                    is what the gang's Print and ⋮ do: those two are peers and read
-                    as one control with two halves. A primary joined to a default
-                    would say the halves are equal when one of them is the point.
-
-                    Cards and Delete share the dropdown because neither is
-                    frequent and one is irreversible — the second click a
-                    destructive act should cost, which is the same reasoning as
-                    Delete gang above.
-                        {% endcomment %}
                         <c-ui.button size="xs"
                                      variant="primary"
                                      href="{% url 'designsystem:shell_shop' %}">Equip</c-ui.button>

@@ -14,11 +14,6 @@
             </c-ui.breadcrumbs.item>
         </c-ui.breadcrumbs>
     </c-slot>
-    {% comment %}
-    The lead as a slot rather than the prop, because this one is markup. Same
-    name either way: `.strip` is a method on a string as much as on slot content,
-    so the component does not have to know which it was given.
-    {% endcomment %}
     <c-slot name="lead">
         <c-n26.flair-link text="Escher (HoB)" tone="current">
             <c-n26.flair.house />

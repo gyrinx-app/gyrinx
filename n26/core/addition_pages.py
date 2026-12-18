@@ -1,9 +1,3 @@
-"""Props for the campaign counter and label addition forms.
-
-Each island posts the fields ``AddCounterForm`` and ``AddLabelForm`` already
-validate. The owner badge is read after the page has prefetched it.
-"""
-
 from django.middleware.csrf import get_token
 from django.urls import reverse
 
@@ -62,7 +56,6 @@ def _page(
 
 
 def add_counter_page(request, campaign, form, back):
-    """Name and starting value for a counter every gang tracks."""
     page = _page(
         request,
         campaign,
@@ -80,7 +73,6 @@ def add_counter_page(request, campaign, form, back):
 
 
 def add_label_page(request, campaign, form, back):
-    """Name and options for a label every gang picks from."""
     page = _page(
         request,
         campaign,

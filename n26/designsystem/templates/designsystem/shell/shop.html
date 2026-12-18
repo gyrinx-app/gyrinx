@@ -1,12 +1,4 @@
 {% extends "n26/layouts/base.html" %}
-{% comment %}
-Buying equipment, in the shell.
-
-The trading post is the longest list in the library and the one most likely to
-fight its surroundings: its filter bar is sticky and so is the nav, and two things
-competing for the top of the window is a problem that only appears here. The
-component's own page shows it working; this shows it working under a header.
-{% endcomment %}
 {% block head_title %}Trading post{% endblock head_title %}
 {% block nav_switcher %}
     <c-n26.quick-switcher.of :switcher="sample_switcher" />
@@ -26,13 +18,6 @@ component's own page shows it working; this shows it working under a header.
             </c-ui.breadcrumbs>
         </c-slot>
     </c-n26.page-header>
-    {% comment %}
-    The whole catalogue is one form on the real screen, because the Buy buttons
-    are submits within it. The shell keeps the form for that reason and for its
-    consequence: it is why a copy's Sell and Reassign are links to a
-    confirmation rather than submits, since HTML has no nested forms. There is
-    no purchase behind this one, so a click reloads the shell.
-    {% endcomment %}
     <form action="{% url 'designsystem:shell_shop' %}" method="get">
         <c-n26.collection-picker class="mt-6"
                                  :categories="trading_post_categories"
@@ -42,19 +27,7 @@ component's own page shows it working; this shows it working under a header.
                                  tp_ceiling="{{ trading_post_tp_ceiling }}"
                                  noun="items">
             <c-slot name="filters">
-                {% comment %}
-            Which list, at the top of the pinned bar: the coarse choice a reader
-            makes before any narrowing means anything, and one of the three
-            bands that stay on screen while the rows scroll under them. On the
-            real screen each tab is a URL the server answers; here they are
-            anchors, so the strip can be looked at without a database behind it.
-                {% endcomment %}
                 <c-n26.tab-links label="Which list" :tabs="trading_post_tabs" />
-                {% comment %}
-            Nested, like the real screen's: there the whole catalogue is one form
-            whose buttons buy, so the bar is a <div> inside it and narrows rows
-            already on the page rather than submitting anything.
-                {% endcomment %}
                 <c-n26.search-bar :live="True"
                                   :nested="True"
                                   model="query"
@@ -88,16 +61,6 @@ component's own page shows it working; this shows it working under a header.
                                   @change="includeExclusive = $event.target.checked" />
                 </div>
             </c-slot>
-            {% comment %}
-        The application's own rows, from the application's own structure. The
-        shell used to write the row out by hand, which made it a second opinion
-        about what an equip row looks like — and a second opinion drifts. What is
-        left here is the page around the rows, which is what a shell is for.
-
-        Two of the sample fighter's things are already in the list, so the shell
-        shows both states side by side: a row offering a purchase, and a row
-        counting what is held and opening onto it.
-            {% endcomment %}
             {% for section in trading_post_catalogue.sections %}
                 <c-n26.collection-picker.section name="{{ section.name }}" :open="forloop.first">
                     {% for category in section.categories %}

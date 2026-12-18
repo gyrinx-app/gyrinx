@@ -1,5 +1,3 @@
-"""One-off planning and application for legacy earned action allowances."""
-
 from dataclasses import dataclass
 from itertools import groupby
 
@@ -58,7 +56,6 @@ def _candidate_assignments(gang=None):
 
 
 def _baselines(assignments):
-    """Bulk-read original openings, then use only same-counter materialisation."""
     ids = [assignment.pk for assignment in assignments]
     openings = {
         event.assignment_id: event.counter_after
@@ -112,7 +109,6 @@ def _fighter_contexts(gang=None):
 
 
 def candidates():
-    """Freeze a cheap work-list; effective access is checked in each gang."""
     if not is_active():
         return InitialisationPlan((), (), (INACTIVE_REASON,))
     ids = (
@@ -125,7 +121,6 @@ def candidates():
 
 
 def find(gang=None):
-    """Build a dry-run plan without writing player history."""
     if not is_active():
         return InitialisationPlan(
             gangs=(),
@@ -175,7 +170,6 @@ def find(gang=None):
 
 
 def apply_one(gang_id):
-    """Reread and initialise one gang under its operation lock."""
     gang = Gang.objects.filter(pk=gang_id, archived=False).first()
     if gang is None:
         return f"Gang {gang_id}: skipped because it was archived or removed."
@@ -211,8 +205,6 @@ def apply_one(gang_id):
                             fighter, assignment.counter, card=card, computed=computed
                         )
                     except (Refusal, ValueError) as error:
-                        # A failed gang keeps the one-off run retryable. Any
-                        # grants earlier in this operation roll back with it.
                         raise Refusal(str(error)) from error
                     if table_access is None:
                         continue

@@ -1,7 +1,4 @@
 {% load designsystem %}
-{% comment %} Props for one component, read out of its installed template. `api` may be None
-   if a template moved between package versions — say so rather than render nothing.
-{% endcomment %}
 {% if api %}
     {% if api.doc %}
         <div class="mb-4 rounded-box border border-box-border bg-ink-500/5 p-4 text-sm">

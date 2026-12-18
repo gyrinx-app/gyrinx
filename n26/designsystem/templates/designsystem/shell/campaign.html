@@ -1,13 +1,4 @@
 {% extends "n26/layouts/base.html" %}
-{% comment %}
-A campaign's page, in the shell it will live in.
-
-The view has its own preview at /design/view/view-campaign-sheet/, which
-answers "does this fit a phone". This answers a different question: what the
-page looks like under a nav, above a footer, with a banner over the lot and
-the campaign switcher in the bar — the gang shell's sibling, so the two can
-be judged side by side.
-{% endcomment %}
 {% block head_title %}{{ campaign_sheet.name }}{% endblock head_title %}
 {% block nav_switcher %}
     <c-n26.quick-switcher.of :switcher="campaign_switcher" hotkey="f" />
@@ -31,10 +22,6 @@ be judged side by side.
                 </c-ui.breadcrumbs.item>
             </c-ui.breadcrumbs>
         </c-slot>
-        {% comment %}
-        At the end of the trail, as the application draws it: the page's share
-        control, for every reader alike.
-        {% endcomment %}
         <c-slot name="share">
             <c-n26.share url="{% url 'designsystem:shell_campaign' %}" />
         </c-slot>

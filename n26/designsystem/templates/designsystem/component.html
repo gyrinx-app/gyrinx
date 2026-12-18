@@ -30,7 +30,6 @@
                     </span>
                 {% endif %}
             </h1>
-            {# A view needs a way out of the gallery: this page's own sidebar and heading decide the layout at phone width before the view does. #}
             {% if component.full_width_preview %}
                 <p class="mt-2 text-sm">
                     <c-n26.link href="{% url 'designsystem:view_preview' component.slug %}"

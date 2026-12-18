@@ -1,7 +1,3 @@
-"""Check rendered gallery content because missing templates and demo directories can return
-fallback pages without raising errors.
-"""
-
 import json
 import re
 from html import unescape
@@ -16,7 +12,6 @@ from n26.designsystem.catalog import COMPONENTS, FAMILIES, LEVELS
 
 @pytest.fixture
 def reader(client, db):
-    """Authenticated staff client for the gallery."""
     user = get_user_model().objects.create_user(
         "gallery-reader", "gallery-reader@example.com", "password", is_staff=True
     )
@@ -34,7 +29,6 @@ def test_each_component_has_its_own_address():
 
 @pytest.mark.parametrize("component", COMPONENTS, ids=lambda component: component.slug)
 def test_component_pages_render_their_registered_demos(reader, component):
-    """An empty preview can still have a heading, source and a successful response."""
     response = reader.get(f"/n26/design/c/{component.slug}/")
     assert response.status_code == 200
     page = BeautifulSoup(response.content, "html.parser")
@@ -47,7 +41,6 @@ def test_component_pages_render_their_registered_demos(reader, component):
         canvas = sections[0].select_one(".demo-canvas")
         assert canvas is not None, demo.template_name
         if (component.slug, demo.slug) == ("post-cycle-summary", "empty"):
-            # A viewer with no eligible gangs sees no section at all.
             assert not canvas.decode_contents().strip()
         else:
             assert canvas.find() is not None, demo.template_name
@@ -66,7 +59,6 @@ def test_model_edit_and_print_previews_render(reader):
 
 
 def test_the_states_demo_renders_a_disabled_button(reader):
-    """A button given the HTML disabled attribute renders disabled."""
     page = BeautifulSoup(reader.get("/n26/design/c/button/").content, "html.parser")
     demo = page.select_one("#demo-states")
     assert demo is not None
@@ -74,7 +66,6 @@ def test_the_states_demo_renders_a_disabled_button(reader):
 
 
 def test_the_stored_picture_can_be_removed_and_replaced(reader):
-    """The stored example posts a removal and still offers a replacement file."""
     page = BeautifulSoup(
         reader.get("/n26/design/c/picture-box/").content, "html.parser"
     )
@@ -122,13 +113,10 @@ def test_campaign_form_preview_keeps_campaign_editor_controls(reader):
 
 
 class TestTheReactMarks:
-    """Mark components that mount React in both navigation and page titles."""
-
     def test_components_are_marked_from_their_templates(self):
         from n26.designsystem import catalog
 
         react = {c.slug for c in catalog.COMPONENTS if c.uses_react}
-        # Detect islands mounted through component parts, including switch/impl.html.
         assert {
             "action-menu",
             "checkbox-card",
@@ -140,7 +128,6 @@ class TestTheReactMarks:
             "share",
             "switch",
         } <= react
-        # Do not infer React usage from unrelated components in the shared n26 folder.
         assert "tab-links" not in react
         assert "model-header" not in react
 
@@ -191,7 +178,6 @@ class TestTheReactMarks:
         react_page = reader.get("/n26/design/c/pick-list/").content.decode()
         plain_page = reader.get("/n26/design/c/button/").content.decode()
 
-        # Both pages include the sidebar marks; check their headings separately.
         assert 'aria-label="Uses React"' in plain_page
         title = re.search(r"<h1.*?</h1>", react_page, re.S).group(0)
         assert "React" in title
@@ -204,7 +190,6 @@ class TestHelpPopoverGallery:
     def test_heading_help_mounts_with_its_accessible_label_and_explanation(
         self, reader, slug
     ):
-        """Pass a label and an explanation through to the help island."""
         response = reader.get(f"/n26/design/c/{slug}/")
         assert response.status_code == 200
         page = BeautifulSoup(response.content, "html.parser")
@@ -220,8 +205,6 @@ class TestHelpPopoverGallery:
 
 
 class TestReactDemo:
-    """Staff can compare React and Cotton without seeded library content."""
-
     @pytest.mark.parametrize(
         "url", ["/n26/design/react/", "/n26/design/view/view-dashboard/"]
     )
@@ -295,8 +278,6 @@ class TestModelPreviewGallery:
 
 
 class TestTheSidebar:
-    """List every catalogue component in the filterable sidebar and its native fallback."""
-
     def _nav(self, reader, address):
         import json
 
@@ -396,8 +377,6 @@ class TestTheSidebar:
 
 
 class TestTheFilterMenuPage:
-    """Render the filter-menu island and its apply-event demo."""
-
     def test_the_demos_render_the_island_outside_the_listener(self, reader):
         import json
 
@@ -416,8 +395,6 @@ class TestTheFilterMenuPage:
 
 
 class TestTheActivitiesSquarePage:
-    """Render the activities square and its permission-dependent controls."""
-
     def test_the_gallery_page_renders_its_examples(self, reader):
         page = reader.get("/n26/design/c/activities-square/").content.decode()
         assert "Current action" in page
@@ -474,7 +451,6 @@ class TestTheActivitiesSquarePage:
 
 class TestTheCountOnAModelCardLine:
     def test_separate_copies_stay_on_separate_lines(self):
-        """Keep two single copies sellable on their own, rather than one stacked line."""
         from n26.designsystem import sampledata
 
         lines = [
@@ -489,8 +465,6 @@ class TestTheCountOnAModelCardLine:
 
 
 class TestThePetOnAModelCard:
-    """Give each card variant a unique anchor so a pet-owner link identifies one card."""
-
     @pytest.mark.parametrize(
         "url, at_least",
         [
@@ -502,7 +476,6 @@ class TestThePetOnAModelCard:
     def test_every_card_on_the_page_has_an_anchor_of_its_own(
         self, reader, url, at_least
     ):
-        """Give each card variant a unique anchor so pet-owner links identify one card."""
         import re
 
         page = reader.get(url).content.decode()
@@ -512,12 +485,7 @@ class TestThePetOnAModelCard:
 
 
 class TestTheHeaderBandSpecimens:
-    """Header specimens carry the band's facts and nothing below the statline."""
-
     def test_the_specimens_carry_nothing_below_the_statline(self):
-        """Keep header specimens free of weapon and gear sections that would obscure the
-        header comparison.
-        """
         from n26.core.status import Status, label_for
         from n26.designsystem import sampledata
 
@@ -565,8 +533,6 @@ class TestTheActionFactsPage:
 
 
 class TestTheOwnedDialogsPage:
-    """Render owned-equipment confirmation dialogs."""
-
     def test_the_change_options_example_has_live_preview_props(self, reader):
         import json
 
@@ -582,10 +548,6 @@ class TestTheOwnedDialogsPage:
 
 
 class TestProseInsideCVarsIsNotAPropList:
-    """Exclude comments inside c-vars from prop declarations and slot detection. A word in
-    prose must not hide a public slot with that name.
-    """
-
     def test_only_the_declared_props_are_listed(self):
         from n26.designsystem.introspect import api_for
 
@@ -609,7 +571,6 @@ class TestProseInsideCVarsIsNotAPropList:
         assert "empty" in api.slots
 
     def test_there_is_something_to_check(self):
-        """Keep an inline c-vars comment for the prop and slot parsing tests above."""
         import re
 
         from n26.designsystem.introspect import _CVARS, api_for
@@ -619,8 +580,6 @@ class TestProseInsideCVarsIsNotAPropList:
 
 
 class TestTheIconPage:
-    """The installed library is searchable without rendering it all at once."""
-
     def test_the_patreon_mark_is_drawn_on_the_canvas_it_ships_with(self, reader):
         from n26.core import icons
 
@@ -655,36 +614,27 @@ class TestTheIconPage:
 
 
 class TestTheShellStillDraws:
-    """Render composition previews using the same input structures as their components."""
-
     def test_the_home_shell_lists_its_gangs(self, reader):
         page = reader.get("/n26/design/shell/").content.decode()
         assert "The Ashen Choir" in page
         assert "Goliath (HoC)" in page
 
     def test_the_gang_shell_draws_the_activities_square(self, reader):
-        """Render the activities square beside the stash and roster cards."""
         page = reader.get("/n26/design/shell/gang/").content.decode()
         assert "Spend founding TP" in page
         assert "Complete action" in page
-        # The stash sits below the activities square.
         assert page.index("Spend founding TP") < page.index(">Stash</span>")
 
     def test_a_range_menu_with_two_thumbs_binds_both(self, reader):
-        """Bind both range inputs to their respective caller values."""
         page = reader.get("/n26/design/c/range-menu/").content.decode()
         assert 'aria-label="Minimum"' in page and 'aria-label="Maximum"' in page
         assert ':value="lowCost"' in page and ':value="highCost"' in page
         assert "{% if" not in page
 
     def test_the_campaign_shell_draws_the_tables(self, reader):
-        """Populate gang and asset tables from the sample sheet and render each declared
-        slot.
-        """
         page = reader.get("/n26/design/shell/campaign/").content.decode()
         assert "Territory campaign" in page
         assert "Gravebolt Kin" in page
-        # Sample users provide names but no profiles, so no account badge is displayed.
         from n26.tests.fixtures import island_props
 
         rows = island_props(page, "campaign-gangs")["gangs"]
@@ -692,7 +642,6 @@ class TestTheShellStillDraws:
             row = next(row for row in rows if row["type"] == gang_type)
             assert row["owner"]["name"] == owner
             assert row["owner"]["badge"] is None
-        # Use account labels for other players and You for the arbitrator's own actions.
         assert re.search(r"<td[^>]*>\s*<span[^>]*>vey<", page)
         assert re.search(r"<span[^>]*font-medium[^>]*>ossian<", page)
         assert ">You</span>" in page
@@ -711,9 +660,6 @@ class TestTheShellStillDraws:
         assert "Escher (HoB)" in page
 
     def test_the_sample_banner_draws_a_button_that_answers(self, reader):
-        """Build the tracker URL with a valid UUID and handle its missing synthetic banner
-        record.
-        """
         page = reader.get("/n26/design/shell/").content.decode()
         start = page.index("n26-announcement")
         bar = page[start : page.index("</aside>", start)]
@@ -724,9 +670,6 @@ class TestTheShellStillDraws:
         assert reader.get(href).status_code == 404
 
     def test_the_equip_shell_draws_a_listing_with_a_group_of_options(self, reader):
-        """Render purchase alternatives from the sample catalogue's production browse
-        structures.
-        """
         page = reader.get("/n26/design/shell/shop/").content.decode()
         assert "Grav-cutter plasma guns" in page
         assert "+15¢" in page
@@ -734,19 +677,12 @@ class TestTheShellStillDraws:
 
 
 class TestTheViewPreview:
-    """The standalone preview draws one view on its own page shell."""
-
     def test_it_loads_the_menu_placement_script(self, reader):
-        """Load n26PositionMenu for fixed-position dashboard menus."""
         page = reader.get("/n26/design/view/view-dashboard/").content.decode()
         assert "n26/menu-position.js" in page
 
 
 class TestCounterLinesInTheGallery:
-    """Restrict counter adjustment controls to the editable sample card. Sheets, hire
-    previews and print specimens use the read-only base card.
-    """
-
     def test_the_base_sample_offers_nothing_to_click(self):
         from n26.designsystem import sampledata
 
@@ -779,9 +715,6 @@ class TestCounterLinesInTheGallery:
         assert all(line.adjust_href for line in lines)
 
     def test_the_editable_sample_offers_the_listing_acts_on_its_kit(self):
-        """Offer Sell and Add accessory only on the editable sample, leaving the base sheet
-        card read-only.
-        """
         from n26.designsystem import sampledata
 
         base = sampledata.model_card()
@@ -794,15 +727,11 @@ class TestCounterLinesInTheGallery:
 
 
 class TestTheArrivalBlockPage:
-    """Render individual arrival blocks and their complete follow-up screen."""
-
     def test_all_three_demos_render_rather_than_falling_back(self, reader):
         body = reader.get("/n26/design/c/arrival-block/").content.decode()
         assert "Choose a gang archetype" in body
         assert "Chosen: Chaos Corrupted" in body
         assert "Choose a Chaos god" in body
-        # Continue and Skip belong to the complete screen, not individual blocks. Match
-        # controls to exclude explanatory prose and the layout's skip link.
         assert not re.search(r"<a[^>]*>\s*Skip\s*</a>", body)
         assert "could not be rendered" not in body.lower()
 
@@ -810,7 +739,6 @@ class TestTheArrivalBlockPage:
         body = reader.get("/n26/design/shell/next/").content.decode()
         assert "Choices for The Forgotten" in body
         assert "Founded The Forgotten." in body
-        # The optional Chaos god choice must not prevent continuing.
         assert "Choose Gang archetype to continue." in unescape(body)
 
         assert 'id="ask-1-gang-1-1"' in body
@@ -818,12 +746,10 @@ class TestTheArrivalBlockPage:
         assert "nterstitial" not in body
 
     def test_the_founding_shell_asks_only_the_gangs_own_questions(self, reader):
-        """Keep model-hosted choices out of the gang founding preview."""
         body = unescape(reader.get("/n26/design/shell/next/").content.decode())
         assert "The Forgotten" in body
         for key in ("gang:1:1", "gang:1:2", "gang:1:3"):
             assert key in body
-        # Model-hosted keys start with the model ID.
         assert 'value="1:' not in body and 'value="2:' not in body
 
     def test_the_shells_forms_post_nowhere(self, reader):
@@ -1004,7 +930,6 @@ class TestVisualGallery:
     def test_number_of_examples_does_not_drive_database_reads(
         self, reader, django_assert_max_num_queries
     ):
-        # The overview and all live examples use the same staff session.
         self.groups(reader, component="link")
         with django_assert_max_num_queries(6):
             self.groups(reader, level="primitives")
@@ -1112,7 +1037,7 @@ def test_post_cycle_gallery_distinguishes_unknown_empty_and_paid(reader):
         if heading.get_text(strip=True).startswith("Post-cycle sequence")
         and heading.find_parent("section")
     ]
-    assert len(groups) == 2  # The empty example has no section.
+    assert len(groups) == 2
     mixed, known = (group.get_text(" ", strip=True) for group in groups)
     assert "Check sequence" in mixed
     assert "2 actions in progress" in mixed
