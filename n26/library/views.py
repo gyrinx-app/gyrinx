@@ -1452,14 +1452,13 @@ _EMPHASIS = re.compile(r"\*\*([^*]+)\*\*")
 
 
 def kind_summary(model):
-    """Return the first paragraph of the model's docstring for the kind summary."""
+    """Return the first paragraph of the kind’s author-facing help."""
     paragraphs = kind_help(model)
     return paragraphs[0] if paragraphs else ""
 
 
 def kind_help(model):
-    """Return the model docstring as paragraphs for author-facing help."""
-    text = inspect.getdoc(model) or ""
+    text = getattr(model, "authoring_definition", None) or inspect.getdoc(model) or ""
     return [
         # Escape first, mark up second: a docstring is ours, but the
         # page must never depend on that to stay well-formed.

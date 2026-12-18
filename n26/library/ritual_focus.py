@@ -1,5 +1,3 @@
-"""Standard content for fighters volunteering as the focus of a ritual."""
-
 from django.core.exceptions import ValidationError
 from django.db import transaction
 from django.db.models import Q
@@ -111,7 +109,6 @@ def create():
     from n26.library.models.pack import ContentPack, get_default_pack
     from n26.library.standard_content import _create_model_characteristics
 
-    # Serialise foundation installs while allowing unrelated foreign keys to the pack.
     ContentPack.objects.select_for_update(no_key=True).get(pk=get_default_pack().pk)
     action = _action()
     if not action:

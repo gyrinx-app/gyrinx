@@ -13,7 +13,6 @@ GRUBS_UP = "Grub’s Up"
 
 
 def is_standard_action(action, name):
-    """Match legacy foundations that still use their catalogue name as identity."""
     return (
         action.name.casefold() == name.casefold()
         and not action.qualifier

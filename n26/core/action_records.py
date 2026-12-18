@@ -1145,7 +1145,7 @@ def _counter_change_delta(configured, before):
 
 
 def _prepare_outcome(op, record, configured, quote, target):
-    """Validate one typed outcome and return its transactional writer."""
+    """Validate the outcome and return its writer, if it needs one."""
     from n26.library.models import ApplyChanges, AugmentCarriedItem, ResolveAdvancement
 
     if isinstance(configured, ChangeFittings):
@@ -1157,7 +1157,7 @@ def _prepare_outcome(op, record, configured, quote, target):
     ):
         raise Refusal("The fighter changed. Review this action again.")
     if isinstance(configured, RecordAction):
-        return lambda: None  # The shared completion event is the entire result.
+        return None
     if isinstance(configured, (ModifyWeaponProfile, ImproveWeapon)):
         from n26.core import weapon_profile_actions
 
@@ -1364,11 +1364,12 @@ def complete_action(op, record, *, revision, review, outcome):
     )
     rating_before = record.fighter.recompute_rating()
     _pay(op, record, quote)
-    applied = apply_outcome()
-    if isinstance(configured, (ModelCheck, TreatModel)):
-        review = {**review, "model_result": applied}
-    if isinstance(configured, GenerateGangTactic):
-        review = {**review, "generated_tactic": applied}
+    if apply_outcome is not None:
+        applied = apply_outcome()
+        if isinstance(configured, (ModelCheck, TreatModel)):
+            review = {**review, "model_result": applied}
+        elif isinstance(configured, GenerateGangTactic):
+            review = {**review, "generated_tactic": applied}
     rating_after = record.fighter.recompute_rating()
     record.outcome = outcome
     record.review = (

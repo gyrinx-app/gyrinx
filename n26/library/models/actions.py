@@ -923,7 +923,9 @@ class ModelCheck(Content):
 
 
 class RecordAction(Content):
-    """Record who performed the action without applying a result to the roster."""
+    authoring_definition = (
+        "Record who performed the action without applying a result to the roster."
+    )
 
     family = Family.FOUNDATION
     guidance = models.CharField(
