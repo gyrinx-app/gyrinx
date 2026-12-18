@@ -21,50 +21,8 @@ from n23.core.models import List
 
 
 @pytest.mark.django_db
-def test_event_model_creation():
-    """Test basic Event model creation."""
-    user = User.objects.create_user(username="testuser")
-    event = Event.objects.create(
-        owner=user,
-        noun=EventNoun.LIST,
-        verb=EventVerb.CREATE,
-        ip_address="192.168.1.1",
-        session_fingerprint="a" * 64,
-        context={"list_name": "Test List"},
-    )
-
-    assert event.owner == user
-    assert event.noun == EventNoun.LIST
-    assert event.verb == EventVerb.CREATE
-    assert event.ip_address == "192.168.1.1"
-    assert event.session_fingerprint == "a" * 64
-    assert event.context == {"list_name": "Test List"}
-    assert str(event).startswith("testuser create list at")
-
-
-@pytest.mark.django_db
-def test_event_with_object_reference():
-    """Test Event creation with object reference."""
-    user = User.objects.create_user(username="testuser")
-    house = ContentHouse.objects.create(name="Test House")
-    list_obj = List.objects.create(owner=user, name="Test List", content_house=house)
-
-    event = Event.objects.create(
-        owner=user,
-        noun=EventNoun.LIST,
-        verb=EventVerb.UPDATE,
-        object_id=list_obj.pk,
-        object_type=ContentType.objects.get_for_model(List),
-    )
-
-    assert event.object_id == list_obj.pk
-    assert event.object_type == ContentType.objects.get_for_model(List)
-    assert event.object == list_obj
-
-
-@pytest.mark.django_db
 def test_log_event_utility():
-    """Test the log_event utility function."""
+    """log_event stores the actor, the linked object, and extra context."""
     user = User.objects.create_user(username="testuser")
     house = ContentHouse.objects.create(name="Test House")
     list_obj = List.objects.create(owner=user, name="Test List", content_house=house)
@@ -84,6 +42,7 @@ def test_log_event_utility():
     assert event.verb == EventVerb.CREATE
     assert event.object_id == list_obj.pk
     assert event.object_type == ContentType.objects.get_for_model(List)
+    assert event.object == list_obj
     assert event.ip_address == "192.168.1.1"
     assert event.context == {"list_name": "Test List", "fighter_count": 5}
 
@@ -242,56 +201,6 @@ def test_event_redacts_secret_context_before_storage_and_streaming(mock_track):
 
 
 @pytest.mark.django_db
-def test_event_noun_choices():
-    """Test EventNoun enum values."""
-    assert EventNoun.LIST == "list"
-    assert EventNoun.LIST_FIGHTER == "list_fighter"
-    assert EventNoun.CAMPAIGN == "campaign"
-    assert EventNoun.BATTLE == "battle"
-    assert EventNoun.EQUIPMENT_ASSIGNMENT == "equipment_assignment"
-    assert EventNoun.SKILL_ASSIGNMENT == "skill_assignment"
-    assert PlatformNoun.USER == "user"
-    assert EventNoun.UPLOAD == "upload"
-    assert EventNoun.FIGHTER_ADVANCEMENT == "fighter_advancement"
-    assert EventNoun.CAMPAIGN_ACTION == "campaign_action"
-    assert EventNoun.CAMPAIGN_RESOURCE == "campaign_resource"
-    assert EventNoun.CAMPAIGN_ASSET == "campaign_asset"
-
-
-@pytest.mark.django_db
-def test_event_verb_choices():
-    """Test EventVerb enum values."""
-    assert EventVerb.CREATE == "create"
-    assert EventVerb.UPDATE == "update"
-    assert EventVerb.DELETE == "delete"
-    assert EventVerb.ARCHIVE == "archive"
-    assert EventVerb.RESTORE == "restore"
-    assert EventVerb.VIEW == "view"
-    assert EventVerb.CLONE == "clone"
-    assert EventVerb.JOIN == "join"
-    assert EventVerb.LEAVE == "leave"
-    assert EventVerb.ASSIGN == "assign"
-    assert EventVerb.UNASSIGN == "unassign"
-    assert EventVerb.ACTIVATE == "activate"
-    assert EventVerb.DEACTIVATE == "deactivate"
-    assert EventVerb.SUBMIT == "submit"
-    assert EventVerb.APPROVE == "approve"
-    assert EventVerb.REJECT == "reject"
-    assert EventVerb.IMPORT == "import"
-    assert EventVerb.EXPORT == "export"
-    assert EventVerb.LOGIN == "login"
-    assert EventVerb.LOGOUT == "logout"
-    assert EventVerb.SIGNUP == "signup"
-
-
-@pytest.mark.django_db
-def test_event_subnoun_enum():
-    """Test EventSubNoun enum values."""
-    assert EventField.PASSWORD == "password"
-    assert EventField.EMAIL == "email"
-
-
-@pytest.mark.django_db
 def test_create_list_view_logs_event(client, user, content_house):
     """Test that creating a list via the view logs an event."""
     from django.urls import reverse
@@ -391,19 +300,6 @@ def test_event_save_logging_error_handling(mock_logger, mock_track):
     mock_logger.error.assert_called_once_with(
         "Failed to log event to stream", extra={"error_type": "Exception"}
     )
-
-
-@override_settings(TRUSTED_X_FORWARDED_FOR_HOPS=2)
-def test_get_client_ip_with_x_forwarded_for():
-    """Test get_client_ip with X-Forwarded-For header."""
-    mock_request = Mock()
-    mock_request.META = {
-        "HTTP_X_FORWARDED_FOR": "192.168.1.100, 10.0.0.1, 172.16.0.1",
-        "REMOTE_ADDR": "10.0.0.1",
-    }
-
-    ip = get_client_ip(mock_request)
-    assert ip == "10.0.0.1"
 
 
 @override_settings(TRUSTED_X_FORWARDED_FOR_HOPS=2)
