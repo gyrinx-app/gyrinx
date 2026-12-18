@@ -56,6 +56,28 @@ def _ensure_state_machine_test_tables(django_db_setup, django_db_blocker):
                 )
 
 
+def test_status_field_is_indexed():
+    """contribute_to_class adds status with an index. Existing migrations do not."""
+    field = StateMachineTestModel._meta.get_field("status")
+    assert field.db_index is True
+
+
+def test_descriptor_exposes_the_declared_machine():
+    """Class-level .states, .initial, and .transitions are the documented API."""
+    descriptor = StateMachineTestModel.states
+    assert descriptor.states == [
+        ("PENDING", "Pending"),
+        ("RUNNING", "Running"),
+        ("DONE", "Done"),
+        ("FAILED", "Failed"),
+    ]
+    assert descriptor.initial == "PENDING"
+    assert descriptor.transitions == {
+        "PENDING": ["RUNNING", "FAILED"],
+        "RUNNING": ["DONE", "FAILED"],
+    }
+
+
 @pytest.mark.django_db
 def test_initial_state_set_on_create():
 
@@ -239,6 +261,7 @@ def test_transition_links_to_instance():
     obj = StateMachineTestModel.objects.create()
     transition = obj.states.transition_to("RUNNING")
 
+    assert transition.pk == obj.states.history.get().pk
     assert transition.instance == obj
     assert transition.instance_id == obj.pk
 
