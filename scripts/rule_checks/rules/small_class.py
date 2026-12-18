@@ -18,8 +18,9 @@ Scan ``*.html`` where the Gyrinx Bootstrap sheet defines ``fs-7``:
 ``gyrinx/pages/templates/pages/``. ``n26/`` and the flatpage shell are
 Tailwind (``text-xs``); ``fs-7`` is not a Tailwind utility. An
 ``{% extends %}`` of ``account/`` or ``admin/`` under ``n23/`` is that
-shell or Django admin, so the file is not scanned. A commented extends
-is not the page. ``gyrinx/templates/500.html`` loads Bootstrap from a
+shell or Django admin, so the file is not scanned. A commented
+extends, or one inside ``{% verbatim %}``, is not the page.
+``gyrinx/templates/500.html`` loads Bootstrap from a
 CDN, which has no ``fs-7``.
 
 ``n23/core/templates/core/debug/design_system.html`` keeps ``class="small"``
@@ -45,12 +46,11 @@ TEMPLATE_ROOTS = (
 # The comparison row measures .small on purpose. The whole file is the
 # specimen, same as scripts/lint_templates.py.
 _SKIP = frozenset({"n23/core/templates/core/debug/design_system.html"})
-# account/ is the N26 shell. admin/ is Django admin. Neither defines fs-7.
-_OTHER_SHELL = re.compile(r"""\{%\s*extends\s+["'](?:account|admin)/""")
-_HASH_COMMENT = re.compile(r"\{#.*?#\}")
-_BLOCK_COMMENT = re.compile(
-    r"\{%\s*comment\b.*?%\}.*?\{%\s*endcomment\s*%\}", re.DOTALL
-)
+# Same lexer as gallery-extends: a tag does not cross a line, and the
+# leftmost delimiter wins. account/ is the N26 shell. admin/ is Django
+# admin. Neither defines fs-7.
+_TOKEN = re.compile(r"\{%.*?%\}|\{\{.*?\}\}|\{#.*?#\}")
+_EXTENDS_NAME = re.compile(r"""^extends\s+["']([^"']+)""")
 WHY = "Compact text is fs-7."
 # An exact class token. } closes a {% %} tag, so {% else %}small and
 # {% if %}small{% endif %} still emit the class. small{{ extra }} is one
@@ -83,18 +83,33 @@ def run(root: Path) -> list[Finding]:
 
 
 def _other_shell(text: str) -> bool:
-    """True when the page extends the N26 account shell or Django admin."""
-    return any(
-        not _commented(text, match.start()) for match in _OTHER_SHELL.finditer(text)
-    )
-
-
-def _commented(text: str, index: int) -> bool:
-    return any(
-        match.start() <= index < match.end()
-        for pattern in (_HASH_COMMENT, _BLOCK_COMMENT)
-        for match in pattern.finditer(text)
-    )
+    """True when an active extends names the N26 account shell or Django admin."""
+    in_comment = False
+    verbatim_end: str | None = None
+    for match in _TOKEN.finditer(text):
+        token = match.group(0)
+        if token.startswith(("{#", "{{")):
+            continue
+        content = token[2:-2].strip()
+        if verbatim_end is not None:
+            if content == verbatim_end:
+                verbatim_end = None
+            continue
+        if content[:9] in ("verbatim", "verbatim "):
+            verbatim_end = "end" + content
+            continue
+        word = content.split(None, 1)[0] if content else ""
+        if in_comment:
+            if content == "endcomment":
+                in_comment = False
+            continue
+        if word == "comment":
+            in_comment = True
+            continue
+        name = _EXTENDS_NAME.match(content)
+        if name and name.group(1).startswith(("account/", "admin/")):
+            return True
+    return False
 
 
 def _unquoted_in_output(value: str, index: int) -> bool:

@@ -211,8 +211,8 @@ imports stay with Reactor.
   defines `fs-7`. `n26/` and `gyrinx/pages/templates/flatpages/` are
   Tailwind (`text-xs`); `fs-7` is not a Tailwind utility. An
   `{% extends %}` of `account/` or `admin/` is the N26 account shell
-  or Django admin, so that page is not scanned. A commented extends
-  is not the page.
+  or Django admin, so that page is not scanned. A commented extends,
+  or one inside `{% verbatim %}`, is not the page.
   `gyrinx/templates/500.html` loads Bootstrap from a CDN, which has no
   `fs-7`. `<small>`, `btn-sm`, `form-control-sm`, and `small-text` are
   not this token. `small{{ extra }}` stays one token. Prose, `<code>`,
@@ -835,7 +835,8 @@ scripts it deletes. Do not combine them.
     is `text-xs`, and `fs-7` is not a Tailwind utility. An
     `{% extends %}` of `account/` or `admin/` under `n23/` is the N26
     account shell or Django admin, so that file is not scanned. A
-    commented extends is not the page.
+    commented extends, or one inside `{% verbatim %}`, is not the page.
+    The walk is the same lexer as `gallery-extends`.
     `gyrinx/templates/500.html` loads Bootstrap from a CDN, which has
     `.small` and `fs-1`–`fs-6` and no custom `fs-7`. `<small>`,
     `btn-sm`, `form-control-sm`, and a longer token such as

@@ -2387,6 +2387,21 @@ def test_small_class_rejects_the_small_token(tmp_path, monkeypatch, capsys):
 
     code, out = check(
         {
+            "n23/core/templates/core/verbatim.html": (
+                '{% extends "core/layouts/base.html" %}\n'
+                "{% verbatim %}\n"
+                '{% extends "admin/base_site.html" %}\n'
+                "{% endverbatim %}\n"
+                '<span class="small">Shown</span>\n'
+            )
+        }
+    )
+    assert code == 1
+    assert "n23/core/templates/core/verbatim.html:5:" in out
+    assert out.count("small-class: error:") == 1
+
+    code, out = check(
+        {
             "n23/core/templates/core/small.html": (
                 "<span class=\"{{ small|yesno:'fs-7,fw-bold' }}\"></span>\n"
                 '<span class="{{ small }}"></span>\n'
