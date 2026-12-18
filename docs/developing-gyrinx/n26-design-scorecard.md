@@ -18,12 +18,12 @@ Django render coverage from a sample of 23 entries to every registered entry.
 | Entries with a resolved Cotton source and props block | 136/136 | 136/136 | All |
 | Entries with a source documentation comment | 121/136 | 121/136 | Explain the remaining 15 kit defaults |
 | Entries exercised in both themes at all three widths | 136/136 | 136/136 | All |
-| React design findings | 152 | 152 | Reduce, no new findings |
+| React design findings | 152 | 151 | Reduce, no new findings |
 | Repeated field error summaries in islands | 7 | 7 | Consolidate equivalent behaviour |
 | Detail pages with horizontal overflow at 375 / 768 / 1440px | 13 / 1 / 0 | 13 / 1 / 0 | None |
 | Demo canvases with overflow at those widths | 16 / 1 / 0 | 16 / 1 / 0 | Review long content and intended scrolling |
-| Axe violations on player screens, counting each state and viewport | 54 | 54 | Reduce, no new violations |
-| Entries with axe findings in light / dark demos | 55 / 53 | 55 / 53 | Review each affected example |
+| Axe violations on player screens, counting each state and viewport | 54 | 48 | Reduce, no new violations |
+| Entries with axe findings in light / dark demos | 55 / 53 | 46 / 39 | Review each affected example |
 | Unexplained changes in repeated full captures | 0/2,310 | 0/2,310 | None |
 
 A working demo here means that the example renders, the code matches and the
@@ -35,6 +35,13 @@ matched exactly. The next comparison found two changes. The first mobile
 breadcrumb gained the staff badge when the fixture began supplying a profile.
 Seven pixels on the editor's redo icon varied with antialiasing. Both were
 reviewed without changing the pixel comparison.
+
+The button run on top of `73f8647f5` matched 2,103 of 2,310 captures exactly.
+The other 207 show updated success and danger colours or a pending control
+holding its resting colour. Dark Save text contrast rose from 3.21 to 6.74
+at rest, 8.40 on hover and 10.67 on press. All six dark Save reports cleared
+and the browser suite now rejects their return. The React count already
+stood at 151 before the button change.
 
 The 136 source records include 103 local templates and 33 from the installed
 kit. The sidebar marks 23 entries for React, combining 20 with mounted
