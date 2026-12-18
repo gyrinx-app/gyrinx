@@ -165,3 +165,38 @@ it("retries a lost save with the same name and request key", async () => {
     expect(body.get("deployment")).toBe("6");
     expect(body.get("csrfmiddlewaretoken")).toBe("fresh");
 });
+
+it("does not apply an unconfirmed save to a different scenario", async () => {
+    vi.stubGlobal(
+        "fetch",
+        vi.fn().mockRejectedValue(new TypeError("Connection lost")),
+    );
+    const first = render(<SaveScenario {...page} />);
+    fireEvent.change(screen.getByRole("textbox", { name: "Scenario name *" }), {
+        target: { value: "Dust-up at the sump" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Save scenario" }));
+    await screen.findByRole("button", { name: "Retry save" });
+    first.unmount();
+    render(
+        <SaveScenario
+            {...page}
+            recoveryKey="save-scenario:other-scenario"
+            components={[
+                { name: "deployment", value: "1" },
+                { name: "crew", value: "3" },
+            ]}
+            scenario={{
+                tone: "ready",
+                message: "",
+                rows: [{ heading: "Deployment", label: "Face Off" }],
+            }}
+        />,
+    );
+    const form = screen.getByRole<HTMLButtonElement>("button", {
+        name: "Save scenario",
+    }).form!;
+    expect(new FormData(form).get("deployment")).toBe("1");
+    expect(new FormData(form).get("name")).toBe("");
+    expect(screen.getByText("Face Off")).toBeTruthy();
+});

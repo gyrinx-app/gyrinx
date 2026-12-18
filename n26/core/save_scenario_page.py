@@ -56,7 +56,7 @@ def save_scenario_props(
         "cancelUrl": cancel_url,
         "csrfToken": get_token(request),
         "requestKey": str(uuid4()),
-        "recoveryKey": f"save-scenario:{request.user.pk}:{campaign.pk}",
+        "recoveryKey": _recovery_key(request, campaign, form),
         "title": "Save scenario",
         "lead": (
             f"Give this scenario a name and save it to the {campaign.name} "
@@ -138,6 +138,16 @@ def post_save_scenario(request, campaign, form, *, picks, generator, json_comman
 
 def _text(value):
     return "" if value in (None, "") else str(value)
+
+
+def _recovery_key(request, campaign, form):
+    """Keep an unconfirmed save with the scenario that was on the page.
+
+    A later visit with different components must not retry this one.
+    """
+    components = [(key, _text(form[key].value())) for key in form.scenario_keys]
+    digest = hashlib.sha256(json.dumps(components).encode()).hexdigest()
+    return f"save-scenario:{request.user.pk}:{campaign.pk}:{digest}"
 
 
 def _command_identity(request, form, *, required):

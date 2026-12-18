@@ -272,6 +272,14 @@ class TestSaving:
             f"{generator_url(campaign)}?deployment=6&crew=2#scenario"
         )
         assert props["cancelUrl"] == response.context["cancel_url"]
+        other = island_props(
+            client.get(save_url(campaign), {"deployment": "1", "objective": "2"}),
+            "save-scenario",
+        )
+        assert props["recoveryKey"] != other["recoveryKey"]
+        assert props["recoveryKey"].startswith(
+            f"save-scenario:{player.pk}:{campaign.pk}:"
+        )
 
     def test_a_player_saves_a_named_scenario(self, client, campaign, player):
         response = client.post(
