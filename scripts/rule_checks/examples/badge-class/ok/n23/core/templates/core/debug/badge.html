@@ -10,6 +10,8 @@
 <span class="badge bg-transparent">Clear</span>
 <span class="badge bg-opacity-10">Faint</span>
 <span class="badge bg-opacity-{{ level }}">Fainter</span>
+<span class="badge bg-opacity-{% if faint %}10{% else %}25{% endif %}">Set</span>
+<span class="badge bg-body-{% if raised %}secondary{% endif %}">Raised</span>
 <span class="badge bg-body-secondary">Surface</span>
 <span class="badge bg-body-{{ tone }}">Toned</span>
 <span class="badge text-bg-primary bg-gradient">Gloss</span>

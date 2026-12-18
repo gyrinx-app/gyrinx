@@ -762,7 +762,10 @@ scripts it deletes. Do not combine them.
     colour with the background; `bg-*` alone fails dark-mode contrast.
     `bg-opacity-*`, `bg-transparent`, `bg-body*`, and `bg-gradient` are
     not colour utilities, including a same-line suffix such as
-    `bg-opacity-{{ level }}` or `bg-body-{{ tone }}`. `bg-{{ color }}`
+    `bg-opacity-{{ level }}`, `bg-body-{{ tone }}`, or
+    `bg-opacity-{% if %}10{% endif %}`. A `{% %}` suffix is cut before
+    the tag, so the leftover `bg-opacity-` or `bg-body-` stays plain.
+    `bg-{% if %}warning{% endif %}` is still a colour token. `bg-{{ color }}`
     is a colour token; the fix is `text-bg-{{ color }}`. A theme colour
     (`bg-primary` and that set) is told the same `text-` form.
     `bg-white`, `bg-black`, and `bg-*-subtle` are told `text-bg-*`:

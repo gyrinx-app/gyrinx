@@ -1881,11 +1881,24 @@ def test_badge_class_rejects_colour_background_on_a_badge(
         '<div class="bg-warning">Not a badge</div>\n'
         '<span class="badge bg-transparent bg-opacity-10 bg-body-secondary"></span>\n'
         '<span class="badge bg-opacity-{{ level }} bg-body-{{ tone }}"></span>\n'
+        '<span class="badge bg-opacity-{% if faint %}10{% else %}25{% endif %}"></span>\n'
+        '<span class="badge bg-body-{% if raised %}secondary{% endif %}"></span>\n'
         '<span class="badge text-bg-primary bg-gradient">Gloss</span>\n'
     )
     code, out = check({"n23/core/templates/core/badge.html": clean})
     assert code == 0, out
     assert "badge-class: ok" in out
+
+    code, out = check(
+        {
+            "n23/core/templates/core/badge.html": (
+                '<span class="badge bg-{% if on %}warning{% else %}danger{% endif %}"></span>\n'
+            )
+        }
+    )
+    assert code == 1
+    assert 'class uses "bg-" on a badge; write "text-bg-*".' in out
+    assert out.count("badge-class: error:") == 1
 
     code, out = check(
         {

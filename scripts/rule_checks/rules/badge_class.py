@@ -39,9 +39,11 @@ _BG = re.compile(r"""(?:^|[\s"'\}])(bg-[\w-]*(?:\{\{.*?\}\})?[\w-]*)""")
 # is inside the tag; the word after it is output.
 _BADGE = re.compile(r"""(?:^|[\s"'\}])(badge)(?![\w-])""")
 # Opacity, a clear fill, a theme surface, or a gradient modifier.
-# The suffix may be a static word or a same-line {{ }} expression:
-# bg-opacity-{{ level }} and bg-body-{{ tone }} are still those utilities.
-_TAIL = r"(?:-[\w-]+|-\{\{.*?\}\}[\w-]*)?"
+# The suffix may be a static word, a same-line {{ }} expression, or the
+# hyphen left when a {% %} suffix is cut before the tag.
+# bg-opacity-{{ level }}, bg-body-{{ tone }}, and bg-opacity-{% if %}10
+# stay plain. bg- does not: that is a colour name inside the tag.
+_TAIL = r"(?:-[\w-]*|-\{\{.*?\}\}[\w-]*)?"
 _PLAIN = re.compile(rf"^bg-(?:opacity{_TAIL}|transparent|body{_TAIL}|gradient)$")
 # Bootstrap pairs these with text-bg-*. white, black, and *-subtle have
 # no text-bg-* class, so the message names the pattern instead.
