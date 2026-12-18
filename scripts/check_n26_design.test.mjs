@@ -266,6 +266,75 @@ test("finds heading semantics and composed typography overrides", () => {
     assert.deepEqual(review, []);
 });
 
+test("island colours use tokens instead of literal Tailwind fills and borders", () => {
+    const { findings } = scan(
+        path,
+        `
+        const border = "dark:hover:border-[#fefefe]";
+        const Page = ({ selected }) => <>
+            <div className={cx(border, selected && "bg-[rgb(0_0_0)]/80")} />
+            <div className="[&:focus]:ring-[oklch(50%_0.2_45)]! [background-color:#abc]" />
+            <div className="bg-surface border-box-border accent-[var(--color-accent)]" />
+            <div className="bg-[rgb(var(--channel)_/_0.5)] dark:ring-[color:var(--ring)]" />
+            <div className="bg-[url(#pattern)] bg-[length:1rem_1rem] ring-[3px]" />
+        </>;
+        `,
+    );
+    assert.deepEqual(
+        findings.map(({ rule, details }) => [rule, details]),
+        [
+            [
+                "literal-colour",
+                ["bg-[rgb(0_0_0)]/80", "dark:hover:border-[#fefefe]"],
+            ],
+            [
+                "literal-colour",
+                [
+                    "[&:focus]:ring-[oklch(50%_0.2_45)]!",
+                    "[background-color:#abc]",
+                ],
+            ],
+        ],
+    );
+});
+
+test("distinguishes literal inline fills from player colours and token references", () => {
+    const { findings, review } = scan(
+        path,
+        `
+        const red = " #f00 ";
+        const Page = ({ house, active }) => <>
+            <div style={{ backgroundColor: red, borderTopColor: "hsl(0 20% 50%)" }} />
+            <div style={{ background: "var(--color-surface)", borderColor: house.colour }} />
+            <svg style={{ fill: "url(#gradient)", stroke: "currentColor" }} />
+            <div style={{ backgroundColor: active ? "#fff" : house.colour }} />
+            <div style={{ border: "1px solid #f00" }} />
+            <div className="hover:[border-top-color:#abc] bg-[color(display-p3_1_0_0)]" />
+            <div className="border-[length:2px] bg-[url(#abc)] outline-[var(--ring)]" />
+        </>;
+        `,
+    );
+    assert.deepEqual(
+        findings.map(({ rule, details }) => [rule, details]),
+        [
+            [
+                "literal-colour",
+                ["style.backgroundColor", "style.borderTopColor"],
+            ],
+            ["literal-colour", ["style.backgroundColor"]],
+            ["literal-colour", ["style.border"]],
+            [
+                "literal-colour",
+                [
+                    "bg-[color(display-p3_1_0_0)]",
+                    "hover:[border-top-color:#abc]",
+                ],
+            ],
+        ],
+    );
+    assert.equal(review.length, 2);
+});
+
 test("requires the dots-and-chevron trigger for feature action menus", () => {
     const { findings } = scan(
         path,

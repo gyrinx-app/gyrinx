@@ -17,6 +17,7 @@ const guidance = {
     heading: "Use FormSection or a shared heading component.",
     typography:
         "Use a shared text role or the enclosing component's text slot.",
+    "literal-colour": "Use a theme token or a shared component variant.",
     control: "Use the matching shared UI control.",
     overlay: "Use a shared Dialog or Menu.",
     "menu-trigger":
@@ -71,6 +72,23 @@ const typographyUtility =
     /^(?:font-|leading-|-?tracking-|text-(?!(?:left|right|center|justify|start|end|wrap|nowrap|balance|pretty|ellipsis|clip)$)|\[(?:font(?:-[\w-]+)?|line-height|letter-spacing|color|text-transform):|(?:italic|not-italic|uppercase|lowercase|capitalize|normal-case)$)/;
 const typographyProperty =
     /^(?:font(?:[A-Z].*)?|lineHeight|letterSpacing|color|textTransform)$/;
+
+// Text colours already belong to the typography rule. An arbitrary length,
+// CSS variable or SVG fragment reference can be a legitimate utility.
+const colourUtility =
+    /^(?:(?:bg|border(?:-[xysetrbl])?|ring(?:-offset)?|outline|accent|fill|stroke|decoration|caret|divide|from|via|to)-\[(?:color:)?|\[(?:background|border(?:-top|-right|-bottom|-left)?|outline|fill|stroke)(?:-color)?:)(.+)\](?:\/.*)?$/;
+const colourProperty =
+    /^(?:background|border(?:Top|Right|Bottom|Left)?|outline|fill|stroke|[a-z]\w*Color)$/;
+
+function literalColour(value) {
+    return (
+        value &&
+        !value.includes("var(") &&
+        /(?:^|[ _])(?:#(?:[\da-f]{3,4}|[\da-f]{6}|[\da-f]{8})(?=$|[ _])|(?:rgba?|hsla?|hwb|oklab|oklch|lab|lch|color)\([^)]+\))/i.test(
+            value,
+        )
+    );
+}
 
 // Tailwind variants end at top-level colons. Selectors and arbitrary values
 // can contain their own colons.
@@ -477,6 +495,7 @@ export function scan(path, content) {
                 add("feedback", node, [...roles].sort());
             }
             const overrides = new Set();
+            const colours = new Set();
             strings(
                 attrs.get("className"),
                 (value) => {
@@ -487,6 +506,8 @@ export function scan(path, content) {
                         );
                         if (typographyUtility.test(utility))
                             overrides.add(token);
+                        const colour = colourUtility.exec(utility)?.[1];
+                        if (literalColour(colour)) colours.add(token);
                     }
                 },
                 () => flagReview(node, "className"),
@@ -500,6 +521,18 @@ export function scan(path, content) {
                         if (typographyProperty.test(name ?? ""))
                             overrides.add(`style.${name}`);
                         if (
+                            !property.computed &&
+                            colourProperty.test(name ?? "")
+                        )
+                            strings(
+                                property.value,
+                                (value) => {
+                                    if (literalColour(value.trim()))
+                                        colours.add(`style.${name}`);
+                                },
+                                () => flagReview(node, "style"),
+                            );
+                        if (
                             property.type === "SpreadElement" ||
                             property.computed
                         )
@@ -508,6 +541,7 @@ export function scan(path, content) {
                 } else flagReview(node, "style");
             }
             if (overrides.size) add("typography", node, [...overrides].sort());
+            if (colours.size) add("literal-colour", node, [...colours].sort());
 
             if (
                 stackElements.has(tag) &&
