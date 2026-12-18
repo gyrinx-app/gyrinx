@@ -1,4 +1,6 @@
 ---
+name: gissue
+disable-model-invocation: true
 description: Create a GitHub issue from an analysis file, with the full analysis uploaded to a gist
 argument-hint: <path-to-analysis-file>
 ---
@@ -15,7 +17,7 @@ You are helping create a GitHub issue from an analysis or research document. The
 
 ## Step 1: Read the Analysis File
 
-The analysis file path is: $1
+The analysis file path is: $ARGUMENTS
 
 If no path is provided, look for the most recently modified `.md` file in the external Gyrinx agent-notes directory:
 

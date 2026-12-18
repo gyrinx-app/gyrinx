@@ -80,7 +80,7 @@ def test_changed_files_falls_back_to_main_without_origin(monkeypatch):
 def test_review_instructions_name_origin_main():
     agents = (ROOT / "AGENTS.md").read_text()
     copywriter = (ROOT / ".claude/agents/copywriter.md").read_text()
-    plan = (ROOT / ".claude/commands/manual-test-plan.md").read_text()
+    plan = (ROOT / ".agents/skills/manual-test-plan/SKILL.md").read_text()
     skill = (ROOT / ".agents/skills/microcopy/SKILL.md").read_text()
     script = (ROOT / "scripts/rule_checks/rules/microcopy.py").read_text()
 

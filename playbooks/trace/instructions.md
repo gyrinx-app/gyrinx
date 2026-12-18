@@ -5,8 +5,8 @@ A systematic methodology for analyzing performance traces to identify bottleneck
 ## Quick Start
 
 ```bash
-# Run the command with any trace file path:
-/trace-playbook path/to/abc123-trace.json
+# Run the skill with any trace file path:
+/trace-analysis path/to/abc123-trace.json
 
 # The playbook will:
 # 1. Extract trace ID from filename (e.g., "abc123")

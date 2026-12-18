@@ -1,4 +1,6 @@
 ---
+name: manual-test-plan
+disable-model-invocation: true
 description: Generate a manual test plan for code changes, formatted for Claude for Chrome
 argument-hint: [testing-notes]
 ---
@@ -32,9 +34,9 @@ Analyze the recent code changes and generate a manual test plan that can be exec
 
 2. Next, review the changed files to understand the modifications.
 
-3. Take into account any additional testing notes provided as an argument to this command:
+3. Take into account any additional testing notes passed to this skill:
 
-Testing Notes: $1
+Testing Notes: $ARGUMENTS
 
 ## Instructions for Generating the Test Plan
 

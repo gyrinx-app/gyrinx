@@ -1,5 +1,6 @@
 ---
 name: trace-analysis
+argument-hint: <path-to-trace.json>
 description: |
   Use this skill when the user mentions "trace playbook", "analyze trace", "performance trace analysis",
   "OTel trace", "OpenTelemetry trace", or asks to analyze a trace file for performance optimization.
@@ -26,6 +27,9 @@ This skill applies when:
 - User asks about N+1 queries, slow operations, or performance bottlenecks in a trace
 
 ## How to Execute
+
+Trace file: $ARGUMENTS (if empty, ask for the path).
+
 
 1. **Load the playbook instructions** from `playbooks/trace/instructions.md`
 2. **Follow the stage-by-stage workflow:**
