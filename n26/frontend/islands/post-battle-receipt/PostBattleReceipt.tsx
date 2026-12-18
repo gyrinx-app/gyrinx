@@ -7,6 +7,7 @@ import {
     Link,
     PageFrame,
     SectionHeading,
+    Stack,
     Text,
 } from "../../ui";
 
@@ -155,43 +156,47 @@ export function PostBattleReceipt(props: PostBattleReceiptProps) {
                         >
                             Lines of credits
                         </SectionHeading>
-                        <ul className="mt-2 space-y-1">
-                            {mission.creditLines.map((line) => (
-                                <li
-                                    key={`${line.reason}-${line.amountText}`}
-                                    className="flex justify-between gap-3"
-                                >
-                                    <Text as="span" variant="small">
-                                        {line.reason}
-                                    </Text>
-                                    <Text
-                                        as="span"
-                                        variant="small"
-                                        className="tabular-nums"
+                        <div className="mt-2">
+                            <Stack as="ul" spacing="tight">
+                                {mission.creditLines.map((line) => (
+                                    <li
+                                        key={`${line.reason}-${line.amountText}`}
+                                        className="flex justify-between gap-3"
                                     >
-                                        {line.amountText}
-                                    </Text>
-                                </li>
-                            ))}
-                        </ul>
+                                        <Text as="span" variant="small">
+                                            {line.reason}
+                                        </Text>
+                                        <Text
+                                            as="span"
+                                            variant="small"
+                                            className="tabular-nums"
+                                        >
+                                            {line.amountText}
+                                        </Text>
+                                    </li>
+                                ))}
+                            </Stack>
+                        </div>
                     </>
                 )}
                 {props.stake && (
-                    <div className="mt-4 space-y-1" data-battle-stake>
-                        <SectionHeading level={3} variant="group">
-                            {props.stake.label}
-                        </SectionHeading>
-                        <Text as="p" variant="small">
-                            <span className="font-semibold">
-                                {props.stake.name}
-                            </span>
-                            {` · ${props.stake.outcome}`}
-                        </Text>
-                        {props.stake.note ? (
-                            <Text as="p" variant="supporting">
-                                {props.stake.note}
+                    <div className="mt-4">
+                        <Stack spacing="tight" data-battle-stake>
+                            <SectionHeading level={3} variant="group">
+                                {props.stake.label}
+                            </SectionHeading>
+                            <Text as="p" variant="small">
+                                <Text as="span" variant="strong">
+                                    {props.stake.name}
+                                </Text>
+                                {` · ${props.stake.outcome}`}
                             </Text>
-                        ) : null}
+                            {props.stake.note ? (
+                                <Text as="p" variant="supporting">
+                                    {props.stake.note}
+                                </Text>
+                            ) : null}
+                        </Stack>
                     </div>
                 )}
                 {mission.gangCounters.length > 0 && (
@@ -203,25 +208,27 @@ export function PostBattleReceipt(props: PostBattleReceiptProps) {
                         >
                             Gang counters
                         </SectionHeading>
-                        <ul className="mt-2 space-y-1">
-                            {mission.gangCounters.map((change) => (
-                                <li
-                                    key={change.name}
-                                    className="flex justify-between gap-3"
-                                >
-                                    <Text as="span" variant="small">
-                                        {change.name}
-                                    </Text>
-                                    <Text
-                                        as="span"
-                                        variant="small"
-                                        className="tabular-nums"
+                        <div className="mt-2">
+                            <Stack as="ul" spacing="tight">
+                                {mission.gangCounters.map((change) => (
+                                    <li
+                                        key={change.name}
+                                        className="flex justify-between gap-3"
                                     >
-                                        {change.before} → {change.after}
-                                    </Text>
-                                </li>
-                            ))}
-                        </ul>
+                                        <Text as="span" variant="small">
+                                            {change.name}
+                                        </Text>
+                                        <Text
+                                            as="span"
+                                            variant="small"
+                                            className="tabular-nums"
+                                        >
+                                            {change.before} → {change.after}
+                                        </Text>
+                                    </li>
+                                ))}
+                            </Stack>
+                        </div>
                     </>
                 )}
             </section>
@@ -259,7 +266,7 @@ export function PostBattleReceipt(props: PostBattleReceiptProps) {
                                 </Text>
                             )}
                             {model.counters.length > 0 && (
-                                <ul className="space-y-1">
+                                <Stack as="ul" spacing="tight">
                                     {model.counters.map((line) => (
                                         <li key={line.name}>
                                             <Text as="span" variant="small">
@@ -274,7 +281,7 @@ export function PostBattleReceipt(props: PostBattleReceiptProps) {
                                             </Text>
                                         </li>
                                     ))}
-                                </ul>
+                                </Stack>
                             )}
                             {model.effects.length > 0 && (
                                 <ul className="list-disc space-y-1 pl-5">

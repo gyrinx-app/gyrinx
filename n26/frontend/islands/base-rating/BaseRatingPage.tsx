@@ -9,6 +9,7 @@ import {
     Input,
     PageFrame,
     RatingBaseline,
+    Text,
 } from "../../ui";
 
 type Crumb = { label: string; href?: string };
@@ -68,7 +69,9 @@ export function BaseRatingPage(props: BaseRatingPageProps) {
                         step={1}
                         defaultValue={props.rating}
                         rightAddon={
-                            <span className="text-sm text-muted">¢</span>
+                            <Text as="span" variant="supporting">
+                                ¢
+                            </Text>
                         }
                     />
                 </Field>
