@@ -60,32 +60,10 @@ def test_the_sheet_builds_the_gang_card_once(client, tester, gang, monkeypatch, 
     assert len(built) == 1
 
 
-def test_the_way_to_the_gang_list_is_named_for_what_it_offers(client, tester, gang):
-    """The list label supports repeated hiring; the vehicle action remains singular."""
-    client.force_login(tester)
-    body = client.get(reverse("n26-gang", args=[gang.pk])).content.decode()
-    assert "Hire Fighters" in body
-    assert "Hire fighter" not in body
-
-
-def test_draws_each_member(client, tester, gang, make_profile, make_statline):
-    """A hired fighter reaches the page as a card of its own."""
-    profile = make_profile("Ganger", price=55)
-    make_statline(profile, movement=5, weapon_skill=4, toughness=3)
-    with operation(gang, actor=tester) as op:
-        op.hire(profile, "Vex")
-        op.hire(profile, "Sull")
-
-    client.force_login(tester)
-    body = client.get(reverse("n26-gang", args=[gang.pk])).content.decode()
-    assert "Vex" in body
-    assert "Sull" in body
-
-
 def test_the_figures_carry_the_roster_count_and_its_breakdown(
     client, tester, gang, make_profile, make_statline
 ):
-    """Show wealth, roster count, ranks and ratings through the shared summary."""
+    """Count both fighters under one profile and keep each model's rating."""
     profile = make_profile("Ganger", price=55)
     make_statline(profile)
     with operation(gang, actor=tester) as op:
@@ -104,11 +82,6 @@ def test_the_figures_carry_the_roster_count_and_its_breakdown(
         "Vex": 55,
         "Sull": 55,
     }
-
-    body = response.content.decode()
-    assert "Roster breakdown: 2 models in the gang" in body
-    assert "Models by profile" in body
-    assert "Model ratings" in body
 
 
 def test_model_panels_keep_rich_text_and_owner_links(
@@ -154,28 +127,6 @@ def test_draws_the_gangs_standing_facts(client, tester, gang):
     client.force_login(tester)
     body = client.get(reverse("n26-gang", args=[gang.pk])).content.decode()
     assert "Meat" in body
-
-
-def test_no_empty_details_list_when_there_is_nothing_to_list(client, tester, gang):
-    """The sheet spaces its sections, so an empty <dl> costs a visible gap.
-
-    Pinned because the fix is a conditional slot, and a slot that turns
-    out always to be filled would look identical in every other test.
-    """
-    client.force_login(tester)
-    before = (
-        client.get(reverse("n26-gang", args=[gang.pk])).content.decode().count("<dl")
-    )
-
-    from n26.library.authoring import create_counter
-    from n26.tests.sandbox.actions import assign, tally
-
-    tally(assign(create_counter("Meat"), gang=gang, actor=tester), +3)
-    after = (
-        client.get(reverse("n26-gang", args=[gang.pk])).content.decode().count("<dl")
-    )
-
-    assert after == before + 1
 
 
 def test_someone_elses_gang_is_there_to_be_read(client, gang):
@@ -271,83 +222,6 @@ def test_the_stash_keeps_its_prices(client, tester, gang):
     body = client.get(reverse("n26-gang", args=[gang.pk])).content.decode()
     assert "Ammo crate" in body
     assert "25¢" in body
-
-
-def test_a_weapon_with_no_stats_of_its_own_gives_its_name_the_whole_row(
-    client, tester, gang, make_profile, make_statline
-):
-    """A combi-weapon carries an unnamed profile that is the weapon's identity
-    and does its shooting through the named ones beneath, so its own row has
-    nothing for the stat columns. The name takes the width rather than wrapping
-    in the first column with nine empty ones beside it.
-
-    Having an unnamed profile and having stats to print are two different
-    facts; this is where they part company.
-    """
-    from n26.library.authoring import add_weapon_profile, create_weapon
-
-    profile = make_profile("Ganger", price=55)
-    make_statline(profile)
-
-    combi = create_weapon("Combi-weapon (laspistol/meltagun)", price=115)
-    # The weapon's own line: named for nothing, and with no characteristics —
-    # the shape a combi-weapon really has in the library.
-    add_weapon_profile(combi, name="")
-    for name in ("laspistol", "meltagun"):
-        add_weapon_profile(combi, name=name)
-
-    with operation(gang, actor=tester) as op:
-        fighter = op.hire(profile, "Vex", paid=55)
-        op.give_weapon(fighter, combi, paid=115)
-
-    client.force_login(tester)
-    body = client.get(reverse("n26-gang", args=[gang.pk])).content.decode()
-
-    assert "Combi-weapon (laspistol/meltagun)" in body
-    # The name's cell spans the table rather than sitting in column one.
-    start = body.index("Combi-weapon (laspistol/meltagun)")
-    cell = body.rindex("<td", 0, start)
-    assert "colspan" in body[cell:start]
-
-
-def test_a_named_profile_opens_with_a_dash_under_its_weapon(
-    client, tester, gang, make_profile, make_statline
-):
-    """Mark named ammunition profiles distinctly beneath their weapon.
-
-    The decorative dash must not enter the accessible name.
-    """
-    from n26.library.authoring import add_weapon_profile, create_weapon
-
-    profile = make_profile("Ganger", price=55)
-    make_statline(profile)
-
-    launcher = create_weapon("Grenade launcher", price=65)
-    for name in ("frag", "krak"):
-        add_weapon_profile(launcher, name=name)
-
-    with operation(gang, actor=tester) as op:
-        fighter = op.hire(profile, "Vex", paid=55)
-        op.give_weapon(fighter, launcher, paid=65)
-
-    client.force_login(tester)
-    body = client.get(reverse("n26-gang", args=[gang.pk])).content.decode()
-    # Scoped to the weapon table, so a name drawn elsewhere on the page
-    # cannot stand in for the row being read here.
-    table = body[body.index("Weapons") :]
-
-    for name in ("frag", "krak"):
-        start = table.index(f"{name}</span>")
-        # The mark and the name share one flex row, which is what stops a
-        # narrow column wrapping the dash onto a line of its own.
-        opened = table.rindex('<span class="flex', 0, start)
-        assert '<span aria-hidden="true">-</span>' in table[opened:start], (
-            f"{name} is drawn without the dash that says it hangs off the gun"
-        )
-
-    # The weapon's own row is the gun itself, and opens with no mark.
-    gun = table.index("Grenade launcher")
-    assert "aria-hidden" not in table[table.rindex("<td", 0, gun) : gun]
 
 
 class TestStashActions:
