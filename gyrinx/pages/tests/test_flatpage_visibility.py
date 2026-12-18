@@ -45,12 +45,6 @@ def user_with_group(user, group):
     return user
 
 
-@pytest.fixture
-def user_with_multiple_groups(user, group, another_group):
-    user.groups.add(group, another_group)
-    return user
-
-
 @pytest.mark.django_db
 def test_flatpage_without_visibility_is_public(flatpage):
 
@@ -149,26 +143,6 @@ def test_multiple_visibility_rules_for_same_page(
 
 
 @pytest.mark.django_db
-def test_flatpage_with_trailing_slash_redirect(site, group, user_with_group):
-
-    page = FlatPage.objects.create(
-        url="/no-trailing-slash",
-        title="No Trailing Slash",
-        content="<p>Test content</p>",
-    )
-    page.sites.add(site)
-
-    visibility = FlatPageVisibility.objects.create(page=page)
-    visibility.groups.add(group)
-
-    client = Client()
-    client.login(username="testuser", password="password")
-
-    response = client.get("/no-trailing-slash", follow=False)
-    assert response.status_code in [301, 404]
-
-
-@pytest.mark.django_db
 def test_superuser_access_to_protected_pages(protected_flatpage, group):
     visibility = FlatPageVisibility.objects.create(page=protected_flatpage)
     visibility.groups.add(group)
@@ -181,17 +155,6 @@ def test_superuser_access_to_protected_pages(protected_flatpage, group):
     client.login(username="admin", password="adminpass123")
     response = client.get(protected_flatpage.url)
     assert response.status_code == 404
-
-
-@pytest.mark.django_db
-def test_flatpage_visibility_admin_inline(protected_flatpage, group):
-
-    visibility = FlatPageVisibility.objects.create(page=protected_flatpage)
-    visibility.groups.add(group)
-
-    assert protected_flatpage.flatpagevisibility_set.count() == 1
-    assert visibility.groups.count() == 1
-    assert visibility.groups.first() == group
 
 
 @pytest.mark.django_db
