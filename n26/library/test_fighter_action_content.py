@@ -781,6 +781,7 @@ class TestFighterActionRepairs:
         action = Action.objects.get(name="Advancement", qualifier="")
         action.rank_allowance_rule = None
         action.save(update_fields=["rank_allowance_rule", "modified"])
+        assert action.rank_allowance_rule_id is None
 
         assert content.status() == "incomplete"
         content.create()
