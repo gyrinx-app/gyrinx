@@ -92,6 +92,42 @@ def test_list_fighter_house_matches_list(user, content_fighter):
 
 
 @pytest.mark.django_db
+def test_list_fighter_clean_fields_default_exclude(
+    user, content_fighter, make_content_house, make_list
+):
+    """clean_fields() with no exclude checks every field, as Model.clean_fields does."""
+    lst = make_list("Test List")
+    fighter = ListFighter(
+        name="Test Fighter",
+        list=lst,
+        content_fighter=content_fighter,
+        owner=user,
+    )
+
+    fighter.clean_fields()
+    fighter.full_clean()
+
+    other_house = make_content_house("Ash Waste Nomads")
+    other_list = make_list("Other List", content_house=other_house)
+    mismatched = ListFighter(
+        name="Test Fighter",
+        list=other_list,
+        content_fighter=content_fighter,
+        owner=user,
+    )
+    with pytest.raises(
+        ValidationError,
+        match="Prospector Digger cannot be a member of Ash Waste Nomads list",
+    ):
+        mismatched.clean_fields()
+    with pytest.raises(
+        ValidationError,
+        match="Prospector Digger cannot be a member of Ash Waste Nomads list",
+    ):
+        mismatched.full_clean()
+
+
+@pytest.mark.django_db
 def test_list_fighter_generic_house(
     user, make_content_fighter, make_content_house, make_list
 ):
