@@ -6,12 +6,14 @@
         <header class="mb-8">
             {% with family=component.family %}
                 <nav aria-label="Catalogue"
-                     class="mb-2 flex flex-wrap items-center gap-x-2 text-sm text-muted">
+                     class="mb-2 flex flex-wrap items-center gap-x-2 gap-y-2 text-xs font-medium text-muted">
                     <c-n26.link href="{% url 'designsystem:index' %}#{{ family.level.anchor }}"
+                                class="-my-1 py-1"
                                 tone="current">{{ family.level.name }}</c-n26.link>
                     {% if family.scope %}<span aria-hidden="true">/</span>{{ family.scope }}{% endif %}
                     <span aria-hidden="true">/</span>
                     <c-n26.link href="{% url 'designsystem:index' %}#{{ family.anchor }}"
+                                class="-my-1 py-1"
                                 tone="current">{{ family.name }}</c-n26.link>
                 </nav>
             {% endwith %}

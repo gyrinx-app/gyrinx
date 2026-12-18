@@ -33,7 +33,8 @@ or another introductory block. Review the shell as well as its examples.
    the documentation panel. `python scripts/rule_checks.py cotton-comment`
    checks that comment. (A few existing tiny components skip `<c-vars>`;
    don't copy that.)
-2. Register it in `catalog.py` in the closest `Family` within a `Level`.
+2. Define the `Component` in `catalog.py` and list its slug once in
+   the closest `Family` within a `Level`. Families set the reading order.
    For Compositions choose Controls for a cluster of actions, Summaries
    for related facts or Panels for a complete section, then the family
    that matches the task. Use `full_width_preview=True` when the example
