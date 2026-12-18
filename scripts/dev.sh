@@ -104,6 +104,30 @@ fi
 # Ensure existing venvs also have the activation hook; duplicate installs are skipped.
 install_worktree_venv_hook "$WT_VENV/bin/activate" || true
 
+# Activate venv — child worktree's own first, then main worktree as fallback.
+VENV_PATH="${WT_ROOT}/.venv"
+if [ ! -d "$VENV_PATH" ] && [ "$WT_ROOT" != "$MAIN_WT" ]; then
+  VENV_PATH="${MAIN_WT}/.venv"
+fi
+if [ -d "$VENV_PATH" ]; then
+  source "$VENV_PATH/bin/activate"
+else
+  echo "ERROR: No .venv found in ${WT_ROOT} or ${MAIN_WT}." >&2
+  echo "Create one from the main worktree before running dev.sh:" >&2
+  echo "    uv sync --locked" >&2
+  exit 1
+fi
+
+# Keep npm 11 local to the child worktree when Node ships an older npm.
+# The venv puts its bin directory on PATH for setup and later commands.
+if [ "$WT_ROOT" != "$MAIN_WT" ] && [ "$VENV_PATH" = "$WT_VENV" ] && command -v npm >/dev/null 2>&1; then
+  if [[ "$(npm --version)" != 11.* ]]; then
+    echo "Installing npm 11 in $WT_VENV..."
+    npm install --global --prefix "$WT_VENV" --no-fund --no-audit npm@11
+    hash -r
+  fi
+fi
+
 # ---------------------------------------------------------------------------
 # Provision per-worktree node_modules (child worktrees only)
 # ---------------------------------------------------------------------------
@@ -117,20 +141,6 @@ if [ "$WT_ROOT" != "$MAIN_WT" ] && [ ! -d "${WT_ROOT}/node_modules" ]; then
   fi
   echo "Provisioning per-worktree node_modules at ${WT_ROOT}/node_modules..."
   (cd "$WT_ROOT" && npm install --no-fund --no-audit)
-fi
-
-# Activate venv — child worktree's own first, then main worktree as fallback.
-VENV_PATH="${WT_ROOT}/.venv"
-if [ ! -d "$VENV_PATH" ] && [ "$WT_ROOT" != "$MAIN_WT" ]; then
-  VENV_PATH="${MAIN_WT}/.venv"
-fi
-if [ -d "$VENV_PATH" ]; then
-  source "$VENV_PATH/bin/activate"
-else
-  echo "ERROR: No .venv found in ${WT_ROOT} or ${MAIN_WT}." >&2
-  echo "Create one from the main worktree before running dev.sh:" >&2
-  echo "    uv sync --locked" >&2
-  exit 1
 fi
 
 # Older venv activation hooks overwrite DB_HOST. Apply the selected transport
