@@ -56,7 +56,6 @@
   "hook-deps n26/frontend/ui/reorder/Reorder.tsx 0cbb81ab95e5ff3a": 1,
   "layout n26/frontend/islands/battle-editor/BattleEditor.tsx a5c54b95b5764f70": 1,
   "layout n26/frontend/islands/battle-editor/CycleNavigator.tsx 9f5cdea189b3830a": 1,
-  "layout n26/frontend/islands/equip/Command.tsx 9b2ec5881ea0bec6": 1,
   "layout n26/frontend/islands/fighter-edit/CardDialogs.tsx b99c21f13322084b": 1,
   "layout n26/frontend/islands/hire/Confirmation.tsx 9b2ec5881ea0bec6": 1,
   "layout n26/frontend/islands/post-battle/PostBattle.tsx a0f2ae7c20314d65": 1,
