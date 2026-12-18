@@ -15,9 +15,11 @@ Scan ``*.html`` where the Gyrinx Bootstrap sheet defines ``fs-7``:
 ``n23/``, ``gyrinx/templates/cotton/``,
 ``gyrinx/templates/platform/includes/``, and
 ``gyrinx/pages/templates/pages/``. ``n26/`` and the flatpage shell are
-Tailwind (``text-xs``); ``fs-7`` is not a Tailwind utility. Account pages
-extend that shell. Django admin has its own CSS. ``gyrinx/templates/500.html``
-loads Bootstrap from a CDN, which has no ``fs-7``.
+Tailwind (``text-xs``); ``fs-7`` is not a Tailwind utility. An
+``{% extends %}`` of ``account/`` or ``admin/`` under ``n23/`` is that
+shell or Django admin, so the file is not scanned. A commented extends
+is not the page. ``gyrinx/templates/500.html`` loads Bootstrap from a
+CDN, which has no ``fs-7``.
 
 ``n23/core/templates/core/debug/design_system.html`` keeps ``class="small"``
 on the struck-through comparison row. ``scripts/lint_templates.py`` skips
@@ -42,6 +44,12 @@ TEMPLATE_ROOTS = (
 # The comparison row measures .small on purpose. The whole file is the
 # specimen, same as scripts/lint_templates.py.
 _SKIP = frozenset({"n23/core/templates/core/debug/design_system.html"})
+# account/ is the N26 shell. admin/ is Django admin. Neither defines fs-7.
+_OTHER_SHELL = re.compile(r"""\{%\s*extends\s+["'](?:account|admin)/""")
+_HASH_COMMENT = re.compile(r"\{#.*?#\}")
+_BLOCK_COMMENT = re.compile(
+    r"\{%\s*comment\b.*?%\}.*?\{%\s*endcomment\s*%\}", re.DOTALL
+)
 WHY = "Compact text is fs-7."
 # An exact class token. } closes a {% %} tag, so {% else %}small and
 # {% if %}small{% endif %} still emit the class. small{{ extra }} is one
@@ -66,8 +74,25 @@ def run(root: Path) -> list[Finding]:
                 text = path.read_text(encoding="utf-8", errors="replace")
             except OSError:
                 continue
+            if _other_shell(text):
+                continue
             findings.extend(_findings(rel, text))
     return findings
+
+
+def _other_shell(text: str) -> bool:
+    """True when the page extends the N26 account shell or Django admin."""
+    return any(
+        not _commented(text, match.start()) for match in _OTHER_SHELL.finditer(text)
+    )
+
+
+def _commented(text: str, index: int) -> bool:
+    return any(
+        match.start() <= index < match.end()
+        for pattern in (_HASH_COMMENT, _BLOCK_COMMENT)
+        for match in pattern.finditer(text)
+    )
 
 
 def _findings(rel: str, text: str) -> list[Finding]:

@@ -44,7 +44,7 @@ is still custom code; it is one program instead of a new script per rule.
 | `scripts/rule_checks.py` `setting-groups` | AST of module-level `@setting_group` classes under `n26/core/models/` against name imports in `n26/core/models/__init__.py` | pre-commit `rule-checks` via `scripts/rule_checks.sh`; ci-checks; `gyrinx/tests/test_rule_checks.py` | Landed. Bare or called, a name or an attribute. `__all__` is not the import. A sibling name from the same module does not stand in for this class. |
 | `scripts/rule_checks.py` `icon-class` | `class` attributes in `*.html` under `gyrinx/`, `n23/`, and `n26/`; rejects a `bi` token followed by `bi-`, and the exact tokens `bi-check-circle` and `bi-plus-circle` | pre-commit `rule-checks` via `scripts/rule_checks.sh`; ci-checks; `gyrinx/tests/test_rule_checks.py` | Landed. Replacements are `bi-check-lg` and `bi-plus-lg`. A `bi bi-` whose name is one of those is one finding. `bi-check-circle-fill` and `bi-plus-circle-fill` are different names. Prose, `<code>`, `{# #}`, `{% comment %}`, and `<!-- -->` are not the attribute. `{% verbatim %}` still fails. A token inside `{% %}` is not a class token. `scripts/lint_templates.py` matches the same classes and stays unwired. |
 | `scripts/rule_checks.py` `badge-class` | `class` attributes in `*.html` under `gyrinx/`, `n23/`, and `n26/`; rejects a colour `bg-*` token beside `badge` | pre-commit `rule-checks` via `scripts/rule_checks.sh`; ci-checks; `gyrinx/tests/test_rule_checks.py` | Landed. `text-bg-*` stays. `bg-opacity-*`, `bg-transparent`, `bg-body*`, and `bg-gradient` are not colour utilities. Prose, `<code>`, `{# #}`, `{% comment %}`, and `<!-- -->` are not the attribute. `{% verbatim %}` still fails. A token inside `{% %}` is not a class token. `scripts/lint_templates.py` matches a narrower double-quoted set and stays unwired. |
-| `scripts/rule_checks.py` `small-class` | `class` attributes in `*.html` under `n23/`, `gyrinx/templates/cotton/`, `gyrinx/templates/platform/includes/`, and `gyrinx/pages/templates/pages/`; rejects a `small` token | pre-commit `rule-checks` via `scripts/rule_checks.sh`; ci-checks; `gyrinx/tests/test_rule_checks.py` | Landed. `<small>`, `btn-sm`, `form-control-sm`, and `small-text` stay. `n26/` and the flatpage shell are Tailwind and are not scanned. Account pages extend that shell. `gyrinx/templates/500.html` is the CDN shell and is not scanned. `n23/core/templates/core/debug/design_system.html` keeps the comparison row. Prose, `<code>`, `{# #}`, `{% comment %}`, and `<!-- -->` are not the attribute. `{% verbatim %}` still fails. A token inside `{% %}` is not a class token. `scripts/lint_templates.py` matches a double-quoted warning and stays unwired. |
+| `scripts/rule_checks.py` `small-class` | `class` attributes in `*.html` under `n23/`, `gyrinx/templates/cotton/`, `gyrinx/templates/platform/includes/`, and `gyrinx/pages/templates/pages/`; rejects a `small` token | pre-commit `rule-checks` via `scripts/rule_checks.sh`; ci-checks; `gyrinx/tests/test_rule_checks.py` | Landed. `<small>`, `btn-sm`, `form-control-sm`, and `small-text` stay. `n26/` and the flatpage shell are Tailwind and are not scanned. An `{% extends %}` of `account/` or `admin/` is not scanned. `gyrinx/templates/500.html` is the CDN shell and is not scanned. `n23/core/templates/core/debug/design_system.html` keeps the comparison row. Prose, `<code>`, `{# #}`, `{% comment %}`, and `<!-- -->` are not the attribute. `{% verbatim %}` still fails. A token inside `{% %}` is not a class token. `scripts/lint_templates.py` matches a double-quoted warning and stays unwired. |
 | `performance_view_queries.json` | exact query-count snapshot | pytest `n23/core/tests/test_performance_view_queries.py` | No. Needs a request. |
 | N26 query-growth tests | count stays flat as the gang grows | pytest under `n26/tests/` | No. |
 | `n26.E001`–`n26.E004` | app registry: assignable columns and condition relations | registered in `AppConfig.ready()`; `manage check` and `runserver` execute them | No. Django checks in `n26/core/checks.py`. |
@@ -209,8 +209,10 @@ imports stay with Reactor.
   `gyrinx/templates/cotton/`, `gyrinx/templates/platform/includes/`,
   and `gyrinx/pages/templates/pages/`. Those trees load the sheet that
   defines `fs-7`. `n26/` and `gyrinx/pages/templates/flatpages/` are
-  Tailwind (`text-xs`); `fs-7` is not a Tailwind utility. Account pages
-  extend the N26 shell. Django admin has its own CSS.
+  Tailwind (`text-xs`); `fs-7` is not a Tailwind utility. An
+  `{% extends %}` of `account/` or `admin/` is the N26 account shell
+  or Django admin, so that page is not scanned. A commented extends
+  is not the page.
   `gyrinx/templates/500.html` loads Bootstrap from a CDN, which has no
   `fs-7`. `<small>`, `btn-sm`, `form-control-sm`, and `small-text` are
   not this token. `small{{ extra }}` stays one token. Prose, `<code>`,
@@ -829,8 +831,10 @@ scripts it deletes. Do not combine them.
     `0.875em`. Screen `fs-7` is `$font-size-base * 0.9` (`0.7875rem`
     at the `0.875rem` screen base). `n26/` and
     `gyrinx/pages/templates/flatpages/` are Tailwind; compact text there
-    is `text-xs`, and `fs-7` is not a Tailwind utility. Account pages
-    extend the N26 shell. Django admin has its own CSS.
+    is `text-xs`, and `fs-7` is not a Tailwind utility. An
+    `{% extends %}` of `account/` or `admin/` under `n23/` is the N26
+    account shell or Django admin, so that file is not scanned. A
+    commented extends is not the page.
     `gyrinx/templates/500.html` loads Bootstrap from a CDN, which has
     `.small` and `fs-1`–`fs-6` and no custom `fs-7`. `<small>`,
     `btn-sm`, `form-control-sm`, and a longer token such as

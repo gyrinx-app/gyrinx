@@ -68,7 +68,7 @@
 | Body | 0.875rem | (default) | Everything |
 | Compact | 0.79rem | `fs-7` | Stats, weapons, tabs, metadata |
 
-**`fs-7` is canonical for small text.** `python scripts/rule_checks.py small-class` rejects a `small` class token where the Gyrinx Bootstrap sheet is loaded (`n23/`, `gyrinx/templates/cotton/`, `gyrinx/templates/platform/includes/`, and `gyrinx/pages/templates/pages/`). Bootstrap `.small` is `0.875em`; screen `fs-7` is `$font-size-base * 0.9` (`0.7875rem`). N26 and the flatpage shell are Tailwind and are not scanned. The design-system page keeps one `small` sample so the two sizes can be measured.
+**`fs-7` is canonical for small text.** `python scripts/rule_checks.py small-class` rejects a `small` class token where the Gyrinx Bootstrap sheet is loaded (`n23/`, `gyrinx/templates/cotton/`, `gyrinx/templates/platform/includes/`, and `gyrinx/pages/templates/pages/`). Bootstrap `.small` is `0.875em`; screen `fs-7` is `$font-size-base * 0.9` (`0.7875rem`). N26 and the flatpage shell are Tailwind and are not scanned. A page that extends `account/` or `admin/` is not scanned. The design-system page keeps one `small` sample so the two sizes can be measured.
 
 ### Heading hierarchy
 

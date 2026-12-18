@@ -117,8 +117,9 @@ not work — so they will not show up in manual testing.
   `class` attribute where that sheet is loaded: HTML under `n23/`,
   `gyrinx/templates/cotton/`, `gyrinx/templates/platform/includes/`, and
   `gyrinx/pages/templates/pages/`. N26 and the flatpage shell are Tailwind
-  (`text-xs`); `fs-7` is not a Tailwind utility. Account pages extend that
-  shell. `gyrinx/templates/500.html` loads Bootstrap from a CDN, which has
+  (`text-xs`); `fs-7` is not a Tailwind utility. An `{% extends %}` of
+  `account/` or `admin/` is that shell or Django admin, so the page is
+  not scanned. `gyrinx/templates/500.html` loads Bootstrap from a CDN, which has
   no `fs-7`. `<small>`, `btn-sm`, and `form-control-sm` are other tokens.
   The design-system comparison row stays.
 - `text-secondary` for de-emphasis (not `text-muted`).

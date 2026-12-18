@@ -2360,3 +2360,27 @@ def test_small_class_rejects_the_small_token(tmp_path, monkeypatch, capsys):
     assert "debug/design_system.html" not in out
     assert "other/design_system.html" in out
     assert out.count("small-class: error:") == 2
+
+    code, out = check(
+        {
+            "n23/core/templates/core/change_username.html": (
+                '{% extends "account/base_manage.html" %}\n'
+                '<span class="small">Name</span>\n'
+            ),
+            "n23/core/templates/admin/maintenance/n23/backfill_pins.html": (
+                "{% extends 'admin/base_site.html' %}\n<p class=\"small\">Pins</p>\n"
+            ),
+            "n23/core/templates/core/page.html": (
+                '{# {% extends "admin/base_site.html" %} #}\n'
+                "{% comment %}\n"
+                '{% extends "account/base_manage.html" %}\n'
+                "{% endcomment %}\n"
+                '<span class="small">Shown</span>\n'
+            ),
+        }
+    )
+    assert code == 1
+    assert "change_username.html" not in out
+    assert "backfill_pins.html" not in out
+    assert "n23/core/templates/core/page.html:5:" in out
+    assert out.count("small-class: error:") == 1
