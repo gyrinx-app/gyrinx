@@ -635,11 +635,13 @@ class CampaignOperation:
         )
         return found, wrong
 
-    def save_scenario(self, rolls, *, name):
+    def save_scenario(self, rolls, *, name, command_digest=None):
         """Save a named generated scenario and its table rolls for the arbitrator.
 
         ``rolls`` maps table keys to rolls. Use battle scenario name validation
         and battle-recording permissions, recording one event for the scenario.
+        ``command_digest`` records the submitted fields so a retry of this save
+        can be recognised.
         """
         from n26.core.operations import Refusal
         from n26.core.scenarios import history_note, rolls_of
@@ -658,6 +660,7 @@ class CampaignOperation:
         return self.event(
             CampaignEvent.Kind.SCENARIO_SAVED,
             note=history_note(rolls_of(found), name),
+            command_digest=command_digest,
         )
 
     def connect_scenario(self, battle, rolls, *, revision):
