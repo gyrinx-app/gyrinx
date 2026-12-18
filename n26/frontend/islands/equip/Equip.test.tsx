@@ -47,6 +47,28 @@ const completed = (requestKey: string) =>
 const completeFetch = (_href: unknown, options: { body: URLSearchParams }) =>
     Promise.resolve(completed(options.body.get("request_key")!));
 
+test("a confirmed sheet sale returns to the gang", async () => {
+    const fetcher = vi.fn().mockImplementation(completeFetch);
+    vi.stubGlobal("fetch", fetcher);
+    const location = window.location;
+    const assign = vi.fn();
+    vi.stubGlobal("location", {
+        href: location.href,
+        origin: location.origin,
+        assign,
+    });
+    render(<Equip {...page} dialog={sell} sheetHref="/gang/" />);
+    expect(screen.queryByRole("searchbox")).toBeNull();
+    expect(
+        within(screen.getByRole("dialog"))
+            .getAllByRole("button")
+            .map((button) => button.textContent),
+    ).toEqual(["Cancel", "Sell"]);
+    await userEvent.click(screen.getByRole("button", { name: "Sell" }));
+    await waitFor(() => expect(assign).toHaveBeenCalledWith("/gang/"));
+    expect(fetcher.mock.calls[0][1].body.get("action")).toBe("sell");
+});
+
 test("fighter categories start collapsed while unnamed equipment remains reachable", async () => {
     render(<Equip {...page} model={model} />);
     expect(screen.queryByRole("button", { name: "Buy Harness" })).toBeNull();
@@ -1180,6 +1202,22 @@ test("complete row drafts survive filtering and section switches", async () => {
     await userEvent.click(screen.getByRole("button", { name: "Buy Harness" }));
     await waitFor(() => expect(fetcher).toHaveBeenCalledTimes(1));
     expect(fetcher.mock.calls[0][1].body.get("paid")).toBe("26");
+    await screen.findByText("Bought Harness for the stash — 45¢.");
+    expect(screen.getByRole("link", { name: "55¢" })).toBeTruthy();
+    expect(
+        (
+            screen.getByRole("checkbox", {
+                name: "Warp rounds",
+            }) as HTMLInputElement
+        ).checked,
+    ).toBe(true);
+    expect(
+        (
+            screen.getByRole("spinbutton", {
+                name: "Price for Warp rounds",
+            }) as HTMLInputElement
+        ).value,
+    ).toBe("4");
 });
 
 test("a selected profile keeps the same displayed and posted payment after quote refresh", async () => {

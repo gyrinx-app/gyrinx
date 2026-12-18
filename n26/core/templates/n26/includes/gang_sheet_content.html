@@ -1,9 +1,13 @@
-{% load navigation badge_tags %}
+{% load navigation badge_tags react %}
 <div id="n26-gang-sheet" {% if redrawn %}hx-swap-oob="true"{% endif %}>
-    {% if dialog %}
-        <c-n26.owned-dialog :dialog="dialog">
-            {% csrf_token %}
-        </c-n26.owned-dialog>
+    {% if equipment_panel %}
+        {% react_host "equip" equipment_panel %}
+            {% if dialog %}
+                <c-n26.owned-dialog :dialog="dialog">
+                    {% csrf_token %}
+                </c-n26.owned-dialog>
+            {% endif %}
+        {% endreact_host %}
     {% endif %}
     {% badge_for gang.owner as owner_badge %}
     <c-n26.view.gang-sheet :sheet="sheet"

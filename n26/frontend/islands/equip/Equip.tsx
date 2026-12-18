@@ -46,7 +46,7 @@ const kinds = [
     "rechoose",
 ];
 
-export function Equip(initial: EquipProps) {
+export function Equip(initial: EquipProps & { sheetHref?: string }) {
     const [page, setPage] = useState(initial);
     const [purchaseDrafts, setPurchaseDrafts] = useState<
         Record<string, EquipmentDraft>
@@ -155,6 +155,7 @@ export function Equip(initial: EquipProps) {
     );
     useEffect(() => () => read.current?.abort(), []);
     useEffect(() => {
+        if (initial.sheetHref) return;
         const restore = () => {
             if (!frozen) {
                 const owned =
@@ -167,7 +168,7 @@ export function Equip(initial: EquipProps) {
         };
         window.addEventListener("popstate", restore);
         return () => window.removeEventListener("popstate", restore);
-    }, [frozen, refreshPanel]);
+    }, [frozen, initial.sheetHref, refreshPanel]);
     function open(event: MouseEvent<HTMLDivElement>) {
         if (
             event.defaultPrevented ||
@@ -259,6 +260,10 @@ export function Equip(initial: EquipProps) {
         setGeneration((value) => value + 1);
     }
     function settled(outcome: EquipOutcome) {
+        if (initial.sheetHref && !outcome.confirmation) {
+            window.location.assign(initial.sheetHref);
+            return;
+        }
         setPage(outcome.page);
         if (tallyActive.current && tallyQueue.current.length) {
             setDraft(tallyQueue.current.shift()!);
@@ -295,11 +300,31 @@ export function Equip(initial: EquipProps) {
     }
     function dismiss() {
         if (frozen) return;
+        if (initial.sheetHref) {
+            window.location.assign(initial.sheetHref);
+            return;
+        }
         returnFocus.current = true;
         setDraft(null);
         setGeneration((value) => value + 1);
         window.history.replaceState(window.history.state, "", page.listingHref);
     }
+    const command = (
+        <Command
+            key={generation}
+            page={page}
+            draft={draft}
+            onSettled={settled}
+            onPage={setPage}
+            onDismiss={dismiss}
+            onFrozen={setFrozen}
+            onInlinePending={setInlinePending}
+            onQueueBlocked={stopTallyQueue}
+            queueNotice={queueNotice}
+            sheet={!!initial.sheetHref}
+        />
+    );
+    if (initial.sheetHref) return command;
     const content = (
         <div
             ref={root}
@@ -572,18 +597,7 @@ export function Equip(initial: EquipProps) {
                     />
                 </div>
             </WorkflowLayout>
-            <Command
-                key={generation}
-                page={page}
-                draft={draft}
-                onSettled={settled}
-                onPage={setPage}
-                onDismiss={dismiss}
-                onFrozen={setFrozen}
-                onInlinePending={setInlinePending}
-                onQueueBlocked={stopTallyQueue}
-                queueNotice={queueNotice}
-            />
+            {command}
         </div>
     );
     return (

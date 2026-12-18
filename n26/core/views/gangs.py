@@ -285,6 +285,22 @@ def _pages(request, page):
     }
 
 
+def _equipment_target(request):
+    """A retained command may outlive the assignment in the stash."""
+    from n26.core.fields import to_ulid
+    from n26.core.owned import DIALOGS
+
+    target = next(
+        (request.GET[kind] for kind in DIALOGS if request.GET.get(kind)), None
+    )
+    if not target:
+        return None
+    try:
+        return to_ulid(target)
+    except ValueError:
+        return None
+
+
 @never_cache
 @vary_on_headers("Accept")
 def gang_sheet(request, pk):
@@ -303,7 +319,7 @@ def gang_sheet(request, pk):
     from n26.core.activities import activities_square, founding_blocks_visit
     from n26.core.card import build_gang_card
     from n26.core.fighter_edit_status import confirmation_props, ransom_recovery_props
-    from n26.core.owned import DIALOGS, EquipHost, with_query
+    from n26.core.owned import EquipHost, with_query
     from n26.core.render import render_gang
     from n26.core.views.choose import link_slots, settle_dismissed
     from n26.core.views.htmx import is_htmx
@@ -430,15 +446,22 @@ def gang_sheet(request, pk):
         target = _fighter_named(request, gang, "ransom")
         if target:
             status_confirmation = ransom_recovery_props(gang, target, back=status_back)
+    equipment_panel = None
     if (
         yours
+        and request.user.is_authenticated
         and not leaving
         and not renaming
-        and not marking
-        and not ransoming
-        and any(request.GET.get(kind) for kind in DIALOGS)
+        and not status_confirmation
+        and _equipment_target(request)
     ):
+        from n26.core.views.equip_react import equipment_read
+
         dialog = owned_dialog(request, host)
+        equipment_panel = {
+            **equipment_read(request, gang, default_scope="stash", sheet=True),
+            "sheetHref": at,
+        }
     return TemplateResponse(
         request,
         "n26/gang_sheet.html",
@@ -499,6 +522,7 @@ def gang_sheet(request, pk):
                 gang, marking or ransoming, status_back
             ),
             "dialog": dialog,
+            "equipment_panel": equipment_panel,
             "budget_notice": budget_notice,
             "tactics_notice": (
                 _campaign_tactics_notice(gang)

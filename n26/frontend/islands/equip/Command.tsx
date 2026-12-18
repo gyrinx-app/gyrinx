@@ -49,6 +49,7 @@ export function Command({
     onInlinePending,
     onQueueBlocked,
     queueNotice,
+    sheet = false,
 }: {
     page: EquipProps;
     draft: EquipDraft | null;
@@ -59,6 +60,7 @@ export function Command({
     onInlinePending: (pending: boolean) => void;
     onQueueBlocked: () => void;
     queueNotice: string;
+    sheet?: boolean;
 }) {
     const element = useRef<HTMLFormElement>(null);
     const started = useRef(false);
@@ -256,7 +258,7 @@ export function Command({
                         dialog?.title ||
                         `${values.action === "buy" ? "Buy" : "Change"} ${values.display_name}`
             }
-            lead={question?.lead}
+            lead={question?.lead ?? (sheet ? dialog?.lead : undefined)}
             onSubmit={form.save}
             pending={frozen}
             onDismiss={() => {
@@ -299,7 +301,10 @@ export function Command({
                 </FieldErrorSummary>
             )}
             {queueNotice && <p role="alert">{queueNotice}</p>}
-            <fieldset disabled={frozen} className="min-w-0 space-y-4">
+            <fieldset
+                disabled={frozen}
+                className="min-w-0 space-y-4 empty:hidden"
+            >
                 {recovered && (
                     <>
                         <p>
@@ -419,7 +424,7 @@ export function Command({
                 )}
                 {dialog && (
                     <>
-                        <p>{dialog.lead}</p>
+                        {!sheet && <p>{dialog.lead}</p>}
                         {dialog.kind === "rechoose" && (
                             <>
                                 <EquipmentChoices
@@ -557,6 +562,15 @@ export function Command({
                 )}
             </fieldset>
             <FormActions>
+                {sheet && (
+                    <Button
+                        variant="ghost"
+                        disabled={frozen}
+                        onClick={onDismiss}
+                    >
+                        Cancel
+                    </Button>
+                )}
                 {hasStashDestination && (
                     <Button
                         busy={pending && values.to === "stash"}
@@ -585,7 +599,9 @@ export function Command({
                                     values.action,
                                 ))
                                 ? "danger"
-                                : "success"
+                                : sheet && dialog?.submit_variant === "primary"
+                                  ? "primary"
+                                  : "success"
                         }
                         disabled={pending}
                         busy={
@@ -600,9 +616,15 @@ export function Command({
                               : label}
                     </Button>
                 )}
-                <Button variant="ghost" disabled={frozen} onClick={onDismiss}>
-                    Cancel
-                </Button>
+                {!sheet && (
+                    <Button
+                        variant="ghost"
+                        disabled={frozen}
+                        onClick={onDismiss}
+                    >
+                        Cancel
+                    </Button>
+                )}
             </FormActions>
             {(uncertain || notice) && (
                 <div className="flex flex-wrap gap-3">

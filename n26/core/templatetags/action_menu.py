@@ -56,7 +56,6 @@ def action_menu_props(
     variant="default",
     align="start",
     min_width="12rem",
-    sheet_dialog=False,
 ):
     """Build island props from ordered Action links or link_actions entries.
 
@@ -71,8 +70,6 @@ def action_menu_props(
         "minWidth": str(min_width),
         "items": [entry for entry in map(_entry, items or ()) if entry["href"]],
     }
-    if sheet_dialog:
-        props["sheetDialog"] = True
     return props
 
 

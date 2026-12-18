@@ -79,7 +79,6 @@
   "n26-equip-stash-command#action=rechoose": 1,
   "n26-equip-stash-command#action=refund": 1,
   "n26-equip-stash-command#action=remove": 1,
-  "n26-equip-stash-command#action=sell": 1,
   "n26-equip-stash-command#action=tally": 1,
   "n26-fighter-hire-time-action#write": 1,
   "n26-fighter-options#write": 1,

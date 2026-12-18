@@ -20,23 +20,6 @@ document.body.addEventListener("click", function (event) {
     });
 });
 
-document.body.addEventListener("n26:sheet-dialog", function (event) {
-    if (event.defaultPrevented || !window.htmx) return;
-    var link = event.target.closest("a[href]");
-    if (!link || link.origin !== window.location.origin) return;
-    // The surrounding sheet owns the dialog and any out-of-band updates.
-    // The request source stays outside the React host, which disables htmx.
-    var source = link.closest("[data-react-name]")?.parentElement;
-    if (!source) return;
-    event.preventDefault();
-    window.htmx
-        .ajax("GET", link.href, {
-            source: source,
-            swap: "none",
-        })
-        .then(event.detail.complete, event.detail.complete);
-});
-
 /*
  * Read page-declared n26-carry parameters from the current URL for each
  * request; rendered control URLs may predate tab or selection changes.

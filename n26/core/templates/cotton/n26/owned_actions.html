@@ -13,7 +13,7 @@ menu. Set htmx on a sheet that provides the matching confirmation and update hos
         <span class="flex shrink-0 items-center {{ class }}">
             <c-n26.action-menu :items="items" label="More for {{ label }}"
                                trigger="inline-ellipsis" align="end" min_width="10rem"
-                               :sheet_dialog="htmx" :scriptless="True" />
+                               :scriptless="True" />
         </span>
     {% endif %}
 {% elif sell or more %}
@@ -25,7 +25,7 @@ menu. Set htmx on a sheet that provides the matching confirmation and update hos
             {% owned_action_links more as items %}
             <c-n26.action-menu :items="items" label="More for {{ label }}"
                                align="end" min_width="10rem"
-                               :sheet_dialog="htmx" :scriptless="True" />
+                               :scriptless="True" />
         {% endif %}
     </span>
 {% endif %}
