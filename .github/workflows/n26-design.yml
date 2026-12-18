@@ -1,0 +1,76 @@
+name: N26 design
+
+on:
+  pull_request:
+    paths:
+      - ".github/workflows/n26-design.yml"
+      - ".github/actions/python-env/**"
+      - ".github/actions/react-build/**"
+      # The screens include Django view data, shared account and site
+      # templates, React islands and assets. Changes to any can affect layout.
+      - "n26/**"
+      - "gyrinx/**"
+      - "conftest.py"
+      - "scripts/compare_n26_design.py"
+      - "package.json"
+      - "package-lock.json"
+      - "vite.config.mts"
+      - "pyproject.toml"
+      - "uv.lock"
+  workflow_dispatch:
+    inputs:
+      full:
+        description: Capture every component and the tablet layout
+        type: boolean
+        default: true
+
+permissions:
+  contents: read
+
+concurrency:
+  group: n26-design-${{ github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: true
+
+jobs:
+  browser:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    services:
+      postgres:
+        image: postgres:16.4
+        env:
+          POSTGRES_PASSWORD: postgres
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    env:
+      DB_NAME: postgres
+      DB_HOST: localhost
+      DB_PORT: 5432
+      DB_CONFIG: '{"user":"postgres","password":"postgres"}'
+    steps:
+      - uses: actions/checkout@v7
+      - uses: ./.github/actions/python-env
+        with:
+          postgres-container: ${{ job.services.postgres.id }}
+      - uses: ./.github/actions/react-build
+      - name: Build the stylesheet and install Chromium
+        run: |
+          npm run css-n26
+          .venv/bin/playwright install --with-deps --only-shell chromium
+      - name: Check both themes
+        env:
+          N26_DESIGN_CAPTURE: screenshots/design
+          N26_DESIGN_FULL: ${{ inputs.full && '1' || '0' }}
+        run: .venv/bin/python -m pytest -n 0 -s n26/tests/test_design_browser.py
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: n26-design-${{ github.sha }}
+          path: screenshots/design/
+          retention-days: 14
+          if-no-files-found: error
