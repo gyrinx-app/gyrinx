@@ -81,27 +81,42 @@ const colourUtility =
 const colourProperty =
     /^(?:background(?:Image)?|border(?:Top|Right|Bottom|Left|(?:Inline|Block)(?:Start|End)?)?|outline|fill|stroke|[a-z]\w*Color)$/;
 
+function tokenFallback(node) {
+    const comma = node.nodes.findIndex(
+        (n) => n.type === "div" && n.value === ",",
+    );
+    return comma < 0 ? null : node.nodes.slice(comma + 1);
+}
+
 // A relative colour can use channels of its origin inside math functions.
 // Numbers in calc(l * .8) change a channel without specifying a fixed value.
 function dependsOnTokenOrChannel(node, relative) {
-    if (node.type === "word")
-        return relative && /^(?:[rgbhslwacxyz]|alpha)$/i.test(node.value);
-    return (
-        node.type === "function" &&
-        (/^(?:var|attr|env)$/i.test(node.value) ||
-            node.nodes.some((n) => dependsOnTokenOrChannel(n, relative)))
-    );
+    if (node.type === "word") {
+        // The parser keeps products like l*1.2 together inside clamp().
+        return (
+            relative &&
+            node.value
+                .split("*")
+                .some((part) => /^(?:[rgbhslwacxyz]|alpha)$/i.test(part))
+        );
+    }
+    if (node.type !== "function") return false;
+    const args = /^(?:var|attr|env)$/i.test(node.value)
+        ? tokenFallback(node)
+        : node.nodes;
+    return !args || args.some((n) => dependsOnTokenOrChannel(n, relative));
 }
 
 // A token for the opacity leaves the colour channels fixed. Conversely,
 // rgb(var(--brand) / 50%) and rgba(var(--brand), .5) only set opacity.
-function literalChannel(nodes) {
+function literalChannel(nodes, inherited = false) {
     const tokens = nodes.filter(
         (n) => n.type !== "space" && n.type !== "comment",
     );
     // literalColour checks the origin itself, including nested colours.
-    const relative = tokens[0]?.value.toLowerCase() === "from";
-    const args = relative ? tokens.slice(2) : tokens;
+    const from = tokens[0]?.value.toLowerCase() === "from";
+    const relative = from || inherited;
+    const args = from ? tokens.slice(2) : tokens;
     const commas = args.filter((n) => n.type === "div" && n.value === ",");
     const alpha =
         args.find((n) => n.type === "div" && n.value === "/") ??
@@ -111,11 +126,8 @@ function literalChannel(nodes) {
         if (arg.type === "word" && valueParser.unit(arg.value)) return true;
         if (arg.type !== "function") continue;
         if (arg.value.toLowerCase() === "var") {
-            const fallback = arg.nodes.findIndex(
-                (n) => n.type === "div" && n.value === ",",
-            );
-            if (fallback >= 0 && literalChannel(arg.nodes.slice(fallback + 1)))
-                return true;
+            const fallback = tokenFallback(arg);
+            if (fallback && literalChannel(fallback, relative)) return true;
         } else if (!dependsOnTokenOrChannel(arg, relative)) return true;
     }
     return false;

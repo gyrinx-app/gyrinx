@@ -426,6 +426,27 @@ test("checks fixed output channels in relative colours", () => {
     assert.deepEqual(review, []);
 });
 
+test("preserves inherited channels through grouped math and token fallbacks", () => {
+    const { findings, review } = scan(
+        path,
+        `
+        const Page = () => <>
+            <div style={{ fill: "rgb(from var(--ink) var(--red, calc(r * .8)) g b)" }} />
+            <div style={{ stroke: "rgb(from var(--ink) calc((r*1.1) + 10) g b)" }} />
+            <div className="bg-[oklch(from_var(--ink)_clamp(0,l*1.2,1)_c_h)]" />
+            <div className="ring-[rgb(from_var(--ink)_var(--red,var(--base,calc(r*.8)))_g_b)]" />
+            <div style={{ fill: "rgb(from currentColor calc(var(--r, 255)) calc(var(--g, 0)) calc(var(--b, 0)))" }} />
+            <div style={{ stroke: "rgb(from currentColor calc(var(--factor, 1) * r) g b)" }} />
+        </>;
+        `,
+    );
+    assert.deepEqual(
+        findings.map(({ line, details }) => [line, details]),
+        [[7, ["style.fill"]]],
+    );
+    assert.deepEqual(review, []);
+});
+
 test("leaves interpolated player colour channels for review", () => {
     const { findings, review } = scan(
         path,
