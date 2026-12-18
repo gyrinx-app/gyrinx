@@ -816,7 +816,6 @@ def receipt_models(receipt):
     return models
 
 
-#: The receipt page's correct-results control posts this form from outside the island.
 RECEIPT_CORRECT_FORM = "n26-correct-results"
 
 
@@ -857,11 +856,6 @@ def _receipt_model(model):
 
 
 def receipt_page(report, revision, *, stake, may_edit):
-    """Display props for the recorded-results page.
-
-    Names and figures are the ones stored on the revision. Live links use
-    the battle and gang as they are now.
-    """
     receipt = revision.receipt
     mission = receipt_mission(receipt, revision)
     gang_href = reverse("n26-gang", args=[report.gang_id])

@@ -223,7 +223,6 @@ def editor_props(response):
 
 
 def receipt_props(response):
-    """Read the recorded-results island. The page draws those props in the browser."""
     document = BeautifulSoup(response.content, "html.parser")
     host = document.select_one('[data-react-name="post-battle-receipt"]')
     assert host is not None, response.content.decode()[:500]

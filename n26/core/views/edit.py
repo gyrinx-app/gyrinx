@@ -591,7 +591,6 @@ def base_rating(request, pk):
 
 
 def _base_rating_page(request, miniature, form, back):
-    """Props for the full-page base rating form. The dialog keeps its own props."""
     from django.middleware.csrf import get_token
 
     field = form["rating"]
