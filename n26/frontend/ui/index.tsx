@@ -1102,14 +1102,26 @@ export function Table({
     );
 }
 
+export function Divider({ className = "" }: { className?: string }) {
+    const [root, left, right] = cotton.divider;
+    return (
+        <div role="separator" className={`${root} ${className}`.trim()}>
+            <span className={left} />
+            <span className={right} />
+        </div>
+    );
+}
+
 export function Link({
     children,
+    trailing,
     busy = false,
     className = "",
     tone = "accent",
     ...props
 }: ComponentProps<"a"> & {
     busy?: boolean;
+    trailing?: ReactNode;
     /** Tones use the corresponding `<c-n26.link>` recipe. */
     tone?: "accent" | "current" | "muted" | "danger";
 }) {
@@ -1123,6 +1135,7 @@ export function Link({
     return (
         <a {...props} {...busyProps} className={`${recipe[0]} ${className}`}>
             <span className={recipe[1]}>{children}</span>
+            {trailing}
         </a>
     );
 }

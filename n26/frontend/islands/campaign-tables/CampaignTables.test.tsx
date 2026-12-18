@@ -83,6 +83,7 @@ test("links to table management separately from availability", () => {
             .getByRole("link", { name: "Manage territory tables" })
             .getAttribute("href"),
     ).toBe(page.manageHref);
+    expect(screen.getAllByRole("separator")).toHaveLength(1);
     expect(screen.queryByRole("link", { name: /^Edit/ })).toBeNull();
 });
 

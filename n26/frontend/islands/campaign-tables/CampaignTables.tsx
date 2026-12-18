@@ -6,10 +6,12 @@ import {
     Button,
     ButtonLink,
     CheckboxCard,
+    Divider,
     FieldErrorSummary,
     FieldErrors,
     FormActions,
     FormSection,
+    Icon,
     InlineGroup,
     Link,
     Text,
@@ -267,11 +269,14 @@ export function CampaignTables({
                                         />
                                     ))}
                                 </div>
-                                <div className="mt-3">
-                                    <Link href={props.manageHref}>
-                                        {section.manageLabel}
-                                    </Link>
-                                </div>
+                                <Divider className="my-3" />
+                                <Link
+                                    href={props.manageHref}
+                                    className="inline-flex items-center gap-1"
+                                    trailing={<Icon name="arrow-right" />}
+                                >
+                                    {section.manageLabel}
+                                </Link>
                             </fieldset>
                         ) : (
                             section.given.length === 0 && (
