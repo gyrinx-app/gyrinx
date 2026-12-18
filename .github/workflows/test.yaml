@@ -126,7 +126,7 @@ jobs:
         run: |
           source .venv/bin/activate
           python scripts/measure_test_performance.py --label ci-shard-0 -- \
-            -v -n 4 -p gyrinx.pytest_suite_shards \
+            -v -n 4 -p gyrinx.pytest_suite_shards -o faulthandler_timeout=120 \
             --suite-shard-count 2 --suite-shard-index 0 \
             --suite-shard-manifest logs/full-suite-shard.json
 
@@ -217,7 +217,7 @@ jobs:
         run: |
           source .venv/bin/activate
           python scripts/measure_test_performance.py --label ci-shard-1 -- \
-            -v -n 4 -p gyrinx.pytest_suite_shards \
+            -v -n 4 -p gyrinx.pytest_suite_shards -o faulthandler_timeout=120 \
             --suite-shard-count 2 --suite-shard-index 1 \
             --suite-shard-manifest logs/full-suite-shard.json
 

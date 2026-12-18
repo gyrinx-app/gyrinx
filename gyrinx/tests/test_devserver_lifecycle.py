@@ -362,6 +362,8 @@ def test_cleanup_recovers_survivors_after_supervisor_and_group_leader_exit(
     state = dev_server.read_state(root)
     os.kill(state["pid"], signal.SIGKILL)
     os.kill(state["group_pid"], signal.SIGKILL)
+    # Prune skips a live supervisor while its owner is alive.
+    wait_for(lambda: not dev_server.supervisor_alive(state))
     wait_for(lambda: process_start(state["group_pid"]) is None)
     assert dev_server.group_alive(state)
     if action == "prune":
