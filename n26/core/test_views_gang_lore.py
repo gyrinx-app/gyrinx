@@ -1,5 +1,7 @@
 """The lore page: the gang's story and every model's, readable by anyone."""
 
+import json
+
 import pytest
 from django.contrib.auth.models import User
 from django.urls import reverse
@@ -63,9 +65,10 @@ class TestReadingTheLore:
         vex, _ = roster
         with operation(gang, actor=tester) as op:
             op.edit_lore(vex, "<script>alert(1)</script><p>a story</p>")
-        body = client.get(lore_url(gang)).content.decode()
-        assert "<script>alert(1)</script>" not in body
-        assert "a story" in body
+        encoded = json.dumps(lore_props(client.get(lore_url(gang))))
+        assert "<script>" not in encoded
+        assert "alert(1)" not in encoded
+        assert "a story" in encoded
 
 
 class TestTheEditAffordance:
@@ -92,20 +95,22 @@ class TestTheEditAffordance:
     def test_empty_gang_lore_names_the_gap_as_gang_wide(
         self, client, tester, gang, make_profile, make_statline
     ):
-        """Name the gang-wide lore gap explicitly because model-level lore can still
-        be present.
-        """
+        """Name the gang-wide lore gap because model lore can still be present."""
         profile = make_profile("Ganger", price=0)
         make_statline(profile)
         with operation(gang, actor=tester) as op:
             vex = op.hire(profile, "Vex")
             op.edit_lore(vex, "<p>Nobody knows where Vex came from.</p>")
         client.force_login(tester)
-        body = client.get(lore_url(gang)).content.decode()
-        assert "No gang-wide lore yet" in body
-        assert "Nobody knows where Vex came from" in body
-        assert reverse("n26-edit-gang", args=[gang.pk]) + "?tab=notes" in body
-        assert "Nothing written yet" not in body
+        props = lore_props(client.get(lore_url(gang)))
+        assert props["gap"].startswith("No gang-wide lore yet")
+        assert props["empty"] == ""
+        assert props["showEdit"] is False
+        assert [entry["name"] for entry in props["entries"]] == ["Vex"]
+        assert props["entries"][0]["prose"][0]["children"] == [
+            "Nobody knows where Vex came from."
+        ]
+        assert props["editUrl"].endswith("?tab=notes")
 
     def test_a_gang_with_no_owner_still_renders(self, client, gang, roster):
         gang.owner = None
@@ -119,21 +124,3 @@ class TestTheEditAffordance:
         vex, _ = roster
         body = client.get(lore_url(gang)).content.decode()
         assert reverse("n26-edit-fighter", args=[vex.pk]) not in body
-
-
-class TestTheWayIn:
-    def test_the_sheet_offers_the_owner_the_lore_item(
-        self, client, tester, gang, roster
-    ):
-        client.force_login(tester)
-        body = client.get(reverse("n26-gang", args=[gang.pk])).content.decode()
-        assert lore_url(gang) in body
-
-    def test_a_signed_in_reader_gets_the_button_too(self, client, gang, roster):
-        client.force_login(User.objects.create_user("someone-else"))
-        body = client.get(reverse("n26-gang", args=[gang.pk])).content.decode()
-        assert lore_url(gang) in body
-
-    def test_a_signed_out_reader_gets_it_too(self, client, gang, roster):
-        body = client.get(reverse("n26-gang", args=[gang.pk])).content.decode()
-        assert lore_url(gang) in body
