@@ -469,6 +469,30 @@ test("checks only the final style values for each spread alternative", () => {
     assert.deepEqual(review, []);
 });
 
+test("checks both CSS properties when React can update them independently", () => {
+    // React writes only changed properties on rerender. An unchanged
+    // shorthand can mask the initial literal but leave the next one visible.
+    const { findings, review } = scan(
+        path,
+        `
+        const Page = ({ selected }) => <>
+            <div style={{ backgroundColor: selected ? "#abc" : "#fff", background: "var(--surface)" }} />
+            <div style={{ border: selected ? "1px solid #abc" : "1px solid #fff", borderColor: "var(--edge)" }} />
+            <div style={{ ...{ backgroundColor: "#abc" }, backgroundColor: "var(--surface)" }} />
+            <div style={{ border: "1px solid", borderColor: "var(--edge)" }} />
+        </>;
+        `,
+    );
+    assert.deepEqual(
+        findings.map(({ line, details }) => [line, details]),
+        [
+            [3, ["style.backgroundColor"]],
+            [4, ["style.border"]],
+        ],
+    );
+    assert.deepEqual(review, []);
+});
+
 test("requires the dots-and-chevron trigger for feature action menus", () => {
     const { findings } = scan(
         path,
