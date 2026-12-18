@@ -761,8 +761,13 @@ scripts it deletes. Do not combine them.
     token and a colour `bg-*` token fails. `text-bg-*` sets the text
     colour with the background; `bg-*` alone fails dark-mode contrast.
     `bg-opacity-*`, `bg-transparent`, `bg-body*`, and `bg-gradient` are
-    not colour utilities. `bg-{{ color }}` is a colour token; the fix is
-    `text-bg-{{ color }}`. Prose, `<code>`, `{# #}`, `{% comment %}`,
+    not colour utilities, including a same-line suffix such as
+    `bg-opacity-{{ level }}` or `bg-body-{{ tone }}`. `bg-{{ color }}`
+    is a colour token; the fix is `text-bg-{{ color }}`. A theme colour
+    (`bg-primary` and that set) is told the same `text-` form.
+    `bg-white`, `bg-black`, and `bg-*-subtle` are told `text-bg-*`:
+    Bootstrap defines no class with the `text-` prefix on those tokens.
+    Prose, `<code>`, `{# #}`, `{% comment %}`,
     and `<!-- -->` are not that attribute. The comment closer is the
     exact tag `{% endcomment %}`. A `{# #}` that contains
     `{% comment %}` does not open a block. `{% verbatim %}` is rendered

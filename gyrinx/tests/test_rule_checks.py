@@ -1880,6 +1880,7 @@ def test_badge_class_rejects_colour_background_on_a_badge(
         "</p>\n"
         '<div class="bg-warning">Not a badge</div>\n'
         '<span class="badge bg-transparent bg-opacity-10 bg-body-secondary"></span>\n'
+        '<span class="badge bg-opacity-{{ level }} bg-body-{{ tone }}"></span>\n'
         '<span class="badge text-bg-primary bg-gradient">Gloss</span>\n'
     )
     code, out = check({"n23/core/templates/core/badge.html": clean})
@@ -1905,6 +1906,7 @@ def test_badge_class_rejects_colour_background_on_a_badge(
             "gyrinx/templates/badge.html": "<span class='bg-danger badge'>Dead</span>\n",
             "n26/core/templates/n26/badge.html": (
                 '<span class="ms-2 badge bg-primary-subtle">Tag</span>\n'
+                '<span class="badge bg-black">Ink</span>\n'
             ),
             "docs/note.html": '<span class="badge bg-warning">Hurt</span>\n',
         }
@@ -1916,8 +1918,14 @@ def test_badge_class_rejects_colour_background_on_a_badge(
     ) in out
     assert (
         "badge-class: error: n26/core/templates/n26/badge.html:1: "
-        'class uses "bg-primary-subtle" on a badge; write "text-bg-primary-subtle".'
+        'class uses "bg-primary-subtle" on a badge; write "text-bg-*".'
     ) in out
+    assert (
+        "badge-class: error: n26/core/templates/n26/badge.html:2: "
+        'class uses "bg-black" on a badge; write "text-bg-*".'
+    ) in out
+    assert "text-bg-primary-subtle" not in out
+    assert "text-bg-black" not in out
     assert "docs/note.html" not in out
 
     code, out = check(

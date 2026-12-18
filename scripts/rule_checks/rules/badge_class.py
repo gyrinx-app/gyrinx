@@ -39,9 +39,16 @@ _BG = re.compile(r"""(?:^|[\s"'\}])(bg-[\w-]*(?:\{\{.*?\}\})?[\w-]*)""")
 # is inside the tag; the word after it is output.
 _BADGE = re.compile(r"""(?:^|[\s"'\}])(badge)(?![\w-])""")
 # Opacity, a clear fill, a theme surface, or a gradient modifier.
-_PLAIN = re.compile(
-    r"^bg-(?:opacity(?:-[\w-]+)?|transparent|body(?:-[\w-]+)?|gradient)$"
+# The suffix may be a static word or a same-line {{ }} expression:
+# bg-opacity-{{ level }} and bg-body-{{ tone }} are still those utilities.
+_TAIL = r"(?:-[\w-]+|-\{\{.*?\}\}[\w-]*)?"
+_PLAIN = re.compile(rf"^bg-(?:opacity{_TAIL}|transparent|body{_TAIL}|gradient)$")
+# Bootstrap pairs these with text-bg-*. white, black, and *-subtle have
+# no text-bg-* class, so the message names the pattern instead.
+_THEME = re.compile(
+    r"^bg-(?:primary|secondary|success|danger|warning|info|light|dark)$"
 )
+_DYNAMIC = re.compile(r"^bg-\{\{.*?\}\}$")
 
 
 def run(root: Path) -> list[Finding]:
@@ -82,12 +89,18 @@ def _findings(rel: str, text: str) -> list[Finding]:
                     line=line,
                     message=(
                         f'class uses "{snippet}" on a badge; '
-                        f'write "text-{snippet}". {WHY}'
+                        f'write "{_replacement(snippet)}". {WHY}'
                     ),
                     severity="error",
                 )
             )
     return findings
+
+
+def _replacement(snippet: str) -> str:
+    if _THEME.fullmatch(snippet) or _DYNAMIC.fullmatch(snippet):
+        return "text-" + snippet
+    return "text-bg-*"
 
 
 def _has_badge(value: str) -> bool:
