@@ -3,6 +3,7 @@ import { createHash } from "node:crypto";
 import { readFileSync, readdirSync, writeFileSync } from "node:fs";
 import { dirname, normalize, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
+import valueParser from "postcss-value-parser";
 import { parseSync } from "rolldown/utils";
 import { scanHooks } from "./check_n26_react_hooks.mjs";
 
@@ -17,6 +18,7 @@ const guidance = {
     heading: "Use FormSection or a shared heading component.",
     typography:
         "Use a shared text role or the enclosing component's text slot.",
+    "literal-colour": "Use a theme token or a shared component variant.",
     control: "Use the matching shared UI control.",
     overlay: "Use a shared Dialog or Menu.",
     "menu-trigger":
@@ -71,6 +73,88 @@ const typographyUtility =
     /^(?:font-|leading-|-?tracking-|text-(?!(?:left|right|center|justify|start|end|wrap|nowrap|balance|pretty|ellipsis|clip)$)|\[(?:font(?:-[\w-]+)?|line-height|letter-spacing|color|text-transform):|(?:italic|not-italic|uppercase|lowercase|capitalize|normal-case)$)/;
 const typographyProperty =
     /^(?:font(?:[A-Z].*)?|lineHeight|letterSpacing|color|textTransform)$/;
+
+// Text colours already belong to the typography rule. An arbitrary length,
+// CSS variable or SVG fragment reference can be a legitimate utility.
+const colourUtility =
+    /^(?:(?:bg|border(?:-[xysetrbl])?|ring(?:-offset)?|outline|accent|fill|stroke|decoration|caret|divide|from|via|to)-\[(?:color:)?|\[(?:background(?:-image)?|border(?:-top|-right|-bottom|-left|-(?:inline|block)(?:-start|-end)?)?|outline|fill|stroke)(?:-color)?:)(.+?)\](?:\/.*)?$/;
+const colourProperty =
+    /^(?:background(?:Image)?|border(?:Top|Right|Bottom|Left|(?:Inline|Block)(?:Start|End)?)?|outline|fill|stroke|[a-z]\w*Color)$/;
+
+function tokenFallback(node) {
+    const comma = node.nodes.findIndex(
+        (n) => n.type === "div" && n.value === ",",
+    );
+    return comma < 0 ? null : node.nodes.slice(comma + 1);
+}
+
+// A relative colour can use channels of its origin inside math functions.
+// Numbers in calc(l * .8) change a channel without specifying a fixed value.
+function dependsOnTokenOrChannel(node, relative) {
+    if (node.type === "word") {
+        // The parser keeps products like l*1.2 together inside clamp().
+        return (
+            relative &&
+            node.value
+                .split("*")
+                .some((part) => /^(?:[rgbhslwacxyz]|alpha)$/i.test(part))
+        );
+    }
+    if (node.type !== "function") return false;
+    const args = /^(?:var|attr|env)$/i.test(node.value)
+        ? tokenFallback(node)
+        : node.nodes;
+    return !args || args.some((n) => dependsOnTokenOrChannel(n, relative));
+}
+
+// A token for the opacity leaves the colour channels fixed. Conversely,
+// rgb(var(--brand) / 50%) and rgba(var(--brand), .5) only set opacity.
+function literalChannel(nodes, inherited = false) {
+    const tokens = nodes.filter(
+        (n) => n.type !== "space" && n.type !== "comment",
+    );
+    // literalColour checks the origin itself, including nested colours.
+    const from = tokens[0]?.value.toLowerCase() === "from";
+    const relative = from || inherited;
+    const args = from ? tokens.slice(2) : tokens;
+    const commas = args.filter((n) => n.type === "div" && n.value === ",");
+    const alpha =
+        args.find((n) => n.type === "div" && n.value === "/") ??
+        (commas.length === 3 || commas.length === 1 ? commas.at(-1) : null);
+    for (const arg of args) {
+        if (arg === alpha) break;
+        if (arg.type === "word" && valueParser.unit(arg.value)) return true;
+        if (arg.type !== "function") continue;
+        if (arg.value.toLowerCase() === "var") {
+            const fallback = tokenFallback(arg);
+            if (fallback && literalChannel(fallback, relative)) return true;
+        } else if (!dependsOnTokenOrChannel(arg, relative)) return true;
+    }
+    return false;
+}
+
+function literalColour(value) {
+    // Inspect gradient stops and var() fallbacks separately. A token can supply
+    // the channels of a colour function, or just the width of a fixed border.
+    function fixed(node) {
+        if (node.type === "word")
+            return /^#(?:[\da-f]{3,4}|[\da-f]{6}|[\da-f]{8})$/i.test(
+                node.value,
+            );
+        if (node.type !== "function" || node.value.toLowerCase() === "url")
+            return false;
+        if (
+            !node.unclosed &&
+            /^(?:rgba?|hsla?|hwb|oklab|oklch|lab|lch|color)$/i.test(
+                node.value,
+            ) &&
+            literalChannel(node.nodes)
+        )
+            return true;
+        return node.nodes.some(fixed);
+    }
+    return valueParser(value).nodes.some(fixed);
+}
 
 // Tailwind variants end at top-level colons. Selectors and arbitrary values
 // can contain their own colons.
@@ -207,6 +291,7 @@ export function scan(path, content) {
                 return absent;
             else if (
                 node.type === "JSXExpressionContainer" ||
+                node.type === "ParenthesizedExpression" ||
                 node.type === "TSAsExpression" ||
                 node.type === "TSSatisfiesExpression"
             )
@@ -290,16 +375,17 @@ export function scan(path, content) {
         );
     }
 
-    // Visit strings in class-producing positions, excluding condition expressions.
-    function strings(node, emit, unknown, seen = new Set()) {
+    // Visit possible string values, excluding condition expressions.
+    function strings(node, emit, unknown, css = false, seen = new Set()) {
         if (!node || seen.has(node)) return;
-        const next = (child) =>
-            strings(child, emit, unknown, new Set([...seen, node]));
+        const parents = new Set([...seen, node]);
+        const next = (child) => strings(child, emit, unknown, css, parents);
         switch (node.type) {
             case "Literal":
                 if (typeof node.value === "string") emit(node.value);
                 break;
             case "JSXExpressionContainer":
+            case "ParenthesizedExpression":
             case "TSAsExpression":
             case "TSSatisfiesExpression":
                 next(node.expression);
@@ -311,13 +397,46 @@ export function scan(path, content) {
             case "ArrayExpression":
                 node.elements.forEach(next);
                 break;
-            case "TemplateLiteral":
-                node.quasis.forEach(({ value }) =>
-                    emit(value.cooked ?? value.raw),
-                );
-                node.expressions.forEach(next);
+            case "TemplateLiteral": {
                 if (node.expressions.length) unknown();
+                const parts = node.quasis.map(
+                    ({ value }) => value.cooked ?? value.raw,
+                );
+                if (!css) {
+                    parts.forEach(emit);
+                    node.expressions.forEach(next);
+                    break;
+                }
+                // Keep interpolated SVG references inside url(). Check each
+                // alternative in place without multiplying conditional branches.
+                const slots = node.expressions.map((expr) => {
+                    const value = localValue(expr);
+                    return typeof value?.value === "number"
+                        ? String(value.value)
+                        : staticString(value);
+                });
+                function render(index, value) {
+                    let text = parts[0];
+                    for (const [i, slot] of slots.entries()) {
+                        text +=
+                            i === index ? value : (slot ?? "var(--dynamic)");
+                        text += parts[i + 1];
+                    }
+                    return text;
+                }
+                emit(render());
+                node.expressions.forEach((expr, i) => {
+                    if (slots[i] === undefined)
+                        strings(
+                            expr,
+                            (value) => emit(render(i, value)),
+                            unknown,
+                            css,
+                            parents,
+                        );
+                });
                 break;
+            }
             case "LogicalExpression":
                 if (node.operator !== "&&") next(node.left);
                 next(node.right);
@@ -344,6 +463,63 @@ export function scan(path, content) {
             default:
                 unknown();
         }
+    }
+
+    // A later property replaces earlier values. Merge the remaining possible
+    // values per key so independent conditional spreads never multiply branches.
+    function styleProperties(
+        expression,
+        unknown,
+        initial = new Map(),
+        seen = new Set(),
+    ) {
+        const value = localValue(expression);
+        if (!value || seen.has(value)) {
+            unknown();
+            return initial;
+        }
+        const parents = new Set([...seen, value]);
+        const resolve = (child, start = initial) =>
+            styleProperties(child, unknown, start, parents);
+        function merge(left, right) {
+            const result = new Map(left);
+            for (const [name, values] of right)
+                result.set(
+                    name,
+                    new Set([...(left.get(name) ?? []), ...values]),
+                );
+            return result;
+        }
+        if (value.type === "ConditionalExpression")
+            return merge(resolve(value.consequent), resolve(value.alternate));
+        if (value.type === "LogicalExpression")
+            return merge(
+                value.operator === "&&" ? initial : resolve(value.left),
+                resolve(value.right),
+            );
+        if (
+            value.type === "Literal" &&
+            (value.value == null || value.value === false)
+        )
+            return initial;
+        if (value.type !== "ObjectExpression") {
+            unknown();
+            return initial;
+        }
+        let result = new Map(initial);
+        for (const property of value.properties) {
+            if (property.type === "SpreadElement") {
+                result = resolve(property.argument, result);
+                continue;
+            }
+            const name = property.computed
+                ? staticString(localValue(property.key))
+                : (property.key.name ?? property.key.value);
+            if (typeof name === "string")
+                result.set(name, new Set([property.value]));
+            else unknown();
+        }
+        return result;
     }
 
     function add(rule, node, details) {
@@ -477,6 +653,7 @@ export function scan(path, content) {
                 add("feedback", node, [...roles].sort());
             }
             const overrides = new Set();
+            const colours = new Set();
             strings(
                 attrs.get("className"),
                 (value) => {
@@ -487,27 +664,37 @@ export function scan(path, content) {
                         );
                         if (typographyUtility.test(utility))
                             overrides.add(token);
+                        const colour = colourUtility.exec(utility)?.[1];
+                        if (
+                            colour &&
+                            literalColour(colour.replaceAll("_", " "))
+                        )
+                            colours.add(token);
                     }
                 },
                 () => flagReview(node, "className"),
             );
             const style = attrs.get("style");
             if (style) {
-                const value = localValue(style);
-                if (value?.type === "ObjectExpression") {
-                    for (const property of value.properties) {
-                        const name = property.key?.name ?? property.key?.value;
-                        if (typographyProperty.test(name ?? ""))
-                            overrides.add(`style.${name}`);
-                        if (
-                            property.type === "SpreadElement" ||
-                            property.computed
-                        )
-                            flagReview(node, "style");
-                    }
-                } else flagReview(node, "style");
+                const unknown = () => flagReview(node, "style");
+                for (const [name, values] of styleProperties(style, unknown)) {
+                    if (typographyProperty.test(name))
+                        overrides.add(`style.${name}`);
+                    if (!colourProperty.test(name)) continue;
+                    for (const alternative of values)
+                        strings(
+                            alternative,
+                            (value) => {
+                                if (literalColour(value.trim()))
+                                    colours.add(`style.${name}`);
+                            },
+                            unknown,
+                            true,
+                        );
+                }
             }
             if (overrides.size) add("typography", node, [...overrides].sort());
+            if (colours.size) add("literal-colour", node, [...colours].sort());
 
             if (
                 stackElements.has(tag) &&

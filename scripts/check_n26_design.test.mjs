@@ -266,6 +266,318 @@ test("finds heading semantics and composed typography overrides", () => {
     assert.deepEqual(review, []);
 });
 
+test("island colours use tokens instead of literal Tailwind fills and borders", () => {
+    const { findings } = scan(
+        path,
+        `
+        const border = "dark:hover:border-[#fefefe]";
+        const Page = ({ selected }) => <>
+            <div className={cx(border, selected && "bg-[rgb(0_0_0)]/80")} />
+            <div className="[&:focus]:ring-[oklch(50%_0.2_45)]! [background-color:#abc]" />
+            <div className="bg-surface border-box-border accent-[var(--color-accent)]" />
+            <div className="bg-[rgb(var(--channel)_/_0.5)] dark:ring-[color:var(--ring)]" />
+            <div className="bg-[url(#pattern)] bg-[length:1rem_1rem] ring-[3px]" />
+        </>;
+        `,
+    );
+    assert.deepEqual(
+        findings.map(({ rule, details }) => [rule, details]),
+        [
+            [
+                "literal-colour",
+                ["bg-[rgb(0_0_0)]/80", "dark:hover:border-[#fefefe]"],
+            ],
+            [
+                "literal-colour",
+                [
+                    "[&:focus]:ring-[oklch(50%_0.2_45)]!",
+                    "[background-color:#abc]",
+                ],
+            ],
+        ],
+    );
+});
+
+test("distinguishes literal inline fills from player colours and token references", () => {
+    const { findings, review } = scan(
+        path,
+        `
+        const red = " #f00 ";
+        const Page = ({ house, active }) => <>
+            <div style={{ backgroundColor: red, borderTopColor: "hsl(0 20% 50%)" }} />
+            <div style={{ background: "var(--color-surface)", borderColor: house.colour }} />
+            <svg style={{ fill: "url(#gradient)", stroke: "currentColor" }} />
+            <div style={{ backgroundColor: active ? "#fff" : house.colour }} />
+            <div style={{ border: "1px solid #f00" }} />
+            <div className="hover:[border-top-color:#abc] bg-[color(display-p3_1_0_0)]" />
+            <div className="border-[length:2px] bg-[url(#abc)] outline-[var(--ring)]" />
+        </>;
+        `,
+    );
+    assert.deepEqual(
+        findings.map(({ rule, details }) => [rule, details]),
+        [
+            [
+                "literal-colour",
+                ["style.backgroundColor", "style.borderTopColor"],
+            ],
+            ["literal-colour", ["style.backgroundColor"]],
+            ["literal-colour", ["style.border"]],
+            [
+                "literal-colour",
+                [
+                    "bg-[color(display-p3_1_0_0)]",
+                    "hover:[border-top-color:#abc]",
+                ],
+            ],
+        ],
+    );
+    assert.equal(review.length, 2);
+});
+
+test("finds fixed colours beside tokens and inside gradients without flagging URLs", () => {
+    const { findings, review } = scan(
+        path,
+        `
+        const Page = () => <>
+            <div style={{ border: "var(--width) solid #f00", outlineColor: "var(--line, #fff)" }} />
+            <div className="[border:var(--width)_solid_#f00] bg-[#fff]/[0.5]" />
+            <div style={{ background: "linear-gradient(#fff,#000)", backgroundImage: "linear-gradient(var(--accent), rgb(30 50 70))" }} />
+            <div className="bg-[linear-gradient(#fff,#000)] bg-[linear-gradient(var(--ink),oklch(55%_0.3_20))]" />
+            <div style={{ background: "url(#abc) var(--surface)", fill: "url('#fff')", stroke: "var(--ink)" }} />
+            <div className="bg-[linear-gradient(var(--ink),var(--surface))] bg-[url(#aaa)]" />
+        </>;
+        `,
+    );
+    assert.deepEqual(
+        findings.map(({ details }) => details),
+        [
+            ["style.border", "style.outlineColor"],
+            ["[border:var(--width)_solid_#f00]", "bg-[#fff]/[0.5]"],
+            ["style.background", "style.backgroundImage"],
+            [
+                "bg-[linear-gradient(#fff,#000)]",
+                "bg-[linear-gradient(var(--ink),oklch(55%_0.3_20))]",
+            ],
+        ],
+    );
+    assert.deepEqual(review, []);
+});
+
+test("checks colour channels separately from opacity and relative colours", () => {
+    const { findings, review } = scan(
+        path,
+        `
+        const Page = () => <>
+            <div className="bg-[rgb(240_0_0_/_var(--alpha))] ring-[rgba(0,0,0,var(--opacity))]" />
+            <div style={{ backgroundColor: "hsl(0 10% 80% / var(--fade))", borderInlineStart: "1px solid #fff" }} />
+            <div style={{ fill: "rgb(var(--red) 0 0)", stroke: "rgb(var(--rgb, 12 24 48))" }} />
+            <div style={{ background: "linear-gradient(var(--surface), color(display-p3 1 0 0 / var(--fade)))" }} />
+            <div style={{ background: "rgb(from currentColor r g b / 50%)", outlineColor: "hsl(from var(--line) h s l)" }} />
+            <div style={{ background: "rgba(var(--brand), .4)", borderColor: "rgb(var(--r) var(--g) var(--b) / 40%)" }} />
+            <div className="bg-[oklch(var(--brand)_/_0.5)] border-[color(display-p3_var(--channels))]" />
+            <div className="[border-block-end:1px_solid_#abc]" />
+        </>;
+        `,
+    );
+    assert.deepEqual(
+        findings.map(({ line, details }) => [line, details]),
+        [
+            [
+                3,
+                [
+                    "bg-[rgb(240_0_0_/_var(--alpha))]",
+                    "ring-[rgba(0,0,0,var(--opacity))]",
+                ],
+            ],
+            [4, ["style.backgroundColor", "style.borderInlineStart"]],
+            [5, ["style.fill", "style.stroke"]],
+            [6, ["style.background"]],
+            [10, ["[border-block-end:1px_solid_#abc]"]],
+        ],
+    );
+    assert.deepEqual(review, []);
+});
+
+test("checks fixed output channels in relative colours", () => {
+    const { findings, review } = scan(
+        path,
+        `
+        const Page = () => <>
+            <div style={{ backgroundColor: "rgb(from currentColor 255 0 0 / 1)" }} />
+            <div className="bg-[rgb(from_currentColor_255_0_0_/_var(--alpha))]" />
+            <div style={{ stroke: "color(from var(--accent) display-p3 1 0 0)", fill: "rgb(from var(--ink) calc(255 - 10) g b)" }} />
+            <div style={{ background: "oklch(from var(--ink) calc(l*0.8) c h)", outlineColor: "color(from var(--accent) display-p3 r g b)" }} />
+            <div className="bg-[rgb(from_currentColor_r_g_b_/_0.25)]" />
+            <div style={{ fill: "rgb(from currentColor clamp(0, calc(r * 1.2), 255) g b)", stroke: "rgb(from var(--ink) calc(r + var(--boost)) g b)" }} />
+            <div style={{ background: "rgb(from #fff r g b)", outlineColor: "rgb(from var(--brand) r 25 b)" }} />
+        </>;
+        `,
+    );
+    assert.deepEqual(
+        findings.map(({ line, details }) => [line, details]),
+        [
+            [3, ["style.backgroundColor"]],
+            [4, ["bg-[rgb(from_currentColor_255_0_0_/_var(--alpha))]"]],
+            [5, ["style.fill", "style.stroke"]],
+            [9, ["style.background", "style.outlineColor"]],
+        ],
+    );
+    assert.deepEqual(review, []);
+});
+
+test("preserves inherited channels through grouped math and token fallbacks", () => {
+    const { findings, review } = scan(
+        path,
+        `
+        const Page = () => <>
+            <div style={{ fill: "rgb(from var(--ink) var(--red, calc(r * .8)) g b)" }} />
+            <div style={{ stroke: "rgb(from var(--ink) calc((r*1.1) + 10) g b)" }} />
+            <div className="bg-[oklch(from_var(--ink)_clamp(0,l*1.2,1)_c_h)]" />
+            <div className="ring-[rgb(from_var(--ink)_var(--red,var(--base,calc(r*.8)))_g_b)]" />
+            <div style={{ fill: "rgb(from currentColor calc(var(--r, 255)) calc(var(--g, 0)) calc(var(--b, 0)))" }} />
+            <div style={{ stroke: "rgb(from currentColor calc(var(--factor, 1) * r) g b)" }} />
+        </>;
+        `,
+    );
+    assert.deepEqual(
+        findings.map(({ line, details }) => [line, details]),
+        [[7, ["style.fill"]]],
+    );
+    assert.deepEqual(review, []);
+});
+
+test("leaves interpolated player colour channels for review", () => {
+    const { findings, review } = scan(
+        path,
+        "const Page = ({ house }) => <div style={{ backgroundColor: `rgb(${house.red} ${house.green} ${house.blue})` }} />;",
+    );
+    assert.deepEqual(findings, []);
+    assert.equal(review.length, 1);
+});
+
+test("checks interpolated colours in their CSS context", () => {
+    const { findings, review } = scan(
+        path,
+        [
+            'const ref = "#abc";',
+            "const Page = ({ active, source }) => <>",
+            '    <svg style={{ fill: `url(${ref})`, stroke: `url(${active ? "#fff" : source})` }} />',
+            "    <div style={{ background: `url(${source}) #abc` }} />",
+            '    <div style={{ border: `1px solid ${active ? "#fff" : "var(--ink)"}` }} />',
+            "    <div style={{ backgroundColor: `${ref}` }} />",
+            "    <div style={{ fill: `rgb(${255} ${0} ${0} / ${source})` }} />",
+            "</>;",
+        ].join("\n"),
+    );
+    assert.deepEqual(
+        findings.map(({ line, details }) => [line, details]),
+        [
+            [4, ["style.background"]],
+            [5, ["style.border"]],
+            [6, ["style.backgroundColor"]],
+            [7, ["style.fill"]],
+        ],
+    );
+    assert.equal(review.length, 5);
+});
+
+test("checks each possible style object and leaves unknown values for review", () => {
+    const { findings, review } = scan(
+        path,
+        `
+        const active = { borderColor: "#fff" };
+        const Page = ({ selected, style }) => <>
+            <div style={selected ? active : { background: "#000" }} />
+            <div style={selected && active} />
+            <div style={style || { fill: "#abc" }} />
+            <div style={{ ...active, stroke: "var(--ink)" }} />
+            <div style={selected ? { stroke: "var(--ink)" } : undefined} />
+        </>;
+        `,
+    );
+    assert.deepEqual(
+        findings.map(({ details }) => details),
+        [
+            ["style.background", "style.borderColor"],
+            ["style.borderColor"],
+            ["style.fill"],
+            ["style.borderColor"],
+        ],
+    );
+    assert.equal(review.length, 1);
+});
+
+test("checks known computed keys and flags unknown style keys for review", () => {
+    const { findings, review } = scan(
+        path,
+        `
+        const key = "backgroundColor";
+        const Page = ({ name }) => <>
+            <div style={{ ["color"]: "#fff", [key]: "#123" }} />
+            <div style={{ [name]: "#fff", fill: "var(--ink)" }} />
+        </>;
+        `,
+    );
+    assert.deepEqual(
+        findings.map(({ rule, details }) => [rule, details]),
+        [
+            ["typography", ["style.color"]],
+            ["literal-colour", ["style.backgroundColor"]],
+        ],
+    );
+    assert.equal(review.length, 1);
+});
+
+test("checks only the final style values for each spread alternative", () => {
+    const { findings, review } = scan(
+        path,
+        `
+        const base = { backgroundColor: "#fff" };
+        const themed = { backgroundColor: "var(--color-surface)" };
+        const Page = ({ selected }) => <>
+            <div style={{ ...base, backgroundColor: "var(--color-surface)" }} />
+            <div style={{ ...base, ...themed }} />
+            <div style={{ ...base, ...(selected ? themed : { backgroundColor: "currentColor" }) }} />
+            <div style={{ ...base, ...(selected && themed) }} />
+            <div style={{ ...themed, ...base }} />
+        </>;
+        `,
+    );
+    assert.deepEqual(
+        findings.map(({ line, details }) => [line, details]),
+        [
+            [8, ["style.backgroundColor"]],
+            [9, ["style.backgroundColor"]],
+        ],
+    );
+    assert.deepEqual(review, []);
+});
+
+test("checks both CSS properties when React can update them independently", () => {
+    // React writes only changed properties on rerender. An unchanged
+    // shorthand can mask the initial literal but leave the next one visible.
+    const { findings, review } = scan(
+        path,
+        `
+        const Page = ({ selected }) => <>
+            <div style={{ backgroundColor: selected ? "#abc" : "#fff", background: "var(--surface)" }} />
+            <div style={{ border: selected ? "1px solid #abc" : "1px solid #fff", borderColor: "var(--edge)" }} />
+            <div style={{ ...{ backgroundColor: "#abc" }, backgroundColor: "var(--surface)" }} />
+            <div style={{ border: "1px solid", borderColor: "var(--edge)" }} />
+        </>;
+        `,
+    );
+    assert.deepEqual(
+        findings.map(({ line, details }) => [line, details]),
+        [
+            [3, ["style.backgroundColor"]],
+            [4, ["style.border"]],
+        ],
+    );
+    assert.deepEqual(review, []);
+});
+
 test("requires the dots-and-chevron trigger for feature action menus", () => {
     const { findings } = scan(
         path,

@@ -9,14 +9,26 @@ Identify the edition and find a comparable page before editing. For changed
 controls, layouts or states, name the existing component and peer page in
 your plan, or explain the gap. Keep this to one line for small changes.
 
-- **N26:** Use Tailwind and Cotton. Check `/n26/design/`, `n26/designsystem/catalog.py`, the relevant
-  Cotton primitives, `n26/designsystem/AGENTS.md`, and `n26/designsystem/assets/app.css`.
-  Extend the existing React adapters in `n26/frontend/ui/`. They derive classes
-  from Cotton. Use [n26-react](../n26-react/SKILL.md) for interactions.
-  Run `python scripts/rule_checks.py raw-markup` when changing covered templates.
-- **N23:** Use [the spec](../../../docs/DESIGN-SYSTEM.md) and
-  [living examples](../../../n23/core/templates/core/debug/design_system.html).
-  Document new patterns in both.
+For **N26** use this workflow.
+
+1. Find the closest example at `/n26/design/` and a page that uses it.
+2. Reuse the highest-level component that fits. Follow [n26-react](../n26-react/SKILL.md)
+   for interactions. Check `n26/frontend/ui/` for adapters and the Cotton source
+   for the underlying styles.
+3. Replace local copies within the area you touch when behaviour can be preserved.
+   Extend a component if the same decision applies to other callers. Use tokens
+   from `n26/designsystem/assets/app.css` for shared styles.
+4. For a reusable pattern, update the [catalogue and live examples](../../../n26/designsystem/AGENTS.md).
+5. Check the example and the page at mobile and desktop widths in both themes.
+   Follow the [browser checks](../../../docs/developing-gyrinx/testing.md#n26-design-checks)
+   for shared changes.
+6. Run `npm run lint:n26-design` for React and `python scripts/rule_checks.py raw-markup`
+   for covered templates. Use [n26-design-ratchet](../n26-design-ratchet/SKILL.md)
+   to retire verified debt.
+
+For **N23** use [the spec](../../../docs/DESIGN-SYSTEM.md) and
+[living examples](../../../n23/core/templates/core/debug/design_system.html).
+Document new patterns in both.
 
 For substantial UI changes, run [design-refinement](../design-refinement/SKILL.md)
 on the rendered page. Compare hierarchy, density and disclosure with the peer
