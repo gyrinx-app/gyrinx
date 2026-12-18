@@ -60,6 +60,8 @@ def test_rule_checks_self_test_and_repo_scan():
     assert "gallery-demos ok: passed" in self_test.stdout
     assert "gallery-extends fail: passed" in self_test.stdout
     assert "gallery-extends ok: passed" in self_test.stdout
+    assert "gallery-meta fail: passed" in self_test.stdout
+    assert "gallery-meta ok: passed" in self_test.stdout
     assert "gallery-template fail: passed" in self_test.stdout
     assert "gallery-template ok: passed" in self_test.stdout
     assert "n26-apps fail: passed" in self_test.stdout
@@ -77,6 +79,7 @@ def test_rule_checks_self_test_and_repo_scan():
     assert "cotton-newline: ok" in repo.stdout
     assert "gallery-demos: ok" in repo.stdout
     assert "gallery-extends: ok" in repo.stdout
+    assert "gallery-meta: ok" in repo.stdout
     assert "gallery-template: ok" in repo.stdout
     assert "n26-apps: ok" in repo.stdout
     assert "spec-within: ok" in repo.stdout
@@ -872,6 +875,64 @@ def test_gallery_extends_rejects_extends_and_keeps_literals(
     assert "10-basic.html:15:" in nospace
     assert nospace.count("gallery-extends: error:") == 1
     assert "page.html" not in nospace
+
+
+def test_gallery_meta_rejects_unknown_keys(tmp_path, monkeypatch, capsys):
+    """A leading key other than title, note, or layout fails.
+
+    A blank line stays in the run. The first line that is not a {# #}
+    comment ends it, so {# djlint:off #} and a later typo in the body
+    are not keys. A gallery page outside demos/ is not a demo.
+    """
+    runner = _load_runner()
+    monkeypatch.setattr(runner, "repo_root", lambda: tmp_path)
+    demo = "n26/designsystem/templates/designsystem/demos/badge/10-basic.html"
+    page = "n26/designsystem/templates/designsystem/page.html"
+    _write_demo(
+        tmp_path,
+        demo,
+        "{# title: Solid #}\n"
+        "\n"
+        "{# titel: dropped #}\n"
+        "{# layout: col #}\n"
+        "<c-ui.badge>solid</c-ui.badge>\n"
+        "{# djlint:off #}\n"
+        "{# titel: body #}\n",
+    )
+    _write_demo(tmp_path, page, "{# titel: not a demo #}\n")
+
+    assert runner.main(["gallery-meta"]) == 1
+    failed = capsys.readouterr().out
+    assert (
+        "gallery-meta: error: "
+        "n26/designsystem/templates/designsystem/demos/badge/10-basic.html:3: "
+        "unknown metadata key 'titel'; demos.py stops the run here and drops "
+        "later title, note, and layout" in failed
+    )
+    assert failed.count("gallery-meta: error:") == 1
+    assert "page.html" not in failed
+    assert "djlint" not in failed
+
+    _write_demo(
+        tmp_path,
+        demo,
+        "{# title: Solid #}\n"
+        "{# kept as a comment, not a key #}\n"
+        "{#  note : still metadata #}\n"
+        "\n"
+        "{# layout: col #}\n"
+        "<c-ui.badge>solid</c-ui.badge>\n"
+        "{# djlint:off #}\n"
+        "{# Title: body #}\n",
+    )
+    assert runner.main(["gallery-meta"]) == 0
+    assert "gallery-meta: ok" in capsys.readouterr().out
+
+    _write_demo(tmp_path, demo, "{# Title: Wrong case #}\n<p>solid</p>\n")
+    assert runner.main(["gallery-meta"]) == 1
+    wrong_case = capsys.readouterr().out
+    assert "unknown metadata key 'Title'" in wrong_case
+    assert wrong_case.count("gallery-meta: error:") == 1
 
 
 def _write_gallery_template(tmp_path: Path, catalog: str, files: dict[str, str]):
