@@ -29,6 +29,8 @@ def _income_receipt(receipt):
 
 
 def _recorded_outcome(record):
+    if record.completed_event_id and (rolled := record.review.get("rolled_result")):
+        return rolled["title"]
     target = record.review.get("target")
     if (
         record.completed_event_id

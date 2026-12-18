@@ -2187,6 +2187,7 @@ def _create_fighter_actions():
         return row
 
     def replace_operation(outcome, field, operation):
+        outcome.roll_for_result = None
         outcome.record_action = None
         outcome.generate_gang_tactic = None
         outcome.remove_selected_effects = None
@@ -2197,6 +2198,7 @@ def _create_fighter_actions():
         outcome.save(
             update_fields=[
                 "augment_carried_item",
+                "roll_for_result",
                 "record_action",
                 "generate_gang_tactic",
                 "remove_selected_effects",

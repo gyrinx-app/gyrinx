@@ -77,10 +77,11 @@ from n26.library.models import (
     RecordAction,
     RemoveSelectedEffects,
     ResolveAdvancement,
+    RollForResult,
     TreatModel,
 )
 
-_REVIEW_WITHOUT_SELECTION = (ApplyChanges, RecordAction)
+_REVIEW_WITHOUT_SELECTION = (ApplyChanges, RecordAction, RollForResult)
 
 
 @dataclass
@@ -211,6 +212,7 @@ def _outcomes(action):
             "outcome__model_check",
             "outcome__treat_model",
             "outcome__generate_gang_tactic",
+            "outcome__roll_for_result",
             "outcome__record_action",
         )
     ]
@@ -239,6 +241,8 @@ def _description(outcome):
         )
     if isinstance(configured, (ModelCheck, TreatModel)):
         return "Choose another fighter and resolve the check."
+    if isinstance(configured, RollForResult):
+        return str(configured)
     if isinstance(configured, RecordAction):
         return configured.guidance
     if isinstance(configured, GenerateGangTactic):
@@ -313,7 +317,11 @@ def _steps(
                 [("choose", "Selection")]
                 if configured is None
                 and any(
-                    not (item.apply_changes_id or item.record_action_id)
+                    not (
+                        item.apply_changes_id
+                        or item.record_action_id
+                        or item.roll_for_result_id
+                    )
                     for item in outcomes
                 )
                 else []
@@ -743,6 +751,10 @@ def _review_choice(record, *, include_roll=True):
     target = record.review.get("target", {})
     if not isinstance(target, dict):
         return None
+    if target.get("roll_table"):
+        from n26.core.rolled_results import summary
+
+        return summary(target, record.review.get("rolled_result"))
     if target.get("record_only") is True:
         return {
             "label": "",
@@ -947,6 +959,7 @@ def _applied_facts(record):
             configured,
             (
                 RemoveSelectedEffects,
+                RollForResult,
                 RecordAction,
                 GenerateGangTactic,
                 ModelCheck,
@@ -1960,6 +1973,7 @@ def _choose_augmentation(
 def _review(command, fighter, record, *, correction, start_form=None, start=None):
     from n26.core.post_cycle import PostCycleActionReview, action_review
 
+    rolls_result = isinstance(record.outcome.operation, RollForResult)
     record_only = isinstance(record.outcome.operation, RecordAction)
     applies_changes = isinstance(record.outcome.operation, ApplyChanges)
     generates_tactic = isinstance(record.outcome.operation, GenerateGangTactic)
@@ -1975,6 +1989,7 @@ def _review(command, fighter, record, *, correction, start_form=None, start=None
         and not correction
         and (
             applies_changes
+            or rolls_result
             or record_only
             or removes_effects
             or generates_tactic
@@ -2022,7 +2037,7 @@ def _review(command, fighter, record, *, correction, start_form=None, start=None
     outcomes = [] if train else eligible_outcomes(record.action, fighter)
     change_href = ""
     if not train:
-        if applies_changes or record_only:
+        if applies_changes or record_only or rolls_result:
             if start is None and _has_outcome_choice(outcomes, record):
                 change_href = flow_url(fighter, record, "outcome")
         elif (not generates_tactic or other_tables) and not (
@@ -2036,6 +2051,10 @@ def _review(command, fighter, record, *, correction, start_form=None, start=None
     review_record = record
     if command.submitted and form.is_valid():
         reviewed = _submitted_review(record, form.cleaned_data["review"])
+        if rolls_result:
+            reviewed["review"]["target"]["selected"] = command.data.get(
+                "roll_modifiers", ""
+            )
         # Use the target shown on the signed review, including edits made since the draft.
         review_record = copy(record)
         review_record.review = reviewed["review"]
@@ -2120,6 +2139,7 @@ def _review(command, fighter, record, *, correction, start_form=None, start=None
                         if warning
                         and (
                             removes_effects
+                            or rolls_result
                             or record_only
                             or modifies_weapon
                             or changes_fittings
@@ -2164,7 +2184,9 @@ def _review(command, fighter, record, *, correction, start_form=None, start=None
     )
     if cycle_review.limit == 1:
         usage = f"Fighters this cycle: {cycle_review.count} of 1."
-    roll_label = "Confirm"
+    roll_label = (
+        f"Roll {record.outcome.operation.dice.upper()}" if rolls_result else "Confirm"
+    )
     if (
         isinstance(record.review.get("target"), dict)
         and "branches" in record.review["target"]
@@ -2191,6 +2213,7 @@ def _review(command, fighter, record, *, correction, start_form=None, start=None
         outcome_description=_description(record.outcome),
         review_choice=_review_choice(record),
         show_outcome=not train
+        and not rolls_result
         and not record_only
         and not checks_model
         and not changes_fittings

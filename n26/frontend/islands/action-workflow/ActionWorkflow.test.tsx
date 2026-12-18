@@ -1878,3 +1878,27 @@ test.each(["choose", "review"])(
         );
     },
 );
+
+test("confirmed modifier choices are submitted with the roll", async () => {
+    const { container } = render(
+        <ActionWorkflow
+            {...props}
+            facts={{
+                ...props.facts,
+                stage: "review",
+                roll: null,
+                reviewChoice: {
+                    label: "",
+                    title: "Roll D6",
+                    description: "",
+                    meta: "",
+                    modifiers: [{ label: "Carrying tools", amount: 2 }],
+                },
+            }}
+        />,
+    );
+    await userEvent.click(screen.getByText("Carrying tools"));
+    expect(
+        new FormData(container.querySelector("form")!).get("roll_modifiers"),
+    ).toBe("0");
+});

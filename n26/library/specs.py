@@ -431,6 +431,7 @@ def _build_registry():
         RemoveSelectedEffects,
         RequiresCompanions,
         ResolveAdvancement,
+        RollForResult,
         Rule,
         Section,
         Skill,
@@ -1643,6 +1644,11 @@ def _build_registry():
                 ),
                 "model_check": One(
                     model=ModelCheck, source=(Outcome, "model_check"), optional=True
+                ),
+                "roll_for_result": One(
+                    model=RollForResult,
+                    source=(Outcome, "roll_for_result"),
+                    optional=True,
                 ),
                 "record_action": One(
                     model=RecordAction, source=(Outcome, "record_action"), optional=True

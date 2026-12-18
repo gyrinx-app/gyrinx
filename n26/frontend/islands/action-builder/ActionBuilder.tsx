@@ -24,6 +24,7 @@ type Price = {
     amount: string;
 };
 type Change = {
+    dice?: string;
     kind:
         | "counter"
         | "picks"
@@ -62,6 +63,7 @@ type CheckResult = {
     stashEquipment?: boolean;
 };
 type Outcome = {
+    table?: RollTable;
     checkMode?: string;
     onPass?: CheckResult;
     onFail?: CheckResult;
@@ -91,6 +93,7 @@ type Outcome = {
         | "change_fittings"
         | "improve_weapon"
         | "model_check"
+        | "roll_for_result"
         | "record_action"
         | "generate_tactic";
     hostCategory?: string;
@@ -855,7 +858,409 @@ export function ImprovementFields({
     );
 }
 
+type Band = { kind: string; value: string; end: string };
+type RollTable = {
+    dice: string;
+    modifiers: { label: string; amount: string }[];
+    results: { name: string; bands: Band[]; changes: Change[] }[];
+};
+const diceOptions = ["d3", "d6", "2d6"].map((value) => ({
+    value,
+    label: value.toUpperCase(),
+}));
+const emptyTable: RollTable = { dice: "d6", modifiers: [], results: [] };
+function readTable(value: unknown): RollTable | undefined {
+    const table = record(value);
+    if (
+        !table ||
+        !Array.isArray(table.modifiers) ||
+        !Array.isArray(table.results)
+    )
+        return undefined;
+    return {
+        dice: string(table.dice),
+        modifiers: table.modifiers.map((m) => ({
+            label: string(m?.label),
+            amount: string(m?.amount),
+        })),
+        results: table.results.map((r) => ({
+            name: string(r?.name),
+            bands: Array.isArray(r?.bands)
+                ? r.bands.map((b: Band) => ({
+                      kind: string(b?.kind),
+                      value: string(b?.value),
+                      end: string(b?.end),
+                  }))
+                : [],
+            changes: Array.isArray(r?.changes)
+                ? r.changes.map(readChange).filter(Boolean)
+                : [],
+        })),
+    };
+}
+function RollEditor({
+    table = emptyTable,
+    save,
+    counters,
+    number,
+}: {
+    table?: RollTable;
+    save: (value: RollTable) => void;
+    counters: Option[];
+    number: number;
+}) {
+    const prefix = useId();
+    const { results, modifiers } = table;
+    const addBand = (first: boolean) => ({
+        kind: first ? "below" : "above",
+        value: first ? "3" : "4",
+        end: "",
+    });
+    return (
+        <Stack>
+            <Field label="Dice" htmlFor={`${prefix}-dice`}>
+                <Select
+                    id={`${prefix}-dice`}
+                    labelText="Dice"
+                    value={table.dice}
+                    options={diceOptions}
+                    onChange={(dice) => save({ ...table, dice })}
+                />
+            </Field>
+            <SectionHeading level={4} variant="emphasis">
+                Roll modifiers
+            </SectionHeading>
+            <Text variant="supporting">
+                Players tick the conditions that apply before rolling.
+            </Text>
+            {modifiers.map((m, i) => {
+                const edit = (patch: Partial<typeof m>) =>
+                    save({
+                        ...table,
+                        modifiers: modifiers.map((v, j) =>
+                            i === j ? { ...v, ...patch } : v,
+                        ),
+                    });
+                return (
+                    <div
+                        key={i}
+                        className="grid grid-cols-[minmax(0,1fr)_5rem_auto] items-end gap-2"
+                    >
+                        <Field
+                            label="Condition"
+                            htmlFor={`${prefix}-condition-${i}`}
+                        >
+                            <Input
+                                id={`${prefix}-condition-${i}`}
+                                aria-label="Condition"
+                                value={m.label}
+                                maxLength={200}
+                                onChange={(e) =>
+                                    edit({ label: e.target.value })
+                                }
+                            />
+                        </Field>
+                        <Field
+                            label="Modifier"
+                            htmlFor={`${prefix}-modifier-${i}`}
+                        >
+                            <Input
+                                id={`${prefix}-modifier-${i}`}
+                                aria-label="Modifier"
+                                type="number"
+                                value={m.amount}
+                                onChange={(e) =>
+                                    edit({ amount: e.target.value })
+                                }
+                            />
+                        </Field>
+                        <Button
+                            variant="ghost"
+                            aria-label="Remove modifier"
+                            onClick={() =>
+                                save({
+                                    ...table,
+                                    modifiers: modifiers.filter(
+                                        (_, j) => i !== j,
+                                    ),
+                                })
+                            }
+                        >
+                            <Icon name="trash-2" />
+                        </Button>
+                    </div>
+                );
+            })}
+            <div>
+                <Button
+                    variant="ghost"
+                    onClick={() =>
+                        save({
+                            ...table,
+                            modifiers: [
+                                ...modifiers,
+                                { label: "", amount: "1" },
+                            ],
+                        })
+                    }
+                >
+                    Add modifier
+                </Button>
+            </div>
+            <SectionHeading level={4} variant="emphasis">
+                Results
+            </SectionHeading>
+            <Text variant="supporting">
+                Natural totals take priority. Cover every modified total once,
+                from “At most” to “At least”.
+            </Text>
+            {results.map((r, i) => {
+                const edit = (patch: Partial<typeof r>) =>
+                    save({
+                        ...table,
+                        results: results.map((v, j) =>
+                            i === j ? { ...v, ...patch } : v,
+                        ),
+                    });
+                return (
+                    <div
+                        key={i}
+                        className="rounded-box border border-box-border p-3"
+                    >
+                        <Stack>
+                            <Field
+                                label={"Result " + (i + 1)}
+                                htmlFor={`${prefix}-result-${i}`}
+                            >
+                                <Input
+                                    id={`${prefix}-result-${i}`}
+                                    aria-label={"Result " + (i + 1)}
+                                    value={r.name}
+                                    maxLength={200}
+                                    onChange={(e) =>
+                                        edit({ name: e.target.value })
+                                    }
+                                />
+                            </Field>
+                            {r.bands.map((b, j) => {
+                                const update = (p: Partial<Band>) =>
+                                    edit({
+                                        bands: r.bands.map((item, k) =>
+                                            j === k ? { ...item, ...p } : item,
+                                        ),
+                                    });
+                                return (
+                                    <div
+                                        key={j}
+                                        className="flex items-center gap-2"
+                                    >
+                                        <Select
+                                            labelText="Roll condition"
+                                            value={b.kind}
+                                            options={[
+                                                {
+                                                    value: "below",
+                                                    label: "At most",
+                                                },
+                                                {
+                                                    value: "above",
+                                                    label: "At least",
+                                                },
+                                                {
+                                                    value: "between",
+                                                    label: "Between",
+                                                },
+                                                {
+                                                    value: "exact",
+                                                    label: "Exactly",
+                                                },
+                                                {
+                                                    value: "natural",
+                                                    label: "Natural",
+                                                },
+                                            ]}
+                                            onChange={(kind) =>
+                                                update({ kind })
+                                            }
+                                        />
+                                        <Input
+                                            aria-label="Roll total"
+                                            type="number"
+                                            value={b.value}
+                                            onChange={(e) =>
+                                                update({
+                                                    value: e.target.value,
+                                                })
+                                            }
+                                        />
+                                        {b.kind === "between" && (
+                                            <Input
+                                                aria-label="Through"
+                                                type="number"
+                                                value={b.end}
+                                                onChange={(e) =>
+                                                    update({
+                                                        end: e.target.value,
+                                                    })
+                                                }
+                                            />
+                                        )}
+                                        {r.bands.length > 1 && (
+                                            <Button
+                                                variant="ghost"
+                                                aria-label="Remove condition"
+                                                onClick={() =>
+                                                    edit({
+                                                        bands: r.bands.filter(
+                                                            (_, k) => k !== j,
+                                                        ),
+                                                    })
+                                                }
+                                            >
+                                                <Icon name="trash-2" />
+                                            </Button>
+                                        )}
+                                    </div>
+                                );
+                            })}
+                            <div>
+                                <Button
+                                    variant="ghost"
+                                    onClick={() =>
+                                        edit({
+                                            bands: [
+                                                ...r.bands,
+                                                {
+                                                    kind: "natural",
+                                                    value: "",
+                                                    end: "",
+                                                },
+                                            ],
+                                        })
+                                    }
+                                >
+                                    Add another condition
+                                </Button>
+                            </div>
+                            <SectionHeading level={4} variant="emphasis">
+                                Changes
+                            </SectionHeading>
+                            {!r.changes.length && (
+                                <Text variant="supporting">
+                                    No changes for this result.
+                                </Text>
+                            )}
+                            <ol className="grid gap-2">
+                                {r.changes.map((change, j) => (
+                                    <OutcomeChange
+                                        key={j}
+                                        rolled
+                                        onMoveUp={
+                                            j === 0
+                                                ? undefined
+                                                : () => {
+                                                      const changes = [
+                                                          ...r.changes,
+                                                      ];
+                                                      [
+                                                          changes[j - 1],
+                                                          changes[j],
+                                                      ] = [
+                                                          changes[j],
+                                                          changes[j - 1],
+                                                      ];
+                                                      edit({ changes });
+                                                  }
+                                        }
+                                        change={change}
+                                        outcomeNumber={number}
+                                        number={j + 1}
+                                        counters={counters}
+                                        slotTypes={[]}
+                                        onChange={(p) =>
+                                            edit({
+                                                changes: r.changes.map(
+                                                    (item, k) =>
+                                                        j === k
+                                                            ? { ...item, ...p }
+                                                            : item,
+                                                ),
+                                            })
+                                        }
+                                        onRemove={() =>
+                                            edit({
+                                                changes: r.changes.filter(
+                                                    (_, k) => k !== j,
+                                                ),
+                                            })
+                                        }
+                                    />
+                                ))}
+                            </ol>
+                            <InlineGroup>
+                                <Button
+                                    variant="ghost"
+                                    onClick={() =>
+                                        edit({
+                                            changes: [
+                                                ...r.changes,
+                                                {
+                                                    kind: "credits",
+                                                    mode: "add",
+                                                    amount: "1",
+                                                    counter: "",
+                                                    slotType: "",
+                                                },
+                                            ],
+                                        })
+                                    }
+                                >
+                                    Add change
+                                </Button>
+                                <Button
+                                    variant="ghost"
+                                    onClick={() =>
+                                        save({
+                                            ...table,
+                                            results: results.filter(
+                                                (_, j) => i !== j,
+                                            ),
+                                        })
+                                    }
+                                >
+                                    Remove result
+                                </Button>
+                            </InlineGroup>
+                        </Stack>
+                    </div>
+                );
+            })}
+            <div>
+                <Button
+                    variant="ghost"
+                    onClick={() =>
+                        save({
+                            ...table,
+                            results: [
+                                ...results,
+                                {
+                                    name: "",
+                                    bands: [addBand(!results.length)],
+                                    changes: [],
+                                },
+                            ],
+                        })
+                    }
+                >
+                    Add result
+                </Button>
+            </div>
+        </Stack>
+    );
+}
 function OutcomeChange({
+    onMoveUp,
+    rolled = false,
     change,
     outcomeNumber,
     number,
@@ -864,6 +1269,8 @@ function OutcomeChange({
     onChange,
     onRemove,
 }: {
+    onMoveUp?: () => void;
+    rolled?: boolean;
     change: Change;
     outcomeNumber: number;
     number: number;
@@ -873,10 +1280,27 @@ function OutcomeChange({
     onRemove: () => void;
 }) {
     const label = `Outcome ${outcomeNumber} change ${number}`;
+    const amountId = useId();
+    const amount = (
+        <Input
+            id={amountId}
+            aria-label={`${label} amount`}
+            type="number"
+            min={change.kind === "counter" || change.dice ? 0 : 1}
+            value={change.amount}
+            onChange={(event) => onChange({ amount: event.target.value })}
+        />
+    );
     return (
         <li className="rounded-box border border-box-border p-3">
             <div className="flex items-start gap-2">
-                <div className="grid min-w-0 flex-1 gap-2 sm:grid-cols-2">
+                <div
+                    className={
+                        rolled
+                            ? "grid min-w-0 flex-1 items-end gap-2 sm:grid-cols-3"
+                            : "grid min-w-0 flex-1 gap-2 sm:grid-cols-2"
+                    }
+                >
                     <Select
                         labelText={`${label} type`}
                         value={change.kind}
@@ -892,11 +1316,24 @@ function OutcomeChange({
                                 value: "trade_points_from_counter",
                                 label: "Add Trade Points from counter",
                             },
-                        ]}
+                        ].filter(
+                            (option) =>
+                                !rolled ||
+                                ["credits", "counter"].includes(option.value),
+                        )}
                         onChange={(value) =>
                             onChange({ kind: value as Change["kind"] })
                         }
                     />
+                    {rolled && (
+                        <Select
+                            labelText="Reward dice"
+                            placeholder="Fixed amount"
+                            value={change.dice || ""}
+                            options={diceOptions}
+                            onChange={(dice) => onChange({ dice })}
+                        />
+                    )}
                     {change.kind === "counter" && (
                         <>
                             <Select
@@ -934,18 +1371,26 @@ function OutcomeChange({
                             options={slotTypes}
                             onChange={(slotType) => onChange({ slotType })}
                         />
+                    ) : rolled ? (
+                        <Field
+                            label={change.dice ? "Add to roll" : "Amount"}
+                            htmlFor={amountId}
+                        >
+                            {amount}
+                        </Field>
                     ) : (
-                        <Input
-                            aria-label={`${label} amount`}
-                            type="number"
-                            min={change.kind === "counter" ? 0 : 1}
-                            value={change.amount}
-                            onChange={(event) =>
-                                onChange({ amount: event.target.value })
-                            }
-                        />
+                        amount
                     )}
                 </div>
+                {onMoveUp && (
+                    <Button
+                        variant="ghost"
+                        aria-label={`Move change ${number} up`}
+                        onClick={onMoveUp}
+                    >
+                        ↑
+                    </Button>
+                )}
                 <Button
                     variant="ghost"
                     className="shrink-0"
@@ -1011,6 +1456,7 @@ function readChange(value: unknown): Change | null {
             change.kind === "trade_points_from_counter"
                 ? change.kind
                 : "counter",
+        dice: string(change.dice),
         counter: string(change.counter),
         mode:
             change.mode === "add" || change.mode === "subtract"
@@ -1171,6 +1617,7 @@ export function readOutcome(value: unknown): Outcome | null {
     const outcome = record(value);
     if (!outcome) return null;
     return {
+        table: readTable(outcome.table),
         existing: string(outcome.existing),
         name: string(outcome.name),
         eligibilityCounter: string(outcome.eligibilityCounter),
@@ -1185,6 +1632,7 @@ export function readOutcome(value: unknown): Outcome | null {
             outcome.operation === "modify_weapon_profile" ||
             outcome.operation === "treat_model" ||
             outcome.operation === "model_check" ||
+            outcome.operation === "roll_for_result" ||
             outcome.operation === "record_action" ||
             outcome.operation === "generate_tactic" ||
             outcome.operation === "remove_effects" ||
@@ -1362,6 +1810,14 @@ function outcomeDetail(outcome: Outcome, props: ActionBuilderProps): string {
         return "Roll 2D6 against the acting fighter’s characteristic and apply the matching changes to the selected fighter.";
     if (outcome.operation === "model_check")
         return "Roll 2D6 against the acting fighter’s characteristic and change the selected fighter’s counter.";
+    if (outcome.operation === "roll_for_result")
+        return (
+            "Roll " +
+            (outcome.table?.dice || "d6").toUpperCase() +
+            " · " +
+            (outcome.table?.results.map((r) => r.name).join(", ") ||
+                "Add results")
+        );
     if (outcome.operation === "record_action")
         return outcome.guidance || "Record action only";
     if (outcome.operation === "generate_tactic")
@@ -2355,6 +2811,10 @@ export function ActionBuilder(props: ActionBuilderProps) {
                                                             label: "Test a characteristic for another fighter",
                                                         },
                                                         {
+                                                            value: "roll_for_result",
+                                                            label: "Roll for a result",
+                                                        },
+                                                        {
                                                             value: "record_action",
                                                             label: "Record action only",
                                                         },
@@ -3134,6 +3594,19 @@ export function ActionBuilder(props: ActionBuilderProps) {
                                                         }
                                                     />
                                                 </Field>
+                                            )}
+                                            {outcome.operation ===
+                                                "roll_for_result" && (
+                                                <RollEditor
+                                                    table={outcome.table}
+                                                    number={index + 1}
+                                                    counters={props.counters}
+                                                    save={(table) =>
+                                                        editOutcome(index, {
+                                                            table,
+                                                        })
+                                                    }
+                                                />
                                             )}
                                             {outcome.operation ===
                                                 "record_action" && (

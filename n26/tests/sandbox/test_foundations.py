@@ -75,6 +75,26 @@ def test_foundation_adopts_an_existing_compatible_action(default_pack):
     assert ritual_focus.check() == (2, 3)
 
 
+def test_previous_writer_can_create_fixed_rewards(default_pack):
+    from gyrinx.historical_state import historical_state
+    from n26.library import authoring
+    from n26.library.models import ApplyChange, Outcome
+
+    previous = historical_state([("library", "0147_action_foundation_key")]).apps
+    effects = authoring.apply_changes()
+    reward = authoring.give_gang_credits(5)
+    old = previous.get_model("library", "ApplyChange").objects.create(
+        pack_id=default_pack.pk,
+        apply_changes_id=effects.pk,
+        give_gang_credits_id=reward.pk,
+    )
+    outcome = previous.get_model("library", "Outcome").objects.create(
+        name="Fixed reward", pack_id=default_pack.pk, apply_changes_id=effects.pk
+    )
+    assert ApplyChange.objects.get(pk=old.pk).reward_dice == ""
+    assert Outcome.objects.get(pk=outcome.pk).roll_for_result_id is None
+
+
 def test_previous_revision_can_still_create_an_outcome(default_pack):
     from gyrinx.historical_state import historical_state
     from n26.library import authoring

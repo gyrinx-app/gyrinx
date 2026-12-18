@@ -463,6 +463,35 @@ class WeaponImprovementRank(Content):
         return str(self.trait)
 
 
+class RollForResult(Content):
+    """Roll on an action table after the player confirms any adjustments."""
+
+    family = Family.FOUNDATION
+    dice = models.CharField(max_length=4)
+    modifiers = models.JSONField(default=list, blank=True)
+    results: ModelObjects[RollResult]
+
+    def __str__(self):
+        return f"Roll {self.dice.upper()} for a result"
+
+
+class RollResult(Content):
+    """One named result, reachable through one or more roll ranges."""
+
+    family = Family.FOUNDATION
+    table = models.ForeignKey(
+        RollForResult, on_delete=models.CASCADE, related_name="results"
+    )
+    name = models.CharField(max_length=200)
+    bands = models.JSONField()
+    effects = models.OneToOneField(
+        "library.ApplyChanges", on_delete=models.PROTECT, related_name="roll_result"
+    )
+
+    def __str__(self):
+        return self.name
+
+
 class Outcome(Content):
     """A named result an action may produce, with one typed operation."""
 
@@ -502,6 +531,13 @@ class Outcome(Content):
     )
     model_check = models.OneToOneField(
         "library.ModelCheck",
+        on_delete=models.PROTECT,
+        null=True,
+        blank=True,
+        related_name="outcome",
+    )
+    roll_for_result = models.OneToOneField(
+        RollForResult,
         on_delete=models.PROTECT,
         null=True,
         blank=True,
@@ -569,6 +605,7 @@ class Outcome(Content):
                         "improve_weapon",
                         "generate_gang_tactic",
                         "record_action",
+                        "roll_for_result",
                         "remove_selected_effects",
                     )
                 ),
@@ -590,6 +627,7 @@ class Outcome(Content):
             or self.change_fittings
             or self.improve_weapon
             or self.modify_weapon_profile
+            or self.roll_for_result
             or self.record_action
             or self.generate_gang_tactic
             or self.remove_selected_effects
@@ -1187,6 +1225,7 @@ class RemovePicks(Content):
 class ApplyChange(Content):
     """One typed change in an apply-changes outcome, in execution order."""
 
+    reward_dice = models.CharField(max_length=4, blank=True, default="", db_default="")
     apply_changes = models.ForeignKey(
         ApplyChanges, on_delete=models.CASCADE, related_name="changes"
     )
