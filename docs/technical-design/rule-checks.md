@@ -42,7 +42,7 @@ is still custom code; it is one program instead of a new script per rule.
 | `scripts/rule_checks.py` `n26-apps` | AST of `AppConfig.name` and `label` in the three `n26/*/apps.py` files, and of `INSTALLED_APPS` in `gyrinx/settings.py` | pre-commit `rule-checks` via `scripts/rule_checks.sh`; ci-checks; `gyrinx/tests/test_rule_checks.py` | Landed. Labels `n26`, `library`, and `designsystem`. `n26.core` before `django_cotton_ui`. |
 | `scripts/rule_checks.py` `spec-within` | AST of `within=` on `Spec(...)` in `n26/library/specs.py` against `LEAF_KINDS` string values in `n26/library/views.py` | pre-commit `rule-checks` via `scripts/rule_checks.sh`; ci-checks; `gyrinx/tests/test_rule_checks.py` | Landed. `create_slot` is the named exception. A custom view that forgets `carrier=` is outside the check. |
 | `scripts/rule_checks.py` `setting-groups` | AST of module-level `@setting_group` classes under `n26/core/models/` against name imports in `n26/core/models/__init__.py` | pre-commit `rule-checks` via `scripts/rule_checks.sh`; ci-checks; `gyrinx/tests/test_rule_checks.py` | Landed. Bare or called, a name or an attribute. `__all__` is not the import. A sibling name from the same module does not stand in for this class. |
-| `scripts/rule_checks.py` `icon-class` | `class` attributes in `*.html` under `gyrinx/`, `n23/`, and `n26/`; rejects a `bi` token followed by `bi-` | pre-commit `rule-checks` via `scripts/rule_checks.sh`; ci-checks; `gyrinx/tests/test_rule_checks.py` | Landed. Prose, `<code>`, `{# #}`, `{% comment %}`, and `<!-- -->` are not the attribute. `{% verbatim %}` still fails. A `bi bi-` inside `{% %}` is not a class token. `scripts/lint_templates.py` matches the same class and stays unwired. |
+| `scripts/rule_checks.py` `icon-class` | `class` attributes in `*.html` under `gyrinx/`, `n23/`, and `n26/`; rejects a `bi` token followed by `bi-`, and the exact tokens `bi-check-circle` and `bi-plus-circle` | pre-commit `rule-checks` via `scripts/rule_checks.sh`; ci-checks; `gyrinx/tests/test_rule_checks.py` | Landed. Replacements are `bi-check-lg` and `bi-plus-lg`. A `bi bi-` whose name is one of those is one finding. `bi-check-circle-fill` and `bi-plus-circle-fill` are different names. Prose, `<code>`, `{# #}`, `{% comment %}`, and `<!-- -->` are not the attribute. `{% verbatim %}` still fails. A token inside `{% %}` is not a class token. `scripts/lint_templates.py` matches the same classes and stays unwired. |
 | `scripts/rule_checks.py` `badge-class` | `class` attributes in `*.html` under `gyrinx/`, `n23/`, and `n26/`; rejects a colour `bg-*` token beside `badge` | pre-commit `rule-checks` via `scripts/rule_checks.sh`; ci-checks; `gyrinx/tests/test_rule_checks.py` | Landed. `text-bg-*` stays. `bg-opacity-*`, `bg-transparent`, `bg-body*`, and `bg-gradient` are not colour utilities. Prose, `<code>`, `{# #}`, `{% comment %}`, and `<!-- -->` are not the attribute. `{% verbatim %}` still fails. A token inside `{% %}` is not a class token. `scripts/lint_templates.py` matches a narrower double-quoted set and stays unwired. |
 | `performance_view_queries.json` | exact query-count snapshot | pytest `n23/core/tests/test_performance_view_queries.py` | No. Needs a request. |
 | N26 query-growth tests | count stays flat as the gang grows | pytest under `n26/tests/` | No. |
@@ -179,12 +179,17 @@ imports stay with Reactor.
   cross-line span there. It reads an unclosed `{#` in `*.html` under
   `gyrinx/`, `n23/`, and `n26/`.
 - Bootstrap Icons are one hyphenated class (`bi-pencil`). The icon font
-  reads that class on its own. `python scripts/rule_checks.py icon-class`
-  rejects `bi bi-` inside a `class` attribute in `*.html` under `gyrinx/`,
-  `n23/`, and `n26/`. Prose, `<code>`, `{# #}`, `{% comment %}`, and
-  `<!-- -->` are not that attribute. `{% verbatim %}` is rendered text, so
-  a class there still fails. A `bi bi-` inside `{% %}` is not a class
-  token. `scripts/lint_templates.py` matches the same class and is not run.
+  reads that class on its own. `bi-check-circle` and `bi-plus-circle` are
+  removed; the icons are `bi-check-lg` and `bi-plus-lg`.
+  `python scripts/rule_checks.py icon-class` rejects `bi bi-` and those
+  exact names inside a `class` attribute in `*.html` under `gyrinx/`,
+  `n23/`, and `n26/`. A `bi bi-` whose name is removed is one finding, and
+  it names the `lg` replacement. A `}` that closes `{% %}` is a token
+  boundary, so `{% else %}bi bi-plus-circle` is that same finding. Prose,
+  `<code>`, `{# #}`, `{% comment %}`,
+  and `<!-- -->` are not that attribute. `{% verbatim %}` is rendered text,
+  so a class there still fails. A token inside `{% %}` is not a class
+  token. `scripts/lint_templates.py` matches the same classes and is not run.
 - Badges use `text-bg-*`. `bg-*` alone sets the background and leaves the
   text colour, so the badge fails dark-mode contrast.
   `python scripts/rule_checks.py badge-class` rejects a colour `bg-*`
@@ -206,7 +211,8 @@ imports stay with Reactor.
 - Alpine in N26 templates must not rise (`python scripts/rule_checks.py alpine`).
 - N26 island design utilities are a separate ratchet (Reactor).
 - `scripts/lint_templates.py` flags old class names and is not run. The
-  `bi bi-` pattern is `icon-class`. The badge `bg-*` pattern is
+  `bi bi-` pattern and the removed names `bi-check-circle` and
+  `bi-plus-circle` are `icon-class`. The badge `bg-*` pattern is
   `badge-class`. Do not hook the rest of that script.
 
 ### File and path rules
@@ -735,17 +741,25 @@ scripts it deletes. Do not combine them.
     (`scripts/rule_checks/rules/icon_class.py`) reads `*.html` under
     `gyrinx/`, `n23/`, and `n26/`. A `class` attribute whose tokens are
     `bi` then `bi-…` fails. The icon font reads the hyphenated class on
-    its own. Prose, `<code>`, `{# #}`, `{% comment %}`, and `<!-- -->`
+    its own. The exact tokens `bi-check-circle` and `bi-plus-circle`
+    fail too; the replacements are `bi-check-lg` and `bi-plus-lg`.
+    `bi-check-circle-fill` and `bi-plus-circle-fill` are different names.
+    `class="bi bi-plus-circle"` is one finding, and it names `bi-plus-lg`:
+    a second finding would tell the author to write the removed name.
+    A `}` that closes `{% %}` is a token boundary, so
+    `{% else %}bi bi-plus-circle` is that same finding and does not leave
+    `bi bi-plus-lg` behind.
+    Prose, `<code>`, `{# #}`, `{% comment %}`, and `<!-- -->`
     are not that attribute. The comment closer is the exact tag
     `{% endcomment %}`. A `{# #}` that contains `{% comment %}` does not
     open a block. `{% verbatim %}` is rendered text, so a class there
-    still fails. A `bi bi-` inside `{% %}` is not a class token; `{{ }}`
+    still fails. A token inside `{% %}` is not a class token; `{{ }}`
     is output, so a literal there still fails. A `class=` inside another
     attribute's quotes is not the element's class. A `<!--` inside
     `{# #}` or `{% comment %}` does not open an HTML comment. `--self-test` uses
     `scripts/rule_checks/examples/icon-class/`. The same `rule-checks`
     hook and ci-checks step run it. The hook's `files` pattern already
-    includes `*.html`. `scripts/lint_templates.py` matches the same class
+    includes `*.html`. `scripts/lint_templates.py` matches the same classes
     and stays unwired.
 22. **Gallery demo slugs.** Done. `gallery-demos` also rejects two
     `*.html` files in one directory under

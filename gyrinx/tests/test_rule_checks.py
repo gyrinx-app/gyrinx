@@ -1855,6 +1855,145 @@ def test_icon_class_rejects_space_separated_bootstrap_icons(
     assert out.count("icon-class: error:") == 1
 
 
+def test_icon_class_rejects_removed_circle_icons(tmp_path, monkeypatch, capsys):
+    """bi-check-circle and bi-plus-circle fail. The lg and -fill names do not."""
+    runner = _load_runner()
+    monkeypatch.setattr(runner, "repo_root", lambda: tmp_path)
+
+    def check(files: dict[str, str]) -> tuple[int, str]:
+        for path in tmp_path.rglob("*.html"):
+            path.unlink()
+        for rel, text in files.items():
+            path = tmp_path / rel
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_text(text)
+        code = runner.main(["icon-class"])
+        return code, capsys.readouterr().out
+
+    clean = (
+        '<i class="bi-plus-lg" aria-hidden="true"></i>\n'
+        '<i class="bi-check-lg" aria-hidden="true"></i>\n'
+        '<i class="bi-plus-circle-fill" aria-hidden="true"></i>\n'
+        '<i class="bi-check-circle-fill" aria-hidden="true"></i>\n'
+        '<i class="bi-info-circle" aria-hidden="true"></i>\n'
+        "<p>\n"
+        "    <code>bi-plus-circle</code>\n"
+        '    <code>class="bi-check-circle"</code>\n'
+        "</p>\n"
+        '<div class="btn {% if el == "bi-plus-circle" %}on{% endif %}"></div>\n'
+    )
+    code, out = check({"n23/core/templates/core/icon.html": clean})
+    assert code == 0, out
+    assert "icon-class: ok" in out
+
+    code, out = check(
+        {
+            "n23/core/templates/core/icon.html": (
+                '<p>keep</p>\n<i class="bi-plus-circle" aria-hidden="true"></i>\n'
+            )
+        }
+    )
+    assert code == 1
+    assert (
+        "icon-class: error: n23/core/templates/core/icon.html:2: "
+        'class uses "bi-plus-circle"; write "bi-plus-lg". '
+        "bi-plus-circle is removed."
+    ) in out
+    assert out.count("icon-class: error:") == 1
+
+    code, out = check(
+        {
+            "gyrinx/templates/icon.html": "<i class='bi-check-circle'></i>\n",
+            "n26/core/templates/n26/icon.html": (
+                '<i class="me-1 bi-check-circle" aria-hidden="true"></i>\n'
+            ),
+            "docs/note.html": '<i class="bi-plus-circle"></i>\n',
+        }
+    )
+    assert code == 1
+    assert (
+        "icon-class: error: gyrinx/templates/icon.html:1: "
+        'class uses "bi-check-circle"; write "bi-check-lg". '
+        "bi-check-circle is removed."
+    ) in out
+    assert (
+        "icon-class: error: n26/core/templates/n26/icon.html:1: "
+        'class uses "bi-check-circle"; write "bi-check-lg".'
+    ) in out
+    assert "docs/note.html" not in out
+    assert out.count("icon-class: error:") == 2
+
+    code, out = check(
+        {"n23/core/templates/core/icon.html": '<i class="bi bi-plus-circle"></i>\n'}
+    )
+    assert code == 1
+    assert (
+        'class uses "bi bi-plus-circle"; write "bi-plus-lg". '
+        "The icon is the hyphenated class. bi-plus-circle is removed."
+    ) in out
+    assert 'write "bi-plus-circle"' not in out
+    assert out.count("icon-class: error:") == 1
+
+    code, out = check(
+        {
+            "n23/core/templates/core/icon.html": (
+                '<i class="bi bi-check-circle bi-plus-circle"></i>\n'
+                '<i class="bi-plus-circle{{ extra }}"></i>\n'
+                '<i class="bi bi-plus-circle{{ extra }}"></i>\n'
+                '<i class="{% if on %}bi-check-circle{% else %}bi-check-lg{% endif %}"></i>\n'
+            )
+        }
+    )
+    assert code == 1
+    assert (
+        'class uses "bi bi-check-circle"; write "bi-check-lg". '
+        "The icon is the hyphenated class. bi-check-circle is removed."
+    ) in out
+    assert 'class uses "bi-plus-circle"; write "bi-plus-lg".' in out
+    assert (
+        'class uses "bi-plus-circle{{ extra }}"; write "bi-plus-lg{{ extra }}". '
+        "bi-plus-circle is removed."
+    ) in out
+    assert (
+        'class uses "bi bi-plus-circle{{ extra }}"; write "bi-plus-lg{{ extra }}". '
+        "The icon is the hyphenated class. bi-plus-circle is removed."
+    ) in out
+    assert "n23/core/templates/core/icon.html:4:" in out
+    assert 'write "bi-check-circle"' not in out
+    assert 'write "bi-plus-circle"' not in out
+    assert out.count("icon-class: error:") == 5
+
+    code, out = check(
+        {
+            "n23/core/templates/core/icon.html": (
+                '<i class="{% if on %}bi bi-plus-circle{% else %}bi bi-pencil{% endif %}"></i>\n'
+                '<i class="{% else %}bi bi-plus-lg"></i>\n'
+            )
+        }
+    )
+    assert code == 1
+    assert (
+        'class uses "bi bi-plus-circle"; write "bi-plus-lg". '
+        "The icon is the hyphenated class. bi-plus-circle is removed."
+    ) in out
+    assert 'class uses "bi bi-pencil"; write "bi-pencil".' in out
+    assert 'class uses "bi bi-plus-lg"; write "bi-plus-lg".' in out
+    assert 'write "bi-plus-circle"' not in out
+    assert "bi bi-plus-lg" in out
+    assert out.count("icon-class: error:") == 3
+
+    hidden = (
+        '{# class="bi-plus-circle" #}\n'
+        "{% comment %}\n"
+        '<i class="bi-check-circle"></i>\n'
+        "{% endcomment %}\n"
+        '<!-- <i class="bi-plus-circle"></i> -->\n'
+        '<i class="bi-check-lg"></i>\n'
+    )
+    code, out = check({"n23/core/templates/core/icon.html": hidden})
+    assert code == 0, out
+
+
 def test_badge_class_rejects_colour_background_on_a_badge(
     tmp_path, monkeypatch, capsys
 ):
