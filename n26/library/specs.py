@@ -425,6 +425,7 @@ def _build_registry():
         RankAllowanceRule,
         RankTable,
         RankThreshold,
+        RecordAction,
         RecruitmentAllowanceRule,
         RemovePicks,
         RemoveSelectedEffects,
@@ -1295,6 +1296,12 @@ def _build_registry():
             model=RankThreshold,
         ),
         Spec(
+            authoring.record_action,
+            {"guidance": Text(source=(RecordAction, "guidance"))},
+            model=RecordAction,
+            identity="guidance",
+        ),
+        Spec(
             authoring.generate_gang_tactic, {}, model=GenerateGangTactic, identity=None
         ),
         Spec(
@@ -1636,6 +1643,9 @@ def _build_registry():
                 ),
                 "model_check": One(
                     model=ModelCheck, source=(Outcome, "model_check"), optional=True
+                ),
+                "record_action": One(
+                    model=RecordAction, source=(Outcome, "record_action"), optional=True
                 ),
                 "generate_gang_tactic": One(
                     model=GenerateGangTactic,

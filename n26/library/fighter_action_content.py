@@ -16,6 +16,7 @@ def is_standard_action(action, name):
     return (
         action.name.casefold() == name.casefold()
         and not action.qualifier
+        and action.foundation_key is None
         and action.pack.is_default
     )
 

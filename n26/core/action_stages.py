@@ -45,7 +45,10 @@ from n26.core.action_records import (
     eligible_outcomes,
     preview_changes_review,
     quote_for,
+    record_only_receipt,
+    record_only_undo_snapshot,
     train_undo_snapshot,
+    undoable_record_only_receipt,
     visit_only_receipt,
     visit_undo_snapshot,
 )
@@ -71,10 +74,13 @@ from n26.library.models import (
     ImproveWeapon,
     ModelCheck,
     ModifyWeaponProfile,
+    RecordAction,
     RemoveSelectedEffects,
     ResolveAdvancement,
     TreatModel,
 )
+
+_REVIEW_WITHOUT_SELECTION = (ApplyChanges, RecordAction)
 
 
 @dataclass
@@ -205,6 +211,7 @@ def _outcomes(action):
             "outcome__model_check",
             "outcome__treat_model",
             "outcome__generate_gang_tactic",
+            "outcome__record_action",
         )
     ]
 
@@ -232,6 +239,8 @@ def _description(outcome):
         )
     if isinstance(configured, (ModelCheck, TreatModel)):
         return "Choose another fighter and resolve the check."
+    if isinstance(configured, RecordAction):
+        return configured.guidance
     if isinstance(configured, GenerateGangTactic):
         return "Generate one Gang Tactic from a table available to the gang."
     if isinstance(configured, RemoveSelectedEffects):
@@ -263,7 +272,9 @@ def _steps(
     configured = outcome.operation if outcome else None
     choice = [("start", "Choice")] if _has_outcome_choice(outcomes, record) else []
     skipped = {}
-    if isinstance(configured, ResolveAdvancement):
+    if stage == "done" and record and record_only_receipt(record):
+        stages = [*choice, ("review", "Review"), ("done", "Completed")]
+    elif isinstance(configured, ResolveAdvancement):
         from n26.core.promotions import replaces_roll
 
         if promotion is None:
@@ -301,7 +312,10 @@ def _steps(
             else (
                 [("choose", "Selection")]
                 if configured is None
-                and any(not item.apply_changes_id for item in outcomes)
+                and any(
+                    not (item.apply_changes_id or item.record_action_id)
+                    for item in outcomes
+                )
                 else []
             )
         )
@@ -729,6 +743,13 @@ def _review_choice(record, *, include_roll=True):
     target = record.review.get("target", {})
     if not isinstance(target, dict):
         return None
+    if target.get("record_only") is True:
+        return {
+            "label": "",
+            "title": target["outcome_name"],
+            "description": target["guidance"],
+            "meta": "",
+        }
     if "expires_with" in target:
         return {
             "label": "",
@@ -926,6 +947,7 @@ def _applied_facts(record):
             configured,
             (
                 RemoveSelectedEffects,
+                RecordAction,
                 GenerateGangTactic,
                 ModelCheck,
                 TreatModel,
@@ -1050,7 +1072,7 @@ def action_start(command, fighter, action_id):
                 ):
                     return navigate(flow_url(fighter, record, "resume"))
                 record = op.save_action_choices(record, outcome=outcome, terms={})
-                if isinstance(outcome.operation, ApplyChanges):
+                if isinstance(outcome.operation, _REVIEW_WITHOUT_SELECTION):
                     record = op.review_action(
                         record, outcome=outcome, terms=record.terms
                     )
@@ -1137,7 +1159,7 @@ def _single_outcome_step(command, fighter, record, *, start, start_form=None):
     from n26.core.advancement_stages import advancement_step
 
     configured = record.outcome.operation
-    if isinstance(configured, ApplyChanges):
+    if isinstance(configured, _REVIEW_WITHOUT_SELECTION):
         return _review(
             command,
             fighter,
@@ -1276,6 +1298,29 @@ def action_flow(command, fighter, record_id, step):
     if record.state == ActionRecord.State.UNDONE:
         command.notice("info", "This action was undone.")
         return navigate(record_home(fighter, record, command.actor))
+    if record_only_receipt(record):
+        if step == "undo":
+            if not undoable_record_only_receipt(record):
+                raise Http404("No undo for this action use")
+            return _undo(command, fighter, record)
+        if step != "done":
+            return navigate(flow_url(fighter, record, "done"))
+        return _page(
+            command,
+            fighter,
+            record.action,
+            record=record,
+            stage="done",
+            review_choice=_review_choice(record),
+            receipt=receipt_lines(record),
+            payment_tallies=_review_payments(record) if record.payment_id else (),
+            post_cycle_warning=record.review.get("cycle_warning", ""),
+            show_outcome=False,
+            undo_href=flow_url(fighter, record, "undo")
+            if undoable_record_only_receipt(record)
+            else "",
+            undo_label=f"Undo {record.review['action_name']}",
+        )
     if step == "undo":
         return _undo(command, fighter, record)
     if (
@@ -1348,7 +1393,9 @@ def action_flow(command, fighter, record_id, step):
         if len(outcomes) == 1:
             (outcome,) = outcomes
             first_step = (
-                "review" if isinstance(outcome.operation, ApplyChanges) else "choose"
+                "review"
+                if isinstance(outcome.operation, _REVIEW_WITHOUT_SELECTION)
+                else "choose"
             )
             if step != first_step:
                 return navigate(flow_url(fighter, record, first_step))
@@ -1376,7 +1423,8 @@ def action_flow(command, fighter, record_id, step):
             if record.state == ActionRecord.State.COMPLETED
             else (
                 "review"
-                if record.review or isinstance(record.outcome.operation, ApplyChanges)
+                if record.review
+                or isinstance(record.outcome.operation, _REVIEW_WITHOUT_SELECTION)
                 else (
                     "skill"
                     if isinstance(record.outcome.operation, ResolveAdvancement)
@@ -1507,7 +1555,7 @@ def action_flow(command, fighter, record_id, step):
                 record=record,
                 correction=correction,
             )
-    if isinstance(configured, ApplyChanges):
+    if isinstance(configured, _REVIEW_WITHOUT_SELECTION):
         return navigate(flow_url(fighter, record, "review"))
     from n26.core.advancement_stages import advancement_step
 
@@ -1544,7 +1592,7 @@ def _choose_outcome(command, fighter, record, outcomes):
         try:
             with nullcontext(command.op) as op:
                 record = op.save_action_choices(record, outcome=outcome, terms={})
-                if isinstance(outcome.operation, ApplyChanges):
+                if isinstance(outcome.operation, _REVIEW_WITHOUT_SELECTION):
                     record = op.review_action(
                         record, outcome=outcome, terms=record.terms
                     )
@@ -1912,6 +1960,7 @@ def _choose_augmentation(
 def _review(command, fighter, record, *, correction, start_form=None, start=None):
     from n26.core.post_cycle import PostCycleActionReview, action_review
 
+    record_only = isinstance(record.outcome.operation, RecordAction)
     applies_changes = isinstance(record.outcome.operation, ApplyChanges)
     generates_tactic = isinstance(record.outcome.operation, GenerateGangTactic)
     other_tables = False
@@ -1926,6 +1975,7 @@ def _review(command, fighter, record, *, correction, start_form=None, start=None
         and not correction
         and (
             applies_changes
+            or record_only
             or removes_effects
             or generates_tactic
             or checks_model
@@ -1972,7 +2022,7 @@ def _review(command, fighter, record, *, correction, start_form=None, start=None
     outcomes = [] if train else eligible_outcomes(record.action, fighter)
     change_href = ""
     if not train:
-        if applies_changes:
+        if applies_changes or record_only:
             if start is None and _has_outcome_choice(outcomes, record):
                 change_href = flow_url(fighter, record, "outcome")
         elif (not generates_tactic or other_tables) and not (
@@ -2070,6 +2120,7 @@ def _review(command, fighter, record, *, correction, start_form=None, start=None
                         if warning
                         and (
                             removes_effects
+                            or record_only
                             or modifies_weapon
                             or changes_fittings
                             or checks_model
@@ -2111,6 +2162,8 @@ def _review(command, fighter, record, *, correction, start_form=None, start=None
         if cycle_review.limit is not None
         else ""
     )
+    if cycle_review.limit == 1:
+        usage = f"Fighters this cycle: {cycle_review.count} of 1."
     roll_label = "Confirm"
     if (
         isinstance(record.review.get("target"), dict)
@@ -2138,6 +2191,7 @@ def _review(command, fighter, record, *, correction, start_form=None, start=None
         outcome_description=_description(record.outcome),
         review_choice=_review_choice(record),
         show_outcome=not train
+        and not record_only
         and not checks_model
         and not changes_fittings
         and not modifies_weapon
@@ -2171,6 +2225,8 @@ def _review(command, fighter, record, *, correction, start_form=None, start=None
             if warning and credit_rewards
             else "Continue anyway"
             if warning
+            else f"Record {record.action}"
+            if record_only
             else roll_label
         ),
         submit_variant="danger" if record.terms.get("plan") == "decline" else "success",
@@ -2181,13 +2237,16 @@ def _undo(command, fighter, record):
     from n26.core.advancements import advancement_undo_snapshot
     from n26.core.allowances import allowance_hold_reason
 
-    train = is_standard_action(record.action, TRAIN)
+    record_only = undoable_record_only_receipt(record)
+    train = not record_only and is_standard_action(record.action, TRAIN)
     credit_action = credit_only_receipt(record)
     visit = visit_only_receipt(record)
     weapon = weapon_profile_actions.receipt(record)
     treatment = treatment_receipt(record)
     subject = (
-        "training"
+        record.review["action_name"]
+        if record_only
+        else "training"
         if train
         else record.review.get("action_name", str(record.action))
         if credit_action or treatment or weapon
@@ -2211,18 +2270,20 @@ def _undo(command, fighter, record):
             "Training undone. 2 XP removed."
             if train
             else f"{subject} undone."
-            if credit_action or visit or treatment or weapon
+            if record_only or credit_action or visit or treatment or weapon
             else "Advancement undone. Its earned use is waiting again.",
         )
         home = record_home(fighter, record, command.actor)
-        if (credit_action or visit or treatment or weapon) and home != reverse(
-            "n26-edit-fighter", args=[fighter.pk]
-        ):
+        if (
+            record_only or credit_action or visit or treatment or weapon
+        ) and home != reverse("n26-edit-fighter", args=[fighter.pk]):
             home += "?actions=recorded"
         return navigate(home)
     try:
         expected = (
-            train_undo_snapshot(record)
+            record_only_undo_snapshot(record)
+            if record_only
+            else train_undo_snapshot(record)
             if train
             else credit_undo_snapshot(record)
             if credit_action
@@ -2249,6 +2310,11 @@ def _undo(command, fighter, record):
                     "after": expected["after"],
                 }
             ],
+        }
+    elif record_only:
+        facts = {
+            "undo_label": label,
+            "undo_detail": "Recorded actions will show this action as undone.",
         }
     elif visit:
         facts = {

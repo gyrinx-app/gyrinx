@@ -5,7 +5,7 @@ from dataclasses import asdict, dataclass
 from uuid import uuid4
 
 from django.core import signing
-from django.db.models import Count, F, Q
+from django.db.models import Count, F, Min, Q
 from django.urls import reverse
 
 from n26 import flags
@@ -259,16 +259,22 @@ def action_review(record):
             limit += bonus.amount
             details.append(f"{entry.source} adds {bonus.amount} to the limit.")
         limit_details = tuple(details)
-        count = (
-            completed.filter(action=record.action)
-            .order_by()
-            .values("fighter")
-            .distinct()
-            .count()
-        )
+        uses = completed.filter(action=record.action)
+        if limit == 1:
+            summary = uses.aggregate(
+                count=Count("fighter_id", distinct=True), fighter=Min("fighter__name")
+            )
+            count = summary["count"]
+        else:
+            count = uses.order_by().values("fighter").distinct().count()
         if count >= limit and record.action_id not in prior:
+            if limit == 1 and count == 1:
+                warnings.append(
+                    f"{summary['fighter']} already took {record.action} in {record.cycle.name}."
+                )
+            unit = "fighter" if limit == 1 else "fighters"
             warnings.append(
-                f"This gang has reached its limit of {limit} fighters for {record.action} this cycle."
+                f"This gang has reached its limit of {limit} {unit} for {record.action} this cycle."
             )
     if additional_use:
         limit_details = (

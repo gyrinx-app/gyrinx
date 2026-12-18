@@ -1169,6 +1169,7 @@ def create_outcome(
     resolve_advancement=None,
     apply_changes=None,
     fighter_details=None,
+    record_action=None,
     **kwargs,
 ):
     """A reusable named result with one typed operation configuration."""
@@ -1180,6 +1181,7 @@ def create_outcome(
         "ModifyWeaponProfile": "modify_weapon_profile",
         "ChangeFittings": "change_fittings",
         "ImproveWeapon": "improve_weapon",
+        "RecordAction": "record_action",
         "GenerateGangTactic": "generate_gang_tactic",
         "RemoveSelectedEffects": "remove_selected_effects",
         "AugmentCarriedItem": "augment_carried_item",
@@ -1193,6 +1195,7 @@ def create_outcome(
         "change_fittings": change_fittings,
         "improve_weapon": improve_weapon,
         "generate_gang_tactic": generate_gang_tactic,
+        "record_action": record_action,
         "remove_selected_effects": remove_selected_effects,
         "augment_carried_item": augment_carried_item,
         "resolve_advancement": resolve_advancement,
@@ -1462,6 +1465,16 @@ def model_check(
     configured.cycle_injuries.set(cycle_injuries)
     configured.conflicting_actions.set(conflicting_actions)
     return configured
+
+
+@guarded_write
+def record_action(guidance="", **kwargs):
+    from n26.library.models import RecordAction
+
+    result = RecordAction(guidance=guidance, **kwargs)
+    result.full_clean()
+    result.save()
+    return result
 
 
 @guarded_write

@@ -169,6 +169,14 @@ class Action(Content, Assignable, UsableBy):
         default=False,
         help_text="Start this action from an ended cycle’s post-cycle sequence.",
     )
+    foundation_key = models.SlugField(
+        max_length=80,
+        null=True,
+        blank=True,
+        editable=False,
+        db_index=False,
+        help_text="Identifies a seeded action across changes to its display name.",
+    )
     # Old application versions omit this column. NULL preserves their outcome settings.
     warn_selected_fighter_action = models.BooleanField(
         default=False,
@@ -217,6 +225,10 @@ class Action(Content, Assignable, UsableBy):
                 Lower("name"),
                 Lower("qualifier"),
                 name="action_unique_per_pack",
+            ),
+            models.UniqueConstraint(
+                fields=["pack", "foundation_key"],
+                name="action_foundation_unique_per_pack",
             ),
             models.CheckConstraint(
                 condition=models.Q(requires_ended_cycle=False)
@@ -495,6 +507,13 @@ class Outcome(Content):
         blank=True,
         related_name="outcome",
     )
+    record_action = models.OneToOneField(
+        "library.RecordAction",
+        on_delete=models.PROTECT,
+        null=True,
+        blank=True,
+        related_name="outcome",
+    )
     generate_gang_tactic = models.OneToOneField(
         "library.GenerateGangTactic",
         on_delete=models.PROTECT,
@@ -549,6 +568,7 @@ class Outcome(Content):
                         "change_fittings",
                         "improve_weapon",
                         "generate_gang_tactic",
+                        "record_action",
                         "remove_selected_effects",
                     )
                 ),
@@ -570,6 +590,7 @@ class Outcome(Content):
             or self.change_fittings
             or self.improve_weapon
             or self.modify_weapon_profile
+            or self.record_action
             or self.generate_gang_tactic
             or self.remove_selected_effects
         )
@@ -902,6 +923,22 @@ class ModelCheck(Content):
                 raise ValidationError(
                     "Choose a destination profile of the selected model type."
                 )
+
+
+class RecordAction(Content):
+    authoring_definition = (
+        "Record who performed the action without applying a result to the roster."
+    )
+
+    family = Family.FOUNDATION
+    guidance = models.CharField(
+        max_length=300,
+        blank=True,
+        help_text="Explain what recording the action means for the player.",
+    )
+
+    def __str__(self):
+        return self.guidance or "Record action only"
 
 
 class GenerateGangTactic(Content):

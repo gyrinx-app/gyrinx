@@ -24,6 +24,139 @@ def author(client):
     return user
 
 
+@pytest.mark.django_db(transaction=True)
+def test_two_staff_can_install_ritual_focus_together(default_pack):
+    from concurrent.futures import ThreadPoolExecutor
+    from threading import Barrier
+
+    from django.db import connections
+
+    from n26.library import authoring, ritual_focus
+    from n26.library.models import Action, Modifier
+
+    authoring.create_pickable(
+        ritual_focus.VARIANT, authoring.create_slot_type("Variant")
+    )
+    ready = Barrier(2)
+
+    def install():
+        try:
+            ready.wait(timeout=10)
+            ritual_focus.create()
+        finally:
+            connections.close_all()
+
+    with ThreadPoolExecutor(max_workers=2) as workers:
+        futures = [workers.submit(install) for _ in range(2)]
+        for future in futures:
+            future.result(timeout=20)
+    assert ritual_focus.check() == (3, 3)
+    action = Action.objects.get(foundation_key=ritual_focus.KEY)
+    assert Modifier.objects.filter(adds_assignable__action=action).count() == 2
+
+
+def test_foundation_adopts_an_existing_compatible_action(default_pack):
+    from n26.library import authoring, ritual_focus
+
+    outcome = authoring.create_outcome("Volunteer", authoring.record_action())
+    action = authoring.create_action(
+        ritual_focus.NAME,
+        "post_cycle",
+        outcomes=[outcome],
+        requires_ended_cycle=True,
+        cycle_fighter_limit=2,
+    )
+    ritual_focus.create()
+    action.refresh_from_db()
+    assert action.foundation_key == ritual_focus.KEY
+    assert action.cycle_fighter_limit == 2
+    authoring.revise(action, name="Volunteer")
+    ritual_focus.create()
+    assert ritual_focus.check() == (2, 3)
+
+
+def test_previous_revision_can_still_create_an_outcome(default_pack):
+    from gyrinx.historical_state import historical_state
+    from n26.library import authoring
+    from n26.library.models import Outcome
+
+    previous = historical_state(
+        [("library", "0145_action_selected_fighter_warning")]
+    ).apps
+    old_outcomes = previous.get_model("library", "Outcome").objects
+    configured = authoring.generate_gang_tactic()
+    old = old_outcomes.create(
+        name="Previous writer",
+        pack_id=default_pack.pk,
+        generate_gang_tactic_id=configured.pk,
+    )
+    assert Outcome.objects.get(pk=old.pk).record_action_id is None
+    assert old_outcomes.get(pk=old.pk).generate_gang_tactic_id == configured.pk
+
+
+def test_ritual_focus_completes_after_variant_creation_and_preserves_edits(
+    default_pack,
+):
+    from django.core.exceptions import ValidationError
+
+    from n26.library import authoring, ritual_focus
+    from n26.library.models import Action
+
+    ritual_focus.create()
+    assert ritual_focus.check() == (2, 3)
+    action = Action.objects.get(name=ritual_focus.NAME)
+    authoring.revise(action, cycle_fighter_limit=2)
+    lookalike = authoring.create_pickable(
+        ritual_focus.VARIANT, authoring.create_slot_type("Skill")
+    )
+    ritual_focus.create()
+    assert not lookalike.modifiers.exists()
+    authoring.revise(lookalike, name="Other skill")
+    variant = authoring.create_pickable(
+        ritual_focus.VARIANT, authoring.create_slot_type("Variant"), qualifier="Test"
+    )
+    ritual_focus.create()
+    assert ritual_focus.check() == (2, 3)
+    authoring.revise(variant, qualifier="")
+    ritual_focus.create()
+    ritual_focus.create()
+    assert ritual_focus.check() == (3, 3)
+    assert variant.modifiers.filter(adds_assignable__action=action).count() == 1
+    assert action.foundation_key == ritual_focus.KEY
+    authoring.revise(action, name="Stand watch")
+    lookalike_action = authoring.create_action(ritual_focus.NAME, "post_cycle")
+    ritual_focus.create()
+    assert ritual_focus.check() == (3, 3)
+    assert not variant.modifiers.filter(
+        adds_assignable__action=lookalike_action
+    ).exists()
+    grant = variant.modifiers.get(adds_assignable__action=action)
+    for edits in (
+        {"staged": True},
+        {"name": "Author's grant", "staged": False, "archived": True},
+    ):
+        authoring.revise(grant, **edits)
+        ritual_focus.create()
+        assert ritual_focus.check() == (2, 3)
+        assert (
+            variant.modifiers.filter(ritual_focus.foundation_modifiers()).get() == grant
+        )
+    authoring.revise(grant, archived=False)
+    assert ritual_focus.check() == (3, 3)
+    action.refresh_from_db()
+    assert action.cycle_fighter_limit == 2
+    fighter = ProfileType.objects.get(name="Fighter")
+    authoring.revise(fighter, staged=True)
+    assert ritual_focus.check() == (1, 3)
+    with pytest.raises(ValidationError, match="Fighter profile type"):
+        ritual_focus.create()
+    authoring.revise(fighter, staged=False)
+    authoring.revise(action, staged=True)
+    assert ritual_focus.check() == (0, 3)
+    with pytest.raises(ValidationError, match="different definition"):
+        ritual_focus.create()
+
+
 class TestTheSeedsThemselves:
     def test_there_is_something_to_check(self):
         assert {"model-characteristics", "weapon-characteristics"} <= set(
@@ -52,6 +185,12 @@ class TestTheSeedsThemselves:
             )
         elif key == "overcharge":
             request.getfixturevalue("make_profile")("Ammo-jack")
+        elif key == "ritual-focus":
+            from n26.library import authoring
+
+            authoring.create_pickable(
+                "Chaos Corrupted", authoring.create_slot_type("Variant")
+            )
         elif key == "death-rites":
             from n26.library import authoring
 
@@ -763,7 +902,9 @@ def test_migrate_selected_fighter_warning_preserves_shared_and_mixed_outcomes(
     old_row.pk = None
     old_row.name = "During rollout"
     old_row.save(force_insert=True)
-    assert Action.objects.get(pk=old_row.pk).warn_selected_fighter_action is None
+    inserted = Action.objects.get(pk=old_row.pk)
+    assert inserted.warn_selected_fighter_action is None
+    assert inserted.foundation_key is None
     form = generate_form(specs()["create_action"]).opened_on(mixed)
     field = form.fields["warn_selected_fighter_action"]
     assert field.clean("") is None and field.clean("False") is False

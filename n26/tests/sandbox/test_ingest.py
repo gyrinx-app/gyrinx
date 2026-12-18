@@ -2244,6 +2244,8 @@ class TestClearing:
                 assert seed.check() == (3, 6)
             elif key == "tend-arthromite":
                 assert seed.check() == (1, 6)
+            elif key == "ritual-focus":
+                assert seed.check() == (2, 3)
             elif key == "death-rites":
                 assert seed.check() == (1, 3)
             elif key == "modify-mount":
@@ -2331,6 +2333,10 @@ class TestClearing:
 
         perform(plan_ingest(pack=None, **sheets))
 
+        from n26.library.models import Action
+
+        focus = Action.objects.get(foundation_key="ritual-focus")
+        authoring.revise(focus, name="Volunteer for the ritual")
         custom_grant = authoring.modifier(
             "Gang Queen may develop tactics",
             authoring.targets_model(
@@ -2382,7 +2388,10 @@ class TestClearing:
             VISIT_CONTRIBUTION_MODIFIERS
             + TACTICS_CONTRIBUTION_MODIFIERS
             + DEVELOP_TACTICS_MODIFIERS
-            + ["Death Rites conversion benefits: improve T by 1"]
+            + [
+                "Death Rites conversion benefits: improve T by 1",
+                "Ritual Focus for Chaos Helot Cult",
+            ]
             + [table.modifier_name for table in SEED_TABLES]
         )
         assert standing.filter(lasting_effect_status_modifiers()).exists()

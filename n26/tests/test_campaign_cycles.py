@@ -5025,3 +5025,85 @@ def test_death_rites_requires_this_cycles_matching_injury(
     allowed, _ = candidates(record, config)
     assert {fighter.name for fighter in allowed} == {"Critical", "Fallen"}
     assert eligibility_queries() == before
+
+
+def test_record_only_action_warns_names_and_releases_cycle_use(
+    ended_sequence, player, client, make_profile
+):
+    from n26.core.action_records import _has_access
+    from n26.core.models import ActionRecord
+    from n26.core.operations import operation
+    from n26.library import authoring, ritual_focus
+    from n26.library.models import Action
+    from n26.tests.sandbox.actions import hire
+
+    gang, first, start = ended_sequence
+    second = hire(gang, make_profile("Volunteer"), "Mara")
+    variant_type = authoring.create_slot_type("Variant")
+    corrupted = authoring.create_pickable("Chaos Corrupted", variant_type)
+    ritual_focus.create()
+    action = Action.objects.get(name="Ritual Focus")
+    assert not _has_access(first, action)
+    slot = authoring.create_slot(
+        "Variant",
+        variant_type,
+        authoring.create_picklist("Variants", variant_type, members=[corrupted]),
+        assigned_to="gang",
+        min_picks=0,
+        max_picks=1,
+    )
+    with operation(gang, actor=player) as op:
+        op.choose(op.assign(slot, gang=gang), corrupted)
+    assert _has_access(first, action) and _has_access(second, action)
+    authoring.revise(action, name="Stand watch")
+
+    def confirm(page):
+        response = client.post(page["commandHref"], page["values"])
+        assert response.status_code == 200, response.content
+        return client.get(response.json()["nextUrl"], follow=True).context[
+            "action_props"
+        ]
+
+    page = start(action, first)
+    assert page["facts"]["stage"] == "review"
+    assert page["facts"]["submit_label"] == "Record Stand watch"
+    assert page["facts"]["reviewChoice"]["title"] == action.outcomes.get().outcome.name
+    receipt = confirm(page)
+    assert client.post(page["commandHref"], page["values"]).json()["replayed"]
+    record = ActionRecord.objects.get(action=action)
+    assert record.state == ActionRecord.State.COMPLETED and record.cycle_id
+    assert record.review["target"]["record_only"] and not record.payment_id
+    second_page = start(action, second)
+    assert first.name in second_page["facts"]["post_cycle_warning"]
+    assert second_page["facts"]["submit_label"] == "Continue anyway"
+    other_receipt = confirm(second_page)
+    authoring.revise(action, name="Train")
+    outcome = record.outcome
+    original_name = outcome.name
+    authored = outcome.record_action
+    replacement = authoring.apply_changes(authoring.give_gang_credits(10))
+    authoring.revise(
+        outcome, name="Receive pay", record_action=None, apply_changes=replacement
+    )
+    rows = client.get(receipt["postCycleHref"]).context["props"]["records"]
+    assert {(row["action"], row["outcome"]) for row in rows} == {
+        ("Stand watch", original_name)
+    }
+    historical = client.get(rows[0]["href"]).context["action_props"]
+    assert historical["title"] == "Stand watch"
+    assert historical["facts"]["reviewChoice"]["title"] == original_name
+    for result in (receipt, other_receipt):
+        undo = client.get(result["facts"]["undo_href"]).context["action_props"]
+        assert undo["facts"]["submit_label"] == "Undo Stand watch"
+        assert (
+            undo["facts"]["undo_detail"]
+            == "Recorded actions will show this action as undone."
+        )
+        assert client.post(undo["commandHref"], undo["values"]).status_code == 200
+    assert not ActionRecord.objects.filter(
+        action=action, state=ActionRecord.State.COMPLETED
+    ).exists()
+    authoring.revise(outcome, record_action=authored, apply_changes=None)
+    retry = start(action, second)["facts"]
+    assert not retry["post_cycle_warning"]
+    assert retry["submit_label"] == "Record Train"

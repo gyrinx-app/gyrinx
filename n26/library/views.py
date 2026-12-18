@@ -66,6 +66,7 @@ LEAF_KINDS = {
     "outcome": "create_outcome",
     "fighter-check-result": "fighter_check_result",
     "model-check": "model_check",
+    "record-action": "record_action",
     "generate-gang-tactic": "generate_gang_tactic",
     "change-fittings": "change_fittings",
     "improve-weapon": "improve_weapon",
@@ -1453,14 +1454,13 @@ _EMPHASIS = re.compile(r"\*\*([^*]+)\*\*")
 
 
 def kind_summary(model):
-    """Return the first paragraph of the model's docstring for the kind summary."""
+    """Return the first paragraph of the kind’s author-facing help."""
     paragraphs = kind_help(model)
     return paragraphs[0] if paragraphs else ""
 
 
 def kind_help(model):
-    """Return the model docstring as paragraphs for author-facing help."""
-    text = inspect.getdoc(model) or ""
+    text = getattr(model, "authoring_definition", None) or inspect.getdoc(model) or ""
     return [
         # Escape first, mark up second: a docstring is ours, but the
         # page must never depend on that to stay well-formed.

@@ -912,3 +912,39 @@ def test_a_battle_xp_allowance_is_authored_with_an_existing_outcome(default_pack
                 )
             )
     assert not Action.objects.filter(name="Invalid").exists()
+
+
+def test_authors_can_reuse_a_record_only_outcome(default_pack):
+    from n26.library import authoring
+
+    first = create_from_draft(
+        draft(
+            name="Stand watch",
+            useMode="free",
+            requiresEndedCycle=True,
+            outcomes=[
+                {
+                    "operation": "record_action",
+                    "name": "Take a shift",
+                    "guidance": "Record the fighter on watch.",
+                }
+            ],
+        )
+    )
+    outcome = first.outcomes.get().outcome
+    second = create_from_draft(
+        draft(
+            name="Volunteer", useMode="free", outcomes=[{"existing": str(outcome.pk)}]
+        )
+    )
+    assert second.outcomes.get().outcome == outcome
+    assert str(outcome.record_action) == "Record the fighter on watch."
+    assert str(authoring.record_action()) == "Record action only"
+    with pytest.raises(ValidationError):
+        create_from_draft(
+            draft(
+                name="Incomplete changes",
+                useMode="free",
+                outcomes=[{"operation": "changes", "name": "Empty", "changes": []}],
+            )
+        )

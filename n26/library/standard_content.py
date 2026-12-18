@@ -14,7 +14,7 @@ from dataclasses import dataclass
 from django.core.exceptions import ValidationError
 from django.db import transaction
 
-from n26.library import death_rites, enhance_weapon, modify_mount
+from n26.library import death_rites, enhance_weapon, modify_mount, ritual_focus
 from n26.library.models.profile import TYPE_NAMES
 from n26.write_pause import guarded_write
 
@@ -2187,6 +2187,7 @@ def _create_fighter_actions():
         return row
 
     def replace_operation(outcome, field, operation):
+        outcome.record_action = None
         outcome.generate_gang_tactic = None
         outcome.remove_selected_effects = None
         outcome.augment_carried_item = None
@@ -2196,6 +2197,7 @@ def _create_fighter_actions():
         outcome.save(
             update_fields=[
                 "augment_carried_item",
+                "record_action",
                 "generate_gang_tactic",
                 "remove_selected_effects",
                 "resolve_advancement",
@@ -4284,6 +4286,13 @@ STANDARD_CONTENT = {
             help="Give an Arthromite Herder the action to treat an eligible creature.",
             check=_check_tend,
             create=_create_tend,
+        ),
+        StandardContent(
+            key=ritual_focus.KEY,
+            name=ritual_focus.NAME,
+            help="Give fighters in Chaos Helot Cults and Chaos Corrupted gangs the action to serve as the focus of a ritual.",
+            check=ritual_focus.check,
+            create=ritual_focus.create,
         ),
         StandardContent(
             key="death-rites",

@@ -236,9 +236,13 @@ the four, and a slot labelled "Chaos God", taking 0–1 and assigned to
 the gang. On the Chaos Corrupted pickable: targets the gang, *gives*
 that slot. Attach each god's effects to that god's pickable.
 
-**Post-cycle actions (Chaos).** Create each action as a **rule**. On the
-pickable: targets the gang, *gives* the rule. They appear on the gang's
-card.
+**Post-cycle actions (Chaos).** The Ritual Focus foundation grants a playable
+action to Fighters through the Chaos Helot Cult gang type and the Chaos
+Corrupted variant. Its outcome records participation. Authors can use the same
+**Record action only** operation for other actions and supply their own player
+guidance. If the variant is added after the foundation, run the foundation again
+to attach its grant. The foundation key keeps that grant attached to the same
+action after an author renames it. Lead Ritual can still be displayed as a rule until its result is authored.
 
 **Counts and bans.** Each is one modifier on the pickable. For "0–2
 Aberrants": targets the gang, *notes a limit*, set to 2, naming the
