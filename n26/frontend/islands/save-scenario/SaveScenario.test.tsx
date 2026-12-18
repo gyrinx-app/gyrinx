@@ -58,6 +58,8 @@ it("shows the scenario and posts the name with its components", () => {
         section.className.includes("n26-form-section-card"),
     );
     expect(cards).toHaveLength(2);
+    expect(cards[0].parentElement).toBe(cards[1].parentElement);
+    expect(cards[0].parentElement?.className).toContain("space-y-8");
     expect(cards[0].querySelector("h2")?.textContent).toBe("Scenario");
     expect(
         screen.getByRole("heading", { level: 1 }).closest("section"),
