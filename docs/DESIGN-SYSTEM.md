@@ -50,6 +50,8 @@
 
 `bg-*` alone on a badge fails dark-mode contrast. `text-bg-*` sets the text colour with the background. `python scripts/rule_checks.py badge-class` rejects a colour `bg-*` token beside `badge`.
 
+De-emphasised text is `text-secondary`. `python scripts/rule_checks.py muted-class` rejects a `text-muted` token in a `class` attribute where the Gyrinx Bootstrap sheet is loaded (`n23/`, `gyrinx/templates/cotton/`, `gyrinx/templates/platform/includes/`, and `gyrinx/pages/templates/pages/`). N26 `text-muted` is a Tailwind colour (`--color-muted`) and is not scanned. The flatpage shell, the account layout, allauth elements, and the platform error pages load that Tailwind sheet. A page that extends `account/` or `admin/` is not scanned. `gyrinx/templates/500.html` loads stock Bootstrap from a CDN and is not scanned. The design-system table writes `text-muted` as struck-through prose.
+
 ---
 
 ## Typography
