@@ -57,7 +57,7 @@ from n26.core.effect_removal import (
     undo_snapshot as treatment_undo_snapshot,
 )
 from n26.core.flow import FlowStep
-from n26.core.models import ActionAllowance, ActionRecord, LedgerEvent
+from n26.core.models import ActionAllowance, ActionRecord, LedgerEvent, SkillSelection
 from n26.core.operations import Refusal
 from n26.core.tactics import TacticTableUnavailable
 from n26.core.trading import ConflictingVisit
@@ -512,7 +512,7 @@ def _page(
         if correction:
             back_href += "?" + urlencode({"pick": context["selected_pick"]})
         back_label = "← Back"
-    elif stage == "review" and context.get("change_href"):
+    elif stage == "review" and record is not None and context.get("change_href"):
         target = record.review.get("target", {})
         if isinstance(target, dict) and target.get("skill"):
             back_href = flow_url(fighter, record, "skill")
@@ -525,6 +525,7 @@ def _page(
         back_label = "← Back"
     elif (
         stage == "advancement"
+        and record is not None
         and not correction
         and context.get("roll_value")
         and not record.completed_event_id
@@ -580,7 +581,9 @@ def _page(
             ),
             "back": back,
             "post_cycle_href": back if sequence else "",
-            "post_cycle_name": record.cycle.name if sequence else "",
+            "post_cycle_name": record.cycle.name
+            if record is not None and sequence
+            else "",
             "back_href": back_href,
             "resume_href": flow_url(fighter, record, "resume") if record else "",
             "back_label": back_label,
@@ -876,10 +879,12 @@ def _applied_facts(record):
     )
     if advancement and advancement.intended_pick_id:
         pick = advancement.intended_pick
-        skill = getattr(record, "skill_selection", None)
-        selected = skill.selected if skill and skill.skill_assignment_id else None
+        skill: SkillSelection | None = getattr(record, "skill_selection", None)
+        selected = (
+            skill.selected if skill is not None and skill.skill_assignment_id else None
+        )
         roll = None
-        if selected and skill.mode == skill.Mode.RANDOM:
+        if skill is not None and selected and skill.mode == skill.Mode.RANDOM:
             roll = _saved_skill_roll(
                 record,
                 pickable_id=str(pick.pk),

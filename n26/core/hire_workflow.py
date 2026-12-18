@@ -175,8 +175,9 @@ class HireResult:
         return set(self.receipt.written) if self.receipt else set()
 
     @property
-    def message(self):
+    def message(self) -> str:
         receipt = self.receipt
+        assert receipt is not None
         if not self.applied:
             return f"{receipt.model_name} was already hired."
         subject = (
