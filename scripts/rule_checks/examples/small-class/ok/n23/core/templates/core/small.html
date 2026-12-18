@@ -13,3 +13,4 @@
 {% endcomment %}
 <!-- <span class="small">Hidden</span> -->
 <span class="{% if el == 'small' %}on{% endif %} fs-7">Set</span>
+<span class="{{ small|yesno:'fs-7,fw-bold' }}">Choice</span>

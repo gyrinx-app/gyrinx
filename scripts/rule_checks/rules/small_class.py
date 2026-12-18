@@ -7,7 +7,8 @@ Bootstrap ``.small`` is ``0.875em``. Screen ``fs-7`` is
 ``{% comment %}``, and HTML comments are not that attribute.
 ``{% verbatim %}`` is rendered text, so a class there still fails.
 A token inside ``{% %}`` is not a class token. ``{{ }}`` is output, so a
-literal there still fails. ``<small>``, ``btn-sm``, ``form-control-sm``,
+quoted literal there still fails. An unquoted name such as
+``{{ small|yesno:'fs-7,fw-bold' }}`` is not that literal. ``<small>``, ``btn-sm``, ``form-control-sm``,
 and ``small-text`` are not this token. ``small{{ extra }}`` stays one
 token because the braces continue it.
 
@@ -55,6 +56,7 @@ WHY = "Compact text is fs-7."
 # {% if %}small{% endif %} still emit the class. small{{ extra }} is one
 # token. A quote counts: {{ 'small' }} still emits the class.
 _SMALL = re.compile(r"""(?:^|[\s"'\}])(small)(?![\w-])(?!\{\{)""")
+_OUTPUT = re.compile(r"\{\{.*?\}\}")
 
 
 def run(root: Path) -> list[Finding]:
@@ -95,11 +97,34 @@ def _commented(text: str, index: int) -> bool:
     )
 
 
+def _unquoted_in_output(value: str, index: int) -> bool:
+    """True when ``index`` is an unquoted name inside ``{{ }}``."""
+    for match in _OUTPUT.finditer(value):
+        if not match.start() <= index < match.end():
+            continue
+        quote = ""
+        cursor = match.start() + 2
+        while cursor < index:
+            char = value[cursor]
+            if quote:
+                if char == quote:
+                    quote = ""
+            elif char in "\"'":
+                quote = char
+            cursor += 1
+        return quote == ""
+    return False
+
+
 def _findings(rel: str, text: str) -> list[Finding]:
     findings = []
     for value_at, value in iter_class_values(text):
         for match in _SMALL.finditer(value):
             if in_template_block(value, match.start(1)):
+                continue
+            # {{ small|yesno:'fs-7,fw-bold' }} names a variable. {{ 'small' }}
+            # still emits the class.
+            if _unquoted_in_output(value, match.start(1)):
                 continue
             line = text.count("\n", 0, value_at + match.start(1)) + 1
             findings.append(

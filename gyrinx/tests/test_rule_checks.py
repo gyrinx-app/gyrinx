@@ -2384,3 +2384,20 @@ def test_small_class_rejects_the_small_token(tmp_path, monkeypatch, capsys):
     assert "backfill_pins.html" not in out
     assert "n23/core/templates/core/page.html:5:" in out
     assert out.count("small-class: error:") == 1
+
+    code, out = check(
+        {
+            "n23/core/templates/core/small.html": (
+                "<span class=\"{{ small|yesno:'fs-7,fw-bold' }}\"></span>\n"
+                '<span class="{{ small }}"></span>\n'
+                "<span class=\"{{ small|default:'small' }}\"></span>\n"
+                "<span class=\"{{ 'small' }}\"></span>\n"
+            )
+        }
+    )
+    assert code == 1
+    assert "n23/core/templates/core/small.html:1:" not in out
+    assert "n23/core/templates/core/small.html:2:" not in out
+    assert "n23/core/templates/core/small.html:3:" in out
+    assert "n23/core/templates/core/small.html:4:" in out
+    assert out.count("small-class: error:") == 2

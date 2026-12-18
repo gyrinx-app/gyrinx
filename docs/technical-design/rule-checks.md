@@ -218,7 +218,8 @@ imports stay with Reactor.
   not this token. `small{{ extra }}` stays one token. Prose, `<code>`,
   `{# #}`, `{% comment %}`, and `<!-- -->` are not that attribute.
   `{% verbatim %}` is rendered text, so a class there still fails.
-  A token inside `{% %}` is not a class token.
+  A token inside `{% %}` is not a class token. A quoted
+  `{{ 'small' }}` still fails. An unquoted name inside `{{ }}` does not.
   `n23/core/templates/core/debug/design_system.html` keeps the
   comparison row. `scripts/lint_templates.py` matches a double-quoted
   warning and is not run.
