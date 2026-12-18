@@ -122,6 +122,7 @@ export type ActionFactsData = {
         roll?: number | null;
         rolls?: {
             total: number;
+            modifier?: number;
             dice: string;
             faces: number[];
             description: string;

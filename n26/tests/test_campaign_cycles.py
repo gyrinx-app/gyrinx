@@ -5359,7 +5359,7 @@ def test_cycle_roll_context(
     ]["facts"]["reviewChoice"]
     if case == "absent":
         assert len(receipt["rolls"]) == 1
-    assert f"{adjustment:+}" in receipt["rolls"][0]["description"]
+    assert receipt["rolls"][0]["modifier"] == adjustment
     assert client.post(page["commandHref"], body).json()["replayed"]
     held.refresh_from_db()
     assert held.counter_value.value == (5 if reward and case != "absent" else 0)

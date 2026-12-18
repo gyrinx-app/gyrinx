@@ -1,5 +1,7 @@
 """Preview and journal a roll table within an action confirmation."""
 
+import re
+
 from django.db.models import Prefetch
 
 from n26.core.models import ActionRecord, Assignment, LedgerEvent, Miniature
@@ -362,9 +364,8 @@ def apply(op, record, target, selected):
     roll = _roll(op, record, target["dice"], record.action.name)
     total = roll["total"] + bonus
     result, natural = resolve(target["results"], roll["total"], total)
-    roll["description"] = f"{roll['total']} {bonus:+} = {total}."
-    if natural:
-        roll["description"] += f" Natural {roll['total']} takes priority."
+    roll["modifier"] = bonus
+    roll["description"] = f"Natural {roll['total']} takes priority." if natural else ""
     rolls = [roll]
     details = [f"{m['label']} {m['amount']:+}" for m in modifiers]
     if chosen:
@@ -403,9 +404,7 @@ def apply(op, record, target, selected):
         if change["dice"]:
             extra = _roll(op, record, change["dice"], change["name"])
             amount += extra["total"]
-            extra["description"] = (
-                f"{change['name']} ({extra['total']} + {change['amount']} = {amount})"
-            )
+            extra["modifier"] = change["amount"]
             rolls.append(extra)
         if change["mode"] == "credits":
             before = op.gang.recompute_credits()
@@ -480,7 +479,19 @@ def _change(change):
 def summary(target, result):
     base = {"label": "", "description": "", "meta": ""}
     if result:
-        return {**base, **result}
+        # Older receipts stored the first roll's arithmetic only in the caption.
+        first, *rest = result["rolls"]
+        if "modifier" not in first:
+            match = re.fullmatch(
+                r"(\d+) ([+-]\d+) = (-?\d+)\. *(.*)", first["description"]
+            )
+            if (
+                match
+                and int(match[1]) == first["total"]
+                and int(match[1]) + int(match[2]) == int(match[3])
+            ):
+                first = {**first, "modifier": int(match[2]), "description": match[4]}
+        return {**base, **result, "rolls": [first, *rest]}
     return {
         **base,
         "title": "Roll " + target["dice"].upper(),

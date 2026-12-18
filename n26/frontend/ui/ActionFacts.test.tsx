@@ -209,3 +209,42 @@ test("training undo shows the XP reversal in the shared card", () => {
     expect(card?.textContent).toContain("7 → 5");
     expect(screen.getByRole("note").textContent).toContain(detail);
 });
+
+test.each([
+    [-2, "7 − 2 = 5"],
+    [2, "7 + 2 = 9"],
+    [0, "Rolled 7"],
+] as const)(
+    "shows the adjusted total first with modifier %i",
+    (modifier, title) => {
+        render(
+            <ActionFacts
+                facts={{
+                    ...base,
+                    stage: "done",
+                    reviewChoice: {
+                        ...base.reviewChoice,
+                        rolls: [
+                            {
+                                dice: "2D6",
+                                total: 7,
+                                modifier,
+                                faces: [2, 5],
+                                description: "",
+                            },
+                        ],
+                    },
+                }}
+                modelName="Fen"
+                frozen={false}
+                onNavigate={vi.fn()}
+            />,
+        );
+        const panel = screen
+            .getByRole("img", { name: "A die showing 2" })
+            .closest("section")!;
+        expect(panel.textContent).toBe(
+            title + " on 2D6" + (modifier ? "Rolled 7" : ""),
+        );
+    },
+);

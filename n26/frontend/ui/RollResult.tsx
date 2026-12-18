@@ -24,12 +24,14 @@ function Die({ value }: { value: number }) {
 
 export function RollResult({
     total,
+    modifier = 0,
     dice,
     faces,
     description,
     actions,
 }: {
     total: number;
+    modifier?: number;
     dice: string;
     faces?: readonly number[];
     description?: ReactNode;
@@ -51,11 +53,23 @@ export function RollResult({
                 )}
                 <span className={recipe.body}>
                     <span className={recipe.heading}>
-                        Rolled {total}{" "}
+                        {modifier ? (
+                            <span className="whitespace-nowrap">
+                                {total} {modifier < 0 ? "−" : "+"}{" "}
+                                {Math.abs(modifier)} = {total + modifier}
+                            </span>
+                        ) : (
+                            `Rolled ${total}`
+                        )}{" "}
                         <span className={recipe.diceLabel}>
                             {dice === "2D6" ? "on" : "on a"} {dice}
                         </span>
                     </span>
+                    {modifier !== 0 && (
+                        <span className={recipe.description}>
+                            Rolled {total}
+                        </span>
+                    )}
                     {description && (
                         <span className={recipe.description}>
                             {description}

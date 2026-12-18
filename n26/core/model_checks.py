@@ -229,7 +229,8 @@ def roll_receipts(target, result):
             "total": roll,
             "dice": "D6",
             "faces": [roll],
-            "description": f"Treatment roll · {roll} + {modifier} for supplies = {result['modified']}"
+            "modifier": modifier,
+            "description": f"Treatment roll with {modifier:+} for supplies"
             if modifier
             else "Treatment roll",
         }
