@@ -17,6 +17,7 @@ from django.contrib.auth.models import User
 from django.urls import reverse
 from playwright.sync_api import Page, expect, sync_playwright
 
+from n26.core.reconcile import assert_reconciled
 from n26.designsystem import catalog, pages
 from n26.tests.sandbox.actions import (
     found_campaign,
@@ -214,7 +215,7 @@ def capture(context, server, directory, theme, gang, campaign):
 
 @pytest.mark.skipif(not CAPTURE, reason="set N26_DESIGN_CAPTURE to capture the gallery")
 @pytest.mark.django_db(transaction=True)
-def test_n26_design(
+def test_n26_examples_and_player_workflows_render_in_both_themes(
     live_server, client, gang_type, campaign_type, counter_tracking, make_profile
 ):
     assert CAPTURE
@@ -290,6 +291,7 @@ def test_n26_design(
         browser.close()
     gang.refresh_from_db()
     assert gang.credits == 100
+    assert_reconciled(gang)
 
 
 def test_a_new_contrast_failure_cannot_replace_an_allowed_one():
