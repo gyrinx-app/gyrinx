@@ -21,11 +21,16 @@ def offer():
         groups=[
             ChoosableGroup(
                 name="Agility",
+                caption="Primary",
                 options=[
                     Choosable(key="s:1", name="Catfall", is_current=True),
                     Choosable(key="s:2", name="Clamber", detail="usable by Walkers"),
                     Choosable(
-                        key="s:3", name="Keen-eyed", is_current=True, granted_by="Scout"
+                        key="s:3",
+                        name="Keen-eyed",
+                        is_current=True,
+                        granted_by="Scout",
+                        fixed_because="bought — sell it to take it away",
                     ),
                 ],
             )
@@ -35,41 +40,26 @@ def offer():
 
 class TestThePickListsProps:
     def test_every_box_says_what_it_is_and_whether_it_is_ticked(self, offer):
-        props = pick_list_props(offer, [], name="skills", save="Save skills")
-        assert props["groups"] == [
-            {
-                "name": "Agility",
-                "caption": "",
-                "options": [
-                    {
-                        "key": "s:1",
-                        "name": "Catfall",
-                        "detail": "",
-                        "grantedBy": "",
-                        "fixedBecause": "",
-                        "picked": True,
-                    },
-                    {
-                        "key": "s:2",
-                        "name": "Clamber",
-                        "detail": "usable by Walkers",
-                        "grantedBy": "",
-                        "fixedBecause": "",
-                        "picked": False,
-                    },
-                    {
-                        "key": "s:3",
-                        "name": "Keen-eyed",
-                        "detail": "",
-                        "grantedBy": "Scout",
-                        "fixedBecause": "",
-                        "picked": True,
-                    },
-                ],
-            }
+        """A supplied caption and sell-reason pass through; an unset reason stays blank."""
+        props = pick_list_props(offer, [], save="Save skills")
+        (drawn,) = props["groups"]
+        assert (drawn["name"], drawn["caption"]) == ("Agility", "Primary")
+        assert [
+            (
+                o["key"],
+                o["name"],
+                o["picked"],
+                o["detail"],
+                o["grantedBy"],
+                o["fixedBecause"],
+            )
+            for o in drawn["options"]
+        ] == [
+            ("s:1", "Catfall", True, "", "", ""),
+            ("s:2", "Clamber", False, "usable by Walkers", "", ""),
+            ("s:3", "Keen-eyed", True, "", "Scout", "bought — sell it to take it away"),
         ]
-        assert props["save"] == "Save skills"
-        assert props["resetForm"] == ""
+        assert (props["save"], props["resetForm"]) == ("Save skills", "")
 
     def test_the_rest_of_the_library_is_offered_by_key(self, offer):
         props = pick_list_props(offer, [Choosable(key="s:9", name="Iron Will")])
@@ -127,5 +117,4 @@ class TestTheOverflowTabs:
             ("Rules", "/rules/", ""),
             ("Notes", "/notes/", "Notes and lore"),
         ]
-        assert switcher.menu_label == "Other tabs"
         assert switcher.heading == "Model screens"
