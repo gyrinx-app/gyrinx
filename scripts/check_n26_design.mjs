@@ -77,9 +77,35 @@ const typographyProperty =
 // Text colours already belong to the typography rule. An arbitrary length,
 // CSS variable or SVG fragment reference can be a legitimate utility.
 const colourUtility =
-    /^(?:(?:bg|border(?:-[xysetrbl])?|ring(?:-offset)?|outline|accent|fill|stroke|decoration|caret|divide|from|via|to)-\[(?:color:)?|\[(?:background(?:-image)?|border(?:-top|-right|-bottom|-left)?|outline|fill|stroke)(?:-color)?:)(.+?)\](?:\/.*)?$/;
+    /^(?:(?:bg|border(?:-[xysetrbl])?|ring(?:-offset)?|outline|accent|fill|stroke|decoration|caret|divide|from|via|to)-\[(?:color:)?|\[(?:background(?:-image)?|border(?:-top|-right|-bottom|-left|-(?:inline|block)(?:-start|-end)?)?|outline|fill|stroke)(?:-color)?:)(.+?)\](?:\/.*)?$/;
 const colourProperty =
-    /^(?:background(?:Image)?|border(?:Top|Right|Bottom|Left)?|outline|fill|stroke|[a-z]\w*Color)$/;
+    /^(?:background(?:Image)?|border(?:Top|Right|Bottom|Left|(?:Inline|Block)(?:Start|End)?)?|outline|fill|stroke|[a-z]\w*Color)$/;
+
+// A token for the opacity leaves the colour channels fixed. Conversely,
+// rgb(var(--brand) / 50%) and rgba(var(--brand), .5) only set opacity.
+function literalChannel(nodes) {
+    const args = nodes.filter(
+        (n) => n.type !== "space" && n.type !== "comment",
+    );
+    if (args[0]?.value.toLowerCase() === "from") return false;
+    const commas = args.filter((n) => n.type === "div" && n.value === ",");
+    const alpha =
+        args.find((n) => n.type === "div" && n.value === "/") ??
+        (commas.length === 3 || commas.length === 1 ? commas.at(-1) : null);
+    for (const arg of args) {
+        if (arg === alpha) break;
+        if (arg.type === "word" && valueParser.unit(arg.value)) return true;
+        if (arg.type !== "function") continue;
+        if (arg.value.toLowerCase() === "var") {
+            const fallback = arg.nodes.findIndex(
+                (n) => n.type === "div" && n.value === ",",
+            );
+            if (fallback >= 0 && literalChannel(arg.nodes.slice(fallback + 1)))
+                return true;
+        } else if (!/var\(/i.test(valueParser.stringify(arg))) return true;
+    }
+    return false;
+}
 
 function literalColour(value) {
     // Inspect gradient stops and var() fallbacks separately. A token can supply
@@ -96,7 +122,7 @@ function literalColour(value) {
             /^(?:rgba?|hsla?|hwb|oklab|oklch|lab|lch|color)$/i.test(
                 node.value,
             ) &&
-            !valueParser.stringify(node.nodes).includes("var(")
+            literalChannel(node.nodes)
         )
             return true;
         return node.nodes.some(fixed);
@@ -357,9 +383,12 @@ export function scan(path, content) {
                 }
                 // Keep interpolated SVG references inside url(). Check each
                 // alternative in place without multiplying conditional branches.
-                const slots = node.expressions.map((expr) =>
-                    staticString(localValue(expr)),
-                );
+                const slots = node.expressions.map((expr) => {
+                    const value = localValue(expr);
+                    return typeof value?.value === "number"
+                        ? String(value.value)
+                        : staticString(value);
+                });
                 function render(index, value) {
                     let text = parts[0];
                     for (const [i, slot] of slots.entries()) {

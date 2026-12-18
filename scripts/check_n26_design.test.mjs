@@ -364,6 +364,41 @@ test("finds fixed colours beside tokens and inside gradients without flagging UR
     assert.deepEqual(review, []);
 });
 
+test("checks colour channels separately from opacity and relative colours", () => {
+    const { findings, review } = scan(
+        path,
+        `
+        const Page = () => <>
+            <div className="bg-[rgb(240_0_0_/_var(--alpha))] ring-[rgba(0,0,0,var(--opacity))]" />
+            <div style={{ backgroundColor: "hsl(0 10% 80% / var(--fade))", borderInlineStart: "1px solid #fff" }} />
+            <div style={{ fill: "rgb(var(--red) 0 0)", stroke: "rgb(var(--rgb, 12 24 48))" }} />
+            <div style={{ background: "linear-gradient(var(--surface), color(display-p3 1 0 0 / var(--fade)))" }} />
+            <div style={{ background: "rgb(from currentColor r g b / 50%)", outlineColor: "hsl(from var(--line) h s l)" }} />
+            <div style={{ background: "rgba(var(--brand), .4)", borderColor: "rgb(var(--r) var(--g) var(--b) / 40%)" }} />
+            <div className="bg-[oklch(var(--brand)_/_0.5)] border-[color(display-p3_var(--channels))]" />
+            <div className="[border-block-end:1px_solid_#abc]" />
+        </>;
+        `,
+    );
+    assert.deepEqual(
+        findings.map(({ line, details }) => [line, details]),
+        [
+            [
+                3,
+                [
+                    "bg-[rgb(240_0_0_/_var(--alpha))]",
+                    "ring-[rgba(0,0,0,var(--opacity))]",
+                ],
+            ],
+            [4, ["style.backgroundColor", "style.borderInlineStart"]],
+            [5, ["style.fill", "style.stroke"]],
+            [6, ["style.background"]],
+            [10, ["[border-block-end:1px_solid_#abc]"]],
+        ],
+    );
+    assert.deepEqual(review, []);
+});
+
 test("leaves interpolated player colour channels for review", () => {
     const { findings, review } = scan(
         path,
@@ -383,6 +418,7 @@ test("checks interpolated colours in their CSS context", () => {
             "    <div style={{ background: `url(${source}) #abc` }} />",
             '    <div style={{ border: `1px solid ${active ? "#fff" : "var(--ink)"}` }} />',
             "    <div style={{ backgroundColor: `${ref}` }} />",
+            "    <div style={{ fill: `rgb(${255} ${0} ${0} / ${source})` }} />",
             "</>;",
         ].join("\n"),
     );
@@ -392,9 +428,10 @@ test("checks interpolated colours in their CSS context", () => {
             [4, ["style.background"]],
             [5, ["style.border"]],
             [6, ["style.backgroundColor"]],
+            [7, ["style.fill"]],
         ],
     );
-    assert.equal(review.length, 4);
+    assert.equal(review.length, 5);
 });
 
 test("checks each possible style object and leaves unknown values for review", () => {
