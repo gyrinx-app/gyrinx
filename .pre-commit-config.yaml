@@ -188,7 +188,7 @@ repos:
       # Check the configured project even when a commit only deletes files.
       - id: ty
         name: Check Python types with ty
-        entry: .venv/bin/ty check
+        entry: .venv/bin/ty check --python .venv
         language: system
         pass_filenames: false
         always_run: true
