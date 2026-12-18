@@ -5,7 +5,7 @@ pull request. The guidance is the `AGENTS.md` files, `.agents/skills/`,
 `.github/instructions/`, and `.github/copilot-instructions.md`. This
 document is the target shape: one catalogue, the tool that already expresses
 each kind of rule, and one small runner for what those tools cannot say.
-Steps 1, 2, and 4 through 23 have landed; the inventory records what is wired now.
+Steps 1, 2, and 4 through 24 have landed; the inventory records what is wired now.
 
 ## Inventory
 
@@ -44,6 +44,7 @@ is still custom code; it is one program instead of a new script per rule.
 | `scripts/rule_checks.py` `setting-groups` | AST of module-level `@setting_group` classes under `n26/core/models/` against name imports in `n26/core/models/__init__.py` | pre-commit `rule-checks` via `scripts/rule_checks.sh`; ci-checks; `gyrinx/tests/test_rule_checks.py` | Landed. Bare or called, a name or an attribute. `__all__` is not the import. A sibling name from the same module does not stand in for this class. |
 | `scripts/rule_checks.py` `icon-class` | `class` attributes in `*.html` under `gyrinx/`, `n23/`, and `n26/`; rejects a `bi` token followed by `bi-`, and the exact tokens `bi-check-circle` and `bi-plus-circle` | pre-commit `rule-checks` via `scripts/rule_checks.sh`; ci-checks; `gyrinx/tests/test_rule_checks.py` | Landed. Replacements are `bi-check-lg` and `bi-plus-lg`. A `bi bi-` whose name is one of those is one finding. `bi-check-circle-fill` and `bi-plus-circle-fill` are different names. Prose, `<code>`, `{# #}`, `{% comment %}`, and `<!-- -->` are not the attribute. `{% verbatim %}` still fails. A token inside `{% %}` is not a class token. `scripts/lint_templates.py` matches the same classes and stays unwired. |
 | `scripts/rule_checks.py` `badge-class` | `class` attributes in `*.html` under `gyrinx/`, `n23/`, and `n26/`; rejects a colour `bg-*` token beside `badge` | pre-commit `rule-checks` via `scripts/rule_checks.sh`; ci-checks; `gyrinx/tests/test_rule_checks.py` | Landed. `text-bg-*` stays. `bg-opacity-*`, `bg-transparent`, `bg-body*`, and `bg-gradient` are not colour utilities. Prose, `<code>`, `{# #}`, `{% comment %}`, and `<!-- -->` are not the attribute. `{% verbatim %}` still fails. A token inside `{% %}` is not a class token. `scripts/lint_templates.py` matches a narrower double-quoted set and stays unwired. |
+| `scripts/rule_checks.py` `small-class` | `class` attributes in `*.html` under `n23/`, `gyrinx/templates/cotton/`, `gyrinx/templates/platform/includes/`, and `gyrinx/pages/templates/pages/`; rejects a `small` token | pre-commit `rule-checks` via `scripts/rule_checks.sh`; ci-checks; `gyrinx/tests/test_rule_checks.py` | Landed. `<small>`, `btn-sm`, `form-control-sm`, and `small-text` stay. `n26/` and the flatpage shell are Tailwind and are not scanned. Account pages extend that shell. `gyrinx/templates/500.html` is the CDN shell and is not scanned. `n23/core/templates/core/debug/design_system.html` keeps the comparison row. Prose, `<code>`, `{# #}`, `{% comment %}`, and `<!-- -->` are not the attribute. `{% verbatim %}` still fails. A token inside `{% %}` is not a class token. `scripts/lint_templates.py` matches a double-quoted warning and stays unwired. |
 | `performance_view_queries.json` | exact query-count snapshot | pytest `n23/core/tests/test_performance_view_queries.py` | No. Needs a request. |
 | N26 query-growth tests | count stays flat as the gang grows | pytest under `n26/tests/` | No. |
 | `n26.E001`–`n26.E004` | app registry: assignable columns and condition relations | registered in `AppConfig.ready()`; `manage check` and `runserver` execute them | No. Django checks in `n26/core/checks.py`. |
@@ -201,6 +202,24 @@ imports stay with Reactor.
   there still fails. A token inside `{% %}` is not a class token.
   `scripts/lint_templates.py` matches a narrower double-quoted set and
   is not run.
+- Compact text uses `fs-7`. Bootstrap `.small` is `0.875em`; screen
+  `fs-7` is `$font-size-base * 0.9`.
+  `python scripts/rule_checks.py small-class` rejects a `small` token
+  in a `class` attribute in `*.html` under `n23/`,
+  `gyrinx/templates/cotton/`, `gyrinx/templates/platform/includes/`,
+  and `gyrinx/pages/templates/pages/`. Those trees load the sheet that
+  defines `fs-7`. `n26/` and `gyrinx/pages/templates/flatpages/` are
+  Tailwind (`text-xs`); `fs-7` is not a Tailwind utility. Account pages
+  extend the N26 shell. Django admin has its own CSS.
+  `gyrinx/templates/500.html` loads Bootstrap from a CDN, which has no
+  `fs-7`. `<small>`, `btn-sm`, `form-control-sm`, and `small-text` are
+  not this token. `small{{ extra }}` stays one token. Prose, `<code>`,
+  `{# #}`, `{% comment %}`, and `<!-- -->` are not that attribute.
+  `{% verbatim %}` is rendered text, so a class there still fails.
+  A token inside `{% %}` is not a class token.
+  `n23/core/templates/core/debug/design_system.html` keeps the
+  comparison row. `scripts/lint_templates.py` matches a double-quoted
+  warning and is not run.
 - `|safe` is the `safe` rule (`python scripts/rule_checks.py safe`). A new
   call fails. Current calls are the known-set in
   `scripts/rule_checks/baseline/safe.json`; removing one may leave a stale
@@ -213,7 +232,8 @@ imports stay with Reactor.
 - `scripts/lint_templates.py` flags old class names and is not run. The
   `bi bi-` pattern and the removed names `bi-check-circle` and
   `bi-plus-circle` are `icon-class`. The badge `bg-*` pattern is
-  `badge-class`. Do not hook the rest of that script.
+  `badge-class`. The `small` class is `small-class`. Do not hook the
+  rest of that script.
 
 ### File and path rules
 
@@ -486,7 +506,7 @@ pytest). Keep both so skipping the hook still fails CI.
 | Import and seam bans | `[tool.importlinter]` in `pyproject.toml` |
 | Scoped API ban | `n26/core/ruff.toml` extending the root Ruff config |
 | Structural Python | `scripts/rule_checks/ast-grep/<id>.yml` |
-| Ratchet, Cotton, Alpine, microcopy, bytes, `\|safe`, gallery demo paths, gallery demo `{% extends %}`, gallery demo metadata comments and layout values, catalog template paths, multiline and unclosed `{#` comments, N26 cotton opening `{% comment %}`, `@setting_group` imports, hyphenated Bootstrap Icons classes, badge colour classes | `scripts/rule_checks/rules/<id>.py` |
+| Ratchet, Cotton, Alpine, microcopy, bytes, `\|safe`, gallery demo paths, gallery demo `{% extends %}`, gallery demo metadata comments and layout values, catalog template paths, multiline and unclosed `{#` comments, N26 cotton opening `{% comment %}`, `@setting_group` imports, hyphenated Bootstrap Icons classes, badge colour classes, the compact `small` class | `scripts/rule_checks/rules/<id>.py` |
 | Registry agreement | the app's `checks.py`, id kept (`n26.E001`) |
 | Request query budget | the pytest that already owns it |
 
@@ -505,7 +525,7 @@ Root `AGENTS.md` links this file beside `docs/developing-gyrinx/testing.md`:
 `cotton-comment` stays in `n26/core/templates/AGENTS.md`.
 `setting-groups` stays in `n26/core/models/AGENTS.md`.
 `icon-class` stays in `.github/instructions/templates.instructions.md`.
-`badge-class` stays there and in `docs/DESIGN-SYSTEM.md`.
+`badge-class` and `small-class` stay there and in `docs/DESIGN-SYSTEM.md`.
 
 ## Migration
 
@@ -800,6 +820,30 @@ scripts it deletes. Do not combine them.
     hook and ci-checks step run it. The hook's `files` pattern already
     includes `*.html`. `scripts/lint_templates.py` matches a narrower
     double-quoted set and stays unwired.
+24. **Compact text class.** Done. `small-class`
+    (`scripts/rule_checks/rules/small_class.py`) reads `*.html` under
+    `n23/`, `gyrinx/templates/cotton/`,
+    `gyrinx/templates/platform/includes/`, and
+    `gyrinx/pages/templates/pages/`. A `class` attribute with a `small`
+    token fails. The replacement is `fs-7`. Bootstrap `.small` is
+    `0.875em`. Screen `fs-7` is `$font-size-base * 0.9` (`0.7875rem`
+    at the `0.875rem` screen base). `n26/` and
+    `gyrinx/pages/templates/flatpages/` are Tailwind; compact text there
+    is `text-xs`, and `fs-7` is not a Tailwind utility. Account pages
+    extend the N26 shell. Django admin has its own CSS.
+    `gyrinx/templates/500.html` loads Bootstrap from a CDN, which has
+    `.small` and `fs-1`–`fs-6` and no custom `fs-7`. `<small>`,
+    `btn-sm`, `form-control-sm`, and a longer token such as
+    `small-text` stay. `small{{ extra }}` stays one token: the braces
+    continue it. `{% else %}small` and `{% if %}small{% endif %}` fail.
+    The comment and token rules are the `html_class.py` scan shared
+    with `icon-class` and `badge-class`.
+    `n23/core/templates/core/debug/design_system.html` keeps
+    `class="small"` on the struck-through comparison row.
+    `scripts/lint_templates.py` skips that file and stays unwired.
+    `--self-test` uses `scripts/rule_checks/examples/small-class/`.
+    The same `rule-checks` hook and ci-checks step run it. The hook's
+    `files` pattern already includes `*.html`.
 
 Reactor, separately: island and tooling imports, and any change to
 `check_n26_design.mjs`.

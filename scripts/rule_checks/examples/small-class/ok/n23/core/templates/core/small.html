@@ -1,0 +1,15 @@
+<a class="fs-7 text-secondary">N23</a>
+<small class="form-text text-secondary">Help</small>
+<span class="btn-sm form-control-sm small-text x-small smaller">No</span>
+<p>
+    Use
+    <code>fs-7</code>
+    not
+    <code>class="small"</code>.
+</p>
+{# class="small" #}
+{% comment %}
+    <span class="small">Hidden</span>
+{% endcomment %}
+<!-- <span class="small">Hidden</span> -->
+<span class="{% if el == 'small' %}on{% endif %} fs-7">Set</span>

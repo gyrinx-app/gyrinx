@@ -6,7 +6,7 @@
 {% block content %}
     <div class="col-12 col-xl-6 px-0 vstack gap-3">
         <h1 class="h3">Content Packs</h1>
-        <p class="text-muted small">
+        <p class="text-muted fs-7">
             {{ campaign.name }} uses the following Content Packs.
             Select the ones you'd like to add to <strong>{{ list.name }}</strong>.
             Packs marked
@@ -31,17 +31,17 @@
                                {% if pack.is_required %}disabled{% endif %}>
                         {% if pack.is_required %}<input type="hidden" name="pack_ids" value="{{ pack.id }}">{% endif %}
                         <div class="flex-grow-1">
-                            <div class="fw-medium small">
+                            <div class="fw-medium fs-7">
                                 {{ pack.name }}
                                 {% if pack.is_required %}<c-badge variant="warning"
                                                                   class="ms-1">Required</c-badge>{% endif %}
                             </div>
-                            <div class="text-muted small">by {{ pack.owner }}</div>
-                            {% if pack.summary %}<div class="text-muted small mt-1">{{ pack.summary|striptags|truncatewords:20 }}</div>{% endif %}
+                            <div class="text-muted fs-7">by {{ pack.owner }}</div>
+                            {% if pack.summary %}<div class="text-muted fs-7 mt-1">{{ pack.summary|striptags|truncatewords:20 }}</div>{% endif %}
                         </div>
                     </label>
                 {% empty %}
-                    <p class="text-muted small mb-0">No additional Content Packs to add.</p>
+                    <p class="text-muted fs-7 mb-0">No additional Content Packs to add.</p>
                 {% endfor %}
             </div>
             <div class="d-flex gap-2">

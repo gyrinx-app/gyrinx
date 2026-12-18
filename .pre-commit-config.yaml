@@ -108,8 +108,8 @@ repos:
       # the Cotton call-site contract, the Alpine ceiling, microcopy
       # warnings, the safe known-set, cotton-newline, cotton-comment,
       # gallery-demos, gallery-extends, gallery-meta, gallery-template,
-      # n26-apps, spec-within, setting-groups, hash-comment, icon-class, and
-      # badge-class.
+      # n26-apps, spec-within, setting-groups, hash-comment, icon-class,
+      # badge-class, and small-class.
       # The wrapper runs python scripts/rule_checks.py with the worktree
       # interpreter.
       # catalog.py, the N26 apps.py files, gyrinx/settings.py, the library
