@@ -1,6 +1,6 @@
 """Private working reports and immutable receipts for one gang's battle results."""
 
-from typing import Literal, NotRequired, TypedDict
+from typing import TYPE_CHECKING, Literal, NotRequired, TypedDict
 from uuid import uuid4
 
 from django.core.exceptions import ValidationError
@@ -9,6 +9,11 @@ from django.utils import timezone
 from ulid import ULID
 
 from n26.core.models.abstract import Base
+
+if TYPE_CHECKING:
+    from django.db.models.fields.related_descriptors import RelatedManager
+
+    from n26.core.models.ledger import LedgerEvent
 
 
 class PostBattleEffectDraft(TypedDict):
@@ -147,6 +152,9 @@ class PostBattleRevision(Base):
     )
     # Django creates this column from the foreign key. Nothing is assigned here.
     actor_id: int | None
+    # Django creates this from LedgerEvent.post_battle_revision.
+    # Nothing is assigned here.
+    ledger_events: RelatedManager[LedgerEvent]
     batch = models.UUIDField(default=uuid4, unique=True)
     inputs = models.JSONField(default=dict)
     receipt = models.JSONField(default=dict)
