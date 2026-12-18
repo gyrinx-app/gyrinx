@@ -125,12 +125,22 @@ export function ModelStatusLink({
             setConfirmation(null);
             setPending(false);
         }
-        window.addEventListener("popstate", close);
+        function reconcile() {
+            close();
+            if (
+                sheetDialog &&
+                new URL(href, location.href).href === location.href
+            )
+                location.reload();
+        }
+        window.addEventListener("n26:open-model-status", close);
+        window.addEventListener("popstate", reconcile);
         return () => {
             request.current?.abort();
-            window.removeEventListener("popstate", close);
+            window.removeEventListener("n26:open-model-status", close);
+            window.removeEventListener("popstate", reconcile);
         };
-    }, []);
+    }, [href, sheetDialog]);
     async function open(event: MouseEvent<HTMLAnchorElement>) {
         if (
             !sheetDialog ||
@@ -144,6 +154,7 @@ export function ModelStatusLink({
             return;
         event.preventDefault();
         if (request.current) return;
+        window.dispatchEvent(new Event("n26:open-model-status"));
         anchor.current = event.currentTarget;
         original.current = location.href;
         const controller = new AbortController();

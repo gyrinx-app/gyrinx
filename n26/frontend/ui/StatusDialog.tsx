@@ -1,4 +1,4 @@
-import { postForm } from "../http/command";
+import { CommandError, postForm } from "../http/command";
 import { useEffect, useRef, useState } from "react";
 import {
     Button,
@@ -82,6 +82,7 @@ export function StatusDialog({
     const [credits, setCredits] = useState("");
     const [payee, setPayee] = useState("");
     const [pending, setPending] = useState("");
+    const [unconfirmed, setUnconfirmed] = useState(false);
     const [error, setError] = useState("");
     const submitting = useRef(false);
 
@@ -123,7 +124,7 @@ export function StatusDialog({
                     data.kind === "status"
                         ? "save"
                         : (button as HTMLButtonElement | null)?.value;
-                if (submitting.current || !action) {
+                if (submitting.current || unconfirmed || !action) {
                     event.preventDefault();
                     return;
                 }
@@ -131,9 +132,11 @@ export function StatusDialog({
                 setPending(action);
                 setError("");
                 try {
+                    const fields = new FormData(event.currentTarget);
+                    if (data.kind === "ransom") fields.set("outcome", action);
                     const result = await postForm(
                         data.action,
-                        new FormData(event.currentTarget, button),
+                        fields,
                         csrfToken,
                     );
                     if (
@@ -149,11 +152,20 @@ export function StatusDialog({
                             : "Could not save the change.",
                     );
                 } catch (error) {
-                    setError(
-                        error instanceof Error
-                            ? error.message
-                            : "Could not save the change.",
-                    );
+                    if (
+                        error instanceof CommandError &&
+                        error.outcome === "unknown"
+                    ) {
+                        setUnconfirmed(true);
+                        setError(
+                            "The save may have completed. Reload to check the current status.",
+                        );
+                    } else
+                        setError(
+                            error instanceof Error
+                                ? error.message
+                                : "Could not save the change.",
+                        );
                 }
                 submitting.current = false;
                 setPending("");
@@ -161,7 +173,9 @@ export function StatusDialog({
         >
             {error && <InlineError>{error}</InlineError>}
             <input type="hidden" name="csrfmiddlewaretoken" value={csrfToken} />
-            {data.kind === "status" ? (
+            {unconfirmed ? (
+                <Button onClick={() => location.reload()}>Reload</Button>
+            ) : data.kind === "status" ? (
                 <>
                     <RadioCards legend="Status">
                         <OptionCards
@@ -225,7 +239,7 @@ export function StatusDialog({
                 >
                     Cancel
                 </Button>
-                {data.kind === "status" ? (
+                {unconfirmed ? null : data.kind === "status" ? (
                     <Button
                         type="submit"
                         variant="success"

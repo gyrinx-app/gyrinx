@@ -2,6 +2,7 @@
 
 import json
 from dataclasses import dataclass
+from functools import wraps
 from urllib.parse import urlencode
 
 from django import forms
@@ -284,6 +285,7 @@ def _pages(request, page):
     }
 
 
+@vary_on_headers("Accept")
 def gang_sheet(request, pk):
     """Render a public live-gang sheet with management controls for its owner.
 
@@ -845,7 +847,24 @@ def _confirmation_saved(request, destination):
     return redirect(destination)
 
 
-@login_required
+def _confirmation_login(view):
+    html_view = login_required(view)
+
+    @wraps(view)
+    def authenticated(request, *args, **kwargs):
+        if not request.user.is_authenticated and (
+            request.get_preferred_type(["text/html", "application/json"])
+            == "application/json"
+        ):
+            return JsonResponse(
+                {"error": "Sign in again to save this change."}, status=401
+            )
+        return html_view(request, *args, **kwargs)
+
+    return authenticated
+
+
+@_confirmation_login
 def mark_fighter(request, pk):
     """Set an owned model's status through an operation.
 
@@ -906,7 +925,7 @@ def status_label_for(miniature):
     return label_for(miniature.status, profile.profile_type.name == "Vehicle")
 
 
-@login_required
+@_confirmation_login
 def pay_ransom(request, pk):
     """Pay a validated ransom and mark Recovery, or mark an unpaid model Dead.
 
