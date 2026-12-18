@@ -137,5 +137,7 @@ def test_a_shared_page_follows_the_remembered_edition(
     if cookie:
         client.cookies[COOKIE_NAME] = cookie
     response = client.get("/notifications/")
+    body = response.content.decode()
     assert response.context["request"].edition == edition
-    assert ('href="/?edition=n23"' in response.content.decode()) is classic_override
+    assert 'aria-label="Edition"' in body
+    assert ('href="/?edition=n23"' in body) is classic_override
