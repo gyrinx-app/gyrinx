@@ -1133,6 +1133,10 @@ function readable(
                     : `Roll ${roll.dice} in Gyrinx`),
         );
     if (f.reviewChoice) {
+        const selected = new Set((values.roll_modifiers || "").split(","));
+        f.reviewChoice.modifiers?.forEach((modifier, index) => {
+            if (selected.has(String(index))) parts.push(modifier.label);
+        });
         parts.push(
             f.reviewChoice.title,
             ...(f.reviewChoice.details || []),
@@ -1152,6 +1156,53 @@ function readable(
     if (f.selection_summary) parts.push(f.selection_summary);
     if (!parts.length && f.submit_label) parts.push(f.submit_label);
     return parts.filter(Boolean).join("\n");
+}
+
+function RollModifiers({
+    modifiers,
+    value,
+    frozen,
+    onChange,
+}: {
+    modifiers: { label: string; amount: number }[];
+    value: string;
+    frozen: boolean;
+    onChange: (value: string) => void;
+}) {
+    const selected = new Set(value.split(",").filter(Boolean));
+    const total = modifiers.reduce(
+        (sum, m, i) => sum + (selected.has(String(i)) ? m.amount : 0),
+        0,
+    );
+    return (
+        <FormSection title="Roll modifiers">
+            <input type="hidden" name="roll_modifiers" value={value} />
+            {modifiers.map((m, i) => {
+                const key = String(i);
+                return (
+                    <CheckboxCard
+                        key={key}
+                        wrap
+                        label={m.label}
+                        description={
+                            m.amount > 0 ? "+" + m.amount : String(m.amount)
+                        }
+                        checked={selected.has(key)}
+                        disabled={frozen}
+                        onCheckedChange={(checked) => {
+                            const next = new Set(selected);
+                            if (checked) next.add(key);
+                            else next.delete(key);
+                            onChange(Array.from(next).join(","));
+                        }}
+                    />
+                );
+            })}
+            <ActionText tone="strong">
+                Total modifier · {total > 0 ? "+" + total : total}
+            </ActionText>
+        </FormSection>
+    );
 }
 
 export function ActionWorkflow(props: ActionWorkflowProps) {
@@ -2341,24 +2392,46 @@ export function ActionWorkflow(props: ActionWorkflowProps) {
                                     "by-hand",
                                     "cancel",
                                 ].includes(f.stage) && (
-                                    <ActionFacts
-                                        facts={f}
-                                        completedAction={link(
-                                            f.weapon_bearer_href ||
-                                                f.tactics_href ||
-                                                f.visit_href,
-                                            f.weapon_bearer_href
-                                                ? f.weapon_bearer_label ||
-                                                      "View fighter card"
-                                                : f.tactics_href
-                                                  ? "View gang tactics"
-                                                  : "View gang visit",
-                                            "primary",
-                                        )}
-                                        modelName={props.modelName}
-                                        frozen={frozen}
-                                        onNavigate={leave}
-                                    />
+                                    <>
+                                        {f.stage === "review" &&
+                                            !!f.reviewChoice?.modifiers
+                                                ?.length && (
+                                                <RollModifiers
+                                                    modifiers={
+                                                        f.reviewChoice.modifiers
+                                                    }
+                                                    value={
+                                                        values.roll_modifiers ||
+                                                        ""
+                                                    }
+                                                    frozen={frozen}
+                                                    onChange={(value) =>
+                                                        change(
+                                                            "roll_modifiers",
+                                                            value,
+                                                        )
+                                                    }
+                                                />
+                                            )}
+                                        <ActionFacts
+                                            facts={f}
+                                            completedAction={link(
+                                                f.weapon_bearer_href ||
+                                                    f.tactics_href ||
+                                                    f.visit_href,
+                                                f.weapon_bearer_href
+                                                    ? f.weapon_bearer_label ||
+                                                          "View fighter card"
+                                                    : f.tactics_href
+                                                      ? "View gang tactics"
+                                                      : "View gang visit",
+                                                "primary",
+                                            )}
+                                            modelName={props.modelName}
+                                            frozen={frozen}
+                                            onNavigate={leave}
+                                        />
+                                    </>
                                 )}
                                 {f.stage === "reopen" && (
                                     <FormSection

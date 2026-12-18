@@ -5107,3 +5107,99 @@ def test_record_only_action_warns_names_and_releases_cycle_use(
     retry = start(action, second)["facts"]
     assert not retry["post_cycle_warning"]
     assert retry["submit_label"] == "Record Train"
+
+
+@pytest.mark.django_db(transaction=True)
+@pytest.mark.parametrize(("face", "earned"), [(1, 0), (3, 12)])
+def test_roll_table_signed_review_and_replay(
+    ended_sequence, player, client, monkeypatch, face, earned
+):
+    import json
+
+    from n26.core.operations import operation
+    from n26.library import authoring
+    from n26.library.action_builder import create_from_draft
+    from n26.library.models import Dice
+
+    counter = authoring.create_counter("Salvage count")
+
+    gang, fighter, start = ended_sequence
+    action = create_from_draft(
+        json.dumps(
+            {
+                "name": "Search",
+                "timing": "post_cycle",
+                "acquisitionPrice": "0",
+                "useMode": "free",
+                "requiresEndedCycle": True,
+                "outcomes": [
+                    {
+                        "name": "Search the ruins",
+                        "operation": "roll_for_result",
+                        "table": {
+                            "dice": "d6",
+                            "modifiers": [{"label": "Carrying tools", "amount": 2}],
+                            "results": [
+                                {
+                                    "name": "Empty",
+                                    "bands": [
+                                        {"kind": "natural", "value": 1},
+                                        {"kind": "below", "value": 2},
+                                    ],
+                                },
+                                {
+                                    "name": "Salvage",
+                                    "bands": [{"kind": "above", "value": 3}],
+                                    "changes": [
+                                        {"kind": "credits", "dice": "d6", "amount": 5},
+                                        {
+                                            "kind": "counter",
+                                            "mode": "add",
+                                            "amount": 3,
+                                            "dice": "d3",
+                                            "counter": str(counter.pk),
+                                        },
+                                    ],
+                                },
+                            ],
+                        },
+                    }
+                ],
+            }
+        )
+    )
+    skill = authoring.create_skill("Salvager")
+    authoring.modifier(
+        "Skilled salvage",
+        authoring.targets_model(),
+        authoring.ef_action_credit_bonus(action, 3),
+        attach_to=skill,
+    )
+    with operation(gang, actor=player) as op:
+        op.assign(skill, miniature=fighter)
+        op.assign(action, miniature=fighter)
+        held = op.assign(counter, miniature=fighter)
+        op.open_counter(held, 0)
+    page = start(action)
+    assert (
+        page["facts"]["reviewChoice"]["groups"][0]["label"] == "Natural 1 / 2 or less"
+    )
+    before = gang.recompute_credits()
+    assert "roll_modifiers" in page["fields"]
+    assert "+3¢" in page["facts"]["reviewChoice"]["groups"][1]["items"][0]
+    rolls = iter([face, 4, 2])
+    monkeypatch.setattr(Dice, "roll", lambda dice: next(rolls))
+    body = {**page["values"], "roll_modifiers": "0"}
+    response = client.post(page["commandHref"], body)
+    assert response.status_code == 200, response.content
+    receipt = client.get(response.json()["nextUrl"], follow=True).context[
+        "action_props"
+    ]["facts"]["reviewChoice"]
+    assert receipt["title"] == ("Salvage" if earned else "Empty")
+    assert receipt["rolls"][0]["faces"] == [face]
+    assert client.post(page["commandHref"], body).json()["replayed"]
+    assert gang.recompute_credits() == before + earned
+    held.refresh_from_db()
+    assert held.counter_value.value == (5 if earned else 0)
+    gang.refresh_from_db()
+    assert_reconciled(gang)

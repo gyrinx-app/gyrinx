@@ -1170,6 +1170,7 @@ def create_outcome(
     apply_changes=None,
     fighter_details=None,
     record_action=None,
+    roll_for_result=None,
     **kwargs,
 ):
     """A reusable named result with one typed operation configuration."""
@@ -1181,6 +1182,7 @@ def create_outcome(
         "ModifyWeaponProfile": "modify_weapon_profile",
         "ChangeFittings": "change_fittings",
         "ImproveWeapon": "improve_weapon",
+        "RollForResult": "roll_for_result",
         "RecordAction": "record_action",
         "GenerateGangTactic": "generate_gang_tactic",
         "RemoveSelectedEffects": "remove_selected_effects",
@@ -1195,6 +1197,7 @@ def create_outcome(
         "change_fittings": change_fittings,
         "improve_weapon": improve_weapon,
         "generate_gang_tactic": generate_gang_tactic,
+        "roll_for_result": roll_for_result,
         "record_action": record_action,
         "remove_selected_effects": remove_selected_effects,
         "augment_carried_item": augment_carried_item,
@@ -1465,6 +1468,22 @@ def model_check(
     configured.cycle_injuries.set(cycle_injuries)
     configured.conflicting_actions.set(conflicting_actions)
     return configured
+
+
+@guarded_write
+def roll_for_result(dice, modifiers, results):
+    """Create one change set per named result, shared by all its conditions."""
+    from n26.library.models import RollForResult, RollResult
+
+    table = RollForResult.objects.create(dice=dice, adjustments=modifiers)
+    for name, bands, changes in results:
+        effects = apply_changes()
+        for position, (change, reward_dice) in enumerate(changes):
+            add_apply_change(
+                effects, change, position=position, reward_dice=reward_dice
+            )
+        RollResult.objects.create(table=table, name=name, bands=bands, effects=effects)
+    return table
 
 
 @guarded_write

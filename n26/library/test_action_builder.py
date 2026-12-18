@@ -948,3 +948,38 @@ def test_authors_can_reuse_a_record_only_outcome(default_pack):
                 outcomes=[{"operation": "changes", "name": "Empty", "changes": []}],
             )
         )
+
+
+@pytest.mark.parametrize("boundary", [2, 4])
+def test_roll_table_refuses_overlaps_and_gaps_without_partial_changes(
+    default_pack, boundary
+):
+    from n26.library.models import GiveGangCredits
+
+    before = GiveGangCredits.objects.count()
+    with pytest.raises(ValidationError, match="gaps or overlaps"):
+        create_from_draft(
+            draft(
+                outcomes=[
+                    {
+                        "name": "Look for parts",
+                        "operation": "roll_for_result",
+                        "table": {
+                            "dice": "d6",
+                            "results": [
+                                {
+                                    "name": "Parts",
+                                    "bands": [{"kind": "below", "value": boundary}],
+                                    "changes": [{"kind": "credits", "amount": 10}],
+                                },
+                                {
+                                    "name": "Nothing",
+                                    "bands": [{"kind": "above", "value": 4}],
+                                },
+                            ],
+                        },
+                    }
+                ]
+            )
+        )
+    assert GiveGangCredits.objects.count() == before

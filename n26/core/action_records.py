@@ -6,7 +6,7 @@ from uuid import uuid4
 
 from django.db.models import Case, Q, When
 
-from n26.core import model_checks
+from n26.core import model_checks, rolled_results
 from n26.core.access import actions_for
 from n26.core.action_payments import Balance, Quote, QuotedLine, Resource
 from n26.core.fields import to_ulid
@@ -29,6 +29,7 @@ from n26.library.models import (
     ModifyWeaponProfile,
     RecordAction,
     RemoveSelectedEffects,
+    RollForResult,
     TreatModel,
 )
 
@@ -292,6 +293,7 @@ def eligible_outcomes(action, fighter):
             "outcome__model_check",
             "outcome__treat_model",
             "outcome__generate_gang_tactic",
+            "outcome__roll_for_result",
             "outcome__record_action",
         )
     )
@@ -325,6 +327,7 @@ def _content_snapshot(action):
         "outcome__model_check",
         "outcome__treat_model",
         "outcome__generate_gang_tactic",
+        "outcome__roll_for_result",
         "outcome__record_action",
     ):
         configured = member.outcome.operation
@@ -381,6 +384,8 @@ def _operation_snapshot(configured):
         return weapon_profile_actions.definition(configured)
     if isinstance(configured, (ModelCheck, TreatModel)):
         return model_checks.definition(configured)
+    if isinstance(configured, RollForResult):
+        return rolled_results.definition(configured)
     if isinstance(configured, RecordAction):
         return {"guidance": configured.guidance}
     if isinstance(configured, GenerateGangTactic):
@@ -504,6 +509,8 @@ def _outcome_target_snapshot(record, configured, terms, *, quote=None, actor=Non
         )
     if isinstance(configured, (ModelCheck, TreatModel)):
         return model_checks.preview(record, configured, terms)
+    if isinstance(configured, RollForResult):
+        return rolled_results.preview(record, configured)
     if isinstance(configured, RecordAction):
         return {
             "record_only": True,
@@ -1152,10 +1159,15 @@ def _prepare_outcome(op, record, configured, quote, target):
         from n26.core import fitting_actions
 
         return fitting_actions.prepare(op, record, configured, quote, target)
+    if isinstance(configured, RollForResult):
+        target = dict(target)
+        selected = target.pop("selected", "")
     if not _review_target_matches(
         record, configured, record.terms, target, quote=quote
     ):
         raise Refusal("The fighter changed. Review this action again.")
+    if isinstance(configured, RollForResult):
+        return lambda: rolled_results.apply(op, record, target, selected)
     if isinstance(configured, RecordAction):
         return None
     if isinstance(configured, (ModifyWeaponProfile, ImproveWeapon)):
@@ -1315,6 +1327,7 @@ def complete_action(op, record, *, revision, review, outcome):
                 ApplyChanges,
                 RemoveSelectedEffects,
                 GenerateGangTactic,
+                RollForResult,
                 RecordAction,
                 ChangeFittings,
                 ImproveWeapon,
@@ -1341,6 +1354,7 @@ def complete_action(op, record, *, revision, review, outcome):
             "outcome__model_check",
             "outcome__treat_model",
             "outcome__generate_gang_tactic",
+            "outcome__roll_for_result",
             "outcome__record_action",
         )
         .filter(outcome_id=outcome.pk)
@@ -1366,6 +1380,12 @@ def complete_action(op, record, *, revision, review, outcome):
     _pay(op, record, quote)
     if apply_outcome is not None:
         applied = apply_outcome()
+        if isinstance(configured, RollForResult):
+            review = {
+                **review,
+                "rolled_result": applied,
+                "action_name": record.action.name,
+            }
         if isinstance(configured, (ModelCheck, TreatModel)):
             review = {**review, "model_result": applied}
         elif isinstance(configured, GenerateGangTactic):

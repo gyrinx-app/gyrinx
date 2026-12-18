@@ -361,6 +361,12 @@ def _outcome(spec, *, warn_selected_fighter):
             exclude_recovery=exclude,
             **changes,
         )
+    elif kind == "roll_for_result":
+        from n26.library.roll_tables import compile_table
+
+        operation = compile_table(
+            spec.get("table"), lambda key: _choice(Counter, key, "counter")
+        )
     elif kind == "record_action":
         guidance = spec.get("guidance", "")
         if not isinstance(guidance, str):

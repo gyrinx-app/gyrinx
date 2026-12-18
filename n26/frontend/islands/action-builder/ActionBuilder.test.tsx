@@ -491,3 +491,37 @@ describe("action builder", () => {
         ).toBeTruthy();
     });
 });
+
+it("retains shared conditions and independent reward dice after review", async () => {
+    const user = userEvent.setup();
+    const { container } = render(
+        <ActionBuilder
+            {...props}
+            draft={JSON.stringify({
+                name: "Scavenge",
+                useMode: "free",
+                outcomes: [{ name: "Salvage", operation: "changes" }],
+            })}
+        />,
+    );
+    await user.click(screen.getByRole("button", { name: "3. Outcomes" }));
+    await user.selectOptions(
+        screen.getByRole("combobox", { name: "Outcome 1 operation" }),
+        "roll_for_result",
+    );
+    await user.click(screen.getByText("Add result"));
+    await user.type(screen.getByLabelText("Result 1"), "Empty");
+    await user.click(screen.getByText("Add another condition"));
+    await user.type(screen.getAllByLabelText("Roll total")[1]!, "1");
+    await user.click(screen.getByText("Add result"));
+    await user.type(screen.getByLabelText("Result 2"), "Scrap");
+    await user.click(screen.getAllByText("Add change")[1]!);
+    await user.selectOptions(screen.getByLabelText("Reward dice"), "d6");
+    await user.click(screen.getByRole("button", { name: "4. Review" }));
+    const draft = container.querySelector<HTMLInputElement>(
+        'input[name="draft"]',
+    )!.value;
+    const results = JSON.parse(draft).outcomes[0].table.results;
+    expect(results[0].bands).toHaveLength(2);
+    expect(results[1].changes[0].dice).toBe("d6");
+});

@@ -31,6 +31,7 @@ FORMAT = "fighter-action-v1"
 BUSINESS_FIELDS = (
     "plan",
     "units",
+    "roll_modifiers",
     "suppliers",
     "kit",
     "request_key",

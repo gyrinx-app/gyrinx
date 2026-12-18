@@ -1434,3 +1434,15 @@ weapons** to use each accessory’s existing compatibility rules. Enter a number
 under **Warn above this many fittings** if players should record an exception
 when they exceed it. Modify Mount uses two. Replacing one of two fittings keeps
 the mount within that limit.
+
+## Roll for a result
+
+Create an action and choose **Roll for a result** for its outcome. For
+example, roll a D6 to search for salvage. Add a modifier of +1 for carrying
+a salvage kit. The player can tick that condition before rolling.
+
+1. Add **Empty-handed** with **At most** 3. Leave its changes empty.
+2. Add **Found salvage** with **At least** 4. Give the gang D6 credits
+   and enter 5 under **Add to roll** for a reward of D6+5 credits.
+3. If a natural 1 always fails, add another condition to **Empty-handed**
+   and choose **Natural** 1. This takes priority over the modified total.
