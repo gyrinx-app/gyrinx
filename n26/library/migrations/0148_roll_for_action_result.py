@@ -65,7 +65,7 @@ class Migration(migrations.Migration):
                     ),
                 ),
                 ("dice", models.CharField(max_length=4)),
-                ("modifiers", models.JSONField(blank=True, default=list)),
+                ("adjustments", models.JSONField(blank=True, default=list)),
             ],
             options={
                 "abstract": False,

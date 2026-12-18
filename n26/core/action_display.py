@@ -152,6 +152,9 @@ def page_data(request, page, target, *, errors=None, conflict=False):
             "description": capfirst(facts["reviewChoice"]["description"]),
         }
     draft_key = f"n26-action-draft:{request.user.pk}:{fighter.pk}:{target.kind}:{target.key}:{target.step}:{target.pick}:{target.allowance}"
+    fields = list(form.fields) if form else []
+    if context["stage"] == "review" and (facts["reviewChoice"] or {}).get("modifiers"):
+        fields.append("roll_modifiers")
     values["draft_key"] = draft_key
     here = request.path
     recovery_href = (
@@ -177,7 +180,7 @@ def page_data(request, page, target, *, errors=None, conflict=False):
         if form and form.is_bound
         else {},
         "initialConflict": conflict,
-        "fields": list(form.fields) if form else [],
+        "fields": fields,
         "hiddenFields": [field.name for field in form.hidden_fields()] if form else [],
         "action": here + ("?" + request.GET.urlencode() if request.GET else ""),
         "commandHref": reverse("n26-action-command", args=[fighter.pk]),

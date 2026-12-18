@@ -5110,7 +5110,7 @@ def test_record_only_action_warns_names_and_releases_cycle_use(
 
 
 @pytest.mark.django_db(transaction=True)
-@pytest.mark.parametrize(("face", "earned"), [(1, 0), (3, 9)])
+@pytest.mark.parametrize(("face", "earned"), [(1, 0), (3, 12)])
 def test_roll_table_signed_review_and_replay(
     ended_sequence, player, client, monkeypatch, face, earned
 ):
@@ -5168,7 +5168,15 @@ def test_roll_table_signed_review_and_replay(
             }
         )
     )
+    skill = authoring.create_skill("Salvager")
+    authoring.modifier(
+        "Skilled salvage",
+        authoring.targets_model(),
+        authoring.ef_action_credit_bonus(action, 3),
+        attach_to=skill,
+    )
     with operation(gang, actor=player) as op:
+        op.assign(skill, miniature=fighter)
         op.assign(action, miniature=fighter)
         held = op.assign(counter, miniature=fighter)
         op.open_counter(held, 0)
@@ -5177,6 +5185,8 @@ def test_roll_table_signed_review_and_replay(
         page["facts"]["reviewChoice"]["groups"][0]["label"] == "Natural 1 / 2 or less"
     )
     before = gang.recompute_credits()
+    assert "roll_modifiers" in page["fields"]
+    assert "+3¢" in page["facts"]["reviewChoice"]["groups"][1]["items"][0]
     rolls = iter([face, 4, 2])
     monkeypatch.setattr(Dice, "roll", lambda dice: next(rolls))
     body = {**page["values"], "roll_modifiers": "0"}

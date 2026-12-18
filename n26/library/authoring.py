@@ -1475,7 +1475,7 @@ def roll_for_result(dice, modifiers, results):
     """Create one change set per named result, shared by all its conditions."""
     from n26.library.models import RollForResult, RollResult
 
-    table = RollForResult.objects.create(dice=dice, modifiers=modifiers)
+    table = RollForResult.objects.create(dice=dice, adjustments=modifiers)
     for name, bands, changes in results:
         effects = apply_changes()
         for position, (change, reward_dice) in enumerate(changes):

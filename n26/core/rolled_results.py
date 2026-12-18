@@ -35,13 +35,23 @@ def definition(table):
     return {
         "roll_table": True,
         "dice": table.dice,
-        "modifiers": table.modifiers,
+        "modifiers": table.adjustments,
         "results": results,
     }
 
 
 def preview(record, table):
+    from n26.core.post_cycle import action_credit_bonuses
+
     target = definition(table)
+    bonuses = None
+    for row in target["results"]:
+        for change in row["changes"]:
+            if change["mode"] == "credits":
+                if bonuses is None:
+                    bonuses = action_credit_bonuses(record)
+                change["bonuses"] = bonuses
+                break
     counters = {
         c["counter"] for r in target["results"] for c in r["changes"] if c["counter"]
     }
@@ -128,10 +138,14 @@ def apply(op, record, target, selected):
             rolls.append(extra)
         if change["mode"] == "credits":
             before = op.gang.recompute_credits()
-            if before is not None and before + amount > 2147483647:
+            total_credits = amount + sum(b["amount"] for b in change.get("bonuses", []))
+            if before is not None and before + total_credits > 2147483647:
                 raise Refusal("The stash cannot hold that many credits.")
             op.receive_credits(amount, result["name"], action_record=record)
             details.append(f"Stash +{amount}¢")
+            for bonus in change.get("bonuses", []):
+                op.receive_credits(bonus["amount"], bonus["name"], action_record=record)
+                details.append(f"{bonus['name']} {bonus['amount']:+}¢")
         else:
             pk = target["balances"][change["counter"]][0]
             balance = Assignment.objects.select_related("counter", "counter_value").get(
@@ -166,7 +180,12 @@ def _change(change):
     if change["dice"]:
         amount = change["dice"].upper() + ("+" + amount if change["amount"] else "")
     if change["mode"] == "credits":
-        return f"Gain {amount}¢"
+        return " · ".join(
+            [
+                f"Gain {amount}¢",
+                *(f"{b['name']} {b['amount']:+}¢" for b in change.get("bonuses", [])),
+            ]
+        )
     sign = {"set": "→", "add": "+", "subtract": "−"}[change["mode"]]
     return f"{change['name']} {sign}{amount}"
 

@@ -468,7 +468,7 @@ class RollForResult(Content):
 
     family = Family.FOUNDATION
     dice = models.CharField(max_length=4)
-    modifiers = models.JSONField(default=list, blank=True)
+    adjustments = models.JSONField(default=list, blank=True)
     results: ModelObjects[RollResult]
 
     def __str__(self):
