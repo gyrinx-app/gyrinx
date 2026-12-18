@@ -10,7 +10,9 @@ The gallery follows two principles:
 2. **Props and documentation are read from the component.** A
    component's props are parsed at runtime from its own `<c-vars>`
    block; its documentation panel is its own leading `{% comment %}`
-   block. The catalog never restates props.
+   block. `python scripts/rule_checks.py cotton-comment` requires that
+   block at the top of the component file. The catalog never restates
+   props.
 
 Read `demos.py` (a hundred lines) first, then `introspect.py`.
 
@@ -26,11 +28,11 @@ or another introductory block. Review the shell as well as its examples.
 ## Adding or changing a component
 
 1. Write the cotton template in `n26/core/templates/cotton/n26/` (or a
-   directory with `index.html` plus part templates). Two things are
-   mandatory for new components because the gallery reads them: a
-   `<c-vars … />` block declaring every public prop, and a leading
-   `{% comment %}` block documenting the component. (A few existing
-   tiny components skip `<c-vars>`; don't copy that.)
+   directory with `index.html` plus part templates). The gallery reads
+   `<c-vars>` for the prop table and the leading `{% comment %}` for
+   the documentation panel. `python scripts/rule_checks.py cotton-comment`
+   checks that comment. (A few existing tiny components skip `<c-vars>`;
+   don't copy that.)
 2. Register it in `catalog.py` in the right `Group` — slug, tag,
    template path, summary, notes, `Part(...)` entries for
    subcomponents, `needs=(…)` for runtime dependencies. Do not restate
