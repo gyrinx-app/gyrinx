@@ -146,11 +146,6 @@ def test_hash_comment_flags_cotton_directories_djlint_skips(
 
 
 def test_hash_comment_flags_an_unclosed_opener(tmp_path, monkeypatch, capsys):
-    """A `{#` with no `#}` is page text. djlint D058 does not report it.
-
-    The cross-line span outside Cotton stays with D058. `{% comment %}`
-    closes only on `{% endcomment %}`. `{{ }}` and `{% %}` are not openers.
-    """
     runner = _load_runner()
     monkeypatch.setattr(runner, "repo_root", lambda: tmp_path)
     paths = {
