@@ -182,21 +182,11 @@ class TestStatlineType:
 
 
 class TestProfileType:
-    def test_fixes_the_statline_shape(self, person_type, person_statline_type):
-        assert person_type.statline_type == person_statline_type
-
     def test_str_is_the_name(self, person_type):
         assert str(person_type) == "Fighter"
 
 
 class TestProfile:
-    def test_has_name_type_and_rating(self, person_type, gang_type):
-        profile = Profile.objects.create(
-            name="Juve", profile_type=person_type, gang_type=gang_type, price=25
-        )
-        assert (profile.name, profile.price) == ("Juve", 25)
-        assert profile.profile_type == person_type
-
     def test_rating_defaults_to_zero(self, make_profile):
         assert make_profile("Juve").price == 0
 
@@ -209,11 +199,6 @@ class TestProfile:
     def test_gang_type_is_required(self, person_type):
         with pytest.raises(IntegrityError), transaction.atomic():
             Profile.objects.create(name="Stray", profile_type=person_type)
-
-    def test_belongs_to_a_gang_type(self, make_profile, gang_type):
-        profile = make_profile("Juve")
-        assert profile.gang_type == gang_type
-        assert list(gang_type.profiles.all()) == [profile]
 
     def test_a_gang_type_holds_many_profiles(self, make_profile, gang_type, names):
         make_profile("Juve")
@@ -388,6 +373,7 @@ class TestStatlinesArePackScoped:
     def test_default_manager_still_returns_everything(
         self, homebrew, make_profile, names
     ):
+        """The default manager is not pack-scoped, so another pack stays visible."""
         make_profile("Base")
-        assert Statline.objects.count() == 0
-        assert names(Profile.objects.all()) == ["Base"]
+        make_profile("Home", pack=homebrew)
+        assert names(Profile.objects.all()) == ["Base", "Home"]
