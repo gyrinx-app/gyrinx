@@ -210,7 +210,7 @@ def test_note_tint_is_opt_in(render):
     plain = _classes(_root(render('<c-note variant="warning">x</c-note>')))
     tinted = _classes(_root(render('<c-note variant="warning" tinted>x</c-note>')))
     assert "border-warning" in plain and "bg-warning-subtle" not in plain
-    assert "bg-warning-subtle" in tinted
+    assert {"border-warning", "bg-warning-subtle"} <= tinted
 
 
 def test_note_roomy_uses_roomier_padding(render):
