@@ -239,6 +239,7 @@ export function scan(path, content) {
                 return absent;
             else if (
                 node.type === "JSXExpressionContainer" ||
+                node.type === "ParenthesizedExpression" ||
                 node.type === "TSAsExpression" ||
                 node.type === "TSSatisfiesExpression"
             )
@@ -332,6 +333,7 @@ export function scan(path, content) {
                 if (typeof node.value === "string") emit(node.value);
                 break;
             case "JSXExpressionContainer":
+            case "ParenthesizedExpression":
             case "TSAsExpression":
             case "TSSatisfiesExpression":
                 next(node.expression);
@@ -378,28 +380,61 @@ export function scan(path, content) {
         }
     }
 
-    function* styleProperties(expression, unknown, seen = new Set()) {
+    // A later property replaces earlier values. Merge the remaining possible
+    // values per key so independent conditional spreads never multiply branches.
+    function styleProperties(
+        expression,
+        unknown,
+        initial = new Map(),
+        seen = new Set(),
+    ) {
         const value = localValue(expression);
         if (!value || seen.has(value)) {
             unknown();
-            return;
+            return initial;
         }
         const parents = new Set([...seen, value]);
-        if (value.type === "ConditionalExpression") {
-            yield* styleProperties(value.consequent, unknown, parents);
-            yield* styleProperties(value.alternate, unknown, parents);
-        } else if (value.type === "LogicalExpression") {
-            if (value.operator !== "&&")
-                yield* styleProperties(value.left, unknown, parents);
-            yield* styleProperties(value.right, unknown, parents);
-        } else if (value.type === "ObjectExpression") {
-            for (const property of value.properties) {
-                if (property.type === "SpreadElement")
-                    yield* styleProperties(property.argument, unknown, parents);
-                else if (property.computed) unknown();
-                else yield property;
+        const resolve = (child, start = initial) =>
+            styleProperties(child, unknown, start, parents);
+        function merge(left, right) {
+            const result = new Map(left);
+            for (const [name, values] of right)
+                result.set(
+                    name,
+                    new Set([...(left.get(name) ?? []), ...values]),
+                );
+            return result;
+        }
+        if (value.type === "ConditionalExpression")
+            return merge(resolve(value.consequent), resolve(value.alternate));
+        if (value.type === "LogicalExpression")
+            return merge(
+                value.operator === "&&" ? initial : resolve(value.left),
+                resolve(value.right),
+            );
+        if (
+            value.type === "Literal" &&
+            (value.value == null || value.value === false)
+        )
+            return initial;
+        if (value.type !== "ObjectExpression") {
+            unknown();
+            return initial;
+        }
+        let result = new Map(initial);
+        for (const property of value.properties) {
+            if (property.type === "SpreadElement") {
+                result = resolve(property.argument, result);
+                continue;
             }
-        } else if (value.type !== "Literal" || value.value != null) unknown();
+            const name = property.computed
+                ? staticString(localValue(property.key))
+                : (property.key.name ?? property.key.value);
+            if (typeof name === "string")
+                result.set(name, new Set([property.value]));
+            else unknown();
+        }
+        return result;
     }
 
     function add(rule, node, details) {
@@ -557,13 +592,13 @@ export function scan(path, content) {
             const style = attrs.get("style");
             if (style) {
                 const unknown = () => flagReview(node, "style");
-                for (const property of styleProperties(style, unknown)) {
-                    const name = property.key?.name ?? property.key?.value;
-                    if (typographyProperty.test(name ?? ""))
+                for (const [name, values] of styleProperties(style, unknown)) {
+                    if (typographyProperty.test(name))
                         overrides.add(`style.${name}`);
-                    if (colourProperty.test(name ?? ""))
+                    if (!colourProperty.test(name)) continue;
+                    for (const alternative of values)
                         strings(
-                            property.value,
+                            alternative,
                             (value) => {
                                 if (literalColour(value.trim()))
                                     colours.add(`style.${name}`);

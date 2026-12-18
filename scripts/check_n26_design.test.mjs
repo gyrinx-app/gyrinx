@@ -399,6 +399,52 @@ test("checks each possible style object and leaves unknown values for review", (
     assert.equal(review.length, 1);
 });
 
+test("checks known computed keys and flags unknown style keys for review", () => {
+    const { findings, review } = scan(
+        path,
+        `
+        const key = "backgroundColor";
+        const Page = ({ name }) => <>
+            <div style={{ ["color"]: "#fff", [key]: "#123" }} />
+            <div style={{ [name]: "#fff", fill: "var(--ink)" }} />
+        </>;
+        `,
+    );
+    assert.deepEqual(
+        findings.map(({ rule, details }) => [rule, details]),
+        [
+            ["typography", ["style.color"]],
+            ["literal-colour", ["style.backgroundColor"]],
+        ],
+    );
+    assert.equal(review.length, 1);
+});
+
+test("checks only the final style values for each spread alternative", () => {
+    const { findings, review } = scan(
+        path,
+        `
+        const base = { backgroundColor: "#fff" };
+        const themed = { backgroundColor: "var(--color-surface)" };
+        const Page = ({ selected }) => <>
+            <div style={{ ...base, backgroundColor: "var(--color-surface)" }} />
+            <div style={{ ...base, ...themed }} />
+            <div style={{ ...base, ...(selected ? themed : { backgroundColor: "currentColor" }) }} />
+            <div style={{ ...base, ...(selected && themed) }} />
+            <div style={{ ...themed, ...base }} />
+        </>;
+        `,
+    );
+    assert.deepEqual(
+        findings.map(({ line, details }) => [line, details]),
+        [
+            [8, ["style.backgroundColor"]],
+            [9, ["style.backgroundColor"]],
+        ],
+    );
+    assert.deepEqual(review, []);
+});
+
 test("requires the dots-and-chevron trigger for feature action menus", () => {
     const { findings } = scan(
         path,
