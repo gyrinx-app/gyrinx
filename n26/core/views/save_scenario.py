@@ -5,6 +5,7 @@ from django.contrib.auth.decorators import login_required
 from django.http import JsonResponse
 from django.shortcuts import render
 from django.urls import reverse
+from django.views.decorators.cache import never_cache
 
 from n26.core.forms import SaveScenarioForm, ScenarioGeneratorForm
 from n26.core.save_scenario_page import post_save_scenario, save_scenario_props
@@ -36,6 +37,7 @@ def _save_login(view):
 
 
 @_save_login
+@never_cache
 def save_scenario(request, pk):
     found = _recording_campaign_or_404(
         request, pk, with_owner_badge=request.method == "GET"

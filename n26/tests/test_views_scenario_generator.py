@@ -280,6 +280,10 @@ class TestSaving:
         assert props["recoveryKey"].startswith(
             f"save-scenario:{player.pk}:{campaign.pk}:"
         )
+        assert "no-store" in response.headers["Cache-Control"]
+        assert props["reviewUrl"].startswith(save_url(campaign))
+        assert "deployment=6" in props["reviewUrl"]
+        assert "crew=2" in props["reviewUrl"]
 
     def test_a_player_saves_a_named_scenario(self, client, campaign, player):
         response = client.post(

@@ -50,6 +50,7 @@ def save_scenario_props(
         "csrfToken": get_token(request),
         "requestKey": str(uuid4()),
         "recoveryKey": _recovery_key(request, campaign, form),
+        "reviewUrl": _review_url(campaign, form, action_url),
         "title": "Save scenario",
         "lead": (
             f"Give this scenario a name and save it to the {campaign.name} "
@@ -135,6 +136,20 @@ class PostedCommand:
     key: UUID | None
     digest: str | None
     readable: bool
+
+
+def _review_url(campaign, form, action_url):
+    from urllib.parse import parse_qsl, urlencode, urlsplit
+
+    rolls = {
+        key: _text(form[key].value())
+        for key in form.scenario_keys
+        if _text(form[key].value())
+    }
+    picks = dict(parse_qsl(urlsplit(action_url).query))
+    base = reverse("n26-save-scenario", args=[campaign.pk])
+    query = urlencode({**picks, **rolls})
+    return f"{base}?{query}" if query else base
 
 
 def _recovery_key(request, campaign, form):

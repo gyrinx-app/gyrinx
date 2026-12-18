@@ -13,6 +13,8 @@ const page: SaveScenarioProps = {
     csrfToken: "csrf",
     requestKey: "9db976dd-3e3e-4392-84ee-dfa3dd31a1bd",
     recoveryKey: "save-scenario:player:dust",
+    reviewUrl:
+        "/n26/campaigns/dust/scenario/save/?deployment_pick=3&deployment=6&crew=2",
     title: "Save scenario",
     lead: "Give this scenario a name and save it to the Dust Falls campaign log.",
     submitLabel: "Save scenario",
@@ -201,4 +203,36 @@ it("does not apply an unconfirmed save to a different scenario", async () => {
     expect(new FormData(form).get("deployment")).toBe("1");
     expect(new FormData(form).get("name")).toBe("");
     expect(screen.getByText("Face Off")).toBeTruthy();
+});
+
+it("reviews the scenario that is on the page", async () => {
+    const replace = vi.fn();
+    const current = window.location;
+    vi.stubGlobal("location", {
+        href: current.href,
+        origin: current.origin,
+        replace,
+        assign: vi.fn(),
+    });
+    vi.stubGlobal(
+        "fetch",
+        vi.fn().mockResolvedValue(
+            Response.json(
+                {
+                    errors: {
+                        __all__: [
+                            "These fields could not be matched to the earlier save. Review the current form.",
+                        ],
+                    },
+                },
+                { status: 409 },
+            ),
+        ),
+    );
+    render(<SaveScenario {...page} />);
+    fireEvent.click(screen.getByRole("button", { name: "Save scenario" }));
+    fireEvent.click(
+        await screen.findByRole("button", { name: "Review current form" }),
+    );
+    expect(replace).toHaveBeenCalledWith(page.reviewUrl);
 });

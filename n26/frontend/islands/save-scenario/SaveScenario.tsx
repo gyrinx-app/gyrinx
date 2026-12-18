@@ -19,6 +19,7 @@ export type SaveScenarioProps = {
     csrfToken: string;
     requestKey: string;
     recoveryKey: string;
+    reviewUrl: string;
     title: string;
     lead: string;
     submitLabel: string;
@@ -72,7 +73,7 @@ export function SaveScenario(page: SaveScenarioProps) {
             workflow={workflow}
             onReview={
                 workflow.conflicted
-                    ? () => workflow.review(page.action)
+                    ? () => workflow.review(page.reviewUrl)
                     : undefined
             }
             inlineFields={["name"]}
