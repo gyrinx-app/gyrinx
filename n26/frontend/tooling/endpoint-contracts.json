@@ -182,6 +182,19 @@
     "django_test": "n26/tests/test_campaign_cycles.py::test_post_cycle_handoff",
     "react_test": "n26/frontend/islands/post-cycle/entry.test.tsx::collecting income shows the saved receipt and preserves the fighter selection"
   },
+  "Scenario / save to the campaign log": {
+    "page": "n26-save-scenario",
+    "mount": "n26/core/templates/n26/save_scenario.html#save-scenario",
+    "endpoint": "n26-save-scenario#write",
+    "success": "navigate",
+    "client_sites": [
+      "n26/frontend/ui/CommandFormPage.tsx#CommandFormPage form WorkflowPage save",
+      "n26/frontend/islands/save-scenario/SaveScenario.tsx#SaveScenario form CommandFormPage command",
+      "n26/frontend/islands/save-scenario/SaveScenario.tsx#SaveScenario useWorkflowForm"
+    ],
+    "django_test": "n26/tests/test_views_scenario_generator.py::TestSaving::test_a_json_save_records_the_scenario_once",
+    "react_test": "n26/frontend/islands/save-scenario/SaveScenario.test.tsx::keeps the scenario name when Django rejects the save"
+  },
   "Territory / save boons": {
     "page": "n26-campaign-asset",
     "mount": "n26/core/templates/n26/includes/campaign_asset_detail.html#campaign-asset",

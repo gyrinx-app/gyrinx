@@ -123,7 +123,6 @@
   "n26-remove#write": 1,
   "n26-rename-fighter#write": 1,
   "n26-restore-offer#write": 1,
-  "n26-save-scenario#write": 1,
   "n26-scenario-generator#unclassified": 1,
   "n26-scenario-print#unclassified": 1,
   "n26-sell#write": 1,

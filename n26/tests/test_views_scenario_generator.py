@@ -3,6 +3,7 @@ with a result."""
 
 import json
 from urllib.parse import parse_qs, urlparse
+from uuid import uuid4
 
 import pytest
 from bs4 import BeautifulSoup
@@ -16,6 +17,7 @@ from n26.core.history import campaign_history
 from n26.core.models import Battle, CampaignEvent
 from n26.library.scenario_tables import table
 from n26.tests.sandbox.actions import found_campaign
+from n26.tests.test_react_helpers import island_props
 
 pytestmark = [pytest.mark.django_db, pytest.mark.usefixtures("scenario_content")]
 
@@ -256,13 +258,32 @@ class TestSaving:
         response = client.get(save_url(campaign), {"deployment": "6", "crew": "2"})
         assert response.status_code == 200
         assert [r.roll for r in response.context["scenario"]] == [6, 2]
-        body = response.content.decode()
-        assert "Scenario name" in body
-        assert "Save scenario" in body
-        assert 'type="hidden" name="deployment" value="6"' in body
+        props = island_props(response, "save-scenario")
+        assert props["name"]["label"] == "Scenario name *"
+        assert props["title"] == "Save scenario"
+        assert props["scenario"]["rows"][0]["heading"] == "Deployment"
+        deployment = next(
+            component
+            for component in props["components"]
+            if component["name"] == "deployment"
+        )
+        assert deployment["value"] == "6"
         assert response.context["cancel_url"] == (
             f"{generator_url(campaign)}?deployment=6&crew=2#scenario"
         )
+        assert props["cancelUrl"] == response.context["cancel_url"]
+        other = island_props(
+            client.get(save_url(campaign), {"deployment": "1", "objective": "2"}),
+            "save-scenario",
+        )
+        assert props["recoveryKey"] != other["recoveryKey"]
+        assert props["recoveryKey"].startswith(
+            f"save-scenario:{player.pk}:{campaign.pk}:"
+        )
+        assert "no-store" in response.headers["Cache-Control"]
+        assert props["reviewUrl"].startswith(save_url(campaign))
+        assert "deployment=6" in props["reviewUrl"]
+        assert "crew=2" in props["reviewUrl"]
 
     def test_a_player_saves_a_named_scenario(self, client, campaign, player):
         response = client.post(
@@ -296,9 +317,16 @@ class TestSaving:
     ):
         response = client.post(save_url(campaign), {"deployment": "1", "name": name})
         assert response.status_code == 200
-        body = response.content.decode()
-        assert "Enter a scenario name of up to 200 characters." in body
-        assert 'type="hidden" name="deployment" value="1"' in body
+        props = island_props(response, "save-scenario")
+        assert props["name"]["errors"] == [
+            "Enter a scenario name of up to 200 characters."
+        ]
+        deployment = next(
+            component
+            for component in props["components"]
+            if component["name"] == "deployment"
+        )
+        assert deployment["value"] == "1"
         assert not saved_events().exists()
 
     def test_a_component_off_its_table_refuses_the_whole_scenario(
@@ -309,10 +337,37 @@ class TestSaving:
             {"deployment": "7", "objective": "2", "name": "Grudge"},
         )
         assert response.status_code == 200
-        body = response.content.decode()
-        assert "A scenario component is not on its table." in body
-        assert 'value="Grudge"' in body
+        props = island_props(response, "save-scenario")
+        assert "A scenario component is not on its table." in props["errors"][0]
+        assert props["name"]["value"] == "Grudge"
         assert not saved_events().exists()
+
+    def test_a_json_save_records_the_scenario_once(
+        self, client, campaign, player, endpoint_result
+    ):
+        payload = {
+            "deployment": "6",
+            "crew": "2",
+            "name": "Dust-up at the sump",
+            "request_key": str(uuid4()),
+        }
+        first = client.post(save_url(campaign), payload, HTTP_ACCEPT="application/json")
+        body = endpoint_result(first)
+        assert body["nextUrl"] == (
+            f"{generator_url(campaign)}?deployment=6&crew=2#scenario"
+        )
+        assert saved_events().get().actor == player
+        again = client.post(save_url(campaign), payload, HTTP_ACCEPT="application/json")
+        assert endpoint_result(again)["nextUrl"] == body["nextUrl"]
+        assert saved_events().count() == 1
+        refused = client.post(
+            save_url(campaign),
+            {**payload, "name": "A different name"},
+            HTTP_ACCEPT="application/json",
+        )
+        assert refused.status_code == 409
+        assert "could not be matched" in refused.json()["errors"]["__all__"][0]
+        assert saved_events().count() == 1
 
     def test_nothing_to_save_is_refused(self, client, campaign, player):
         response = client.post(save_url(campaign), {"name": "Grudge"})

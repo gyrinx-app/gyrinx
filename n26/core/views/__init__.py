@@ -64,7 +64,6 @@ from n26.core.views.campaigns import (
     remove_table_entry,
     roll_asset,
     roll_starting_asset,
-    save_scenario,
     scenario_generator,
     transfer_asset,
     unarchive_addition,
@@ -139,6 +138,7 @@ from n26.core.views.profiles import (
     user_profile,
     user_profile_by_id,
 )
+from n26.core.views.save_scenario import save_scenario
 from n26.core.views.scenarios import (
     campaign_print_scenario,
     generate_scenario,
