@@ -1026,6 +1026,7 @@ def create_action(
     qualifier="",
     library_author_help="",
     requires_ended_cycle=False,
+    warn_selected_fighter_action=False,
     cycle_fighter_limit=None,
     **kwargs,
 ):
@@ -1066,10 +1067,15 @@ def create_action(
         field = fields[type(allowance_rule)]
         rule_kwargs[field] = allowance_rule
     Action.validate_cycle_rules(
-        requires_ended_cycle, timing, allowance_rule, cycle_fighter_limit
+        requires_ended_cycle,
+        timing,
+        allowance_rule,
+        cycle_fighter_limit,
+        warn_selected_fighter_action,
     )
     action = Action.objects.create(
         requires_ended_cycle=requires_ended_cycle,
+        warn_selected_fighter_action=warn_selected_fighter_action,
         cycle_fighter_limit=cycle_fighter_limit,
         name=name,
         timing=timing,
@@ -1394,30 +1400,67 @@ def set_weapon_profile_modifiers(config, *, modifiers):
 
 
 @guarded_write
+def fighter_check_result(
+    profile=None,
+    effects=None,
+    clear_effect_type=None,
+    status="",
+    stash_equipment=False,
+    **kwargs,
+):
+    from n26.library.models import FighterCheckResult
+
+    result = FighterCheckResult(
+        profile=profile,
+        effects=effects,
+        clear_effect_type=clear_effect_type,
+        status=status,
+        stash_equipment=stash_equipment,
+        **kwargs,
+    )
+    result.full_clean()
+    result.save()
+    return result
+
+
+@guarded_write
 def model_check(
     model_type,
     stat,
-    counter,
-    pass_amount,
-    fail_amount,
+    counter=None,
+    pass_amount=0,
+    fail_amount=0,
     subtypes=(),
     exclude_recovery=False,
+    pass_result=None,
+    fail_result=None,
+    excluded_profiles=(),
+    cycle_injuries=(),
+    conflicting_actions=(),
     **kwargs,
 ):
     from n26.library.models import ModelCheck
 
+    cycle_injuries = tuple(cycle_injuries)
+    if any(not row.slot_type.is_lasting_effect for row in cycle_injuries):
+        raise ValidationError("Choose injuries from a lasting effect type.")
     configured = ModelCheck(
         model_type=model_type,
         stat=stat,
         counter=counter,
         pass_amount=pass_amount,
         fail_amount=fail_amount,
+        pass_result=pass_result,
+        fail_result=fail_result,
         exclude_recovery=exclude_recovery,
         **kwargs,
     )
     configured.full_clean()
     configured.save()
     configured.subtypes.set(subtypes)
+    configured.excluded_profiles.set(excluded_profiles)
+    configured.cycle_injuries.set(cycle_injuries)
+    configured.conflicting_actions.set(conflicting_actions)
     return configured
 
 
@@ -1437,7 +1480,6 @@ def remove_selected_effects(
     *,
     other_model_type=None,
     exclude_critical=False,
-    warn_patient_action=False,
     discount_counter=None,
     **kwargs,
 ):
@@ -1450,7 +1492,6 @@ def remove_selected_effects(
         clear_critical=clear_critical,
         other_model_type=other_model_type,
         exclude_critical=exclude_critical,
-        warn_patient_action=warn_patient_action,
         discount_counter=discount_counter,
         **kwargs,
     )

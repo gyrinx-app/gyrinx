@@ -21,6 +21,7 @@ from n26.library.conversion.base import (
     carriers_of,
     duplicate_names,
     one_answer_per_question,
+    read_name,
     refuse_if_granted,
     solely_carried,
     spread,
@@ -36,9 +37,10 @@ PROVEN = 15
 
 def _door_qualifier(carrier):
     """Distinguish same-named slots using the carrier name, or its kind if names match."""
-    if carrier.name.lower() == SLOT_NAME.lower():
+    name = read_name(carrier)
+    if name.lower() == SLOT_NAME.lower():
         return type(carrier).__name__
-    return carrier.name
+    return name
 
 
 def plan_chaos_god():
@@ -96,8 +98,8 @@ def plan_chaos_god():
     corrupted_offer, corrupted = affiliation_doors[0]
     solely_carried(helot_offer, hidden, problems)
     solely_carried(corrupted_offer, corrupted, problems)
-    refuse_if_granted(hidden, f"the “{hidden.name}” hidden", problems)
-    refuse_if_granted(corrupted, f"the “{corrupted.name}” affiliation", problems)
+    refuse_if_granted(hidden, f"the “{read_name(hidden)}” hidden", problems)
+    refuse_if_granted(corrupted, f"the “{read_name(corrupted)}” affiliation", problems)
 
     helot_choice = helot_offer.offers_choice
     corrupted_choice = corrupted_offer.offers_choice
@@ -106,12 +108,12 @@ def plan_chaos_god():
     corrupted_section = corrupted_choice.from_section
     if helot_section is None:
         problems.append(
-            f"the “{hidden.name}” hidden's offer names no menu — "
+            f"the “{read_name(hidden)}” hidden's offer names no menu — "
             "expected the Chaos Gods list"
         )
     if corrupted_section is None:
         problems.append(
-            f"the “{corrupted.name}” affiliation's offer names no menu — "
+            f"the “{read_name(corrupted)}” affiliation's offer names no menu — "
             "expected the Chaos Gods list"
         )
     if (
@@ -129,9 +131,9 @@ def plan_chaos_god():
     if twice:
         problems.append("more than one live Chaos God is called: " + ", ".join(twice))
 
-    if hidden.name.lower() == corrupted.name.lower():
+    if read_name(hidden).lower() == read_name(corrupted).lower():
         problems.append(
-            f"the Hidden and the Affiliation are both called “{hidden.name}” "
+            f"the Hidden and the Affiliation are both called “{read_name(hidden)}” "
             "— the two slots could not be told apart"
         )
 
@@ -207,8 +209,8 @@ def plan_chaos_god():
 
     # Keys in made.slots: the carrier's name. Qualifiers: told apart
     # from the slot name when the carrier is also called Chaos God.
-    helot_key = hidden.name
-    corrupted_key = corrupted.name
+    helot_key = read_name(hidden)
+    corrupted_key = read_name(corrupted)
     helot_qualifier = _door_qualifier(hidden)
     corrupted_qualifier = _door_qualifier(corrupted)
     helot_label = helot_choice.kind_label
@@ -266,19 +268,19 @@ def plan_chaos_god():
         ),
         SwapCarrier(
             carrier=("library.Hidden", hidden.pk),
-            carrier_name=f"the “{hidden.name}” hidden",
+            carrier_name=f"the “{read_name(hidden)}” hidden",
             drop_modifier_id=helot_offer.pk,
             drop_modifier_name=helot_offer.name,
-            grant_name=f"{hidden.name}: the gang is asked its {SLOT_TYPE}",
+            grant_name=f"{read_name(hidden)}: the gang is asked its {SLOT_TYPE}",
             slot=helot_key,
             reach="gang",
         ),
         SwapCarrier(
             carrier=("library.Affiliation", corrupted.pk),
-            carrier_name=f"the “{corrupted.name}” affiliation",
+            carrier_name=f"the “{read_name(corrupted)}” affiliation",
             drop_modifier_id=corrupted_offer.pk,
             drop_modifier_name=corrupted_offer.name,
-            grant_name=f"{corrupted.name}: the gang is asked its {SLOT_TYPE}",
+            grant_name=f"{read_name(corrupted)}: the gang is asked its {SLOT_TYPE}",
             slot=corrupted_key,
             reach="gang",
         ),

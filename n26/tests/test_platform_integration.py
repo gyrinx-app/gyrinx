@@ -10,6 +10,7 @@ from bs4 import BeautifulSoup
 from django.contrib.auth.models import User
 
 from n26.core.views.changelog import CHANGELOG_TAG
+from n26.tests.test_react_helpers import island_props
 
 pytestmark = [pytest.mark.django_db, pytest.mark.core]
 
@@ -77,6 +78,29 @@ class TestTheDashboard:
         assert "The Bad Girls" in body
         assert "Someone Else&#x27;s Problem" not in body
         assert "Someone Else" not in body
+
+
+def changelog_page(response):
+    """Read the changelog island props from a rendered page."""
+    return island_props(response, "changelog")
+
+
+def rich_parts(nodes):
+    """Flatten a sanitised rich-text tree into tags and visible text."""
+    tags = []
+    words = []
+
+    def walk(node):
+        if isinstance(node, str):
+            words.append(node)
+            return
+        tags.append(node["tag"])
+        for child in node["children"]:
+            walk(child)
+
+    for node in nodes:
+        walk(node)
+    return tags, "".join(words)
 
 
 def changelog_entry(title, *tags, body="", date="2026-08-07", owner=None):
@@ -250,13 +274,11 @@ class TestTheChangelogIndex:
     ):
         changelog_entry("Written in lower case", CHANGELOG_TAG)
 
-        body = client.get("/changelog/?tag=n26").content.decode()
-        filters = tag_filters(body)
+        page = changelog_page(client.get("/changelog/?tag=n26"))
 
-        assert "Written in lower case" in body
-        assert "Changes tagged N26." in body
-        assert 'aria-current="page"' in filters
-        assert "N26" in filters
+        assert [item["title"] for item in page["entries"]] == ["Written in lower case"]
+        assert page["lead"] == "Changes tagged N26."
+        assert [chip["name"] for chip in page["filters"] if chip["current"]] == ["N26"]
 
     def test_an_unknown_tag_lists_nothing_and_names_the_tag(self, client, default_pack):
         changelog_entry("The N26 entry", CHANGELOG_TAG)
@@ -283,10 +305,13 @@ class TestTheChangelogIndex:
         changelog_entry("One spelling", "N26")
         changelog_entry("The other spelling", "n26")
 
-        filters = tag_filters(client.get("/changelog/").content.decode())
+        hrefs = [
+            chip["href"]
+            for chip in changelog_page(client.get("/changelog/"))["filters"]
+        ]
 
-        assert filters.count("tag=N26") == 1
-        assert "tag=n26" not in filters
+        assert sum("tag=N26" in href for href in hrefs) == 1
+        assert all("tag=n26" not in href for href in hrefs)
 
     def test_tags_are_coloured_and_the_chosen_one_is_marked(self, client, default_pack):
         changelog_entry("Both editions", "N26", "N23")
@@ -295,13 +320,17 @@ class TestTheChangelogIndex:
         ChangelogEntryTag.objects.filter(name="N26").update(colour="sky")
         ChangelogEntryTag.objects.filter(name="N23").update(colour="amber")
 
-        body = client.get("/changelog/?tag=N26").content.decode()
-        filters = tag_filters(body)
+        page = changelog_page(client.get("/changelog/?tag=N26"))
+        filters = {chip["name"]: chip for chip in page["filters"]}
 
-        assert "bg-sky-600" in filters
-        assert "bg-amber-100" in filters
-        assert "bg-sky-600" in body
-        assert "bg-amber-600" in body
+        assert filters["N26"]["current"] is True
+        assert filters["N26"]["color"] == "sky"
+        assert filters["N23"]["current"] is False
+        assert filters["N23"]["color"] == "amber"
+        assert {tag["name"]: tag["color"] for tag in page["entries"][0]["tags"]} == {
+            "N26": "sky",
+            "N23": "amber",
+        }
 
     def test_the_footer_address_serves_entries_rather_than_the_flat_page(
         self, tester, client, default_pack
@@ -338,15 +367,13 @@ class TestTheChangelogIndex:
         )
         changelog_entry("The older entry", CHANGELOG_TAG, date="2026-08-01")
 
-        body = client.get("/changelog/").content.decode()
-        sidebar = body[body.index("<aside") : body.index("</aside>")]
-        listing = body[body.index("<section", body.index("</aside>")) :]
+        page = changelog_page(client.get("/changelog/"))
+        sidebar = [item["title"] for item in page["sidebar"]]
+        listing = [item["title"] for item in page["entries"]]
 
         assert sidebar.count("The newest entry") == 1
         assert listing.count("The newest entry") == 1
-        assert in_order(listing, "The newest entry", "The older entry") == sorted(
-            in_order(listing, "The newest entry", "The older entry")
-        )
+        assert listing == ["The newest entry", "The older entry"]
 
     def test_the_sidebar_links_every_entry_in_the_same_order(
         self, client, default_pack
@@ -355,27 +382,30 @@ class TestTheChangelogIndex:
         oldest = changelog_entry("Oldest in the menu", CHANGELOG_TAG, date="2026-08-01")
         other = changelog_entry("Also in the menu", "N23", date="2026-08-20")
 
-        body = client.get("/changelog/").content.decode()
-        sidebar = body[body.index("<aside") : body.index("</aside>")]
+        sidebar = changelog_page(client.get("/changelog/"))["sidebar"]
 
-        positions = in_order(
-            sidebar, "Also in the menu", "Newest in the menu", "Oldest in the menu"
-        )
-        assert positions == sorted(positions)
-        assert f"/changelog/{newest.pk}/" in sidebar
-        assert f"/changelog/{oldest.pk}/" in sidebar
-        assert f"/changelog/{other.pk}/" in sidebar
-        assert 'aria-current="page"' not in sidebar
+        assert [item["title"] for item in sidebar] == [
+            "Also in the menu",
+            "Newest in the menu",
+            "Oldest in the menu",
+        ]
+        assert [item["href"] for item in sidebar] == [
+            f"/changelog/{other.pk}/",
+            f"/changelog/{newest.pk}/",
+            f"/changelog/{oldest.pk}/",
+        ]
+        assert all(item["current"] is False for item in sidebar)
 
     def test_a_tag_query_drops_other_editions_from_the_menu(self, client, default_pack):
         newest = changelog_entry("Newest in the menu", CHANGELOG_TAG, date="2026-08-19")
         changelog_entry("Not in the menu", "N23", date="2026-08-20")
 
-        body = client.get("/changelog/?tag=N26").content.decode()
-        sidebar = body[body.index("<aside") : body.index("</aside>")]
+        sidebar = changelog_page(client.get("/changelog/?tag=N26"))["sidebar"]
 
-        assert f"/changelog/{newest.pk}/?tag=N26" in sidebar
-        assert "Not in the menu" not in sidebar
+        assert [item["href"] for item in sidebar] == [
+            f"/changelog/{newest.pk}/?tag=N26"
+        ]
+        assert all(item["title"] != "Not in the menu" for item in sidebar)
 
     def test_entries_are_rich_sanitised_previews_that_open_the_full_page(
         self, client, default_pack
@@ -386,14 +416,14 @@ class TestTheChangelogIndex:
             body='<script>alert("no")</script><ul><li><strong>Safe</strong></li></ul>',
         )
 
-        body = client.get("/changelog/").content.decode()
+        page = changelog_page(client.get("/changelog/"))
+        summary = page["entries"][0]
+        tags, text = rich_parts(summary["body"])
 
-        preview = BeautifulSoup(body, "html.parser").select_one(".n26-clamp-2")
-        assert preview is not None
-        assert preview.find("script") is None
-        assert preview.get_text(strip=True) == "Safe"
-        assert "<ul><li><strong>Safe</strong></li></ul>" in str(preview)
-        assert f"/changelog/{entry.pk}/" in body
+        assert "script" not in tags
+        assert tags == ["ul", "li", "strong"]
+        assert text == "Safe"
+        assert summary["href"] == f"/changelog/{entry.pk}/"
 
     def test_the_index_costs_the_same_queries_however_many_entries_exist(
         self, client, default_pack
@@ -430,15 +460,22 @@ class TestOneChangelogEntry:
             ),
         )
 
-        response = client.get(f"/changelog/{entry.pk}/")
-        body = response.content.decode()
+        page = changelog_page(client.get(f"/changelog/{entry.pk}/"))
+        tags, text = rich_parts(page["body"])
 
-        assert response.status_code == 200
-        assert "<p>The opening.</p>" in body
-        assert "<ul><li><strong>First point</strong></li>" in body
-        assert "n26-clamp-2" not in body
-        assert "bg-ink-700" in body
-        assert "dark:bg-ink-300" in body
+        assert page["kind"] == "entry"
+        assert page["title"] == "Everything in this update"
+        assert tags == ["p", "ul", "li", "strong", "li"]
+        assert "The opening." in text
+        assert "First point" in text
+        assert "Second point" in text
+        assert page["tags"] == [
+            {
+                "name": CHANGELOG_TAG,
+                "color": "ink",
+                "href": "/changelog/?tag=N26",
+            }
+        ]
 
     @pytest.mark.parametrize("query", ["", "?tag=N26"])
     def test_entry_tags_open_the_filtered_feed_without_detail_filters(
@@ -449,15 +486,13 @@ class TestOneChangelogEntry:
         name = "Tools & fixes / café"
         entry = changelog_entry("A tagged update", "N26", name)
         response = client.get(f"/changelog/{entry.pk}/{query}")
-        page = BeautifulSoup(response.content, "html.parser")
-        assert page.select_one('nav[aria-label="Filter by tag"]') is None
+        page = changelog_page(response)
+        assert page["filters"] == []
         assert "filter_tags" not in response.context
-        links = {
-            link.get_text(strip=True): link["href"] for link in page.select("article a")
-        }
+        links = {tag["name"]: tag["href"] for tag in page["tags"]}
         assert links[name] == f"/changelog/?{urlencode({'tag': name})}"
-        feed = client.get(links[name])
-        assert [item.pk for item in feed.context["entries"]] == [entry.pk]
+        feed = changelog_page(client.get(links[name]))
+        assert [item["id"] for item in feed["entries"]] == [str(entry.pk)]
 
     def test_the_full_body_is_sanitised(self, client, default_pack):
         entry = changelog_entry(
@@ -466,13 +501,14 @@ class TestOneChangelogEntry:
             body='<script>alert("no")</script><p><strong>Safe</strong></p>',
         )
 
-        body = client.get(f"/changelog/{entry.pk}/").content.decode()
+        tags, text = rich_parts(
+            changelog_page(client.get(f"/changelog/{entry.pk}/"))["body"]
+        )
 
-        article = BeautifulSoup(body, "html.parser").select_one("article")
-        assert article is not None
-        assert article.find("script") is None
-        assert "alert" not in article.get_text()
-        assert "<strong>Safe</strong>" in str(article)
+        assert "script" not in tags
+        assert "alert" not in text
+        assert "strong" in tags
+        assert "Safe" in text
 
     @pytest.mark.parametrize("tags", [("N23",), ()])
     def test_an_entry_for_any_edition_is_readable(self, client, default_pack, tags):
@@ -528,29 +564,23 @@ class TestOneChangelogEntry:
     def test_the_sidebar_lists_every_entry_newest_first_and_marks_this_one(
         self, client, default_pack
     ):
-        import re
-
         current = changelog_entry("The current entry", CHANGELOG_TAG, date="2026-08-10")
         changelog_entry("The newest entry", CHANGELOG_TAG, date="2026-08-19")
         changelog_entry("The oldest entry", CHANGELOG_TAG, date="2026-08-01")
         changelog_entry("The other edition", "N23", date="2026-08-20")
 
-        body = client.get(f"/changelog/{current.pk}/?tag=N26").content.decode()
-        sidebar = body[body.index("<aside") : body.index("</aside>")]
+        sidebar = changelog_page(client.get(f"/changelog/{current.pk}/?tag=N26"))[
+            "sidebar"
+        ]
 
-        positions = in_order(
-            sidebar, "The newest entry", "The current entry", "The oldest entry"
-        )
-        assert positions == sorted(positions)
-        assert "The other edition" not in sidebar
-        current_url = f"/changelog/{current.pk}/?tag=N26"
-        anchor = re.search(
-            rf'<a[^>]*href="{re.escape(current_url)}"[^>]*>',
-            sidebar,
-        )
-        assert anchor is not None
-        assert 'aria-current="page"' in anchor.group()
-        assert "is-current" in anchor.group()
+        assert [item["title"] for item in sidebar] == [
+            "The newest entry",
+            "The current entry",
+            "The oldest entry",
+        ]
+        marked = [item for item in sidebar if item["current"]]
+        assert [item["title"] for item in marked] == ["The current entry"]
+        assert marked[0]["href"] == f"/changelog/{current.pk}/?tag=N26"
 
 
 TELEPORT = '<template x-teleport="body">'
@@ -673,12 +703,6 @@ def count_badge(markup):
 def in_order(text, *fragments):
     """Find each fragment's first position for order assertions."""
     return [text.index(fragment) for fragment in fragments]
-
-
-def tag_filters(body):
-    """Extract only the changelog tag-filter navigation."""
-    start = body.index('aria-label="Filter by tag"')
-    return body[start : body.index("</nav>", start)]
 
 
 class TestTheFooterHelpColumn:
@@ -1590,6 +1614,7 @@ class TestTheFoundationsBackfill:
             "overcharge": (1, 2),
             "enhance-weapon": (1, 2),
             "modify-mount": (5, 6),
+            "death-rites": (1, 3),
             "auguries": (1, 2),
             "tend-arthromite": (1, 6),
             "medical-escort": (3, 6),

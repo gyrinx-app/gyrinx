@@ -173,14 +173,25 @@ def _calculate_content_fighter_cost_delta(
     return new_cost - old_cost
 
 
+# Sentinel value to distinguish "not provided" from "set to None"
+class _Unchanged:
+    """Sentinel to indicate a field was not provided (vs explicitly set to None)."""
+
+    def __repr__(self):
+        return "<UNCHANGED>"
+
+
+_UNCHANGED = _Unchanged()
+
+
 @traced("_detect_field_changes")
 def _detect_field_changes(
     fighter: ListFighter,
     old_name: str | None,
     old_content_fighter: ContentFighter | None,
-    old_legacy_content_fighter: ContentFighter | None,
-    old_category_override: str | None,
-    old_cost_override: int | None,
+    old_legacy_content_fighter: ContentFighter | None | _Unchanged,
+    old_category_override: str | None | _Unchanged,
+    old_cost_override: int | None | _Unchanged,
     is_stash: bool,
 ) -> list[FieldChange]:
     """
@@ -212,7 +223,7 @@ def _detect_field_changes(
         # Pass old_cost_override so we can detect if cost_override also changed.
         # If it did, the content_fighter change shouldn't affect effective cost.
         effective_old_cost_override = (
-            old_cost_override if old_cost_override is not _UNCHANGED else None
+            None if isinstance(old_cost_override, _Unchanged) else old_cost_override
         )
         content_fighter_cost_delta = _calculate_content_fighter_cost_delta(
             fighter, old_content_fighter, effective_old_cost_override
@@ -264,7 +275,7 @@ def _detect_field_changes(
             )
 
     # Cost override change (can be set to None, and affects rating/stash)
-    if old_cost_override is not _UNCHANGED:
+    if not isinstance(old_cost_override, _Unchanged):
         new_value = fighter.cost_override
         if old_cost_override != new_value:
             # If content_fighter also changed, we need to use the OLD content_fighter's
@@ -297,17 +308,6 @@ def _detect_field_changes(
     return changes
 
 
-# Sentinel value to distinguish "not provided" from "set to None"
-class _Unchanged:
-    """Sentinel to indicate a field was not provided (vs explicitly set to None)."""
-
-    def __repr__(self):
-        return "<UNCHANGED>"
-
-
-_UNCHANGED = _Unchanged()
-
-
 @traced("handle_fighter_edit")
 @transaction.atomic
 def handle_fighter_edit(
@@ -316,9 +316,9 @@ def handle_fighter_edit(
     fighter: ListFighter,
     old_name: str | None = None,
     old_content_fighter: ContentFighter | None = None,
-    old_legacy_content_fighter: ContentFighter | None = _UNCHANGED,
-    old_category_override: str | None = _UNCHANGED,
-    old_cost_override: int | None = _UNCHANGED,
+    old_legacy_content_fighter: ContentFighter | None | _Unchanged = _UNCHANGED,
+    old_category_override: str | None | _Unchanged = _UNCHANGED,
+    old_cost_override: int | None | _Unchanged = _UNCHANGED,
 ) -> FighterEditResult | None:
     """
     Handle fighter property edits with ListAction tracking.

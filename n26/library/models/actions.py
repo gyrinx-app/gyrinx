@@ -9,6 +9,7 @@ from ulid import ULID
 
 from gyrinx.typed_manager import ModelObjects
 from n26.core.constraints import exactly_one_of
+from n26.core.status import Status
 from n26.library.models.assignable import (
     Assignable,
     Family,
@@ -143,6 +144,8 @@ class Action(Content, Assignable, UsableBy):
     """
 
     use_price: RelatedManager[ActionPriceComponent]
+    # Reverse relation from ActionOutcome.action.
+    outcomes: RelatedManager[ActionOutcome]
 
     family = Family.MODEL
 
@@ -153,11 +156,25 @@ class Action(Content, Assignable, UsableBy):
         RECRUITMENT = "recruitment", "recruitment"
         POST_CYCLE = "post_cycle", "after a cycle"
 
-    subject = models.CharField(max_length=20, choices=Subject, default=Subject.FIGHTER)
-    timing = models.CharField(max_length=20, choices=Timing)
+    subject = models.CharField(
+        max_length=20,
+        choices=Subject,  # ty: ignore[invalid-argument-type]  # TextChoices class; stubs want an iterable of pairs
+        default=Subject.FIGHTER,
+    )
+    timing = models.CharField(
+        max_length=20,
+        choices=Timing,  # ty: ignore[invalid-argument-type]  # TextChoices class; stubs want an iterable of pairs
+    )
     requires_ended_cycle = models.BooleanField(
         default=False,
         help_text="Start this action from an ended cycle’s post-cycle sequence.",
+    )
+    # Old application versions omit this column. NULL preserves their outcome settings.
+    warn_selected_fighter_action = models.BooleanField(
+        default=False,
+        null=True,
+        blank=True,
+        help_text="Warn if a fighter selected by this action also acts in the same cycle.",
     )
     cycle_fighter_limit = models.PositiveIntegerField(
         null=True,
@@ -170,21 +187,21 @@ class Action(Content, Assignable, UsableBy):
     rank_allowance_rule_id: object | None
     battle_allowance_rule_id: object | None
     # The annotation names the loaded row. The assignment is the field.
-    recruitment_allowance_rule: RecruitmentAllowanceRule | None = models.OneToOneField(
+    recruitment_allowance_rule: RecruitmentAllowanceRule | None = models.OneToOneField(  # ty: ignore[invalid-assignment]  # descriptor; the annotation is the related row
         RecruitmentAllowanceRule,
         on_delete=models.PROTECT,
         null=True,
         blank=True,
         related_name="action",
     )
-    rank_allowance_rule: RankAllowanceRule | None = models.OneToOneField(
+    rank_allowance_rule: RankAllowanceRule | None = models.OneToOneField(  # ty: ignore[invalid-assignment]  # descriptor; the annotation is the related row
         RankAllowanceRule,
         on_delete=models.PROTECT,
         null=True,
         blank=True,
         related_name="action",
     )
-    battle_allowance_rule: BattleAllowanceRule | None = models.OneToOneField(
+    battle_allowance_rule: BattleAllowanceRule | None = models.OneToOneField(  # ty: ignore[invalid-assignment]  # descriptor; the annotation is the related row
         BattleAllowanceRule,
         on_delete=models.PROTECT,
         null=True,
@@ -249,11 +266,20 @@ class Action(Content, Assignable, UsableBy):
 
     @classmethod
     def validate_cycle_rules(
-        cls, requires_ended_cycle, timing, allowance_rule, cycle_fighter_limit
+        cls,
+        requires_ended_cycle,
+        timing,
+        allowance_rule,
+        cycle_fighter_limit,
+        warn_selected_fighter_action,
     ):
         if requires_ended_cycle and (timing != cls.Timing.POST_CYCLE or allowance_rule):
             raise ValidationError(
                 "An ended-cycle action needs after-cycle timing and cannot use earned allowances."
+            )
+        if warn_selected_fighter_action and not requires_ended_cycle:
+            raise ValidationError(
+                "The selected fighter warning needs an ended-cycle action."
             )
         if cycle_fighter_limit is not None and not requires_ended_cycle:
             raise ValidationError("A fighter limit needs an ended-cycle action.")
@@ -277,6 +303,7 @@ class Action(Content, Assignable, UsableBy):
             self.timing,
             self.allowance_rule,
             self.cycle_fighter_limit,
+            self.warn_selected_fighter_action,
         )
         if self.allowance_rule and self.pk and self.use_price.exists():
             raise ValidationError(
@@ -300,7 +327,9 @@ class ModifyWeaponProfile(Content):
     )
     modifiers = models.ManyToManyField("library.Modifier")
     duration = models.CharField(
-        max_length=16, choices=Duration, default=Duration.NEXT_CYCLE
+        max_length=16,
+        choices=Duration,  # ty: ignore[invalid-argument-type]  # TextChoices class; stubs want an iterable of pairs
+        default=Duration.NEXT_CYCLE,
     )
 
     def __str__(self):
@@ -638,8 +667,14 @@ class ActionPriceComponent(Content):
     action = models.ForeignKey(
         Action, on_delete=models.CASCADE, related_name="use_price"
     )
-    resource = models.CharField(max_length=20, choices=Resource)
-    payer = models.CharField(max_length=20, choices=Payer)
+    resource = models.CharField(
+        max_length=20,
+        choices=Resource,  # ty: ignore[invalid-argument-type]  # TextChoices class; stubs want an iterable of pairs
+    )
+    payer = models.CharField(
+        max_length=20,
+        choices=Payer,  # ty: ignore[invalid-argument-type]  # TextChoices class; stubs want an iterable of pairs
+    )
     counter = models.ForeignKey(
         "library.Counter",
         on_delete=models.PROTECT,
@@ -724,8 +759,9 @@ class TreatModel(Content):
     def clean(self):
         super().clean()
         if self.medical_care_id and (
-            self.medical_care.stabilised_from >= self.threshold
-            or self.medical_care.injury_slot.slot_type_id != self.slot_type_id
+            self.medical_care.stabilised_from >= self.threshold  # ty: ignore[missing-union-attribute]  # medical_care_id is set, so the row is present
+            or self.medical_care.injury_slot.slot_type_id  # ty: ignore[missing-union-attribute]  # medical_care_id is set, so the row is present
+            != self.slot_type_id
             or self.recover_critical
         ):
             raise ValidationError(
@@ -737,17 +773,132 @@ class TreatModel(Content):
             raise ValidationError({"slot_type": "Choose a lasting effect type."})
 
 
+class FighterCheckResult(Content):
+    """Changes made to the selected fighter on one branch of a characteristic check."""
+
+    family = Family.FOUNDATION
+    profile = models.ForeignKey(
+        "library.Profile", null=True, blank=True, on_delete=models.PROTECT
+    )
+    effects = models.ForeignKey(
+        "library.Hidden", null=True, blank=True, on_delete=models.PROTECT
+    )
+    clear_effect_type = models.ForeignKey(
+        "library.SlotType", null=True, blank=True, on_delete=models.PROTECT
+    )
+    status = models.CharField(max_length=12, choices=Status.choices, blank=True)
+    stash_equipment = models.BooleanField(default=False)
+
+    def __str__(self):
+        return " · ".join(
+            filter(
+                None,
+                [
+                    self.profile.name if self.profile_id else "",
+                    self.effects.name if self.effects_id else "",
+                    f"Clear {self.clear_effect_type}"
+                    if self.clear_effect_type_id
+                    else "",
+                    str(Status(self.status).label) if self.status else "",
+                    "Equipment to stash" if self.stash_equipment else "",
+                ],
+            )
+        )
+
+    def clean(self):
+        super().clean()
+        if self.clear_effect_type_id and not self.clear_effect_type.is_lasting_effect:
+            raise ValidationError(
+                {"clear_effect_type": "Choose a lasting effect type."}
+            )
+        if not any(
+            (
+                self.profile_id,
+                self.effects_id,
+                self.clear_effect_type_id,
+                self.status,
+                self.stash_equipment,
+            )
+        ):
+            raise ValidationError("Choose at least one change for this result.")
+
+
 class ModelCheck(Content):
-    """Test an acting model's characteristic and change another model's counter."""
+    """Test an acting model's characteristic and apply the selected branch to another model."""
 
     family = Family.FOUNDATION
     model_type = models.ForeignKey("library.ProfileType", on_delete=models.PROTECT)
     subtypes = models.ManyToManyField("library.Subtype", blank=True)
     exclude_recovery = models.BooleanField(default=False)
     stat = models.ForeignKey("library.Stat", on_delete=models.PROTECT)
-    counter = models.ForeignKey("library.Counter", on_delete=models.PROTECT)
-    pass_amount = models.SmallIntegerField()
-    fail_amount = models.SmallIntegerField()
+    counter = models.ForeignKey(
+        "library.Counter", on_delete=models.PROTECT, null=True, blank=True
+    )
+    pass_amount = models.SmallIntegerField(default=0)
+    fail_amount = models.SmallIntegerField(default=0)
+    pass_result = models.ForeignKey(
+        FighterCheckResult,
+        related_name="+",
+        null=True,
+        blank=True,
+        on_delete=models.PROTECT,
+    )
+    fail_result = models.ForeignKey(
+        FighterCheckResult,
+        related_name="+",
+        null=True,
+        blank=True,
+        on_delete=models.PROTECT,
+    )
+    excluded_profiles = models.ManyToManyField("library.Profile", blank=True)
+    cycle_injuries = models.ManyToManyField(
+        "library.Pickable",
+        blank=True,
+        help_text="Allow critically injured or dead fighters with one of these injury results in the action's cycle.",
+    )
+    warn_patient_action = models.BooleanField(
+        default=False, db_default=False, editable=False
+    )
+    conflicting_actions = models.ManyToManyField("library.Action", blank=True)
+
+    class Meta:
+        constraints = [
+            models.CheckConstraint(
+                condition=models.Q(
+                    counter__isnull=False,
+                    pass_result__isnull=True,
+                    fail_result__isnull=True,
+                )
+                | models.Q(
+                    counter__isnull=True,
+                    pass_result__isnull=False,
+                    fail_result__isnull=False,
+                ),
+                name="model_check_has_counter_or_results",
+            )
+        ]
+
+    def __str__(self):
+        return f"{self.stat.full_name} check · {self.model_type}"
+
+    def clean(self):
+        super().clean()
+        if self.counter_id:
+            if self.pass_result_id or self.fail_result_id:
+                raise ValidationError(
+                    "Choose either counter changes or fighter results."
+                )
+        elif not (self.pass_result_id and self.fail_result_id):
+            raise ValidationError("Choose a result for both a pass and a failure.")
+        for branch in (self.pass_result, self.fail_result):
+            if (
+                branch
+                and branch.profile_id
+                and branch.profile.profile_type_id != self.model_type_id
+            ):
+                raise ValidationError(
+                    "Choose a destination profile of the selected model type."
+                )
 
 
 class GenerateGangTactic(Content):
@@ -772,9 +923,7 @@ class RemoveSelectedEffects(Content):
     exclude_critical = models.BooleanField(
         default=False, help_text="Keep effects that cause Critical status."
     )
-    warn_patient_action = models.BooleanField(
-        default=False, help_text="Warn when the selected model acts in the same cycle."
-    )
+    warn_patient_action = models.BooleanField(default=False, editable=False)
     discount_counter = models.ForeignKey(
         "library.Counter",
         null=True,
@@ -789,10 +938,6 @@ class RemoveSelectedEffects(Content):
         super().clean()
         if self.slot_type_id and not self.slot_type.is_lasting_effect:
             raise ValidationError({"slot_type": "Choose a lasting effect type."})
-        if self.warn_patient_action and not self.other_model_type_id:
-            raise ValidationError(
-                {"warn_patient_action": "Choose another model type for this warning."}
-            )
 
 
 class AugmentCarriedItem(Content):
@@ -982,7 +1127,10 @@ class CounterChange(Content):
     counter = models.ForeignKey(
         "library.Counter", on_delete=models.PROTECT, related_name="action_changes"
     )
-    mode = models.CharField(max_length=20, choices=Mode)
+    mode = models.CharField(
+        max_length=20,
+        choices=Mode,  # ty: ignore[invalid-argument-type]  # TextChoices class; stubs want an iterable of pairs
+    )
     amount = models.IntegerField(default=0)
 
 

@@ -1338,6 +1338,21 @@ fighter** in the action builder. Set the acting model’s characteristic, the
 eligible model type and subtypes, the target’s counter and its change on each
 result. A negative amount subtracts from the counter.
 
+## Death Rites
+
+Run **Death Rites** in Foundations. Importing the Escher Death-Maiden profile
+finishes the action if that profile is missing.
+Choosing the Chymist Cult archetype gives its fighters this action. At the start
+of Update Roster, choose another eligible fighter and review both outcomes
+before paying 60¢ and rolling the acting fighter’s Intelligence check.
+
+To author a similar action, choose **Test a characteristic for another fighter**
+in the action builder. Under **Check results**, choose **Change the fighter**.
+Set the destination profile, effect bundle, lasting effects to clear, status and
+equipment movement separately for each result. A conversion keeps the fighter’s
+existing characteristic values and uses the new profile’s rules, subtypes and
+equipment lists. The Death Rites effect bundle supplies the Toughness increase.
+
 ## Tend Arthromite
 
 Run **Tend Arthromite** in Foundations to grant it to an Arthromite Herder.

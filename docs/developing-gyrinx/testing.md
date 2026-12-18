@@ -355,21 +355,26 @@ come from those stubs. `get_object_or_404`, `Subquery`, and `Exists` accept
 a model class, a `Manager`, or a `QuerySet`.
 
 `HistoryAwareManager` and the content `ContentManager` classes are generic
-`Manager` subclasses. Their queryset helpers (`create_with_user`,
-`delete_with_user`, `in_default_pack`, `unarchived`, and the rest) are
-methods on the manager and return the matching `QuerySet`. A class-body
-`objects = SomeManager()` is a descriptor, and ty then rejects a subclass
-annotation of `objects`. Abstract bases therefore annotate
-`objects: Manager[Self]` and assign the manager only when `TYPE_CHECKING`
-is false, so each concrete model specialises `Self`. A model with its own
-manager annotates `objects` as that manager class.
+`Manager` subclasses. `HistoryAwareManager`'s second type parameter is the
+queryset `filter()` returns. A subclass passes its own queryset when that
+queryset extends `HistoryAwareQuerySet`, so the subclass methods stay
+visible. Their queryset helpers (`create_with_user`, `delete_with_user`,
+`in_default_pack`, `unarchived`, and the rest) are methods on the manager
+and return the matching `QuerySet`. A class-body `objects = SomeManager()`
+is a descriptor, and ty then rejects a subclass annotation of `objects`.
+Abstract bases therefore annotate `objects: Manager[Self]` and assign the
+manager only when `TYPE_CHECKING` is false, so each concrete model
+specialises `Self`. A model with its own manager annotates `objects` as
+that manager class.
 
 `gyrinx.typed_manager` still names contracts django-stubs does not infer on
 its own, including some reverse relations. Do not assign those classes as
 managers. Prefer a real `Manager` or `QuerySet` subclass, or
 `RelatedManager` under `TYPE_CHECKING`, when a queryset has to be passed to
-Django. `DoesNotExist` stays a class-body annotation where a model declares
-it. Use `TYPE_CHECKING` only when a runtime import cycles.
+Django. `read_annotation` reads a `QuerySet.annotate` value from the
+instance dict, because that value is not a model field. django-stubs
+declares `DoesNotExist` as `Final` on `Model`, so a subclass must not
+annotate it again. Use `TYPE_CHECKING` only when a runtime import cycles.
 
 Every Django app in `INSTALLED_APPS` lives under `n26`, `n23`, or `gyrinx`
 (`n26.core`, `n26.library`, `n26.designsystem`, `n23.core`, `n23.content`, and
@@ -391,9 +396,11 @@ Three exclude groups come before the per-file backlog:
 Every other file with a diagnostic is one path in `[tool.ty.src] exclude`,
 under the backlog comment. Those entries are files, not directory globs, so
 a new file is always checked. On ty 1.4.0 with django-stubs 6.1.3,
-`uv run ty check -v` reports `Indexed 563 file(s)`. The per-file backlog is
-unchanged from the list checked in before this pin. Fixing a backlog file
-means removing its line in the same pull request.
+`uv run ty check -v` reports `Indexed 700 file(s)`: 340 under `n26`, 219
+under `n23`, and 141 under `gyrinx`. The per-file backlog is 24 paths
+(14 `n26`, 6 `n23`, 4 `gyrinx`). A warning fails the check, so a file
+with only a warning stays on the backlog. Fixing a backlog file means
+removing its line in the same pull request.
 
 ### Reading a failed job while the run is still going
 

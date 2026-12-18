@@ -397,7 +397,6 @@ def _operation_snapshot(configured):
                 else {}
             ),
             **({"exclude_critical": True} if configured.exclude_critical else {}),
-            **({"warn_patient_action": True} if configured.warn_patient_action else {}),
         }
     if isinstance(configured, AugmentCarriedItem):
         return {"slot_type": str(configured.slot_type_id)}
@@ -455,6 +454,31 @@ def post_payment_counters(quote):
 
 
 def _target_snapshot(record, configured, terms, *, quote=None, actor=None):
+    target = _outcome_target_snapshot(
+        record, configured, terms, quote=quote, actor=actor
+    )
+    if (
+        record.cycle_id
+        and isinstance(target, dict)
+        and (selected := target.get("subject"))
+        and selected != str(record.fighter_id)
+    ):
+        warn = record.action.warn_selected_fighter_action
+        if warn is None:
+            # Older writers and migrated actions with mixed outcome rules.
+            warn = (
+                isinstance(configured, RemoveSelectedEffects)
+                or (isinstance(configured, ModelCheck) and configured.pass_result_id)
+            ) and configured.warn_patient_action
+        if warn:
+            target["restricted_fighter"] = selected
+            if target.get("patient") == selected:
+                # Workers from before the action-wide rule read this receipt key.
+                target["warn_patient_action"] = True
+    return target
+
+
+def _outcome_target_snapshot(record, configured, terms, *, quote=None, actor=None):
     """Exact player state a typed outcome will read when it writes."""
     from n26.library.models import ApplyChanges, AugmentCarriedItem, ResolveAdvancement
 
@@ -613,7 +637,7 @@ def battle_action_for_slot(anchor, *, record=None):
     if (
         owner
         and owner.allowance_id
-        and owner.allowance.source_kind == ActionAllowance.Source.BATTLE
+        and owner.allowance.source_kind == ActionAllowance.Source.BATTLE  # ty: ignore[missing-union-attribute]  # allowance_id is set, so the allowance row is present
     ):
         return owner
     return None
@@ -1245,8 +1269,8 @@ def _review_target_matches(record, configured, terms, reviewed, *, quote=None):
         and "effect_text_version" not in reviewed
         and {
             **reviewed,
-            "effect": current["effect"],
-            "effect_text_version": current["effect_text_version"],
+            "effect": current["effect"],  # ty: ignore[invalid-argument-type]  # ty keeps the list from the isinstance branch; a ResolveAdvancement snapshot is a dict
+            "effect_text_version": current["effect_text_version"],  # ty: ignore[invalid-argument-type]  # ty keeps the list from the isinstance branch; a ResolveAdvancement snapshot is a dict
         }
         == current
         and "effect" in reviewed

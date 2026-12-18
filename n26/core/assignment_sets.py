@@ -76,7 +76,7 @@ def save_model_card(
         else AssignmentSet(miniature=locked)
     )
     name = name.strip()
-    AssignmentSet._meta.get_field("name").clean(name, card)
+    AssignmentSet._meta.get_field("name").clean(name, card)  # ty: ignore[missing-union-attribute]  # name is a CharField; get_field also returns relations
     duplicate = AssignmentSet.objects.filter(miniature=locked).annotate(
         folded_name=Lower("name")
     )

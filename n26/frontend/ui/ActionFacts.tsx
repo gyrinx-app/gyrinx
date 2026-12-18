@@ -2,7 +2,16 @@ import type { ComponentProps, ReactNode } from "react";
 import cotton from "../generated/cotton.json";
 import { choiceRecipes } from "./ChoiceRecipes";
 import { RollResult } from "./RollResult";
-import { Alert, ButtonLink, FormSection, Icon, Tally } from "./index";
+import {
+    Alert,
+    ButtonLink,
+    FormSection,
+    Icon,
+    Stack,
+    Table,
+    Tally,
+    Text,
+} from "./index";
 
 const recipe = cotton.actionFacts;
 export function ActionDetail({ children }: { children: ReactNode }) {
@@ -69,6 +78,15 @@ export function ActionAttempts({ attempts }: { attempts: Attempt[] }) {
 }
 type TallyFact = ComponentProps<typeof Tally>["facts"][number];
 
+type CheckOutcome = {
+    result: "pass" | "fail";
+    label: string;
+    summary?: string;
+    rows?: { label: string; value: string }[];
+    disclosure?: string;
+    items?: string[];
+};
+
 export type ActionFactsData = {
     stage: string;
     visit_note?: string;
@@ -82,6 +100,7 @@ export type ActionFactsData = {
         description: string;
         meta: string;
         details?: string[];
+        groups?: CheckOutcome[];
         source?: string;
         roll?: number | null;
         rolls?: {
@@ -201,6 +220,126 @@ function ActionSummary({ facts: f }: { facts: ActionFactsData }) {
                                         {selected.description}
                                     </p>
                                 )}
+                                {selected.groups?.length ? (
+                                    <Table hover={false}>
+                                        <caption
+                                            className={`pt-3 text-left ${recipe.caption}`}
+                                        >
+                                            Possible outcomes
+                                        </caption>
+                                        <tbody>
+                                            {selected.groups.map((group) => (
+                                                <tr
+                                                    key={group.result}
+                                                    className="align-top"
+                                                >
+                                                    <th scope="row">
+                                                        {group.label}
+                                                    </th>
+                                                    <td className="wrap-anywhere">
+                                                        <Stack spacing="tight">
+                                                            {group.summary && (
+                                                                <p>
+                                                                    {
+                                                                        group.summary
+                                                                    }
+                                                                </p>
+                                                            )}
+                                                            {group.disclosure ? (
+                                                                <details>
+                                                                    <summary className="cursor-pointer">
+                                                                        <Text
+                                                                            as="span"
+                                                                            variant="supporting"
+                                                                        >
+                                                                            {
+                                                                                group.disclosure
+                                                                            }
+                                                                        </Text>
+                                                                    </summary>
+                                                                    <Table
+                                                                        hover={
+                                                                            false
+                                                                        }
+                                                                    >
+                                                                        <caption className="sr-only">
+                                                                            {
+                                                                                group.disclosure
+                                                                            }
+                                                                        </caption>
+                                                                        <tbody>
+                                                                            {group.rows?.map(
+                                                                                (
+                                                                                    row,
+                                                                                    index,
+                                                                                ) => (
+                                                                                    <tr
+                                                                                        key={
+                                                                                            index
+                                                                                        }
+                                                                                        className="align-top"
+                                                                                    >
+                                                                                        <th scope="row">
+                                                                                            {
+                                                                                                row.label
+                                                                                            }
+                                                                                        </th>
+                                                                                        <td>
+                                                                                            {
+                                                                                                row.value
+                                                                                            }
+                                                                                        </td>
+                                                                                    </tr>
+                                                                                ),
+                                                                            )}
+                                                                        </tbody>
+                                                                    </Table>
+                                                                </details>
+                                                            ) : (
+                                                                group.rows?.map(
+                                                                    (
+                                                                        row,
+                                                                        index,
+                                                                    ) => (
+                                                                        <Text
+                                                                            key={
+                                                                                index
+                                                                            }
+                                                                            variant="supporting"
+                                                                        >
+                                                                            {
+                                                                                row.label
+                                                                            }{" "}
+                                                                            ·{" "}
+                                                                            {
+                                                                                row.value
+                                                                            }
+                                                                        </Text>
+                                                                    ),
+                                                                )
+                                                            )}
+                                                            {group.items?.map(
+                                                                (
+                                                                    item,
+                                                                    index,
+                                                                ) => (
+                                                                    <Text
+                                                                        key={
+                                                                            index
+                                                                        }
+                                                                        variant="supporting"
+                                                                    >
+                                                                        {item}
+                                                                    </Text>
+                                                                ),
+                                                            )}
+                                                        </Stack>
+                                                    </td>
+                                                </tr>
+                                            ))}
+                                        </tbody>
+                                    </Table>
+                                ) : null}
                                 {selected.meta && (
                                     <p className={recipe.description}>
                                         {selected.meta}

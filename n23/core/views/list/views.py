@@ -6,7 +6,7 @@ from urllib.parse import urlencode
 from django.contrib.auth.decorators import login_required
 from django.core.cache import cache
 from django.db import transaction
-from django.db.models import Count, Max, Q
+from django.db.models import CharField, Count, Max, Q
 from django.db.models.functions import Coalesce, Lower
 from django.http import Http404, HttpResponseRedirect
 from django.shortcuts import get_object_or_404, render
@@ -174,16 +174,20 @@ class ListsListView(generic.ListView):
 
         # Pinned lists/gangs for the sidebar (the user's own private pins).
         # Mirror the main queryset so the shared row partial renders identically.
-        if self.request.user.is_authenticated:
+        user = self.request.user
+        if user.is_anonymous:
+            context["pinned_lists"] = []
+        else:
+            # Reverse M2M from List.pinned_by. Stubs omit it on the swappable user.
             context["pinned_lists"] = (
-                self.request.user.pinned_lists.filter(archived=False)
+                user.pinned_lists.filter(  # ty: ignore[missing-attribute]
+                    archived=False
+                )
                 .select_related("content_house", "owner", "owner__profile", "campaign")
                 .prefetch_related("owner__badge_grants")
                 .annotate(star_count=Count("starred_by", distinct=True))
                 .order_by("name")
             )
-        else:
-            context["pinned_lists"] = []
 
         return context
 
@@ -260,7 +264,7 @@ class ListDetailView(generic.DetailView):
         return self.render_to_response(context)
 
     @traced("ListDetailView_get_object")
-    def get_object(self):
+    def get_object(self, queryset=None):
         """
         Retrieve the :model:`core.List` by its `id`.
 
@@ -424,7 +428,7 @@ class ListPerformanceView(generic.DetailView):
     template_name = "core/list_performance.html"
     context_object_name = "list"
 
-    def get_object(self):
+    def get_object(self, queryset=None):
         """
         Retrieve the :model:`core.List` by its `id`.
 
@@ -467,7 +471,7 @@ class ListAboutDetailView(generic.DetailView):
     template_name = "core/list_about.html"
     context_object_name = "list"
 
-    def get_object(self):
+    def get_object(self, queryset=None):
         """
         Retrieve the :model:`core.List` by its `id`.
 
@@ -497,7 +501,7 @@ class ListNotesDetailView(generic.DetailView):
     template_name = "core/list_notes.html"
     context_object_name = "list"
 
-    def get_object(self):
+    def get_object(self, queryset=None):
         """
         Retrieve the :model:`core.List` by its `id`.
 
@@ -548,7 +552,7 @@ class ListPrintView(generic.DetailView):
     template_name = "core/list_print.html"
     context_object_name = "list"
 
-    def get_object(self):
+    def get_object(self, queryset=None):
         """
         Retrieve the :model:`core.List` by its `id`.
 
@@ -845,7 +849,7 @@ class ListLoreNotesPrintView(generic.DetailView):
     template_name = "core/list_print_lore_notes.html"
     context_object_name = "list"
 
-    def get_object(self):
+    def get_object(self, queryset=None):
         return get_clean_list_or_404(
             List.objects.with_related_data(), id=self.kwargs["id"]
         )
@@ -930,7 +934,7 @@ class ListCampaignClonesView(generic.DetailView):
     template_name = "core/list_campaign_clones.html"
     context_object_name = "list"
 
-    def get_object(self):
+    def get_object(self, queryset=None):
         """
         Retrieve the :model:`core.List` by its `id`.
         """
@@ -950,7 +954,10 @@ def _carried_list_name(raw):
     flow: strip whitespace and cap to the model field length so it can't bloat
     redirect URLs (risking 414s) or exceed what the form would accept anyway.
     """
-    max_length = List._meta.get_field("name").max_length
+    name_field = List._meta.get_field("name")
+    assert isinstance(name_field, CharField)
+    max_length = name_field.max_length
+    assert isinstance(max_length, int)
     return (raw or "").strip()[:max_length]
 
 
@@ -1174,9 +1181,13 @@ def new_list_packs(request):
             if count > 0:
                 # Fetch names for this content type
                 model_class = ct.model_class()
+                assert model_class is not None
+                all_content = getattr(model_class._default_manager, "all_content", None)
+                if not callable(all_content):
+                    raise AttributeError("all_content")
                 ids = object_ids_by_ct[ct.id][:5]
                 names = list(
-                    model_class.objects.all_content()
+                    all_content()
                     .filter(pk__in=ids)
                     .values_list("type" if ct == fighter_ct else "name", flat=True)
                 )
@@ -1189,7 +1200,8 @@ def new_list_packs(request):
                         "suffix": suffix,
                     }
                 )
-        pack.content_preview = preview_parts
+        # View-only preview attached for the template. Not a model field.
+        setattr(pack, "content_preview", preview_parts)  # noqa: B010
 
     return render(
         request,

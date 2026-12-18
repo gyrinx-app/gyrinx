@@ -54,3 +54,17 @@ def make_application(django_application):
 
 
 application = make_application(get_wsgi_application())
+
+
+# Check the candidate's own database wiring before Gunicorn accepts traffic.
+# Keep /healthz itself cheap and free of database work.
+if os.environ.get("GYRINX_VERIFY_DATABASE") == "1":
+    from django.db import connection
+
+    try:
+        with connection.cursor() as cursor:
+            cursor.execute("SELECT 1 FROM django_migrations LIMIT 1")
+            if not cursor.fetchone():
+                raise RuntimeError("Database has no recorded migrations")
+    finally:
+        connection.close()

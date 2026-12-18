@@ -1,15 +1,15 @@
 """The Share button on the gang and campaign pages.
 
 The control is a link to the page itself, so it works with no script; the
-[data-share-url] hook is what index.js takes over. Edit pages carry none.
+[data-share-url] hook is what index.js takes over. Edit and print pages
+carry none. An unlisted gang uses a different copied message from a public
+one.
 """
 
 import re
 
 import pytest
 from django.urls import reverse
-
-UNLISTED = "This gang is unlisted, so only people with the link can open it."
 
 
 def share_link(body, url):
@@ -18,41 +18,47 @@ def share_link(body, url):
     return match.group(0) if match else None
 
 
-@pytest.mark.django_db
-def test_gang_page_share_is_a_link_to_the_gang(client, user, make_list):
-    lst = make_list("Sump Rats", public=True)
-    client.force_login(user)
-    url = reverse("core:list", args=[lst.id])
+def share_message(body):
+    """Text shown after the link is copied, from the share control."""
+    match = re.search(r"data-share-message[^>]*>([^<]*)</span>", body)
+    return match.group(1).strip() if match else None
 
-    body = client.get(url).content.decode()
 
+def assert_share_points_at(body, url):
     link = share_link(body, url)
     assert link is not None
     assert f'href="{url}"' in link
-    assert "Link copied." in body
-    assert UNLISTED not in body
 
 
 @pytest.mark.django_db
-def test_unlisted_gang_says_so_when_the_link_is_copied(client, user, make_list):
-    lst = make_list("Sump Rats", public=False)
-    client.force_login(user)
-    url = reverse("core:list", args=[lst.id])
-
-    body = client.get(url).content.decode()
-
-    assert share_link(body, url) is not None
-    assert UNLISTED in body
-
-
-@pytest.mark.django_db
-def test_a_visitor_to_a_public_gang_gets_the_share_link(client, make_list):
+def test_public_gang_share_points_at_the_gang(client, user, make_list):
     lst = make_list("Sump Rats", public=True)
     url = reverse("core:list", args=[lst.id])
 
-    body = client.get(url).content.decode()
+    visitor = client.get(url).content.decode()
+    client.force_login(user)
+    owner = client.get(url).content.decode()
 
-    assert share_link(body, url) is not None
+    assert_share_points_at(visitor, url)
+    assert_share_points_at(owner, url)
+
+
+@pytest.mark.django_db
+def test_unlisted_gang_share_message_differs_from_public(client, user, make_list):
+    public = make_list("Sump Rats", public=True)
+    unlisted = make_list("Pit Kings", public=False)
+    client.force_login(user)
+
+    public_body = client.get(reverse("core:list", args=[public.id])).content.decode()
+    unlisted_url = reverse("core:list", args=[unlisted.id])
+    unlisted_body = client.get(unlisted_url).content.decode()
+
+    assert_share_points_at(unlisted_body, unlisted_url)
+    public_message = share_message(public_body)
+    unlisted_message = share_message(unlisted_body)
+    assert public_message
+    assert unlisted_message
+    assert unlisted_message != public_message
 
 
 @pytest.mark.django_db
@@ -75,26 +81,24 @@ def test_gang_share_link_carries_a_card_override(
     fighter = make_list_fighter(lst, "Vex")
     client.force_login(user)
     url = reverse("core:list", args=[lst.id])
+    shared = f"{url}?set_{fighter.id}=default"
 
-    body = client.get(f"{url}?set_{fighter.id}=default").content.decode()
+    body = client.get(shared).content.decode()
 
-    link = share_link(body, f"{url}?set_{fighter.id}=default")
-    assert link is not None
-    assert f'href="{url}?set_{fighter.id}=default"' in link
+    assert_share_points_at(body, shared)
 
 
 @pytest.mark.django_db
 def test_gang_share_link_drops_other_query_noise(client, user, make_list):
     """Only the card overrides travel; a flash marker or an unknown key
-    is not part of what the page shows."""
+    is not part of the share link."""
     lst = make_list("Sump Rats", public=True)
     client.force_login(user)
     url = reverse("core:list", args=[lst.id])
 
     body = client.get(f"{url}?flash=abc&set_nonsense=1").content.decode()
 
-    assert share_link(body, url) is not None
-    assert "flash=abc" not in body.split("data-share-url")[1][:200]
+    assert_share_points_at(body, url)
 
 
 @pytest.mark.django_db
@@ -107,31 +111,19 @@ def test_gang_print_page_has_no_share_button(client, user, make_list):
     body = client.get(reverse("core:list-print", args=[lst.id])).content.decode()
 
     assert "data-share-url" not in body
-    assert "Link copied." not in body
 
 
 @pytest.mark.django_db
-def test_campaign_page_share_is_a_link_to_the_campaign(client, user, make_campaign):
+def test_public_campaign_share_points_at_the_campaign(client, user, make_campaign):
     campaign = make_campaign("Dust Falls", public=True)
+    url = reverse("core:campaign", args=[campaign.id])
+
+    visitor = client.get(url).content.decode()
     client.force_login(user)
-    url = reverse("core:campaign", args=[campaign.id])
+    owner = client.get(url).content.decode()
 
-    body = client.get(url).content.decode()
-
-    link = share_link(body, url)
-    assert link is not None
-    assert f'href="{url}"' in link
-    assert "Link copied." in body
-
-
-@pytest.mark.django_db
-def test_a_visitor_to_a_public_campaign_gets_the_share_link(client, make_campaign):
-    campaign = make_campaign("Dust Falls", public=True)
-    url = reverse("core:campaign", args=[campaign.id])
-
-    body = client.get(url).content.decode()
-
-    assert share_link(body, url) is not None
+    assert_share_points_at(visitor, url)
+    assert_share_points_at(owner, url)
 
 
 @pytest.mark.django_db

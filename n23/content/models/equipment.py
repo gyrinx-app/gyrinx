@@ -13,9 +13,9 @@ This module contains:
 - ContentEquipmentEquipmentProfile: Links equipment to other equipment
 """
 
-from typing import ClassVar, Self
+from typing import TYPE_CHECKING, Self
 
-from django.core.exceptions import ObjectDoesNotExist, ValidationError
+from django.core.exceptions import ValidationError
 from django.db import models
 from django.db.models import Case, Exists, OuterRef, Q, Subquery, When
 from django.db.models.functions import Cast, Coalesce
@@ -34,6 +34,20 @@ from n23.models import (
 from .base import Content, ContentManager, ContentQuerySet
 from .weapon import ContentWeaponProfile
 
+if TYPE_CHECKING:
+    from django.db.models.fields.related_descriptors import RelatedManager
+
+    from n23.content.models.injury import ContentEquipmentInjuryLink
+
+
+def _with_cost_for_fighter(queryset, content_fighter):
+    """Call the fighter-cost annotation the content base queryset type hides."""
+    method = getattr(queryset, "with_cost_for_fighter", None)
+    if not callable(method):
+        raise AttributeError("queryset is missing with_cost_for_fighter")
+    return method(content_fighter)
+
+
 # Pack VEHICLE / EXOTIC_BEAST fighters are accompanied by an auto-created
 # ContentEquipment (see ``_ensure_auto_equipment_for_fighter`` in views/pack.py
 # and ``sync_auto_equipment_cost`` in signal_handlers.py). The mapping below
@@ -46,6 +60,9 @@ AUTO_EQUIPMENT_CATEGORY_BY_FIGHTER_CATEGORY = {
 
 
 class ContentEquipmentCategory(Content):
+    # Django fills this when prefetch_related runs.
+    _prefetched_objects_cache: dict[str, list[object]]
+
     name = models.CharField(max_length=255, unique=True)
     group = models.CharField(max_length=255, choices=equipment_category_group_choices)
     restricted_to = models.ManyToManyField(
@@ -93,10 +110,6 @@ class ContentEquipmentCategory(Content):
 
 
 class ContentEquipmentCategoryFighterRestriction(models.Model):
-    # Bare ``models.Model``: Django creates ``objects`` and ``DoesNotExist``
-    # in the metaclass. The declarations are for type checkers only.
-    DoesNotExist: ClassVar[type[ObjectDoesNotExist]]
-
     equipment_category = models.ForeignKey(
         ContentEquipmentCategory,
         on_delete=models.CASCADE,
@@ -310,8 +323,8 @@ class ContentEquipmentQuerySet(ContentQuerySet):
         return self.prefetch_related(
             models.Prefetch(
                 "contentweaponprofile_set",
-                queryset=ContentWeaponProfile.objects.all_content().with_cost_for_fighter(
-                    content_fighter
+                queryset=_with_cost_for_fighter(
+                    ContentWeaponProfile.objects.all_content(), content_fighter
                 ),
                 to_attr="pre_profiles_for_fighter",
             )
@@ -389,6 +402,15 @@ class ContentEquipment(FighterCostMixin, Content):
     Represents an item of equipment that a fighter may acquire.
     Can be a weapon or other piece of gear. Cost and rarity are tracked.
     """
+
+    # Reverse names. injury_links is set on ContentEquipmentInjuryLink.
+    # contentweaponprofile_set is the default for ContentWeaponProfile.equipment.
+    # upgrades is set on ContentEquipmentUpgrade.equipment.
+    # equip_equip_link_profiles is set on ContentEquipmentEquipmentProfile.
+    injury_links: RelatedManager[ContentEquipmentInjuryLink]
+    contentweaponprofile_set: RelatedManager[ContentWeaponProfile]
+    upgrades: EquipmentUpgradeRelatedManager
+    equip_equip_link_profiles: RelatedManager[ContentEquipmentEquipmentProfile]
 
     name = models.CharField(max_length=255, db_index=True)
     description = models.TextField(blank=True)
@@ -495,7 +517,9 @@ class ContentEquipment(FighterCostMixin, Content):
         """
         Returns the human-readable label of the equipment's category.
         """
-        return self.category.name
+        category = self.category
+        assert category is not None
+        return category.name
 
     def is_weapon(self):
         """
@@ -522,7 +546,9 @@ class ContentEquipment(FighterCostMixin, Content):
         """
         Indicates whether this equipment is house-specific additional gear.
         """
-        return self.category.restricted_to.exists()
+        category = self.category
+        assert category is not None
+        return category.restricted_to.exists()
 
     @cached_property
     def upgrade_mode_single(self):
@@ -549,15 +575,15 @@ class ContentEquipment(FighterCostMixin, Content):
         Returns all weapon profiles for this equipment, annotated with
         fighter-specific cost if available.
         """
-        if hasattr(self, "pre_profiles_for_fighter"):
-            return self.pre_profiles_for_fighter
+        prefetched = getattr(self, "pre_profiles_for_fighter", None)
+        if isinstance(prefetched, list):
+            return prefetched
 
         from .weapon import ContentWeaponProfile
 
-        return (
-            ContentWeaponProfile.objects.all_content()
-            .filter(equipment=self)
-            .with_cost_for_fighter(content_fighter)
+        return _with_cost_for_fighter(
+            ContentWeaponProfile.objects.all_content().filter(equipment=self),
+            content_fighter,
         )
 
     def set_dirty(self) -> None:
@@ -589,9 +615,11 @@ class ContentEquipment(FighterCostMixin, Content):
     def clean(self):
         self.name = self.name.strip()
 
-    objects: ContentEquipmentManager = ContentEquipmentManager.from_queryset(
-        ContentEquipmentQuerySet
-    )()
+    # ``from_queryset``'s return is not this manager class, and ty unions it
+    # with the annotation when checking the override of ``Content.objects``.
+    objects: ContentEquipmentManager  # ty: ignore[incompatible-attribute-override]
+    if not TYPE_CHECKING:
+        objects = ContentEquipmentManager.from_queryset(ContentEquipmentQuerySet)()
 
 
 class ContentEquipmentUpgradeQuerySet(ContentQuerySet):
@@ -624,7 +652,7 @@ class ContentEquipmentUpgradeManager[ModelT: models.Model](ContentManager[ModelT
     """
 
     def with_cost_for_fighter(self, content_fighter):
-        return self.get_queryset().with_cost_for_fighter(content_fighter)
+        return _with_cost_for_fighter(self.get_queryset(), content_fighter)
 
 
 class ContentEquipmentUpgrade(CostMixin, Content):
@@ -747,18 +775,35 @@ class ContentEquipmentUpgrade(CostMixin, Content):
 
         bulk_mark_assignments_dirty(assignments)
 
-    objects: ContentEquipmentUpgradeManager[Self]
-    objects = ContentEquipmentUpgradeManager.from_queryset(
-        ContentEquipmentUpgradeQuerySet
-    )()
+    # Same ``from_queryset`` union as ``ContentEquipment.objects``.
+    objects: ContentEquipmentUpgradeManager[Self]  # ty: ignore[incompatible-mutable-override]
+    if not TYPE_CHECKING:
+        objects = ContentEquipmentUpgradeManager.from_queryset(
+            ContentEquipmentUpgradeQuerySet
+        )()
+
+
+if TYPE_CHECKING:
+    from django.db.models import QuerySet
+
+    class EquipmentUpgradeRelatedManager(RelatedManager[ContentEquipmentUpgrade]):
+        """``ContentEquipment.upgrades``.
+
+        Django builds the reverse manager from the upgrade manager, so
+        ``with_cost_for_fighter`` is present. ``RelatedManager`` does not
+        copy that method.
+        """
+
+        def with_cost_for_fighter(
+            self, content_fighter: object
+        ) -> QuerySet[ContentEquipmentUpgrade]:
+            raise NotImplementedError
 
 
 class ContentEquipmentFighterProfile(models.Model):
     """
     Links ContentEquipment to a ContentFighter for assigning Exotic Beasts and Vehicles.
     """
-
-    DoesNotExist: ClassVar[type[ObjectDoesNotExist]]
 
     equipment = models.ForeignKey(
         ContentEquipment, on_delete=models.CASCADE, verbose_name="Equipment"
@@ -784,8 +829,6 @@ class ContentEquipmentEquipmentProfile(models.Model):
     """
     Links ContentEquipment to another ContentEquipment for auto-assigns.
     """
-
-    DoesNotExist: ClassVar[type[ObjectDoesNotExist]]
 
     equipment = models.ForeignKey(
         ContentEquipment,

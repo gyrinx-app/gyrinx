@@ -434,7 +434,7 @@ def _listed_skills(
     if owned is None:
         owned = {
             node.assignable.pk
-            for node in card.all_nodes()
+            for node in card.all_nodes()  # ty: ignore[missing-union-attribute]  # card is loaded whenever owned is None
             if node.assignment is not None
             and getattr(node.assignable._meta, "label_lower", "")
             in ("library.skill", "library.power")
@@ -485,7 +485,7 @@ def _gainable(record, pickable, *, offer, evaluation=None, skills_for=None):
     )
 
 
-def _configuration(row):
+def modifier_configuration(row):
     """Return stable semantic fields for a modifier scope or effect."""
     fields = []
     for field in row._meta.concrete_fields:
@@ -504,7 +504,7 @@ def _configuration(row):
     ]
     conditions = sorted(
         (
-            _configuration(condition)
+            modifier_configuration(condition)
             for related in getattr(row, "CONDITIONS", ())
             for condition in getattr(row, related).all()
         ),
@@ -525,10 +525,10 @@ def _roll_table(configured):
         for related in getattr(scope_model, "CONDITIONS", ()):
             path = f"{scope_field}__{related}"
             condition_paths.append(path)
-            condition_model = scope_model._meta.get_field(related).related_model
+            condition_model = scope_model._meta.get_field(related).related_model  # ty: ignore[missing-union-attribute]  # scope fields are relations, so related_model is set
             condition_paths.extend(
                 f"{path}__{field.name}"
-                for field in condition_model._meta.local_many_to_many
+                for field in condition_model._meta.local_many_to_many  # ty: ignore[missing-union-attribute]  # related_model is set on these relation fields
             )
 
     members = list(
@@ -569,8 +569,8 @@ def _roll_table(configured):
                     [
                         str(modifier.pk),
                         modifier.modified.isoformat(),
-                        _configuration(modifier.scope),
-                        _configuration(modifier.effect),
+                        modifier_configuration(modifier.scope),
+                        modifier_configuration(modifier.effect),
                     ]
                     for modifier in member.pickable.modifiers.all()
                 ),

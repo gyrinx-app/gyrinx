@@ -52,6 +52,14 @@ class TestTheSeedsThemselves:
             )
         elif key == "overcharge":
             request.getfixturevalue("make_profile")("Ammo-jack")
+        elif key == "death-rites":
+            from n26.library import authoring
+
+            request.getfixturevalue("make_profile")("Death-Maiden")
+            slot = authoring.create_slot_type("Gang Archetype")
+            authoring.create_pickable(
+                "Chymist Cult", slot, qualifier="Escher archetype"
+            )
         elif key == "auguries":
             request.getfixturevalue("make_profile")("Shivver")
         elif key == "territory-credit-actions":
@@ -634,3 +642,156 @@ def test_foundations_page_reports_an_existing_conflicting_train(
     )
     assert Action.objects.get(name="Train") == existing
     assert Counter.objects.count() == counters
+
+
+def test_death_rites_finishes_after_import_and_keeps_authored_changes(
+    default_pack, make_profile
+):
+    from n26.library import authoring, death_rites
+    from n26.library.models import Action
+
+    death_rites.create()
+    assert death_rites.check() == (1, 3)
+    profile = make_profile("Death-Maiden")
+    death_rites.grant_imported([profile])
+    assert death_rites.check() == (2, 3)
+    slot = authoring.create_slot_type("Gang Archetype")
+    cult = authoring.create_pickable("Chymist Cult", slot, qualifier="Escher archetype")
+    death_rites.grant_imported([cult])
+    rule = Action.objects.get(name="Death Rites").outcomes.get().outcome.model_check
+    modifier = rule.pass_result.effects.modifiers.get().changes_stat
+    modifier.amount = 2
+    modifier.save()
+    death_rites.create()
+    modifier.refresh_from_db()
+    assert modifier.amount == 2
+    assert death_rites.check() == (3, 3)
+    assert (
+        cult.modifiers.filter(adds_assignable__action__name="Death Rites").count() == 1
+    )
+
+
+def test_migrate_selected_fighter_warning_preserves_shared_and_mixed_outcomes(
+    default_pack, make_profile
+):
+    from importlib import import_module
+    from types import SimpleNamespace
+
+    from django.db import connection
+
+    from gyrinx.historical_state import historical_state
+    from n26.library import authoring
+    from n26.library.forms import generate_form
+    from n26.library.models import Action, SlotType
+    from n26.library.specs import specs
+
+    person_type = make_profile("Fighter").profile_type
+    injuries = SlotType.objects.create(name="Injuries", is_lasting_effect=True)
+
+    def outcome(name, enabled):
+        config = authoring.remove_selected_effects(
+            injuries, 10, other_model_type=person_type
+        )
+        config.warn_patient_action = enabled
+        config.save(update_fields=["warn_patient_action"])
+        return authoring.create_outcome(name, config)
+
+    flagged, ordinary = (
+        outcome("Other fighter rests", True),
+        outcome("Other fighter acts", False),
+    )
+
+    def action(name, outcomes):
+        return authoring.create_action(
+            name, "post_cycle", requires_ended_cycle=True, outcomes=outcomes
+        )
+
+    first = action("First", [flagged])
+    shared = action("Shared", [flagged])
+    mixed = action("Mixed", [ordinary, flagged])
+    unflagged = action("Unflagged", [ordinary])
+    outside_sequence = authoring.create_action(
+        "After a cycle", "post_cycle", outcomes=[flagged]
+    )
+    node = "0145_action_selected_fighter_warning"
+    migration = import_module(f"n26.library.migrations.{node}")
+    migration.move_warnings(
+        historical_state([("library", node)]).apps,
+        SimpleNamespace(connection=connection),
+    )
+    for row, expected in [
+        (first, True),
+        (shared, True),
+        (mixed, None),
+        (unflagged, False),
+        (outside_sequence, None),
+    ]:
+        row.refresh_from_db()
+        assert row.warn_selected_fighter_action is expected
+    # A worker still running the previous release can insert an Action after migration.
+    old_action = historical_state(
+        [("library", "0144_fighter_check_results")]
+    ).apps.get_model("library", "Action")
+    old_row = old_action.objects.get(pk=first.pk)
+    old_row.pk = None
+    old_row.name = "During rollout"
+    old_row.save(force_insert=True)
+    assert Action.objects.get(pk=old_row.pk).warn_selected_fighter_action is None
+    form = generate_form(specs()["create_action"]).opened_on(mixed)
+    field = form.fields["warn_selected_fighter_action"]
+    assert field.clean("") is None and field.clean("False") is False
+
+
+def test_existing_bionics_and_unseeded_death_rites_with_catalogue(
+    default_pack, make_profile
+):
+    from importlib import import_module
+    from types import SimpleNamespace
+
+    from django.db import connection
+
+    from gyrinx.historical_state import historical_state
+    from n26.library import authoring
+    from n26.library.models import Action
+
+    make_profile("Rogue Doc")
+    make_profile("Death-Maiden")
+    slot = authoring.create_slot_type("Gang Archetype")
+    cult = authoring.create_pickable("Chymist Cult", slot, qualifier="Escher archetype")
+    STANDARD_CONTENT["medical-escort"].create()
+    bionics, rites = STANDARD_CONTENT["fit-bionics"], STANDARD_CONTENT["death-rites"]
+    bionics.create()
+    action = Action.objects.get(name="Fit Bionics")
+    outcome = action.outcomes.get().outcome
+    config = outcome.remove_selected_effects
+    assert config.warn_patient_action is True
+    Action.objects.filter(pk=action.pk).update(warn_selected_fighter_action=False)
+
+    node = "0145_action_selected_fighter_warning"
+    import_module(f"n26.library.migrations.{node}").move_warnings(
+        historical_state([("library", node)]).apps,
+        SimpleNamespace(connection=connection),
+    )
+    action.refresh_from_db()
+    assert action.warn_selected_fighter_action is True
+    assert bionics.status() == "complete" and rites.status() == "missing"
+
+    for _ in range(2):
+        bionics.create()
+        rites.create()
+    assert bionics.status() == rites.status() == "complete"
+    assert action.outcomes.get().outcome == outcome
+    conversion = Action.objects.get(name="Death Rites")
+    assert conversion.warn_selected_fighter_action is True
+    assert conversion.outcomes.get().outcome.model_check.warn_patient_action is True
+    assert conversion.use_price.get().amount == 60
+    assert cult.modifiers.filter(adds_assignable__action=conversion).count() == 1
+
+    for item in (action, conversion):
+        authoring.revise(item, warn_selected_fighter_action=False)
+    bionics.create()
+    rites.create()
+    assert bionics.status() == rites.status() == "complete"
+    for item in (action, conversion):
+        item.refresh_from_db()
+        assert item.warn_selected_fighter_action is False

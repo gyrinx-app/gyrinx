@@ -35,13 +35,15 @@ class OneAtATime:
     """Disable changelist batch deletion in favour of each object's cascade preview."""
 
     def get_actions(self, request):
-        actions = super().get_actions(request)
+        # Only combined with ModelAdmin. Django still accepts this request-only
+        # signature and warns that action_location should be added.
+        actions = super().get_actions(request)  # ty: ignore[missing-attribute]  # mixin; only combined with ModelAdmin
         actions.pop("delete_selected", None)
         return actions
 
 
 @admin.register(CampaignScheduleTemplate)
-class CampaignScheduleTemplateAdmin(OneAtATime, admin.ModelAdmin):
+class CampaignScheduleTemplateAdmin(OneAtATime, admin.ModelAdmin):  # ty: ignore[incompatible-method-override]  # request-only get_actions; Django falls back when action_location is passed
     """Authors maintain starting definitions without changing campaign copies."""
 
     list_display = ["name", "modified"]
@@ -76,7 +78,7 @@ class CampaignScheduleTemplateAdmin(OneAtATime, admin.ModelAdmin):
             super().save_model(request, obj, form, change)
 
 
-class ReadOnlyAdmin(OneAtATime, admin.ModelAdmin):
+class ReadOnlyAdmin(OneAtATime, admin.ModelAdmin):  # ty: ignore[incompatible-method-override]  # request-only get_actions; Django falls back when action_location is passed
     """Permit inspection and superuser deletion while refusing creation and edits.
 
     Operation-managed creation requires assignments, ledger entries, events and
@@ -98,7 +100,7 @@ class ReadOnlyAdmin(OneAtATime, admin.ModelAdmin):
 
 
 @admin.register(Gang)
-class GangAdmin(OneAtATime, admin.ModelAdmin):
+class GangAdmin(OneAtATime, admin.ModelAdmin):  # ty: ignore[incompatible-method-override]  # request-only get_actions; Django falls back when action_location is passed
     list_display = [
         "name",
         "gang_type",
@@ -305,7 +307,7 @@ class PrintConfigAdmin(admin.ModelAdmin):
 
 
 @admin.register(Campaign)
-class CampaignAdmin(OneAtATime, admin.ModelAdmin):
+class CampaignAdmin(OneAtATime, admin.ModelAdmin):  # ty: ignore[incompatible-method-override]  # request-only get_actions; Django falls back when action_location is passed
     """Edit campaign metadata while its founding type, pack and additions remain read-only."""
 
     list_display = ["name", "owner", "campaign_type", "budget", "archived"]

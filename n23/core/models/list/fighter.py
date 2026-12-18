@@ -2,7 +2,8 @@ import logging
 import re
 from collections import namedtuple
 from dataclasses import dataclass
-from typing import TYPE_CHECKING, Self
+from typing import TYPE_CHECKING, Protocol, Self
+from uuid import UUID
 
 from django.contrib import admin
 from django.contrib.postgres.aggregates import ArrayAgg
@@ -24,8 +25,8 @@ from django.utils.functional import cached_property
 from simple_history.models import HistoricalRecords
 
 from gyrinx.base_models import AppBase
-from gyrinx.models import QuerySetOf
 from gyrinx.tracing import traced
+from gyrinx.typed_manager import read_annotation
 from n23.content.models import (
     ContentEquipment,
     ContentEquipmentCategory,
@@ -64,9 +65,17 @@ from n23.models import FighterCategoryChoices, format_cost_display
 if TYPE_CHECKING:
     from django.db.models.fields.related_descriptors import RelatedManager
 
+    from n23.core.models.list.advancement import ListFighterAdvancement
     from n23.core.models.list.assignment import ListFighterEquipmentAssignment
-    from n23.core.models.list.campaign_state import ListFighterInjury
+    from n23.core.models.list.campaign_state import (
+        CapturedFighter,
+        ListFighterCounter,
+        ListFighterInjury,
+        ListFighterStatOverride,
+    )
     from n23.core.models.list.equipment_set import ListFighterEquipmentSet
+    from n23.core.models.list.psyker import ListFighterPsykerPowerAssignment
+    from n23.core.models.list.roll_result import ListFighterRollResult
     from n23.core.models.list.virtual import (
         VirtualListFighterEquipmentAssignment,
     )
@@ -123,7 +132,9 @@ class InjuryDisplay:
         return 1 + int(self.is_treated) + int(bool(self.injury.notes))
 
 
-class ListFighterManager[ModelT: models.Model](models.Manager[ModelT]):
+class ListFighterManager[ModelT: models.Model](
+    models.Manager[ModelT, "ListFighterQuerySet[ModelT]"]
+):
     """
     Custom manager for :model:`content.ListFighter` model.
     """
@@ -298,11 +309,16 @@ class ListFighterManager[ModelT: models.Model](models.Manager[ModelT]):
 
         with transaction.atomic():
             obj = self.model(**filtered_kwargs)
-            # Use save_with_user for proper history tracking (from HistoryMixin)
-            obj.save_with_user(user=user)
-
-            # Calculate and cache facts from database
-            obj.facts_from_db(update=True)
+            # HistoryMixin and FighterFacts. ModelT is only Model, so the
+            # names are looked up rather than declared on the type parameter.
+            save_with_user = getattr(obj, "save_with_user", None)
+            facts_from_db = getattr(obj, "facts_from_db", None)
+            if not callable(save_with_user) or not callable(facts_from_db):
+                raise AttributeError(
+                    "ListFighter is missing save_with_user or facts_from_db"
+                )
+            save_with_user(user=user)
+            facts_from_db(update=True)
 
         return obj
 
@@ -310,7 +326,7 @@ class ListFighterManager[ModelT: models.Model](models.Manager[ModelT]):
         return self.get_queryset().with_related_data(packs=packs)
 
 
-class ListFighterQuerySet(models.QuerySet):
+class ListFighterQuerySet[ModelT: models.Model](models.QuerySet[ModelT]):
     """
     Custom QuerySet for :model:`content.ListFighter`.
     """
@@ -493,10 +509,10 @@ class ListFighterQuerySet(models.QuerySet):
                 prefetched=Value(True),
                 _pack_prefetched=Value(packs is not None),
                 annotated_category_terms=Subquery(
-                    ListFighter.objects.sq_category_terms()
+                    ListFighter.objects.get_queryset().sq_category_terms()
                 ),
                 annotated_house_cost_override=Subquery(
-                    ListFighter.objects.sq_house_cost_override()
+                    ListFighter.objects.get_queryset().sq_house_cost_override()
                 ),
                 annotated_advancement_total_cost=Coalesce(
                     Subquery(self.sq_advancement_cost_sum()),
@@ -628,6 +644,12 @@ class ListFighterQuerySet(models.QuerySet):
         )
 
 
+class _PrefetchedRow(Protocol):
+    """One prefetched related instance. Callers read ``archived`` off the cache."""
+
+    archived: bool
+
+
 # The special rule that unlocks equipment sets (Tools of the Trade, #1853).
 # Matched by exact name, echoing the rulebook.
 TOOLS_OF_THE_TRADE_RULE_NAME = "Tools of the Trade"
@@ -637,6 +659,19 @@ class ListFighter(AppBase):
     """A Fighter is a member of a List."""
 
     equipment_sets: RelatedManager[ListFighterEquipmentSet]
+    # Default reverse name of ListFighterEquipmentAssignment.list_fighter.
+    listfighterequipmentassignment_set: RelatedManager[ListFighterEquipmentAssignment]
+    advancements: RelatedManager[ListFighterAdvancement]
+    roll_results: RelatedManager[ListFighterRollResult]
+    injuries: RelatedManager[ListFighterInjury]
+    counters: RelatedManager[ListFighterCounter]
+    stat_overrides: RelatedManager[ListFighterStatOverride]
+    psyker_powers: RelatedManager[ListFighterPsykerPowerAssignment]
+    # Reverse name of ListFighterEquipmentAssignment.child_fighter.
+    source_assignment: RelatedManager[ListFighterEquipmentAssignment]
+    capture_info: CapturedFighter
+    # Django fills this when prefetch_related runs. Keys are relation names.
+    _prefetched_objects_cache: dict[str, pylist[_PrefetchedRow]]
 
     help_text = "A ListFighter is a member of a List, linked to a Content Fighter archetype to give base stats and equipment."
     name = models.CharField(
@@ -962,16 +997,14 @@ class ListFighter(AppBase):
     @cached_property
     @traced("listfighter_category_terms")
     def _category_terms(self):
-        if not hasattr(self, "annotated_category_terms"):
+        present, raw = read_annotation(self, "annotated_category_terms")
+        if not present:
             return ContentFighterCategoryTerms.objects.filter(
                 categories__contains=self.content_fighter_cached.category
             ).first()
-
-        return (
-            ContentFighterCategoryTerms(**self.annotated_category_terms)
-            if self.annotated_category_terms
-            else None
-        )
+        if not isinstance(raw, dict):
+            return None
+        return ContentFighterCategoryTerms(**raw)
 
     @cached_property
     def proximal_demonstrative(self) -> str:
@@ -1149,11 +1182,9 @@ class ListFighter(AppBase):
     def _base_cost_before_override(self):
         # Or by the house...
         # Is this an override? Yes, but not set on the fighter itself.
-        cost_override = None
-        if hasattr(self, "annotated_house_cost_override"):
-            cost_override = self.annotated_house_cost_override
-        else:
-            cost_override_qs = (
+        present, raw = read_annotation(self, "annotated_house_cost_override")
+        if not present:
+            raw = (
                 ContentFighterHouseOverride.objects.filter(
                     fighter=self.content_fighter_cached,
                     house=self.list.content_house,
@@ -1162,10 +1193,10 @@ class ListFighter(AppBase):
                 .values("cost")
                 .first()
             )
-            cost_override = cost_override_qs
-
-        if cost_override:
-            return cost_override["cost"]
+        if isinstance(raw, dict):
+            cost = raw.get("cost")
+            if isinstance(cost, int):
+                return cost
 
         # But if neither of those are set, we just use the base cost from the content fighter
         return self.content_fighter_cached.cost_int()
@@ -1183,15 +1214,14 @@ class ListFighter(AppBase):
         if self.should_have_zero_cost:
             return 0
 
-        if hasattr(self, "annotated_advancement_total_cost"):
-            return self.annotated_advancement_total_cost
+        present, raw = read_annotation(self, "annotated_advancement_total_cost")
+        if present and isinstance(raw, int):
+            return raw
 
-        return (
-            self.advancements.filter(archived=False).aggregate(
-                total=models.Sum("cost_increase")
-            )["total"]
-            or 0
-        )
+        total = self.advancements.filter(archived=False).aggregate(
+            total=models.Sum("cost_increase")
+        )["total"]
+        return total if isinstance(total, int) else 0
 
     @cached_property
     def advancement_cost_display(self):
@@ -1204,15 +1234,14 @@ class ListFighter(AppBase):
         if self.should_have_zero_cost:
             return 0
 
-        if hasattr(self, "annotated_roll_result_total_cost"):
-            return self.annotated_roll_result_total_cost
+        present, raw = read_annotation(self, "annotated_roll_result_total_cost")
+        if present and isinstance(raw, int):
+            return raw
 
-        return (
-            self.roll_results.filter(archived=False).aggregate(
-                total=models.Sum("rating_increase")
-            )["total"]
-            or 0
-        )
+        total = self.roll_results.filter(archived=False).aggregate(
+            total=models.Sum("rating_increase")
+        )["total"]
+        return total if isinstance(total, int) else 0
 
     @admin.display(description="Total Cost Display")
     @traced("listfighter_cost_display")
@@ -1350,7 +1379,7 @@ class ListFighter(AppBase):
     # cleanup path to get wrong.
 
     @cached_property
-    def _injury_treatments(self) -> dict[str, pylist[InjuryTreatment]]:
+    def _injury_treatments(self) -> dict[UUID, pylist[InjuryTreatment]]:
         """Map of ``ContentInjury`` id -> the equipment treating it.
 
         Reads the prefetched assignment/equipment chain, so this costs no
@@ -1358,19 +1387,21 @@ class ListFighter(AppBase):
         same injury (a bionic replaced by Cyberteknika in the same location,
         say) lists both.
         """
-        treatments: dict[str, pylist[InjuryTreatment]] = {}
+        treatments: dict[UUID, pylist[InjuryTreatment]] = {}
         for assign in self.assignments_cached:
             equipment = assign.equipment
             if equipment is None:
                 continue
             for link in equipment.injury_links.all():
+                # CharField stores the choice value as str. Mode is that enum.
+                mode = ContentEquipmentInjuryLink.Mode(link.mode)
                 treatments.setdefault(link.injury_id, []).append(
-                    InjuryTreatment(equipment=equipment, mode=link.mode)
+                    InjuryTreatment(equipment=equipment, mode=mode)
                 )
         return treatments
 
     @cached_property
-    def _suppressed_injury_ids(self) -> set[str]:
+    def _suppressed_injury_ids(self) -> set[UUID]:
         """Injuries whose modifiers must stop applying — see ``SUPPRESS``."""
         return {
             injury_id
@@ -1705,14 +1736,15 @@ class ListFighter(AppBase):
         # Get stat overrides for this fighter
         stat_overrides = {}
         # Performance: use the annotated version if it exists
-        if (
-            hasattr(self, "annotated_stat_overrides")
-            and self.annotated_stat_overrides is not None
-        ):
-            stat_overrides = {
-                override["field_name"]: override["value"]
-                for override in self.annotated_stat_overrides
-            }
+        present, raw_overrides = read_annotation(self, "annotated_stat_overrides")
+        if present and isinstance(raw_overrides, list):
+            stat_overrides = {}
+            for override in raw_overrides:
+                if not isinstance(override, dict):
+                    continue
+                field_name = override.get("field_name")
+                if isinstance(field_name, str):
+                    stat_overrides[field_name] = override.get("value")
         else:
             # Filtered in Python, not the database: `.all()` reads the prefetch
             # cache, and a `.filter()` here would re-query per fighter. Skipping
@@ -1773,19 +1805,22 @@ class ListFighter(AppBase):
 
         Performance: we try to use the annotated version if it exists, which is added by `get_related_data`.
         """
-        stats = (
-            self.annotated_content_fighter_statline
-            if (
-                hasattr(self, "annotated_content_fighter_statline")
-                and self.annotated_content_fighter_statline is not None
-            )
-            else self.content_fighter_cached.statline()
-        )
+        present, raw_stats = read_annotation(self, "annotated_content_fighter_statline")
+        stats = raw_stats if present and isinstance(raw_stats, list) else None
+        if stats is None:
+            stats = self.content_fighter_cached.statline()
 
-        return [
-            {**stat, "classes": "border-start" if stat["first_of_group"] else ""}
-            for stat in stats
-        ]
+        rendered = []
+        for stat in stats:
+            if not isinstance(stat, dict):
+                continue
+            rendered.append(
+                {
+                    **stat,
+                    "classes": "border-start" if stat.get("first_of_group") else "",
+                }
+            )
+        return rendered
 
     @property
     def _has_pack_aware_prefetch(self):
@@ -1816,11 +1851,8 @@ class ListFighter(AppBase):
         if self._has_pack_aware_prefetch:
             # Fast path: read from pack-aware prefetch cache (0 queries)
             base_rules = list(self.content_fighter.rules.all())
-            promoted_rules = (
-                list(self.promoted_content_fighter.rules.all())
-                if self.promoted_content_fighter_id is not None
-                else []
-            )
+            promoted = self.promoted_content_fighter
+            promoted_rules = list(promoted.rules.all()) if promoted is not None else []
             disabled_rules_set = set(self.disabled_rules.all())
             custom_rules = list(self.custom_rules.all())
         else:
@@ -1830,9 +1862,10 @@ class ListFighter(AppBase):
                 packs, include_archived_items=True
             )
             base_rules = list(rules_qs.filter(contentfighter=self.content_fighter))
+            promoted = self.promoted_content_fighter
             promoted_rules = (
-                list(rules_qs.filter(contentfighter=self.promoted_content_fighter))
-                if self.promoted_content_fighter_id is not None
+                list(rules_qs.filter(contentfighter=promoted))
+                if promoted is not None
                 else []
             )
             disabled_rules_set = set(rules_qs.filter(disabled_by_fighters=self))
@@ -1939,7 +1972,9 @@ class ListFighter(AppBase):
         return assign
 
     @traced("listfighter_direct_assignments")
-    def _direct_assignments(self) -> QuerySetOf[ListFighterEquipmentAssignment]:
+    def _direct_assignments(
+        self,
+    ) -> models.QuerySet[ListFighterEquipmentAssignment]:
         return self.listfighterequipmentassignment_set.all()
 
     @cached_property
@@ -2741,10 +2776,10 @@ class ListFighter(AppBase):
         """
         Convert a default assignment to a direct assignment.
         """
-        assignment: ContentFighterDefaultAssignment = next(
+        assignment = next(
             (da for da in self._default_assignments if da.id == assign.id), None
         )
-        if assignment is None:
+        if not isinstance(assignment, ContentFighterDefaultAssignment):
             raise ValueError(
                 f"Default assignment {assign} not found on {self.content_fighter}"
             )
@@ -3005,8 +3040,9 @@ class ListFighter(AppBase):
             set_clone_map[equipment_set.id] = cloned_set
 
         # Preserve which card was active on the original fighter.
-        if self.active_equipment_set_id in set_clone_map:
-            clone.active_equipment_set = set_clone_map[self.active_equipment_set_id]
+        active_set_id = self.active_equipment_set_id
+        if active_set_id is not None and active_set_id in set_clone_map:
+            clone.active_equipment_set = set_clone_map[active_set_id]
             clone.save(update_fields=["active_equipment_set"])
 
         # Clone psyker power assignments
@@ -3019,7 +3055,7 @@ class ListFighter(AppBase):
         # Clone advancements
         for advancement in self.advancements.all():
             # Use Django model instance copying
-            advancement.pk = None  # Clear primary key
+            advancement.pk = None  # ty: ignore[invalid-assignment]  # unsaved clone; Django accepts a null pk until save()
             advancement.fighter = clone  # Set to the new fighter
             advancement.campaign_action = None  # Clear campaign action reference
             advancement.save()
@@ -3027,7 +3063,7 @@ class ListFighter(AppBase):
         # Clone roll results — like advancements they carry a rating increase,
         # so skipping them would make the clone's rating drift from its cost.
         for roll_result in self.roll_results.all():
-            roll_result.pk = None
+            roll_result.pk = None  # ty: ignore[invalid-assignment]  # unsaved clone; Django accepts a null pk until save()
             roll_result.fighter = clone
             roll_result.campaign_action = None
             # roll_token is unique per applied roll; copying it would violate
@@ -3130,7 +3166,8 @@ class ListFighter(AppBase):
     @traced("listfighter_clean_fields")
     def clean_fields(self, exclude=None):
         super().clean_fields()
-        if "list" not in exclude:
+        # exclude=None still raises TypeError here. Left as it is.
+        if "list" not in exclude:  # ty: ignore[unsupported-operator]
             cf = self.content_fighter
             cf_house = cf.house
             list_house = self.list.content_house
@@ -3169,8 +3206,12 @@ class ListFighter(AppBase):
             if existing_stash:
                 raise ValidationError("Each list can only have one stash fighter.")
 
-    objects: ListFighterManager[Self]
-    objects = ListFighterManager.from_queryset(ListFighterQuerySet)()
+    # AppBase.objects is a HistoryAwareManager. ListFighterManager is a
+    # Manager whose queryset is ListFighterQuerySet, so this annotation is
+    # not a subtype of that. The assigned manager is the same object as before.
+    objects: ListFighterManager[Self]  # ty: ignore[incompatible-attribute-override]
+    if not TYPE_CHECKING:
+        objects = ListFighterManager.from_queryset(ListFighterQuerySet)()
 
 
 def _materialise_child_fighter_defaults(list_fighter) -> int:

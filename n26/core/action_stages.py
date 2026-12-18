@@ -1976,22 +1976,24 @@ def _review(command, fighter, record, *, correction, start_form=None, start=None
             change_href = flow_url(
                 fighter, record, "correct" if correction else "choose"
             )
+    form = with_start_fields(ConfirmActionForm(command.data or None), start_form)
+    reviewed = None
+    review_record = record
+    if command.submitted and form.is_valid():
+        reviewed = _submitted_review(record, form.cleaned_data["review"])
+        # Use the target shown on the signed review, including edits made since the draft.
+        review_record = copy(record)
+        review_record.review = reviewed["review"]
     cycle_review = (
-        action_review(record)
+        action_review(review_record)
         if not correction and flags.post_cycle_enabled(command.actor)
         else PostCycleActionReview()
     )
     warning = cycle_review.warning
-    form = with_start_fields(
-        ConfirmActionForm(
-            command.data or None,
-            initial={"review": _review_token(record, warning=warning)},
-        ),
-        start_form,
-    )
-    if command.submitted and form.is_valid():
+    if not command.submitted:
+        form.initial["review"] = _review_token(record, warning=warning)
+    if reviewed is not None:
         try:
-            reviewed = _submitted_review(record, form.cleaned_data["review"])
             correction = reviewed["review"].get("correction") is True
             if (
                 not correction
@@ -2104,6 +2106,17 @@ def _review(command, fighter, record, *, correction, start_form=None, start=None
         if cycle_review.limit is not None
         else ""
     )
+    roll_label = "Confirm"
+    if (
+        isinstance(record.review.get("target"), dict)
+        and "branches" in record.review["target"]
+    ):
+        price = record.review.get("price", [])
+        roll_label = (
+            f"Pay {price[0]['amount']}¢ and roll"
+            if len(price) == 1 and price[0]["resource"] == "credits"
+            else "Roll check"
+        )
     return _page(
         command,
         fighter,
@@ -2153,7 +2166,7 @@ def _review(command, fighter, record, *, correction, start_form=None, start=None
             if warning and credit_rewards
             else "Continue anyway"
             if warning
-            else "Confirm"
+            else roll_label
         ),
         submit_variant="danger" if record.terms.get("plan") == "decline" else "success",
     )

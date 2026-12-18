@@ -332,7 +332,7 @@ def options(campaign, *, page=None, selected=None, battle_date=None):
             ):
                 phase_id = cycle.phase_id
                 if continues(cycle.source):
-                    phase_id = str(tail.phase_id)
+                    phase_id = str(tail.phase_id)  # ty: ignore[missing-union-attribute]  # continues() is true only when tail is set
                 choices.append(
                     _choice(
                         ref_data(cycle.ref),

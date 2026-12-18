@@ -26,6 +26,7 @@ from n26.library.conversion.base import (
     carriers_of,
     duplicate_names,
     one_answer_per_question,
+    read_name,
     refuse_if_granted,
     spread,
 )
@@ -132,7 +133,7 @@ def plan_variant():
 
     for kind, row in held:
         if kind == "Hidden":
-            refuse_if_granted(row, f"the “{row.name}” hidden", problems)
+            refuse_if_granted(row, f"the “{read_name(row)}” hidden", problems)
 
     choice = offer.offers_choice
     assert choice is not None
@@ -241,7 +242,7 @@ def plan_variant():
 
     slot_label = choice.kind_label
     sorted_held = sorted(
-        held, key=lambda item: (item[0], item[1].name.lower(), str(item[1].pk))
+        held, key=lambda item: (item[0], read_name(item[1]).lower(), str(item[1].pk))
     )
     carriers = tuple((f"library.{kind}", row.pk) for kind, row in sorted_held)
 

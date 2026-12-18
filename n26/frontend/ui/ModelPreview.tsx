@@ -571,7 +571,7 @@ function DetailPart({ part }: { part: Part }) {
                             href={part.control.href}
                             variant="ghost"
                             size="xs"
-                            className="max-w-full whitespace-normal! text-left px-0!"
+                            className="max-w-full whitespace-normal! text-left px-0! py-0.5!"
                         >
                             {part.chosen}
                         </ButtonLink>

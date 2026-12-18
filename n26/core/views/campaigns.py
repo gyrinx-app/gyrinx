@@ -2395,7 +2395,7 @@ def _addition_page(
                     .first()
                 )
                 if replay:
-                    if replay.command_digest != digest:
+                    if replay.command_digest != digest:  # ty: ignore[missing-union-attribute]  # a truthy `key and row` is the event; a missing key is falsy
                         form.add_error(
                             None,
                             "These fields could not be matched to the earlier save. Review the current form.",

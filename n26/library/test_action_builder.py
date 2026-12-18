@@ -163,7 +163,6 @@ class TestCreatingAnAction:
             "otherModelType": str(other.pk),
             "discountCounter": str(discount.pk),
             "excludeCritical": True,
-            "warnPatientAction": True,
             "name": "Service components",
             "operation": "remove_effects",
             "slotType": str(damage.pk),
@@ -172,14 +171,19 @@ class TestCreatingAnAction:
             "guidance": "Resolve after income.",
         }
         action = create_from_draft(
-            draft(useMode="free", requiresEndedCycle=True, outcomes=[result])
+            draft(
+                useMode="free",
+                requiresEndedCycle=True,
+                warnSelectedFighterAction=True,
+                outcomes=[result],
+            )
         )
         effect = action.outcomes.get().outcome.remove_selected_effects
         assert (
             effect.other_model_type,
             effect.discount_counter,
             effect.exclude_critical,
-            effect.warn_patient_action,
+            action.warn_selected_fighter_action,
         ) == (other, discount, True, True)
         assert (
             effect.slot_type,
@@ -267,6 +271,55 @@ class TestCreatingAnAction:
         assert displayed() == []
         check.refresh_from_db()
         assert (check.pass_amount, check.fail_amount) == (3, -2)
+
+    def test_author_can_set_both_fighter_results(self, default_pack, make_profile):
+        from n26.library import authoring
+        from n26.library.models import Stat
+        from n26.library.standard_content import STANDARD_CONTENT
+
+        STANDARD_CONTENT["model-characteristics"].create()
+        profile = make_profile("Veteran")
+        bundle = authoring.create_hidden("Veteran training")
+        outcome = {
+            "name": "Qualify",
+            "operation": "model_check",
+            "checkMode": "fighter",
+            "otherModelType": str(profile.profile_type_id),
+            "checkStat": str(Stat.objects.get(field_name="intelligence").pk),
+            "excludedProfiles": [str(profile.pk)],
+            "onPass": {"profile": str(profile.pk), "effects": str(bundle.pk)},
+            "onFail": {"status": "recovery", "stashEquipment": True},
+        }
+        action = create_from_draft(
+            draft(
+                name="Qualify",
+                useMode="free",
+                requiresEndedCycle=True,
+                warnSelectedFighterAction=True,
+                outcomes=[outcome],
+            )
+        )
+        check = action.outcomes.get().outcome.model_check
+        assert check.counter_id is None and action.warn_selected_fighter_action
+        assert check.warn_patient_action
+        shared = create_from_draft(
+            draft(
+                name="Second qualification",
+                requiresEndedCycle=True,
+                useMode="free",
+                outcomes=[{"existing": str(action.outcomes.get().outcome_id)}],
+            )
+        )
+        check.refresh_from_db()
+        assert not shared.warn_selected_fighter_action and check.warn_patient_action
+        assert check.excluded_profiles.get() == profile
+        assert (check.pass_result.profile, check.pass_result.effects) == (
+            profile,
+            bundle,
+        )
+        assert (
+            check.fail_result.stash_equipment and check.fail_result.status == "recovery"
+        )
 
     def test_authored_action_can_generate_a_tactic(self, default_pack):
         action = create_from_draft(

@@ -1,10 +1,9 @@
 import uuid
 from collections.abc import Callable
-from typing import ClassVar
 
 from django.contrib.auth import get_user_model
-from django.core.exceptions import ObjectDoesNotExist
 from django.db import models
+from django.utils.functional import Promise
 
 from gyrinx.maintenance.registry import operation_label
 
@@ -20,11 +19,6 @@ class Backfill(models.Model):
         FAILED = "failed", "Failed"
         CANCELLED = "cancelled", "Cancelled"
 
-    DoesNotExist: ClassVar[type[ObjectDoesNotExist]]
-    status: str
-    error: str
-    operation: str
-    summary: dict[str, object]
     get_status_display: Callable[[], str]
 
     id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
@@ -54,7 +48,7 @@ class Backfill(models.Model):
         verbose_name_plural = "backfills"
 
     @property
-    def operation_label(self) -> str:
+    def operation_label(self) -> str | Promise:
         return operation_label(self.operation)
 
     def __str__(self):

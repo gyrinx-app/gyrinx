@@ -13,7 +13,7 @@ graph LR
 
     subgraph "Google Cloud"
         Build[Cloud Build]
-        Registry[Container Registry]
+        Registry[Artifact Registry]
         CloudRun[Cloud Run]
         CloudSQL[Cloud SQL]
         LoadBalancer[Load Balancer]
@@ -22,43 +22,52 @@ graph LR
     Repo --> Actions
     Actions --> Build
     Build --> Registry
-    Registry --> CloudRun
+    Registry --> Job[Cloud Run release job]
+    Job --> CloudSQL
+    Job --> CloudRun
     CloudRun --> CloudSQL
     LoadBalancer --> CloudRun
 ```
 
 ## Deployment Pipeline
 
-### Automatic Deployment
+[Cloud Build](../cloudbuild.yaml) pushes a unique image per build, then [the release script](../scripts/cloud_run_release.py) claims a generation of the private release record. The candidate must be the current main commit and descend from the recorded release. A failed GitHub lookup stops the build. A build waits up to five minutes for the current owner before failing. Never cancel a migrating build to make room for a newer commit.
 
-1. **Code Push** - Developer pushes to `main` branch
-2. **GitHub Actions** - Runs tests and checks
-3. **Cloud Build Trigger** - Automatically triggered on main branch changes
-4. **Container Build** - Docker image built from `Dockerfile`
-5. **Deploy to Cloud Run** - New image deployed automatically
-6. **Database Migrations** - Run automatically on container startup
+The job and service use the same image digest. The job has one task and no retries. A temporary preflight tag makes Cloud Run start the candidate at 0% traffic. Workers check access to the migration table before the HTTP startup probe can pass. Cloud Build requires both Ready and ContainerHealthy, verifies the preflight tag still receives 0%, and removes it at promotion. Cloud Build switches traffic to the ready revision explicitly, verifies the result and then publishes the commit and latest tags. A failed step after claiming ownership leaves the owner recorded for recovery. See the [design and rehearsal checklist](technical-design/cloud-run-release-job.md).
 
-### Build Configuration
+### One-time cutover
 
-**cloudbuild.yaml**
+Freeze schema changes and drain old builds before merging the pipeline. Verify a recent backup, the rollback revision and effective IAM. Create a private, versioned, uniform-access bucket named `PROJECT_ID-gyrinx-release`. Keep this separate from public uploads. Use a dedicated build identity with access to the release object, registry, Cloud Run job updates and execution with overrides, service updates and both run-as identities. Preserve access to the notification secret and build logs. Use a dedicated job identity with Cloud SQL client access restricted to the target instance and permission to read only DB_CONFIG, SECRET_KEY and DJANGO_SUPERUSER_PASSWORD secret references. The web identity must not have release ownership or job execution privileges. Configure build failure alerts before activation.
 
-```yaml
-steps:
-  # Build Docker image
-  - name: 'gcr.io/cloud-builders/docker'
-    args: ['build', '-t', 'gcr.io/$PROJECT_ID/gyrinx:$COMMIT_SHA', '.']
+Run from a trusted operator environment with gcloud pointed at the correct project. Read the serving revision and commit from the live service and confirm both independently. In production, the build identity has the custom gyrinxReleaseOperator role on the service and job. Reading child resources also requires the project-level gyrinxReleaseStatus role, which allows only run.revisions.get, run.executions.get and run.operations.get. The Cloud SDK slim image exposes its Python interpreter through `gcloud info`.
 
-  # Push to Container Registry
-  - name: 'gcr.io/cloud-builders/docker'
-    args: ['push', 'gcr.io/$PROJECT_ID/gyrinx:$COMMIT_SHA']
+The helper creates a new job from the serving digest, runs `manage migrate --check` and seeds a new state object only if that succeeds. It cannot replace existing state. A failure after job creation requires inspecting that job before retrying.
 
-  # Deploy to Cloud Run
-  - name: 'gcr.io/cloud-builders/gcloud'
-    args: ['run', 'deploy', 'gyrinx',
-           '--image', 'gcr.io/$PROJECT_ID/gyrinx:$COMMIT_SHA',
-           '--region', 'europe-west2',
-           '--platform', 'managed']
+```bash
+.codex/run.sh python -m scripts.provision_release_job \
+  --project="$PROJECT_ID" --region=europe-west2 --service=gyrinx \
+  --job-account="$JOB_ACCOUNT" --instance="$INSTANCE_CONNECTION_NAME" \
+  --database="$DB_NAME" --revision="$REVISION" --commit="$SHA" \
+  --state="gs://$PROJECT_ID-gyrinx-release/state.json"
 ```
+
+The first two deployments must have no pending migrations. In check mode the job also requires the configured active administrator to exist. Verify both revisions boot without migrating, legacy revisions cannot receive requests, and background task delivery still works. Only then enable apply mode. Use a conditional write, stop on any mismatch and keep a copy of the previous generation.
+
+```bash
+set -euo pipefail
+state="gs://$PROJECT_ID-gyrinx-release/state.json"
+generation=$(gcloud storage objects describe "$state" --format='value(generation)')
+record=$(gcloud storage cat "$state#$generation")
+updated=$(printf '%s' "$record" | jq -ce 'select(.phase=="idle" and .mode=="check" and .previous!=null) | .mode="apply"')
+printf '%s' "$updated" | gcloud storage cp - "$state" --if-generation-match="$generation"
+```
+
+### Recover a blocked release
+
+1. Stop new releases. Inspect the exact state generation, build ID, candidate digest, job executions and serving traffic. A cancelled waiter can leave the job running. When no execution name is recorded, match RELEASE_BUILD against execution environments. Wait for terminal operations. Never break ownership on elapsed time alone.
+2. Verify the migration records and actual schema. Review partial non-atomic changes before retrying. Repair forward with a reviewed descendant. If schema changes landed, retain the migrated commit as the ancestry floor even when the serving revision is older. Never automatically undo or fake migrations.
+3. If traffic needs to return to a compatible revision, use the traffic command below. Confirm 100% allocation and check a public list, task delivery and 503s. If a failed preflight tag remains, remove it with `gcloud run services update-traffic gyrinx --region=europe-west2 --remove-tags=preflight`. If the latest ready revision differs from the serving one after rollback, inspect the revision template. After reviewing its configuration, set `reviewed_template` to that exact latest ready revision in the recovery record. Keep `revision` set to the serving revision. The next successful promotion clears the exception. Repair failed tag publication using the verified digest.
+4. Reconcile the record with the actual serving revision, verified ancestry floor and correct mode. Write idle state only after review, using the generation precondition above. Preserve build and execution evidence. Rerun the current main build.
 
 ## Environment Configuration
 
@@ -92,20 +101,7 @@ PATREON_HOOK_SECRET=patreon_webhook_secret
 
 ### Migrations
 
-Migrations run automatically when the container starts:
-
-```dockerfile
-# In Dockerfile
-ENTRYPOINT ["./docker/entrypoint.sh"]
-```
-
-```bash
-# docker/entrypoint.sh
-#!/bin/bash
-python manage.py migrate --noinput
-python manage.py collectstatic --noinput
-exec "$@"
-```
+In apply mode the release job takes an exclusive PostgreSQL advisory lock, runs all forward migrations, checks for outstanding leaves and ensures the administrator exists. Keep all changes compatible with the serving revision and its rollback target. Track automated enforcement in [#3635](https://github.com/gyrinx-app/gyrinx/issues/3635).
 
 ### Database Backups
 
@@ -119,8 +115,8 @@ exec "$@"
 # Connect to production database (requires Cloud SQL Proxy)
 gcloud sql connect gyrinx-app-bootstrap-db --user=postgres
 
-# Run migrations manually (if needed)
-gcloud run jobs execute migrate-job --region=europe-west2
+# Inspect deployment executions
+gcloud run jobs executions list --job=gyrinx-release --region=europe-west2
 ```
 
 ## Monitoring and Observability
@@ -206,7 +202,7 @@ spec:
 1. **Database Backups**: Daily automatic backups with 7-day retention
 2. **Point-in-time Recovery**: Up to 7 days
 3. **Code Repository**: Git provides complete history
-4. **Container Images**: Stored in Container Registry
+4. **Container Images**: Stored in Artifact Registry
 
 ### Recovery Procedures
 
@@ -215,7 +211,7 @@ spec:
 gcloud sql backups restore BACKUP_ID --restore-instance=gyrinx-restored
 
 # Rollback deployment
-gcloud run deploy gyrinx --image=gcr.io/PROJECT/gyrinx:PREVIOUS_SHA
+gcloud run services update-traffic gyrinx --region=europe-west2 --to-revisions="$PREVIOUS_REVISION=100"
 ```
 
 ## Deployment Checklist
@@ -240,13 +236,7 @@ gcloud run deploy gyrinx --image=gcr.io/PROJECT/gyrinx:PREVIOUS_SHA
 
 **Migration Failures**
 
-```bash
-# Check migration status
-python manage.py showmigrations
-
-# Apply specific migration
-python manage.py migrate app_name migration_name
-```
+Follow the blocked release procedure above.
 
 **Container Start Failures**
 

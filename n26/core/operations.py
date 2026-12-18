@@ -2017,7 +2017,11 @@ class Operation:
 
             role = getattr(source, "profile_role", None)
             if role is not None:
-                ProfileRole.objects.create(assignment=clone, role=role.role)
+                ProfileRole.objects.create(
+                    assignment=clone,
+                    role=role.role,
+                    converted_from_id=role.converted_from_id,
+                )
             ChosenProfileOption.objects.bulk_create(
                 [
                     ChosenProfileOption(
@@ -2517,10 +2521,9 @@ class Operation:
         from n26.core.models import Reason
         from n26.library.models import Weapon, WeaponProfile
 
-        narrowed = kinds if kinds is not None else kinds_for(carrier)
         omitted = set(omit)
         plan = plan_defaults(
-            carrier, kinds=narrowed, built_ins=built_ins, fresh=fresh, omit=omitted
+            carrier, kinds=kinds, built_ins=built_ins, fresh=fresh, omit=omitted
         )
 
         miniature = None if gang is not None else carrier.miniature_root
@@ -2648,7 +2651,12 @@ class Operation:
                 continue
             nested = self.reconcile_defaults(
                 assignment,
-                kinds=narrowed,
+                kinds=kinds
+                if kinds is not None
+                else kinds_for(
+                    carrier,
+                    entry_for[assignment.materialised_from_id].member.default_set_id,
+                ),
                 gang=gang,
                 strict=strict,
                 event_kind=event_kind,

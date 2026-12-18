@@ -405,7 +405,7 @@ def _defaults(asset, slot, income, actor, outcome):
             )
             key = slot_key(GANG_SLOT_HOST, anchor.pk, slot.pk)
         else:
-            gang = anchor.holder.gang
+            gang = anchor.holder.gang  # ty: ignore[missing-union-attribute]  # the query filters holder, so the membership is present
             recorded = Assignment.objects.filter(
                 chosen_for_holding=anchor,
                 chosen_for_holding_revision=anchor.ownership_revision,
@@ -485,7 +485,8 @@ def _seed(actor):
             found = None
         types[label] = found
     for entry in ALTERNATIVES:
-        if types[entry.asset_type] is None:
+        asset_type = types[entry.asset_type]
+        if asset_type is None:
             continue
         asset = _one(
             Asset.objects.filter(pack=pack, name__iexact=entry.asset, qualifier=""),
@@ -494,7 +495,7 @@ def _seed(actor):
         )
         if asset is None:
             continue
-        if asset.asset_type_id != types[entry.asset_type].pk:
+        if asset.asset_type_id != asset_type.pk:
             outcome.skipped.append(f"skipped {entry.asset}: its asset type differs")
             continue
         if Modifier.objects.filter(adds_assignable__asset=asset).exists():

@@ -151,7 +151,7 @@ def change(gang, actor, model_key, data):
                 ).get(pk=model_key, membership__gang=gang)
             except Miniature.DoesNotExist, ValidationError:
                 miniature = None
-            if miniature is None or miniature.membership.archived:
+            if miniature is None or miniature.membership.archived:  # ty: ignore[missing-union-attribute]  # the query joins membership__gang, so the membership row exists
                 from n26.core.model_choice_recovery import target_for
 
                 target = target_for(model_key, actor, action="skill")

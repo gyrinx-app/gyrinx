@@ -1,3 +1,14 @@
-<c-btn label="Save">
+<c-btn label="Example :label='a|b'"
+       :label="fighter.name"
+       :disabled="True"
+       :colours="['red', 'amber']"
+       ::class="{ 'rotate-90': open }">
     Save
 </c-btn>
+<c-card label="{% if cond %}On{% endif %}"
+        note="{% blocktrans %}Hello {{ name }}{% endblocktrans %}"
+        hint="{% blocktranslate %}Hello{% endblocktranslate %}">
+    <c-slot name="title">{% block heading %}Save{% endblock %}</c-slot>
+</c-card>
+<c-card title="{% verbatim %}{% block heading %}{% endblock %}{% endverbatim %}" note="{% verbatim note %}{% block heading %}Hi{% endblock %}{% endverbatim %}still{% endverbatim note %}">
+</c-card>

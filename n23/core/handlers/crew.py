@@ -880,7 +880,7 @@ def handle_crew_archive(*, user, crew: Crew) -> CampaignAction:
 
 @traced("snapshot_crew_rating")
 def snapshot_crew_rating(
-    *, user, crew: Crew, field: str, also_field: str = None
+    *, user, crew: Crew, field: str, also_field: str | None = None
 ) -> int:
     """Freeze the crew's live rating, and each member's share of it, into
     ``field`` (``"rating_selected"`` or ``"rating_played"``).

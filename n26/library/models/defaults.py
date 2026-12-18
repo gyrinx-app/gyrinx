@@ -38,12 +38,17 @@ and/or baton with *one* pick) stay one-of, enumerated as combinations
 within their group — the content manager decides how to carve it up.
 """
 
+from typing import TYPE_CHECKING
+
 from django.core.exceptions import ValidationError
 from django.db import models
 from django.db.models.functions import Lower
 
 from n26.core.constraints import NamesAnAssignable, exactly_one_of
 from n26.library.models.base import Content
+
+if TYPE_CHECKING:
+    from django.db.models.fields.related_descriptors import RelatedManager
 
 #: What a default assignment may name. Not profiles (a fighter cannot come
 #: with a fighter — that is what OpAddsMiniature is for) and not injuries.
@@ -89,9 +94,12 @@ class DefaultAssignmentSet(Content):
     members along.
     """
 
+    # Reverse relation created by DefaultAssignment.default_set.
+    members: RelatedManager[DefaultAssignment]
+
     name = models.CharField(max_length=200)
     price: int
-    price = models.PositiveIntegerField(
+    price = models.PositiveIntegerField(  # ty: ignore[invalid-assignment]  # descriptor; the annotation is the stored int
         default=0,
         help_text=(
             "Credits this set adds to a hire. Options are priced "
@@ -426,7 +434,7 @@ class OptionGroup(NamesAnAssignable, Content):
     )
     choose = models.CharField(
         max_length=20,
-        choices=Choose,
+        choices=Choose,  # ty: ignore[invalid-argument-type]  # TextChoices class; stubs want an iterable of pairs
         default=Choose.ONE,
         help_text=(
             "One of the following: the first option is taken unless the "
@@ -537,5 +545,5 @@ class Option(NamesAnAssignable, Content):
         return self.default_set.price
 
     def clean(self):
-        if self.group_id and self.group.assignable != self.assignable:
+        if self.group_id and self.group.assignable != self.assignable:  # ty: ignore[missing-union-attribute]  # group_id is set, so the group row is present
             raise ValidationError({"group": "This group belongs to something else."})

@@ -4,6 +4,7 @@ Named prompts stay beside their Skills or Powers facts. Other questions retain
 their own pick, add and dismissal controls, even when several share a heading.
 An open choice with an address sits in n26-choice-actions with its dismiss.
 That span is not c-n26.button-group: the group component overlaps its children, and this row needs a gap.
+A held name that is still a link uses the same vertical padding as the action beside it.
 {% endcomment %}
 {% if named_prompt %}
     <c-n26.model-card.mode when="gang view edit">
@@ -30,7 +31,7 @@ That span is not c-n26.button-group: the group component overlaps its children, 
                 <c-ui.button href="{{ choice.href }}"
                              variant="ghost"
                              size="xs"
-                             class="max-w-full whitespace-normal! text-left px-0!">
+                             class="max-w-full whitespace-normal! text-left px-0! py-0.5!">
                     {{ choice.chosen }}
                 </c-ui.button>
             {% else %}

@@ -62,6 +62,8 @@ LEAF_KINDS = {
     "action": "create_action",
     "rank-table": "create_rank_table",
     "outcome": "create_outcome",
+    "fighter-check-result": "fighter_check_result",
+    "model-check": "model_check",
     "generate-gang-tactic": "generate_gang_tactic",
     "change-fittings": "change_fittings",
     "improve-weapon": "improve_weapon",

@@ -19,4 +19,4 @@ An attacker with write access to the deployment source or build configuration ch
 
 ## Existing controls and uncertainty
 
-The pipeline builds an image tagged by commit SHA and deploys that exact tag; GitHub Actions and Cloud Build provide reviewable records. The repository does not establish branch protection, approval rules, build service-account permissions, or artifact provenance enforcement. This is a boundary and treatment question, not a claim that current source or cloud credentials are compromised.
+The pipeline deploys the same digest to the release job and the web revision. GitHub Actions and Cloud Build provide reviewable records. The repository does not establish branch protection, approval rules, build service-account permissions, or artifact provenance enforcement. This is a boundary and treatment question, not a claim that current source or cloud credentials are compromised.

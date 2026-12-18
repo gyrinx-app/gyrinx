@@ -1,15 +1,25 @@
 """Cotton call-site contract.
 
-Colon props, HTML boolean attributes, undeclared props, and template tags
-in attribute position. Suppressions live in
+Colon props, HTML boolean attributes, undeclared props, template tags
+in attribute position, ``{% block %}`` inside an attribute, and comments
+inside ``<c-vars>``. A call-site ``:prop`` is a dotted lookup: a filter,
+comparison, or negation arrives empty. ``{% block name %}`` inside an
+attribute is compiled as its own template, so a child block of that name
+leaves the default, and an empty block renders nothing. ``{% blocktrans %}``
+and ``{% blocktranslate %}`` are not that tag. A block inside ``{% verbatim %}``
+stays text. An ``{% endblock %}`` with no opening block stays an
+attribute-position tag. ``<c-vars>`` defaults are
+Python literals, not call sites. Suppressions live in
 scripts/rule_checks/allow/cotton.json: one normalised call, one violation.
 A suppression that matches nothing fails. Other violations on that call
-still fail.
+still fail. A comment inside ``<c-vars>`` is not a call, so it is not
+suppressible.
 
 Scan roots are gyrinx, n23, and n26. scripts/rule_checks/examples/ is
 outside those roots.
 """
 
+import ast
 import bisect
 import json
 import pathlib
@@ -70,6 +80,8 @@ CVARS = re.compile(r"<c-vars\b(.*?)/?>", re.S)
 # render_value_in_context). `:prop="name"` then looks like a bare path and
 # passes a string, so a dataclass, form, or user arrives with no attributes.
 DJANGO_COMMENT = re.compile(r"\{#.*?#\}", re.S)
+# Django's {# #} does not cross a newline. A commented-out tag is not a call.
+INLINE_COMMENT = re.compile(r"\{#(?:(?!#\}).)*#\}")
 DJANGO_TAG = re.compile(r"\{%\s*(\w+)\b(.*?)%\}", re.S)
 # These tags push a context and their end tags pop it, so a name bound inside
 # one is gone after it, and a name they bind shadows an outer one. A for loop's
@@ -80,7 +92,23 @@ AS_NAME = re.compile(r"\bas\s+([A-Za-z_]\w*)\s*$")
 QUOTED = re.compile(r"\"[^\"]*\"|'[^']*'")
 WITH_NAME = re.compile(r"(?:^|\s)([A-Za-z_]\w*)=")
 COLON_PROP = re.compile(r"""(?:^|\s):([\w.-]+)=["']([^"']*)["']""")
+# Cotton tokenises an attribute as a whole name, then a quoted value.
+# `x-bind:aria-label` and Alpine `::class` are not cotton `:prop`s.
+# The opening quote closes the value, so text inside another attribute
+# is not a second prop. Whitespace around = is part of the token.
+COTTON_ATTR = re.compile(
+    r"""([^\s/"'=<>`]+)(?:\s*=\s*(?:(["'])(.*?)\2|(\S+)))?""",
+    re.DOTALL,
+)
 DOTTED_PATH = re.compile(r"[A-Za-z_][\w]*(\.[\w]+)*")
+# {% block name %} inside an attribute is compiled as its own template, so
+# it is not a block of the page. {% blocktrans %} and {% blocktranslate %}
+# are different tags: "block" there is not followed by whitespace.
+BLOCK_TAG = re.compile(r"\{%-?\s*block\s+[^\s%]+?\s*-?%\}")
+ENDBLOCK_TAG = re.compile(r"\{%-?\s*endblock(?:\s+[^\s%]+)?\s*-?%\}")
+# Django's lexer: a tag does not cross a newline. Inside {% verbatim %},
+# only the matching {% endverbatim %} (same name, when one was given) is a tag.
+_DJANGO_TAG = re.compile(r"\{%.*?%\}")
 # A <c-vars> entry is `name="default"`, `:name="expr"`, or a bare `name` with
 # no default at all (n26's ui/error.html declares `name form message` that
 # way); the bare form is a declaration too, or every call passing it reads as
@@ -109,8 +137,13 @@ NEEDS_LABEL = {"filter.query", "form.search"}
 
 
 def blank_comments(src):
-    """Replace {% comment %} blocks with same-length whitespace (keeps line numbers)."""
-    return COMMENT.sub(lambda m: re.sub(r"[^\n]", " ", m.group(0)), src)
+    """Replace comment text with spaces so a commented-out tag is not a call.
+
+    ``{% comment %}`` may span lines. ``{# #}`` does not. Length and newlines
+    stay put, so later findings keep their line numbers.
+    """
+    src = COMMENT.sub(_blank_kept, src)
+    return INLINE_COMMENT.sub(_blank_kept, src)
 
 
 def _blank_kept(match):
@@ -231,6 +264,103 @@ def firstof_bound_at(marks, position):
     return marks[index - 1][1] if index else frozenset()
 
 
+def _colon_prop_values(attrs):
+    """Yield ``(prop, value)`` for cotton ``:prop`` attributes.
+
+    A name has to start with one colon. ``::class`` and ``x-bind:name``
+    are Alpine bindings on the same tag.
+    """
+    for match in COTTON_ATTR.finditer(attrs):
+        key = match.group(1)
+        if not key.startswith(":") or key.startswith("::"):
+            continue
+        value = match.group(3)
+        if value is None:
+            value = match.group(4) or ""
+        yield key[1:], value
+
+
+def _is_prop_expression(value):
+    """A cotton :prop is a dotted lookup or a literal cotton evaluates.
+
+    ``ast.literal_eval`` is what django-cotton accepts for a constant,
+    list, or dict. A filter, comparison, or negation is neither.
+    """
+    if not value or DOTTED_PATH.fullmatch(value):
+        return False
+    try:
+        ast.literal_eval(value)
+    except ValueError, SyntaxError:
+        return True
+    return False
+
+
+def _blank_verbatim(text):
+    """Spaces out a {% verbatim %} region, including a named closer.
+
+    Django renders the inside as text, so a {% block %} there is not a
+    block of the page. A closer must repeat the opening name. An unclosed
+    region stays visible. Newlines stay put.
+    """
+    chars = None
+    verbatim_end = None
+    start = None
+    for match in _DJANGO_TAG.finditer(text):
+        content = match.group(0)[2:-2].strip()
+        if verbatim_end is not None:
+            if content != verbatim_end:
+                continue
+            if chars is None:
+                chars = list(text)
+            for index in range(start, match.end()):
+                if chars[index] != "\n":
+                    chars[index] = " "
+            verbatim_end = None
+            start = None
+            continue
+        if content[:9] in ("verbatim", "verbatim "):
+            verbatim_end = "end" + content
+            start = match.start()
+    if chars is None:
+        return text
+    return "".join(chars)
+
+
+def _without_block_tags(text):
+    """Drop a {% block %} and its {% endblock %} so the rest can be judged.
+
+    An {% endblock %} with no opening block stays, so the attribute-position
+    check still sees that tag.
+    """
+    if BLOCK_TAG.search(text) is None:
+        return text
+    return ENDBLOCK_TAG.sub("", BLOCK_TAG.sub("", text))
+
+
+def _block_attribute_message(rel, line, name):
+    return (
+        f"{rel}:{line}: <c-{name}> has a {{% block %}} inside an attribute. "
+        "Cotton compiles that attribute as its own template, so a child "
+        "template's block of the same name leaves the default in place, "
+        "and an empty block renders nothing.\n"
+        "    Fix: put the block in <c-slot>, outside the attribute."
+    )
+
+
+def _prop_expression_message(rel, line, name, prop, value):
+    shown = " ".join(value.split())
+    return (
+        f'{rel}:{line}: <c-{name} :{prop}="{shown}"> is not a bare dotted path '
+        "or a Python literal.\n"
+        "    Cotton looks a name up and evaluates a constant, list, or dict. "
+        "A filter (|), comparison, or not / and / or arrives empty, and the "
+        "page still returns 200.\n"
+        f'    Fix: compute it in the view and pass :{prop}="name", or '
+        "render text without the colon "
+        '(attr="{{ value }}").'
+    )
+
+
 def _firstof_message(rel, line, name, prop, value):
     root = value.split(".", 1)[0]
     return (
@@ -268,6 +398,168 @@ def declared_props(component, cotton_dirs):
 
 def line_of(src, pos):
     return src.count("\n", 0, pos) + 1
+
+
+# django-cotton 2.9 copies `{# #}` and `{% comment %}` back into
+# `{% cotton:vars %}` after a `[^>]*` scan. The vars parser is not
+# comment-aware, and an HTML comment is not removed first, so `>` ends
+# the tag. A quote, apostrophe, or angle bracket in the comment drops
+# later declarations and the component renders empty.
+_CVARS_OPEN = "<c-vars"
+# Same forms as the safe rule: a note ({% comment "..." %}) and a
+# whitespace-control dash ({%- comment -%}). The tag does not cross a line.
+_BLOCK_COMMENT_OPEN = re.compile(r"\{%-?\s*comment\b.*?%\}")
+_BLOCK_COMMENT_CLOSE = re.compile(r"\{%-?\s*endcomment\b.*?%\}")
+
+
+def _comment_char_phrase(found):
+    parts = []
+    if "'" in found:
+        parts.append("an apostrophe")
+    if '"' in found:
+        parts.append("a quote")
+    if "<" in found or ">" in found:
+        parts.append("an angle bracket")
+    if len(parts) == 1:
+        return parts[0]
+    if len(parts) == 2:
+        return f"{parts[0]} and {parts[1]}"
+    return f"{', '.join(parts[:-1])}, and {parts[-1]}"
+
+
+def _cvars_comment_message(rel, line, found):
+    return (
+        f"{rel}:{line}: comment inside <c-vars> contains {_comment_char_phrase(found)}.\n"
+        "    django-cotton's tokenizer can swallow later declarations and "
+        "render the component empty.\n"
+        "    Fix: remove the quote, apostrophe, or angle bracket, or move "
+        "the comment outside <c-vars>."
+    )
+
+
+def _flag_cvars_comment(src, start, end, rel, problems):
+    found = {char for char in "'\"<>" if char in src[start:end]}
+    if found:
+        problems.append(_cvars_comment_message(rel, line_of(src, start), found))
+
+
+def _cvars_boundary(src, index):
+    return index >= len(src) or src[index] in " \t\r\n/>"
+
+
+def _inline_comment_end(src, index):
+    """Index after a one-line `{# #}`, or None. It does not cross a newline."""
+    end = src.find("#}", index + 2)
+    newline = src.find("\n", index + 2)
+    if end < 0 or (newline >= 0 and newline < end):
+        return None
+    return end + 2
+
+
+def _block_comment_end(src, start):
+    """Index after the endcomment that closes a block, or the end of src.
+
+    `{# #}` and `<!-- -->` are not that tag, even when they contain the
+    letters `{% endcomment %}`.
+    """
+    index = start
+    limit = len(src)
+    while index < limit:
+        django = src.find("{#", index)
+        html = src.find("<!--", index)
+        tag = src.find("{%", index)
+        points = [point for point in (django, html, tag) if point >= 0]
+        if not points:
+            return limit
+        index = min(points)
+        if src.startswith("{#", index):
+            inline = _inline_comment_end(src, index)
+            index = inline if inline is not None else index + 2
+            continue
+        if src.startswith("<!--", index):
+            end = src.find("-->", index + 4)
+            index = limit if end < 0 else end + 3
+            continue
+        closer = _BLOCK_COMMENT_CLOSE.match(src, index)
+        if closer and closer.start() == index:
+            return closer.end()
+        index += 2
+    return limit
+
+
+def _scan_cvars_comment(src, index, rel, problems):
+    """Read one comment at index. Return the index after it."""
+    if src.startswith("{#", index):
+        inline = _inline_comment_end(src, index)
+        if inline is None:
+            return index + 2
+        stop = inline
+    elif src.startswith("<!--", index):
+        end = src.find("-->", index + 4)
+        stop = len(src) if end < 0 else end + 3
+    else:
+        opener = _BLOCK_COMMENT_OPEN.match(src, index)
+        if opener is None or opener.start() != index:
+            return index + 1
+        stop = _block_comment_end(src, opener.end())
+    _flag_cvars_comment(src, index, stop, rel, problems)
+    return stop
+
+
+def _scan_cvars(src, start, rel, problems):
+    """Scan one ``<c-vars>`` tag. Quotes hide comments; comments hide ``>``."""
+    index = start + len(_CVARS_OPEN)
+    limit = len(src)
+    while index < limit:
+        if src.startswith(("{#", "<!--"), index) or (
+            src.startswith("{%", index) and _BLOCK_COMMENT_OPEN.match(src, index)
+        ):
+            index = _scan_cvars_comment(src, index, rel, problems)
+            continue
+        char = src[index]
+        if char in "\"'":
+            end = src.find(char, index + 1)
+            index = limit if end < 0 else end + 1
+            continue
+        if char == ">":
+            return index + 1
+        index += 1
+    return limit
+
+
+def _cvars_comment_problems(src, rel):
+    """Comments inside ``<c-vars>`` whose text contains ``'``, ``"``, ``<``, or ``>``."""
+    problems = []
+    index = 0
+    limit = len(src)
+    while index < limit:
+        django = src.find("{#", index)
+        html = src.find("<!--", index)
+        block = src.find("{%", index)
+        tag = src.find(_CVARS_OPEN, index)
+        points = [point for point in (django, html, block, tag) if point >= 0]
+        if not points:
+            break
+        index = min(points)
+        if src.startswith("{#", index):
+            inline = _inline_comment_end(src, index)
+            index = index + 2 if inline is None else inline
+            continue
+        if src.startswith("<!--", index):
+            end = src.find("-->", index + 4)
+            index = limit if end < 0 else end + 3
+            continue
+        opener = _BLOCK_COMMENT_OPEN.match(src, index)
+        if opener and opener.start() == index:
+            index = _block_comment_end(src, opener.end())
+            continue
+        if src.startswith(_CVARS_OPEN, index) and _cvars_boundary(
+            src, index + len(_CVARS_OPEN)
+        ):
+            index = _scan_cvars(src, index, rel, problems)
+            continue
+        index += 1
+    return problems
 
 
 def _passes_through(declared, prop):
@@ -395,6 +687,9 @@ def collect(root, *, template_roots=None, cotton_dirs=None, pre_existing=None):
             continue
         src = blank_comments(raw)
         rel = path.relative_to(root).as_posix()
+        # Raw text: blank_comments removes {% comment %} before the call-site
+        # scan, and that is the comment this check has to see.
+        problems.extend(_cvars_comment_problems(raw, rel))
         firstof_marks = firstof_scopes(src)
 
         for match in TAG.finditer(src):
@@ -406,7 +701,9 @@ def collect(root, *, template_roots=None, cotton_dirs=None, pre_existing=None):
             found = []
 
             # Template expressions in attribute position are emitted as raw source.
-            if "{%" in unquoted or "{{" in unquoted:
+            # {% block %} is a separate finding: the quoted form is the same trap.
+            unquoted_tags = _without_block_tags(unquoted)
+            if "{%" in unquoted_tags or "{{" in unquoted_tags:
                 found.append(
                     f"{rel}:{line}: template tag in attribute position inside "
                     f"<c-{name}> -- cotton emits the raw source and the attribute "
@@ -418,6 +715,8 @@ def collect(root, *, template_roots=None, cotton_dirs=None, pre_existing=None):
                     "-- an expression in a :prop resolves to nothing. Otherwise "
                     "leave the element raw HTML."
                 )
+            if BLOCK_TAG.search(_blank_verbatim(attrs)):
+                found.append(_block_attribute_message(rel, line, name))
 
             # 2. HTML boolean False at a call site. `<c-vars :disabled="False">`
             # is a Python default; skip those. Bare `disabled` (no value) is
@@ -512,7 +811,24 @@ def collect(root, *, template_roots=None, cotton_dirs=None, pre_existing=None):
                     if DOTTED_PATH.fullmatch(value) and value.split(".", 1)[0] in bound:
                         found.append(_firstof_message(rel, line, name, prop, value))
 
-            # 6. a search control with no accessible name
+            # 6. a :prop that Cotton cannot look up. <c-vars> holds a Python
+            # default, including `not` and dict literals.
+            if name != "vars":
+                for prop, value in _colon_prop_values(attrs):
+                    # A {% block %} in the value is its own finding. Judge
+                    # the text outside that tag. Other values keep their
+                    # surrounding whitespace: Cotton looks up the raw string,
+                    # so " fighter.name " arrives empty.
+                    checked = value
+                    visible = _blank_verbatim(value)
+                    if BLOCK_TAG.search(visible):
+                        checked = _without_block_tags(visible).strip()
+                    if _is_prop_expression(checked):
+                        found.append(
+                            _prop_expression_message(rel, line, name, prop, value)
+                        )
+
+            # 7. a search control with no accessible name
             if name in NEEDS_LABEL and not re.search(r"(?:^|\s):?label=", attrs):
                 found.append(
                     f'{rel}:{line}: <c-{name}> needs label="…" — the specific '

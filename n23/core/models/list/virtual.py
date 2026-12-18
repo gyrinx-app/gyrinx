@@ -40,7 +40,13 @@ class VirtualListFighterEquipmentAssignment:
 
     fighter: ListFighter
     equipment: ContentEquipment
-    profiles: QuerySetOf[ContentWeaponProfile] = field(default_factory=list)
+    # Catalog rows when there is no backing assignment (the add-equipment
+    # page). Virtual profiles when built from an assignment: ``from_assignment``
+    # stores ``all_profiles_cached``, and a default assignment stores
+    # ``all_profiles()``.
+    profiles: list[ContentWeaponProfile] | list[VirtualWeaponProfile] = field(
+        default_factory=list
+    )
     _assignment: (
         ListFighterEquipmentAssignment | ContentFighterDefaultAssignment | None
     ) = None
@@ -79,7 +85,7 @@ class VirtualListFighterEquipmentAssignment:
         """
         Return the category code for this equipment.
         """
-        return self.equipment.category.name
+        return self.equipment.category.name  # ty: ignore[missing-union-attribute]  # category is nullable; a missing one raises AttributeError
 
     @property
     def content_equipment(self):
@@ -125,9 +131,11 @@ class VirtualListFighterEquipmentAssignment:
         return False
 
     def is_from_default_assignment(self):
+        assignment = self._assignment
+        # kind() == "assigned" is this same test: not a default, and not empty.
         return (
-            self.kind() == "assigned"
-            and self._assignment.from_default_assignment is not None
+            isinstance(assignment, ListFighterEquipmentAssignment)
+            and assignment.from_default_assignment is not None
         )
 
     @cached_property
@@ -136,7 +144,10 @@ class VirtualListFighterEquipmentAssignment:
 
     @cached_property
     def linked_parent(self):
-        return self._assignment.linked_equipment_parent
+        assignment = self._assignment
+        # Callers (is_linked, the gear card) only read this for an assigned row.
+        assert isinstance(assignment, ListFighterEquipmentAssignment)
+        return assignment.linked_equipment_parent
 
     def base_cost_int(self):
         """
@@ -163,8 +174,12 @@ class VirtualListFighterEquipmentAssignment:
         # TODO: this method should almost certainly be refactored to defer to the assignment
 
         # Walks like duck... vs kind() ... vs polymorphism vs isinstance. Types!
-        if self.has_total_cost_override():
-            return self._assignment.total_cost_override
+        assignment = self._assignment
+        if (
+            isinstance(assignment, ListFighterEquipmentAssignment)
+            and assignment.has_total_cost_override()
+        ):
+            return assignment.total_cost_override
 
         if isinstance(self._assignment, ContentFighterDefaultAssignment):
             return 0
@@ -181,8 +196,9 @@ class VirtualListFighterEquipmentAssignment:
         )
 
     def has_total_cost_override(self):
-        if hasattr(self._assignment, "has_total_cost_override"):
-            return self._assignment.has_total_cost_override()
+        assignment = self._assignment
+        if isinstance(assignment, ListFighterEquipmentAssignment):
+            return assignment.has_total_cost_override()
 
         return False
 
@@ -305,8 +321,13 @@ class VirtualListFighterEquipmentAssignment:
         Return only the standard (cost=0) weapon profiles for this equipment.
         """
         if not self._assignment:
+            # This constructor stores catalog profiles, which have ``cost``.
             return self._wrap_profiles_with_pack_mods(
-                [profile for profile in self.profiles if profile.cost == 0]
+                [
+                    profile
+                    for profile in self.profiles
+                    if isinstance(profile, ContentWeaponProfile) and profile.cost == 0
+                ]
             )
 
         if self._assignment.standard_profiles_cached:
@@ -423,10 +444,8 @@ class VirtualListFighterEquipmentAssignment:
         Return the active upgrade for this equipment assignment if the
         equipment is in single upgrade mode.
         """
-        if not self._assignment:
-            return None
-
-        if not hasattr(self._assignment, "upgrades_field"):
+        assignment = self._assignment
+        if not isinstance(assignment, ListFighterEquipmentAssignment):
             return None
 
         if self.equipment.upgrade_mode != ContentEquipment.UpgradeMode.SINGLE:
@@ -434,7 +453,7 @@ class VirtualListFighterEquipmentAssignment:
 
         # Get the first upgrade with fighter-specific cost override
         equipment_list_fighter = self.fighter.equipment_list_fighter
-        return self._assignment.upgrades_field.with_cost_for_fighter(
+        return assignment.upgrades_field.with_cost_for_fighter(
             equipment_list_fighter
         ).first()
 
@@ -462,15 +481,13 @@ class VirtualListFighterEquipmentAssignment:
         """
         Return the active upgrades for this equipment assignment.
         """
-        if not self._assignment:
-            return None
-
-        if not hasattr(self._assignment, "upgrades_field"):
+        assignment = self._assignment
+        if not isinstance(assignment, ListFighterEquipmentAssignment):
             return None
 
         # Get upgrades with fighter-specific cost overrides
         equipment_list_fighter = self.fighter.equipment_list_fighter
-        return self._assignment.upgrades_field.with_cost_for_fighter(
+        return assignment.upgrades_field.with_cost_for_fighter(
             equipment_list_fighter
         ).all()
 

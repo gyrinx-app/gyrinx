@@ -1,6 +1,7 @@
 from django import forms
 from django.core.exceptions import ValidationError
 from django.db import transaction
+from django.forms.models import ModelChoiceIterator
 
 from n23.content.models import ContentAttributeValue
 from n23.core.models.campaign import CampaignAction
@@ -44,10 +45,13 @@ class ListAttributeForm(forms.Form):
                 label="",
                 empty_label=None,
             )
-            # Manually add a "None" option at the beginning of choices
-            self.fields["values"].choices = [("", "None")] + list(
-                self.fields["values"].choices
-            )
+            # Manually add a "None" option at the beginning of choices.
+            # The constructed field yields a ModelChoiceIterator.
+            values_field = self.fields["values"]
+            assert isinstance(values_field, forms.ModelChoiceField)
+            choices = values_field.choices
+            assert isinstance(choices, ModelChoiceIterator)
+            values_field.choices = [("", "None")] + list(choices)
         else:
             # Multi select - use checkboxes
             self.fields["values"] = forms.ModelMultipleChoiceField(

@@ -1,7 +1,5 @@
 from datetime import datetime
-from typing import ClassVar
 
-from django.core.exceptions import ObjectDoesNotExist
 from django.db import models
 from django.utils import timezone
 
@@ -9,9 +7,7 @@ from n26.core.fields import ULIDField
 
 
 class Base(models.Model):
-    # Django's metaclass creates ``DoesNotExist`` per concrete model.
-    # The declaration is for type checkers; nothing is assigned at runtime.
-    DoesNotExist: ClassVar[type[ObjectDoesNotExist]]
+    # ``Model.DoesNotExist`` is final. Subclasses inherit it.
 
     id = ULIDField(primary_key=True, editable=False)
     created = models.DateTimeField(auto_now_add=True, db_index=True)
@@ -31,8 +27,8 @@ class Archived(models.Model):
     archived: bool
     archived_at: datetime | None
 
-    archived = models.BooleanField(default=False, db_index=True)
-    archived_at = models.DateTimeField(null=True, blank=True)
+    archived = models.BooleanField(default=False, db_index=True)  # ty: ignore[invalid-assignment]  # descriptor; the annotation is the stored bool
+    archived_at = models.DateTimeField(null=True, blank=True)  # ty: ignore[invalid-assignment]  # descriptor; the annotation is the stored datetime
 
     class Meta:
         abstract = True

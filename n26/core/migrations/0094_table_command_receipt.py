@@ -14,6 +14,13 @@ class Migration(migrations.Migration):
         migrations.swappable_dependency(settings.AUTH_USER_MODEL),
     ]
 
+    rolling_review = {
+        "1 CreateModel Create model TableCommandReceipt": {
+            "rollout": "No serving version writes receipts until 0095_receipt_database_deletes has installed ON DELETE CASCADE and SET NULL.",
+            "rollback": "The database deletes campaign receipts and clears deleted actors even for revisions whose collectors predate this table.",
+        }
+    }
+
     operations = [
         migrations.CreateModel(
             name="TableCommandReceipt",

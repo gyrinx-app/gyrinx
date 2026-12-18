@@ -134,17 +134,23 @@ def action_review(record):
         return PostCycleActionReview()
     completed = completed_actions(record.gang, record.cycle_id).exclude(pk=record.pk)
     target = record.review.get("target") if record.review else None
-    patient_id = (
-        target["patient"]
-        if isinstance(target, dict) and target.get("warn_patient_action")
-        else None
+    selected_id = None
+    if isinstance(target, dict):
+        selected_id = target.get("restricted_fighter")
+        if target.get(
+            "warn_patient_action"
+        ):  # Receipts recorded before the action-wide rule.
+            selected_id = target.get("patient")
+    relevant = (
+        Q(fighter_id=record.fighter_id)
+        | Q(review__target__restricted_fighter=str(record.fighter_id))
+        | Q(
+            review__target__patient=str(record.fighter_id),
+            review__target__warn_patient_action=True,
+        )
     )
-    relevant = Q(fighter_id=record.fighter_id) | Q(
-        review__target__patient=str(record.fighter_id),
-        review__target__warn_patient_action=True,
-    )
-    if patient_id:
-        relevant |= Q(fighter_id=patient_id)
+    if selected_id:
+        relevant |= Q(fighter_id=selected_id)
     history = list(
         completed.filter(relevant).values(
             "fighter_id",
@@ -155,6 +161,7 @@ def action_review(record):
             "review__additional_use",
             "review__target__patient",
             "review__target__warn_patient_action",
+            "review__target__restricted_fighter",
         )
     )
     uses = [row for row in history if row["fighter_id"] == record.fighter_id]
@@ -172,26 +179,26 @@ def action_review(record):
         for prior_action, prior_name, conflicts in completed.filter(
             review__target__patient=subject
         ).values_list("action_id", "action__name", "review__target__conflicts"):
-            if str(prior_action) in target.get("conflicts", []) or str(
+            if str(prior_action) in target.get("conflicts", []) or str(  # ty: ignore[missing-union-attribute]  # subject is set only when target is a dict
                 record.action_id
             ) in (conflicts or []):
                 warnings.append(
-                    f"{target['patient_name']} already received {prior_name} in {record.cycle.name}. A fighter normally cannot receive both treatments in the same cycle."
+                    f"{target['patient_name']} already received {prior_name} in {record.cycle.name}. A fighter normally cannot receive both treatments in the same cycle."  # ty: ignore[not-subscriptable]  # subject is set only when target is a dict
                 )
                 break
     for row in history:
-        if patient_id and str(row["fighter_id"]) == patient_id:
+        if selected_id and str(row["fighter_id"]) == selected_id:
             warnings.append(
-                f"{row['fighter__name']} already took {row['action__name']} in {record.cycle.name}. A treated fighter normally cannot take an action in the same cycle."
+                f"{row['fighter__name']} already took {row['action__name']} in {record.cycle.name}. The fighter selected for {record.action} normally gives up their own action that cycle."
             )
             break
     for row in history:
-        if (
+        if row["review__target__restricted_fighter"] == str(record.fighter_id) or (
             row["review__target__patient"] == str(record.fighter_id)
             and row["review__target__warn_patient_action"]
         ):
             warnings.append(
-                f"{row['fighter__name']} treated {record.fighter.name} with {row['action__name']} in {record.cycle.name}. A treated fighter normally cannot take an action in the same cycle."
+                f"{record.fighter.name} was selected for {row['action__name']} in {record.cycle.name} and normally gives up their own action that cycle."
             )
             break
     if additional_use:
@@ -429,7 +436,7 @@ def links(actor, *, campaign=None, gang=None, card=None):
         drafts = list(drafts_for(gang))
         tracking = counter_tracking_active()
         fighters = fighter_rows(gang, card, index, cycle, drafts, tracking=tracking)
-        if actor.pk == gang.owner_id and tracking:
+        if actor.pk == gang.owner_id and tracking:  # ty: ignore[missing-union-attribute]  # the gang sheet passes gang together with card
             offered = {action["id"] for row in fighters for action in row["actions"]}
             offered.update(str(d.action_id) for d in drafts if d.cycle_id == cycle.pk)
             visit_action = (

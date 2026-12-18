@@ -1,4 +1,5 @@
 import json
+from typing import Protocol, runtime_checkable
 
 from django import forms
 from django.contrib.auth import get_user_model
@@ -238,6 +239,11 @@ class EditCampaignForm(forms.ModelForm):
         return instance
 
 
+@runtime_checkable
+class _NamedUser(Protocol):
+    username: str
+
+
 class AddArbitratorForm(forms.Form):
     """Grant a user shared admin (arbitrator) rights on a campaign, by username."""
 
@@ -283,6 +289,12 @@ class AddArbitratorForm(forms.Form):
                 )
         self.user_to_add = user
         return username
+
+    def chosen_user(self) -> _NamedUser:
+        user = self.user_to_add
+        if not isinstance(user, _NamedUser):
+            raise RuntimeError("A valid arbitrator form has no chosen account.")
+        return user
 
 
 class CampaignAssetTypeForm(forms.ModelForm):

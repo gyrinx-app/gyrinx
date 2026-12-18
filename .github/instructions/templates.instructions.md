@@ -55,6 +55,12 @@ not work — so they will not show up in manual testing.
 - **A `{% if %}` in attribute position renders as literal text.**
   `<c-btn {% if x %}disabled{% endif %}>` does not error; the braces land in the
   markup as junk attributes and the control ships enabled.
+- **A `{% block %}` inside a component attribute is its own template.** A child
+  template's block of the same name leaves the default in place, and an empty
+  block renders nothing. Put the block in `<c-slot>`.
+  `python scripts/rule_checks.py cotton` rejects it. `{% blocktrans %}` and
+  `{% blocktranslate %}` stay valid in a quoted value. A `{% block %}` inside
+  `{% verbatim %}` stays text.
 - **`:disabled="False"` still disables the control.** HTML boolean attributes
   are live when present. Do not interpolate `disabled="{{ flag }}"`. For kit
   controls that passthrough `{{ attrs }}` (including `<c-ui.button>`), pass
@@ -70,9 +76,13 @@ not work — so they will not show up in manual testing.
 
 ## Other template rules
 
-- **Multi-line comments must use `{% comment %}`.** Django's `{# #}` is
-  single-line only; spread over two lines it is not a comment and the whole block,
-  delimiters included, renders into the page as visible text.
+- **A `{# #}` comment stays on one line.** djlint D058 fails when `{#` and `#}`
+  have a newline between them. Django does not treat that span as a comment,
+  so the delimiters and the text render into the page.
+  `gyrinx/templates/cotton/` and `n26/core/templates/cotton/` are outside
+  djlint; `python scripts/rule_checks.py hash-comment` checks those. A `{# #}`
+  inside `{% comment %}` does not render, and that check leaves it. Longer
+  notes use `{% comment %}`.
 - **Inline Cotton component files stay dense.**
   `python scripts/rule_checks.py cotton-newline` fails when a file in
   `gyrinx/templates/cotton/` ends with a newline, and when an N26 component

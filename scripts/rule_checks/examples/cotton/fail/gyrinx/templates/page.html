@@ -1,2 +1,8 @@
 <c-btn {{ attrs }}>Save
 </c-btn>
+<c-btn :disabled="not ready">
+    Save
+</c-btn>
+<c-card title="{% block heading %}{% endblock %}">
+    Body
+</c-card>

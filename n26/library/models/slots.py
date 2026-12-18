@@ -42,7 +42,7 @@ from n26.library.models.assignable import (
     Family,
     exclusive_has_no_trade_points,
 )
-from n26.library.models.base import Content
+from n26.library.models.base import Content, ContentManager
 
 if TYPE_CHECKING:
     from django.db.models.fields.related_descriptors import RelatedManager
@@ -57,6 +57,10 @@ class SlotType(Content):
     may be picked twice over is a fact about the slot type, so it is
     stated here once rather than on every slot.
     """
+
+    # Reverse relation from Pickable.slot_type. The manager is Content's,
+    # which adds unarchived(); the stub's RelatedManager does not.
+    pickables: ContentManager[Pickable]
 
     family = Family.CHOICE
 
@@ -380,6 +384,8 @@ class Picklist(Content):
     """
 
     members: RelatedManager[PicklistMember]
+    # Reverse relation from Slot.picklist.
+    slots: RelatedManager[Slot]
 
     family = Family.CHOICE
 
@@ -397,7 +403,7 @@ class Picklist(Content):
         max_length=8,
         blank=True,
         default="",
-        choices=Dice,
+        choices=Dice,  # ty: ignore[invalid-argument-type]  # TextChoices class; stubs want an iterable of pairs
         help_text=(
             "The die this table is rolled on, where it is one. Blank is an "
             "ordinary list, chosen from rather than rolled."
@@ -407,7 +413,7 @@ class Picklist(Content):
         max_length=16,
         blank=True,
         default="",
-        choices=RollSelects,
+        choices=RollSelects,  # ty: ignore[invalid-argument-type]  # TextChoices class; stubs want an iterable of pairs
         help_text="How a roll finds its result on this table.",
     )
 
@@ -670,7 +676,11 @@ class Slot(Content, Assignable):
         STANDARD = "standard", "standard"
         TIER_LADDER = "tier_ladder", "tier ladder"
 
-    mode = models.CharField(max_length=20, choices=Mode, default=Mode.STANDARD)
+    mode = models.CharField(
+        max_length=20,
+        choices=Mode,  # ty: ignore[invalid-argument-type]  # TextChoices class; stubs want an iterable of pairs
+        default=Mode.STANDARD,
+    )
 
     slot_type = models.ForeignKey(
         SlotType,
@@ -723,7 +733,7 @@ class Slot(Content, Assignable):
     )
     assigned_to = models.CharField(
         max_length=20,
-        choices=WillBeAssignedTo,
+        choices=WillBeAssignedTo,  # ty: ignore[invalid-argument-type]  # TextChoices class; stubs want an iterable of pairs
         default=WillBeAssignedTo.BEARER,
         help_text=(
             "Where the pick lands. Almost always the bearer; assigned to "
@@ -794,7 +804,7 @@ class Slot(Content, Assignable):
         # One filter call, so every condition on the attachment reads
         # the same join; a second call would join the attachments again
         # and match a live attachment against an archived one's pack.
-        carried = {"attachments__slot": self}
+        carried: dict[str, object] = {"attachments__slot": self}
         if not include_archived:
             carried |= {
                 "attachments__archived": False,

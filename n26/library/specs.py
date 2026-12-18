@@ -371,6 +371,7 @@ def _build_registry():
         DefaultAssignment,
         DefaultAssignmentSet,
         ExcludesCampaignAssets,
+        FighterCheckResult,
         GangHasPickable,
         GangType,
         GenerateGangTactic,
@@ -1214,6 +1215,9 @@ def _build_registry():
                 "name": Text(source=(Action, "name")),
                 "timing": Choice(source=(Action, "timing")),
                 "requires_ended_cycle": Bool(source=(Action, "requires_ended_cycle")),
+                "warn_selected_fighter_action": Bool(
+                    source=(Action, "warn_selected_fighter_action")
+                ),
                 "cycle_fighter_limit": Int(source=(Action, "cycle_fighter_limit")),
                 "price": Int(source=(Action, "price")),
                 "recruitment_allowance_rule": One(
@@ -1384,18 +1388,60 @@ def _build_registry():
             identity="section",
         ),
         Spec(
+            authoring.fighter_check_result,
+            {
+                "profile": One(
+                    model=Profile, source=(FighterCheckResult, "profile"), optional=True
+                ),
+                "effects": One(
+                    model=Hidden, source=(FighterCheckResult, "effects"), optional=True
+                ),
+                "clear_effect_type": One(
+                    model=SlotType,
+                    source=(FighterCheckResult, "clear_effect_type"),
+                    optional=True,
+                    filters={"is_lasting_effect": True},
+                ),
+                "status": Choice(source=(FighterCheckResult, "status")),
+                "stash_equipment": Bool(source=(FighterCheckResult, "stash_equipment")),
+            },
+            model=FighterCheckResult,
+            identity="profile",
+        ),
+        Spec(
             authoring.model_check,
             {
                 "model_type": One(model=ProfileType, source=(ModelCheck, "model_type")),
                 "stat": One(model=Stat, source=(ModelCheck, "stat")),
-                "counter": One(model=Counter, source=(ModelCheck, "counter")),
+                "counter": One(
+                    model=Counter, source=(ModelCheck, "counter"), optional=True
+                ),
                 "pass_amount": Int(source=(ModelCheck, "pass_amount")),
                 "fail_amount": Int(source=(ModelCheck, "fail_amount")),
                 "subtypes": Many(model=Subtype, source=(ModelCheck, "subtypes")),
                 "exclude_recovery": Bool(source=(ModelCheck, "exclude_recovery")),
+                "pass_result": One(
+                    model=FighterCheckResult,
+                    source=(ModelCheck, "pass_result"),
+                    optional=True,
+                ),
+                "fail_result": One(
+                    model=FighterCheckResult,
+                    source=(ModelCheck, "fail_result"),
+                    optional=True,
+                ),
+                "excluded_profiles": Many(
+                    model=Profile, source=(ModelCheck, "excluded_profiles")
+                ),
+                "cycle_injuries": Many(
+                    model=Pickable, source=(ModelCheck, "cycle_injuries")
+                ),
+                "conflicting_actions": Many(
+                    model=Action, source=(ModelCheck, "conflicting_actions")
+                ),
             },
             model=ModelCheck,
-            identity=None,
+            identity="stat",
         ),
         Spec(
             authoring.remove_selected_effects,
@@ -1418,9 +1464,6 @@ def _build_registry():
                 ),
                 "exclude_critical": Bool(
                     source=(RemoveSelectedEffects, "exclude_critical")
-                ),
-                "warn_patient_action": Bool(
-                    source=(RemoveSelectedEffects, "warn_patient_action")
                 ),
                 "guidance": Text(source=(RemoveSelectedEffects, "guidance")),
                 "clear_critical": Bool(

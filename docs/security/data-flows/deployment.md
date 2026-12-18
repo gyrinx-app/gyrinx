@@ -18,6 +18,7 @@ sequenceDiagram
     participant Repo as GitHub repository
     participant Build as Cloud Build
     participant Registry as Artifact Registry
+    participant Job as Cloud Run release job
     participant Run as Cloud Run Django process
     participant Config as Runtime environment
     participant DB as Cloud SQL
@@ -25,12 +26,14 @@ sequenceDiagram
     Maintainer->>Repo: Merge source to main
     Repo->>Build: Trigger build from revision, crossing TB-08
     Note over Repo,Build: TB-08: repository revision becomes executable build input
-    Build->>Registry: Push image tagged by commit SHA
-    Build->>Run: Update service to SHA image, crossing TB-09
+    Build->>Registry: Push the build tag and resolve its digest
+    Build->>Job: Select the digest and wait for a successful execution
+    Job->>DB: Verify or migrate under a PostgreSQL session lock
+    Build->>Run: Verify a tagged revision at the same digest and promote it, crossing TB-09
     Note over Build,Run: TB-09: deployment identity selects production code
     Config->>Run: Supply SECRET_KEY, DB config and provider credentials, crossing TB-10
     Note over Config,Run: TB-10: runtime secret bindings are outside this repository
-    Run->>DB: Migrate on startup, then serve app data, crossing TB-02
+    Run->>DB: Check migration table access on boot and serve app data, crossing TB-02
     Run->>Media: Read and write media objects, crossing TB-03
 ~~~
 
@@ -39,9 +42,9 @@ sequenceDiagram
 | Boundary | From → to | Data and authority crossing | Current control / assumption |
 | --- | --- | --- | --- |
 | TB-08 | GitHub → Cloud Build | Source revision and build trigger | Deployment documentation says main changes trigger Cloud Build. Trigger configuration and branch protections are external to this repo and need verification. |
-| TB-09 | Cloud Build/registry → Cloud Run | Built image and deploy command | Build pushes an image tagged by COMMIT_SHA and updates Cloud Run to that exact tag. Dockerfile pins Python base and uv image versions; uv sync uses a lockfile. Cloud Build permissions and artifact attestations are external. |
+| TB-09 | Cloud Build/registry → Cloud Run | Built image and deploy command | Build resolves a build-specific tag to a digest and gates traffic on the matching job execution and ready revision. Dockerfile pins Python base and uv image versions; uv sync uses a lockfile. Cloud Build permissions and artifact attestations are external. |
 | TB-10 | Runtime configuration → Django | SECRET_KEY, DB_CONFIG, Patreon/Discord/GitHub credentials, service account | settings.py reads these from environment; cloudbuild.yaml does not set or rotate runtime values. Its Secret Manager binding is only for the deploy-notification webhook URL. |
-| TB-02 | Cloud Run → Cloud SQL | Migrations and application data | entrypoint runs migrate and ensuresuperuser before Gunicorn. DB access rights and backup policy are external. |
+| TB-02 | Cloud Run → Cloud SQL | Migrations and application data | The release job runs migrate and ensuresuperuser under a PostgreSQL lock. Web workers no longer perform setup. DB access rights and backup policy are external. |
 | TB-03 | Cloud Run → GCS | Media object reads and writes | Production storage uses GCS; bucket IAM and CDN policy are external. |
 
 ## Failure points

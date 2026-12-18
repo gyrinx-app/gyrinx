@@ -11,6 +11,7 @@ from django.urls import reverse
 
 from n26.core import icons
 from n26.core.models import Gang
+from n26.tests.sandbox.actions import found_campaign, join_campaign
 from n26.tests.test_react_helpers import island_props
 
 pytestmark = pytest.mark.django_db
@@ -124,6 +125,28 @@ class TestTheGangRows:
         return Gang.objects.create(
             name="The Ashen Choir", owner=tester, gang_type=gang_type
         )
+
+    @pytest.mark.parametrize("colour", ["ink", "rose", "green", ""])
+    def test_home_swatch_uses_the_theme_colour(self, client, tester, gang_type, colour):
+        Gang.objects.create(
+            name="Outies", owner=tester, gang_type=gang_type, colour=colour
+        )
+        client.force_login(tester)
+        response = client.get(reverse("n26-dashboard"))
+        (row,) = island_props(response, "dashboard-tabs")["gangs"]
+        assert row["colour"] == (f"var(--color-{colour}-500)" if colour else "")
+
+    def test_campaign_links_from_the_type_line_without_javascript(
+        self, client, tester, gang, campaign_type
+    ):
+        campaign = found_campaign("Flaying", campaign_type, owner=tester)
+        join_campaign(gang, campaign)
+        client.force_login(tester)
+        response = client.get(reverse("n26-dashboard"))
+        soup = BeautifulSoup(response.content, "html.parser")
+        line = soup.select_one("[data-record-row] p")
+        assert " ".join(line.stripped_strings) == f"{gang.gang_type} · Flaying"
+        assert line.a["href"] == reverse("n26-campaign", args=[campaign.pk])
 
     def test_a_home_row_has_no_edit_button(self, client, tester, gang):
         client.force_login(tester)

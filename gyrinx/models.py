@@ -2,10 +2,9 @@
 
 import logging
 import uuid
-from typing import ClassVar, TypeVar
+from typing import TypeVar
 from uuid import UUID
 
-from django.core.exceptions import ObjectDoesNotExist
 from django.db import models
 from django.db.models import QuerySet
 from django.utils import timezone
@@ -50,19 +49,17 @@ class Archived(models.Model):
         self.archived = True
         self.archived_at = timezone.now()
         self.save()
-        if hasattr(self, "archive_with"):
-            for related in self.archive_with:
-                if hasattr(related, "archive"):
-                    related.archive()
+        for related in getattr(self, "archive_with", ()):
+            if hasattr(related, "archive"):
+                related.archive()
 
     def unarchive(self):
         self.archived = False
         self.archived_at = None
         self.save()
-        if hasattr(self, "archive_with"):
-            for related in self.archive_with:
-                if hasattr(related, "unarchive"):
-                    related.unarchive()
+        for related in getattr(self, "archive_with", ()):
+            if hasattr(related, "unarchive"):
+                related.unarchive()
 
     class Meta:
         abstract = True
@@ -80,9 +77,7 @@ class Owned(models.Model):
 
 
 class Base(models.Model):
-    # Django's metaclass creates ``DoesNotExist`` per concrete model.
-    # The declaration is for type checkers; nothing is assigned at runtime.
-    DoesNotExist: ClassVar[type[ObjectDoesNotExist]]
+    # ``Model.DoesNotExist`` is final. Subclasses inherit it.
 
     id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
     created = models.DateTimeField(auto_now_add=True, db_index=True)

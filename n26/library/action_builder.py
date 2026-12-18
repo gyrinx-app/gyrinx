@@ -14,9 +14,11 @@ from n26.library.models import (
     Counter,
     DefaultAssignment,
     DefaultAssignmentSet,
+    Hidden,
     MedicalCare,
     Modifier,
     Outcome,
+    Pickable,
     Profile,
     ProfileType,
     RankTable,
@@ -224,7 +226,27 @@ def build_improvements(name, spec, *, rule=None, keep_selectors=False):
     return config
 
 
-def _outcome(spec):
+def _fighter_result(spec):
+    if not isinstance(spec, dict) or not isinstance(
+        spec.get("stashEquipment", False), bool
+    ):
+        raise ValidationError("Choose valid fighter changes.")
+    return authoring.fighter_check_result(
+        profile=_choice(Profile, spec["profile"], "destination profile")
+        if spec.get("profile")
+        else None,
+        effects=_choice(Hidden, spec["effects"], "effect bundle")
+        if spec.get("effects")
+        else None,
+        clear_effect_type=_choice(SlotType, spec["clearType"], "lasting effect type")
+        if spec.get("clearType")
+        else None,
+        status=spec.get("status", ""),
+        stash_equipment=spec.get("stashEquipment", False),
+    )
+
+
+def _outcome(spec, *, warn_selected_fighter):
     if not isinstance(spec, dict):
         raise ValidationError("Choose a valid outcome.")
     if spec.get("existing"):
@@ -306,14 +328,38 @@ def _outcome(spec):
         exclude = spec.get("excludeRecovery", False)
         if not isinstance(subtypes, list) or not isinstance(exclude, bool):
             raise ValidationError("Choose valid target fighter requirements.")
+        if spec.get("checkMode", "counter") == "fighter":
+            changes = {
+                # Older workers read the warning from these newly created operations.
+                "warn_patient_action": warn_selected_fighter,
+                "pass_result": _fighter_result(spec.get("onPass")),
+                "fail_result": _fighter_result(spec.get("onFail")),
+                "excluded_profiles": _choices(
+                    Profile, spec.get("excludedProfiles", []), "excluded profile"
+                ),
+                "cycle_injuries": _choices(
+                    Pickable, spec.get("cycleInjuries", []), "injury"
+                ),
+                "conflicting_actions": _choices(
+                    Action, spec.get("conflictingActions", []), "action"
+                ),
+            }
+        else:
+            changes = {
+                "counter": _choice(Counter, spec.get("checkCounter"), "counter"),
+                "pass_amount": _integer(
+                    spec.get("passAmount"), "change on a pass", minimum=-32768
+                ),
+                "fail_amount": _integer(
+                    spec.get("failAmount"), "change on a failure", minimum=-32768
+                ),
+            }
         operation = authoring.model_check(
             _choice(ProfileType, spec.get("otherModelType"), "model type"),
             _choice(Stat, spec.get("checkStat"), "characteristic"),
-            _choice(Counter, spec.get("checkCounter"), "counter"),
-            _integer(spec.get("passAmount"), "change on a pass", minimum=-32768),
-            _integer(spec.get("failAmount"), "change on a failure", minimum=-32768),
-            [_choice(Subtype, key, "subtype") for key in subtypes],
-            exclude,
+            subtypes=[_choice(Subtype, key, "subtype") for key in subtypes],
+            exclude_recovery=exclude,
+            **changes,
         )
     elif kind == "generate_tactic":
         operation = authoring.generate_gang_tactic()
@@ -323,8 +369,7 @@ def _outcome(spec):
         if not isinstance(guidance, str) or not isinstance(clear_critical, bool):
             raise ValidationError("Choose valid effect removal settings.")
         exclude = spec.get("excludeCritical", False)
-        warn = spec.get("warnPatientAction", False)
-        if not isinstance(exclude, bool) or not isinstance(warn, bool):
+        if not isinstance(exclude, bool):
             raise ValidationError("Choose valid treatment settings.")
         operation = authoring.remove_selected_effects(
             _choice(SlotType, spec.get("slotType"), "lasting effect type"),
@@ -340,7 +385,8 @@ def _outcome(spec):
             if spec.get("discountCounter")
             else None,
             exclude_critical=exclude,
-            warn_patient_action=warn,
+            warn_patient_action=warn_selected_fighter
+            and bool(spec.get("otherModelType")),
         )
     elif kind == "advancement":
         operation = authoring.resolve_advancement(
@@ -493,7 +539,16 @@ def create_from_draft(raw):
         )
     elif mode != "free":
         raise ValidationError("Choose how uses work.")
-    outcomes = [_outcome(spec) for spec in specs]
+    warn = draft.get(
+        "warnSelectedFighterAction",
+        any(
+            isinstance(spec, dict) and spec.get("warnPatientAction") is True
+            for spec in specs
+        ),
+    )
+    if not isinstance(warn, bool):
+        raise ValidationError("Choose a valid selected fighter warning.")
+    outcomes = [_outcome(spec, warn_selected_fighter=warn) for spec in specs]
     if not ended_cycle and any(
         row.apply_changes_id
         and row.apply_changes.changes.filter(
@@ -512,6 +567,10 @@ def create_from_draft(raw):
         raise ValidationError(
             "Start this action from an ended cycle to use the next cycle as its duration."
         )
+    if warn and not (ended_cycle and any(row.chooses_fighter for row in outcomes)):
+        raise ValidationError(
+            "The selected fighter warning needs an ended cycle and an outcome that chooses another fighter."
+        )
     if len({row.pk for row in outcomes}) != len(outcomes):
         raise ValidationError("Each outcome can appear only once.")
     action = authoring.create_action(
@@ -519,6 +578,7 @@ def create_from_draft(raw):
         timing,
         outcomes=(),
         requires_ended_cycle=ended_cycle,
+        warn_selected_fighter_action=warn,
         cycle_fighter_limit=limit,
         use_price=price,
         allowance_rule=allowance,

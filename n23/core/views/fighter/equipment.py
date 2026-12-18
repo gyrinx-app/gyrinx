@@ -2,6 +2,7 @@
 
 import random
 from collections import defaultdict
+from typing import NotRequired, TypedDict
 from urllib.parse import urlencode
 
 from django.contrib.auth.decorators import login_required
@@ -14,6 +15,7 @@ from django.urls import reverse
 
 from gyrinx import messages
 from gyrinx.analytics.models import EventVerb, log_event
+from gyrinx.forms import model_choice
 from gyrinx.http import get_return_url, safe_redirect
 from gyrinx.models import is_int, is_valid_uuid
 from gyrinx.querysets import search_queryset
@@ -64,6 +66,30 @@ from n23.core.models.list import (
 from n23.core.models.pack import CustomContentPackItem
 from n23.core.views import make_query_params_str
 from n23.core.views.list.common import get_clean_list_or_404
+
+
+class _SellLine(TypedDict):
+    """One line on the stash sale form.
+
+    ``upgrades`` is only set when the line is the whole assignment.
+    """
+
+    type: str
+    name: str
+    base_cost: int
+    total_cost: int
+    upgrades: NotRequired[list[ContentEquipmentUpgrade]]
+    assignment: NotRequired[ListFighterEquipmentAssignment]
+    profile: NotRequired[ContentWeaponProfile]
+    accessory: NotRequired[ContentWeaponAccessory]
+
+
+def _sold_assignment(
+    assignment: ListFighterEquipmentAssignment | None,
+) -> ListFighterEquipmentAssignment:
+    """The assignment loaded for every step except the sale summary."""
+    assert isinstance(assignment, ListFighterEquipmentAssignment)
+    return assignment
 
 
 @login_required
@@ -117,17 +143,19 @@ def edit_list_fighter_equipment(request, id, fighter_id, is_weapon=False):
     if request.method == "POST":
         instance = ListFighterEquipmentAssignment(list_fighter=fighter)
         form = ListFighterEquipmentAssignmentForm(request.POST, instance=instance)
-        form.fields["content_equipment"].queryset = ContentEquipment.objects.with_packs(
+        model_choice(
+            form.fields["content_equipment"]
+        ).queryset = ContentEquipment.objects.with_packs(
             packs, include_archived_items=True
         )
-        form.fields[
-            "weapon_profiles_field"
-        ].queryset = ContentWeaponProfile.objects.with_packs(
+        model_choice(
+            form.fields["weapon_profiles_field"]
+        ).queryset = ContentWeaponProfile.objects.with_packs(
             packs, include_archived_items=True
         )
-        form.fields[
-            "upgrades_field"
-        ].queryset = ContentEquipmentUpgrade.objects.with_packs(
+        model_choice(
+            form.fields["upgrades_field"]
+        ).queryset = ContentEquipmentUpgrade.objects.with_packs(
             packs, include_archived_items=True
         )
         if form.is_valid():
@@ -190,7 +218,7 @@ def edit_list_fighter_equipment(request, id, fighter_id, is_weapon=False):
                     # For lists, we need to use QueryDict to properly encode them
                     qd = QueryDict(mutable=True)
                     for k, v in query_dict.items():
-                        qd[k] = v
+                        qd[k] = str(v)
                     qd.setlist("cat", cat_list)
 
                     al_list = request.POST.getlist("al")
@@ -212,7 +240,7 @@ def edit_list_fighter_equipment(request, id, fighter_id, is_weapon=False):
                     if al_list:
                         qd = QueryDict(mutable=True)
                         for k, v in query_dict.items():
-                            qd[k] = v
+                            qd[k] = str(v)
                         qd.setlist("al", al_list)
 
                         mal = request.POST.get("mal")
@@ -1742,6 +1770,7 @@ def sell_list_fighter_equipment(request, id, fighter_id, assign_id):
 
     # For summary step, assignment might not exist (already deleted)
     step = request.GET.get("step", "selection")
+    assignment: ListFighterEquipmentAssignment | None
     if step == "summary":
         assignment = None
     else:
@@ -1766,14 +1795,16 @@ def sell_list_fighter_equipment(request, id, fighter_id, assign_id):
 
     # Parse URL parameters to determine what's being sold (skip for summary)
     if step != "summary":
+        assignment = _sold_assignment(assignment)
         sell_assign = request.GET.get("sell_assign") == str(assignment.id)
         sell_profiles = request.GET.getlist("sell_profile", [])
         sell_accessories = request.GET.getlist("sell_accessory", [])
 
     # Calculate what's being sold (skip for summary)
-    items_to_sell = []
+    items_to_sell: list[_SellLine] = []
 
     if step != "summary" and sell_assign:
+        assignment = _sold_assignment(assignment)
         # Selling the entire assignment. Price every line from the
         # assignment's own component resolution — NOT raw catalog costs — so
         # what leaves the stash books equals what the caches carry (P3):
@@ -1833,6 +1864,7 @@ def sell_list_fighter_equipment(request, id, fighter_id, assign_id):
                 }
             )
     elif step != "summary":
+        assignment = _sold_assignment(assignment)
         # Selling individual components. Book each part at its resolved
         # component cost; under a total_cost_override the assignment's
         # cost_int() ignores components, so the book delta is zero (the same
@@ -1918,7 +1950,7 @@ def sell_list_fighter_equipment(request, id, fighter_id, assign_id):
                     )
 
                 request.session["sell_data"] = sell_data
-                request.session["sell_assign_id"] = str(assignment.id)
+                request.session["sell_assign_id"] = str(assignment.id)  # ty: ignore[missing-union-attribute]  # summary sets assignment to None and does not post
                 request.session["sell_assign"] = sell_assign
                 request.session["sell_profiles"] = sell_profiles
                 request.session["sell_accessories"] = sell_accessories
@@ -1927,7 +1959,7 @@ def sell_list_fighter_equipment(request, id, fighter_id, assign_id):
                 return HttpResponseRedirect(
                     reverse(
                         "core:list-fighter-equipment-sell",
-                        args=(lst.id, fighter.id, assignment.id),
+                        args=(lst.id, fighter.id, assignment.id),  # ty: ignore[missing-union-attribute]  # summary sets assignment to None and does not post
                     )
                     + "?step=confirm"
                 )
@@ -1973,7 +2005,7 @@ def sell_list_fighter_equipment(request, id, fighter_id, assign_id):
                                 query_parts = []
                                 if request.session.get("sell_assign"):
                                     query_parts.append(
-                                        ("sell_assign", str(assignment.id))
+                                        ("sell_assign", str(assignment.id))  # ty: ignore[missing-union-attribute]  # summary sets assignment to None and does not post
                                     )
                                 for pid in request.session.get("sell_profiles", []):
                                     query_parts.append(("sell_profile", pid))
@@ -1981,7 +2013,7 @@ def sell_list_fighter_equipment(request, id, fighter_id, assign_id):
                                     query_parts.append(("sell_accessory", aid))
                                 base_url = reverse(
                                     "core:list-fighter-equipment-sell",
-                                    args=(lst.id, fighter.id, assignment.id),
+                                    args=(lst.id, fighter.id, assignment.id),  # ty: ignore[missing-union-attribute]  # summary sets assignment to None and does not post
                                 )
                                 return HttpResponseRedirect(
                                     f"{base_url}?{urlencode(query_parts)}"
@@ -2039,7 +2071,7 @@ def sell_list_fighter_equipment(request, id, fighter_id, assign_id):
                         user=request.user,
                         lst=lst,
                         fighter=fighter,
-                        assignment=assignment,
+                        assignment=assignment,  # ty: ignore[invalid-argument-type]  # summary sets assignment to None and does not post
                         sell_assignment=sell_assign,
                         profiles_to_remove=profiles_to_remove,
                         accessories_to_remove=accessories_to_remove,
@@ -2052,7 +2084,7 @@ def sell_list_fighter_equipment(request, id, fighter_id, assign_id):
                     return HttpResponseRedirect(
                         reverse(
                             "core:list-fighter-equipment-sell",
-                            args=(lst.id, fighter.id, assignment.id),
+                            args=(lst.id, fighter.id, assignment.id),  # ty: ignore[missing-union-attribute]  # summary sets assignment to None and does not post
                         )
                         + "?step=selection"
                     )
@@ -2149,7 +2181,8 @@ def sell_list_fighter_equipment(request, id, fighter_id, assign_id):
         }
 
     else:
-        # Invalid step, redirect to selection
+        # Invalid step, redirect to selection. Summary is its own branch.
+        assignment = _sold_assignment(assignment)
         return HttpResponseRedirect(
             reverse(
                 "core:list-fighter-equipment-sell",

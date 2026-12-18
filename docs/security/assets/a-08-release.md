@@ -13,7 +13,7 @@
 
 ## What must be protected
 
-The source revision selected for release, build inputs, produced container image, and Cloud Run image/configuration. Cloud Build builds, pushes, and deploys an image tagged by commit SHA. The container starts application code with the production database and service permissions. The security of this chain depends on source and cloud access controls that are not fully described in the repository.
+The source revision selected for release, build inputs, produced container image, and Cloud Run image/configuration. Cloud Build promotes a single digest after the release job and readiness checks. The private release record controls the migration mode and expected revision. The container starts application code with the production database and service permissions. The security of this chain depends on source and cloud access controls that are not fully described in the repository.
 
 ## Security properties
 

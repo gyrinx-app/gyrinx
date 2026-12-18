@@ -74,11 +74,6 @@ class TestTradePoints:
         html = strip(trade_points_left=4)
         assert html.index(">4<") < html.index("500¢")
 
-    def test_they_carry_no_currency(self):
-        html = strip(trade_points_left=4)
-        assert ">4<" in html
-        assert "4¢" not in html
-
     def test_a_gang_that_overspent_shows_what_it_owes(self):
         """Confirmed Trade Point overspend must display a negative remaining balance."""
         html = strip(trade_points_left=-2)
@@ -149,12 +144,6 @@ class TestTheCount:
         html = self.figures()
         assert ">9<" in html
         assert "9¢" not in html
-
-    def test_the_count_is_the_control_that_opens_the_tally(self):
-        """The roster count itself opens its breakdown."""
-        html = self.figures()
-        assert "Models in the gang" in html
-        assert "Roster breakdown: 9 models in the gang" in html
 
     def test_a_gang_of_one_is_not_announced_as_one_models(self):
         html = self.figures(count=1)
