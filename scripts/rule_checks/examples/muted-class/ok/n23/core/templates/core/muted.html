@@ -1,0 +1,15 @@
+<p class="text-secondary fs-7">Uses these packs.</p>
+<span class="text-muted{{ extra }} not-text-muted text-muted-extra">No</span>
+<p>
+    Use
+    <code>text-secondary</code>
+    not
+    <code>class="text-muted"</code>.
+</p>
+{# class="text-muted" #}
+{% comment %}
+    <span class="text-muted">Hidden</span>
+{% endcomment %}
+<!-- <span class="text-muted">Hidden</span> -->
+<span class="{% if tone == 'text-muted' %}on{% endif %} text-secondary">Set</span>
+<span class="{{ text_muted|yesno:'text-secondary,fw-bold' }}">Choice</span>

@@ -5,7 +5,7 @@ pull request. The guidance is the `AGENTS.md` files, `.agents/skills/`,
 `.github/instructions/`, and `.github/copilot-instructions.md`. This
 document is the target shape: one catalogue, the tool that already expresses
 each kind of rule, and one small runner for what those tools cannot say.
-Steps 1, 2, and 4 through 24 have landed; the inventory records what is wired now.
+Steps 1, 2, and 4 through 25 have landed; the inventory records what is wired now.
 
 ## Inventory
 
@@ -45,6 +45,7 @@ is still custom code; it is one program instead of a new script per rule.
 | `scripts/rule_checks.py` `icon-class` | `class` attributes in `*.html` under `gyrinx/`, `n23/`, and `n26/`; rejects a `bi` token followed by `bi-`, and the exact tokens `bi-check-circle` and `bi-plus-circle` | pre-commit `rule-checks` via `scripts/rule_checks.sh`; ci-checks; `gyrinx/tests/test_rule_checks.py` | Landed. Replacements are `bi-check-lg` and `bi-plus-lg`. A `bi bi-` whose name is one of those is one finding. `bi-check-circle-fill` and `bi-plus-circle-fill` are different names. Prose, `<code>`, `{# #}`, `{% comment %}`, and `<!-- -->` are not the attribute. `{% verbatim %}` still fails. A token inside `{% %}` is not a class token. `scripts/lint_templates.py` matches the same classes and stays unwired. |
 | `scripts/rule_checks.py` `badge-class` | `class` attributes in `*.html` under `gyrinx/`, `n23/`, and `n26/`; rejects a colour `bg-*` token beside `badge` | pre-commit `rule-checks` via `scripts/rule_checks.sh`; ci-checks; `gyrinx/tests/test_rule_checks.py` | Landed. `text-bg-*` stays. `bg-opacity-*`, `bg-transparent`, `bg-body*`, and `bg-gradient` are not colour utilities. Prose, `<code>`, `{# #}`, `{% comment %}`, and `<!-- -->` are not the attribute. `{% verbatim %}` still fails. A token inside `{% %}` is not a class token. `scripts/lint_templates.py` matches a narrower double-quoted set and stays unwired. |
 | `scripts/rule_checks.py` `small-class` | `class` attributes in `*.html` under `n23/`, `gyrinx/templates/cotton/`, `gyrinx/templates/platform/includes/`, and `gyrinx/pages/templates/pages/`; rejects a `small` token | pre-commit `rule-checks` via `scripts/rule_checks.sh`; ci-checks; `gyrinx/tests/test_rule_checks.py` | Landed. `<small>`, `btn-sm`, `form-control-sm`, and `small-text` stay. `n26/` and the flatpage shell are Tailwind and are not scanned. An `{% extends %}` of `account/` or `admin/` is not scanned. `gyrinx/templates/500.html` is the CDN shell and is not scanned. `n23/core/templates/core/debug/design_system.html` keeps the comparison row. Prose, `<code>`, `{# #}`, `{% comment %}`, and `<!-- -->` are not the attribute. `{% verbatim %}` still fails. A token inside `{% %}` is not a class token. `scripts/lint_templates.py` matches a double-quoted warning and stays unwired. |
+| `scripts/rule_checks.py` `muted-class` | `class` attributes in `*.html` under `n23/`, `gyrinx/templates/cotton/`, `gyrinx/templates/platform/includes/`, and `gyrinx/pages/templates/pages/`; rejects a `text-muted` token | pre-commit `rule-checks` via `scripts/rule_checks.sh`; ci-checks; `gyrinx/tests/test_rule_checks.py` | Landed. The replacement is `text-secondary`. N26 `text-muted` is the Tailwind `--color-muted` colour and is not scanned. The flatpage shell, account pages, allauth elements, `gyrinx/templates/platform/` outside `includes/`, `gyrinx/templates/errors/`, and `404.html` load that Tailwind sheet. An `{% extends %}` of `account/` or `admin/` is not scanned. `gyrinx/templates/500.html` is stock Bootstrap from a CDN and is not scanned. `text-muted-extra` and `not-text-muted` stay. The design-system page's struck-through word is prose. Prose, `<code>`, `{# #}`, `{% comment %}`, and `<!-- -->` are not the attribute. `{% verbatim %}` still fails. A token inside `{% %}` is not a class token. `scripts/lint_templates.py` matches a double-quoted error and stays unwired. |
 | `performance_view_queries.json` | exact query-count snapshot | pytest `n23/core/tests/test_performance_view_queries.py` | No. Needs a request. |
 | N26 query-growth tests | count stays flat as the gang grows | pytest under `n26/tests/` | No. |
 | `n26.E001`–`n26.E004` | app registry: assignable columns and condition relations | registered in `AppConfig.ready()`; `manage check` and `runserver` execute them | No. Django checks in `n26/core/checks.py`. |
@@ -223,6 +224,36 @@ imports stay with Reactor.
   `n23/core/templates/core/debug/design_system.html` keeps the
   comparison row. `scripts/lint_templates.py` matches a double-quoted
   warning and is not run.
+- De-emphasised text uses `text-secondary`. Bootstrap `.text-muted` is
+  `var(--bs-secondary-color)`. On the screen sheet that is
+  `lighten($secondary, 15%)` in light mode. `.text-secondary` is the
+  theme secondary colour; dark mode restyles it to the same lightened
+  value. `python scripts/rule_checks.py muted-class` rejects a
+  `text-muted` token in a `class` attribute in `*.html` under `n23/`,
+  `gyrinx/templates/cotton/`, `gyrinx/templates/platform/includes/`,
+  and `gyrinx/pages/templates/pages/`. Those trees load
+  `core/css/screen.css`. N26 generates `text-muted` from `--color-muted`
+  in `n26/designsystem/assets/cotton-ui.sources.css` and is not scanned.
+  The flatpage shell, account pages, allauth elements,
+  `gyrinx/templates/platform/` outside `includes/`,
+  `gyrinx/templates/errors/`, and `404.html` load that Tailwind sheet.
+  An `{% extends %}` of `account/` or `admin/` is the N26 account shell
+  or Django admin, so that page is not scanned. A commented extends, or
+  one inside `{% verbatim %}`, is not the page.
+  `gyrinx/templates/500.html` loads stock Bootstrap from a CDN, where
+  `.text-muted` and `.text-secondary` are different colours and the
+  screen sheet's dark-mode restyle is absent. `text-muted-extra` and
+  `not-text-muted` are not this token. `text-muted{{ extra }}` stays one
+  token. Prose, `<code>`, `{# #}`, `{% comment %}`, and `<!-- -->` are
+  not that attribute. `{% verbatim %}` is rendered text, so a class
+  there still fails. A token inside `{% %}` is not a class token. A
+  quoted `{{ 'text-muted' }}` still fails. A comma in a `yesno` list
+  is a boundary, so `{{ q|yesno:'text-secondary,text-muted' }}` and a
+  third alternative fail. An unquoted name inside `{{ }}`, such as
+  `{{ text_muted }}`, does not.
+  `n23/core/templates/core/debug/design_system.html` writes the word as
+  struck-through prose. `scripts/lint_templates.py` matches a
+  double-quoted error and is not run.
 - `|safe` is the `safe` rule (`python scripts/rule_checks.py safe`). A new
   call fails. Current calls are the known-set in
   `scripts/rule_checks/baseline/safe.json`; removing one may leave a stale
@@ -235,8 +266,9 @@ imports stay with Reactor.
 - `scripts/lint_templates.py` flags old class names and is not run. The
   `bi bi-` pattern and the removed names `bi-check-circle` and
   `bi-plus-circle` are `icon-class`. The badge `bg-*` pattern is
-  `badge-class`. The `small` class is `small-class`. Do not hook the
-  rest of that script.
+  `badge-class`. The `small` class is `small-class`. The Bootstrap
+  `text-muted` class is `muted-class`. Do not hook the rest of that
+  script.
 
 ### File and path rules
 
@@ -509,7 +541,7 @@ pytest). Keep both so skipping the hook still fails CI.
 | Import and seam bans | `[tool.importlinter]` in `pyproject.toml` |
 | Scoped API ban | `n26/core/ruff.toml` extending the root Ruff config |
 | Structural Python | `scripts/rule_checks/ast-grep/<id>.yml` |
-| Ratchet, Cotton, Alpine, microcopy, bytes, `\|safe`, gallery demo paths, gallery demo `{% extends %}`, gallery demo metadata comments and layout values, catalog template paths, multiline and unclosed `{#` comments, N26 cotton opening `{% comment %}`, `@setting_group` imports, hyphenated Bootstrap Icons classes, badge colour classes, the compact `small` class | `scripts/rule_checks/rules/<id>.py` |
+| Ratchet, Cotton, Alpine, microcopy, bytes, `\|safe`, gallery demo paths, gallery demo `{% extends %}`, gallery demo metadata comments and layout values, catalog template paths, multiline and unclosed `{#` comments, N26 cotton opening `{% comment %}`, `@setting_group` imports, hyphenated Bootstrap Icons classes, badge colour classes, the compact `small` class, the Bootstrap `text-muted` class | `scripts/rule_checks/rules/<id>.py` |
 | Registry agreement | the app's `checks.py`, id kept (`n26.E001`) |
 | Request query budget | the pytest that already owns it |
 
@@ -528,7 +560,8 @@ Root `AGENTS.md` links this file beside `docs/developing-gyrinx/testing.md`:
 `cotton-comment` stays in `n26/core/templates/AGENTS.md`.
 `setting-groups` stays in `n26/core/models/AGENTS.md`.
 `icon-class` stays in `.github/instructions/templates.instructions.md`.
-`badge-class` and `small-class` stay there and in `docs/DESIGN-SYSTEM.md`.
+`badge-class`, `small-class`, and `muted-class` stay there and in
+`docs/DESIGN-SYSTEM.md`.
 
 ## Migration
 
@@ -850,6 +883,46 @@ scripts it deletes. Do not combine them.
     `--self-test` uses `scripts/rule_checks/examples/small-class/`.
     The same `rule-checks` hook and ci-checks step run it. The hook's
     `files` pattern already includes `*.html`.
+25. **Bootstrap `text-muted`.** Done. `muted-class`
+    (`scripts/rule_checks/rules/muted_class.py`) reads `*.html` under
+    `n23/`, `gyrinx/templates/cotton/`,
+    `gyrinx/templates/platform/includes/`, and
+    `gyrinx/pages/templates/pages/`. A `class` attribute with a
+    `text-muted` token fails. The replacement is `text-secondary`.
+    Bootstrap 5.3's `.text-muted` is `var(--bs-secondary-color)`. On
+    the screen sheet that variable is `lighten($secondary, 15%)` in
+    light mode and `lighten($secondary, 10%)` in dark mode.
+    `.text-secondary` is the theme secondary colour. Dark mode
+    restyles `.text-secondary` to that lightened value.
+    `n26/` generates `text-muted` from `--color-muted` in
+    `n26/designsystem/assets/cotton-ui.sources.css`. That Tailwind
+    colour is not scanned. `gyrinx/pages/templates/flatpages/` loads
+    `designsystem/app.css`; `!text-muted` there is the important
+    modifier. `gyrinx/templates/platform/layouts/base.html` extends
+    `n26/layouts/base.html`, so `gyrinx/templates/platform/` outside
+    `includes/`, `gyrinx/templates/errors/`, `gyrinx/templates/404.html`,
+    `gyrinx/templates/allauth/`, and `gyrinx/templates/account/` are
+    that Tailwind sheet. `includes/` is included from the N23 shell.
+    An `{% extends %}` of `account/` or `admin/` under `n23/` is the
+    N26 account shell or Django admin, so that file is not scanned. A
+    commented extends, or one inside `{% verbatim %}`, is not the page.
+    The walk is the same lexer as `gallery-extends`.
+    `gyrinx/templates/500.html` loads stock Bootstrap from a CDN, where
+    `.text-muted` is the deprecated body-secondary colour and
+    `.text-secondary` is the theme colour. `text-muted-extra`,
+    `not-text-muted`, and `text-muted{{ extra }}` stay. `{% else %}text-muted`
+    and `{% if %}text-muted{% endif %}` fail. A quoted `{{ 'text-muted' }}`
+    fails. A comma in a `yesno` list is a boundary, so the second and
+    third alternatives fail too. An unquoted `{{ text_muted }}` does not. The comment and
+    token rules are the `html_class.py` scan shared with `icon-class`,
+    `badge-class`, and `small-class`.
+    `n23/core/templates/core/debug/design_system.html` writes the word
+    inside `<del class="text-secondary">`. That is prose.
+    `scripts/lint_templates.py` matches a double-quoted error and stays
+    unwired. `--self-test` uses
+    `scripts/rule_checks/examples/muted-class/`. The same `rule-checks`
+    hook and ci-checks step run it. The hook's `files` pattern already
+    includes `*.html`.
 
 Reactor, separately: island and tooling imports, and any change to
 `check_n26_design.mjs`.

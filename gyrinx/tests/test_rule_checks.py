@@ -79,6 +79,8 @@ def test_rule_checks_self_test_and_repo_scan():
     assert "badge-class ok: passed" in self_test.stdout
     assert "small-class fail: passed" in self_test.stdout
     assert "small-class ok: passed" in self_test.stdout
+    assert "muted-class fail: passed" in self_test.stdout
+    assert "muted-class ok: passed" in self_test.stdout
     assert "cotton-comment fail: passed" in self_test.stdout
     assert "cotton-comment ok: passed" in self_test.stdout
     assert "raw-markup: ok" in repo.stdout
@@ -97,6 +99,7 @@ def test_rule_checks_self_test_and_repo_scan():
     assert "icon-class: ok" in repo.stdout
     assert "badge-class: ok" in repo.stdout
     assert "small-class: ok" in repo.stdout
+    assert "muted-class: ok" in repo.stdout
     assert "cotton-comment: ok" in repo.stdout
 
 
@@ -2416,3 +2419,273 @@ def test_small_class_rejects_the_small_token(tmp_path, monkeypatch, capsys):
     assert "n23/core/templates/core/small.html:3:" in out
     assert "n23/core/templates/core/small.html:4:" in out
     assert out.count("small-class: error:") == 2
+
+
+def test_muted_class_rejects_bootstrap_text_muted(tmp_path, monkeypatch, capsys):
+    """A text-muted class token fails. Tailwind shells and neighbouring tokens do not."""
+    runner = _load_runner()
+    monkeypatch.setattr(runner, "repo_root", lambda: tmp_path)
+
+    def check(files: dict[str, str]) -> tuple[int, str]:
+        for path in tmp_path.rglob("*.html"):
+            path.unlink()
+        for rel, text in files.items():
+            path = tmp_path / rel
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_text(text)
+        code = runner.main(["muted-class"])
+        return code, capsys.readouterr().out
+
+    clean = (
+        '<p class="text-secondary fs-7">Uses these packs.</p>\n'
+        '<span class="text-muted{{ extra }} not-text-muted text-muted-extra"></span>\n'
+        "<p>\n"
+        "    <code>text-muted</code>\n"
+        '    <code>class="text-muted"</code>\n'
+        "</p>\n"
+        '<del class="text-secondary">text-muted</del>\n'
+    )
+    code, out = check({"n23/core/templates/core/muted.html": clean})
+    assert code == 0, out
+    assert "muted-class: ok" in out
+
+    code, out = check(
+        {
+            "n23/core/templates/core/list/invitation_pack_setup.html": (
+                '<p>keep</p>\n<p class="text-muted fs-7">Uses these packs.</p>\n'
+            )
+        }
+    )
+    assert code == 1
+    assert (
+        "muted-class: error: "
+        "n23/core/templates/core/list/invitation_pack_setup.html:2: "
+        'class uses "text-muted"; write "text-secondary". '
+        "De-emphasised text is text-secondary."
+    ) in out
+
+    code, out = check(
+        {
+            "gyrinx/templates/cotton/muted.html": '<span class="text-muted"></span>\n',
+            "gyrinx/templates/platform/includes/muted.html": (
+                "<span class='text-muted'></span>\n"
+            ),
+            "gyrinx/pages/templates/pages/muted.html": (
+                '<span class="fs-7 text-muted"></span>\n'
+            ),
+            "n26/core/templates/n26/muted.html": (
+                '<p class="text-sm text-muted"></p>\n'
+            ),
+            "gyrinx/pages/templates/flatpages/default.html": (
+                '<span class="!text-muted"></span>\n'
+            ),
+            "gyrinx/templates/500.html": '<div class="text-muted">CDN</div>\n',
+            "gyrinx/templates/platform/layouts/base.html": (
+                '<p class="text-sm text-muted"></p>\n'
+            ),
+            "gyrinx/templates/platform/user_profile.html": (
+                '<p class="text-sm text-muted"></p>\n'
+            ),
+            "gyrinx/templates/allauth/elements/p.html": (
+                '<p class="text-muted"></p>\n'
+            ),
+            "gyrinx/templates/allauth/elements/field.html": (
+                '<div class="text-sm text-muted"></div>\n'
+            ),
+            "gyrinx/templates/errors/error.html": '<p class="text-muted"></p>\n',
+            "gyrinx/templates/404.html": '<p class="text-muted"></p>\n',
+            "gyrinx/templates/account/base_manage.html": (
+                '<p class="text-sm text-muted"></p>\n'
+            ),
+            "gyrinx/templates/admin/muted.html": '<p class="text-muted"></p>\n',
+            "docs/note.html": '<span class="text-muted"></span>\n',
+        }
+    )
+    assert code == 1
+    assert (
+        "muted-class: error: gyrinx/templates/cotton/muted.html:1: "
+        'class uses "text-muted"; write "text-secondary".'
+    ) in out
+    assert (
+        "muted-class: error: gyrinx/templates/platform/includes/muted.html:1: "
+        'class uses "text-muted"; write "text-secondary".'
+    ) in out
+    assert (
+        "muted-class: error: gyrinx/pages/templates/pages/muted.html:1: "
+        'class uses "text-muted"; write "text-secondary".'
+    ) in out
+    assert "n26/" not in out
+    assert "flatpages/default.html" not in out
+    assert "gyrinx/templates/500.html" not in out
+    assert "platform/layouts/base.html" not in out
+    assert "user_profile.html" not in out
+    assert "allauth/" not in out
+    assert "errors/error.html" not in out
+    assert "gyrinx/templates/404.html" not in out
+    assert "account/base_manage.html" not in out
+    assert "admin/muted.html" not in out
+    assert "docs/note.html" not in out
+    assert out.count("muted-class: error:") == 3
+
+    code, out = check(
+        {
+            "gyrinx/templates/cotton/muted.html": (
+                '<{% if link %}a href="{{ link }}"{% else %}span{% endif %}'
+                ' class="text-muted">x</span>\n'
+            )
+        }
+    )
+    assert code == 1
+    assert 'class uses "text-muted"; write "text-secondary".' in out
+    assert out.count("muted-class: error:") == 1
+
+    code, out = check(
+        {
+            "n23/core/templates/core/muted.html": (
+                '<span class="{% if quiet %}text-secondary{% else %}text-muted{% endif %}"></span>\n'
+                '<span class="{% if x %}text-muted{% endif %}"></span>\n'
+                "<span\n"
+                '    class="fs-7 text-muted"\n'
+                "></span>\n"
+                "<div class=\"{{ 'text-muted' }}\"></div>\n"
+                "<span class=\"{% if tone == 'text-muted' %}on{% endif %}\"></span>\n"
+            )
+        }
+    )
+    assert code == 1
+    assert "n23/core/templates/core/muted.html:1:" in out
+    assert "n23/core/templates/core/muted.html:2:" in out
+    assert "n23/core/templates/core/muted.html:4:" in out
+    assert 'class uses "text-muted"; write "text-secondary".' in out
+    assert out.count("muted-class: error:") == 4
+
+    hidden = (
+        '{# class="text-muted" #}\n'
+        "{% comment %}\n"
+        '<span class="text-muted"></span>\n'
+        "{% endcomment %}\n"
+        '<!-- <span class="text-muted"></span> -->\n'
+        '{% comment "retired" %}\n'
+        '<span class="text-muted"></span>\n'
+        "{% endcomment %}\n"
+        '<span class="text-secondary"></span>\n'
+        '<div class="btn {% if tone == "text-muted" %}on{% endif %}"></div>\n'
+        '<code>class="text-muted"</code>\n'
+        '<del class="text-secondary">text-muted</del>\n'
+    )
+    code, out = check({"n23/core/templates/core/muted.html": hidden})
+    assert code == 0, out
+
+    code, out = check(
+        {
+            "n23/core/templates/core/muted.html": (
+                "{# {% comment %} #}\n"
+                '<span class="text-muted"></span>\n'
+                "{% verbatim %}\n"
+                "{% comment %}\n"
+                '<span class="text-muted"></span>\n'
+                "{% endcomment %}\n"
+                "{% endverbatim %}\n"
+            )
+        }
+    )
+    assert code == 1
+    assert "n23/core/templates/core/muted.html:2:" in out
+    assert "n23/core/templates/core/muted.html:5:" in out
+    assert out.count("muted-class: error:") == 2
+
+    code, out = check(
+        {
+            "n23/core/templates/core/muted.html": (
+                '<span class="text-secondary" title=\'class="text-muted"\'></span>\n'
+                "{# <!-- #}\n"
+                '<span class="text-muted"></span>\n'
+                "-->\n"
+            ),
+            "n23/core/templates/core/debug/design_system.html": (
+                '<del class="text-secondary">text-muted</del>\n'
+            ),
+        }
+    )
+    assert code == 1
+    assert 'class uses "text-muted"; write "text-secondary".' in out
+    assert "debug/design_system.html" not in out
+    assert out.count("muted-class: error:") == 1
+
+    code, out = check(
+        {
+            "n23/core/templates/core/change_username.html": (
+                '{% extends "account/base_manage.html" %}\n'
+                '<p class="text-muted">Name</p>\n'
+            ),
+            "n23/core/templates/core/account_home.html": (
+                '{% extends "account/base_manage.html" %}\n'
+                '<div class="mt-1 text-sm text-muted">{{ label }}</div>\n'
+            ),
+            "n23/core/templates/admin/maintenance/n23/backfill_pins.html": (
+                "{% extends 'admin/base_site.html' %}\n<p class=\"text-muted\">Pins</p>\n"
+            ),
+            "n23/core/templates/core/page.html": (
+                '{# {% extends "admin/base_site.html" %} #}\n'
+                "{% comment %}\n"
+                '{% extends "account/base_manage.html" %}\n'
+                "{% endcomment %}\n"
+                '<span class="text-muted">Shown</span>\n'
+            ),
+        }
+    )
+    assert code == 1
+    assert "change_username.html" not in out
+    assert "account_home.html" not in out
+    assert "backfill_pins.html" not in out
+    assert "n23/core/templates/core/page.html:5:" in out
+    assert out.count("muted-class: error:") == 1
+
+    code, out = check(
+        {
+            "n23/core/templates/core/verbatim.html": (
+                '{% extends "core/layouts/base.html" %}\n'
+                "{% verbatim %}\n"
+                '{% extends "admin/base_site.html" %}\n'
+                "{% endverbatim %}\n"
+                '<span class="text-muted">Shown</span>\n'
+            )
+        }
+    )
+    assert code == 1
+    assert "n23/core/templates/core/verbatim.html:5:" in out
+    assert out.count("muted-class: error:") == 1
+
+    code, out = check(
+        {
+            "n23/core/templates/core/muted.html": (
+                "<span class=\"{{ text_muted|yesno:'text-secondary,fw-bold' }}\"></span>\n"
+                '<span class="{{ text_muted }}"></span>\n'
+                "<span class=\"{{ text_muted|default:'text-muted' }}\"></span>\n"
+                "<span class=\"{{ 'text-muted' }}\"></span>\n"
+            )
+        }
+    )
+    assert code == 1
+    assert "n23/core/templates/core/muted.html:1:" not in out
+    assert "n23/core/templates/core/muted.html:2:" not in out
+    assert "n23/core/templates/core/muted.html:3:" in out
+    assert "n23/core/templates/core/muted.html:4:" in out
+    assert out.count("muted-class: error:") == 2
+
+    code, out = check(
+        {
+            "n23/core/templates/core/muted.html": (
+                "<span class=\"{{ quiet|yesno:'text-secondary,text-muted' }}\"></span>\n"
+                "<span class=\"{{ quiet|yesno:'text-secondary,fs-7,text-muted' }}\"></span>\n"
+                "<span class=\"{{ quiet|yesno:'text-muted,text-secondary' }}\"></span>\n"
+                "<span class=\"{{ quiet|yesno:'text-secondary,fs-7' }}\"></span>\n"
+            )
+        }
+    )
+    assert code == 1
+    assert "n23/core/templates/core/muted.html:1:" in out
+    assert "n23/core/templates/core/muted.html:2:" in out
+    assert "n23/core/templates/core/muted.html:3:" in out
+    assert "n23/core/templates/core/muted.html:4:" not in out
+    assert out.count("muted-class: error:") == 3

@@ -122,4 +122,19 @@ not work — so they will not show up in manual testing.
   not scanned. `gyrinx/templates/500.html` loads Bootstrap from a CDN, which has
   no `fs-7`. `<small>`, `btn-sm`, and `form-control-sm` are other tokens.
   The design-system comparison row stays.
-- `text-secondary` for de-emphasis (not `text-muted`).
+- **De-emphasised text uses `text-secondary`.** Bootstrap `.text-muted` is
+  the deprecated utility `var(--bs-secondary-color)`. On the screen sheet
+  that variable is `lighten($secondary, 15%)` in light mode.
+  `.text-secondary` is the theme secondary colour; dark mode restyles it
+  to the same lightened value.
+  `python scripts/rule_checks.py muted-class` rejects a `text-muted` token
+  in a `class` attribute where that sheet is loaded: HTML under `n23/`,
+  `gyrinx/templates/cotton/`, `gyrinx/templates/platform/includes/`, and
+  `gyrinx/pages/templates/pages/`. N26 `text-muted` is the Tailwind colour
+  from `--color-muted` and is not scanned. The flatpage shell, account
+  pages, allauth elements, `gyrinx/templates/platform/` outside
+  `includes/`, `gyrinx/templates/errors/`, and `404.html` load that
+  Tailwind sheet. An `{% extends %}` of `account/` or `admin/` is not
+  scanned. `gyrinx/templates/500.html` is stock Bootstrap from a CDN.
+  `text-muted-extra` is another token. The struck-through word on the
+  design-system page is prose.
