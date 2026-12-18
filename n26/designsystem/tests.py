@@ -11,6 +11,7 @@ from bs4 import BeautifulSoup
 from django.contrib.auth import get_user_model
 
 from n26.core.forms import EditCampaignForm
+from n26.designsystem.catalog import COMPONENTS, GROUPS
 
 
 @pytest.fixture
@@ -23,49 +24,40 @@ def reader(client, db):
     return client
 
 
-#: A missing demo directory returns 200 and shows "No examples yet".
-#: These pages are checked by the demo sections they register.
-_DEMO_PAGES = (
-    "activity-card",
-    "button",
-    "choice-picks",
-    "filter-menu",
-    "filter-select",
-    "flair-link",
-    "founding-mark",
-    "help-popover",
-    "model-card",
-    "model-header",
-    "owned-dialog",
-    "picture-box",
-    "quick-switcher",
-    "radio-cards",
-    "roll-result",
-    "roll-table",
-    "section",
-    "select",
-    "share",
-    "stash",
-    "statline",
-    "tick-list",
-    "view-model-edit",
-)
+def test_each_component_has_its_own_address():
+    slugs = [component.slug for component in COMPONENTS]
+    assert slugs
+    assert len(slugs) == len(set(slugs))
+    anchors = [group.anchor for group in GROUPS]
+    assert len(anchors) == len(set(anchors))
 
 
-def test_component_pages_render_their_registered_demos(reader):
-    """A missing demo directory returns a fallback page instead of an error."""
-    from n26.designsystem.demos import demos_for
+@pytest.mark.parametrize("component", COMPONENTS, ids=lambda component: component.slug)
+def test_component_pages_render_their_registered_demos(reader, component):
+    """An empty preview can still have a heading, source and a successful response."""
+    response = reader.get(f"/n26/design/c/{component.slug}/")
+    assert response.status_code == 200
+    page = BeautifulSoup(response.content, "html.parser")
+    demos = component.demos
+    assert demos
+    assert len(page.select(".demo-canvas")) == len(demos)
+    for demo in demos:
+        sections = page.find_all(id=demo.dom_id)
+        assert len(sections) == 1, demo.template_name
+        canvas = sections[0].select_one(".demo-canvas")
+        assert canvas is not None, demo.template_name
+        if (component.slug, demo.slug) == ("post-cycle-summary", "empty"):
+            # A viewer with no eligible gangs sees no section at all.
+            assert not canvas.decode_contents().strip()
+        else:
+            assert canvas.find() is not None, demo.template_name
+        assert demo.source, demo.template_name
+        assert (
+            sections[0].select_one("code.highlight").get_text().strip() == demo.source
+        )
 
-    for slug in _DEMO_PAGES:
-        response = reader.get(f"/n26/design/c/{slug}/")
-        assert response.status_code == 200, slug
-        page = response.content.decode()
-        demos = demos_for(slug)
-        assert demos, slug
-        assert "No examples yet" not in page, slug
-        for demo in demos:
-            assert f'id="{demo.dom_id}"' in page, (slug, demo.slug)
 
+def test_model_edit_and_print_previews_render(reader):
     for path in (
         "/n26/design/view/view-model-edit/",
         "/n26/design/print/sheet/?specimen=cards",
@@ -786,8 +778,6 @@ class TestTheArrivalBlockPage:
 
 class TestCatalogueAPIs:
     def test_every_registered_component_and_part_has_readable_source(self):
-        from n26.designsystem.catalog import COMPONENTS
-
         assert COMPONENTS
         for component in COMPONENTS:
             assert component.api is not None, component.slug
