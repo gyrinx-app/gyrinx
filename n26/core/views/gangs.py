@@ -905,7 +905,7 @@ def mark_fighter(request, pk):
                         op.remove(root, note=f"lost with {miniature.name}")
             op.set_status(miniature, status)
     except Refusal as refusal:
-        return _confirmation_error(request, str(refusal), back_url)
+        return _confirmation_error(request, refusal.public_message, back_url)
     record(request, N26Noun.MODEL, EventVerb.UPDATE, miniature, status=status, kit=kit)
     messages.success(request, f"{miniature.name} is now {status_label_for(miniature)}.")
     return _confirmation_saved(request, back_url)
@@ -990,7 +990,7 @@ def pay_ransom(request, pk):
                 raise Refusal("Say whether the ransom was paid.")
     except Refusal as refusal:
         return _confirmation_error(
-            request, str(refusal), f"{sheet_url}?ransom={miniature.pk}"
+            request, refusal.public_message, f"{sheet_url}?ransom={miniature.pk}"
         )
     record(request, N26Noun.MODEL, EventVerb.UPDATE, miniature, ransom=outcome)
     if outcome == "paid":
