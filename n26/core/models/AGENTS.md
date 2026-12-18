@@ -20,8 +20,9 @@ explanations.
   Any other membership creator must do the same.
 - Deleting a membership assignment also deletes its `Miniature`. Removing a
   model from a gang archives the membership instead.
-- Import every settings-group model from `models/__init__.py` so it registers
-  itself in `SETTING_GROUPS`.
+- Import every `@setting_group` model from `models/__init__.py`. The decorator
+  registers the class in `SETTING_GROUPS` when that import runs.
+  `python scripts/rule_checks.py setting-groups` checks the import.
 - Readers opt into `archived=False`; it is never a default manager filter.
 - An assignment with `removes=True` is never displayed as a line.
   `assemble()` keeps it in `Card.removals`, but direct database readers must

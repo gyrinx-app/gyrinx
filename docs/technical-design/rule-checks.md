@@ -5,7 +5,7 @@ pull request. The guidance is the `AGENTS.md` files, `.agents/skills/`,
 `.github/instructions/`, and `.github/copilot-instructions.md`. This
 document is the target shape: one catalogue, the tool that already expresses
 each kind of rule, and one small runner for what those tools cannot say.
-Steps 1, 2, and 4 through 19 have landed; the inventory records what is wired now.
+Steps 1, 2, and 4 through 20 have landed; the inventory records what is wired now.
 
 ## Inventory
 
@@ -41,6 +41,7 @@ is still custom code; it is one program instead of a new script per rule.
 | `scripts/rule_checks.py` `gallery-template` | AST of non-empty `template` string literals on `Component` and `Part` in `n26/designsystem/catalog.py`, checked as files | pre-commit `rule-checks` via `scripts/rule_checks.sh`; ci-checks; `gyrinx/tests/test_rule_checks.py` | Landed. Roots match `designsystem.introspect`: `n26/core/templates/cotton/ui/`, `n26/core/templates/cotton/`, and installed `django-cotton-ui` `templates/cotton/ui/`. An empty path is not a file. |
 | `scripts/rule_checks.py` `n26-apps` | AST of `AppConfig.name` and `label` in the three `n26/*/apps.py` files, and of `INSTALLED_APPS` in `gyrinx/settings.py` | pre-commit `rule-checks` via `scripts/rule_checks.sh`; ci-checks; `gyrinx/tests/test_rule_checks.py` | Landed. Labels `n26`, `library`, and `designsystem`. `n26.core` before `django_cotton_ui`. |
 | `scripts/rule_checks.py` `spec-within` | AST of `within=` on `Spec(...)` in `n26/library/specs.py` against `LEAF_KINDS` string values in `n26/library/views.py` | pre-commit `rule-checks` via `scripts/rule_checks.sh`; ci-checks; `gyrinx/tests/test_rule_checks.py` | Landed. `create_slot` is the named exception. A custom view that forgets `carrier=` is outside the check. |
+| `scripts/rule_checks.py` `setting-groups` | AST of module-level `@setting_group` classes under `n26/core/models/` against name imports in `n26/core/models/__init__.py` | pre-commit `rule-checks` via `scripts/rule_checks.sh`; ci-checks; `gyrinx/tests/test_rule_checks.py` | Landed. Bare or called, a name or an attribute. `__all__` is not the import. A sibling name from the same module does not stand in for this class. |
 | `performance_view_queries.json` | exact query-count snapshot | pytest `n23/core/tests/test_performance_view_queries.py` | No. Needs a request. |
 | N26 query-growth tests | count stays flat as the gang grows | pytest under `n26/tests/` | No. |
 | `n26.E001`–`n26.E004` | app registry: assignable columns and condition relations | registered in `AppConfig.ready()`; `manage check` and `runserver` execute them | No. Django checks in `n26/core/checks.py`. |
@@ -238,6 +239,20 @@ the named exception: the scratch page has no slot type. A custom view
 that reuses a `within=` spec and forgets `carrier=` is outside the
 check. It does not import Django.
 
+### Setting groups
+
+`python scripts/rule_checks.py setting-groups` reads module-level classes
+under `n26/core/models/` whose decorator name or attribute is
+`setting_group`, bare or called. Each class must be imported by that
+name from its own module in `n26/core/models/__init__.py`. Django imports
+the package, and the decorator runs when the class statement does. A
+name only in `__all__` does not run it. An import inside a function or
+`if TYPE_CHECKING` does not either, and a star import does not name the
+class. Another name imported from the same module does execute the
+class; the check still requires this class's name, which is how the
+package imports it. A decorator whose name is not `setting_group` is
+outside the check. It does not import Django.
+
 ### Ratchets, baselines, discovering guards
 
 A raw-markup ceiling fails when a count rises, and fails when it falls
@@ -345,7 +360,7 @@ count ratchets, the Cotton parser, the Alpine weights, microcopy's warn
 scan, `cotton-newline` (a component file's trailing byte), the `|safe`
 scan, gallery demo directory names, gallery demo `{% extends %}` tags,
 gallery demo metadata comments and layout values, catalog template paths, N26 app labels plus
-Cotton UI order,
+Cotton UI order, `@setting_group` imports,
 `{#` comments that cross a line or never close, and the opening
 `{% comment %}` block on an N26 Cotton component.
 
@@ -440,7 +455,7 @@ pytest). Keep both so skipping the hook still fails CI.
 | Import and seam bans | `[tool.importlinter]` in `pyproject.toml` |
 | Scoped API ban | `n26/core/ruff.toml` extending the root Ruff config |
 | Structural Python | `scripts/rule_checks/ast-grep/<id>.yml` |
-| Ratchet, Cotton, Alpine, microcopy, bytes, `\|safe`, gallery demo paths, gallery demo `{% extends %}`, gallery demo metadata comments and layout values, catalog template paths, multiline and unclosed `{#` comments, N26 cotton opening `{% comment %}` | `scripts/rule_checks/rules/<id>.py` |
+| Ratchet, Cotton, Alpine, microcopy, bytes, `\|safe`, gallery demo paths, gallery demo `{% extends %}`, gallery demo metadata comments and layout values, catalog template paths, multiline and unclosed `{#` comments, N26 cotton opening `{% comment %}`, `@setting_group` imports | `scripts/rule_checks/rules/<id>.py` |
 | Registry agreement | the app's `checks.py`, id kept (`n26.E001`) |
 | Request query budget | the pytest that already owns it |
 
@@ -457,6 +472,7 @@ Root `AGENTS.md` links this file beside `docs/developing-gyrinx/testing.md`:
 `n26/AGENTS.md` links the import contracts. The cotton, raw-markup, newline,
 `|safe`, and `hash-comment` pointers stay in `n23/core/templates/AGENTS.md`.
 `cotton-comment` stays in `n26/core/templates/AGENTS.md`.
+`setting-groups` stays in `n26/core/models/AGENTS.md`.
 
 ## Migration
 
@@ -675,6 +691,19 @@ scripts it deletes. Do not combine them.
     keep that sort numeric through 99. `demos/refinement/` is not a
     catalog slug, and its filenames still have to match. Nested files
     are included. The same examples and hook cover it.
+20. **Setting groups.** Done. `setting-groups`
+    (`scripts/rule_checks/rules/setting_groups.py`) reads module-level
+    classes under `n26/core/models/` decorated with `@setting_group`
+    (bare or called, a name or an attribute). Each class must be
+    imported by name from its module in `n26/core/models/__init__.py`.
+    Django imports that package, and the decorator runs when the class
+    statement does. A name only in `__all__` does not run it. An import
+    inside a function or `if TYPE_CHECKING` does not either. Another
+    name imported from the same module does execute the class; the check
+    still requires this class's name. `--self-test` uses
+    `scripts/rule_checks/examples/setting-groups/`. The same `rule-checks`
+    hook and ci-checks step run it. The hook's `files` pattern includes
+    `n26/core/models/`.
 
 Reactor, separately: island and tooling imports, and any change to
 `check_n26_design.mjs`.
