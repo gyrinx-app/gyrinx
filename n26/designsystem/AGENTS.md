@@ -63,8 +63,11 @@ or another introductory block. Review the shell as well as its examples.
 <c-ui.badge variant="solid" color="green">solid</c-ui.badge>
 ```
 
-- Metadata is a run of `{# key: value #}` comments at the top: `title`,
-  `note`, `layout` (`row` default, `col`, or `full` for whole screens).
+- Metadata is a leading run of `{# key: value #}` comments.
+  `python scripts/rule_checks.py gallery-meta` rejects a key other than
+  `title`, `note`, or `layout`. `demos.py` stops on the first line that
+  does not match, so a typo drops that key and any later ones. `layout`
+  is `row` (the default), `col`, or `full`.
 - The body is a copy-pasteable fragment.
   `python scripts/rule_checks.py gallery-extends` rejects `{% extends %}`:
   the gallery includes the file, and that tag replaces the demo with a
