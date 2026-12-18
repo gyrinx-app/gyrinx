@@ -33,8 +33,9 @@ REMOVED = {
 }
 # A whole class token "bi" followed by a "bi-…" token. "bi-pencil" and
 # "col-bi" do not match. A quote counts: {{ 'bi bi-pencil' }} still emits
-# the two classes. A same-line {{ }} may finish the icon name.
-_BAD = re.compile(r"""(?:^|[\s"'])(bi\s+bi-[\w-]*(?:\{\{.*?\}\})?)""")
+# the two classes. } closes a {% %} tag, so {% else %}bi bi-plus-circle
+# is the same pair. A same-line {{ }} may finish the icon name.
+_BAD = re.compile(r"""(?:^|[\s"'\}])(bi\s+bi-[\w-]*(?:\{\{.*?\}\})?)""")
 # Exact removed names. } closes a {% %} tag, so {% else %}bi-plus-circle
 # still emits the class. A same-line {{ }} may finish the token.
 _REMOVED = re.compile(

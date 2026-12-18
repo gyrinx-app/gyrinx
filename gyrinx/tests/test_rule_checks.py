@@ -1963,6 +1963,25 @@ def test_icon_class_rejects_removed_circle_icons(tmp_path, monkeypatch, capsys):
     assert 'write "bi-plus-circle"' not in out
     assert out.count("icon-class: error:") == 5
 
+    code, out = check(
+        {
+            "n23/core/templates/core/icon.html": (
+                '<i class="{% if on %}bi bi-plus-circle{% else %}bi bi-pencil{% endif %}"></i>\n'
+                '<i class="{% else %}bi bi-plus-lg"></i>\n'
+            )
+        }
+    )
+    assert code == 1
+    assert (
+        'class uses "bi bi-plus-circle"; write "bi-plus-lg". '
+        "The icon is the hyphenated class. bi-plus-circle is removed."
+    ) in out
+    assert 'class uses "bi bi-pencil"; write "bi-pencil".' in out
+    assert 'class uses "bi bi-plus-lg"; write "bi-plus-lg".' in out
+    assert 'write "bi-plus-circle"' not in out
+    assert "bi bi-plus-lg" in out
+    assert out.count("icon-class: error:") == 3
+
     hidden = (
         '{# class="bi-plus-circle" #}\n'
         "{% comment %}\n"

@@ -184,7 +184,9 @@ imports stay with Reactor.
   `python scripts/rule_checks.py icon-class` rejects `bi bi-` and those
   exact names inside a `class` attribute in `*.html` under `gyrinx/`,
   `n23/`, and `n26/`. A `bi bi-` whose name is removed is one finding, and
-  it names the `lg` replacement. Prose, `<code>`, `{# #}`, `{% comment %}`,
+  it names the `lg` replacement. A `}` that closes `{% %}` is a token
+  boundary, so `{% else %}bi bi-plus-circle` is that same finding. Prose,
+  `<code>`, `{# #}`, `{% comment %}`,
   and `<!-- -->` are not that attribute. `{% verbatim %}` is rendered text,
   so a class there still fails. A token inside `{% %}` is not a class
   token. `scripts/lint_templates.py` matches the same classes and is not run.
@@ -744,6 +746,9 @@ scripts it deletes. Do not combine them.
     `bi-check-circle-fill` and `bi-plus-circle-fill` are different names.
     `class="bi bi-plus-circle"` is one finding, and it names `bi-plus-lg`:
     a second finding would tell the author to write the removed name.
+    A `}` that closes `{% %}` is a token boundary, so
+    `{% else %}bi bi-plus-circle` is that same finding and does not leave
+    `bi bi-plus-lg` behind.
     Prose, `<code>`, `{# #}`, `{% comment %}`, and `<!-- -->`
     are not that attribute. The comment closer is the exact tag
     `{% endcomment %}`. A `{# #}` that contains `{% comment %}` does not
