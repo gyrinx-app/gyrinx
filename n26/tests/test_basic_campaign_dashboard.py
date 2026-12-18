@@ -466,3 +466,27 @@ def test_income_reset_restores_the_minimum_from_a_legacy_zero(client, dashboard)
     assert client.post(href, {"adjust": 1, "reset": 1}).status_code == 302
     assert CounterValue.objects.get(assignment=assignment).value == 3
     assert (income(gang).value, income(gang).tallied) == (33, 3)
+
+
+def test_income_commands_review_changed_contributions_and_replay_reset(
+    client, dashboard
+):
+    _, gang, holding, _, _ = dashboard
+    url = reverse("n26-tally", args=[gang.assignments.get(counter__name="Income").pk])
+
+    def submit(data):
+        return client.post(url, {"adjust": "1", **data}, HTTP_ACCEPT="application/json")
+
+    data = {"request_key": str(uuid4()), "baseline": "30:0", "value": "35"}
+    unassign_asset(holding)
+    conflict = submit(data)
+    assert conflict.status_code == 409 and conflict.json()["current"] == {
+        "value": 10,
+        "recorded": 0,
+    }
+    assert income(gang).value == 10
+    assert submit({**data, "baseline": "10:0"}).json()["recorded"] == 25
+    reset = {"request_key": str(uuid4()), "baseline": "35:25", "reset": "1"}
+    assert submit(reset).json()["value"] == 10
+    assert submit(reset).json()["value"] == 10
+    assert income(gang).tallied == 0

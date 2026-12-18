@@ -261,30 +261,37 @@ def test_the_owner_sheets_use_async_counter_controls(client, setup):
             assert form["hx-swap"] == "none"
 
 
+@pytest.mark.parametrize("json_command", [True, False])
 @pytest.mark.parametrize("preferences", ["", "?sort=-counter-0&group="])
 def test_the_async_counter_update_adds_no_queries_as_campaign_gangs_grow(
-    client, setup, gang_type, preferences
+    client, setup, gang_type, preferences, json_command
 ):
     arbitrator, player, campaign, _, held = setup
     payload = {
         "change": 1,
         "back": reverse("n26-campaign", args=[campaign.pk]) + preferences,
     }
-    client.post(address(held), payload, HTTP_HX_REQUEST="true")
+
+    def save():
+        from uuid import uuid4
+
+        if json_command:
+            return client.post(
+                address(held),
+                {**payload, "adjust": 1, "table": 1, "request_key": str(uuid4())},
+                HTTP_ACCEPT="application/json",
+            )
+        return client.post(address(held), payload, HTTP_HX_REQUEST="true")
+
+    save()
     with CaptureQueriesContext(connection) as few:
-        assert (
-            client.post(address(held), payload, HTTP_HX_REQUEST="true").status_code
-            == 200
-        )
+        assert save().status_code == 200
     for number in range(6):
         other = found_gang(f"Other gang {number}", gang_type, owner=player)
         with campaign_operation(campaign, actor=arbitrator) as op:
             op.add_gang(other)
     with CaptureQueriesContext(connection) as many:
-        assert (
-            client.post(address(held), payload, HTTP_HX_REQUEST="true").status_code
-            == 200
-        )
+        assert save().status_code == 200
     assert len(many) <= len(few)
 
 
@@ -709,3 +716,78 @@ def test_more_campaign_label_options_do_not_add_queries_to_the_dialog_refresh(
         == 14
     )
     assert len(larger) <= len(first)
+
+
+def test_counter_adjustment_replays_once_and_refreshes_the_table(
+    client, setup, endpoint_result
+):
+    from uuid import uuid4
+
+    _, _, campaign, gang, held = setup
+    back = reverse("n26-campaign", args=[campaign.pk]) + "?sort=-rating#gangs"
+    options = {"HTTP_ACCEPT": "application/json"}
+    page = client.get(address(held), {"back": back}, **options).json()["page"]
+    data = {
+        "adjust": "1",
+        "change": "5",
+        "request_key": page["requestKey"],
+        "back": back,
+        "table": "1",
+    }
+    for _ in range(2):
+        result = endpoint_result(client.post(address(held), data, **options))
+        assert result["value"] == 10
+        assert any(
+            cell and cell["value"] == 10 and cell["name"] == "Meat"
+            for cell in result["table"]["gangs"][0]["counters"]
+        )
+    assert events(held).count() == 1
+    assert (
+        client.post(address(held), {**data, "change": "4"}, **options).status_code
+        == 409
+    )
+    endpoint_result(
+        client.post(address(held), {**data, "request_key": str(uuid4())}, **options)
+    )
+    assert reading(gang).value == 15
+    assert events(held).count() == 2
+
+
+def test_create_counter_retries_and_reports_duplicate_names(
+    client, setup, endpoint_result, task_queue
+):
+    from uuid import uuid4
+
+    from gyrinx.site.models import Availability, FeatureFlag
+    from n26.flags import BUILT_IN_PROPAGATION
+
+    FeatureFlag.objects.create(
+        slug=BUILT_IN_PROPAGATION,
+        name="Built-in propagation",
+        availability=Availability.EVERYONE,
+    )
+    _, _, campaign, gang, _ = setup
+    url = reverse("n26-campaign-add-counter", args=[campaign.pk])
+    data = {"name": "Fuel", "opening": "7", "request_key": str(uuid4())}
+    with task_queue.capture():
+        for _ in range(2):
+            result = endpoint_result(
+                client.post(url, data, HTTP_ACCEPT="application/json")
+            )
+            assert (
+                result["nextUrl"]
+                == reverse("n26-campaign", args=[campaign.pk]) + "#gangs"
+            )
+    task_queue.deliver_all()
+    assert [
+        line.value
+        for line in render_gang(gang).campaign.counters
+        if line.name == "Fuel"
+    ] == [7]
+    assert campaign.additions.built_in_members.filter(counter__name="Fuel").count() == 1
+    refused = client.post(
+        url, {**data, "request_key": str(uuid4())}, HTTP_ACCEPT="application/json"
+    )
+    assert (
+        refused.status_code == 422 and "already" in refused.json()["errors"]["name"][0]
+    )

@@ -294,5 +294,30 @@
     ],
     "django_test": "n26/core/test_views_gang_sheet.py::TestStashActions::test_sheet_sale_uses_the_stash_command_once",
     "react_test": "n26/frontend/islands/equip/Equip.test.tsx::a confirmed sheet sale returns to the gang"
+  },
+  "Campaign counters / create": {
+    "page": "n26-campaign-add-counter",
+    "mount": "n26/core/templates/n26/add_counter.html#campaign-addition",
+    "endpoint": "n26-campaign-add-counter#write",
+    "success": "navigate",
+    "client_sites": [
+      "n26/frontend/islands/campaign-addition/CampaignAddition.tsx#NewCounter useWorkflowForm",
+      "n26/frontend/islands/campaign-addition/CampaignAddition.tsx#NewCounter form CommandFormPage command",
+      "n26/frontend/ui/CommandFormPage.tsx#CommandFormPage form WorkflowPage save"
+    ],
+    "django_test": "n26/tests/test_campaign_counter_adjustment.py::test_create_counter_retries_and_reports_duplicate_names",
+    "react_test": "n26/frontend/islands/campaign-addition/CampaignAddition.test.tsx::keeps the starting value when a counter name is taken"
+  },
+  "Campaign counters / adjust": {
+    "page": "n26-tally",
+    "mount": "n26/core/templates/n26/adjust_counter.html#counter-adjustment",
+    "endpoint": "n26-tally#write",
+    "success": "in-place",
+    "client_sites": [
+      "n26/frontend/ui/CounterAdjustment.tsx#AdjustmentPage useWorkflowForm",
+      "n26/frontend/ui/CounterAdjustment.tsx#AdjustmentPage form WorkflowPage submit"
+    ],
+    "django_test": "n26/tests/test_campaign_counter_adjustment.py::test_counter_adjustment_replays_once_and_refreshes_the_table",
+    "react_test": "n26/frontend/islands/counter-adjustment/CounterAdjustment.test.tsx::saves twice with new keys and clears the confirmed change"
   }
 }

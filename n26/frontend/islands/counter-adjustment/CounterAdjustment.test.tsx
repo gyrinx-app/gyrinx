@@ -1,7 +1,7 @@
 import { fireEvent, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { describe, expect, it } from "vitest";
-import { CounterAdjustment } from "./CounterAdjustment";
+import { describe, expect, it, vi, afterEach } from "vitest";
+import { CounterAdjustment } from "../../ui/CounterAdjustment";
 
 const props = { value: 5, recorded: 2, change: "", errors: [], maximum: 1000 };
 
@@ -165,6 +165,8 @@ it("keeps a legacy below-minimum balance preview consistent with its displayed f
 });
 
 const page = {
+    requestKey: "key",
+    recoveryKey: "tally",
     title: "Edit Meat",
     action: "/n26/counters/meat/tally/",
     csrfToken: "csrf",
@@ -229,6 +231,8 @@ it("posts an income total and a reset from the counter page", () => {
 
 it("shows the pending state on Reset adjustment and still posts reset", async () => {
     const user = userEvent.setup();
+    const send = vi.fn().mockReturnValue(new Promise(() => {}));
+    vi.stubGlobal("fetch", send);
     render(
         <CounterAdjustment
             {...props}
@@ -245,9 +249,7 @@ it("shows the pending state on Reset adjustment and still posts reset", async ()
         name: "Save",
     });
     await user.click(reset);
-    // A disabled submit button is omitted from the POST. The hidden marker
-    // is what the browser still sends after Reset becomes pending.
-    expect(new FormData(reset.form!).get("reset")).toBe("1");
+    expect(send.mock.calls[0][1].body.get("reset")).toBe("1");
     expect(reset.name).toBe("reset");
     expect(reset.value).toBe("1");
     expect(reset.getAttribute("aria-busy")).toBe("true");
@@ -290,4 +292,33 @@ it("includes the recorded minimum when editing an income total", () => {
             }) as HTMLButtonElement
         ).disabled,
     ).toBe(true);
+});
+
+afterEach(() => {
+    sessionStorage.clear();
+    vi.unstubAllGlobals();
+});
+it("saves twice with new keys and clears the confirmed change", async () => {
+    const send = vi.fn().mockImplementation(async (_, options) =>
+        Response.json({
+            requestKey: options.body.get("request_key"),
+            value: 5 + send.mock.calls.length * 5,
+            recorded: 2 + send.mock.calls.length * 5,
+        }),
+    );
+    vi.stubGlobal("fetch", send);
+    render(<CounterAdjustment {...props} page={page} />);
+    for (const total of [10, 15]) {
+        fireEvent.change(screen.getByRole("spinbutton"), {
+            target: { value: "5" },
+        });
+        fireEvent.click(screen.getByRole("button", { name: "Save" }));
+        expect(
+            await screen.findByText("Meat is now " + total + "."),
+        ).toBeTruthy();
+        expect(screen.getByRole("spinbutton")).toHaveProperty("value", "");
+    }
+    expect(send.mock.calls[0][1].body.get("request_key")).not.toBe(
+        send.mock.calls[1][1].body.get("request_key"),
+    );
 });

@@ -10,6 +10,18 @@ export function mount(element: HTMLElement, props: CampaignGangsProps) {
     const releaseDialogs = registerCampaignDialogLifecycle();
     const dispose = mountRoot(element, CampaignGangs, {
         ...props,
+        async loadCounter(href: string) {
+            const response = await fetch(href, {
+                headers: { Accept: "application/json" },
+                redirect: "error",
+                cache: "no-store",
+            });
+            if (!response.ok) throw new Error("Counter unavailable");
+            const data = await response.json();
+            if (!data.page?.requestKey)
+                throw new Error("Missing counter details");
+            return data;
+        },
         onOpenDialog: (href: string) => openCampaignDialog(source, href),
     });
     return () => {

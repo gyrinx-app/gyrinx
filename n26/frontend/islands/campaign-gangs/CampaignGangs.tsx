@@ -1,6 +1,11 @@
+import {
+    CounterAdjustment,
+    type CounterAdjustmentProps,
+} from "../../ui/CounterAdjustment";
 import { useEffect, useId, useRef, useState, type MouseEvent } from "react";
 import {
     Text,
+    Alert,
     ActionMenu,
     Artwork,
     Badge,
@@ -38,10 +43,14 @@ function ordinaryClick(event: MouseEvent<HTMLAnchorElement>) {
 }
 
 export function CampaignGangs(
-    props: CampaignGangsProps & {
+    initial: CampaignGangsProps & {
+        loadCounter?: (href: string) => Promise<CounterAdjustmentProps>;
         onOpenDialog: (href: string) => Promise<void>;
     },
 ) {
+    const [props, setProps] = useState(initial);
+    const [counter, setCounter] = useState<CounterAdjustmentProps>();
+    const [message, setMessage] = useState("");
     const [view, setView] = useState<View>({
         sort: props.sort,
         group: props.group,
@@ -68,7 +77,7 @@ export function CampaignGangs(
             counterLinks.current
                 .get(props.focusCounter)
                 ?.focus({ preventScroll: true });
-    }, [props.focusCounter]);
+    }, [props]);
     useEffect(() => {
         const restore = () => setView(readView(props, window.location.search));
         window.addEventListener("popstate", restore);
@@ -122,7 +131,11 @@ export function CampaignGangs(
         window.dispatchEvent(new Event("n26:location-changed"));
         setView(next);
     }
-    async function open(event: MouseEvent<HTMLAnchorElement>, href: string) {
+    async function open(
+        event: MouseEvent<HTMLAnchorElement>,
+        href: string,
+        editingCounter = false,
+    ) {
         if (!ordinaryClick(event)) return;
         event.preventDefault();
         if (opening.current || externalRequests.current.size > 0) return;
@@ -130,7 +143,16 @@ export function CampaignGangs(
         setPending(href);
         setError("");
         try {
-            await runCampaignDialog(() => props.onOpenDialog(href));
+            const load = props.loadCounter;
+            if (editingCounter && load) {
+                await runCampaignDialog(async () => {
+                    const editor = await load(href);
+                    if (alive.current) {
+                        setCounter(editor);
+                        setMessage("");
+                    }
+                });
+            } else await runCampaignDialog(() => props.onOpenDialog(href));
         } catch {
             if (alive.current)
                 setError(
@@ -320,7 +342,7 @@ export function CampaignGangs(
                                                 aria-label={`Edit ${counter.name} for ${gang.name}`}
                                                 aria-disabled={pending === href}
                                                 onClick={(event) =>
-                                                    void open(event, href)
+                                                    void open(event, href, true)
                                                 }
                                             >
                                                 <Icon
@@ -438,36 +460,70 @@ export function CampaignGangs(
         );
     }
     return (
-        <SortableTable
-            id={id}
-            label="Campaign gangs"
-            view={view}
-            columns={[
-                ...columns,
-                {
-                    token: "actions",
-                    label: "Actions",
-                    sortable: false,
-                    hiddenLabel: true,
-                    className: "w-0",
-                },
-            ]}
-            sortOptions={sorts}
-            groupOptions={props.labels}
-            groups={groups.map((group) => ({
-                ...group,
-                rows: group.gangs,
-                countLabel: `${group.gangs.length} gang${group.gangs.length === 1 ? "" : "s"}`,
-            }))}
-            onViewChange={change}
-            viewHref={(next) => viewHref(props.href, next, "gangs")}
-            renderRows={(gangs, groupId) =>
-                gangs.map((gang) => gangRows(gang, groupId))
-            }
-            disabled={busy}
-            mobileCards
-            error={error}
-            empty="No gangs in this campaign yet."
-        />
+        <>
+            {message && <Alert tone="success">{message}</Alert>}
+            {counter && (
+                <CounterAdjustment
+                    {...counter}
+                    dismiss={() => setCounter(undefined)}
+                    onSaved={(table, total) => {
+                        setCounter(undefined);
+                        if (
+                            table &&
+                            typeof table === "object" &&
+                            "gangs" in table &&
+                            Array.isArray(table.gangs)
+                        ) {
+                            setProps({
+                                ...initial,
+                                ...(table as CampaignGangsProps),
+                                sort: view.sort,
+                                group: view.group,
+                            });
+                            setMessage(
+                                counter.page?.title.replace(/^Edit /, "") +
+                                    " is now " +
+                                    total +
+                                    (counter.isIncome ? "¢." : "."),
+                            );
+                        } else
+                            setError(
+                                "Saved. Reload the campaign to see the new total.",
+                            );
+                    }}
+                />
+            )}
+            <SortableTable
+                id={id}
+                label="Campaign gangs"
+                view={view}
+                columns={[
+                    ...columns,
+                    {
+                        token: "actions",
+                        label: "Actions",
+                        sortable: false,
+                        hiddenLabel: true,
+                        className: "w-0",
+                    },
+                ]}
+                sortOptions={sorts}
+                groupOptions={props.labels}
+                groups={groups.map((group) => ({
+                    ...group,
+                    rows: group.gangs,
+                    countLabel: `${group.gangs.length} gang${group.gangs.length === 1 ? "" : "s"}`,
+                }))}
+                onViewChange={change}
+                viewHref={(next) => viewHref(props.href, next, "gangs")}
+                renderRows={(gangs, groupId) =>
+                    gangs.map((gang) => gangRows(gang, groupId))
+                }
+                disabled={busy}
+                mobileCards
+                error={error}
+                empty="No gangs in this campaign yet."
+            />
+        </>
     );
 }
