@@ -429,7 +429,7 @@ export function Equip(initial: EquipProps) {
                     {loading ? "Loading equipment details…" : ""}
                 </StatusText>
                 <div className="mt-6 grid grid-cols-1 gap-x-6 gap-y-4 md:grid-cols-[11rem_minmax(0,1fr)]">
-                    <aside className="flex flex-col gap-4 self-start">
+                    <aside className="flex min-w-0 w-full flex-col gap-4 self-start">
                         <EquipmentRail tabs={page.scopeTabs} />
                         {page.model && (
                             <EquipmentBudget
@@ -438,7 +438,7 @@ export function Equip(initial: EquipProps) {
                             />
                         )}
                         {page.scope === "all" && (
-                            <div className="self-start rounded-box border border-box-border p-3">
+                            <div className="w-full min-w-0 rounded-box border border-box-border p-3">
                                 <Text variant="small-label">
                                     Every item in the library
                                 </Text>
@@ -452,7 +452,7 @@ export function Equip(initial: EquipProps) {
                             </div>
                         )}
                         {page.postIsShut && page.tradePointsHref && (
-                            <div className="self-start rounded-box border border-box-border p-3">
+                            <div className="w-full min-w-0 rounded-box border border-box-border p-3">
                                 <Text variant="small-label">
                                     Not tracking trade points
                                 </Text>
@@ -466,6 +466,7 @@ export function Equip(initial: EquipProps) {
                                             size="xs"
                                             disabled
                                             aria-describedby="equip-visit-reason"
+                                            className="w-full min-w-0 whitespace-normal! text-left"
                                         >
                                             Set up Trading Post visit →
                                         </Button>
@@ -484,6 +485,7 @@ export function Equip(initial: EquipProps) {
                                         href={page.tradePointsHref}
                                         size="xs"
                                         variant="primary"
+                                        className="w-full min-w-0 whitespace-normal! text-left"
                                     >
                                         Set up Trading Post visit →
                                     </ButtonLink>
@@ -498,6 +500,7 @@ export function Equip(initial: EquipProps) {
                                     href={page.tradePointsHref}
                                     size="sm"
                                     variant="text"
+                                    className="min-w-0 whitespace-normal! text-left"
                                 >
                                     Track TP spend by starting an action →
                                 </ButtonLink>

@@ -278,6 +278,48 @@ test("commands preserve the dismissed-choice URL flag through an authoritative r
     );
 });
 
+test("trade point prompts in the equipment rail stay inside the sidebar", () => {
+    const open = render(<Equip {...page} />);
+    const track = screen.getByRole("link", {
+        name: "Track TP spend by starting an action →",
+    });
+    const aside = track.closest("aside");
+    expect(aside?.className).toContain("min-w-0");
+    expect(track.className).toContain("whitespace-normal");
+    expect(track.className).toContain("min-w-0");
+    open.unmount();
+
+    const shut = render(<Equip {...page} postIsShut />);
+    const visit = screen.getByRole("link", {
+        name: "Set up Trading Post visit →",
+    });
+    expect(visit.className).toContain("whitespace-normal");
+    expect(visit.className).toContain("min-w-0");
+    expect(visit.parentElement?.className).toContain("min-w-0");
+    shut.unmount();
+
+    const blockedView = render(
+        <Equip {...page} postIsShut foundingBlocksVisit />,
+    );
+    const blocked = screen.getByRole("button", {
+        name: "Set up Trading Post visit →",
+    });
+    expect(blocked.className).toContain("whitespace-normal");
+    expect(blocked.className).toContain("min-w-0");
+    blockedView.unmount();
+
+    const budgeted = render(<Equip {...page} model={model} />);
+    const allowance = screen.getByText("Personal trade points").parentElement;
+    expect(allowance?.className).toContain("min-w-0");
+    expect(allowance?.className).toContain("w-full");
+    budgeted.unmount();
+
+    render(<Equip {...page} scope="all" />);
+    const library = screen.getByText("Every item in the library").parentElement;
+    expect(library?.className).toContain("min-w-0");
+    expect(library?.className).toContain("w-full");
+});
+
 test("a closed Trading Post has one visit action and an open visit has none", () => {
     const first = render(<Equip {...page} postIsShut />);
     expect(screen.getByText("Not tracking trade points")).toBeTruthy();
