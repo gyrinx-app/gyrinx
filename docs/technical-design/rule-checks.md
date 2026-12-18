@@ -5,7 +5,7 @@ pull request. The guidance is the `AGENTS.md` files, `.agents/skills/`,
 `.github/instructions/`, and `.github/copilot-instructions.md`. This
 document is the target shape: one catalogue, the tool that already expresses
 each kind of rule, and one small runner for what those tools cannot say.
-Steps 1, 2, and 4 through 21 have landed; the inventory records what is wired now.
+Steps 1, 2, and 4 through 22 have landed; the inventory records what is wired now.
 
 ## Inventory
 
@@ -35,7 +35,7 @@ is still custom code; it is one program instead of a new script per rule.
 | `scripts/rule_checks.py` `cotton-newline` | file bytes of `gyrinx/templates/cotton/`, and of N26 components that say "This renders inline", end without `\n` | pre-commit `rule-checks` via `scripts/rule_checks.sh`; ci-checks; `gyrinx/tests/test_rule_checks.py` | Landed. Block components under `n26/core/templates/cotton/` may end with a newline. `n26/flair/staff.html` omits the newline and does not say the sentence, so it is not scanned. The pytest `test_component_files_have_no_trailing_newline` in `n23/core/tests/test_cotton_badge.py` stays until Pruner removes it. |
 | `scripts/rule_checks.py` `cotton-comment` | N26 `n26/core/templates/cotton/**/*.html` opens with `{% comment %}...{% endcomment %}` | pre-commit `rule-checks` via `scripts/rule_checks.sh`; ci-checks; `gyrinx/tests/test_rule_checks.py` | Landed. Leading whitespace and `{% load %}` may come first. Matches `introspect._COMMENT`: `{% comment "name" %}` and `{%- comment %}` are not the block. "This renders inline" stays on `cotton-newline`. |
 | `scripts/rule_checks.py` `hash-comment` | a `{#` with no later `#}`, in `*.html` under `gyrinx/`, `n23/`, and `n26/`; and a `{#` whose next `#}` is on a later line, in `*.html` under `gyrinx/templates/cotton/` and `n26/core/templates/cotton/` | pre-commit `rule-checks` via `scripts/rule_checks.sh`; ci-checks; `gyrinx/tests/test_rule_checks.py` | Landed. djlint D058 covers a cross-line span in the templates it lints and skips a `{#` with no `#}`. Cotton directories are excluded from djlint. A `{#` inside `{% comment %}`, `{{ }}`, or `{% %}` is not a match. The pytest `test_no_multiline_hash_comments` in `n23/core/tests/test_cotton_call_site_gates.py` scans `gyrinx` and `n23` only. It stays until Pruner removes it. |
-| `scripts/rule_checks.py` `gallery-demos` | AST of `Component(slug=...)` literals in `n26/designsystem/catalog.py` against directory names under `templates/designsystem/demos/`, and `NN-name.html` filenames for `*.html` in that tree | pre-commit `rule-checks` via `scripts/rule_checks.sh`; ci-checks; `gyrinx/tests/test_rule_checks.py` | Landed. `demos/refinement/` is the refinement lab, not a catalog slug. Its filenames still match `NN-name.html`. |
+| `scripts/rule_checks.py` `gallery-demos` | AST of `Component(slug=...)` literals in `n26/designsystem/catalog.py` against directory names under `templates/designsystem/demos/`, `NN-name.html` filenames for `*.html` in that tree, and two files in one directory whose stems strip with `^(\d+)[-_]` to the same slug | pre-commit `rule-checks` via `scripts/rule_checks.sh`; ci-checks; `gyrinx/tests/test_rule_checks.py` | Landed. `demos/refinement/` is the refinement lab, not a catalog slug. Its filenames still match `NN-name.html`. A repeated stripped slug shares `id="demo-{slug}"`. |
 | `scripts/rule_checks.py` `gallery-extends` | Django lexer scan of `{% extends %}` under `templates/designsystem/demos/` | pre-commit `rule-checks` via `scripts/rule_checks.sh`; ci-checks; `gyrinx/tests/test_rule_checks.py` | Landed. `{# #}`, `{% comment %}`, `{% verbatim %}`, and `{{ }}` are not the tag. Pages outside `demos/` may extend. |
 | `scripts/rule_checks.py` `gallery-meta` | leading `{# key: value #}` comments under `templates/designsystem/demos/`; any other leading `{# #}` fails, the key must be `title`, `note`, or `layout`, and `layout` must be `row`, `col`, or `full` | pre-commit `rule-checks` via `scripts/rule_checks.sh`; ci-checks; `gyrinx/tests/test_rule_checks.py` | Landed. Blank lines stay in the run, as in `demos.py`. A `{# ... #}` line continues the scan, and one that is not `key: value` fails. The first other line ends it, so `{# djlint:off #}` in the body is not a key and a `layout` there is not metadata. Omitting `layout` is the row default. |
 | `scripts/rule_checks.py` `gallery-template` | AST of non-empty `template` string literals on `Component` and `Part` in `n26/designsystem/catalog.py`, checked as files | pre-commit `rule-checks` via `scripts/rule_checks.sh`; ci-checks; `gyrinx/tests/test_rule_checks.py` | Landed. Roots match `designsystem.introspect`: `n26/core/templates/cotton/ui/`, `n26/core/templates/cotton/`, and installed `django-cotton-ui` `templates/cotton/ui/`. An empty path is not a file. |
@@ -205,7 +205,9 @@ generated CSS" (`n23/core/static/core/css/`). The cotton newline is
 `demos/refinement/` is the refinement lab, not a catalog slug. A
 `.html` file in that tree, including `refinement/`, is named
 `NN-name.html`: `demos.py` sorts the names and strips the leading
-digits for the slug. Demo bodies under that tree, including
+digits for the slug. Two files in one directory that strip to the
+same slug fail too: both sections are `id="demo-{slug}"`. The strip
+is `^(\d+)[-_]`. Demo bodies under that tree, including
 `refinement/`, are `gallery-extends`
 (`python scripts/rule_checks.py gallery-extends`). `{% extends %}`
 fails because the gallery includes the file. `{# #}`, `{% comment %}`,
@@ -731,6 +733,14 @@ scripts it deletes. Do not combine them.
     hook and ci-checks step run it. The hook's `files` pattern already
     includes `*.html`. `scripts/lint_templates.py` matches the same class
     and stays unwired.
+22. **Gallery demo slugs.** Done. `gallery-demos` also rejects two
+    `*.html` files in one directory under
+    `n26/designsystem/templates/designsystem/demos/` whose stems strip
+    to the same slug. The strip is `demos.py`'s `^(\d+)[-_]`. Both
+    sections would be `id="demo-{slug}"`. `demos/refinement/` is
+    included. A file in another directory is a different page. Nested
+    files are grouped with their own directory. The same examples and
+    hook cover it.
 
 Reactor, separately: island and tooling imports, and any change to
 `check_n26_design.mjs`.
