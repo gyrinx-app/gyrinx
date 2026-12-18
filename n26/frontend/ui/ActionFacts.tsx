@@ -1,7 +1,7 @@
 import type { ComponentProps, ReactNode } from "react";
 import cotton from "../generated/cotton.json";
 import { choiceRecipes } from "./ChoiceRecipes";
-import { RollResult } from "./RollResult";
+import { Die, RollResult } from "./RollResult";
 import {
     Alert,
     ButtonLink,
@@ -167,6 +167,51 @@ export type ActionFactsData = {
     hold_reason?: string;
     keeps_stashed_weapons?: boolean;
 };
+function RecordedRolls({
+    rolls,
+}: {
+    rolls: NonNullable<NonNullable<ActionFactsData["reviewChoice"]>["rolls"]>;
+}) {
+    const [first, ...rest] = rolls;
+    const compact =
+        rest.length > 1 &&
+        rest.every(
+            (roll) =>
+                roll.dice === "D6" &&
+                !roll.modifier &&
+                roll.faces.length === 1 &&
+                roll.description,
+        );
+    return (
+        <>
+            <RollResult {...first} />
+            {compact ? (
+                <Table hover={false}>
+                    <caption className="sr-only">Additional rolls</caption>
+                    <thead>
+                        <tr>
+                            <th>D6</th>
+                            <th>Result</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {rest.map((roll, i) => (
+                            <tr key={i}>
+                                <td className="w-px">
+                                    <Die compact value={roll.faces[0]} />
+                                </td>
+                                <td>{roll.description}</td>
+                            </tr>
+                        ))}
+                    </tbody>
+                </Table>
+            ) : (
+                rest.map((roll, i) => <RollResult key={i} {...roll} />)
+            )}
+        </>
+    );
+}
+
 function ActionSummary({ facts: f }: { facts: ActionFactsData }) {
     const selected = f.reviewChoice;
     const changes = [
@@ -248,20 +293,26 @@ function ActionSummary({ facts: f }: { facts: ActionFactsData }) {
                                         {selected.title}
                                     </h3>
                                 )}
-                                {selected.details && (
-                                    <ul className={recipe.description}>
+                                {selected.description && (
+                                    <p className={recipe.description}>
+                                        {selected.description}
+                                    </p>
+                                )}
+                                {selected.details?.length ? (
+                                    <ul
+                                        className={
+                                            selected.details.length > 1
+                                                ? `${recipe.description} list-disc space-y-1 pl-5`
+                                                : recipe.description
+                                        }
+                                    >
                                         {selected.details.map(
                                             (detail, index) => (
                                                 <li key={index}>{detail}</li>
                                             ),
                                         )}
                                     </ul>
-                                )}
-                                {selected.description && (
-                                    <p className={recipe.description}>
-                                        {selected.description}
-                                    </p>
-                                )}
+                                ) : null}
                                 {selected.groups?.length ? (
                                     <Table hover={false}>
                                         <caption
@@ -397,20 +448,26 @@ function ActionSummary({ facts: f }: { facts: ActionFactsData }) {
                     </div>
                 )
             )}
-            {f.stage === "done" &&
-                selected?.rolls?.map((roll, index) => (
-                    <RollResult key={index} {...roll} />
-                ))}
+            {f.stage === "done" && selected?.rolls?.length ? (
+                <RecordedRolls rolls={selected.rolls} />
+            ) : null}
             {changes.length > 0 && (
                 <div className={recipe.changes}>
-                    <h3 className={recipe.caption}>Changes</h3>
+                    <h3
+                        className={
+                            changes.length > 1 ? recipe.caption : "sr-only"
+                        }
+                    >
+                        Changes
+                    </h3>
                     <Tally
                         facts={changes.map((row) => ({
                             ...row,
                             sub: "",
                             ruled: "kind" in row && row.kind === "credit_total",
                             strong:
-                                "kind" in row && row.kind === "credit_total",
+                                changes.length === 1 ||
+                                ("kind" in row && row.kind === "credit_total"),
                         }))}
                     />
                 </div>

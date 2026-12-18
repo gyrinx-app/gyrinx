@@ -242,7 +242,7 @@ def roll_receipts(target, result):
                 "total": face,
                 "dice": "D6",
                 "faces": [face],
-                "description": f"Lasting injury · Fixed tens die {target['tens']} gives {result['injury_roll']} · {result['injury']}",
+                "description": f"{result['injury_roll']}: {result['injury']} (fixed tens die {target['tens']})",
             }
         )
     return rolls
@@ -282,18 +282,20 @@ def summary(target, result):
             "label": "",
             "title": f"{target['actor']} {verdict} the {target['stat']} check",
             "description": "",
-            "details": [
-                f"{target['subject_name']} · {target['counter']} {target['before']} → {result['after']}"
-            ],
+            "details": [f"Target: {target['subject_name']}"],
             "meta": "",
         }
     return {
         "label": "",
         "title": f"{target['actor']} will roll for {target['subject_name']}",
         "description": f"Roll 2D6. A total of {target['threshold']} or less passes the {target['stat']} check.",
-        "details": [
-            f"Pass · {target['subject_name']} {target['pass']:+d} {target['counter']}",
-            f"Fail · {target['subject_name']} {target['fail']:+d} {target['counter']}",
+        "groups": [
+            {
+                "label": key.title(),
+                "result": key,
+                "summary": f"{target['subject_name']} {target[key]:+d} {target['counter']}",
+            }
+            for key in ("pass", "fail")
         ],
         "meta": "",
     }

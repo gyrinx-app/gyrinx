@@ -279,23 +279,34 @@ def apply(op, record, config, target):
     }
 
 
+def treatment_charges(target):
+    from n26.core.confirm import Fact
+
+    charges = [Fact("Treatment", f"{target['base']}¢")]
+    if target["units"]:
+        charges.append(
+            Fact(
+                "Extra supplies",
+                f"{target['supplies']}¢",
+                sub=f"+{target['units']} to the D6",
+            )
+        )
+    if target["supply_discount"]:
+        charges.append(
+            Fact(
+                "Suppliers",
+                f"−{target['supply_discount']}¢",
+                sub=", ".join(row["label"] for row in target["suppliers"]),
+            )
+        )
+    if target["discount"]:
+        charges.append(Fact(target["discount_source"], f"−{target['discount']}¢"))
+    return charges
+
+
 def summary(target, result):
     name = target["subject_name"]
     declined = target["plan"] == "decline"
-    adjustments = []
-    if not declined:
-        adjustments.append(f"Treatment {target['base']}¢")
-        if target["units"]:
-            adjustments.append(
-                f"Extra supplies {target['supplies']}¢ · +{target['units']} to the D6"
-            )
-        if target["supply_discount"]:
-            adjustments.append(
-                f"Suppliers −{target['supply_discount']}¢ · "
-                + ", ".join(row["label"] for row in target["suppliers"])
-            )
-        if target["discount"]:
-            adjustments.append(f"{target['discount_source']} −{target['discount']}¢")
     kit = {
         "keep": "Equipment stays on the card",
         "stash": "Move eligible equipment to the stash",
@@ -306,32 +317,38 @@ def summary(target, result):
         high = target["threshold"]
         fatal = "1" if low == 2 else f"1–{low - 1}"
         injury = str(low) if high == low + 1 else f"{low}–{high - 1}"
-        bands = f"{fatal}: death. " if low > 1 else ""
-        bands += f"{injury}: lasting injury and Recovery. {high}+: Recovery."
+        groups = []
+        if not declined:
+            if low > 1:
+                groups.append({"label": fatal, "result": "death", "summary": "Death"})
+            groups.extend(
+                [
+                    {
+                        "label": injury,
+                        "result": "injury",
+                        "summary": "Lasting injury and Recovery",
+                    },
+                    {"label": f"{high}+", "result": "recovery", "summary": "Recovery"},
+                ]
+            )
         return {
             "label": "",
             "title": f"Decline treatment for {name}"
             if declined
             else f"{target['actor']} will escort {name}",
-            "description": f"{name} will die without a roll."
+            "description": f"{name} will die without a roll. {kit}."
             if declined
-            else f"Pay {target['price']}¢ before rolling. {bands}",
-            "details": [*adjustments, f"If {name} dies · {kit}"],
+            else f"If {name} dies, {kit[0].lower()}{kit[1:]}.",
+            "groups": groups,
             "meta": "",
         }
     dead = result["status"] == Status.DEAD
-    description = (
-        "Treatment was declined. No payment or roll."
-        if declined
-        else f"Paid {target['price']}¢."
-    )
-    title = f"{name} died" if dead else f"{name} went into Recovery"
-    if dead:
-        adjustments.append(kit)
     return {
         "label": "",
-        "title": title,
-        "description": description,
-        "details": adjustments,
+        "title": f"{name} died" if dead else f"{name} went into Recovery",
+        "description": "Treatment was declined. No payment or roll."
+        if declined
+        else "",
+        "details": [kit] if dead else [],
         "meta": "",
     }

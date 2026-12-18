@@ -248,3 +248,49 @@ test.each([
         );
     },
 );
+
+test("repeated single dice keep their faces and effects in the same row", () => {
+    render(
+        <ActionFacts
+            facts={{
+                ...base,
+                stage: "done",
+                reviewChoice: {
+                    ...base.reviewChoice,
+                    rolls: [
+                        {
+                            dice: "2D6",
+                            faces: [1, 1],
+                            total: 2,
+                            description: "Natural 2 takes priority.",
+                        },
+                        {
+                            dice: "D6",
+                            faces: [3],
+                            total: 3,
+                            description: "Strength 4",
+                        },
+                        {
+                            dice: "D6",
+                            faces: [5],
+                            total: 5,
+                            description: "Wounds 3",
+                        },
+                    ],
+                },
+            }}
+            modelName="Rune"
+            frozen={false}
+            onNavigate={vi.fn()}
+        />,
+    );
+    expect(screen.getByText("Natural 2 takes priority.")).toBeTruthy();
+    expect(
+        screen.getByRole("img", { name: "A die showing 3" }).closest("tr")
+            ?.textContent,
+    ).toContain("Strength 4");
+    expect(
+        screen.getByRole("img", { name: "A die showing 5" }).closest("tr")
+            ?.textContent,
+    ).toContain("Wounds 3");
+});

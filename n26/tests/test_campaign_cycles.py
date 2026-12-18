@@ -2867,7 +2867,9 @@ def test_develop_tactics_handoff_replay_and_card_management(
     earned = GangTactic.objects.get(action_record__isnull=False)
     assert earned.source == fighter
     assert receipt["reviewChoice"]["title"] == earned.pickable.name
-    assert str(earned.roll) in receipt["reviewChoice"]["description"]
+    roll = receipt["reviewChoice"]["rolls"][0]
+    assert roll["total"] == earned.roll
+    assert roll["faces"] == [earned.roll]
     collection = client.get(receipt["tactics_href"]).context["tactics_island"]
     assert not collection["yours"]
     assert collection["initialCard"] == str(earned.pk)
@@ -2908,6 +2910,9 @@ def test_developed_card_stays_with_gang_when_fighter_leaves(
         "action_props"
     ]
     (earned,) = held(gang)
+    roll = receipt["facts"]["reviewChoice"]["rolls"][0]
+    assert roll["dice"] == "D66"
+    assert roll["faces"] == list(divmod(roll["total"], 10))
     with operation(gang, actor=player) as op:
         op.remove(fighter.membership)
 
@@ -4665,6 +4670,14 @@ def test_medical_escort_confirmed_treatment(
     assert [r["faces"] for r in receipt["facts"]["reviewChoice"]["rolls"]] == [
         [n] for n in dice
     ]
+    if plan == "treat":
+        for page in (review, receipt):
+            lines = {
+                line["label"]: line["value"] for line in page["facts"]["payments"][0]
+            }
+            assert lines["Treatment"] == "30¢"
+            assert lines["This action"] == f"{amount}¢"
+        assert review["facts"]["reviewChoice"]["groups"][-1]["summary"] == "Recovery"
     assert record.review["model_result"]["injury_roll"] == injury
     assert gang.recompute_credits() == balance - amount
     patient.refresh_from_db()

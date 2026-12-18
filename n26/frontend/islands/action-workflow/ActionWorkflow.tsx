@@ -636,12 +636,17 @@ function FighterChoices({
         const choice = choices[0];
         return (
             <>
-                <ActionDetail>{choice.label}</ActionDetail>
-                <ActionText>
-                    {[choice.profile, ...choice.details]
-                        .filter(Boolean)
-                        .join(" · ")}
-                </ActionText>
+                <Stack spacing="tight">
+                    <ActionText tone="strong">{choice.label}</ActionText>
+                    {choice.profile && (
+                        <ActionText tone="note">{choice.profile}</ActionText>
+                    )}
+                    {choice.details.map((line, index) => (
+                        <Text key={index} variant="body">
+                            {line}
+                        </Text>
+                    ))}
+                </Stack>
                 <input type="hidden" name={name} value={choice.value} />
             </>
         );

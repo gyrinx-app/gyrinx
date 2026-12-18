@@ -148,12 +148,12 @@ def summary(target, result):
             "label": "",
             "title": title,
             "description": description,
-            "details": [f"Removed · {name}" for name in injuries]
+            "details": [f"Removed: {name}" for name in injuries]
             if result["success"]
             else [],
             "meta": "",
         }
-    description = f"On a {threshold}+ on a D6, remove lasting injuries and put {patient} into Recovery. A lower roll leaves their card unchanged."
+    description = f"Roll a D6. On {threshold}+, remove lasting injuries and put {patient} into Recovery. A lower roll leaves their card unchanged."
     if target["automatic"]:
         description = f"{patient} is critically injured. They will go into Recovery without rolling."
     return {

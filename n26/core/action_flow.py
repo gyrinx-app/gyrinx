@@ -132,10 +132,11 @@ class UnitCharge:
         return f"{fixed}{suffix} + {units}" if fixed else units
 
 
-def payment_tallies(quote, *, unit_charges=None):
+def payment_tallies(quote, *, unit_charges=None, breakdowns=None):
     """Stack the reviewed balance, payment and remainder like a receipt."""
 
     charges = unit_charges or {}
+    components = breakdowns or {}
 
     def with_unit(value, label):
         return f"{value} {label}" if label else value
@@ -144,6 +145,7 @@ def payment_tallies(quote, *, unit_charges=None):
         PaymentTally(
             (
                 Fact("Available", with_unit(figures.available, figures.label)),
+                *components.get(line.balance, ()),
                 Fact(
                     "This action",
                     with_unit(figures.price, figures.label),
