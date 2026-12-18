@@ -917,7 +917,6 @@ def test_gallery_meta_rejects_unknown_keys(tmp_path, monkeypatch, capsys):
         tmp_path,
         demo,
         "{# title: Solid #}\n"
-        "{# kept as a comment, not a key #}\n"
         "{#  note : still metadata #}\n"
         "\n"
         "{# layout: col #}\n"
@@ -938,10 +937,10 @@ def test_gallery_meta_rejects_unknown_keys(tmp_path, monkeypatch, capsys):
 def test_gallery_meta_rejects_a_layout_value(tmp_path, monkeypatch, capsys):
     """layout must be row, col, or full. Omitting it keeps the row default.
 
-    A bad value fails in the leading run, including after a {# #} that is
-    not key: value, because that line does not end the run. The same value
-    after the first other line is body source. A gallery page outside
-    demos/ is not a demo.
+    A bad value fails in the leading run. A {# #} that is not key: value
+    does not end the run, so a later layout value still fails, and that
+    comment fails too. The same value after the first other line is body
+    source. A gallery page outside demos/ is not a demo.
     """
     runner = _load_runner()
     monkeypatch.setattr(runner, "repo_root", lambda: tmp_path)
@@ -983,8 +982,9 @@ def test_gallery_meta_rejects_a_layout_value(tmp_path, monkeypatch, capsys):
     )
     assert runner.main(["gallery-meta"]) == 1
     continued = capsys.readouterr().out
+    assert "10-basic.html:1: metadata comment is not key: value" in continued
     assert "10-basic.html:2: layout 'column'" in continued
-    assert continued.count("gallery-meta: error:") == 1
+    assert continued.count("gallery-meta: error:") == 2
 
     _write_demo(
         tmp_path,
@@ -996,6 +996,73 @@ def test_gallery_meta_rejects_a_layout_value(tmp_path, monkeypatch, capsys):
     assert "10-basic.html:1: layout 'column'" in both
     assert "10-basic.html:2: unknown metadata key 'titel'" in both
     assert both.count("gallery-meta: error:") == 2
+
+
+def test_gallery_meta_rejects_a_comment_that_is_not_key_value(
+    tmp_path, monkeypatch, capsys
+):
+    """A leading {# #} that is not key: value fails.
+
+    demos.py stops there, so later metadata is dropped and the comment
+    is shown in the demo source. The scan still continues, so a later
+    unknown key in the same run fails too. A {# #} after the first
+    other line is body source, including {# djlint:off #}. A gallery
+    page outside demos/ is not a demo.
+    """
+    runner = _load_runner()
+    monkeypatch.setattr(runner, "repo_root", lambda: tmp_path)
+    demo = "n26/designsystem/templates/designsystem/demos/badge/10-basic.html"
+    page = "n26/designsystem/templates/designsystem/page.html"
+    _write_demo(
+        tmp_path,
+        demo,
+        "{# title: Solid #}\n"
+        "{# kept as a comment, not a key #}\n"
+        "{# note: dropped #}\n"
+        "{# layout: col #}\n"
+        "<c-ui.badge>solid</c-ui.badge>\n"
+        "{# djlint:off #}\n"
+        "{# also not a key #}\n",
+    )
+    _write_demo(tmp_path, page, "{# not a demo #}\n")
+
+    assert runner.main(["gallery-meta"]) == 1
+    failed = capsys.readouterr().out
+    assert (
+        "gallery-meta: error: "
+        "n26/designsystem/templates/designsystem/demos/badge/10-basic.html:2: "
+        "metadata comment is not key: value; demos.py stops the run here, "
+        "drops later title, note, and layout, and shows the comment in "
+        "the demo source" in failed
+    )
+    assert failed.count("gallery-meta: error:") == 1
+    assert "page.html" not in failed
+    assert "djlint" not in failed
+    assert "also not a key" not in failed
+
+    _write_demo(
+        tmp_path,
+        demo,
+        "{# not a key #}\n{# titel: dropped #}\n<p>solid</p>\n",
+    )
+    assert runner.main(["gallery-meta"]) == 1
+    both = capsys.readouterr().out
+    assert "10-basic.html:1: metadata comment is not key: value" in both
+    assert "10-basic.html:2: unknown metadata key 'titel'" in both
+    assert both.count("gallery-meta: error:") == 2
+
+    _write_demo(
+        tmp_path,
+        demo,
+        "{# title: Solid #}\n"
+        "\n"
+        "{# layout: col #}\n"
+        "<c-ui.badge>solid</c-ui.badge>\n"
+        "{# djlint:off #}\n"
+        "{# not a key #}\n",
+    )
+    assert runner.main(["gallery-meta"]) == 0
+    assert "gallery-meta: ok" in capsys.readouterr().out
 
 
 def _write_gallery_template(tmp_path: Path, catalog: str, files: dict[str, str]):

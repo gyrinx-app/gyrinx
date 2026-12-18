@@ -2,11 +2,12 @@
 
 ``n26/designsystem/demos.py`` reads ``title``, ``note``, and ``layout``,
 skipping blank lines, and stops on the first line that does not match.
-A typo drops that key and any later metadata, and the comment is shown
-as the demo source.
+A comment that is not ``key: value``, or a key other than those three,
+drops that line and any later metadata, and the comment is shown as the
+demo source.
 
-The scan keeps going through a ``{# ... #}`` line, including one that is
-not ``key: value``. The first line that is not a ``{# ... #}`` comment
+The scan keeps going through a ``{# ... #}`` line, and one that is not
+``key: value`` fails. The first line that is not a ``{# ... #}`` comment
 ends the run, so ``{# djlint:off #}`` in the body is not a key. A
 ``{# key: value #}`` whose key is not ``title``, ``note``, or ``layout``
 fails. A ``layout`` value other than ``row``, ``col``, or ``full`` fails
@@ -63,6 +64,20 @@ def _layout_finding(path: str, line: int, value: str) -> Finding:
     )
 
 
+def _comment_finding(path: str, line: int) -> Finding:
+    return Finding(
+        rule=ID,
+        path=path,
+        line=line,
+        message=(
+            "metadata comment is not key: value; demos.py stops the run "
+            "here, drops later title, note, and layout, and shows the "
+            "comment in the demo source"
+        ),
+        severity="error",
+    )
+
+
 def _problems(text: str) -> list[tuple[str, int, str]]:
     found: list[tuple[str, int, str]] = []
     for number, line in enumerate(text.splitlines(), start=1):
@@ -79,6 +94,7 @@ def _problems(text: str) -> list[tuple[str, int, str]]:
             found.append(("key", number, keyed.group(1).strip()))
             continue
         if _HASH.fullmatch(stripped):
+            found.append(("comment", number, ""))
             continue
         break
     return found
@@ -98,6 +114,8 @@ def run(root: Path) -> list[Finding]:
         for kind, line, value in _problems(text):
             if kind == "key":
                 findings.append(_key_finding(rel, line, value))
-            else:
+            elif kind == "layout":
                 findings.append(_layout_finding(rel, line, value))
+            else:
+                findings.append(_comment_finding(rel, line))
     return findings
