@@ -127,10 +127,10 @@ def test_dismissible_alert(render):
     ],
 )
 def test_icon_follows_the_variant(render, variant, icon):
-    """The variant picks one icon. The alert's other classes are not pinned."""
-    icons = callout(render, f'<c-callout variant="{variant}">x</c-callout>').find_all(
-        "i"
-    )
+    """The variant picks the alert colour and one icon."""
+    alert = callout(render, f'<c-callout variant="{variant}">x</c-callout>')
+    assert f"alert-{variant}" in _classes(alert)
+    icons = alert.find_all("i")
     assert len(icons) == 1
     assert icon in _classes(icons[0])
     assert icons[0].get("aria-hidden") == "true"
@@ -203,7 +203,9 @@ def test_note_icon_class_colours_the_icon_only(render):
     note = _root(render('<c-note icon="warning" icon_class="text-warning">x</c-note>'))
     icon = note.find("i")
     assert {"bi-exclamation-triangle", "text-warning"} <= _classes(icon)
-    assert "border-warning" not in _classes(note)
+    classes = _classes(note)
+    assert "border-warning" not in classes
+    assert not any(name.startswith("bg-warning") for name in classes)
 
 
 def test_note_tint_is_opt_in(render):
