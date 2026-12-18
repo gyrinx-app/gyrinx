@@ -26,7 +26,9 @@ additional instructions:
   [`analytics/AGENTS.md`](analytics/AGENTS.md) — application and warehouse analytics.
 
 Reusable specialist guidance lives in [`.agents/skills/`](.agents/skills/).
-Load the relevant skill before working in its area. Use `gyrinx-conventions`
+Load the relevant skill before working in its area. Use `n26-feature` for the
+content-driven feature workflow from context through prototype and delivery.
+Use `gyrinx-conventions`
 for Django and domain changes, `microcopy` for user-facing text,
 `design-system` for UI, `feature-review` for changed user flows,
 `design-refinement` for the final rendered design pass,
