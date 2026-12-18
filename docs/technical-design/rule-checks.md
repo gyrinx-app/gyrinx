@@ -777,7 +777,9 @@ scripts it deletes. Do not combine them.
     text, so a class there still fails. A token inside `{% %}` is not a
     class token; `{{ }}` is output, so a literal there still fails. A
     `class=` inside another attribute's quotes is not the element's
-    class. A `<!--` inside `{# #}` or `{% comment %}` does not open an
+    class. A `<` followed by a same-line `{% %}` or `{{ }}` and then a
+    tag name is still a tag, which is how
+    `gyrinx/templates/cotton/badge.html` opens. A `<!--` inside `{# #}` or `{% comment %}` does not open an
     HTML comment. The scan is `scripts/rule_checks/html_class.py`, shared
     with `icon-class`. `--self-test` uses
     `scripts/rule_checks/examples/badge-class/`. The same `rule-checks`

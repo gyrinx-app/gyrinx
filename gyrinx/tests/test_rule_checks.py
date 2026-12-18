@@ -1902,6 +1902,29 @@ def test_badge_class_rejects_colour_background_on_a_badge(
 
     code, out = check(
         {
+            "gyrinx/templates/cotton/badge.html": (
+                '<{% if link %}a href="{{ link }}"{% else %}span{% endif %}'
+                ' class="badge text-bg-{{ tone }}">x</span>\n'
+                '<{% if box %}div{% else %}span{% endif %} class="bg-warning"></div>\n'
+            )
+        }
+    )
+    assert code == 0, out
+
+    code, out = check(
+        {
+            "gyrinx/templates/cotton/badge.html": (
+                '<{% if link %}a href="{{ link }}"{% else %}span{% endif %}'
+                ' class="badge bg-{{ tone }}">x</span>\n'
+            )
+        }
+    )
+    assert code == 1
+    assert 'class uses "bg-{{ tone }}" on a badge; write "text-bg-{{ tone }}".' in out
+    assert out.count("badge-class: error:") == 1
+
+    code, out = check(
+        {
             "n23/core/templates/core/badge.html": (
                 '<p>keep</p>\n<span class="badge bg-warning">Hurt</span>\n'
             )

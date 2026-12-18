@@ -6,7 +6,9 @@ The comment closer is the exact tag ``{% endcomment %}``. A ``{# #}``
 that contains ``{% comment %}`` does not open a block. A ``<!--`` inside
 either of those comments does not open an HTML comment. A ``class=``
 inside another attribute's quotes is not the element's class. A ``<``
-inside ``{% %}`` or ``{{ }}`` is not a tag. A token inside ``{% %}`` is
+inside ``{% %}`` or ``{{ }}`` is not a tag. A ``<`` followed by a
+same-line ``{% %}`` or ``{{ }}`` and then a tag name is a tag.
+``gyrinx/templates/cotton/badge.html`` is that shape. A token inside ``{% %}`` is
 not a class token. ``{{ }}`` is output, so a literal there still counts.
 """
 
@@ -148,10 +150,19 @@ def _tags(text: str):
 
 
 def _opens_tag(text: str, index: int) -> bool:
+    """True when ``text[index]`` starts a tag, including ``<{% if %}a``."""
     if text[index] != "<" or index + 1 >= len(text):
         return False
     nxt = text[index + 1]
-    return nxt.isalpha() or nxt in "/!"
+    if nxt.isalpha() or nxt in "/!":
+        return True
+    if nxt != "{":
+        return False
+    skipped = _skip_token(text, index + 1)
+    if skipped is None or skipped >= len(text):
+        return False
+    rest = text[skipped:].lstrip()
+    return bool(rest) and (rest[0].isalpha() or rest[0] in "/{!")
 
 
 def _class_values(tag: str, tag_at: int):
