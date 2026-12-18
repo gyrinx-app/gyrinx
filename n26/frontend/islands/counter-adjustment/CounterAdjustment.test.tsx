@@ -322,3 +322,31 @@ it("saves twice with new keys and clears the confirmed change", async () => {
         send.mock.calls[1][1].body.get("request_key"),
     );
 });
+
+it("includes the counter minimum when reviewing changed income", async () => {
+    vi.stubGlobal("fetch", async () =>
+        Response.json(
+            {
+                current: { value: 33, recorded: 1 },
+                errors: { __all__: ["Income changed."] },
+            },
+            { status: 409 },
+        ),
+    );
+    render(
+        <CounterAdjustment
+            {...props}
+            page={{ ...page, title: "Edit Income" }}
+            isIncome
+            value={25}
+            recorded={5}
+            minimum={3}
+        />,
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Save" }));
+    expect(
+        await screen.findByText(
+            "Current income 33¢ · contributions 30¢ · manual adjustment 3¢",
+        ),
+    ).toBeTruthy();
+});

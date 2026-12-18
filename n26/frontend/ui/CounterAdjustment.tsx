@@ -163,6 +163,10 @@ function AdjustmentPage(
         workflow.notice,
         ...(workflow.errors.__all__ ?? []),
     ].filter(Boolean);
+    const currentAdjustment = Math.max(
+        props.minimum ?? 0,
+        current?.recorded ?? 0,
+    );
     const fields = (
         <PageSubmit value={pending}>
             <input
@@ -197,9 +201,8 @@ function AdjustmentPage(
             {current && (
                 <Text variant="supporting">
                     Current income {current.value}¢ · contributions{" "}
-                    {current.value -
-                        Math.max(props.minimum ?? 0, current.recorded)}
-                    ¢ · manual adjustment {current.recorded}¢
+                    {current.value - currentAdjustment}¢ · manual adjustment{" "}
+                    {currentAdjustment}¢
                 </Text>
             )}
         </PageSubmit>
