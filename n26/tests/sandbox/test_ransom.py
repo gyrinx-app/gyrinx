@@ -244,16 +244,16 @@ class TestTheRansom:
         assert "The Sump Dogs" in page
 
     def test_paying_brings_the_model_back_in_recovery(
-        self, client, owner, gang, captors, krago, tables, sheet
+        self, client, owner, gang, captors, krago, tables, sheet, endpoint_result
     ):
         hold_for_ransom(krago, tables)
         client.force_login(owner)
         reply = client.post(
             reverse("n26-pay-ransom", args=[krago.pk]),
             {"outcome": "paid", "credits": "30", "to": str(captors.pk)},
-            follow=True,
+            HTTP_ACCEPT="application/json",
         )
-        assert "Ransom paid" in reply.content.decode()
+        assert endpoint_result(reply)["destination"] == sheet
         assert Miniature.objects.get(pk=krago.pk).status == Status.RECOVERY
         assert credits(gang) == 1000 - 50 - 30
         assert credits(captors) == 530

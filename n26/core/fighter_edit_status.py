@@ -17,10 +17,21 @@ def status_dialog_props(request, miniature):
         return None
 
     if mark:
-        marking = _marking_for(miniature)
+        return confirmation_props(marking=_marking_for(miniature), back="edit")
+    return confirmation_props(ransoming=_ransoming_for(gang, miniature), back="edit")
+
+
+def confirmation_props(*, marking=None, ransoming=None, back=""):
+    confirmation = marking or ransoming
+    if confirmation is None:
+        return None
+    miniature = confirmation.miniature
+    key = str(miniature.pk)
+    suffix = "?back=edit" if back == "edit" else ""
+    if marking:
         return {
             "kind": "status",
-            "action": reverse("n26-mark-fighter", args=[key]) + "?back=edit",
+            "action": reverse("n26-mark-fighter", args=[key]) + suffix,
             "title": f"Mark {miniature.name} as…",
             "lead": "Table results can set status automatically. Use this form to change it by hand.",
             "statuses": [
@@ -33,7 +44,6 @@ def status_dialog_props(request, miniature):
             else None,
         }
 
-    ransoming = _ransoming_for(gang, miniature)
     if ransoming is None:
         return None
     lead = "Pay D6 × 10 credits to the gang that captured this model. The model returns In Recovery."
@@ -41,7 +51,7 @@ def status_dialog_props(request, miniature):
         lead += f" The gang has {ransoming.credits}¢."
     return {
         "kind": "ransom",
-        "action": reverse("n26-pay-ransom", args=[key]) + "?back=edit",
+        "action": reverse("n26-pay-ransom", args=[key]) + suffix,
         "title": f"Pay the ransom for {miniature.name}",
         "lead": lead,
         "amounts": list(ransoming.amounts),

@@ -294,10 +294,12 @@ def gang_sheet(request, pk):
     URL parameters select one confirmation; owner htmx status requests can return
     only that panel. Common card and stash links use already-derived identities.
     """
+    from django.middleware.csrf import get_token
     from django.template.response import TemplateResponse
 
     from n26.core.activities import activities_square, founding_blocks_visit
     from n26.core.card import build_gang_card
+    from n26.core.fighter_edit_status import confirmation_props
     from n26.core.owned import DIALOGS, EquipHost, with_query
     from n26.core.render import render_gang
     from n26.core.views.choose import link_slots, settle_dismissed
@@ -311,6 +313,21 @@ def gang_sheet(request, pk):
     # Use the fixed back=edit destination rather than accepting a submitted status URL.
     status_back = "edit" if request.GET.get("back") == "edit" else ""
     may_mark = may_mark_status(gang, request.user)
+    if (
+        request.method == "GET"
+        and request.get_preferred_type(["text/html", "application/json"])
+        == "application/json"
+    ):
+        if not may_mark:
+            raise Http404
+        marking = _marking(request, gang)
+        ransoming = None if marking else _ransoming(request, gang)
+        data = confirmation_props(
+            marking=marking, ransoming=ransoming, back=status_back
+        )
+        if data is None:
+            raise Http404
+        return JsonResponse({"data": data, "csrfToken": get_token(request)})
     if may_mark and request.method == "GET" and is_htmx(request):
         marking = _marking(request, gang)
         ransoming = None if marking else _ransoming(request, gang)
@@ -451,6 +468,17 @@ def gang_sheet(request, pk):
             "card_mode": "gang" if yours else "view",
             "renaming": renaming,
             "leaving": leaving,
+            "sheet_confirmation": {
+                "data": confirmation_props(
+                    marking=marking, ransoming=ransoming, back=status_back
+                ),
+                "csrfToken": get_token(request),
+                "cancelUrl": _status_cancel_url(
+                    gang, marking or ransoming, status_back
+                ),
+            }
+            if marking or ransoming
+            else None,
             "marking": marking,
             "ransoming": ransoming,
             "may_mark": may_mark,
@@ -798,6 +826,25 @@ def _dismiss(request, pk, kind):
     return redirect(sheet_url)
 
 
+def _confirmation_error(request, message, destination):
+    if (
+        request.get_preferred_type(["text/html", "application/json"])
+        == "application/json"
+    ):
+        return JsonResponse({"error": message}, status=422)
+    messages.error(request, message)
+    return redirect(destination)
+
+
+def _confirmation_saved(request, destination):
+    if (
+        request.get_preferred_type(["text/html", "application/json"])
+        == "application/json"
+    ):
+        return JsonResponse({"destination": destination})
+    return redirect(destination)
+
+
 @login_required
 def mark_fighter(request, pk):
     """Set an owned model's status through an operation.
@@ -821,8 +868,11 @@ def mark_fighter(request, pk):
     try:
         status = Status(request.POST.get("status", ""))
     except ValueError:
-        messages.error(request, "Select a status from the list.")
-        return redirect(f"{sheet_url}?status={miniature.pk}")
+        return _confirmation_error(
+            request,
+            "Select a status from the list.",
+            f"{sheet_url}?status={miniature.pk}",
+        )
     kit = request.POST.get("kit", "")
     try:
         with operation(gang, actor=request.user) as op:
@@ -836,11 +886,10 @@ def mark_fighter(request, pk):
                         op.remove(root, note=f"lost with {miniature.name}")
             op.set_status(miniature, status)
     except Refusal as refusal:
-        messages.error(request, str(refusal))
-        return redirect(back_url)
+        return _confirmation_error(request, str(refusal), back_url)
     record(request, N26Noun.MODEL, EventVerb.UPDATE, miniature, status=status, kit=kit)
     messages.success(request, f"{miniature.name} is now {status_label_for(miniature)}.")
-    return redirect(back_url)
+    return _confirmation_saved(request, back_url)
 
 
 def _back_url(request, miniature, sheet_url):
@@ -880,8 +929,9 @@ def pay_ransom(request, pk):
     if request.method != "POST":
         return redirect(f"{sheet_url}?ransom={miniature.pk}")
     if miniature.status != Status.RANSOMED:
-        messages.error(request, f"{miniature.name} is not held for ransom.")
-        return redirect(back_url)
+        return _confirmation_error(
+            request, f"{miniature.name} is not held for ransom.", back_url
+        )
 
     outcome = request.POST.get("outcome", "")
     try:
@@ -920,8 +970,9 @@ def pay_ransom(request, pk):
             else:
                 raise Refusal("Say whether the ransom was paid.")
     except Refusal as refusal:
-        messages.error(request, str(refusal))
-        return redirect(f"{sheet_url}?ransom={miniature.pk}")
+        return _confirmation_error(
+            request, str(refusal), f"{sheet_url}?ransom={miniature.pk}"
+        )
     record(request, N26Noun.MODEL, EventVerb.UPDATE, miniature, ransom=outcome)
     if outcome == "paid":
         messages.success(
@@ -929,7 +980,7 @@ def pay_ransom(request, pk):
         )
     else:
         messages.success(request, f"{miniature.name} is now Dead.")
-    return redirect(back_url)
+    return _confirmation_saved(request, back_url)
 
 
 @login_required

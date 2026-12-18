@@ -1,5 +1,13 @@
+import { postForm } from "../http/command";
 import { useEffect, useRef, useState } from "react";
-import { Button, Dialog, FormActions, RadioCard, RadioCards } from "../../ui";
+import {
+    Button,
+    Dialog,
+    FormActions,
+    InlineError,
+    RadioCard,
+    RadioCards,
+} from "./index";
 
 type Option = { value: string; label: string; description?: string };
 export type StatusDialogData = {
@@ -74,6 +82,7 @@ export function StatusDialog({
     const [credits, setCredits] = useState("");
     const [payee, setPayee] = useState("");
     const [pending, setPending] = useState("");
+    const [error, setError] = useState("");
     const submitting = useRef(false);
 
     useEffect(() => {
@@ -107,7 +116,8 @@ export function StatusDialog({
             pending={!!pending}
             onDismiss={onDismiss}
             returnFocusId={returnFocusId}
-            onSubmit={(event) => {
+            onSubmit={async (event) => {
+                event.preventDefault();
                 const button = (event.nativeEvent as SubmitEvent).submitter;
                 const action =
                     data.kind === "status"
@@ -119,8 +129,37 @@ export function StatusDialog({
                 }
                 submitting.current = true;
                 setPending(action);
+                setError("");
+                try {
+                    const result = await postForm(
+                        data.action,
+                        new FormData(event.currentTarget, button),
+                        csrfToken,
+                    );
+                    if (
+                        result.status === 200 &&
+                        typeof result.data.destination === "string"
+                    ) {
+                        location.assign(result.data.destination);
+                        return;
+                    }
+                    setError(
+                        typeof result.data.error === "string"
+                            ? result.data.error
+                            : "Could not save the change.",
+                    );
+                } catch (error) {
+                    setError(
+                        error instanceof Error
+                            ? error.message
+                            : "Could not save the change.",
+                    );
+                }
+                submitting.current = false;
+                setPending("");
             }}
         >
+            {error && <InlineError>{error}</InlineError>}
             <input type="hidden" name="csrfmiddlewaretoken" value={csrfToken} />
             {data.kind === "status" ? (
                 <>

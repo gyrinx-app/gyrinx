@@ -422,15 +422,17 @@ class TestThePage:
         assert Miniature.objects.get(pk=krago.pk).status == Status.RECOVERY
 
     def test_the_owner_marks_a_model_from_the_dialog(
-        self, client, owner, gang, krago, sheet
+        self, client, owner, gang, krago, sheet, endpoint_result
     ):
         client.force_login(owner)
         page = client.get(f"{sheet}?status={krago.pk}").content.decode()
         assert f"Mark {krago.name} as" in page
         reply = client.post(
-            reverse("n26-mark-fighter", args=[krago.pk]), {"status": "recovery"}
+            reverse("n26-mark-fighter", args=[krago.pk]),
+            {"status": "recovery"},
+            HTTP_ACCEPT="application/json",
         )
-        assert reply.status_code == 302
+        assert endpoint_result(reply)["destination"] == sheet
         assert fresh(krago).status == Status.RECOVERY
 
     def test_a_death_may_stash_the_kit(self, client, owner, gang, krago, sheet):
