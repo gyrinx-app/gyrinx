@@ -1,125 +1,111 @@
-"""What the footer of a form must put in the HTML.
+"""A form footer draws Cancel, then extra controls, then Submit.
 
-No database: a component is a template and a set of props, and everything
-claimed here is decided before a request exists. The assertions are substrings
-that can only be there if the behaviour worked — a way out that is a real link
-rather than a control that posts, and an act that carries the colour of what it
-does.
+Cancel is a link back to a named page. A page-sized form uses the same
+footer, and draws none when it has neither a way out nor a submit label.
 """
 
-import pytest
+import re
+
 from bs4 import BeautifulSoup
 from django.template import Context, Template
 from django_cotton.compiler_regex import CottonCompiler
 
 
-def render(source: str, **context) -> str:
-    """Compile a call site the way the template loader would, then render it.
-
-    Cotton's `<c-…>` tags are rewritten by a loader, so a template built from a
-    string never sees them. Running the compiler by hand is what lets a test
-    write the call site it is testing.
-    """
-    return Template(CottonCompiler().process(source)).render(Context(context))
+def render(source: str) -> str:
+    """Compile a Cotton call site, then render it."""
+    return Template(CottonCompiler().process(source)).render(Context())
 
 
-class TestThePair:
-    """Form actions place Cancel before Submit."""
-
-    def test_the_way_out_comes_first(self):
-        """Keep the action pair right-aligned with Submit last across forms."""
-        html = render('<c-n26.form-actions submit_label="Save" cancel_url="/back/" />')
-
-        assert html.index("Cancel") < html.index("Save")
-
-    def test_the_way_out_never_posts(self):
-        """Leaving is not a submission. Cancel is an anchor, so clicking it
-        goes where it says rather than sending the form somewhere."""
-        html = render('<c-n26.form-actions submit_label="Save" cancel_url="/back/" />')
-
-        cancel = html[: html.index("Cancel")]
-        assert cancel.rstrip().endswith(">")
-        assert "<a" in cancel
-        assert 'type="submit"' not in cancel
+def controls(html: str):
+    return BeautifulSoup(html, "html.parser").find_all(["a", "button"])
 
 
-class TestWhatIsLeftOut:
-    """Each half is drawn only when it has been given something to say."""
+def browser_type(html: str, label: str) -> str | None:
+    """The type the browser keeps. A repeated type attribute uses the first."""
+    at = html.index(label)
+    start = max(html.rfind("<button", 0, at), html.rfind("<a", 0, at))
+    found = re.findall(r'type="([^"]+)"', html[start:at])
+    return found[0] if found else None
 
-    def test_no_cancel_url_means_no_cancel(self):
-        """A form with nowhere to go back to gets no way out rather than one
-        leading somewhere arbitrary."""
-        html = render('<c-n26.form-actions submit_label="Save changes" />')
 
-        assert "Cancel" not in html
-        assert "<a" not in html
-        assert "Save changes" in html
-
-    def test_no_submit_label_means_no_submit(self):
-        html = render('<c-n26.form-actions cancel_url="/back/" />')
-
-        assert 'type="submit"' not in html
-        assert "Cancel" in html
-
-    def test_the_way_out_can_be_worded_for_the_page(self):
-        html = render(
-            '<c-n26.form-actions submit_label="Import" cancel_url="/x/" cancel_label="Back to Ingest" />'
+def danger_classes(label: str) -> set[str]:
+    """Classes of a danger submit, so a dropped variant cannot match."""
+    button = controls(
+        render(
+            '<c-ui.button type="submit" variant="danger" size="md">'
+            f"{label}</c-ui.button>"
         )
+    )[0]
+    return set(button.get("class", []))
 
-        assert "Back to Ingest" in html
-        assert "Cancel" not in html
 
+class TestTheFooter:
+    """The way out leaves. The submit acts, in the colour of what it does."""
 
-class TestFurtherControls:
-    """The rare form answering in more than one way keeps the frame: the
-    way out still opens the row, and the form's own act still ends it."""
-
-    def test_the_slot_is_drawn_between_the_way_out_and_the_act(self):
+    def test_cancel_is_a_link_before_extra_controls_and_a_danger_submit(self):
         html = render(
-            '<c-n26.form-actions submit_label="Import" cancel_url="/x/">'
+            '<c-n26.form-actions submit_label="Import" submit_variant="danger"'
+            ' cancel_url="/back/" cancel_label="Back to Ingest">'
             '<c-ui.button type="submit" variant="default">Preview</c-ui.button>'
             "</c-n26.form-actions>"
         )
+        drawn = controls(html)
+        cancel, _preview, submit = drawn
 
-        assert html.index("Cancel") < html.index("Preview") < html.index("Import")
+        assert [node.get_text(strip=True) for node in drawn] == [
+            "Back to Ingest",
+            "Preview",
+            "Import",
+        ]
+        assert cancel.name == "a"
+        assert cancel["href"] == "/back/"
+        assert browser_type(html, "Back to Ingest") is None
+        assert browser_type(html, "Import") == "submit"
+        assert set(submit.get("class", [])) == danger_classes("Import")
+
+    def test_a_missing_cancel_or_submit_is_left_out(self):
+        save_html = render('<c-n26.form-actions submit_label="Save changes" />')
+        save_only = controls(save_html)
+        assert [node.get_text(strip=True) for node in save_only] == ["Save changes"]
+        assert save_only[0].name == "button"
+        assert browser_type(save_html, "Save changes") == "submit"
+
+        leave_html = render('<c-n26.form-actions cancel_url="/back/" />')
+        leave_only = controls(leave_html)
+        assert [node.get_text(strip=True) for node in leave_only] == ["Cancel"]
+        assert leave_only[0].name == "a"
+        assert leave_only[0]["href"] == "/back/"
+        assert browser_type(leave_html, "Cancel") is None
 
 
-class TestTheFormPageFooter:
-    """A page-sized form draws the same footer as a dialog does, because it
-    is the same component with props filled in rather than a second one."""
+class TestThePageFooter:
+    """The page wrapper fills the same footer and skips it when empty."""
 
-    def test_the_wrapper_passes_its_props_through(self):
+    def test_the_page_forwards_the_footer_and_omits_an_empty_one(self):
         html = render(
             '<c-n26.form-page action="/gangs/1/delete/" title="Delete?"'
             ' submit_label="Delete gang" submit_variant="danger"'
             ' cancel_url="/gangs/1/" />'
         )
+        form = BeautifulSoup(html, "html.parser").find("form")
+        cancel, submit = form.find_all(["a", "button"])
 
-        assert 'href="/gangs/1/"' in html
-        assert html.index("Cancel") < html.index("Delete gang")
+        assert form["action"] == "/gangs/1/delete/"
+        assert form["method"] == "post"
+        assert [node.get_text(strip=True) for node in (cancel, submit)] == [
+            "Cancel",
+            "Delete gang",
+        ]
+        assert cancel.name == "a"
+        assert cancel["href"] == "/gangs/1/"
+        assert browser_type(html, "Cancel") is None
+        assert browser_type(html, "Delete gang") == "submit"
+        assert set(submit.get("class", [])) == danger_classes("Delete gang")
 
-    @pytest.mark.parametrize("component", ["form-actions", "form-page"])
-    def test_the_submit_variant_reaches_the_button(self, component):
-        """danger is not the default, so a dropped submit_variant cannot pass."""
-        html = render(
-            f'<c-n26.{component} submit_label="Confirm" submit_variant="danger"'
-            ' cancel_url="/back/" />'
+        empty = BeautifulSoup(
+            render('<c-n26.form-page action="/gangs/1/hire/" title="Hire" />'),
+            "html.parser",
         )
-        # c-ui.button also emits type="button". The first type wins in the browser.
-        assert 'type="submit"' in html
-        expected = render(
-            '<c-ui.button type="submit" variant="danger" size="md">Confirm</c-ui.button>'
-        )
-        submit = BeautifulSoup(html, "html.parser").find(
-            "button", string=lambda text: text and text.strip() == "Confirm"
-        )
-        button = BeautifulSoup(expected, "html.parser").find("button")
-        assert submit is not None and button is not None
-        assert set(submit.get("class", [])) == set(button.get("class", []))
-
-    def test_a_form_with_neither_gets_no_footer(self):
-        """The hire screen's list carries a Hire on every row, so a control
-        at the bottom would answer a question already answered."""
-        html = render('<c-n26.form-page action="/gangs/1/hire/" title="Hire" />')
-
-        assert 'type="submit"' not in html
+        assert empty.find("form")["action"] == "/gangs/1/hire/"
+        assert empty.find("a") is None
+        assert empty.find("button") is None
