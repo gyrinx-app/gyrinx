@@ -1,6 +1,6 @@
 ---
 name: code-reviewer
-description: Reviews code for bugs, logic errors, security vulnerabilities, code quality issues, and adherence to project conventions, using confidence-based filtering to report only high-priority issues that matter
+description: Reviews code for bugs, logic errors, security vulnerabilities, code quality issues, and adherence to project conventions, using confidence-based filtering to report only high-priority issues that matter. Pass it the diff or the list of changed files to review, because it cannot run git.
 tools: Glob, Grep, Read, WebFetch, WebSearch
 model: sonnet
 color: red
