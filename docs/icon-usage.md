@@ -2,6 +2,8 @@
 
 This document describes the Bootstrap Icons (v1.x) used throughout the application. Icons are consistently used across the UI to provide visual context and improve usability.
 
+Add and save use `bi-plus-lg` and `bi-check-lg`. `python scripts/rule_checks.py icon-class` rejects `bi-plus-circle`, `bi-check-circle`, and a `bi` token followed by `bi-` in a `class` attribute.
+
 ## Nouns (Objects/Concepts)
 
 | Concept | Icon | Usage Context |
@@ -30,9 +32,9 @@ This document describes the Bootstrap Icons (v1.x) used throughout the applicati
 
 | Action | Icon | Usage Context |
 |--------|------|---------------|
-| **Add/Create** | `bi-plus-circle` | Primary add actions (buttons) |
+| **Add/Create** | `bi-plus-lg` | Primary add actions (buttons) |
 | **Edit/Modify** | `bi-pencil` | Edit buttons and actions |
-| **Save** | `bi-check-circle` | Save confirmations |
+| **Save** | `bi-check-lg` | Save confirmations |
 | **Delete/Remove** | `bi-trash` | Delete actions |
 | **Archive** | `bi-archive` | Archive/unarchive actions |
 | **Transfer** | `bi-arrow-left-right` | Transfer between entities |
@@ -65,7 +67,7 @@ This document describes the Bootstrap Icons (v1.x) used throughout the applicati
 
 ### Action Buttons
 
-- Primary actions: Icon + text label (e.g., `<i class="bi-plus-circle"></i> Add Fighter`)
+- Primary actions: Icon + text label (e.g., `<i class="bi-plus-lg"></i> Add Fighter`)
 - Secondary actions: Icon only with tooltip (e.g., `<i class="bi-pencil"></i>`)
 - Danger actions: Red colored with appropriate icon (e.g., `<i class="bi-trash"></i>`)
 

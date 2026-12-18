@@ -98,11 +98,13 @@ not work — so they will not show up in manual testing.
 - One `<h1>` per page; heading levels do not skip. Use `.h3`/`.h5` to change size.
 - **Icons use one hyphenated Bootstrap Icons class** (`bi-pencil`). The
   icon font reads that class on its own; `bi` plus `bi-pencil` is the old
-  two-class form.
-  `python scripts/rule_checks.py icon-class` rejects `bi bi-` inside a
-  `class` attribute in HTML under `gyrinx/`, `n23/`, and `n26/`. Prose,
-  `<code>`, and comments are not that attribute. Decorative icons need
-  `aria-hidden="true"`. Icon-only controls need an accessible name.
+  two-class form. `bi-check-circle` and `bi-plus-circle` are removed;
+  save and add use `bi-check-lg` and `bi-plus-lg`.
+  `python scripts/rule_checks.py icon-class` rejects `bi bi-` and those
+  removed names inside a `class` attribute in HTML under `gyrinx/`,
+  `n23/`, and `n26/`. Prose, `<code>`, and comments are not that
+  attribute. Decorative icons need `aria-hidden="true"`. Icon-only
+  controls need an accessible name.
 - **Badges use `text-bg-*`.** `bg-*` alone sets the background and leaves
   the text colour, so the badge fails dark-mode contrast.
   `python scripts/rule_checks.py badge-class` rejects a colour `bg-*`

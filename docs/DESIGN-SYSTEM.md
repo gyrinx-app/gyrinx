@@ -162,7 +162,7 @@ Bootstrap Icons only. **Hyphenated format**: `bi-pencil` not `bi bi-pencil`.
 | Archive | `bi-archive` | |
 | Clone | `bi-copy` | |
 
-**Removed:** ~~`bi-plus-circle`~~ (use `bi-plus-lg`), ~~`bi-check-circle`~~ (use `bi-check-lg`).
+**Removed:** ~~`bi-plus-circle`~~ (use `bi-plus-lg`), ~~`bi-check-circle`~~ (use `bi-check-lg`). `python scripts/rule_checks.py icon-class` rejects `bi bi-` and these names in a `class` attribute.
 
 Sizes: inherit from parent (default), `fs-7` for compact, `fs-4` for featured.
 
