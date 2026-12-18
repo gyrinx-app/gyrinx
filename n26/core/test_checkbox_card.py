@@ -64,6 +64,8 @@ def test_nested_ticks_and_meta_are_data_drawn_twice():
 
     assert host.has_attr("data-react-fallback")
     assert props["checked"] is True
+    assert props["name"] == "fighters"
+    assert props["value"] == "vex"
     assert props["description"] == "D6"
     assert root["value"] == "vex"
     assert root.has_attr("checked")
