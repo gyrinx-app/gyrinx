@@ -820,16 +820,28 @@ class TestAuthoredPickerCopy:
         set_level(choice_behind(orrus, worn), tiers["Tier 2"])
         client.force_login(owner)
 
-        for url in (
-            reverse("n26-gang", args=[gang.pk]),
-            reverse("n26-print", args=[gang.pk]),
-        ):
-            page = BeautifulSoup(client.get(url).content, "html.parser")
-            text = page.get_text(" ", strip=True)
-            assert "Bolt launchers (Tier 2)" in text
-            assert "Jakara hunting rig (Tier 2)" in text
-            assert "Augmentation: Tier 2" not in text
-            assert "Jakara hunting rig augmentation: Tier 2" not in text
+        page = BeautifulSoup(
+            client.get(reverse("n26-gang", args=[gang.pk])).content, "html.parser"
+        )
+        text = page.get_text(" ", strip=True)
+        assert "Bolt launchers (Tier 2)" in text
+        assert "Jakara hunting rig (Tier 2)" in text
+        assert "Augmentation: Tier 2" not in text
+        assert "Jakara hunting rig augmentation: Tier 2" not in text
+
+        import json
+
+        from n26.tests.fixtures import island_props
+
+        printed = json.dumps(
+            island_props(
+                client.get(reverse("n26-print", args=[gang.pk])).content, "print-gang"
+            )
+        )
+        assert "Bolt launchers (Tier 2)" in printed
+        assert "Jakara hunting rig (Tier 2)" in printed
+        assert "Augmentation: Tier 2" not in printed
+        assert "Jakara hunting rig augmentation: Tier 2" not in printed
         edit = client.get(reverse("n26-edit-fighter", args=[orrus.pk]))
         card = fighter_edit_props(edit)["card"]
         assert any(

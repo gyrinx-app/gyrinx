@@ -81,11 +81,7 @@ export function PrintScenario(props: PrintScenarioProps) {
                 data-orientation={orientation}
                 style={{ "--print-margin": props.margin } as CSSProperties}
             >
-                <SectionHeading
-                    level={1}
-                    variant="prominent"
-                    className="mb-3"
-                >
+                <SectionHeading level={1} variant="prominent" className="mb-3">
                     {props.title}
                 </SectionHeading>
                 <div className="n26-print-scenario-list">

@@ -269,3 +269,55 @@ it("separates a group's parts with a comma and a space", () => {
             ?.querySelector(".n26-print-entry-value")?.textContent,
     ).toBe("Respirator, Photo-goggles");
 });
+
+it("prints each marked stash copy in its own cell and keeps a tier on the weapon name", () => {
+    const { container } = render(
+        <PrintGang
+            {...sheet}
+            stash={{
+                badge: "260¢",
+                rows: [
+                    { name: "Heavy stubber*", kind: "Weapon", rating: "130¢" },
+                    { name: "Heavy stubber*", kind: "Weapon", rating: "130¢" },
+                ],
+            }}
+            models={[
+                {
+                    ...sheet.models[0],
+                    weapons: {
+                        columns: sheet.models[0].weapons!.columns,
+                        rows: [
+                            {
+                                ...sheet.models[0].weapons!.rows[0],
+                                name: "Bolt launchers (Tier 2)",
+                                subname: "",
+                            },
+                        ],
+                    },
+                    columns: [
+                        [
+                            {
+                                label: "Gear",
+                                text: "",
+                                parts: [
+                                    {
+                                        kind: "text",
+                                        text: "Jakara hunting rig (Tier 2)",
+                                    },
+                                ],
+                            },
+                        ],
+                    ],
+                },
+            ]}
+        />,
+    );
+    const cells = [...container.querySelectorAll("td")].map(
+        (cell) => cell.textContent,
+    );
+    expect(cells.filter((text) => text === "Heavy stubber*")).toHaveLength(2);
+    expect(cells.some((text) => text?.includes("(x2)"))).toBe(false);
+    expect(container.textContent).toContain("Bolt launchers (Tier 2)");
+    expect(container.textContent).toContain("Jakara hunting rig (Tier 2)");
+    expect(container.textContent).not.toContain("Augmentation: Tier 2");
+});

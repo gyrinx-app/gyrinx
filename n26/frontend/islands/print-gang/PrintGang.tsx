@@ -548,8 +548,8 @@ export function PrintGang(props: PrintGangProps) {
                                 </tr>
                             </thead>
                             <tbody>
-                                {props.stash.rows.map((row) => (
-                                    <tr key={row.name}>
+                                {props.stash.rows.map((row, index) => (
+                                    <tr key={index}>
                                         <td>{row.name}</td>
                                         <td>{row.kind}</td>
                                         <td className="is-centered">
