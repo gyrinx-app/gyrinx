@@ -2672,3 +2672,20 @@ def test_muted_class_rejects_bootstrap_text_muted(tmp_path, monkeypatch, capsys)
     assert "n23/core/templates/core/muted.html:3:" in out
     assert "n23/core/templates/core/muted.html:4:" in out
     assert out.count("muted-class: error:") == 2
+
+    code, out = check(
+        {
+            "n23/core/templates/core/muted.html": (
+                "<span class=\"{{ quiet|yesno:'text-secondary,text-muted' }}\"></span>\n"
+                "<span class=\"{{ quiet|yesno:'text-secondary,fs-7,text-muted' }}\"></span>\n"
+                "<span class=\"{{ quiet|yesno:'text-muted,text-secondary' }}\"></span>\n"
+                "<span class=\"{{ quiet|yesno:'text-secondary,fs-7' }}\"></span>\n"
+            )
+        }
+    )
+    assert code == 1
+    assert "n23/core/templates/core/muted.html:1:" in out
+    assert "n23/core/templates/core/muted.html:2:" in out
+    assert "n23/core/templates/core/muted.html:3:" in out
+    assert "n23/core/templates/core/muted.html:4:" not in out
+    assert out.count("muted-class: error:") == 3

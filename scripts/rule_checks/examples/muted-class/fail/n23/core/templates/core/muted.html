@@ -1,3 +1,5 @@
 <p class="text-muted fs-7">Uses these packs.</p>
 <span class="{% if compact %}text-secondary{% else %}text-muted{% endif %}">Name</span>
 <div class="{{ 'text-muted' }}">Literal</div>
+<span class="{{ quiet|yesno:'text-secondary,text-muted' }}">Choice</span>
+<span class="{{ quiet|yesno:'text-secondary,fs-7,text-muted' }}">Third</span>

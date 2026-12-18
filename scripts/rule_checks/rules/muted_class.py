@@ -13,6 +13,9 @@ same lightened value. The class-attribute scan is
 A token inside ``{% %}`` is not a class token. ``{{ }}`` is output, so a
 quoted literal there still fails. An unquoted name such as
 ``{{ text_muted|yesno:'text-secondary,fw-bold' }}`` is not that literal.
+A comma in a ``yesno`` list is a boundary, so
+``{{ quiet|yesno:'text-secondary,text-muted' }}`` and a third
+alternative still fail.
 ``text-muted-extra`` and ``not-text-muted`` are not this token.
 ``text-muted{{ extra }}`` stays one token because the braces continue it.
 
@@ -66,9 +69,11 @@ _TOKEN = re.compile(r"\{%.*?%\}|\{\{.*?\}\}|\{#.*?#\}")
 _EXTENDS_NAME = re.compile(r"""^extends\s+["']([^"']+)""")
 WHY = "De-emphasised text is text-secondary."
 # An exact class token. } closes a {% %} tag, so {% else %}text-muted and
-# {% if %}text-muted{% endif %} still emit the class. text-muted{{ extra }}
-# is one token. A quote counts: {{ 'text-muted' }} still emits the class.
-_MUTED = re.compile(r"""(?:^|[\s"'\}])(text-muted)(?![\w-])(?!\{\{)""")
+# {% if %}text-muted{% endif %} still emit the class. A comma splits a
+# yesno list, so {{ q|yesno:'text-secondary,text-muted' }} and a third
+# alternative still emit the class. text-muted{{ extra }} is one token.
+# A quote counts: {{ 'text-muted' }} still emits the class.
+_MUTED = re.compile(r"""(?:^|[\s"'\},])(text-muted)(?![\w-])(?!\{\{)""")
 _OUTPUT = re.compile(r"\{\{.*?\}\}")
 
 

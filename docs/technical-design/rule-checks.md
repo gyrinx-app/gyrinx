@@ -247,8 +247,10 @@ imports stay with Reactor.
   token. Prose, `<code>`, `{# #}`, `{% comment %}`, and `<!-- -->` are
   not that attribute. `{% verbatim %}` is rendered text, so a class
   there still fails. A token inside `{% %}` is not a class token. A
-  quoted `{{ 'text-muted' }}` still fails. An unquoted name inside
-  `{{ }}`, such as `{{ text_muted }}`, does not.
+  quoted `{{ 'text-muted' }}` still fails. A comma in a `yesno` list
+  is a boundary, so `{{ q|yesno:'text-secondary,text-muted' }}` and a
+  third alternative fail. An unquoted name inside `{{ }}`, such as
+  `{{ text_muted }}`, does not.
   `n23/core/templates/core/debug/design_system.html` writes the word as
   struck-through prose. `scripts/lint_templates.py` matches a
   double-quoted error and is not run.
@@ -910,7 +912,8 @@ scripts it deletes. Do not combine them.
     `.text-secondary` is the theme colour. `text-muted-extra`,
     `not-text-muted`, and `text-muted{{ extra }}` stay. `{% else %}text-muted`
     and `{% if %}text-muted{% endif %}` fail. A quoted `{{ 'text-muted' }}`
-    fails. An unquoted `{{ text_muted }}` does not. The comment and
+    fails. A comma in a `yesno` list is a boundary, so the second and
+    third alternatives fail too. An unquoted `{{ text_muted }}` does not. The comment and
     token rules are the `html_class.py` scan shared with `icon-class`,
     `badge-class`, and `small-class`.
     `n23/core/templates/core/debug/design_system.html` writes the word
