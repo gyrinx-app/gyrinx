@@ -287,8 +287,9 @@ class TestStashActions:
 
         panel = response.context["equipment_panel"]
         assert panel["sheetHref"] == reverse("n26-gang", args=[gang.pk])
-        assert panel["commandHref"] == reverse(
-            "n26-equip-stash-command", args=[gang.pk]
+        assert (
+            panel["commandHref"]
+            == reverse("n26-equip-stash-command", args=[gang.pk]) + "?return=sheet"
         )
         assert panel["dialog"]["assignment"] == str(bolted.pk)
         assert dialog["weapons"] == [{"pk": str(gun.pk), "label": "Autogun (Vex)"}]
@@ -315,6 +316,12 @@ class TestStashActions:
         assert first["outcome"] == "completed"
         sight.refresh_from_db()
         assert sight.archived
+        assert first["page"]["messages"] == []
+        stale = client.get(href, {"sell": str(sight.pk)})
+        assert stale.context["equipment_panel"]["dialog"] is None
+        assert panel["recoveryKey"] == stale.context["equipment_panel"]["recoveryKey"]
+        assert b'data-react-name="equip"' in stale.content
+        assert b"Sold Telescopic sight" in stale.content
         replay = endpoint_result(client.post(panel["commandHref"], data))
         assert replay["page"]["figures"] == first["page"]["figures"]
 

@@ -48,7 +48,7 @@ from n26.core.views.permissions import (
 from n26.library.staged import sees_staged
 
 
-def equipment_read(request, gang, miniature=None, *, default_scope=""):
+def equipment_read(request, gang, miniature=None, *, default_scope="", sheet=False):
     """Build the same initial and refreshed equipment display for this owner."""
     from n26.core.activities import founding_blocks_visit
     from n26.core.browse import offered_choices
@@ -183,7 +183,7 @@ def equipment_read(request, gang, miniature=None, *, default_scope=""):
                 if message.level_tag in {"success", "error", "warning"}
                 else "info",
             }
-            for message in messages.get_messages(request)
+            for message in ([] if sheet else messages.get_messages(request))
         ],
         "requestKey": str(uuid4()),
         "csrfToken": get_token(request),
@@ -193,7 +193,8 @@ def equipment_read(request, gang, miniature=None, *, default_scope=""):
         else reverse("n26-equip-stash-display", args=[gang.pk]),
         "commandHref": reverse("n26-equip-fighter-command", args=[miniature.pk])
         if miniature
-        else reverse("n26-equip-stash-command", args=[gang.pk]),
+        else reverse("n26-equip-stash-command", args=[gang.pk])
+        + ("?return=sheet" if sheet else ""),
         "recoveryKey": f"equip-fighter:{request.user.pk}:{miniature.pk}"
         if miniature
         else f"equip-stash:{request.user.pk}:{gang.pk}",
@@ -241,6 +242,7 @@ def stash_command(request, pk):
 
 
 def equipment_command(request, gang, miniature=None):
+    sheet = miniature is None and request.GET.get("return") == "sheet"
     data = request.POST
     action = data.get("action", "")
     path = (
@@ -301,7 +303,7 @@ def equipment_command(request, gang, miniature=None):
         return JsonResponse(
             {
                 "errors": {"__all__": [result.refused]},
-                "page": equipment_read(request, gang, miniature),
+                "page": equipment_read(request, gang, miniature, sheet=sheet),
             },
             status=409 if result.conflict else 422,
         )
@@ -325,7 +327,7 @@ def equipment_command(request, gang, miniature=None):
             "confirmation": confirmation_data(question)
             if question is not None
             else None,
-            "page": equipment_read(request, gang, miniature),
+            "page": equipment_read(request, gang, miniature, sheet=sheet),
         }
     )
 

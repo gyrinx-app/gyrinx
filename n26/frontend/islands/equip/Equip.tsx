@@ -321,6 +321,7 @@ export function Equip(initial: EquipProps & { sheetHref?: string }) {
             onInlinePending={setInlinePending}
             onQueueBlocked={stopTallyQueue}
             queueNotice={queueNotice}
+            sheet={!!initial.sheetHref}
         />
     );
     if (initial.sheetHref) return command;

@@ -59,9 +59,12 @@ test("a confirmed sheet sale returns to the gang", async () => {
     });
     render(<Equip {...page} dialog={sell} sheetHref="/gang/" />);
     expect(screen.queryByRole("searchbox")).toBeNull();
-    await userEvent.click(
-        screen.getByRole("button", { name: "Sell", exact: true }),
-    );
+    expect(
+        within(screen.getByRole("dialog"))
+            .getAllByRole("button")
+            .map((button) => button.textContent),
+    ).toEqual(["Cancel", "Sell"]);
+    await userEvent.click(screen.getByRole("button", { name: "Sell" }));
     await waitFor(() => expect(assign).toHaveBeenCalledWith("/gang/"));
     expect(fetcher.mock.calls[0][1].body.get("action")).toBe("sell");
 });
