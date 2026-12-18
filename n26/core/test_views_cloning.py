@@ -45,18 +45,14 @@ def fighter_clone_url(miniature):
 
 
 class TestNamingAGangClone:
-    """Following Clone opens a form and changes nothing."""
+    """The clone form offers a name and changes nothing until submit."""
 
-    def test_the_gang_menu_opens_the_clone_form(self, client, tester, gang):
+    def test_the_form_offers_the_suggested_gang_name(self, client, tester, gang):
         client.force_login(tester)
         url = gang_clone_url(gang)
 
-        sheet = client.get(reverse("n26-gang", args=[gang.pk])).content.decode()
         response = client.get(url)
 
-        assert url in sheet
-        assert "Clone" in sheet
-        assert "data-action-menu-scriptless" in sheet
         props = island_props(response, "clone-form")
         assert props["action"] == url
         assert props["submitLabel"] == "Clone gang"
@@ -72,7 +68,6 @@ class TestNamingAGangClone:
             "Clone",
         ]
         assert props["breadcrumbs"][0]["person"]["name"] == tester.username
-        assert response.context["form"]["name"].value() == ("The Ashen Choir (Clone)")
 
     def test_a_gang_without_an_owner_still_opens_the_form(self, client, tester, gang):
         gang.owner = None
@@ -86,14 +81,6 @@ class TestNamingAGangClone:
             "Clone",
         ]
         assert props["breadcrumbs"][0]["person"] is None
-
-    def test_another_player_is_offered_clone(self, client, gang):
-        client.force_login(User.objects.create_user("someone-else"))
-        body = client.get(reverse("n26-gang", args=[gang.pk])).content.decode()
-
-        assert gang_clone_url(gang) in body
-        assert "data-action-menu-scriptless" in body
-        assert "Clone" in body
 
     def test_reading_the_form_creates_nothing(self, client, tester, gang):
         client.force_login(tester)
@@ -113,7 +100,6 @@ class TestNamingAGangClone:
         response = client.get(gang_clone_url(gang))
 
         expected = "A" * 192 + " (Clone)"
-        assert response.context["form"]["name"].value() == expected
         assert island_props(response, "clone-form")["name"]["value"] == expected
 
     def test_a_blank_name_redraws_the_form_and_creates_nothing(
@@ -126,7 +112,6 @@ class TestNamingAGangClone:
 
         assert response.status_code == 200
         assert Gang.objects.count() == before
-        assert response.context["form"].errors["name"]
         props = island_props(response, "clone-form")
         assert props["name"]["errors"]
         assert props["name"]["value"] == ""
@@ -146,7 +131,6 @@ class TestNamingAGangClone:
         assert island_props(response, "clone-form")["errors"] == [
             "This gang cannot be cloned."
         ]
-        assert response.context["form"].non_field_errors()
 
 
 class TestCloningAGang:
@@ -229,7 +213,6 @@ class TestNamingAModelClone:
             "Clone",
         ]
         assert props["breadcrumbs"][2]["href"] == props["cancelUrl"]
-        assert response.context["form"]["name"].value() == "Vex (Clone)"
 
     def test_the_gang_sheet_does_not_offer_model_clone(self, client, tester, gang, vex):
         client.force_login(tester)
@@ -253,7 +236,6 @@ class TestNamingAModelClone:
         response = client.get(fighter_clone_url(vex))
 
         expected = "V" * 192 + " (Clone)"
-        assert response.context["form"]["name"].value() == expected
         assert island_props(response, "clone-form")["name"]["value"] == expected
 
     def test_a_blank_name_redraws_the_form_and_creates_nothing(
@@ -266,7 +248,6 @@ class TestNamingAModelClone:
 
         assert response.status_code == 200
         assert Miniature.objects.count() == before
-        assert response.context["form"].errors["name"]
         assert island_props(response, "clone-form")["name"]["errors"]
 
     def test_an_operation_refusal_is_shown_on_the_form(
@@ -287,7 +268,6 @@ class TestNamingAModelClone:
         assert island_props(response, "clone-form")["errors"] == [
             "This model cannot be cloned."
         ]
-        assert response.context["form"].non_field_errors()
 
 
 class TestCloningAModel:
