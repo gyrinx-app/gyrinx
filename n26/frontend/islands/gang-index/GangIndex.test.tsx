@@ -114,11 +114,14 @@ it("names the model count and explains unlimited credits", async () => {
         screen.getAllByRole("img", { name: "Models in the gang" }),
     ).toHaveLength(2);
     const credits = screen.getAllByText("Cr")[1];
+    expect(credits.className).toContain("z-10");
     expect(credits.tabIndex).toBe(0);
     act(() => credits.focus());
     expect(screen.getByRole("tooltip").textContent).toBe("Credits");
     await user.tab();
-    expect(document.activeElement).toBe(screen.getByText("—"));
+    const unlimited = screen.getByText("—");
+    expect(unlimited.className).toContain("z-10");
+    expect(document.activeElement).toBe(unlimited);
     expect(screen.getByRole("tooltip").textContent).toBe("Unlimited credits");
 });
 

@@ -94,6 +94,25 @@ def test_a_wider_list_says_whose_each_gang_is(client, tester, make_gang):
     assert everyones["rows"][0]["owner"] == "player"
 
 
+def test_an_ownerless_gang_is_still_listed(client, tester, make_gang, gang_type):
+    """A gang can outlive its account. The everyone list prints no owner
+    rather than failing the page."""
+    make_gang("The Ashen Choir")
+    Gang.objects.create(
+        name="No One's",
+        owner=None,
+        gang_type=gang_type,
+        starting_credits=1000,
+        credits=1000,
+    )
+    client.force_login(tester)
+    response = client.get(reverse("n26-gangs"), {"everyone": "1"})
+    assert response.status_code == 200
+    rows = {row["name"]: row for row in _gang_index(response)["rows"]}
+    assert rows["No One's"]["owner"] == ""
+    assert rows["The Ashen Choir"]["owner"] == "player"
+
+
 def _gang_index(response):
     return island_props(response, "gang-index")
 

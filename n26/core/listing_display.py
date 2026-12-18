@@ -86,7 +86,10 @@ def gang_index(table):
             table["mine_only"],
         ),
         "rows": [
-            gang_row(gang, owner=gang.owner.username if everyone else "")
+            gang_row(
+                gang,
+                owner=gang.owner.username if everyone and gang.owner_id else "",
+            )
             for gang in table["gangs"]
         ],
         "total": table["total"] or 0,

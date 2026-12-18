@@ -58,7 +58,10 @@ function Figure({
         >
             <Text as="dt" variant="compactLabel">
                 <Tooltip label={label} size="sm">
-                    <span tabIndex={0} className="flex cursor-help focus-ring">
+                    <span
+                        tabIndex={0}
+                        className="relative z-10 flex cursor-help focus-ring"
+                    >
                         {icon ? (
                             <Icon
                                 name={icon}
@@ -79,7 +82,10 @@ function Figure({
                     className="whitespace-nowrap"
                 >
                     <Tooltip label="Unlimited credits" size="sm">
-                        <span tabIndex={0} className="cursor-help focus-ring">
+                        <span
+                            tabIndex={0}
+                            className="relative z-10 cursor-help focus-ring"
+                        >
                             —
                         </span>
                     </Tooltip>
