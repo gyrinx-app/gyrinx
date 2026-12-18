@@ -17,8 +17,6 @@ class Migration(migrations.Migration):
         }
     }
 
-    # Keep Django's collector consistent with the other campaign relations.
-    # The database also handles deletes from versions without receipts.
     operations = [
         migrations.SeparateDatabaseAndState(
             database_operations=[
