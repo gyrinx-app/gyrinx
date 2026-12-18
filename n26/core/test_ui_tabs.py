@@ -38,6 +38,7 @@ def test_the_narrow_strip_folds_above_its_count_and_the_segmented_strip_does_not
     assert 'x-show="tabs.length > 3"' in three
     assert "tabs.length <= 2" not in three
     assert "tabs.length <=" not in segmented
+    assert "data-quick-switcher" not in segmented
     assert "quick-switcher-choose" not in segmented
 
 
