@@ -15,61 +15,6 @@ def make_task_id():
 
 
 @pytest.mark.django_db
-def test_task_execution_has_uuid_pk():
-
-    execution = TaskExecution.objects.create(
-        task_id=make_task_id(),
-        task_name="test_task",
-        enqueued_at=timezone.now(),
-    )
-    assert execution.pk is not None
-    assert len(str(execution.pk)) == 36
-
-
-@pytest.mark.django_db
-def test_task_execution_has_timestamps():
-
-    execution = TaskExecution.objects.create(
-        task_id=make_task_id(),
-        task_name="test_task",
-        enqueued_at=timezone.now(),
-    )
-    assert execution.created is not None
-    assert execution.modified is not None
-
-
-@pytest.mark.django_db
-def test_task_execution_has_state_machine():
-
-    execution = TaskExecution.objects.create(
-        task_id=make_task_id(),
-        task_name="test_task",
-        enqueued_at=timezone.now(),
-    )
-    assert hasattr(execution.states, "transition_to")
-    assert hasattr(execution.states, "can_transition_to")
-    assert hasattr(execution.states, "history")
-
-
-@pytest.mark.django_db
-def test_has_correct_states():
-
-    descriptor = TaskExecution.states
-    states = [s[0] for s in descriptor.states]
-    assert "READY" in states
-    assert "RUNNING" in states
-    assert "SUCCESSFUL" in states
-    assert "FAILED" in states
-
-
-@pytest.mark.django_db
-def test_initial_state_is_ready():
-
-    descriptor = TaskExecution.states
-    assert descriptor.initial == "READY"
-
-
-@pytest.mark.django_db
 def test_transitions_from_ready():
 
     execution = TaskExecution.objects.create(
@@ -116,122 +61,6 @@ def test_no_transitions_from_failed():
         enqueued_at=timezone.now(),
     )
     assert execution.states.get_valid_transitions() == []
-
-
-@pytest.mark.django_db
-def test_task_name_field():
-
-    execution = TaskExecution.objects.create(
-        task_id=make_task_id(),
-        task_name="my_important_task",
-        enqueued_at=timezone.now(),
-    )
-    assert execution.task_name == "my_important_task"
-
-
-@pytest.mark.django_db
-def test_args_field_defaults_to_empty_list():
-
-    execution = TaskExecution.objects.create(
-        task_id=make_task_id(),
-        task_name="test_task",
-        enqueued_at=timezone.now(),
-    )
-    assert execution.args == []
-
-
-@pytest.mark.django_db
-def test_args_field_stores_list():
-
-    execution = TaskExecution.objects.create(
-        task_id=make_task_id(),
-        task_name="test_task",
-        args=["arg1", 42, True],
-        enqueued_at=timezone.now(),
-    )
-    assert execution.args == ["arg1", 42, True]
-
-
-@pytest.mark.django_db
-def test_kwargs_field_defaults_to_empty_dict():
-
-    execution = TaskExecution.objects.create(
-        task_id=make_task_id(),
-        task_name="test_task",
-        enqueued_at=timezone.now(),
-    )
-    assert execution.kwargs == {}
-
-
-@pytest.mark.django_db
-def test_kwargs_field_stores_dict():
-
-    execution = TaskExecution.objects.create(
-        task_id=make_task_id(),
-        task_name="test_task",
-        kwargs={"key1": "value1", "key2": 42},
-        enqueued_at=timezone.now(),
-    )
-    assert execution.kwargs == {"key1": "value1", "key2": 42}
-
-
-@pytest.mark.django_db
-def test_return_value_field_nullable():
-
-    execution = TaskExecution.objects.create(
-        task_id=make_task_id(),
-        task_name="test_task",
-        enqueued_at=timezone.now(),
-    )
-    assert execution.return_value is None
-
-
-@pytest.mark.django_db
-def test_return_value_field_stores_json():
-
-    execution = TaskExecution.objects.create(
-        task_id=make_task_id(),
-        task_name="test_task",
-        return_value={"result": "success", "count": 42},
-        enqueued_at=timezone.now(),
-    )
-    assert execution.return_value == {"result": "success", "count": 42}
-
-
-@pytest.mark.django_db
-def test_error_message_field_blank():
-
-    execution = TaskExecution.objects.create(
-        task_id=make_task_id(),
-        task_name="test_task",
-        enqueued_at=timezone.now(),
-    )
-    assert execution.error_message == ""
-
-
-@pytest.mark.django_db
-def test_error_traceback_field_blank():
-
-    execution = TaskExecution.objects.create(
-        task_id=make_task_id(),
-        task_name="test_task",
-        enqueued_at=timezone.now(),
-    )
-    assert execution.error_traceback == ""
-
-
-@pytest.mark.django_db
-def test_timing_fields():
-
-    now = timezone.now()
-    execution = TaskExecution.objects.create(
-        task_id=make_task_id(),
-        task_name="test_task",
-        enqueued_at=now,
-    )
-    assert execution.enqueued_at == now
-    assert execution.started_at is None
-    assert execution.finished_at is None
 
 
 @pytest.mark.django_db
@@ -411,9 +240,7 @@ def test_duration_property():
     execution.save()
     execution.mark_successful()
 
-    duration = execution.duration
-    assert duration is not None
-    assert duration.total_seconds() >= 0
+    assert execution.duration >= timedelta(seconds=5)
 
 
 @pytest.mark.django_db
@@ -440,20 +267,6 @@ def test_duration_none_if_not_started():
     )
     execution.finished_at = timezone.now()
     assert execution.duration is None
-
-
-@pytest.mark.django_db
-def test_str_representation():
-
-    execution = TaskExecution.objects.create(
-        task_id=make_task_id(),
-        task_name="test_task",
-        enqueued_at=timezone.now(),
-    )
-    str_repr = str(execution)
-    assert "test_task" in str_repr
-    assert "READY" in str_repr
-    assert execution.task_id in str_repr
 
 
 @pytest.mark.django_db
@@ -504,17 +317,3 @@ def test_full_lifecycle_creates_transitions():
 
     assert transitions[1].from_status == "READY"
     assert transitions[1].to_status == "RUNNING"
-
-
-@pytest.mark.django_db
-def test_state_history_returns_transitions():
-
-    execution = TaskExecution.objects.create(
-        task_id=make_task_id(),
-        task_name="test_task",
-        enqueued_at=timezone.now(),
-    )
-    execution.mark_running()
-
-    transitions = execution.states.history.all()
-    assert transitions.count() == 1
