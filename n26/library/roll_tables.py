@@ -245,3 +245,50 @@ def compile_table(spec, choice):
         match_slot_type=match_slot,
         match_when=match_when,
     )
+
+
+def compile_boon(spec, choice):
+    """A fixed award or a threshold on an ordinary result table."""
+    from n26.library import authoring
+    from n26.library.models import AssetType
+
+    kind = choice(AssetType, spec.get("boonType"), "asset type")
+    if kind.ownership != AssetType.Ownership.HOLDING:
+        raise ValidationError("Choose a transferable asset type.")
+    source = spec.get("boonSource")
+    if source not in RollResult.BoonSource.values:
+        raise ValidationError("Choose where to collect the boon.")
+    guidance = spec.get("guidance", "")
+    if not isinstance(guidance, str) or len(guidance) > 300:
+        raise ValidationError("Use up to 300 characters of guidance.")
+    dice = spec.get("boonDice", "")
+    if dice:
+        threshold = _number(spec.get("threshold"))
+        if dice not in DICE or threshold not in Dice.rolls(dice)[1:]:
+            raise ValidationError("Choose a reachable target with a chance of failure.")
+        table = compile_table(
+            {
+                "dice": dice,
+                "results": [
+                    {
+                        "name": "No boon",
+                        "bands": [{"kind": "below", "value": threshold - 1}],
+                    },
+                    {
+                        "name": "Boon received",
+                        "bands": [{"kind": "above", "value": threshold}],
+                    },
+                ],
+            },
+            choice,
+        )
+        success = table.results.get(name="Boon received")
+    else:
+        table = authoring.roll_for_result(
+            "", [], [("Boon received", [], [], "", None, [])]
+        )
+        success = table.results.get()
+    authoring.revise(
+        success, boon_type=kind, boon_source=source, boon_guidance=guidance.strip()
+    )
+    return table

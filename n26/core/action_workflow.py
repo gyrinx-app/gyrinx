@@ -31,6 +31,8 @@ FORMAT = "fighter-action-v1"
 BUSINESS_FIELDS = (
     "plan",
     "units",
+    "roll_boon",
+    "roll_override",
     "roll_modifiers",
     "roll_choice",
     "roll_participant",

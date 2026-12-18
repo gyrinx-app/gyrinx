@@ -1459,3 +1459,22 @@ A different fighter who completed that action for this gang in that cycle
 can receive a counter change. Select **Previous participant** on the
 change. If several fighters qualify, the player chooses one. If none do,
 the action skips that change and its reward dice.
+
+## Repeat a campaign boon
+
+In the action builder, require an ended cycle and choose the boon outcome.
+Pick a transferable asset type. Let the player choose their own holding or
+choose an opponent and draw one of that gang’s holdings at random. Leave the
+roll empty for a guaranteed reward, or set a die and minimum result. Use
+player guidance for qualifications the campaign does not record.
+
+The reward pays income once. The gang’s own holding includes its chosen
+income effects. A draw uses the asset’s base income and campaign override,
+without copying the opponent’s personal choices. Resolve other rewards at
+the table. Neither route moves the asset or marks cycle income as collected.
+
+The Territory boons foundation adds an optional Alliance choice to the
+Territory campaign. Choose Imperial House for the gang to grant Collect
+Tithe to Leaders and Champions. Check the battlefield effect and appointment
+at the table. The last holding collected is marked for reference. Import
+the Claim Jumper profile and rerun the foundation to grant Claim Jump.

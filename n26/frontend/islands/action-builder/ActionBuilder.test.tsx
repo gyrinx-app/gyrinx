@@ -547,3 +547,42 @@ it("retains shared conditions and independent reward dice after review", async (
     ]);
     expect(results[1].changes[0].dice).toBe("d6");
 });
+
+it("retains the source, type and threshold for an extra boon", async () => {
+    const user = userEvent.setup();
+    const { container } = render(
+        <ActionBuilder
+            {...props}
+            boonTypes={[{ value: "routes", label: "Routes" }]}
+            draft={JSON.stringify({
+                name: "Crossing",
+                timing: "post_cycle",
+                requiresEndedCycle: true,
+                useMode: "free",
+                outcomes: [{ name: "Bridge", operation: "changes" }],
+            })}
+        />,
+    );
+    await user.click(screen.getByRole("button", { name: "3. Outcomes" }));
+    await user.selectOptions(
+        screen.getByRole("combobox", { name: "Outcome 1 operation" }),
+        "collect_boon",
+    );
+    await user.selectOptions(screen.getByLabelText("Asset type"), "routes");
+    await user.selectOptions(screen.getByLabelText("Source"), "opponent");
+    await user.selectOptions(screen.getByLabelText("Roll to collect"), "d6");
+    await user.type(screen.getByLabelText("Minimum roll"), "4");
+    await user.click(screen.getByRole("button", { name: "4. Review" }));
+    expect(screen.getByText(/Draw from an opponent: Routes on 4/)).toBeTruthy();
+    expect(
+        JSON.parse(
+            container.querySelector<HTMLInputElement>('input[name="draft"]')!
+                .value,
+        ).outcomes[0],
+    ).toMatchObject({
+        boonType: "routes",
+        boonSource: "opponent",
+        boonDice: "d6",
+        threshold: "4",
+    });
+});

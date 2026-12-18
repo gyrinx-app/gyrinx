@@ -205,6 +205,13 @@ class TestTheSeedsThemselves:
             )
         elif key == "overcharge":
             request.getfixturevalue("make_profile")("Ammo-jack")
+        elif key == "boon-actions":
+            from django.apps import apps
+
+            from n26.library.core_campaign import seed_core_campaign
+
+            seed_core_campaign(apps)
+            request.getfixturevalue("make_profile")("Claim Jumper")
         elif key == "lead-ritual":
             from n26.library import authoring, ritual_focus
             from n26.library.models import ProfileType
@@ -1037,3 +1044,52 @@ def test_lead_ritual_waits_for_cult_profile_and_resumes_after_variant_import(
     assert table.gang_picklist.members.count() == 4
     assert table.results.get(name="Unworthy").replacement_profile == spawn
     assert len(table.results.get(name="Unworthy").replacement_rolls) == 7
+
+
+def test_boon_grants_follow_the_alliance_and_resume_after_profile_import(
+    default_pack, make_profile, owner
+):
+    from django.apps import apps
+
+    from n26.core.access import actions_for
+    from n26.core.models import Assignment
+    from n26.core.operations import operation
+    from n26.library import asset_actions as seed
+    from n26.library import authoring
+    from n26.library.core_campaign import seed_core_campaign
+    from n26.library.models import Action, Pickable, Slot
+    from n26.tests.sandbox.actions import (
+        found_campaign,
+        found_gang,
+        hire,
+        join_campaign,
+    )
+
+    seed.create()
+    assert seed.check() == (0, 4)
+    seed_core_campaign(apps)
+    seed.create()
+    assert seed.check() == (3, 4)
+    tithe = Action.objects.get(foundation_key=seed.TITHE)
+    authoring.revise(tithe, name="Second harvest")
+    jumper = make_profile(seed.JUMPER)
+    seed.create()
+    seed.create()
+    assert seed.check() == (4, 4)
+    campaign = found_campaign("Sunrise", seed._territory().campaign_type, owner=owner)
+    gang = found_gang("Pilgrims", jumper.gang_type, owner=owner, budget=500)
+    join_campaign(gang, campaign, actor=owner)
+    specialist = hire(gang, jumper, "Soot", actor=owner)
+    assert "Claim Jump" in [o.action.name for o in actions_for(specialist)]
+    fighter = hire(gang, make_profile("Watch"), "Ward", actor=owner)
+    with operation(gang, actor=owner) as op:
+        op.assign(Subtype.objects.get(name="Champion"), miniature=fighter)
+    assert tithe.pk not in [o.action.pk for o in actions_for(fighter)]
+    with operation(gang, actor=owner) as op:
+        op.choose(
+            Assignment.objects.get(gang=gang, campaign_type=campaign.campaign_type),
+            Pickable.objects.get(name=seed.HOUSE),
+            slot=Slot.objects.get(name=seed.ALLIANCE),
+        )
+    assert "Second harvest" in [o.action.name for o in actions_for(fighter)]
+    assert tithe.pk not in [o.action.pk for o in actions_for(specialist)]

@@ -107,6 +107,24 @@ export type ActionFactsData = {
         groups?: CheckOutcome[];
         dice?: string;
         calculation?: TallyFact[];
+        boon?: {
+            label: string;
+            source: "own" | "opponent";
+            guidance: string;
+            options: {
+                value: string;
+                label: string;
+                last?: boolean;
+                unrecorded?: boolean;
+                assets: {
+                    id: string;
+                    name: string;
+                    catalogue: string;
+                    credits: number;
+                    manual: string[];
+                }[];
+            }[];
+        } | null;
         choice?: {
             label: string;
             current: string;

@@ -1616,6 +1616,7 @@ class TestTheFoundationsBackfill:
             "modify-mount": (5, 6),
             "death-rites": (1, 3),
             "ritual-focus": (2, 3),
+            "boon-actions": (0, 4),
             "lead-ritual": (0, 3),
             "auguries": (1, 2),
             "tend-arthromite": (1, 6),

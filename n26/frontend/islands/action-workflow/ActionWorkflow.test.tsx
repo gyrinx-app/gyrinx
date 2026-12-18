@@ -1963,3 +1963,55 @@ test("the current gang pick determines the adjustment without a checkbox", async
         new FormData(container.querySelector("form")!).get("roll_choice"),
     ).toBe("b");
 });
+
+test("an unrecorded opponent needs confirmation tied to that gang", async () => {
+    const { container } = render(
+        <ActionWorkflow
+            {...props}
+            fields={["roll_boon", "roll_override"]}
+            facts={{
+                ...props.facts,
+                stage: "review",
+                roll: null,
+                reviewChoice: {
+                    title: "Roll D6",
+                    label: "",
+                    description: "",
+                    meta: "",
+                    dice: "d6",
+                    modifiers: [],
+                    boon: {
+                        source: "opponent",
+                        label: "Territory",
+                        guidance: "",
+                        options: ["North", "South"].map((value) => ({
+                            value,
+                            label: value,
+                            unrecorded: true,
+                            assets: [
+                                {
+                                    id: value,
+                                    name: "Bridge",
+                                    catalogue: "Bridge",
+                                    credits: 10,
+                                    manual: [],
+                                },
+                            ],
+                        })),
+                    },
+                },
+            }}
+        />,
+    );
+    const payload = () => new FormData(container.querySelector("form")!);
+    await userEvent.click(screen.getByText("North"));
+    await userEvent.click(screen.getByText("Continue anyway"));
+    expect(payload().get("roll_override")).toBe("North");
+    await userEvent.click(screen.getByText("South"));
+    expect(payload().get("roll_boon")).toBe("South");
+    expect(screen.getByRole("checkbox").getAttribute("aria-checked")).not.toBe(
+        "true",
+    );
+    await userEvent.click(screen.getByText("Continue anyway"));
+    expect(payload().get("roll_override")).toBe("South");
+});

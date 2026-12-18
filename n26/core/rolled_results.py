@@ -4,6 +4,7 @@ import re
 
 from django.db.models import Prefetch
 
+from n26.core import asset_rewards
 from n26.core.models import ActionRecord, Assignment, LedgerEvent, Miniature
 from n26.core.operations import Refusal
 from n26.library.models import ApplyChange, Dice, Pickable, Profile, StatlineTypeStat
@@ -16,7 +17,7 @@ def definition(table):
     results = []
     for result in (
         table.results.order_by("created", "pk")
-        .select_related("effects", "replacement_profile__profile_type")
+        .select_related("effects", "replacement_profile__profile_type", "boon_type")
         .prefetch_related(Prefetch("effects__changes", queryset=changes))
     ):
         effects = []
@@ -41,6 +42,18 @@ def definition(table):
                 "bands": result.bands,
                 "changes": effects,
                 "gangEffect": result.gang_effect,
+                **(
+                    {
+                        "boon": {
+                            "type": str(result.boon_type_id),
+                            "label": result.boon_type.label_singular,
+                            "source": result.boon_source,
+                            "guidance": result.boon_guidance,
+                        }
+                    }
+                    if result.boon_type_id
+                    else {}
+                ),
                 **(
                     {
                         "replacement": {
@@ -105,6 +118,8 @@ def preview(record, table):
     target = definition(table)
     bonuses = None
     for row in target["results"]:
+        if rule := row.get("boon"):
+            target["boon"] = asset_rewards.preview(record, rule)
         for change in row["changes"]:
             if change["mode"] == "credits":
                 if bonuses is None:
@@ -337,6 +352,11 @@ def apply(op, record, target, selected):
                 return option
         raise Refusal("Review your choices before rolling.")
 
+    boon = resolve_choice("boon", selected.get("boon"))
+    if target.get("boon") and not boon:
+        raise Refusal("No holdings are available for this action.")
+    if boon and boon.get("unrecorded") and selected.get("override") != boon["value"]:
+        raise Refusal("Confirm the opponent before continuing.")
     chosen = resolve_choice("choice", selected.get("choice"))
     participant = resolve_choice("previous", selected.get("participant"))
     current = target.get("choice", {}).get("current")
@@ -360,12 +380,18 @@ def apply(op, record, target, selected):
         if str(i) in keys or (comparison and m.get("source") == comparison)
     ]
     bonus = sum(m["amount"] for m in modifiers)
-    roll = _roll(op, record, target["dice"], record.action.name)
-    total = roll["total"] + bonus
-    result, natural = resolve(target["results"], roll["total"], total)
-    roll["modifier"] = bonus
-    roll["description"] = f"Natural {roll['total']} takes priority." if natural else ""
-    rolls = [roll]
+    rolls = []
+    if target["dice"]:
+        roll = _roll(op, record, target["dice"], record.action.name)
+        total = roll["total"] + bonus
+        result, natural = resolve(target["results"], roll["total"], total)
+        roll["modifier"] = bonus
+        roll["description"] = (
+            f"Natural {roll['total']} takes priority." if natural else ""
+        )
+        rolls.append(roll)
+    else:
+        (result,) = target["results"]
     details = [f"{m['label']} {m['amount']:+}" for m in modifiers]
     if chosen:
         choice = target["choice"]
@@ -437,6 +463,19 @@ def apply(op, record, target, selected):
             prefix = participant["label"] + "’s " if change["participant"] else ""
             details.append(f"{prefix}{change['name']} {before} → {before + delta}")
     receipt = {"title": result["name"], "details": details, "rolls": rolls}
+    if boon:
+        if target["boon"]["source"] == "opponent":
+            details.append(f"Opponent: {boon['label']}")
+            if boon.get("unrecorded"):
+                details.append("Confirmed without a recorded battle.")
+        if result.get("boon"):
+            asset_rewards.collect(
+                op,
+                record,
+                boon,
+                receipt,
+                opponent=target["boon"]["source"] == "opponent",
+            )
     if participant and (replacement := result.get("replacement")):
         departure = _departure(record, participant)
         incoming = None
@@ -491,6 +530,8 @@ def _change(change):
 def summary(target, result):
     base = {"label": "", "description": "", "meta": ""}
     if result:
+        if not result["rolls"]:
+            return {**base, **result}
         # Older receipts stored the first roll's arithmetic only in the caption.
         first, *rest = result["rolls"]
         if "modifier" not in first:
@@ -506,7 +547,8 @@ def summary(target, result):
         return {**base, **result, "rolls": [first, *rest]}
     return {
         **base,
-        "title": "Roll " + target["dice"].upper(),
+        "title": "Roll " + target["dice"].upper() if target["dice"] else "Extra boon",
+        "boon": target.get("boon"),
         "dice": target["dice"].upper(),
         "modifiers": target["modifiers"],
         "choice": target.get("choice"),
@@ -528,12 +570,19 @@ def summary(target, result):
                 ],
             }
             for i, row in enumerate(target["results"])
+            if target["dice"]
         ],
     }
 
 
 def _items(target, row):
     items = []
+    if boon := row.get("boon"):
+        items.append(
+            f"Gain the boons of one random {boon['label'].lower()}."
+            if boon["source"] == "opponent"
+            else "Gain the selected boon."
+        )
     if effect := row.get("gangEffect"):
         items.append(
             "Set the gang’s selection"

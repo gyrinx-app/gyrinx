@@ -95,6 +95,7 @@ type Outcome = {
         | "improve_weapon"
         | "model_check"
         | "roll_for_result"
+        | "collect_boon"
         | "record_action"
         | "generate_tactic";
     hostCategory?: string;
@@ -114,6 +115,9 @@ type Outcome = {
     targetSubtypes?: string[];
     excludeRecovery?: boolean;
     unitPrice?: string;
+    boonType?: string;
+    boonSource?: string;
+    boonDice?: string;
     guidance?: string;
     clearCritical?: boolean;
     otherModelType?: string;
@@ -149,6 +153,7 @@ export type ActionBuilderProps = {
     gangPicklists?: Option[];
     gangPicks?: Option[];
     postCycleActions?: Option[];
+    boonTypes?: Option[];
     profiles?: (Option & { shape?: string })[];
     profileStats?: Record<string, string[]>;
     stats?: Option[];
@@ -930,6 +935,80 @@ function readTable(value: unknown): RollTable | undefined {
         })),
     };
 }
+function BoonEditor({
+    value,
+    types,
+    index,
+    edit,
+}: {
+    value: Outcome;
+    types: Option[];
+    index: number;
+    edit: (patch: Partial<Outcome>) => void;
+}) {
+    const id = "boon-" + index;
+    return (
+        <Stack>
+            <Field label="Asset type" htmlFor={id + "-type"}>
+                <Select
+                    id={id + "-type"}
+                    labelText="Asset type"
+                    options={types}
+                    value={value.boonType || ""}
+                    onChange={(boonType) => edit({ boonType })}
+                />
+            </Field>
+            <Field label="Source" htmlFor={id + "-source"}>
+                <Select
+                    id={id + "-source"}
+                    labelText="Source"
+                    options={[
+                        { value: "own", label: "Choose one held by your gang" },
+                        {
+                            value: "opponent",
+                            label: "Draw one at random from an opponent this cycle",
+                        },
+                    ]}
+                    value={value.boonSource || ""}
+                    onChange={(boonSource) => edit({ boonSource })}
+                />
+            </Field>
+            <Text variant="supporting">
+                {value.boonSource === "opponent"
+                    ? "Pay the asset’s income, including campaign overrides. The other gang keeps its assets and choices."
+                    : "Repeat the current boon without changing the holding."}{" "}
+                Resolve non-credit rewards manually.
+            </Text>
+            <div className="grid gap-3 sm:grid-cols-2">
+                <Field label="Roll to collect" htmlFor={id + "-die"}>
+                    <Select
+                        id={id + "-die"}
+                        labelText="Roll to collect"
+                        placeholder="Always collect"
+                        options={diceOptions}
+                        value={value.boonDice || ""}
+                        onChange={(boonDice) =>
+                            edit({ boonDice, threshold: "" })
+                        }
+                    />
+                </Field>
+                {value.boonDice && (
+                    <Field label="Minimum roll" htmlFor={id + "-min"}>
+                        <Input
+                            type="number"
+                            id={id + "-min"}
+                            value={value.threshold || ""}
+                            onChange={(event) =>
+                                edit({ threshold: event.target.value })
+                            }
+                        />
+                    </Field>
+                )}
+            </div>
+        </Stack>
+    );
+}
+
 function RollEditor({
     table = emptyTable,
     options,
@@ -2026,6 +2105,7 @@ export function readOutcome(value: unknown): Outcome | null {
             outcome.operation === "treat_model" ||
             outcome.operation === "model_check" ||
             outcome.operation === "roll_for_result" ||
+            outcome.operation === "collect_boon" ||
             outcome.operation === "record_action" ||
             outcome.operation === "generate_tactic" ||
             outcome.operation === "remove_effects" ||
@@ -2080,6 +2160,9 @@ export function readOutcome(value: unknown): Outcome | null {
               })
             : [],
         unitPrice: string(outcome.unitPrice),
+        boonSource: string(outcome.boonSource),
+        boonType: string(outcome.boonType),
+        boonDice: string(outcome.boonDice),
         guidance: string(outcome.guidance),
         clearCritical: outcome.clearCritical === true,
         medicalCare: string(outcome.medicalCare),
@@ -2211,6 +2294,27 @@ function outcomeDetail(outcome: Outcome, props: ActionBuilderProps): string {
             (outcome.table?.results.map((r) => r.name).join(", ") ||
                 "Add results")
         );
+    if (outcome.operation === "collect_boon") {
+        const kind =
+            props.boonTypes?.find((t) => t.value === outcome.boonType)?.label ||
+            "asset";
+        const target =
+            outcome.boonSource === "opponent"
+                ? "Draw from an opponent"
+                : "Choose from your gang";
+        return (
+            target +
+            ": " +
+            kind +
+            (outcome.boonDice
+                ? " on " +
+                  outcome.threshold +
+                  "+ (" +
+                  outcome.boonDice.toUpperCase() +
+                  ")"
+                : "")
+        );
+    }
     if (outcome.operation === "record_action")
         return outcome.guidance || "Record action only";
     if (outcome.operation === "generate_tactic")
@@ -2252,6 +2356,15 @@ function choosesFighter(outcome: Outcome) {
 function issues(draft: Draft): string[] {
     const found: string[] = [];
     if (!draft.name.trim()) found.push("Name the action.");
+    for (const o of draft.outcomes) {
+        if (o.existing || o.operation !== "collect_boon") continue;
+        if (!draft.requiresEndedCycle)
+            found.push("Use ended-cycle timing to collect boons.");
+        if (!o.boonType || !o.boonSource)
+            found.push("Choose an asset type and source.");
+        if (o.boonDice && !o.threshold)
+            found.push("Enter the minimum roll for a boon.");
+    }
     if (draft.requiresEndedCycle && !["paid", "free"].includes(draft.useMode))
         found.push("Ended-cycle actions can be free or have a use price.");
     if (
@@ -3208,6 +3321,10 @@ export function ActionBuilder(props: ActionBuilderProps) {
                                                             label: "Roll for a result",
                                                         },
                                                         {
+                                                            value: "collect_boon",
+                                                            label: "Collect an asset boon",
+                                                        },
+                                                        {
                                                             value: "record_action",
                                                             label: "Record action only",
                                                         },
@@ -4011,7 +4128,25 @@ export function ActionBuilder(props: ActionBuilderProps) {
                                                 />
                                             )}
                                             {outcome.operation ===
-                                                "record_action" && (
+                                                "collect_boon" && (
+                                                <BoonEditor
+                                                    value={outcome}
+                                                    types={
+                                                        props.boonTypes || []
+                                                    }
+                                                    index={index}
+                                                    edit={(patch) =>
+                                                        editOutcome(
+                                                            index,
+                                                            patch,
+                                                        )
+                                                    }
+                                                />
+                                            )}
+                                            {(outcome.operation ===
+                                                "collect_boon" ||
+                                                outcome.operation ===
+                                                    "record_action") && (
                                                 <Field
                                                     label="Player guidance"
                                                     htmlFor={`record-guidance-${index}`}
