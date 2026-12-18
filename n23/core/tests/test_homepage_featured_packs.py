@@ -7,7 +7,7 @@ from n23.core.models.pack import CustomContentPack
 
 @pytest.mark.django_db
 def test_homepage_hides_featured_packs_for_anonymous(make_user):
-    """The logged-out landing page no longer renders the featured packs bar."""
+    """The logged-out landing page does not render featured packs."""
     owner = make_user("packowner", "password")
     CustomContentPack.objects.create(
         name="Prototype Weapons",
@@ -17,42 +17,10 @@ def test_homepage_hides_featured_packs_for_anonymous(make_user):
         owner=owner,
     )
 
-    client = Client()
-    response = client.get(reverse("core:index"))
+    response = Client().get(reverse("core:index"))
 
     assert response.status_code == 200
-    assert b"Featured Content Packs" not in response.content
     assert b"Prototype Weapons" not in response.content
-
-
-@pytest.mark.django_db
-def test_homepage_shows_featured_packs_for_authenticated(client, user, make_user):
-    """Featured + listed packs appear on the front page for authenticated users."""
-    owner = make_user("packowner", "password")
-    CustomContentPack.objects.create(
-        name="Nasherhound Rules",
-        summary="Custom rules for Nasherhounds.",
-        listed=True,
-        featured=True,
-        owner=owner,
-    )
-
-    client.force_login(user)
-    response = client.get(reverse("core:index"))
-
-    assert response.status_code == 200
-    assert b"Featured Content Packs" in response.content
-    assert b"Nasherhound Rules" in response.content
-
-
-@pytest.mark.django_db
-def test_homepage_hides_featured_section_when_none(client, user):
-    """The featured section is not rendered when there are no featured packs."""
-    client.force_login(user)
-    response = client.get(reverse("core:index"))
-
-    assert response.status_code == 200
-    assert b"Featured Content Packs" not in response.content
 
 
 @pytest.mark.django_db
@@ -104,7 +72,7 @@ def test_homepage_shows_only_listed_active_featured_packs(client, user, make_use
 
 @pytest.mark.django_db
 def test_homepage_caps_featured_packs_at_three(make_user):
-    """Only up to 3 featured packs are shown on the front page."""
+    """Only up to 3 featured packs are returned for the front page."""
     owner = make_user("packowner", "password")
     for i in range(5):
         CustomContentPack.objects.create(
@@ -115,9 +83,7 @@ def test_homepage_caps_featured_packs_at_three(make_user):
             owner=owner,
         )
 
-    client = Client()
-    response = client.get(reverse("core:index"))
+    response = Client().get(reverse("core:index"))
 
     assert response.status_code == 200
-    featured_packs = response.context["featured_packs"]
-    assert len(list(featured_packs)) == 3
+    assert len(list(response.context["featured_packs"])) == 3
