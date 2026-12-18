@@ -10,7 +10,6 @@ import {
     FieldErrors,
     FormActions,
     FormSection,
-    Link,
     Text,
     UserLink,
     WorkflowPage,
@@ -46,7 +45,6 @@ type Section = {
     legend: string;
     ticksHelp: string;
     empty: string;
-    linkLabel: string;
     included: string;
     given: { id: string; name: string; detail: string }[];
     offered: TableRow[];
@@ -242,8 +240,13 @@ export function CampaignTables({
                                 </Text>
                                 <div className="flex flex-col gap-2">
                                     {section.offered.map((table) => (
-                                        <div key={table.value}>
+                                        <div
+                                            key={table.value}
+                                            className="flex items-center gap-3"
+                                        >
                                             <CheckboxCard
+                                                wrap
+                                                className="min-w-0 flex-1 break-words"
                                                 name="open"
                                                 value={table.value}
                                                 label={table.name}
@@ -256,16 +259,13 @@ export function CampaignTables({
                                                 }
                                             />
                                             {table.href && (
-                                                <div className="mt-1 pl-4">
-                                                    <Link href={table.href}>
-                                                        <Text
-                                                            as="span"
-                                                            variant="small"
-                                                        >
-                                                            {section.linkLabel}
-                                                        </Text>
-                                                    </Link>
-                                                </div>
+                                                <ButtonLink
+                                                    href={table.href}
+                                                    size="sm"
+                                                    aria-label={`Edit table: ${table.name}`}
+                                                >
+                                                    Edit table
+                                                </ButtonLink>
                                             )}
                                         </div>
                                     ))}

@@ -404,7 +404,6 @@ def _tables_props(request, campaign):
                 "empty": (
                     f"No tables of {plural} yet. Create one and add {plural} to it."
                 ),
-                "linkLabel": asset_type.plural,
                 "included": included,
                 "given": [
                     {

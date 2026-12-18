@@ -36,7 +36,6 @@ const page: CampaignTablesProps = {
             ticksHelp:
                 "Tick a table to make it available to every gang. Untick to withdraw it. Territories already rolled stay in the campaign.",
             empty: "No tables of territories yet. Create one and add territories to it.",
-            linkLabel: "Territories",
             included:
                 "Included with Territory campaign. Available to every gang.",
             given: [
@@ -69,6 +68,21 @@ afterEach(() => {
     vi.unstubAllGlobals();
     vi.restoreAllMocks();
     sessionStorage.clear();
+});
+
+test("keeps the table editor available independently of roll availability", async () => {
+    render(<CampaignTables {...page} />);
+    const box = screen.getByRole("checkbox", { name: "Goliath Territories" });
+    const edit = () =>
+        screen.getByRole("link", { name: "Edit table: Goliath Territories" });
+    expect((box as HTMLInputElement).checked).toBe(false);
+    expect(edit().getAttribute("href")).toBe(
+        "/n26/campaigns/dust/tables/goliath/",
+    );
+    await userEvent.click(box);
+    expect(edit().getAttribute("href")).toBe(
+        "/n26/campaigns/dust/tables/goliath/",
+    );
 });
 
 test("saves the ticked tables and request key, then opens the returned page", async () => {
