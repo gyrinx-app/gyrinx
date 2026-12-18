@@ -186,7 +186,7 @@ function RecordedRolls({
         <>
             <RollResult {...first} />
             {compact ? (
-                <Table hover={false} density="compact">
+                <Table hover={false}>
                     <caption className="sr-only">Additional rolls</caption>
                     <thead>
                         <tr>
