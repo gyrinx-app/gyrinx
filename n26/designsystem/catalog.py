@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from dataclasses import dataclass, field, replace
+from dataclasses import dataclass
 
 from django.utils.text import slugify
 
@@ -22,7 +22,6 @@ class Component:
     tag: str
     template: str
     summary: str
-    group: str = ""
     notes: str = ""
 
     needs: tuple[str, ...] = ()
@@ -30,6 +29,7 @@ class Component:
     parts: tuple[Part, ...] = ()
 
     has_react_adapter: bool = False
+    full_width_preview: bool = False
 
     @property
     def api(self) -> introspect.ComponentApi | None:
@@ -51,19 +51,68 @@ class Component:
         )
 
     @property
+    def family(self) -> Family:
+        return FAMILY_BY_SLUG[self.slug]
+
+    @property
     def search_term(self) -> str:
-        return f"{self.slug} {self.tag} {self.group}".lower()
+        family = self.family
+        terms = (
+            self.slug,
+            self.tag,
+            family.level.name,
+            family.scope,
+            family.name,
+            self.summary,
+            family.legacy_anchor,
+        )
+        return " ".join(filter(None, terms)).lower()
 
 
 @dataclass(frozen=True)
-class Group:
+class Level:
     name: str
     blurb: str
-    components: list[Component] = field(default_factory=list)
 
     @property
     def anchor(self) -> str:
         return slugify(self.name)
+
+    @property
+    def families(self) -> list[Family]:
+        return [family for family in FAMILIES if family.level == self]
+
+    @property
+    def count(self) -> int:
+        return sum(len(family.components) for family in self.families)
+
+
+@dataclass(frozen=True)
+class Family:
+    level: Level
+    name: str
+    components: list[Component]
+    scope: str = ""
+    legacy_anchor: str = ""
+
+    @property
+    def anchor(self) -> str:
+        return self.legacy_anchor or slugify(f"{self.level.name}-{self.name}")
+
+
+FOUNDATIONS = Level("Foundations", "Choose type, icons and colours.")
+PRIMITIVES = Level("Primitives", "Start with a single action, control or label.")
+LAYOUT = Level("Layout", "Arrange a page, a section or a group of fields.")
+COMPONENTS_LEVEL = Level(
+    "Components", "Add a control, a navigation aid or a way to present data."
+)
+COMPOSITIONS = Level(
+    "Compositions", "Combine controls, summarise information or build a complete panel."
+)
+PATTERNS = Level("Patterns", "Guide someone through a choice, search or confirmation.")
+PAGES = Level(
+    "Pages", "See how the pieces work together across a screen or a printed sheet."
+)
 
 
 ALPINE = "Alpine.js"
@@ -72,10 +121,55 @@ COLLAPSE = "@alpinejs/collapse"
 FOCUS = "@alpinejs/focus"
 
 
-GROUPS: list[Group] = [
-    Group(
-        "Actions",
-        "Controls that run an action on click: buttons, menus and the message composer.",
+FAMILIES: list[Family] = [
+    Family(
+        FOUNDATIONS,
+        "Building blocks",
+        [
+            Component(
+                slug="typography",
+                tag="c-n26.typography",
+                template="n26/typography.html",
+                summary="Section headings and supporting text.",
+                notes="Choose the element for the document outline and the variant for its size and emphasis.",
+            ),
+            Component(
+                slug="icon",
+                tag="c-n26.icon",
+                template="n26/icon.html",
+                summary="A Lucide or brand icon, inlined as SVG.",
+                notes=(
+                    "name is required, and must be a canonical Lucide name or "
+                    "github, discord or patreon; an unknown name raises and the "
+                    "page does not render. There is no colour prop: a line drawing "
+                    "takes currentColor and its size comes from a class, while the "
+                    "brand marks are filled and ignore stroke_width. Raise "
+                    "stroke_width as the rendered size falls, since an icon at "
+                    "size-3 needs 2 or more. Pass label where the icon carries "
+                    "meaning that no adjacent text does."
+                ),
+            ),
+            Component(
+                slug="color-swatch",
+                tag="c-n26.color-swatch",
+                template="n26/color_swatch.html",
+                summary="A colour as a small round mark before a name.",
+                notes=(
+                    "color takes a theme token or a literal: a hex is fixed, while "
+                    "a token resolves through var() and follows a theme change. The "
+                    "colour goes on a style attribute, because Tailwind never emits "
+                    "a class name built from a variable. A blank color draws "
+                    "nothing rather than holding space, and an unknown token gives "
+                    "a transparent disc rather than an error. It is hidden from "
+                    "assistive tech unless label is set, and it is sized in em, so "
+                    "one call works in a table cell and in a heading."
+                ),
+            ),
+        ],
+    ),
+    Family(
+        PRIMITIVES,
+        "Actions and labels",
         [
             Component(
                 slug="button",
@@ -102,6 +196,377 @@ GROUPS: list[Group] = [
                     "its data-busy-wait template."
                 ),
             ),
+            Component(
+                slug="link",
+                tag="c-n26.link",
+                template="n26/link.html",
+                summary="An inline text link, with tones and underline modes.",
+                notes=(
+                    "The kit has no link component, since c-ui.button "
+                    'variant="text" is still a <button>. The other link-like '
+                    "components here are built on this one. Set the colour with "
+                    "tone rather than class, because two utilities of equal "
+                    "specificity are settled by whichever order Tailwind emitted "
+                    "them. Without href it renders a <span>, and tone and underline "
+                    "do not apply. Pass markup through the leading and trailing "
+                    "slots, which sit outside the underline."
+                ),
+            ),
+            Component(
+                slug="label",
+                tag="c-ui.label",
+                template="label.html",
+                summary="The caption for a control, with an optional badge beside it.",
+                notes=(
+                    'The slot is the caption, not the control. Set for="<control-id>" '
+                    "to associate the label with its control. A control placed in "
+                    "the slot sits on the caption line beside the badge."
+                ),
+            ),
+            Component(
+                slug="description",
+                tag="c-ui.description",
+                template="description.html",
+                summary="Muted helper text under a label or heading.",
+                notes=(
+                    "It declares no props of its own. class merges with the muted "
+                    "defaults through attrs rather than replacing them."
+                ),
+            ),
+            Component(
+                slug="error",
+                tag="c-ui.error",
+                template="error.html",
+                summary=(
+                    "A validation message, from a string or from a Django form's "
+                    "errors."
+                ),
+                notes=(
+                    "It resolves message first, then the form's errors for name, "
+                    'then the slot, so the slot is only a fallback. name="__all__" '
+                    "renders non-field errors; any other name is looked up in "
+                    "form.errors. It renders nothing when all three are empty, so "
+                    "it is safe to leave in place unconditionally."
+                ),
+            ),
+        ],
+    ),
+    Family(
+        PRIMITIVES,
+        "Form controls",
+        [
+            Component(
+                slug="input",
+                tag="c-ui.input",
+                template="input/index.html",
+                summary="A text input, with optional leading and trailing addons.",
+                notes=(
+                    "left_addon and right_addon are positioned absolutely and take "
+                    "pointer-events-none, so they hold icons, units and currency "
+                    "marks rather than controls. Everything not named in c-vars "
+                    "passes through to the <input>, so type, size, placeholder and "
+                    "disabled all work on the outer tag."
+                ),
+            ),
+            Component(
+                slug="textarea",
+                tag="c-ui.textarea",
+                template="textarea/index.html",
+                summary="A multi-line text input, at a fixed height or auto-growing.",
+                notes=(
+                    "size sets the padding and type size; height is a separate "
+                    "scale setting a fixed height, from h-16 at xs to h-80 at 2xl. "
+                    ":autoresize turns that height into a floor and needs Alpine. "
+                    ':resizable="False" removes the drag handle.'
+                ),
+            ),
+            Component(
+                slug="select",
+                tag="c-ui.select",
+                template="select/index.html",
+                summary="A list of options: the native <select>, or a styled listbox.",
+                needs=(ALPINE, KIT_JS),
+                notes=(
+                    'variant="native" is the default, needs no JavaScript and gets '
+                    'the platform picker. variant="listbox" routes to c-ui.menu, '
+                    "and the slot must then hold c-ui.menu.item rather than "
+                    "c-ui.select.option. A native multiple select marks its chosen "
+                    "options with option:checked, because the kit's filled-option "
+                    "style hides which are selected."
+                ),
+                parts=(
+                    Part(
+                        "c-ui.select.native",
+                        "select/native.html",
+                        (
+                            "The plain <select>, usable on its own; put option or "
+                            "optgroup elements in its slot."
+                        ),
+                    ),
+                    Part(
+                        "c-ui.select.option",
+                        "select/option.html",
+                        "An <option> for the native variant.",
+                    ),
+                ),
+            ),
+            Component(
+                slug="checkbox",
+                tag="c-ui.checkbox.group",
+                template="checkbox/group/index.html",
+                summary=(
+                    "A multiple-choice group, as a stacked list, a segmented "
+                    "control or cards."
+                ),
+                needs=(ALPINE, KIT_JS),
+                notes=(
+                    "c-ui.checkbox works only inside the group: it reads its state "
+                    "and its styling from the group's Alpine scope. Set the "
+                    "initially ticked boxes on the group with :values, not on each "
+                    "box with :checked."
+                ),
+                parts=(
+                    Part(
+                        "c-ui.checkbox",
+                        "checkbox/index.html",
+                        "A checkbox and its label. Must sit inside c-ui.checkbox.group.",
+                        required=True,
+                    ),
+                ),
+            ),
+            Component(
+                slug="radio",
+                tag="c-ui.radio.group",
+                template="radio/group/index.html",
+                summary=(
+                    "A single-choice group, as a stacked list, a segmented control, "
+                    "pills or cards."
+                ),
+                needs=(ALPINE, KIT_JS),
+                notes=(
+                    "In React forms, use RadioOption for a stacked list and "
+                    "RadioCards with RadioCard for a card grid. Use "
+                    "c-ui.radio.group with c-ui.radio for the segmented and pill "
+                    "examples. Set their selected value with :value on the group."
+                ),
+                has_react_adapter=True,
+                parts=(
+                    Part(
+                        "c-ui.radio",
+                        "radio/index.html",
+                        "A radio and its label. Must sit inside c-ui.radio.group.",
+                        required=True,
+                    ),
+                ),
+            ),
+            Component(
+                slug="radio-option",
+                tag="c-n26.radio-option",
+                template="n26/radio_option.html",
+                summary="A native radio option with a label and optional description.",
+                notes=(
+                    "Options in one choice share a name. Use RadioOption inside "
+                    "a React form."
+                ),
+                has_react_adapter=True,
+            ),
+            Component(
+                slug="switch",
+                tag="c-ui.switch",
+                template="switch/index.html",
+                summary=(
+                    "An on/off toggle, standalone or as a settings line with the "
+                    "label on the left."
+                ),
+                notes=(
+                    ":inline uses the field's toggle variant: the label sits left "
+                    "and the switch is pushed to the far right of a full-width "
+                    "line. For a toggle sized to its own label, as a toolbar needs, "
+                    "use c-n26.toggle."
+                ),
+            ),
+            Component(
+                slug="range",
+                tag="c-ui.range",
+                template="range/index.html",
+                summary=(
+                    "A slider over a numeric range, with the live value beside or "
+                    "below the track."
+                ),
+                needs=(ALPINE,),
+                notes=(
+                    "value is the starting position, which the wrapper passes to "
+                    "the implementation as initial. The value is bound with "
+                    "x-modelable, which carries a drag out to the caller but does "
+                    "not take a programmatic change back in. Use c-n26.range-slider "
+                    "where code outside the slider has to move the thumb."
+                ),
+            ),
+        ],
+        legacy_anchor="forms",
+    ),
+    Family(
+        PRIMITIVES,
+        "Status and separation",
+        [
+            Component(
+                slug="badge",
+                tag="c-ui.badge",
+                template="badge.html",
+                summary="A compact pill for a status, category or count.",
+                notes=(
+                    "pill and solid are both values of variant, so they cannot be "
+                    'combined. inset takes edge names (inset="top bottom") and '
+                    "pulls the pill tight against surrounding text with a negative "
+                    "margin on those edges. Setting href renders it as a link."
+                ),
+            ),
+            Component(
+                slug="count-badge",
+                tag="c-n26.count-badge",
+                template="n26/count_badge.html",
+                summary="A small filled pill saying how many are waiting.",
+                notes=(
+                    'Pass the count as :count. Written count="{{ n }}" it arrives '
+                    'as the string "0", which is truthy, so a control with nothing '
+                    "waiting still gets a badge. The visible number caps at max, "
+                    "since three digits would widen the pill past the control it "
+                    "sits on. The number is hidden from assistive tech and label is "
+                    "what makes it announced, so do not pass one inside a control "
+                    "whose own aria-label already carries the count. The caller "
+                    "positions it: the same pill can sit on a button's corner or "
+                    "in a line of text."
+                ),
+            ),
+            Component(
+                slug="progress",
+                tag="c-ui.progress",
+                template="progress.html",
+                summary="A determinate progress bar.",
+                notes=(
+                    "No JavaScript: :value is rendered server-side. bar_class "
+                    "replaces the bar colour outright where the palette in color "
+                    "has nothing suitable."
+                ),
+            ),
+            Component(
+                slug="spinner",
+                tag="c-ui.spinner",
+                template="spinner.html",
+                summary="An indeterminate loading spinner.",
+                notes=(
+                    'color="current" takes the surrounding text colour, which is '
+                    "what a spinner inside a button needs."
+                ),
+            ),
+            Component(
+                slug="divider",
+                tag="c-n26.divider",
+                template="n26/divider.html",
+                summary=(
+                    "A horizontal rule that can carry a label or icons in the middle."
+                ),
+                notes=(
+                    "Use the label to state the relationship the rule marks, such "
+                    'as "or" to make the block below an alternative to the one '
+                    "above. The label needs no background, so it works over any "
+                    "page colour. With nothing in the middle it draws a plain rule "
+                    "and adds no gap."
+                ),
+            ),
+        ],
+    ),
+    Family(
+        LAYOUT,
+        "Page structure",
+        [
+            Component(
+                slug="layout",
+                tag="c-n26.layout",
+                template="n26/layout.html",
+                summary="Spacing for vertical stacks and wrapping horizontal groups.",
+                notes="Use Form Actions for form submissions and Action Bar for labelled toolbars.",
+            ),
+            Component(
+                slug="flow-layout",
+                tag="c-n26.flow-layout",
+                template="n26/flow_layout.html",
+                summary="Places workflow progress beside the form when space allows.",
+                notes=(
+                    "Pass Flow Progress in the progress slot. Put the fields and "
+                    "footer actions in the default slot. Narrow containers place "
+                    "the steps above the form."
+                ),
+            ),
+            Component(
+                slug="tab-strip",
+                tag="c-n26.tab-strip",
+                template="n26/tab_strip.html",
+                summary="The two-copy skeleton that keeps a tab strip from wrapping.",
+                notes=(
+                    "Fill the full and narrow slots with the same tabs drawn two "
+                    "ways. Both stay in the HTML, and sm:flex and sm:hidden pick "
+                    "which shows, so the split follows the window rather than the "
+                    "width of this box. Give every slotted tab a border-b-2: the "
+                    "rule under the strip is the tabs' own bottom borders plus a "
+                    "trailing spacer, so a tab without one leaves a gap in the "
+                    "line. There is no single root element, so put the landmark "
+                    "around this component and adjust each copy with full_class or "
+                    "narrow_class."
+                ),
+            ),
+            Component(
+                slug="section",
+                tag="c-n26.section",
+                template="n26/section.html",
+                summary="A titled block of a page, with an optional count and controls.",
+                notes=(
+                    "Pass :boxed to give the section a card and a compact header; "
+                    "pass :flush for tables that provide their own cell padding. "
+                    "Use help_text for optional context behind a question-mark button, "
+                    "and give it a specific help_label. "
+                    "The title renders as an h2, the same rank c-n26.form-section "
+                    "gives a form's groups, so a detail section and a form group "
+                    "read at the same rank. The count sits inside the heading, so "
+                    "it is announced with the title. id lands on the section and is "
+                    "the fragment target; omit it and the section cannot be linked "
+                    "to."
+                ),
+            ),
+        ],
+    ),
+    Family(
+        LAYOUT,
+        "Form structure",
+        [
+            Component(
+                slug="form-section",
+                tag="c-n26.form-section",
+                template="n26/form_section.html",
+                summary="A form section with an optional heading and introduction.",
+                notes=(
+                    "Use a section for each major topic on the page. Its title "
+                    "renders as an h2. Within a section, use c-n26.form-fieldset "
+                    "to give controls that share a purpose a common legend."
+                ),
+            ),
+            Component(
+                slug="form-fieldset",
+                tag="c-n26.form-fieldset",
+                template="n26/form_fieldset.html",
+                summary="A native fieldset with a legend and optional group instructions.",
+                notes=(
+                    "Use it for controls users need to understand together, such as "
+                    "start and end dates. Give each control a label. Pass a unique "
+                    "id with description to associate the instructions with the set."
+                ),
+            ),
+        ],
+    ),
+    Family(
+        COMPONENTS_LEVEL,
+        "Actions",
+        [
             Component(
                 slug="share",
                 tag="c-n26.share",
@@ -198,13 +663,131 @@ GROUPS: list[Group] = [
                 ),
             ),
         ],
+        legacy_anchor="actions",
     ),
-    Group(
-        "Forms",
-        (
-            "Input controls, each wrapped in the c-ui.field label, description and "
-            "error scaffold."
-        ),
+    Family(
+        COMPONENTS_LEVEL,
+        "Links and identity",
+        [
+            Component(
+                slug="color-link",
+                tag="c-n26.color-link",
+                template="n26/color_link.html",
+                summary="A text link with a colour swatch in front of it.",
+                notes=(
+                    "c-n26.link with a c-n26.color-swatch in the leading slot, "
+                    "outside the underline; c-n26.flair-link is the sibling that "
+                    "puts a badge in the trailing one. label names the swatch for "
+                    "assistive tech, not the link. Where the heading or cell "
+                    "already has an anchor of its own, draw the swatch directly "
+                    "rather than wrapping a second link."
+                ),
+            ),
+            Component(
+                slug="flair-link",
+                tag="c-n26.flair-link",
+                template="n26/flair_link.html",
+                summary="Text with a small SVG badge after it, linked or not.",
+                notes=(
+                    "The words go on text and the default slot holds the badge as "
+                    "sanitised SVG; an empty slot draws no wrapper. The badge sits "
+                    "in the trailing slot, outside the underline, and is sized in "
+                    "em on descendant svg, so one component works in a table cell "
+                    "and in a heading with no size prop. Without :wrap the text and "
+                    "badge are held on one line and centred on its cap height. "
+                    ":wrap lets the words break and skips that alignment, the "
+                    "tooltip and the accessible name. Leave label empty where the "
+                    "text already carries the same wording."
+                ),
+                parts=(
+                    Part(
+                        "c-n26.flair.staff",
+                        "n26/flair/staff.html",
+                        (
+                            "The staff badge artwork, from the platform's badge "
+                            "registry, in a fixed palette."
+                        ),
+                    ),
+                    Part(
+                        "c-n26.flair.house",
+                        "n26/flair/house.html",
+                        (
+                            "The Goliath house mark, drawn in currentColor so it "
+                            "follows the surrounding text."
+                        ),
+                    ),
+                    Part(
+                        "c-n26.flair.gang-type",
+                        "n26/flair/gang_type.html",
+                        (
+                            "A gang type's own stored artwork, sanitised on the way "
+                            "out and drawing nothing when it is missing."
+                        ),
+                    ),
+                ),
+            ),
+            Component(
+                slug="user-link",
+                tag="c-n26.user-link",
+                template="n26/user_link.html",
+                summary="A person's username with the badge they hold.",
+                notes=(
+                    "Pass a User as user. The username is read here; the badge is "
+                    "read off the person's profile, which returns the badge they "
+                    "picked, or the highest-ranked one they qualify for "
+                    "automatically. Deriving it from is_staff instead would miss "
+                    "supporter tiers, granted badges and the person's own choice. A "
+                    "lapsed supporter, an explicit opt-out, and anyone whose only "
+                    "badge is opt-in and unpicked all draw the name alone. There is "
+                    "no label prop, because the registry wording is both the "
+                    "accessible name and the tooltip. Prefetch profile and "
+                    "badge_grants where you draw many of these, or you get one "
+                    "query per user."
+                ),
+            ),
+            Component(
+                slug="founding-mark",
+                tag="c-n26.founding-mark",
+                template="n26/founding_mark.html",
+                summary="The violet flag that marks a founding action or allowance.",
+                notes=(
+                    "Use the same mark wherever founding Trade Points appear, so "
+                    "those places read as one feature. The colour lives on the "
+                    "wrapper, so every call site draws the same violet; class is "
+                    "forwarded to the inner icon, and a colour utility there "
+                    "overrides the mark. Do not draw it in the accent colour or the "
+                    "green of a completing button, or it looks like a control. "
+                    "Pass label where the flag is the only marker of founding."
+                ),
+            ),
+            Component(
+                slug="avatar",
+                tag="c-ui.avatar",
+                template="avatar/index.html",
+                summary=(
+                    "A user image, falling back to initials and then to a silhouette."
+                ),
+                needs=(ALPINE,),
+                notes=(
+                    "It falls back in that order: src, then initials, then the "
+                    'silhouette. color="auto" hashes the initials so one person '
+                    "always draws the same colour. Only the inner span is clipped "
+                    "to the circle, so content in the default slot, which is where "
+                    "a status dot goes, is not cut off."
+                ),
+                parts=(
+                    Part(
+                        "c-ui.avatar.group",
+                        "avatar/group.html",
+                        "Overlaps a run of avatars, each with a ring around it.",
+                    ),
+                ),
+            ),
+        ],
+    ),
+    Family(
+        COMPONENTS_LEVEL,
+        "Dates, text and media",
         [
             Component(
                 slug="field",
@@ -223,60 +806,98 @@ GROUPS: list[Group] = [
                 ),
             ),
             Component(
-                slug="input",
-                tag="c-ui.input",
-                template="input/index.html",
-                summary="A text input, with optional leading and trailing addons.",
-                notes=(
-                    "left_addon and right_addon are positioned absolutely and take "
-                    "pointer-events-none, so they hold icons, units and currency "
-                    "marks rather than controls. Everything not named in c-vars "
-                    "passes through to the <input>, so type, size, placeholder and "
-                    "disabled all work on the outer tag."
+                slug="datepicker",
+                tag="c-ui.datepicker",
+                template="datepicker/index.html",
+                summary=(
+                    "A date field that opens a calendar: one date, a range, or several."
                 ),
-            ),
-            Component(
-                slug="textarea",
-                tag="c-ui.textarea",
-                template="textarea/index.html",
-                summary="A multi-line text input, at a fixed height or auto-growing.",
-                notes=(
-                    "size sets the padding and type size; height is a separate "
-                    "scale setting a fixed height, from h-16 at xs to h-80 at 2xl. "
-                    ":autoresize turns that height into a floor and needs Alpine. "
-                    ':resizable="False" removes the drag handle.'
-                ),
-            ),
-            Component(
-                slug="select",
-                tag="c-ui.select",
-                template="select/index.html",
-                summary="A list of options: the native <select>, or a styled listbox.",
                 needs=(ALPINE, KIT_JS),
                 notes=(
-                    'variant="native" is the default, needs no JavaScript and gets '
-                    'the platform picker. variant="listbox" routes to c-ui.menu, '
-                    "and the slot must then hold c-ui.menu.item rather than "
-                    "c-ui.select.option. A native multiple select marks its chosen "
-                    "options with option:checked, because the kit's filled-option "
-                    "style hides which are selected."
-                ),
-                parts=(
-                    Part(
-                        "c-ui.select.native",
-                        "select/native.html",
-                        (
-                            "The plain <select>, usable on its own; put option or "
-                            "optgroup elements in its slot."
-                        ),
-                    ),
-                    Part(
-                        "c-ui.select.option",
-                        "select/option.html",
-                        "An <option> for the native variant.",
-                    ),
+                    "It wraps c-ui.calendar in a popover and owns form submission "
+                    "and value_format. In range mode it submits name['from'] and "
+                    "name['to'] unless fromName and toName are given."
                 ),
             ),
+            Component(
+                slug="calendar",
+                tag="c-ui.calendar",
+                template="calendar.html",
+                summary="The month grid on its own, with day, month and year views.",
+                needs=(ALPINE, KIT_JS),
+                notes=(
+                    "Usable inline, not only inside the datepicker. Hidden inputs, "
+                    "and so form submission, appear only once name (or fromName and "
+                    "toName) is passed; the datepicker wrapper otherwise owns "
+                    "serialising. It is x-modelable, so x-model works on it, and it "
+                    "also emits a change event."
+                ),
+            ),
+            Component(
+                slug="colour-picker",
+                tag="c-n26.colour-picker",
+                template="n26/colour_picker.html",
+                summary=(
+                    "A grid of colour swatches to pick one from, plus a none choice."
+                ),
+                notes=(
+                    "Each radio is visually hidden with its swatch styled "
+                    "through peer-checked, so it stays a real input in a real "
+                    "label: keyboard-reachable, submitting with no JavaScript, "
+                    "and announcing its colour's name. None is a real radio "
+                    "with an empty value, which is how a picker can be returned "
+                    "to no colour and how a redrawn form distinguishes 'no "
+                    "colour' from 'not chosen yet'. Every entry in :colours "
+                    "needs a key in :swatches, written as literal class names, "
+                    "because Tailwind never emits a class built from a "
+                    "variable."
+                ),
+            ),
+            Component(
+                slug="picture-input",
+                tag="c-n26.picture-input",
+                template="n26/picture_input.html",
+                summary="A picture upload whose crop is chosen in a dialog.",
+                needs=("n26/imagecrop.js", "Cropper.js"),
+                notes=(
+                    "Picking a file opens a dialog holding a rectangle of the "
+                    "declared crop over the picture, dragged and resized with "
+                    "Cropper.js. Confirming stages that window on the input so the "
+                    "form's own save sends what the dialog showed, and leaving any "
+                    "other way clears the pick. Without Cropper.js and "
+                    "n26/imagecrop.js it is an ordinary file input, and either way "
+                    "the server centre-crops every upload to the same ratio. "
+                    ":submit_on_crop saves from the open dialog, so set it only on "
+                    "a form that is the picture's own, paired with "
+                    "data-crop-fallback."
+                ),
+            ),
+            Component(
+                slug="rich-text",
+                tag="c-n26.rich-text",
+                template="n26/rich_text.html",
+                summary=(
+                    "A TinyMCE editor field, and the safe renderer for what it "
+                    "produces."
+                ),
+                needs=(ALPINE, "TinyMCE", "form.media"),
+                notes=(
+                    "Pass a bound field to render the editor with its Edit and "
+                    "Preview switch. Pass only value to render the saved article, "
+                    "which runs through safe_rich_text; do not add a safe filter on "
+                    "that path. "
+                    "It is wrapped in c-ui.field, so label, description and errors "
+                    "work as they do on c-ui.input. The page must render {{ "
+                    "form.media }} once, and load n26/richtext.js before it, or the "
+                    "widget stays a plain textarea."
+                ),
+            ),
+        ],
+    ),
+    Family(
+        COMPONENTS_LEVEL,
+        "Choices and toggles",
+        [
             Component(
                 slug="menu",
                 tag="c-ui.menu",
@@ -353,305 +974,178 @@ GROUPS: list[Group] = [
                 ),
             ),
             Component(
-                slug="checkbox",
-                tag="c-ui.checkbox.group",
-                template="checkbox/group/index.html",
-                summary=(
-                    "A multiple-choice group, as a stacked list, a segmented "
-                    "control or cards."
-                ),
-                needs=(ALPINE, KIT_JS),
+                slug="toggle",
+                tag="c-n26.toggle",
+                template="n26/toggle.html",
+                summary="A switch with its label beside it, sized to its content.",
                 notes=(
-                    "c-ui.checkbox works only inside the group: it reads its state "
-                    "and its styling from the group's Alpine scope. Set the "
-                    "initially ticked boxes on the group with :values, not on each "
-                    "box with :checked."
-                ),
-                parts=(
-                    Part(
-                        "c-ui.checkbox",
-                        "checkbox/index.html",
-                        "A checkbox and its label. Must sit inside c-ui.checkbox.group.",
-                        required=True,
-                    ),
+                    "Use it in a toolbar, where the kit switch does not fit: "
+                    "c-ui.switch stacks its label above the control, and :inline "
+                    "pushes the switch to the far right of a full-width line. The "
+                    "wrapping <label> does the work: it toggles the hidden checkbox "
+                    "with no extra JavaScript, and becomes the switch's accessible "
+                    "name. change fires for every click, on the switch or the "
+                    "text, so listen for change and read the checkbox's checked "
+                    "state if another control must stay in step."
                 ),
             ),
             Component(
-                slug="radio",
-                tag="c-ui.radio.group",
-                template="radio/group/index.html",
+                slug="filter-select",
+                tag="c-n26.filter-select",
+                template="n26/filter_select.html",
                 summary=(
-                    "A single-choice group, as a stacked list, a segmented control, "
-                    "pills or cards."
+                    "A native select upgraded to a searchable list once it has "
+                    "enough options."
                 ),
-                needs=(ALPINE, KIT_JS),
                 notes=(
-                    "In React forms, use RadioOption for a stacked list and "
-                    "RadioCards with RadioCard for a card grid. Use "
-                    "c-ui.radio.group with c-ui.radio for the segmented and pill "
-                    "examples. Set their selected value with :value on the group."
+                    "Put a real <select> in the default slot: that select is what "
+                    "posts, so with scripting off the plain select still works. "
+                    "React replaces it only once it counts min_options or more, "
+                    "so short lists are left alone. The slot must hold a select; "
+                    "anything else and this does nothing, with no error. "
+                    "c-ui.combobox cannot serve here, because its name is an Alpine "
+                    "binding and its options are a <template>, so unscripted it "
+                    "posts nothing."
+                ),
+            ),
+            Component(
+                slug="radio-cards",
+                tag="c-n26.radio-cards",
+                template="n26/radio_cards/index.html",
+                summary=(
+                    "A fieldset of radio options, laid out as a wrapping grid of cards."
                 ),
                 has_react_adapter=True,
                 parts=(
                     Part(
-                        "c-ui.radio",
-                        "radio/index.html",
-                        "A radio and its label. Must sit inside c-ui.radio.group.",
+                        "c-n26.radio-cards.card",
+                        "n26/radio_cards/card.html",
+                        "An option card: a radio, a name, a badge and a line of detail.",
                         required=True,
                     ),
                 ),
-            ),
-            Component(
-                slug="switch",
-                tag="c-ui.switch",
-                template="switch/index.html",
-                summary=(
-                    "An on/off toggle, standalone or as a settings line with the "
-                    "label on the left."
-                ),
                 notes=(
-                    ":inline uses the field's toggle variant: the label sits left "
-                    "and the switch is pushed to the far right of a full-width "
-                    "line. For a toggle sized to its own label, as a toolbar needs, "
-                    "use c-n26.toggle."
+                    "Use RadioCards and RadioCard inside React forms. In Cotton, "
+                    "put c-n26.radio-cards.card children in the default slot. Options "
+                    "in either version share a name. Option descriptions use the "
+                    "same small text as checkbox descriptions. min sets the grid's "
+                    "minimum track size. In Cotton, pass form and name together "
+                    "to show field errors."
                 ),
             ),
             Component(
-                slug="range",
-                tag="c-ui.range",
-                template="range/index.html",
-                summary=(
-                    "A slider over a numeric range, with the live value beside or "
-                    "below the track."
-                ),
-                needs=(ALPINE,),
+                slug="tick-list",
+                tag="c-n26.tick-list",
+                template="n26/tick_list.html",
+                summary="A grouped list of options to tick, as native checkboxes.",
                 notes=(
-                    "value is the starting position, which the wrapper passes to "
-                    "the implementation as initial. The value is bound with "
-                    "x-modelable, which carries a drag out to the caller but does "
-                    "not take a programmatic change back in. Use c-n26.range-slider "
-                    "where code outside the slider has to move the thumb."
+                    "It must sit inside a form and runs no script, so what arrives "
+                    "ticked is what the server rendered. Every box submits under "
+                    "one name across every group; the headings only group the "
+                    "options. An option a rule grants is ticked and disabled, "
+                    "naming what grants it. A disabled box posts nothing, so the "
+                    "view applying the changes must skip granted options rather "
+                    "than treat their absence as unticked. An empty offer draws "
+                    "nothing, so the page has to explain why it is empty."
                 ),
             ),
             Component(
-                slug="datepicker",
-                tag="c-ui.datepicker",
-                template="datepicker/index.html",
-                summary=(
-                    "A date field that opens a calendar: one date, a range, or several."
-                ),
-                needs=(ALPINE, KIT_JS),
+                slug="checkbox-card",
+                tag="c-n26.checkbox-card",
+                template="n26/checkbox_card.html",
+                summary="A checkbox drawn as a card whose body stays interactive.",
                 notes=(
-                    "It wraps c-ui.calendar in a popover and owns form submission "
-                    "and value_format. In range mode it submits name['from'] and "
-                    "name['to'] unless fromName and toName are given."
-                ),
-            ),
-            Component(
-                slug="calendar",
-                tag="c-ui.calendar",
-                template="calendar.html",
-                summary="The month grid on its own, with day, month and year views.",
-                needs=(ALPINE, KIT_JS),
-                notes=(
-                    "Usable inline, not only inside the datepicker. Hidden inputs, "
-                    "and so form submission, appear only once name (or fromName and "
-                    "toName) is passed; the datepicker wrapper otherwise owns "
-                    "serialising. It is x-modelable, so x-model works on it, and it "
-                    "also emits a change event."
-                ),
-            ),
-            Component(
-                slug="label",
-                tag="c-ui.label",
-                template="label.html",
-                summary="The caption for a control, with an optional badge beside it.",
-                notes=(
-                    'The slot is the caption, not the control. Set for="<control-id>" '
-                    "to associate the label with its control. A control placed in "
-                    "the slot sits on the caption line beside the badge."
-                ),
-            ),
-            Component(
-                slug="description",
-                tag="c-ui.description",
-                template="description.html",
-                summary="Muted helper text under a label or heading.",
-                notes=(
-                    "It declares no props of its own. class merges with the muted "
-                    "defaults through attrs rather than replacing them."
-                ),
-            ),
-            Component(
-                slug="error",
-                tag="c-ui.error",
-                template="error.html",
-                summary=(
-                    "A validation message, from a string or from a Django form's "
-                    "errors."
-                ),
-                notes=(
-                    "It resolves message first, then the form's errors for name, "
-                    'then the slot, so the slot is only a fallback. name="__all__" '
-                    "renders non-field errors; any other name is looked up in "
-                    "form.errors. It renders nothing when all three are empty, so "
-                    "it is safe to leave in place unconditionally."
+                    "Use it where the card holds ticks of its own: the kit's "
+                    "checkbox cards make the whole surface the toggle, so a click "
+                    "on an inner control would toggle the card. A React island "
+                    "draws it from data: pass the nested ticks as :items "
+                    "(CheckboxCardItem rows built in Python) and meta as text. "
+                    "While the box is clear the ticks are dimmed and inert, which "
+                    "blocks interaction and focus but not submission. static draws "
+                    "the card from its slots with no island, for a fallback inside "
+                    "another React region."
                 ),
             ),
         ],
     ),
-    Group(
-        "Data display",
-        (
-            "Read-only presentation: surfaces, tables, status pills, avatars and "
-            "progress indicators."
-        ),
+    Family(
+        COMPONENTS_LEVEL,
+        "Search and filters",
         [
             Component(
-                slug="card",
-                tag="c-ui.card",
-                template="card.html",
-                summary="A surface panel, with an optional header band above its body.",
-                notes=(
-                    "Setting title, subheading or the header slot switches it to "
-                    'the two-part layout with a divider. Use padding="none" for '
-                    "flush content such as a table or an accordion. "
-                    'variant="outline" drops the fill and shadow for a panel that '
-                    "sits flat on the page background."
-                ),
-            ),
-            Component(
-                slug="table",
-                tag="c-ui.table",
-                template="table.html",
-                summary="Styling and horizontal overflow for a plain HTML table.",
-                notes=(
-                    "Write ordinary thead, tbody, tr, th and td inside; the "
-                    "component styles its descendants. There is no JavaScript, no "
-                    "sorting and no pagination, so compose it with c-ui.pagination. "
-                    "Because the styling reaches cells by descendant selector, a "
-                    "class on a cell cannot win against it."
-                ),
-            ),
-            Component(
-                slug="badge",
-                tag="c-ui.badge",
-                template="badge.html",
-                summary="A compact pill for a status, category or count.",
-                notes=(
-                    "pill and solid are both values of variant, so they cannot be "
-                    'combined. inset takes edge names (inset="top bottom") and '
-                    "pulls the pill tight against surrounding text with a negative "
-                    "margin on those edges. Setting href renders it as a link."
-                ),
-            ),
-            Component(
-                slug="avatar",
-                tag="c-ui.avatar",
-                template="avatar/index.html",
+                slug="search-bar",
+                tag="c-n26.search-bar",
+                template="n26/search_bar.html",
                 summary=(
-                    "A user image, falling back to initials and then to a silhouette."
+                    "A search field with its submit button, as a GET form or a live "
+                    "filter."
+                ),
+                notes=(
+                    "By default it is a real form and submits with no JavaScript. "
+                    "It fills narrow containers up to max-w-xl on wide pages. "
+                    ":live binds x-model to the parent Alpine field named by model, "
+                    "and that parent must own the state. Set :nested inside an "
+                    "existing form: a browser discards a nested <form> tag and "
+                    "reparents its children, which stops the field and the button "
+                    "being one control. A live bar with no action, or a live nested "
+                    "bar, captures Enter so it cannot submit the surrounding form. "
+                    "A live bar with an action does not. The input id is "
+                    "search-<name>, so two bars sharing a name on one page collide."
+                ),
+            ),
+            Component(
+                slug="filter-menu",
+                tag="c-n26.filter-menu",
+                template="n26/filter_menu.html",
+                summary=(
+                    "A dropdown of checkboxes that applies a named set of values."
                 ),
                 needs=(ALPINE,),
                 notes=(
-                    "It falls back in that order: src, then initials, then the "
-                    'silhouette. color="auto" hashes the initials so one person '
-                    "always draws the same colour. Only the inner span is clipped "
-                    "to the circle, so content in the default slot, which is where "
-                    "a status dot goes, is not cut off."
+                    "React draws the menu. OK dispatches filter-apply with name and "
+                    "values, and the event bubbles, so a listener on the component "
+                    "or on the window both hear it. A parent must listen or the "
+                    "ticks do nothing. name must match that listener and any "
+                    "filter-reset. With :select_all, an empty :selected becomes "
+                    "every option on init, so the menu cannot open on none. Cancel "
+                    "restores the snapshot taken when the panel opened, not the "
+                    "last applied set. Ticked values post under name, including "
+                    "while the panel is closed."
+                ),
+            ),
+            Component(
+                slug="range-menu",
+                tag="c-n26.range-menu",
+                template="n26/range_menu.html",
+                summary=("A dropdown holding a slider that sets a bound on a number."),
+                needs=(ALPINE, KIT_JS),
+                notes=(
+                    "model, model_min and model_max are Alpine names in an "
+                    "ancestor scope, not numbers. Pass model_min and model_max "
+                    "together for a two-thumb range; if either is empty the "
+                    "single-thumb path runs. Unlike c-n26.filter-menu there is "
+                    "no OK or Cancel, because the list updates while the user "
+                    "drags. The trigger states the bound rather than the label, "
+                    "and at_min_label and at_max_label replace the figure at "
+                    "either end where the number alone is not clear."
                 ),
                 parts=(
                     Part(
-                        "c-ui.avatar.group",
-                        "avatar/group.html",
-                        "Overlaps a run of avatars, each with a ring around it.",
+                        "c-n26.range-slider",
+                        "n26/range_slider.html",
+                        (
+                            "The one or two native range inputs overlaid on a "
+                            "shared track, used instead of c-ui.range because its "
+                            "thumb has to be movable from outside."
+                        ),
                     ),
                 ),
             ),
-            Component(
-                slug="progress",
-                tag="c-ui.progress",
-                template="progress.html",
-                summary="A determinate progress bar.",
-                notes=(
-                    "No JavaScript: :value is rendered server-side. bar_class "
-                    "replaces the bar colour outright where the palette in color "
-                    "has nothing suitable."
-                ),
-            ),
-            Component(
-                slug="spinner",
-                tag="c-ui.spinner",
-                template="spinner.html",
-                summary="An indeterminate loading spinner.",
-                notes=(
-                    'color="current" takes the surrounding text colour, which is '
-                    "what a spinner inside a button needs."
-                ),
-            ),
         ],
     ),
-    Group(
-        "Feedback",
-        (
-            "Messages about an outcome or a state: inline alerts, event-raised toasts "
-            "and hover labels."
-        ),
-        [
-            Component(
-                slug="alert",
-                tag="c-ui.alert",
-                template="alert.html",
-                summary="An inline message box for status, feedback or errors.",
-                needs=(ALPINE,),
-                notes=(
-                    "variant sets the tone and its icon together; appearance picks "
-                    "soft, solid or outline. Alpine is needed only for "
-                    ":dismissible, so a static alert is plain markup. Pass "
-                    ':icon="False" to drop the icon.'
-                ),
-            ),
-            Component(
-                slug="toast",
-                tag="c-ui.toast.container",
-                template="toast/container.html",
-                summary=(
-                    "Transient notifications, raised from anywhere by a window event."
-                ),
-                needs=(ALPINE,),
-                notes=(
-                    "There is no c-ui.toast: drop this container once in your base "
-                    "layout. It registers the $store.toasts Alpine store and "
-                    "renders a stack in each corner. Raise one with "
-                    "$dispatch('toast', {variant, title, message}); anything passed "
-                    "there overrides the container's props for that toast, and "
-                    'duration="0" makes it stay until it is dismissed.'
-                ),
-            ),
-            Component(
-                slug="tooltip",
-                tag="c-ui.tooltip",
-                template="tooltip.html",
-                summary="A small label shown on hover or focus.",
-                needs=(ALPINE,),
-                notes=(
-                    "The default slot is the trigger and content is the bubble. It "
-                    "teleports to <body> and positions in document coordinates, so "
-                    "overflow on an ancestor cannot clip it, and it flips when it "
-                    "does not fit. :delay is a hover-intent open delay in "
-                    "milliseconds. Each tooltip is its own Alpine component, so use "
-                    "a title attribute where a page draws hundreds of the same "
-                    "cell."
-                ),
-            ),
-        ],
-    ),
-    Group(
+    Family(
+        COMPONENTS_LEVEL,
         "Navigation",
-        (
-            "Link sets for moving between pages: top bars, tab strips, "
-            "sidebars, trails and page links."
-        ),
         [
             Component(
                 slug="navbar",
@@ -805,14 +1299,403 @@ GROUPS: list[Group] = [
                     "cases detection cannot resolve."
                 ),
             ),
+            Component(
+                slug="tab-links",
+                tag="c-n26.tab-links",
+                template="n26/tab_links.html",
+                summary="A tab strip whose tabs are links to whole pages.",
+                needs=(ALPINE, KIT_JS),
+                notes=(
+                    "Use it where the server renders the choice, so it is a URL, "
+                    "linkable and in the history; c-ui.tabs is the one that "
+                    "switches panels already on the page. Every tab in :tabs needs "
+                    "label, href and current, and exactly one must be current. The "
+                    "linked pages must be side-effect-free GETs, because speculate "
+                    "lets the browser fetch them before anyone clicks. Do not put a "
+                    "count on a tab: only the current tab's contents have been "
+                    "built. Set :htmx only on a page that hosts every id the "
+                    "response swaps out of band. Below the sm breakpoint, more tabs "
+                    "than :narrow_tabs collapse to the current one plus a "
+                    "quick-switcher. :narrow_tabs is 2 unless you set it; set 3 "
+                    "where three short tabs are the page's main choice, as on the "
+                    "hire screen."
+                ),
+            ),
+            Component(
+                slug="quick-switcher",
+                tag="c-n26.quick-switcher",
+                template="n26/quick_switcher/index.html",
+                summary=(
+                    "A filtered menu of places to go or states to switch to, beside "
+                    "the current one."
+                ),
+                needs=(ALPINE, KIT_JS, FOCUS),
+                notes=(
+                    "Fill the default slot with item or choice children, which "
+                    "register on this scope. That slot is drawn twice: the panel is "
+                    "built from a <template> and does not exist without script, so "
+                    "a <noscript> strip repeats the same destinations flat. "
+                    "Filtering narrows the items already on the page and makes no "
+                    "request. Focus lands in the filter box and stays there, with "
+                    "Down and Up moving a highlight through aria-activedescendant, "
+                    "Enter following it, and Escape clearing a filter before a "
+                    "second Escape closes the panel. hotkey is one letter, bound "
+                    "page-wide as Alt+Shift+that letter."
+                ),
+                parts=(
+                    Part(
+                        "c-n26.quick-switcher.item",
+                        "n26/quick_switcher/item.html",
+                        (
+                            "A destination: an icon, a label, and a tick when it is "
+                            "the current page."
+                        ),
+                        required=True,
+                    ),
+                    Part(
+                        "c-n26.quick-switcher.choice",
+                        "n26/quick_switcher/choice.html",
+                        (
+                            "An in-page option rather than a destination: a button "
+                            "that reports its value and closes the panel."
+                        ),
+                    ),
+                    Part(
+                        "c-n26.quick-switcher.of",
+                        "n26/quick_switcher/of.html",
+                        (
+                            "The whole control built from one Switcher structure, "
+                            "which is how the application draws every one of them. "
+                            "Drawn as the quick-switcher React island: a Switcher "
+                            "with a source reads further pages as the list scrolls "
+                            "and searches on the server."
+                        ),
+                    ),
+                ),
+            ),
+            Component(
+                slug="site-edition-toggle",
+                tag="c-n26.site.edition-toggle",
+                template="n26/site/edition_toggle.html",
+                summary=(
+                    "A two-segment pill marking the current edition and linking to "
+                    "the other."
+                ),
+                notes=(
+                    "The filled segment is the edition this bar belongs to, and "
+                    "the hollow one is a plain link to the other's front page, "
+                    "so nothing toggles in place and no script is needed. The "
+                    "N23 href must keep ?edition=n23, because a bare root link "
+                    "redirects back here: the last edition is held in a cookie. "
+                    "Draw it only for signed-in users, who can follow both links."
+                ),
+            ),
         ],
+        legacy_anchor="navigation",
     ),
-    Group(
+    Family(
+        COMPONENTS_LEVEL,
+        "Content and data",
+        [
+            Component(
+                slug="card",
+                tag="c-ui.card",
+                template="card.html",
+                summary="A surface panel, with an optional header band above its body.",
+                notes=(
+                    "Setting title, subheading or the header slot switches it to "
+                    'the two-part layout with a divider. Use padding="none" for '
+                    "flush content such as a table or an accordion. "
+                    'variant="outline" drops the fill and shadow for a panel that '
+                    "sits flat on the page background."
+                ),
+            ),
+            Component(
+                slug="table",
+                tag="c-ui.table",
+                template="table.html",
+                summary="Styling and horizontal overflow for a plain HTML table.",
+                notes=(
+                    "Write ordinary thead, tbody, tr, th and td inside; the "
+                    "component styles its descendants. There is no JavaScript, no "
+                    "sorting and no pagination, so compose it with c-ui.pagination. "
+                    "Because the styling reaches cells by descendant selector, a "
+                    "class on a cell cannot win against it."
+                ),
+            ),
+            Component(
+                slug="prose",
+                tag="c-n26.prose",
+                template="n26/prose.html",
+                summary="A block of authored HTML copy, styled as readable rich text.",
+                notes=(
+                    "Use it for copy a template writes and c-n26.rich-text for copy "
+                    "the database stores; both go through the same .rich-text rules "
+                    "in app.css. Put already-safe HTML in the slot, because this "
+                    "wrapper does not sanitise. Write plain HTML tags rather than "
+                    "components, since the styling reaches them by descendant "
+                    "selector. It caps at max-w-prose unless :measure is False, "
+                    "which is what to pass where a card, column or dialog already "
+                    "constrains the width."
+                ),
+            ),
+            Component(
+                slug="about",
+                tag="c-n26.about",
+                template="n26/about/index.html",
+                summary=(
+                    "The explanation column for a library entry, built from a Prose "
+                    "object."
+                ),
+                notes=(
+                    "It draws the three lists n26.library.prose compiles: "
+                    "Referenced by, how anyone comes to have it; Does, what it does "
+                    "once they have it, in the order the rules apply it; and "
+                    "Assigned to, the player-side tally. It renders nothing when "
+                    ":prose is missing or every list is empty, so do not wrap it in "
+                    "a layout that assumes an aside. The compiler holds no URLs, so "
+                    "views fill the addresses in, and a sentence whose subject has "
+                    "no page renders as plain words."
+                ),
+                parts=(
+                    Part(
+                        "c-n26.about.sentence",
+                        "n26/about/sentence.html",
+                        (
+                            "A statement about a piece of content, linked where its "
+                            "subject has a page, with its hint behind hover or "
+                            "focus."
+                        ),
+                        required=True,
+                    ),
+                ),
+            ),
+            Component(
+                slug="name-list",
+                tag="c-n26.name-list",
+                template="n26/name_list.html",
+                summary="A compact list of names that wrap independently.",
+                notes="Pass counted names and an accessible label. Punctuation stays inside each item; an optional href links each name to the same page.",
+            ),
+            Component(
+                slug="tally",
+                tag="c-n26.tally",
+                template="n26/tally.html",
+                summary=(
+                    "A stack of labelled figures that add up, label left and value "
+                    "right."
+                ),
+                notes=(
+                    "Each fact carries its own ruled and strong flags. Read them "
+                    "off the fact and never off its position, because a tally may "
+                    "hold more than one total. A rule above a fact is how a total "
+                    "is marked off, and the two flags usually travel together."
+                ),
+            ),
+            Component(
+                slug="statline",
+                tag="c-n26.statline",
+                template="n26/statline/index.html",
+                summary=(
+                    "A profile's characteristics as a compact strip, or as the "
+                    "book's stacked groups."
+                ),
+                notes=(
+                    "build_statline() in n26/core/render.py serves a model profile "
+                    "and a weapon profile alike, and the divider and the tint come "
+                    "from is_first_of_group and is_highlighted on StatlineTypeStat. "
+                    "The arith tag library is required: sub and at_least are not "
+                    "Django built-ins, and a missing load raises "
+                    'TemplateSyntaxError. layout="book" pads Type and XP onto the '
+                    "last group, with type_line as the switch; xp without it is "
+                    "dropped. It is not built on c-ui.table, so a class on a cell "
+                    "still applies."
+                ),
+                needs=(ALPINE, KIT_JS),
+                parts=(
+                    Part(
+                        "c-n26.statline.header",
+                        "n26/statline/header.html",
+                        (
+                            "The <th> cells for one group, with optional leading "
+                            "and trailing cells."
+                        ),
+                        required=True,
+                    ),
+                    Part(
+                        "c-n26.statline.cells",
+                        "n26/statline/cells.html",
+                        (
+                            "The <td> cells for one group, marking a modified value "
+                            "and naming what changed it."
+                        ),
+                        required=True,
+                    ),
+                    Part(
+                        "c-n26.statline.edit",
+                        "n26/statline/edit.html",
+                        (
+                            "The same characteristics as boxes to type in, for the "
+                            "authoring pages."
+                        ),
+                    ),
+                ),
+            ),
+            Component(
+                slug="sortable-table",
+                tag="c-n26.sortable-table",
+                template="n26/sortable_table.html",
+                summary="A table with clickable sort headers, group controls and distinct group headings.",
+                parts=(
+                    Part(
+                        "c-n26.sortable-table.group",
+                        "n26/sortable_table/group.html",
+                        "The shaded group heading shared by Cotton and React tables.",
+                    ),
+                ),
+                notes=(
+                    "The React SortableTable adapter in n26/frontend/ui owns the controls, headers and group headings. "
+                    "Callers supply prepared rows, grouping, permitted URLs and a row renderer; campaign gangs and territories share it. "
+                    "Use this Cotton wrapper for plain text and numeric cells with local view state. "
+                    "Use the controlled React adapter when a page owns URL state, richer cells or server actions."
+                ),
+            ),
+            Component(
+                slug="changelog",
+                tag="c-n26.changelog",
+                template="n26/changelog/index.html",
+                summary="A headed list of changelog entries, newest first.",
+                parts=(
+                    Part(
+                        "c-n26.changelog.entry",
+                        "n26/changelog/entry.html",
+                        "An entry: a title, a two-line body preview, a date, and optional tags.",
+                    ),
+                ),
+                notes=(
+                    "Slot the entries; whitespace-only content counts as empty "
+                    "and draws the empty message instead. The header renders "
+                    "when heading or href is set, and the view-all link sits in "
+                    "the heading rather than as a last line, so every line in "
+                    "the list opens an entry. Nothing loads more entries, so "
+                    "slot everything that should show."
+                ),
+            ),
+        ],
+        legacy_anchor="data-display",
+    ),
+    Family(
+        COMPONENTS_LEVEL,
+        "Feedback",
+        [
+            Component(
+                slug="alert",
+                tag="c-ui.alert",
+                template="alert.html",
+                summary="An inline message box for status, feedback or errors.",
+                needs=(ALPINE,),
+                notes=(
+                    "variant sets the tone and its icon together; appearance picks "
+                    "soft, solid or outline. Alpine is needed only for "
+                    ":dismissible, so a static alert is plain markup. Pass "
+                    ':icon="False" to drop the icon.'
+                ),
+            ),
+            Component(
+                slug="toast",
+                tag="c-ui.toast.container",
+                template="toast/container.html",
+                summary=(
+                    "Transient notifications, raised from anywhere by a window event."
+                ),
+                needs=(ALPINE,),
+                notes=(
+                    "There is no c-ui.toast: drop this container once in your base "
+                    "layout. It registers the $store.toasts Alpine store and "
+                    "renders a stack in each corner. Raise one with "
+                    "$dispatch('toast', {variant, title, message}); anything passed "
+                    "there overrides the container's props for that toast, and "
+                    'duration="0" makes it stay until it is dismissed.'
+                ),
+            ),
+            Component(
+                slug="tooltip",
+                tag="c-ui.tooltip",
+                template="tooltip.html",
+                summary="A small label shown on hover or focus.",
+                needs=(ALPINE,),
+                notes=(
+                    "The default slot is the trigger and content is the bubble. It "
+                    "teleports to <body> and positions in document coordinates, so "
+                    "overflow on an ancestor cannot clip it, and it flips when it "
+                    "does not fit. :delay is a hover-intent open delay in "
+                    "milliseconds. Each tooltip is its own Alpine component, so use "
+                    "a title attribute where a page draws hundreds of the same "
+                    "cell."
+                ),
+            ),
+            Component(
+                slug="deferred",
+                tag="c-n26.deferred",
+                template="n26/deferred.html",
+                summary=(
+                    "A fragment fetched from a URL and injected when it is first "
+                    "needed."
+                ),
+                needs=(ALPINE,),
+                notes=(
+                    "The fetch runs on this component's init, so placement chooses "
+                    "the moment: dropped straight on the page it fetches on load, "
+                    "and inside a <template x-if> it fetches when that template "
+                    "first instantiates. url must be a side-effect-free GET "
+                    "returning a trusted HTML fragment with no doctype and no "
+                    "shell, because the response is injected with x-html. With "
+                    "follows set, a change of address fetches again, the drawn "
+                    "fragment stays up until the new one lands, and a late response "
+                    "for an older address is dropped. Nothing is cached here; cache "
+                    "headers on the fragment are what make a reopened disclosure "
+                    "instant."
+                ),
+            ),
+            Component(
+                slug="coming-soon",
+                tag="c-n26.coming-soon",
+                template="n26/coming_soon.html",
+                summary=(
+                    "A centred placeholder for a section that exists but is not "
+                    "built yet."
+                ),
+                notes=(
+                    "Do not use it for an empty list: a list's own empty slot "
+                    "suggests a different search, while this says the section is "
+                    "not built yet. It draws no illustration "
+                    "and nothing to click. Whitespace-only slot content counts as "
+                    "empty, so the subtitle line is dropped."
+                ),
+            ),
+            Component(
+                slug="site-announcement",
+                tag="c-n26.site.announcement",
+                template="n26/site/announcement.html",
+                summary="A bar across the top of the site, carrying one message.",
+                notes=(
+                    "It sits above the nav rather than inside it, so it pushes the "
+                    "whole application down. tone is a data-tone attribute setting "
+                    "the background, border, ink and icon together; pass "
+                    'icon="none" to draw no icon, or any name from the icon '
+                    "registry. A CTA needs both cta_text and cta_url. The action "
+                    "slot holds extra controls, typically a form, and stays in "
+                    "the server markup with the message. Dismissing hides the "
+                    "bar for this visit. dismiss_url posts banner_id when the "
+                    "server should remember that."
+                ),
+            ),
+        ],
+        legacy_anchor="feedback",
+    ),
+    Family(
+        COMPONENTS_LEVEL,
         "Disclosure",
-        (
-            "Show and hide content already in the document: tab panels, accordions and "
-            "single collapses."
-        ),
         [
             Component(
                 slug="tabs",
@@ -882,14 +1765,20 @@ GROUPS: list[Group] = [
                     ":expanded starts it open."
                 ),
             ),
+            Component(
+                slug="campaign-description",
+                full_width_preview=True,
+                tag="c-n26.campaign-description",
+                template="n26/campaign_description.html",
+                summary="A compact campaign description with mobile disclosure and desktop popover.",
+                notes="Use a unique panel_id when several descriptions share a page. Full rich text is sanitised in both views; browser-native disclosure and popover controls handle opening and closing.",
+            ),
         ],
+        legacy_anchor="disclosure",
     ),
-    Group(
+    Family(
+        COMPONENTS_LEVEL,
         "Overlays",
-        (
-            "Panels drawn above the page: centred modals, edge drawers and floating "
-            "popovers."
-        ),
         [
             Component(
                 slug="help-popover",
@@ -962,11 +1851,30 @@ GROUPS: list[Group] = [
                     "styles the panel, not the root."
                 ),
             ),
+            Component(
+                slug="server-dialog",
+                tag="c-n26.dialog",
+                template="n26/dialog.html",
+                summary="A form in a dialog whose open state is decided by the server.",
+                needs=(ALPINE,),
+                notes=(
+                    "Use it where the URL holds the open state: that is what makes "
+                    "the panel linkable, survive a reload, and work with scripting "
+                    "off. It renders a native <dialog open> in the flow of the "
+                    "page, then promotes it with showModal() where Alpine is there "
+                    "to call it, which brings the top layer, the backdrop, Escape "
+                    "and a focus trap. Dismissing navigates to cancel_url rather "
+                    "than hiding in place. Give every panel its own id, because the "
+                    "open event matches on it and the heading id derives from it. "
+                    "Put the CSRF token in the default slot."
+                ),
+            ),
         ],
+        legacy_anchor="overlays",
     ),
-    Group(
-        "Theming",
-        ("Controls that switch the page's colour scheme and edit its theme tokens."),
+    Family(
+        COMPONENTS_LEVEL,
+        "Theme controls",
         [
             Component(
                 slug="mode-toggle",
@@ -1019,161 +1927,713 @@ GROUPS: list[Group] = [
                 ),
             ),
         ],
+        legacy_anchor="theming",
     ),
-    Group(
-        "Compositions",
-        (
-            "This project's own components, in n26/core/templates/cotton/n26/, "
-            "mostly assembled from the kit primitives above."
-        ),
+    Family(
+        COMPOSITIONS,
+        "Actions and filters",
         [
             Component(
-                slug="icon",
-                tag="c-n26.icon",
-                template="n26/icon.html",
-                summary="A Lucide or brand icon, inlined as SVG.",
+                slug="action-links",
+                tag="c-n26.action-links",
+                template="n26/action_links.html",
+                summary="A wrapping run of text links separated by middle dots.",
                 notes=(
-                    "name is required, and must be a canonical Lucide name or "
-                    "github, discord or patreon; an unknown name raises and the "
-                    "page does not render. There is no colour prop: a line drawing "
-                    "takes currentColor and its size comes from a class, while the "
-                    "brand marks are filled and ignore stroke_width. Raise "
-                    "stroke_width as the rendered size falls, since an icon at "
-                    "size-3 needs 2 or more. Pass label where the icon carries "
-                    "meaning that no adjacent text does."
-                ),
-            ),
-            Component(
-                slug="search-bar",
-                tag="c-n26.search-bar",
-                template="n26/search_bar.html",
-                summary=(
-                    "A search field with its submit button, as a GET form or a live "
-                    "filter."
-                ),
-                notes=(
-                    "By default it is a real form and submits with no JavaScript. "
-                    "It fills narrow containers up to max-w-xl on wide pages. "
-                    ":live binds x-model to the parent Alpine field named by model, "
-                    "and that parent must own the state. Set :nested inside an "
-                    "existing form: a browser discards a nested <form> tag and "
-                    "reparents its children, which stops the field and the button "
-                    "being one control. A live bar with no action, or a live nested "
-                    "bar, captures Enter so it cannot submit the surrounding form. "
-                    "A live bar with an action does not. The input id is "
-                    "search-<name>, so two bars sharing a name on one page collide."
-                ),
-            ),
-            Component(
-                slug="filter-menu",
-                tag="c-n26.filter-menu",
-                template="n26/filter_menu.html",
-                summary=(
-                    "A dropdown of checkboxes that applies a named set of values."
-                ),
-                needs=(ALPINE,),
-                notes=(
-                    "React draws the menu. OK dispatches filter-apply with name and "
-                    "values, and the event bubbles, so a listener on the component "
-                    "or on the window both hear it. A parent must listen or the "
-                    "ticks do nothing. name must match that listener and any "
-                    "filter-reset. With :select_all, an empty :selected becomes "
-                    "every option on init, so the menu cannot open on none. Cancel "
-                    "restores the snapshot taken when the panel opened, not the "
-                    "last applied set. Ticked values post under name, including "
-                    "while the panel is closed."
-                ),
-            ),
-            Component(
-                slug="range-menu",
-                tag="c-n26.range-menu",
-                template="n26/range_menu.html",
-                summary=("A dropdown holding a slider that sets a bound on a number."),
-                needs=(ALPINE, KIT_JS),
-                notes=(
-                    "model, model_min and model_max are Alpine names in an "
-                    "ancestor scope, not numbers. Pass model_min and model_max "
-                    "together for a two-thumb range; if either is empty the "
-                    "single-thumb path runs. Unlike c-n26.filter-menu there is "
-                    "no OK or Cancel, because the list updates while the user "
-                    "drags. The trigger states the bound rather than the label, "
-                    "and at_min_label and at_max_label replace the figure at "
-                    "either end where the number alone is not clear."
+                    "Do not write the separators: app.css draws a dot before every "
+                    "child but the first, so adding, reordering or "
+                    "permission-hiding a link cannot leave a stray one behind. The "
+                    "icon slot is one icon for the whole run, and the dot that "
+                    "would follow it is suppressed."
                 ),
                 parts=(
                     Part(
-                        "c-n26.range-slider",
-                        "n26/range_slider.html",
+                        "c-n26.action-link",
+                        "n26/action_link.html",
                         (
-                            "The one or two native range inputs overlaid on a "
-                            "shared track, used instead of c-ui.range because its "
-                            "thumb has to be movable from outside."
+                            "A text link in the run, with an optional leading icon "
+                            "and a danger tone."
+                        ),
+                        required=True,
+                    ),
+                ),
+            ),
+            Component(
+                slug="button-group",
+                tag="c-n26.button-group",
+                template="n26/button_group.html",
+                summary="Buttons and links joined into one segmented control.",
+                notes=(
+                    "The kit has no button group. The group draws the outer radius "
+                    "and removes its children's own, in app.css outside any layer "
+                    "so it beats the radius utilities on kit buttons. "
+                    "Anything can join the run, a dropdown trigger included, which "
+                    "is how a split caret ends a toolbar. A wrapper around a "
+                    "trigger must be a direct child, or the heights do not match."
+                ),
+            ),
+            Component(
+                slug="action-bar",
+                tag="c-n26.action-bar",
+                template="n26/action_bar.html",
+                summary=(
+                    "A wrapping line of controls, with a trailing group pushed to "
+                    "the far end."
+                ),
+                notes=(
+                    "Layout only: it keeps controls of differing heights on one "
+                    "centre line, and the trailing slot stays at the far end even "
+                    "when the bar wraps. :surface puts it on a tinted strip, for a "
+                    "secondary bar inside a card rather than at the top of a page. "
+                    "Use it for a run of filters too rather than adding a second "
+                    "component with the same markup."
+                ),
+            ),
+            Component(
+                slug="form-actions",
+                tag="c-n26.form-actions",
+                template="n26/form_actions.html",
+                summary="A form's footer: Cancel, any extra controls, then the submit.",
+                notes=(
+                    "cancel_url draws Cancel as a link, so it never submits; omit "
+                    "it when the form has nowhere to go back to. No "
+                    "submit_label means no submit button. Extra controls go in the "
+                    "default slot, between Cancel and the submit, and a second "
+                    "submit there needs its own name and value, because only the "
+                    "clicked one is sent. c-n26.form-page draws its footer with "
+                    "this, so a page form and a dialog end the same way. Pass issue_count "
+                    "for correctable field errors. Show each error beside its input or "
+                    "choice group and associate it with the control. Clear a field’s "
+                    "stale error when edited and update the count beside Cancel."
+                ),
+            ),
+            Component(
+                slug="owned-actions",
+                tag="c-n26.owned-actions",
+                template="n26/owned_actions.html",
+                summary=(
+                    "Sell, and the other actions available on one item a model holds."
+                ),
+                needs=("React",),
+                notes=(
+                    "Sell is shown directly and the rest sit behind dots and a chevron, "
+                    "drawn from the :sell, :more and :add structures the view "
+                    "builds, so an action added there appears here without a "
+                    'template change. :add is drawn only when layout="menu". '
+                    "Use size sm on a listing line and xs on a model card. "
+                    "Set :htmx on a sheet that hosts the matching confirmation "
+                    "and update panels."
+                ),
+            ),
+        ],
+        scope="Controls",
+    ),
+    Family(
+        COMPOSITIONS,
+        "Headers and steps",
+        [
+            Component(
+                slug="page-header",
+                tag="c-n26.page-header",
+                template="n26/page_header.html",
+                summary=(
+                    "A page title, with optional breadcrumb, lead text and controls."
+                ),
+                notes=(
+                    "title and lead each take an attribute or a slot of the same "
+                    "name; the attribute wins if both are passed, and markup in the "
+                    "attribute prints as source. Page controls go in actions, and "
+                    "anything beside the title in trailing, which sits outside the "
+                    "<h1> so it is not read as part of the page name. leading is "
+                    "prepended inside the heading and is read as part of it, so put "
+                    "nothing meaningful there. breadcrumb_actions must stand no "
+                    "taller than a line of trail text, or it pushes the heading "
+                    "down."
+                ),
+            ),
+            Component(
+                slug="model-header",
+                tag="c-n26.model-header",
+                template="n26/model_header.html",
+                summary=(
+                    "A model's name and rank, above the tab strip for that model's "
+                    "screens."
+                ),
+                needs=(ALPINE, FOCUS),
+                notes=(
+                    "Every per-model screen renders it, so Edit, Equip and Options "
+                    "read as tabs of one place. The strip is built by the "
+                    "model_screen_tabs tag rather than passed in, so a screen "
+                    "cannot invent one of its own and adding a screen is one edit "
+                    "to n26.core.navigation. active names the tab being drawn "
+                    "rather than the URL and defaults to edit, so Equip and Options "
+                    "must pass it or the wrong tab looks current. The card slot "
+                    "sits between the page header and the strip."
+                ),
+            ),
+            Component(
+                slug="flow-progress",
+                tag="c-n26.flow-progress",
+                template="n26/flow_progress.html",
+                summary="The ordered steps in a workflow.",
+                notes=(
+                    "Use the sidebar layout inside flow-layout to place steps "
+                    "beside the form. At narrow widths it groups steps before "
+                    "and after the current step. Supply links for stages that "
+                    "the player can revisit."
+                ),
+            ),
+        ],
+        scope="Summaries",
+    ),
+    Family(
+        COMPOSITIONS,
+        "Roster and campaign totals",
+        [
+            Component(
+                slug="gang-figures",
+                tag="c-n26.gang-figures",
+                template="n26/gang_figures/index.html",
+                summary=("The roster count beside a gang's wealth strip."),
+                needs=(ALPINE, KIT_JS),
+                notes=(
+                    "Draw it wherever a spending decision is being made: the "
+                    "gang sheet, above the hire list, and in the corner of the "
+                    "model screens' header. The count is c-n26.roster-summary "
+                    "rather than a figure cell, so it is a control, and a rule "
+                    "separates it from the money. It takes the tally and reads "
+                    "the count off it, so a call site cannot state a count the "
+                    "breakdown disagrees with. Keep the count outside the "
+                    "wealth wrapper, so a purchase that replaces the money "
+                    "figures does not rebuild it."
+                ),
+            ),
+            Component(
+                slug="roster-summary",
+                tag="c-n26.roster-summary",
+                template="n26/roster_summary.html",
+                summary=(
+                    "A gang's model count, which opens a breakdown of the roster."
+                ),
+                needs=(ALPINE, KIT_JS),
+                notes=(
+                    "The count is the trigger: it opens two views of the roster "
+                    "in two tabs, one by profile and rank and one of every model "
+                    "with its pinned rating, both in the roster's own order, pets "
+                    "after their keepers. The ratings total is the sum of the "
+                    "models listed, which the gang's own rating figure need not "
+                    "equal, since a gang's worth can include stashed gear no model "
+                    "holds. The number carries no unit: it counts models, not "
+                    "credits. It is usually drawn through c-n26.gang-figures rather "
+                    "than on its own."
+                ),
+            ),
+            Component(
+                slug="wealth",
+                tag="c-n26.wealth",
+                template="n26/wealth/index.html",
+                summary=(
+                    "A gang's Trade Points or model count, then rating, credits, "
+                    "stashed equipment value and wealth, as a figure strip."
+                ),
+                needs=(ALPINE, KIT_JS),
+                parts=(
+                    Part(
+                        "c-n26.wealth.figure",
+                        "n26/wealth/figure.html",
+                        (
+                            "A labelled figure in the strip: the short name or an "
+                            "icon over its value, or a dash when unset."
+                        ),
+                    ),
+                ),
+                notes=(
+                    "Pass the whole GangSheet as :sheet rather than loose integers, "
+                    "which in the same units are easy to swap and hard to notice. "
+                    "Rating, credits, stashed equipment value and wealth read left to right as the "
+                    "sum they make. Trade Points lead, behind a rule, because they "
+                    "are not money and not part of that sum. A zero is a real "
+                    "figure and only an unset value draws a dash, which is how a "
+                    "shut trading post and unlimited credits are shown. It is a "
+                    "definition list, and its short names carry real tooltips. "
+                    'Pass lead="models" to put the number of living models first '
+                    "instead of Trade Points, as the gang lists do. The sheet must "
+                    "then carry model_count."
+                ),
+            ),
+            Component(
+                slug="campaign-figures",
+                tag="c-n26.campaign-figures",
+                template="n26/campaign_figures.html",
+                summary="A campaign's headline counts as a figure strip.",
+                needs=(ALPINE, KIT_JS),
+                notes=(
+                    "It is built from c-n26.wealth.figure, so the campaign page and "
+                    "the gang sheet draw one strip from one place. Every figure "
+                    "passes an empty unit, because none of these counts is money "
+                    "and the figure otherwise defaults to a credits sign. It takes "
+                    "the whole sheet and reads the gang count off its own property, "
+                    "since a :value attribute takes a variable and never a filter. "
+                    "The strip does not wrap: overflow scrolls sideways instead."
+                ),
+            ),
+        ],
+        scope="Summaries",
+    ),
+    Family(
+        COMPOSITIONS,
+        "Ratings and payments",
+        [
+            Component(
+                slug="payment-figures",
+                tag="c-n26.payment-figures",
+                template="n26/payment_figures.html",
+                summary="Available balance and price for one payment resource.",
+            ),
+            Component(
+                slug="rating-baseline",
+                tag="c-n26.rating-baseline",
+                template="n26/rating_baseline.html",
+                summary="The base rating without a manual override, beside its label.",
+            ),
+            Component(
+                slug="rating-receipt",
+                tag="c-n26.rating-receipt",
+                template="n26/rating_receipt.html",
+                summary="A model's default rating, override and grouped additions.",
+            ),
+        ],
+        scope="Summaries",
+    ),
+    Family(
+        COMPOSITIONS,
+        "Details and results",
+        [
+            Component(
+                slug="detail-list",
+                tag="c-n26.detail-list",
+                template="n26/detail_list/index.html",
+                summary=(
+                    "A wrapping strip of labelled facts, each value also the "
+                    "control that edits it."
+                ),
+                needs=(ALPINE, KIT_JS, FOCUS),
+                parts=(
+                    Part(
+                        "c-n26.detail-list.row",
+                        "n26/detail_list/row.html",
+                        (
+                            "A labelled fact, as text or as a button that opens "
+                            "what edits it."
+                        ),
+                    ),
+                    Part(
+                        "c-n26.detail-list.heading",
+                        "n26/detail_list/heading.html",
+                        "A group title marking where the next run of facts starts.",
+                    ),
+                ),
+                notes=(
+                    "Put c-n26.detail-list.row and .heading children inside; "
+                    "other markup breaks the dt and dd pairing. Give each fact "
+                    "one control however many values it holds: three skill sets "
+                    "get one button, not three. Spacing lives on the list, so a "
+                    "fact hidden by a permission check cannot leave a gap."
+                ),
+            ),
+            Component(
+                slug="choice-slots",
+                tag="c-n26.choice-slots",
+                template="n26/choice_slots.html",
+                summary=(
+                    "Detail-list lines for a model's choice slots, settled or still "
+                    "open."
+                ),
+                needs=(ALPINE, KIT_JS, FOCUS),
+                notes=(
+                    "It emits lines and no container, so it must sit inside a "
+                    "c-n26.detail-list, and class lands on every line. Settled "
+                    "and open slots use the same control and link to the same "
+                    "page, so the user changes a pick by clicking a settled slot. "
+                    "An open slot is never marked as missing. A line with no "
+                    "address, such as a card built "
+                    "from a profile's default equipment, draws as text with a "
+                    "dash rather than a button that goes nowhere. A dismissed "
+                    "line is marked as dismissed and offers Restore."
+                ),
+            ),
+            Component(
+                slug="roll-result",
+                tag="c-n26.roll-result",
+                template="n26/roll_result.html",
+                summary=(
+                    "The outcome of a recorded roll, above the table it was rolled on."
+                ),
+                parts=(
+                    Part(
+                        "c-n26.die",
+                        "n26/die.html",
+                        (
+                            "A six-sided die face drawn as pips, with its number "
+                            "announced in words."
+                        ),
+                    ),
+                ),
+                notes=(
+                    "It is built from the ledger event that recorded the roll, so a "
+                    "reload draws the same result and nothing is rolled by drawing. "
+                    "It shows the dice faces when the total identifies them, and "
+                    "the figure alone otherwise. It then states where the roll "
+                    "landed on the table, that the table has no result for that "
+                    "number, or that the result has already been applied. It must "
+                    "sit inside the pick form, which has to carry the roll key in a "
+                    "hidden field; a spent roll draws no buttons."
+                ),
+            ),
+        ],
+        scope="Summaries",
+    ),
+    Family(
+        COMPOSITIONS,
+        "Actions and reviews",
+        [
+            Component(
+                slug="activity-card",
+                tag="c-n26.activity-card",
+                template="n26/activity_card/index.html",
+                summary="An open action, its figures, and the button that completes it.",
+                parts=(
+                    Part(
+                        "c-n26.activity-card.body",
+                        "n26/activity_card/body.html",
+                        (
+                            "The tally, any extra body content, and the form that "
+                            "completes the action, drawn the same boxed or not."
+                        ),
+                    ),
+                ),
+                notes=(
+                    "Pass only an open action. Starting one is the job of the "
+                    "card's container, which on the gang sheet is "
+                    "c-n26.activities-square. The title, mark, help and tally all "
+                    "come from :card. Extra markup goes in the named body slot and "
+                    "sits above the complete form, so fields there do not submit. "
+                    "Pass :boxed as a boolean, not the string False; boxed=False "
+                    "drops the card and the eyebrow for a caller that has drawn its "
+                    "own box. The complete button posts and is never a link, "
+                    "because following a link must not end an action."
+                ),
+            ),
+            Component(
+                slug="activities-square",
+                tag="c-n26.activities-square",
+                template="n26/activities_square/index.html",
+                summary=(
+                    "A gang's open actions, its waiting steps, and the control that "
+                    "starts a new one."
+                ),
+                notes=(
+                    "Draw it stacked with the stash in the gang sheet's first grid "
+                    "cell, for an owner with founding or campaigns access. Pass one "
+                    "square with only the controls the owner may use. Post-battle "
+                    "uses the same next-step layout as ransom and Clean House. "
+                    "History is a link in the header; the square does not list "
+                    "past events. "
+                    "The nothing-open message shows only when nothing is running and "
+                    "nothing is waiting. The start control is a form, as is any "
+                    "waiting step that acts on the click, because following a link "
+                    "must not change the roster."
+                ),
+            ),
+            Component(
+                slug="action-facts",
+                tag="c-n26.action-facts",
+                template="n26/action_facts.html",
+                summary="Prepared reviews, stored results and consequences in an action flow.",
+                notes=(
+                    "Use the same summary for review and completion. The section "
+                    "heading and footer show whether the result is proposed or "
+                    "applied. Carry a recorded random result through both states "
+                    "with Roll result. For undo, show the applied result and use "
+                    "a warning alert to explain what undoing will change."
+                ),
+            ),
+        ],
+        scope="Panels",
+    ),
+    Family(
+        COMPOSITIONS,
+        "Gang roster cards",
+        [
+            Component(
+                slug="model-card",
+                tag="c-n26.model-card",
+                template="n26/model_card/index.html",
+                summary="A model's card: characteristics, weapons, skills, gear and XP.",
+                notes=(
+                    "It renders an n26.render.ModelCard the backend assembles in "
+                    "one query, so the template computes nothing and nothing here "
+                    "changes a statline or a weapon. Every control is drawn from an "
+                    "href on the structure, so a print sheet or a hire preview that "
+                    "passes none draws none. mode is gang for an owner's roster, "
+                    "view for a read-only roster, and edit for the model's own page. "
+                    "Wrap a region only one mode draws in "
+                    "c-n26.model-card.mode. Only a stored model has an id, so a "
+                    'preview must not render an empty anchor, and :tabs="False" '
+                    "draws the body without the Card, Lore and Notes strip."
+                ),
+                needs=(ALPINE, KIT_JS),
+                parts=(
+                    Part(
+                        "c-n26.assignable-lines",
+                        "n26/assignable_lines.html",
+                        (
+                            "A run of assignables, marking the ones that were "
+                            "granted rather than bought and writing repeats of one "
+                            "as Name (x2)."
+                        ),
+                        required=True,
+                    ),
+                    Part(
+                        "c-n26.model-card.mode",
+                        "n26/model_card/mode.html",
+                        (
+                            "A region of the card drawn only when the enclosing "
+                            "card's mode matches."
+                        ),
+                    ),
+                    Part(
+                        "c-n26.model-card.body",
+                        "n26/model_card/body.html",
+                        (
+                            "The rules half of the card, statline, lines and weapon "
+                            "table, shared by the tabbed card and the tabless "
+                            "preview."
+                        ),
+                        required=True,
+                    ),
+                    Part(
+                        "c-n26.model-card.prose",
+                        "n26/model_card/prose.html",
+                        (
+                            "A written section of the card, used for the Lore and "
+                            "Notes panels."
+                        ),
+                    ),
+                    Part(
+                        "c-n26.counter-controls",
+                        "n26/counter_controls.html",
+                        (
+                            "The plus and minus that post a change of one on a "
+                            "counter line, drawn only where that line carries an "
+                            "address. An optional Adjust link opens amount entry."
+                        ),
+                    ),
+                    Part(
+                        "c-n26.choice-dismiss",
+                        "n26/choice_dismiss.html",
+                        (
+                            "The control that dismisses an open offer, or restores "
+                            "a dismissed one, drawn only where that line carries an "
+                            "address."
                         ),
                     ),
                 ),
             ),
             Component(
-                slug="tab-links",
-                tag="c-n26.tab-links",
-                template="n26/tab_links.html",
-                summary="A tab strip whose tabs are links to whole pages.",
-                needs=(ALPINE, KIT_JS),
-                notes=(
-                    "Use it where the server renders the choice, so it is a URL, "
-                    "linkable and in the history; c-ui.tabs is the one that "
-                    "switches panels already on the page. Every tab in :tabs needs "
-                    "label, href and current, and exactly one must be current. The "
-                    "linked pages must be side-effect-free GETs, because speculate "
-                    "lets the browser fetch them before anyone clicks. Do not put a "
-                    "count on a tab: only the current tab's contents have been "
-                    "built. Set :htmx only on a page that hosts every id the "
-                    "response swaps out of band. Below the sm breakpoint, more tabs "
-                    "than :narrow_tabs collapse to the current one plus a "
-                    "quick-switcher. :narrow_tabs is 2 unless you set it; set 3 "
-                    "where three short tabs are the page's main choice, as on the "
-                    "hire screen."
-                ),
-            ),
-            Component(
-                slug="tab-strip",
-                tag="c-n26.tab-strip",
-                template="n26/tab_strip.html",
-                summary="The two-copy skeleton that keeps a tab strip from wrapping.",
-                notes=(
-                    "Fill the full and narrow slots with the same tabs drawn two "
-                    "ways. Both stay in the HTML, and sm:flex and sm:hidden pick "
-                    "which shows, so the split follows the window rather than the "
-                    "width of this box. Give every slotted tab a border-b-2: the "
-                    "rule under the strip is the tabs' own bottom borders plus a "
-                    "trailing spacer, so a tab without one leaves a gap in the "
-                    "line. There is no single root element, so put the landmark "
-                    "around this component and adjust each copy with full_class or "
-                    "narrow_class."
-                ),
-            ),
-            Component(
-                slug="deferred",
-                tag="c-n26.deferred",
-                template="n26/deferred.html",
+                slug="campaign-block",
+                tag="c-n26.campaign-block",
+                template="n26/campaign_block.html",
                 summary=(
-                    "A fragment fetched from a URL and injected when it is first "
-                    "needed."
+                    "A gang's campaign choices, assets and counters under its campaign name."
                 ),
-                needs=(ALPINE,),
+                needs=(ALPINE, KIT_JS, FOCUS),
                 notes=(
-                    "The fetch runs on this component's init, so placement chooses "
-                    "the moment: dropped straight on the page it fetches on load, "
-                    "and inside a <template x-if> it fetches when that template "
-                    "first instantiates. url must be a side-effect-free GET "
-                    "returning a trusted HTML fragment with no doctype and no "
-                    "shell, because the response is injected with x-html. With "
-                    "follows set, a change of address fetches again, the drawn "
-                    "fragment stays up until the new one lands, and a late response "
-                    "for an older address is dropped. Nothing is cached here; cache "
-                    "headers on the fragment are what make a reopened disclosure "
-                    "instant."
+                    "It fills one roster card and appears before the gang "
+                    "activities. "
+                    "Each counter and label occupies a separate row. "
+                    "An asset's line is labelled with the "
+                    "campaign type's word for its asset type. A holding links to "
+                    "the campaign's assets, because another gang may hold it next, "
+                    "and adds nothing to the gang's rating. Counter controls draw "
+                    "only where the line carries an address, which "
+                    "n26.core.views.owned.link_counters fills for the gang's owner "
+                    "alone. Do not build campaign links from a URL name here. "
+                    "The post_cycle prop adds the gang's latest sequence below its campaign details."
                 ),
             ),
+        ],
+        scope="Panels",
+    ),
+    Family(
+        COMPOSITIONS,
+        "Equipment",
+        [
+            Component(
+                slug="owned-lines",
+                tag="c-n26.owned-lines",
+                template="n26/owned_lines.html",
+                summary=(
+                    "The equip lines for what a model already holds, with parts, "
+                    "rating and controls."
+                ),
+                notes=(
+                    "It draws the inside of an equip line the way a model card "
+                    "draws the same lines: the assignment, what it added to the "
+                    "rating, and its parts indented under it. A weapon's own "
+                    "profile is not one of those parts, and a rating of zero draws "
+                    "nothing. Every control is a link, because this sits inside the "
+                    "catalogue's form and HTML cannot nest forms. Accessorise links "
+                    "to a dialog whose id is n26-accessorise-<copy id>, which the "
+                    "page must already host. A part offers no move, because "
+                    "Operation.move does not accept an assignment with a parent."
+                ),
+            ),
+            Component(
+                slug="stash",
+                tag="c-n26.stash",
+                template="n26/stash/index.html",
+                summary="A gang's stored gear, as a card in the roster's grid.",
+                parts=(
+                    Part(
+                        "c-n26.stash.group",
+                        "n26/stash/group.html",
+                        "A labelled list of one kind of stored gear.",
+                    ),
+                ),
+                notes=(
+                    "It takes a slot among the model cards, so moving equipment "
+                    "between a card and the stash happens on one screen. An empty "
+                    "stash still draws the card, because a slot that came and went "
+                    "with the contents would move every model after it around the "
+                    "grid. :total is the stash rating and has to be passed, since a "
+                    "stacked line shows the rating for one copy. Stashed gear "
+                    "counts in the gang's wealth, not in the models' rating. "
+                    "Credits and equipment value have separate labelled lines; "
+                    "the controls slot sits beside the credits balance. The "
+                    "gear list scrolls after a maximum height. Each line's menu is "
+                    "a c-n26.action-menu, whose panel is fixed, so that box does "
+                    "not clip it."
+                ),
+            ),
+        ],
+        scope="Panels",
+    ),
+    Family(
+        COMPOSITIONS,
+        "Campaign overview",
+        [
+            Component(
+                slug="post-cycle-summary",
+                tag="c-n26.post-cycle-summary",
+                template="n26/post_cycle_summary.html",
+                summary="Shows each gang’s cycle income, fighter actions and phase entry credits.",
+                notes="Use one table per ended cycle. Set subsection when placing it inside Campaign progress. Paid phase credits open a receipt popover.",
+            ),
+            Component(
+                slug="campaign-gangs",
+                tag="c-n26.campaign-gangs",
+                template="n26/campaign_gangs.html",
+                summary=(
+                    "Every gang in the campaign, with its counters, labels and "
+                    "assets, as one table."
+                ),
+                notes=(
+                    "React renders the compact table and updates sorting and label grouping in place. "
+                    "Viewing preferences use stable column identifiers in the URL and support Back/Forward. "
+                    "Numeric counters stay in columns; over-budget status, labels, assets and actions "
+                    "share one wrapping detail line. On phones the figures form a grid. "
+                    "The prepared sheet supplies permitted links and preloaded owner badges. "
+                    "Counter and starting-roll dialogs belong in separate page hosts; their updates "
+                    "replace the Django wrapper around the island."
+                ),
+            ),
+            Component(
+                slug="campaign-assets",
+                tag="c-n26.campaign-assets",
+                template="n26/campaign_assets.html",
+                summary=(
+                    "Every asset of one asset type, showing who holds each and its "
+                    "available actions."
+                ),
+                needs=(KIT_JS,),
+                notes=(
+                    "Call it once per transferable asset type. The shared SortableTable React adapter draws the "
+                    "clickable column headers, view controls and group headings used by the campaign gangs table. "
+                    "Income, boon text and permitted action links remain attached to each separate holding. "
+                    "Inventory preferences use asset_sort and asset_group in the URL and support Back/Forward. "
+                    "React owns the table and its action menus; existing Django dialogs stay outside it. "
+                    "The setup summary sits below the title in the section header."
+                ),
+            ),
+        ],
+        scope="Panels",
+    ),
+    Family(
+        COMPOSITIONS,
+        "Site header and footer",
+        [
+            Component(
+                slug="site-nav",
+                tag="c-n26.site.nav",
+                template="n26/site/nav/index.html",
+                summary=(
+                    "The bar across the top of every page, and the drawer behind "
+                    "its menu button."
+                ),
+                needs=(ALPINE, KIT_JS, FOCUS),
+                notes=(
+                    "The links appear only in the drawer, so the space beside the "
+                    "brand holds the page's own name. heading "
+                    "must be a slot, because a Django block inside a Cotton "
+                    "attribute never runs. The default slot is drawn twice, once in "
+                    "the drawer and once in a <noscript> strip: Alpine builds the "
+                    "drawer from a <template>, so without script the panel does not "
+                    "exist and the links would be nowhere. Pass :unread with the "
+                    'colon, because written unread="{{ count }}" it arrives as the '
+                    'string "0", which is truthy, and an empty inbox gets a badge.'
+                ),
+                parts=(
+                    Part(
+                        "c-n26.site.nav.gang",
+                        "n26/site/nav/gang.html",
+                        "A link to one of the signed-in user's gangs, in the drawer.",
+                    ),
+                ),
+            ),
+            Component(
+                slug="site-footer",
+                tag="c-n26.site.footer",
+                template="n26/site/footer/index.html",
+                summary=("The bottom of every page: a grid of link columns."),
+                notes=(
+                    "Put c-n26.site.footer.column children in the slot. app.css "
+                    "sets three columns from 48rem, so the shape comes from the "
+                    "grid rather than from anything the caller passes, and a "
+                    "two-column footer still lines up with a three-column one. "
+                    "It uses n26-site-container, the same measure as the nav "
+                    "and the announcement, so the logos line up. Print CSS "
+                    "hides it."
+                ),
+                parts=(
+                    Part(
+                        "c-n26.site.footer.column",
+                        "n26/site/footer/column.html",
+                        (
+                            "A column: a heading over a list of links, or free "
+                            "content instead of the list."
+                        ),
+                        required=True,
+                    ),
+                ),
+            ),
+        ],
+        scope="Panels",
+        legacy_anchor="site-chrome",
+    ),
+    Family(
+        PATTERNS,
+        "Find and select",
+        [
             Component(
                 slug="collection-picker",
                 tag="c-n26.collection-picker",
@@ -1255,23 +2715,77 @@ GROUPS: list[Group] = [
                 ),
             ),
             Component(
-                slug="server-dialog",
-                tag="c-n26.dialog",
-                template="n26/dialog.html",
-                summary="A form in a dialog whose open state is decided by the server.",
-                needs=(ALPINE,),
+                slug="record-table",
+                tag="c-n26.record-table",
+                template="n26/record_table/index.html",
+                summary=(
+                    "A searchable list of gangs or campaigns, each listing a link "
+                    "to one."
+                ),
+                parts=(
+                    Part(
+                        "c-n26.record-table.gang-row",
+                        "n26/record_table/gang_row.html",
+                        "A gang listing: its name, type, wealth and controls.",
+                    ),
+                    Part(
+                        "c-n26.record-table.campaign-row",
+                        "n26/record_table/campaign_row.html",
+                        (
+                            "A campaign listing: its name, type, arbitrator, status "
+                            "and participation counts."
+                        ),
+                    ),
+                ),
                 notes=(
-                    "Use it where the URL holds the open state: that is what makes "
-                    "the panel linkable, survive a reload, and work with scripting "
-                    "off. It renders a native <dialog open> in the flow of the "
-                    "page, then promotes it with showModal() where Alpine is there "
-                    "to call it, which brings the top layer, the backdrop, Escape "
-                    "and a focus trap. Dismissing navigates to cancel_url rather "
-                    "than hiding in place. Give every panel its own id, because the "
-                    "open event matches on it and the heading id derives from it. "
-                    "Put the CSRF token in the default slot."
+                    "Put record-table gang or campaign listings in the default "
+                    "slot. Search is bounded to max-w-xl; type and ownership "
+                    "controls sit alongside it when space allows and wrap "
+                    "beneath it in narrower containers. Typing and "
+                    "type selection filter only this table's loaded listings. "
+                    "Submitting Search uses action to query the server. Set "
+                    "mine_only to show the ownership toggle; it submits the "
+                    "current query and everyone=1 when switched off. Omit it "
+                    "on lists without an ownership filter. Gang listings use "
+                    "their container's width for their responsive layout."
                 ),
             ),
+            Component(
+                slug="pick-list",
+                tag="c-n26.pick-list",
+                template="n26/pick_list/index.html",
+                summary=(
+                    "A ticked list of options, with a searchable panel for adding more."
+                ),
+                notes=(
+                    "Use it for a library too long to scan, such as every subtype "
+                    "or every special rule. What is held is ticked boxes, and "
+                    "add_label opens the rest as a quick-switcher panel. Drawn as "
+                    "the pick-list React island. The panel only ticks boxes and adds "
+                    "no input of its own, so every submitted value is a ticked box. "
+                    "save names the submit button, disabled until a box changes; "
+                    "reset_form names the form a Reset button submits. A disabled "
+                    "box submits nothing, so the view applying the changes must "
+                    "not treat its absence as unticked. :grouped draws each group "
+                    "under its own name."
+                ),
+                parts=(
+                    Part(
+                        "c-n26.pick-list.box",
+                        "n26/pick_list/box.html",
+                        (
+                            "A tickable option, the same line whether held or "
+                            "offered. The page draws it until the island mounts."
+                        ),
+                    ),
+                ),
+            ),
+        ],
+    ),
+    Family(
+        PATTERNS,
+        "Confirm changes",
+        [
             Component(
                 slug="hire-dialog",
                 tag="c-n26.hire-dialog",
@@ -1314,461 +2828,30 @@ GROUPS: list[Group] = [
                 ),
             ),
             Component(
-                slug="owned-actions",
-                tag="c-n26.owned-actions",
-                template="n26/owned_actions.html",
+                slug="picture-box",
+                tag="c-n26.picture-box",
+                template="n26/picture_box.html",
                 summary=(
-                    "Sell, and the other actions available on one item a model holds."
+                    "An edit page's picture section: the picture, its removal and "
+                    "its upload."
                 ),
-                needs=("React",),
+                needs=("n26/imagecrop.js", "Cropper.js"),
                 notes=(
-                    "Sell is shown directly and the rest sit behind dots and a chevron, "
-                    "drawn from the :sell, :more and :add structures the view "
-                    "builds, so an action added there appears here without a "
-                    'template change. :add is drawn only when layout="menu". '
-                    "Use size sm on a listing line and xs on a model card. "
-                    "Set :htmx on a sheet that hosts the matching confirmation "
-                    "and update panels."
+                    "It draws its own forms, both posting act=picture to action, so "
+                    "do not nest it inside another form. crop and max are str() of "
+                    "the server's own constants in n26/core/images.py, and a call "
+                    "site hands them through from its view rather than spelling the "
+                    "shape itself. n26/imagecrop.js redraws this wrapper in place "
+                    "after a background save, so the page that action renders must "
+                    "carry the same box."
                 ),
             ),
-            Component(
-                slug="owned-lines",
-                tag="c-n26.owned-lines",
-                template="n26/owned_lines.html",
-                summary=(
-                    "The equip lines for what a model already holds, with parts, "
-                    "rating and controls."
-                ),
-                notes=(
-                    "It draws the inside of an equip line the way a model card "
-                    "draws the same lines: the assignment, what it added to the "
-                    "rating, and its parts indented under it. A weapon's own "
-                    "profile is not one of those parts, and a rating of zero draws "
-                    "nothing. Every control is a link, because this sits inside the "
-                    "catalogue's form and HTML cannot nest forms. Accessorise links "
-                    "to a dialog whose id is n26-accessorise-<copy id>, which the "
-                    "page must already host. A part offers no move, because "
-                    "Operation.move does not accept an assignment with a parent."
-                ),
-            ),
-            Component(
-                slug="toggle",
-                tag="c-n26.toggle",
-                template="n26/toggle.html",
-                summary="A switch with its label beside it, sized to its content.",
-                notes=(
-                    "Use it in a toolbar, where the kit switch does not fit: "
-                    "c-ui.switch stacks its label above the control, and :inline "
-                    "pushes the switch to the far right of a full-width line. The "
-                    "wrapping <label> does the work: it toggles the hidden checkbox "
-                    "with no extra JavaScript, and becomes the switch's accessible "
-                    "name. change fires for every click, on the switch or the "
-                    "text, so listen for change and read the checkbox's checked "
-                    "state if another control must stay in step."
-                ),
-            ),
-            Component(
-                slug="link",
-                tag="c-n26.link",
-                template="n26/link.html",
-                summary="An inline text link, with tones and underline modes.",
-                notes=(
-                    "The kit has no link component, since c-ui.button "
-                    'variant="text" is still a <button>. The other link-like '
-                    "components here are built on this one. Set the colour with "
-                    "tone rather than class, because two utilities of equal "
-                    "specificity are settled by whichever order Tailwind emitted "
-                    "them. Without href it renders a <span>, and tone and underline "
-                    "do not apply. Pass markup through the leading and trailing "
-                    "slots, which sit outside the underline."
-                ),
-            ),
-            Component(
-                slug="color-swatch",
-                tag="c-n26.color-swatch",
-                template="n26/color_swatch.html",
-                summary="A colour as a small round mark before a name.",
-                notes=(
-                    "color takes a theme token or a literal: a hex is fixed, while "
-                    "a token resolves through var() and follows a theme change. The "
-                    "colour goes on a style attribute, because Tailwind never emits "
-                    "a class name built from a variable. A blank color draws "
-                    "nothing rather than holding space, and an unknown token gives "
-                    "a transparent disc rather than an error. It is hidden from "
-                    "assistive tech unless label is set, and it is sized in em, so "
-                    "one call works in a table cell and in a heading."
-                ),
-            ),
-            Component(
-                slug="color-link",
-                tag="c-n26.color-link",
-                template="n26/color_link.html",
-                summary="A text link with a colour swatch in front of it.",
-                notes=(
-                    "c-n26.link with a c-n26.color-swatch in the leading slot, "
-                    "outside the underline; c-n26.flair-link is the sibling that "
-                    "puts a badge in the trailing one. label names the swatch for "
-                    "assistive tech, not the link. Where the heading or cell "
-                    "already has an anchor of its own, draw the swatch directly "
-                    "rather than wrapping a second link."
-                ),
-            ),
-            Component(
-                slug="flair-link",
-                tag="c-n26.flair-link",
-                template="n26/flair_link.html",
-                summary="Text with a small SVG badge after it, linked or not.",
-                notes=(
-                    "The words go on text and the default slot holds the badge as "
-                    "sanitised SVG; an empty slot draws no wrapper. The badge sits "
-                    "in the trailing slot, outside the underline, and is sized in "
-                    "em on descendant svg, so one component works in a table cell "
-                    "and in a heading with no size prop. Without :wrap the text and "
-                    "badge are held on one line and centred on its cap height. "
-                    ":wrap lets the words break and skips that alignment, the "
-                    "tooltip and the accessible name. Leave label empty where the "
-                    "text already carries the same wording."
-                ),
-                parts=(
-                    Part(
-                        "c-n26.flair.staff",
-                        "n26/flair/staff.html",
-                        (
-                            "The staff badge artwork, from the platform's badge "
-                            "registry, in a fixed palette."
-                        ),
-                    ),
-                    Part(
-                        "c-n26.flair.house",
-                        "n26/flair/house.html",
-                        (
-                            "The Goliath house mark, drawn in currentColor so it "
-                            "follows the surrounding text."
-                        ),
-                    ),
-                    Part(
-                        "c-n26.flair.gang-type",
-                        "n26/flair/gang_type.html",
-                        (
-                            "A gang type's own stored artwork, sanitised on the way "
-                            "out and drawing nothing when it is missing."
-                        ),
-                    ),
-                ),
-            ),
-            Component(
-                slug="user-link",
-                tag="c-n26.user-link",
-                template="n26/user_link.html",
-                summary="A person's username with the badge they hold.",
-                notes=(
-                    "Pass a User as user. The username is read here; the badge is "
-                    "read off the person's profile, which returns the badge they "
-                    "picked, or the highest-ranked one they qualify for "
-                    "automatically. Deriving it from is_staff instead would miss "
-                    "supporter tiers, granted badges and the person's own choice. A "
-                    "lapsed supporter, an explicit opt-out, and anyone whose only "
-                    "badge is opt-in and unpicked all draw the name alone. There is "
-                    "no label prop, because the registry wording is both the "
-                    "accessible name and the tooltip. Prefetch profile and "
-                    "badge_grants where you draw many of these, or you get one "
-                    "query per user."
-                ),
-            ),
-            Component(
-                slug="page-header",
-                tag="c-n26.page-header",
-                template="n26/page_header.html",
-                summary=(
-                    "A page title, with optional breadcrumb, lead text and controls."
-                ),
-                notes=(
-                    "title and lead each take an attribute or a slot of the same "
-                    "name; the attribute wins if both are passed, and markup in the "
-                    "attribute prints as source. Page controls go in actions, and "
-                    "anything beside the title in trailing, which sits outside the "
-                    "<h1> so it is not read as part of the page name. leading is "
-                    "prepended inside the heading and is read as part of it, so put "
-                    "nothing meaningful there. breadcrumb_actions must stand no "
-                    "taller than a line of trail text, or it pushes the heading "
-                    "down."
-                ),
-            ),
-            Component(
-                slug="sortable-table",
-                tag="c-n26.sortable-table",
-                template="n26/sortable_table.html",
-                summary="A table with clickable sort headers, group controls and distinct group headings.",
-                parts=(
-                    Part(
-                        "c-n26.sortable-table.group",
-                        "n26/sortable_table/group.html",
-                        "The shaded group heading shared by Cotton and React tables.",
-                    ),
-                ),
-                notes=(
-                    "The React SortableTable adapter in n26/frontend/ui owns the controls, headers and group headings. "
-                    "Callers supply prepared rows, grouping, permitted URLs and a row renderer; campaign gangs and territories share it. "
-                    "Use this Cotton wrapper for plain text and numeric cells with local view state. "
-                    "Use the controlled React adapter when a page owns URL state, richer cells or server actions."
-                ),
-            ),
-            Component(
-                slug="section",
-                tag="c-n26.section",
-                template="n26/section.html",
-                summary="A titled block of a page, with an optional count and controls.",
-                notes=(
-                    "Pass :boxed to give the section a card and a compact header; "
-                    "pass :flush for tables that provide their own cell padding. "
-                    "Use help_text for optional context behind a question-mark button, "
-                    "and give it a specific help_label. "
-                    "The title renders as an h2, the same rank c-n26.form-section "
-                    "gives a form's groups, so a detail section and a form group "
-                    "read at the same rank. The count sits inside the heading, so "
-                    "it is announced with the title. id lands on the section and is "
-                    "the fragment target; omit it and the section cannot be linked "
-                    "to."
-                ),
-            ),
-            Component(
-                slug="about",
-                tag="c-n26.about",
-                template="n26/about/index.html",
-                summary=(
-                    "The explanation column for a library entry, built from a Prose "
-                    "object."
-                ),
-                notes=(
-                    "It draws the three lists n26.library.prose compiles: "
-                    "Referenced by, how anyone comes to have it; Does, what it does "
-                    "once they have it, in the order the rules apply it; and "
-                    "Assigned to, the player-side tally. It renders nothing when "
-                    ":prose is missing or every list is empty, so do not wrap it in "
-                    "a layout that assumes an aside. The compiler holds no URLs, so "
-                    "views fill the addresses in, and a sentence whose subject has "
-                    "no page renders as plain words."
-                ),
-                parts=(
-                    Part(
-                        "c-n26.about.sentence",
-                        "n26/about/sentence.html",
-                        (
-                            "A statement about a piece of content, linked where its "
-                            "subject has a page, with its hint behind hover or "
-                            "focus."
-                        ),
-                        required=True,
-                    ),
-                ),
-            ),
-            Component(
-                slug="layout",
-                tag="c-n26.layout",
-                template="n26/layout.html",
-                summary="Spacing for vertical stacks and wrapping horizontal groups.",
-                notes="Use Form Actions for form submissions and Action Bar for labelled toolbars.",
-            ),
-            Component(
-                slug="typography",
-                tag="c-n26.typography",
-                template="n26/typography.html",
-                summary="Section headings and supporting text.",
-                notes="Choose the element for the document outline and the variant for its size and emphasis.",
-            ),
-            Component(
-                slug="prose",
-                tag="c-n26.prose",
-                template="n26/prose.html",
-                summary="A block of authored HTML copy, styled as readable rich text.",
-                notes=(
-                    "Use it for copy a template writes and c-n26.rich-text for copy "
-                    "the database stores; both go through the same .rich-text rules "
-                    "in app.css. Put already-safe HTML in the slot, because this "
-                    "wrapper does not sanitise. Write plain HTML tags rather than "
-                    "components, since the styling reaches them by descendant "
-                    "selector. It caps at max-w-prose unless :measure is False, "
-                    "which is what to pass where a card, column or dialog already "
-                    "constrains the width."
-                ),
-            ),
-            Component(
-                slug="flow-layout",
-                tag="c-n26.flow-layout",
-                template="n26/flow_layout.html",
-                summary="Places workflow progress beside the form when space allows.",
-                notes=(
-                    "Pass Flow Progress in the progress slot. Put the fields and "
-                    "footer actions in the default slot. Narrow containers place "
-                    "the steps above the form."
-                ),
-            ),
-            Component(
-                slug="flow-progress",
-                tag="c-n26.flow-progress",
-                template="n26/flow_progress.html",
-                summary="The ordered steps in a workflow.",
-                notes=(
-                    "Use the sidebar layout inside flow-layout to place steps "
-                    "beside the form. At narrow widths it groups steps before "
-                    "and after the current step. Supply links for stages that "
-                    "the player can revisit."
-                ),
-            ),
-            Component(
-                slug="action-facts",
-                tag="c-n26.action-facts",
-                template="n26/action_facts.html",
-                summary="Prepared reviews, stored results and consequences in an action flow.",
-                notes=(
-                    "Use the same summary for review and completion. The section "
-                    "heading and footer show whether the result is proposed or "
-                    "applied. Carry a recorded random result through both states "
-                    "with Roll result. For undo, show the applied result and use "
-                    "a warning alert to explain what undoing will change."
-                ),
-            ),
-            Component(
-                slug="payment-figures",
-                tag="c-n26.payment-figures",
-                template="n26/payment_figures.html",
-                summary="Available balance and price for one payment resource.",
-            ),
-            Component(
-                slug="form-actions",
-                tag="c-n26.form-actions",
-                template="n26/form_actions.html",
-                summary="A form's footer: Cancel, any extra controls, then the submit.",
-                notes=(
-                    "cancel_url draws Cancel as a link, so it never submits; omit "
-                    "it when the form has nowhere to go back to. No "
-                    "submit_label means no submit button. Extra controls go in the "
-                    "default slot, between Cancel and the submit, and a second "
-                    "submit there needs its own name and value, because only the "
-                    "clicked one is sent. c-n26.form-page draws its footer with "
-                    "this, so a page form and a dialog end the same way. Pass issue_count "
-                    "for correctable field errors. Show each error beside its input or "
-                    "choice group and associate it with the control. Clear a field’s "
-                    "stale error when edited and update the count beside Cancel."
-                ),
-            ),
-            Component(
-                slug="form-page",
-                tag="c-n26.form-page",
-                template="n26/form_page.html",
-                summary=(
-                    "The wrapper for a form screen: heading, non-field errors, "
-                    "fields and footer."
-                ),
-                notes=(
-                    "It draws the <form> tag itself, so put the CSRF token in the "
-                    "default slot and pass the fields. header_actions is the "
-                    "heading's controls; actions is extra footer controls beside "
-                    "the submit. The footer draws only when actions, submit_label "
-                    "or cancel_url is set. Declare every slot you intend to fill: a "
-                    "slot this wrapper does not declare is not empty when nobody "
-                    "fills it; it holds whatever the page has under that name. "
-                    "max-w-3xl is a cap, so nothing inside may set a measure of its "
-                    "own."
-                ),
-            ),
-            Component(
-                slug="form-section",
-                tag="c-n26.form-section",
-                template="n26/form_section.html",
-                summary="A form section with an optional heading and introduction.",
-                notes=(
-                    "Use a section for each major topic on the page. Its title "
-                    "renders as an h2. Within a section, use c-n26.form-fieldset "
-                    "to give controls that share a purpose a common legend."
-                ),
-            ),
-            Component(
-                slug="form-fieldset",
-                tag="c-n26.form-fieldset",
-                template="n26/form_fieldset.html",
-                summary="A native fieldset with a legend and optional group instructions.",
-                notes=(
-                    "Use it for controls users need to understand together, such as "
-                    "start and end dates. Give each control a label. Pass a unique "
-                    "id with description to associate the instructions with the set."
-                ),
-            ),
-            Component(
-                slug="colour-picker",
-                tag="c-n26.colour-picker",
-                template="n26/colour_picker.html",
-                summary=(
-                    "A grid of colour swatches to pick one from, plus a none choice."
-                ),
-                notes=(
-                    "Each radio is visually hidden with its swatch styled "
-                    "through peer-checked, so it stays a real input in a real "
-                    "label: keyboard-reachable, submitting with no JavaScript, "
-                    "and announcing its colour's name. None is a real radio "
-                    "with an empty value, which is how a picker can be returned "
-                    "to no colour and how a redrawn form distinguishes 'no "
-                    "colour' from 'not chosen yet'. Every entry in :colours "
-                    "needs a key in :swatches, written as literal class names, "
-                    "because Tailwind never emits a class built from a "
-                    "variable."
-                ),
-            ),
-            Component(
-                slug="filter-select",
-                tag="c-n26.filter-select",
-                template="n26/filter_select.html",
-                summary=(
-                    "A native select upgraded to a searchable list once it has "
-                    "enough options."
-                ),
-                notes=(
-                    "Put a real <select> in the default slot: that select is what "
-                    "posts, so with scripting off the plain select still works. "
-                    "React replaces it only once it counts min_options or more, "
-                    "so short lists are left alone. The slot must hold a select; "
-                    "anything else and this does nothing, with no error. "
-                    "c-ui.combobox cannot serve here, because its name is an Alpine "
-                    "binding and its options are a <template>, so unscripted it "
-                    "posts nothing."
-                ),
-            ),
-            Component(
-                slug="radio-option",
-                tag="c-n26.radio-option",
-                template="n26/radio_option.html",
-                summary="A native radio option with a label and optional description.",
-                notes=(
-                    "Options in one choice share a name. Use RadioOption inside "
-                    "a React form."
-                ),
-                has_react_adapter=True,
-            ),
-            Component(
-                slug="radio-cards",
-                tag="c-n26.radio-cards",
-                template="n26/radio_cards/index.html",
-                summary=(
-                    "A fieldset of radio options, laid out as a wrapping grid of cards."
-                ),
-                has_react_adapter=True,
-                parts=(
-                    Part(
-                        "c-n26.radio-cards.card",
-                        "n26/radio_cards/card.html",
-                        "An option card: a radio, a name, a badge and a line of detail.",
-                        required=True,
-                    ),
-                ),
-                notes=(
-                    "Use RadioCards and RadioCard inside React forms. In Cotton, "
-                    "put c-n26.radio-cards.card children in the default slot. Options "
-                    "in either version share a name. Option descriptions use the "
-                    "same small text as checkbox descriptions. min sets the grid's "
-                    "minimum track size. In Cotton, pass form and name together "
-                    "to show field errors."
-                ),
-            ),
+        ],
+    ),
+    Family(
+        PATTERNS,
+        "Resolve choices",
+        [
             Component(
                 slug="choice-offer",
                 tag="c-n26.choice-offer",
@@ -1856,848 +2939,165 @@ GROUPS: list[Group] = [
                     "server does not accept a number the die cannot produce."
                 ),
             ),
+        ],
+    ),
+    Family(
+        PAGES,
+        "Page layouts",
+        [
             Component(
-                slug="roll-result",
-                tag="c-n26.roll-result",
-                template="n26/roll_result.html",
+                slug="form-page",
+                full_width_preview=True,
+                tag="c-n26.form-page",
+                template="n26/form_page.html",
                 summary=(
-                    "The outcome of a recorded roll, above the table it was rolled on."
-                ),
-                parts=(
-                    Part(
-                        "c-n26.die",
-                        "n26/die.html",
-                        (
-                            "A six-sided die face drawn as pips, with its number "
-                            "announced in words."
-                        ),
-                    ),
+                    "The wrapper for a form screen: heading, non-field errors, "
+                    "fields and footer."
                 ),
                 notes=(
-                    "It is built from the ledger event that recorded the roll, so a "
-                    "reload draws the same result and nothing is rolled by drawing. "
-                    "It shows the dice faces when the total identifies them, and "
-                    "the figure alone otherwise. It then states where the roll "
-                    "landed on the table, that the table has no result for that "
-                    "number, or that the result has already been applied. It must "
-                    "sit inside the pick form, which has to carry the roll key in a "
-                    "hidden field; a spent roll draws no buttons."
+                    "It draws the <form> tag itself, so put the CSRF token in the "
+                    "default slot and pass the fields. header_actions is the "
+                    "heading's controls; actions is extra footer controls beside "
+                    "the submit. The footer draws only when actions, submit_label "
+                    "or cancel_url is set. Declare every slot you intend to fill: a "
+                    "slot this wrapper does not declare is not empty when nobody "
+                    "fills it; it holds whatever the page has under that name. "
+                    "max-w-3xl is a cap, so nothing inside may set a measure of its "
+                    "own."
                 ),
             ),
             Component(
-                slug="pick-list",
-                tag="c-n26.pick-list",
-                template="n26/pick_list/index.html",
+                slug="view-dashboard",
+                full_width_preview=True,
+                tag="c-n26.view.dashboard",
+                template="n26/view/dashboard.html",
                 summary=(
-                    "A ticked list of options, with a searchable panel for adding more."
-                ),
-                notes=(
-                    "Use it for a library too long to scan, such as every subtype "
-                    "or every special rule. What is held is ticked boxes, and "
-                    "add_label opens the rest as a quick-switcher panel. Drawn as "
-                    "the pick-list React island. The panel only ticks boxes and adds "
-                    "no input of its own, so every submitted value is a ticked box. "
-                    "save names the submit button, disabled until a box changes; "
-                    "reset_form names the form a Reset button submits. A disabled "
-                    "box submits nothing, so the view applying the changes must "
-                    "not treat its absence as unticked. :grouped draws each group "
-                    "under its own name."
-                ),
-                parts=(
-                    Part(
-                        "c-n26.pick-list.box",
-                        "n26/pick_list/box.html",
-                        (
-                            "A tickable option, the same line whether held or "
-                            "offered. The page draws it until the island mounts."
-                        ),
-                    ),
-                ),
-            ),
-            Component(
-                slug="tick-list",
-                tag="c-n26.tick-list",
-                template="n26/tick_list.html",
-                summary="A grouped list of options to tick, as native checkboxes.",
-                notes=(
-                    "It must sit inside a form and runs no script, so what arrives "
-                    "ticked is what the server rendered. Every box submits under "
-                    "one name across every group; the headings only group the "
-                    "options. An option a rule grants is ticked and disabled, "
-                    "naming what grants it. A disabled box posts nothing, so the "
-                    "view applying the changes must skip granted options rather "
-                    "than treat their absence as unticked. An empty offer draws "
-                    "nothing, so the page has to explain why it is empty."
-                ),
-            ),
-            Component(
-                slug="checkbox-card",
-                tag="c-n26.checkbox-card",
-                template="n26/checkbox_card.html",
-                summary="A checkbox drawn as a card whose body stays interactive.",
-                notes=(
-                    "Use it where the card holds ticks of its own: the kit's "
-                    "checkbox cards make the whole surface the toggle, so a click "
-                    "on an inner control would toggle the card. A React island "
-                    "draws it from data: pass the nested ticks as :items "
-                    "(CheckboxCardItem rows built in Python) and meta as text. "
-                    "While the box is clear the ticks are dimmed and inert, which "
-                    "blocks interaction and focus but not submission. static draws "
-                    "the card from its slots with no island, for a fallback inside "
-                    "another React region."
-                ),
-            ),
-            Component(
-                slug="divider",
-                tag="c-n26.divider",
-                template="n26/divider.html",
-                summary=(
-                    "A horizontal rule that can carry a label or icons in the middle."
-                ),
-                notes=(
-                    "Use the label to state the relationship the rule marks, such "
-                    'as "or" to make the block below an alternative to the one '
-                    "above. The label needs no background, so it works over any "
-                    "page colour. With nothing in the middle it draws a plain rule "
-                    "and adds no gap."
-                ),
-            ),
-            Component(
-                slug="coming-soon",
-                tag="c-n26.coming-soon",
-                template="n26/coming_soon.html",
-                summary=(
-                    "A centred placeholder for a section that exists but is not "
-                    "built yet."
-                ),
-                notes=(
-                    "Do not use it for an empty list: a list's own empty slot "
-                    "suggests a different search, while this says the section is "
-                    "not built yet. It draws no illustration "
-                    "and nothing to click. Whitespace-only slot content counts as "
-                    "empty, so the subtitle line is dropped."
-                ),
-            ),
-            Component(
-                slug="count-badge",
-                tag="c-n26.count-badge",
-                template="n26/count_badge.html",
-                summary="A small filled pill saying how many are waiting.",
-                notes=(
-                    'Pass the count as :count. Written count="{{ n }}" it arrives '
-                    'as the string "0", which is truthy, so a control with nothing '
-                    "waiting still gets a badge. The visible number caps at max, "
-                    "since three digits would widen the pill past the control it "
-                    "sits on. The number is hidden from assistive tech and label is "
-                    "what makes it announced, so do not pass one inside a control "
-                    "whose own aria-label already carries the count. The caller "
-                    "positions it: the same pill can sit on a button's corner or "
-                    "in a line of text."
-                ),
-            ),
-            Component(
-                slug="name-list",
-                tag="c-n26.name-list",
-                template="n26/name_list.html",
-                summary="A compact list of names that wrap independently.",
-                notes="Pass counted names and an accessible label. Punctuation stays inside each item; an optional href links each name to the same page.",
-            ),
-            Component(
-                slug="statline",
-                tag="c-n26.statline",
-                template="n26/statline/index.html",
-                summary=(
-                    "A profile's characteristics as a compact strip, or as the "
-                    "book's stacked groups."
-                ),
-                notes=(
-                    "build_statline() in n26/core/render.py serves a model profile "
-                    "and a weapon profile alike, and the divider and the tint come "
-                    "from is_first_of_group and is_highlighted on StatlineTypeStat. "
-                    "The arith tag library is required: sub and at_least are not "
-                    "Django built-ins, and a missing load raises "
-                    'TemplateSyntaxError. layout="book" pads Type and XP onto the '
-                    "last group, with type_line as the switch; xp without it is "
-                    "dropped. It is not built on c-ui.table, so a class on a cell "
-                    "still applies."
-                ),
-                needs=(ALPINE, KIT_JS),
-                parts=(
-                    Part(
-                        "c-n26.statline.header",
-                        "n26/statline/header.html",
-                        (
-                            "The <th> cells for one group, with optional leading "
-                            "and trailing cells."
-                        ),
-                        required=True,
-                    ),
-                    Part(
-                        "c-n26.statline.cells",
-                        "n26/statline/cells.html",
-                        (
-                            "The <td> cells for one group, marking a modified value "
-                            "and naming what changed it."
-                        ),
-                        required=True,
-                    ),
-                    Part(
-                        "c-n26.statline.edit",
-                        "n26/statline/edit.html",
-                        (
-                            "The same characteristics as boxes to type in, for the "
-                            "authoring pages."
-                        ),
-                    ),
-                ),
-            ),
-            Component(
-                slug="record-table",
-                tag="c-n26.record-table",
-                template="n26/record_table/index.html",
-                summary=(
-                    "A searchable list of gangs or campaigns, each listing a link "
-                    "to one."
-                ),
-                parts=(
-                    Part(
-                        "c-n26.record-table.gang-row",
-                        "n26/record_table/gang_row.html",
-                        "A gang listing: its name, type, wealth and controls.",
-                    ),
-                    Part(
-                        "c-n26.record-table.campaign-row",
-                        "n26/record_table/campaign_row.html",
-                        (
-                            "A campaign listing: its name, type, arbitrator, status "
-                            "and participation counts."
-                        ),
-                    ),
-                ),
-                notes=(
-                    "Put record-table gang or campaign listings in the default "
-                    "slot. Search is bounded to max-w-xl; type and ownership "
-                    "controls sit alongside it when space allows and wrap "
-                    "beneath it in narrower containers. Typing and "
-                    "type selection filter only this table's loaded listings. "
-                    "Submitting Search uses action to query the server. Set "
-                    "mine_only to show the ownership toggle; it submits the "
-                    "current query and everyone=1 when switched off. Omit it "
-                    "on lists without an ownership filter. Gang listings use "
-                    "their container's width for their responsive layout."
-                ),
-            ),
-            Component(
-                slug="changelog",
-                tag="c-n26.changelog",
-                template="n26/changelog/index.html",
-                summary="A headed list of changelog entries, newest first.",
-                parts=(
-                    Part(
-                        "c-n26.changelog.entry",
-                        "n26/changelog/entry.html",
-                        "An entry: a title, a two-line body preview, a date, and optional tags.",
-                    ),
-                ),
-                notes=(
-                    "Slot the entries; whitespace-only content counts as empty "
-                    "and draws the empty message instead. The header renders "
-                    "when heading or href is set, and the view-all link sits in "
-                    "the heading rather than as a last line, so every line in "
-                    "the list opens an entry. Nothing loads more entries, so "
-                    "slot everything that should show."
-                ),
-            ),
-            Component(
-                slug="tally",
-                tag="c-n26.tally",
-                template="n26/tally.html",
-                summary=(
-                    "A stack of labelled figures that add up, label left and value "
-                    "right."
-                ),
-                notes=(
-                    "Each fact carries its own ruled and strong flags. Read them "
-                    "off the fact and never off its position, because a tally may "
-                    "hold more than one total. A rule above a fact is how a total "
-                    "is marked off, and the two flags usually travel together."
-                ),
-            ),
-            Component(
-                slug="activity-card",
-                tag="c-n26.activity-card",
-                template="n26/activity_card/index.html",
-                summary="An open action, its figures, and the button that completes it.",
-                parts=(
-                    Part(
-                        "c-n26.activity-card.body",
-                        "n26/activity_card/body.html",
-                        (
-                            "The tally, any extra body content, and the form that "
-                            "completes the action, drawn the same boxed or not."
-                        ),
-                    ),
-                ),
-                notes=(
-                    "Pass only an open action. Starting one is the job of the "
-                    "card's container, which on the gang sheet is "
-                    "c-n26.activities-square. The title, mark, help and tally all "
-                    "come from :card. Extra markup goes in the named body slot and "
-                    "sits above the complete form, so fields there do not submit. "
-                    "Pass :boxed as a boolean, not the string False; boxed=False "
-                    "drops the card and the eyebrow for a caller that has drawn its "
-                    "own box. The complete button posts and is never a link, "
-                    "because following a link must not end an action."
-                ),
-            ),
-            Component(
-                slug="activities-square",
-                tag="c-n26.activities-square",
-                template="n26/activities_square/index.html",
-                summary=(
-                    "A gang's open actions, its waiting steps, and the control that "
-                    "starts a new one."
-                ),
-                notes=(
-                    "Draw it stacked with the stash in the gang sheet's first grid "
-                    "cell, for an owner with founding or campaigns access. Pass one "
-                    "square with only the controls the owner may use. Post-battle "
-                    "uses the same next-step layout as ransom and Clean House. "
-                    "History is a link in the header; the square does not list "
-                    "past events. "
-                    "The nothing-open message shows only when nothing is running and "
-                    "nothing is waiting. The start control is a form, as is any "
-                    "waiting step that acts on the click, because following a link "
-                    "must not change the roster."
-                ),
-            ),
-            Component(
-                slug="founding-mark",
-                tag="c-n26.founding-mark",
-                template="n26/founding_mark.html",
-                summary="The violet flag that marks a founding action or allowance.",
-                notes=(
-                    "Use the same mark wherever founding Trade Points appear, so "
-                    "those places read as one feature. The colour lives on the "
-                    "wrapper, so every call site draws the same violet; class is "
-                    "forwarded to the inner icon, and a colour utility there "
-                    "overrides the mark. Do not draw it in the accent colour or the "
-                    "green of a completing button, or it looks like a control. "
-                    "Pass label where the flag is the only marker of founding."
-                ),
-            ),
-            Component(
-                slug="wealth",
-                tag="c-n26.wealth",
-                template="n26/wealth/index.html",
-                summary=(
-                    "A gang's Trade Points or model count, then rating, credits, "
-                    "stashed equipment value and wealth, as a figure strip."
-                ),
-                needs=(ALPINE, KIT_JS),
-                parts=(
-                    Part(
-                        "c-n26.wealth.figure",
-                        "n26/wealth/figure.html",
-                        (
-                            "A labelled figure in the strip: the short name or an "
-                            "icon over its value, or a dash when unset."
-                        ),
-                    ),
-                ),
-                notes=(
-                    "Pass the whole GangSheet as :sheet rather than loose integers, "
-                    "which in the same units are easy to swap and hard to notice. "
-                    "Rating, credits, stashed equipment value and wealth read left to right as the "
-                    "sum they make. Trade Points lead, behind a rule, because they "
-                    "are not money and not part of that sum. A zero is a real "
-                    "figure and only an unset value draws a dash, which is how a "
-                    "shut trading post and unlimited credits are shown. It is a "
-                    "definition list, and its short names carry real tooltips. "
-                    'Pass lead="models" to put the number of living models first '
-                    "instead of Trade Points, as the gang lists do. The sheet must "
-                    "then carry model_count."
-                ),
-            ),
-            Component(
-                slug="gang-figures",
-                tag="c-n26.gang-figures",
-                template="n26/gang_figures/index.html",
-                summary=("The roster count beside a gang's wealth strip."),
-                needs=(ALPINE, KIT_JS),
-                notes=(
-                    "Draw it wherever a spending decision is being made: the "
-                    "gang sheet, above the hire list, and in the corner of the "
-                    "model screens' header. The count is c-n26.roster-summary "
-                    "rather than a figure cell, so it is a control, and a rule "
-                    "separates it from the money. It takes the tally and reads "
-                    "the count off it, so a call site cannot state a count the "
-                    "breakdown disagrees with. Keep the count outside the "
-                    "wealth wrapper, so a purchase that replaces the money "
-                    "figures does not rebuild it."
-                ),
-            ),
-            Component(
-                slug="roster-summary",
-                tag="c-n26.roster-summary",
-                template="n26/roster_summary.html",
-                summary=(
-                    "A gang's model count, which opens a breakdown of the roster."
+                    "The signed-in home screen: your gangs and campaigns, and what "
+                    "changed."
                 ),
                 needs=(ALPINE, KIT_JS),
                 notes=(
-                    "The count is the trigger: it opens two views of the roster "
-                    "in two tabs, one by profile and rank and one of every model "
-                    "with its pinned rating, both in the roster's own order, pets "
-                    "after their keepers. The ratings total is the sum of the "
-                    "models listed, which the gang's own rating figure need not "
-                    "equal, since a gang's worth can include stashed gear no model "
-                    "holds. The number carries no unit: it counts models, not "
-                    "credits. It is usually drawn through c-n26.gang-figures rather "
-                    "than on its own."
+                    "The gangs and campaigns you own come first, then what has "
+                    "changed since you last looked. Founding a gang is the only "
+                    "primary button on the screen, since everything else reaches a "
+                    "record that already exists. An empty gangs slot draws nothing, "
+                    "while Campaigns and Content Packs fall back to "
+                    "c-n26.coming-soon. default_tab is the open panel, which the "
+                    "home page reads from ?tab=."
                 ),
             ),
             Component(
-                slug="detail-list",
-                tag="c-n26.detail-list",
-                template="n26/detail_list/index.html",
-                summary=(
-                    "A wrapping strip of labelled facts, each value also the "
-                    "control that edits it."
-                ),
+                slug="view-gang-sheet",
+                full_width_preview=True,
+                tag="c-n26.view.gang-sheet",
+                template="n26/view/gang_sheet.html",
+                summary="The gang screen: header, facts, stash and the model cards.",
                 needs=(ALPINE, KIT_JS, FOCUS),
-                parts=(
-                    Part(
-                        "c-n26.detail-list.row",
-                        "n26/detail_list/row.html",
-                        (
-                            "A labelled fact, as text or as a button that opens "
-                            "what edits it."
-                        ),
-                    ),
-                    Part(
-                        "c-n26.detail-list.heading",
-                        "n26/detail_list/heading.html",
-                        "A group title marking where the next run of facts starts.",
-                    ),
-                ),
                 notes=(
-                    "Put c-n26.detail-list.row and .heading children inside; "
-                    "other markup breaks the dt and dd pairing. Give each fact "
-                    "one control however many values it holds: three skill sets "
-                    "get one button, not three. Spacing lives on the list, so a "
-                    "fact hidden by a permission check cannot leave a gap."
+                    "Everything above the models is a header: whose gang it is, its "
+                    "name and type, its wealth, its standing facts and its "
+                    "controls. The model cards are a CSS grid to three columns, so "
+                    "a wider screen draws more cards abreast rather than one wide "
+                    "column. Actions and the stash share the first cell, stacked, "
+                    "and n26-roster-grid makes a model in that row fill the cell "
+                    "beside them. Every slot is declared, and the header actions "
+                    "slot has to be filled, or Cotton draws the page's own Hire "
+                    "controls beside the title. Put the switcher in trailing, not "
+                    "leading: leading sits inside the h1 and is read as part of "
+                    "the page name. Pass activities_square only for the owner. "
+                    "The budget_notice slot holds campaign budget guidance below the header."
                 ),
             ),
             Component(
-                slug="choice-slots",
-                tag="c-n26.choice-slots",
-                template="n26/choice_slots.html",
+                slug="view-campaign-sheet",
+                full_width_preview=True,
+                tag="c-n26.view.campaign-sheet",
+                template="n26/view/campaign_sheet.html",
                 summary=(
-                    "Detail-list lines for a model's choice slots, settled or still "
-                    "open."
+                    "The campaign screen: header, figures, gangs, assets, players, "
+                    "battles and the log."
                 ),
                 needs=(ALPINE, KIT_JS, FOCUS),
                 notes=(
-                    "It emits lines and no container, so it must sit inside a "
-                    "c-n26.detail-list, and class lands on every line. Settled "
-                    "and open slots use the same control and link to the same "
-                    "page, so the user changes a pick by clicking a settled slot. "
-                    "An open slot is never marked as missing. A line with no "
-                    "address, such as a card built "
-                    "from a profile's default equipment, draws as text with a "
-                    "dash rather than a button that goes nowhere. A dismissed "
-                    "line is marked as dismissed and offers Restore."
+                    "Metadata and a compact description lead the card grid. Gangs "
+                    "span its width; Battles and Assets share a row on wide screens. "
+                    "Players, battles and log arrive as declared markup slots. "
+                    "The description opens inline on mobile and in a popover on "
+                    "wider screens. Counter and label management lives on Edit campaign."
                 ),
             ),
+        ],
+        legacy_anchor="views",
+    ),
+    Family(
+        PAGES,
+        "Cotton reference screens",
+        [
             Component(
-                slug="campaign-block",
-                tag="c-n26.campaign-block",
-                template="n26/campaign_block.html",
+                slug="view-model-edit",
+                full_width_preview=True,
+                tag="c-n26.view.model-edit",
+                template="n26/view/model_edit.html",
                 summary=(
-                    "A gang's campaign choices, assets and counters under its campaign name."
+                    "The Edit tab of a model's page: the card, the forms and the notes."
                 ),
-                needs=(ALPINE, KIT_JS, FOCUS),
+                needs=(ALPINE, KIT_JS, FOCUS, "n26/imagecrop.js", "Cropper.js"),
                 notes=(
-                    "It fills one roster card and appears before the gang "
-                    "activities. "
-                    "Each counter and label occupies a separate row. "
-                    "An asset's line is labelled with the "
-                    "campaign type's word for its asset type. A holding links to "
-                    "the campaign's assets, because another gang may hold it next, "
-                    "and adds nothing to the gang's rating. Counter controls draw "
-                    "only where the line carries an address, which "
-                    "n26.core.views.owned.link_counters fills for the gang's owner "
-                    "alone. Do not build campaign links from a URL name here. "
-                    "The post_cycle prop adds the gang's latest sequence below its campaign details."
+                    "The model card fills the header's card slot in edit mode, "
+                    "above the tab strip, where the Equip and Options tabs draw it "
+                    "too. Under the strip is a grid, one column on a phone and two "
+                    "above it, with nothing spanning both. Each form arrives as a "
+                    "slot, fields and submit together, because the page handles "
+                    "saving. The editors are siblings of the card, not children, "
+                    "so replacing the card leaves them in place. Set :htmx only on "
+                    "a page that also draws the dialog hosts, since an out-of-band "
+                    "swap whose id is missing is dropped silently."
                 ),
             ),
             Component(
-                slug="campaign-figures",
-                tag="c-n26.campaign-figures",
-                template="n26/campaign_figures.html",
-                summary="A campaign's headline counts as a figure strip.",
-                needs=(ALPINE, KIT_JS),
-                notes=(
-                    "It is built from c-n26.wealth.figure, so the campaign page and "
-                    "the gang sheet draw one strip from one place. Every figure "
-                    "passes an empty unit, because none of these counts is money "
-                    "and the figure otherwise defaults to a credits sign. It takes "
-                    "the whole sheet and reads the gang count off its own property, "
-                    "since a :value attribute takes a variable and never a filter. "
-                    "The strip does not wrap: overflow scrolls sideways instead."
-                ),
-            ),
-            Component(
-                slug="post-cycle-summary",
-                tag="c-n26.post-cycle-summary",
-                template="n26/post_cycle_summary.html",
-                summary="Shows each gang’s cycle income, fighter actions and phase entry credits.",
-                notes="Use one table per ended cycle. Set subsection when placing it inside Campaign progress. Paid phase credits open a receipt popover.",
-            ),
-            Component(
-                slug="campaign-gangs",
-                tag="c-n26.campaign-gangs",
-                template="n26/campaign_gangs.html",
+                slug="view-fighter-hire",
+                full_width_preview=True,
+                tag="c-n26.view.fighter-hire",
+                template="n26/view/fighter_hire.html",
                 summary=(
-                    "Every gang in the campaign, with its counters, labels and "
-                    "assets, as one table."
+                    "The hire screen: the gang's figures, any notice, and the list "
+                    "of profiles."
                 ),
+                needs=(ALPINE, KIT_JS, COLLAPSE, FOCUS),
                 notes=(
-                    "React renders the compact table and updates sorting and label grouping in place. "
-                    "Viewing preferences use stable column identifiers in the URL and support Back/Forward. "
-                    "Numeric counters stay in columns; over-budget status, labels, assets and actions "
-                    "share one wrapping detail line. On phones the figures form a grid. "
-                    "The prepared sheet supplies permitted links and preloaded owner badges. "
-                    "Counter and starting-roll dialogs belong in separate page hosts; their updates "
-                    "replace the Django wrapper around the island."
+                    "There is no footer submit: every Hire button in the list "
+                    "submits this form, carrying which profile or which option was "
+                    "clicked, so passing submit_label would hire with no profile. "
+                    "Naming is asked after the click, by c-n26.hire-dialog, rather "
+                    "than above the list. A hire lands back here rather than on the "
+                    "gang sheet, so the notice slot draws the confirmation beside "
+                    "the list it was clicked in."
                 ),
             ),
             Component(
-                slug="campaign-assets",
-                tag="c-n26.campaign-assets",
-                template="n26/campaign_assets.html",
+                slug="view-create-gang",
+                full_width_preview=True,
+                tag="c-n26.view.create-gang",
+                template="n26/view/create_gang.html",
                 summary=(
-                    "Every asset of one asset type, showing who holds each and its "
-                    "available actions."
-                ),
-                needs=(KIT_JS,),
-                notes=(
-                    "Call it once per transferable asset type. The shared SortableTable React adapter draws the "
-                    "clickable column headers, view controls and group headings used by the campaign gangs table. "
-                    "Income, boon text and permitted action links remain attached to each separate holding. "
-                    "Inventory preferences use asset_sort and asset_group in the URL and support Back/Forward. "
-                    "React owns the table and its action menus; existing Django dialogs stay outside it. "
-                    "The setup summary sits below the title in the section header."
-                ),
-            ),
-            Component(
-                slug="stash",
-                tag="c-n26.stash",
-                template="n26/stash/index.html",
-                summary="A gang's stored gear, as a card in the roster's grid.",
-                parts=(
-                    Part(
-                        "c-n26.stash.group",
-                        "n26/stash/group.html",
-                        "A labelled list of one kind of stored gear.",
-                    ),
+                    "The founding form: name, gang type, and optional starting "
+                    "credits and colour."
                 ),
                 notes=(
-                    "It takes a slot among the model cards, so moving equipment "
-                    "between a card and the stash happens on one screen. An empty "
-                    "stash still draws the card, because a slot that came and went "
-                    "with the contents would move every model after it around the "
-                    "grid. :total is the stash rating and has to be passed, since a "
-                    "stacked line shows the rating for one copy. Stashed gear "
-                    "counts in the gang's wealth, not in the models' rating. "
-                    "Credits and equipment value have separate labelled lines; "
-                    "the controls slot sits beside the credits balance. The "
-                    "gear list scrolls after a maximum height. Each line's menu is "
-                    "a c-n26.action-menu, whose panel is fixed, so that box does "
-                    "not clip it."
-                ),
-            ),
-            Component(
-                slug="model-header",
-                tag="c-n26.model-header",
-                template="n26/model_header.html",
-                summary=(
-                    "A model's name and rank, above the tab strip for that model's "
-                    "screens."
-                ),
-                needs=(ALPINE, FOCUS),
-                notes=(
-                    "Every per-model screen renders it, so Edit, Equip and Options "
-                    "read as tabs of one place. The strip is built by the "
-                    "model_screen_tabs tag rather than passed in, so a screen "
-                    "cannot invent one of its own and adding a screen is one edit "
-                    "to n26.core.navigation. active names the tab being drawn "
-                    "rather than the URL and defaults to edit, so Equip and Options "
-                    "must pass it or the wrong tab looks current. The card slot "
-                    "sits between the page header and the strip."
-                ),
-            ),
-            Component(
-                slug="rating-baseline",
-                tag="c-n26.rating-baseline",
-                template="n26/rating_baseline.html",
-                summary="The base rating without a manual override, beside its label.",
-            ),
-            Component(
-                slug="rating-receipt",
-                tag="c-n26.rating-receipt",
-                template="n26/rating_receipt.html",
-                summary="A model's default rating, override and grouped additions.",
-            ),
-            Component(
-                slug="model-card",
-                tag="c-n26.model-card",
-                template="n26/model_card/index.html",
-                summary="A model's card: characteristics, weapons, skills, gear and XP.",
-                notes=(
-                    "It renders an n26.render.ModelCard the backend assembles in "
-                    "one query, so the template computes nothing and nothing here "
-                    "changes a statline or a weapon. Every control is drawn from an "
-                    "href on the structure, so a print sheet or a hire preview that "
-                    "passes none draws none. mode is gang for an owner's roster, "
-                    "view for a read-only roster, and edit for the model's own page. "
-                    "Wrap a region only one mode draws in "
-                    "c-n26.model-card.mode. Only a stored model has an id, so a "
-                    'preview must not render an empty anchor, and :tabs="False" '
-                    "draws the body without the Card, Lore and Notes strip."
-                ),
-                needs=(ALPINE, KIT_JS),
-                parts=(
-                    Part(
-                        "c-n26.assignable-lines",
-                        "n26/assignable_lines.html",
-                        (
-                            "A run of assignables, marking the ones that were "
-                            "granted rather than bought and writing repeats of one "
-                            "as Name (x2)."
-                        ),
-                        required=True,
-                    ),
-                    Part(
-                        "c-n26.model-card.mode",
-                        "n26/model_card/mode.html",
-                        (
-                            "A region of the card drawn only when the enclosing "
-                            "card's mode matches."
-                        ),
-                    ),
-                    Part(
-                        "c-n26.model-card.body",
-                        "n26/model_card/body.html",
-                        (
-                            "The rules half of the card, statline, lines and weapon "
-                            "table, shared by the tabbed card and the tabless "
-                            "preview."
-                        ),
-                        required=True,
-                    ),
-                    Part(
-                        "c-n26.model-card.prose",
-                        "n26/model_card/prose.html",
-                        (
-                            "A written section of the card, used for the Lore and "
-                            "Notes panels."
-                        ),
-                    ),
-                    Part(
-                        "c-n26.counter-controls",
-                        "n26/counter_controls.html",
-                        (
-                            "The plus and minus that post a change of one on a "
-                            "counter line, drawn only where that line carries an "
-                            "address. An optional Adjust link opens amount entry."
-                        ),
-                    ),
-                    Part(
-                        "c-n26.choice-dismiss",
-                        "n26/choice_dismiss.html",
-                        (
-                            "The control that dismisses an open offer, or restores "
-                            "a dismissed one, drawn only where that line carries an "
-                            "address."
-                        ),
-                    ),
-                ),
-            ),
-            Component(
-                slug="picture-box",
-                tag="c-n26.picture-box",
-                template="n26/picture_box.html",
-                summary=(
-                    "An edit page's picture section: the picture, its removal and "
-                    "its upload."
-                ),
-                needs=("n26/imagecrop.js", "Cropper.js"),
-                notes=(
-                    "It draws its own forms, both posting act=picture to action, so "
-                    "do not nest it inside another form. crop and max are str() of "
-                    "the server's own constants in n26/core/images.py, and a call "
-                    "site hands them through from its view rather than spelling the "
-                    "shape itself. n26/imagecrop.js redraws this wrapper in place "
-                    "after a background save, so the page that action renders must "
-                    "carry the same box."
-                ),
-            ),
-            Component(
-                slug="picture-input",
-                tag="c-n26.picture-input",
-                template="n26/picture_input.html",
-                summary="A picture upload whose crop is chosen in a dialog.",
-                needs=("n26/imagecrop.js", "Cropper.js"),
-                notes=(
-                    "Picking a file opens a dialog holding a rectangle of the "
-                    "declared crop over the picture, dragged and resized with "
-                    "Cropper.js. Confirming stages that window on the input so the "
-                    "form's own save sends what the dialog showed, and leaving any "
-                    "other way clears the pick. Without Cropper.js and "
-                    "n26/imagecrop.js it is an ordinary file input, and either way "
-                    "the server centre-crops every upload to the same ratio. "
-                    ":submit_on_crop saves from the open dialog, so set it only on "
-                    "a form that is the picture's own, paired with "
-                    "data-crop-fallback."
-                ),
-            ),
-            Component(
-                slug="rich-text",
-                tag="c-n26.rich-text",
-                template="n26/rich_text.html",
-                summary=(
-                    "A TinyMCE editor field, and the safe renderer for what it "
-                    "produces."
-                ),
-                needs=(ALPINE, "TinyMCE", "form.media"),
-                notes=(
-                    "Pass a bound field to render the editor with its Edit and "
-                    "Preview switch. Pass only value to render the saved article, "
-                    "which runs through safe_rich_text; do not add a safe filter on "
-                    "that path. "
-                    "It is wrapped in c-ui.field, so label, description and errors "
-                    "work as they do on c-ui.input. The page must render {{ "
-                    "form.media }} once, and load n26/richtext.js before it, or the "
-                    "widget stays a plain textarea."
-                ),
-            ),
-            Component(
-                slug="action-bar",
-                tag="c-n26.action-bar",
-                template="n26/action_bar.html",
-                summary=(
-                    "A wrapping line of controls, with a trailing group pushed to "
-                    "the far end."
-                ),
-                notes=(
-                    "Layout only: it keeps controls of differing heights on one "
-                    "centre line, and the trailing slot stays at the far end even "
-                    "when the bar wraps. :surface puts it on a tinted strip, for a "
-                    "secondary bar inside a card rather than at the top of a page. "
-                    "Use it for a run of filters too rather than adding a second "
-                    "component with the same markup."
-                ),
-            ),
-            Component(
-                slug="button-group",
-                tag="c-n26.button-group",
-                template="n26/button_group.html",
-                summary="Buttons and links joined into one segmented control.",
-                notes=(
-                    "The kit has no button group. The group draws the outer radius "
-                    "and removes its children's own, in app.css outside any layer "
-                    "so it beats the radius utilities on kit buttons. "
-                    "Anything can join the run, a dropdown trigger included, which "
-                    "is how a split caret ends a toolbar. A wrapper around a "
-                    "trigger must be a direct child, or the heights do not match."
-                ),
-            ),
-            Component(
-                slug="quick-switcher",
-                tag="c-n26.quick-switcher",
-                template="n26/quick_switcher/index.html",
-                summary=(
-                    "A filtered menu of places to go or states to switch to, beside "
-                    "the current one."
-                ),
-                needs=(ALPINE, KIT_JS, FOCUS),
-                notes=(
-                    "Fill the default slot with item or choice children, which "
-                    "register on this scope. That slot is drawn twice: the panel is "
-                    "built from a <template> and does not exist without script, so "
-                    "a <noscript> strip repeats the same destinations flat. "
-                    "Filtering narrows the items already on the page and makes no "
-                    "request. Focus lands in the filter box and stays there, with "
-                    "Down and Up moving a highlight through aria-activedescendant, "
-                    "Enter following it, and Escape clearing a filter before a "
-                    "second Escape closes the panel. hotkey is one letter, bound "
-                    "page-wide as Alt+Shift+that letter."
-                ),
-                parts=(
-                    Part(
-                        "c-n26.quick-switcher.item",
-                        "n26/quick_switcher/item.html",
-                        (
-                            "A destination: an icon, a label, and a tick when it is "
-                            "the current page."
-                        ),
-                        required=True,
-                    ),
-                    Part(
-                        "c-n26.quick-switcher.choice",
-                        "n26/quick_switcher/choice.html",
-                        (
-                            "An in-page option rather than a destination: a button "
-                            "that reports its value and closes the panel."
-                        ),
-                    ),
-                    Part(
-                        "c-n26.quick-switcher.of",
-                        "n26/quick_switcher/of.html",
-                        (
-                            "The whole control built from one Switcher structure, "
-                            "which is how the application draws every one of them. "
-                            "Drawn as the quick-switcher React island: a Switcher "
-                            "with a source reads further pages as the list scrolls "
-                            "and searches on the server."
-                        ),
-                    ),
-                ),
-            ),
-            Component(
-                slug="action-links",
-                tag="c-n26.action-links",
-                template="n26/action_links.html",
-                summary="A wrapping run of text links separated by middle dots.",
-                notes=(
-                    "Do not write the separators: app.css draws a dot before every "
-                    "child but the first, so adding, reordering or "
-                    "permission-hiding a link cannot leave a stray one behind. The "
-                    "icon slot is one icon for the whole run, and the dot that "
-                    "would follow it is suppressed."
-                ),
-                parts=(
-                    Part(
-                        "c-n26.action-link",
-                        "n26/action_link.html",
-                        (
-                            "A text link in the run, with an optional leading icon "
-                            "and a danger tone."
-                        ),
-                        required=True,
-                    ),
+                    "The fields are split into required and optional groups, so a "
+                    "user can stop after the required group and still create a "
+                    "gang. Pass "
+                    "gang_types yourself, because the radio cards do not read the "
+                    "form field, and put the CSRF token in the default slot. Keep "
+                    "the starting credits help text: blank means no limit, which an "
+                    "empty number field otherwise reads as zero."
                 ),
             ),
         ],
     ),
-    Group(
+    Family(
+        PAGES,
         "Print",
-        (
-            "Components for printed sheets, where sizes are physical and a page "
-            "break can split what should stay whole."
-        ),
         [
             Component(
                 slug="print-sheet",
@@ -2803,244 +3203,17 @@ GROUPS: list[Group] = [
                 ),
             ),
         ],
-    ),
-    Group(
-        "Site chrome",
-        (
-            "The frame around the application: the announcement bar, the top "
-            "navigation and the footer, which share one container."
-        ),
-        [
-            Component(
-                slug="site-announcement",
-                tag="c-n26.site.announcement",
-                template="n26/site/announcement.html",
-                summary="A bar across the top of the site, carrying one message.",
-                notes=(
-                    "It sits above the nav rather than inside it, so it pushes the "
-                    "whole application down. tone is a data-tone attribute setting "
-                    "the background, border, ink and icon together; pass "
-                    'icon="none" to draw no icon, or any name from the icon '
-                    "registry. A CTA needs both cta_text and cta_url. The action "
-                    "slot holds extra controls, typically a form, and stays in "
-                    "the server markup with the message. Dismissing hides the "
-                    "bar for this visit. dismiss_url posts banner_id when the "
-                    "server should remember that."
-                ),
-            ),
-            Component(
-                slug="site-nav",
-                tag="c-n26.site.nav",
-                template="n26/site/nav/index.html",
-                summary=(
-                    "The bar across the top of every page, and the drawer behind "
-                    "its menu button."
-                ),
-                needs=(ALPINE, KIT_JS, FOCUS),
-                notes=(
-                    "The links appear only in the drawer, so the space beside the "
-                    "brand holds the page's own name. heading "
-                    "must be a slot, because a Django block inside a Cotton "
-                    "attribute never runs. The default slot is drawn twice, once in "
-                    "the drawer and once in a <noscript> strip: Alpine builds the "
-                    "drawer from a <template>, so without script the panel does not "
-                    "exist and the links would be nowhere. Pass :unread with the "
-                    'colon, because written unread="{{ count }}" it arrives as the '
-                    'string "0", which is truthy, and an empty inbox gets a badge.'
-                ),
-                parts=(
-                    Part(
-                        "c-n26.site.nav.gang",
-                        "n26/site/nav/gang.html",
-                        "A link to one of the signed-in user's gangs, in the drawer.",
-                    ),
-                ),
-            ),
-            Component(
-                slug="site-edition-toggle",
-                tag="c-n26.site.edition-toggle",
-                template="n26/site/edition_toggle.html",
-                summary=(
-                    "A two-segment pill marking the current edition and linking to "
-                    "the other."
-                ),
-                notes=(
-                    "The filled segment is the edition this bar belongs to, and "
-                    "the hollow one is a plain link to the other's front page, "
-                    "so nothing toggles in place and no script is needed. The "
-                    "N23 href must keep ?edition=n23, because a bare root link "
-                    "redirects back here: the last edition is held in a cookie. "
-                    "Draw it only for signed-in users, who can follow both links."
-                ),
-            ),
-            Component(
-                slug="site-footer",
-                tag="c-n26.site.footer",
-                template="n26/site/footer/index.html",
-                summary=("The bottom of every page: a grid of link columns."),
-                notes=(
-                    "Put c-n26.site.footer.column children in the slot. app.css "
-                    "sets three columns from 48rem, so the shape comes from the "
-                    "grid rather than from anything the caller passes, and a "
-                    "two-column footer still lines up with a three-column one. "
-                    "It uses n26-site-container, the same measure as the nav "
-                    "and the announcement, so the logos line up. Print CSS "
-                    "hides it."
-                ),
-                parts=(
-                    Part(
-                        "c-n26.site.footer.column",
-                        "n26/site/footer/column.html",
-                        (
-                            "A column: a heading over a list of links, or free "
-                            "content instead of the list."
-                        ),
-                        required=True,
-                    ),
-                ),
-            ),
-        ],
-    ),
-    Group(
-        "Views",
-        (
-            "Whole screens assembled from the components above, without the site "
-            "chrome or the routing around them."
-        ),
-        [
-            Component(
-                slug="view-gang-sheet",
-                tag="c-n26.view.gang-sheet",
-                template="n26/view/gang_sheet.html",
-                summary="The gang screen: header, facts, stash and the model cards.",
-                needs=(ALPINE, KIT_JS, FOCUS),
-                notes=(
-                    "Everything above the models is a header: whose gang it is, its "
-                    "name and type, its wealth, its standing facts and its "
-                    "controls. The model cards are a CSS grid to three columns, so "
-                    "a wider screen draws more cards abreast rather than one wide "
-                    "column. Actions and the stash share the first cell, stacked, "
-                    "and n26-roster-grid makes a model in that row fill the cell "
-                    "beside them. Every slot is declared, and the header actions "
-                    "slot has to be filled, or Cotton draws the page's own Hire "
-                    "controls beside the title. Put the switcher in trailing, not "
-                    "leading: leading sits inside the h1 and is read as part of "
-                    "the page name. Pass activities_square only for the owner. "
-                    "The budget_notice slot holds campaign budget guidance below the header."
-                ),
-            ),
-            Component(
-                slug="campaign-description",
-                tag="c-n26.campaign-description",
-                template="n26/campaign_description.html",
-                summary="A compact campaign description with mobile disclosure and desktop popover.",
-                notes="Use a unique panel_id when several descriptions share a page. Full rich text is sanitised in both views; browser-native disclosure and popover controls handle opening and closing.",
-            ),
-            Component(
-                slug="view-campaign-sheet",
-                tag="c-n26.view.campaign-sheet",
-                template="n26/view/campaign_sheet.html",
-                summary=(
-                    "The campaign screen: header, figures, gangs, assets, players, "
-                    "battles and the log."
-                ),
-                needs=(ALPINE, KIT_JS, FOCUS),
-                notes=(
-                    "Metadata and a compact description lead the card grid. Gangs "
-                    "span its width; Battles and Assets share a row on wide screens. "
-                    "Players, battles and log arrive as declared markup slots. "
-                    "The description opens inline on mobile and in a popover on "
-                    "wider screens. Counter and label management lives on Edit campaign."
-                ),
-            ),
-            Component(
-                slug="view-model-edit",
-                tag="c-n26.view.model-edit",
-                template="n26/view/model_edit.html",
-                summary=(
-                    "The Edit tab of a model's page: the card, the forms and the notes."
-                ),
-                needs=(ALPINE, KIT_JS, FOCUS, "n26/imagecrop.js", "Cropper.js"),
-                notes=(
-                    "The model card fills the header's card slot in edit mode, "
-                    "above the tab strip, where the Equip and Options tabs draw it "
-                    "too. Under the strip is a grid, one column on a phone and two "
-                    "above it, with nothing spanning both. Each form arrives as a "
-                    "slot, fields and submit together, because the page handles "
-                    "saving. The editors are siblings of the card, not children, "
-                    "so replacing the card leaves them in place. Set :htmx only on "
-                    "a page that also draws the dialog hosts, since an out-of-band "
-                    "swap whose id is missing is dropped silently."
-                ),
-            ),
-            Component(
-                slug="view-dashboard",
-                tag="c-n26.view.dashboard",
-                template="n26/view/dashboard.html",
-                summary=(
-                    "The signed-in home screen: your gangs and campaigns, and what "
-                    "changed."
-                ),
-                needs=(ALPINE, KIT_JS),
-                notes=(
-                    "The gangs and campaigns you own come first, then what has "
-                    "changed since you last looked. Founding a gang is the only "
-                    "primary button on the screen, since everything else reaches a "
-                    "record that already exists. An empty gangs slot draws nothing, "
-                    "while Campaigns and Content Packs fall back to "
-                    "c-n26.coming-soon. default_tab is the open panel, which the "
-                    "home page reads from ?tab=."
-                ),
-            ),
-            Component(
-                slug="view-fighter-hire",
-                tag="c-n26.view.fighter-hire",
-                template="n26/view/fighter_hire.html",
-                summary=(
-                    "The hire screen: the gang's figures, any notice, and the list "
-                    "of profiles."
-                ),
-                needs=(ALPINE, KIT_JS, COLLAPSE, FOCUS),
-                notes=(
-                    "There is no footer submit: every Hire button in the list "
-                    "submits this form, carrying which profile or which option was "
-                    "clicked, so passing submit_label would hire with no profile. "
-                    "Naming is asked after the click, by c-n26.hire-dialog, rather "
-                    "than above the list. A hire lands back here rather than on the "
-                    "gang sheet, so the notice slot draws the confirmation beside "
-                    "the list it was clicked in."
-                ),
-            ),
-            Component(
-                slug="view-create-gang",
-                tag="c-n26.view.create-gang",
-                template="n26/view/create_gang.html",
-                summary=(
-                    "The founding form: name, gang type, and optional starting "
-                    "credits and colour."
-                ),
-                notes=(
-                    "The fields are split into required and optional groups, so a "
-                    "user can stop after the required group and still create a "
-                    "gang. Pass "
-                    "gang_types yourself, because the radio cards do not read the "
-                    "form field, and put the CSRF token in the default slot. Keep "
-                    "the starting credits help text: blank means no limit, which an "
-                    "empty number field otherwise reads as zero."
-                ),
-            ),
-        ],
+        legacy_anchor="print",
     ),
 ]
 
 
-for _group in GROUPS:
-    _group.components[:] = [
-        replace(component, group=_group.name) for component in _group.components
-    ]
-
-COMPONENTS: list[Component] = [c for g in GROUPS for c in g.components]
-BY_SLUG = {c.slug: c for c in COMPONENTS}
+LEVELS = tuple(dict.fromkeys(family.level for family in FAMILIES))
+COMPONENTS = [component for family in FAMILIES for component in family.components]
+BY_SLUG = {component.slug: component for component in COMPONENTS}
+FAMILY_BY_SLUG = {
+    component.slug: family for family in FAMILIES for component in family.components
+}
 
 
 def get(slug: str) -> Component | None:

@@ -12,7 +12,7 @@ PAGES = {
     "index": GalleryPage(
         "Overview",
         "Design system",
-        "Browse components and examples from the installed UI library.",
+        "Browse by task, from individual controls to whole Gyrinx screens.",
     ),
     "theming": GalleryPage(
         "Theming",

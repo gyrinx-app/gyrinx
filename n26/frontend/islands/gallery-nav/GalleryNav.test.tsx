@@ -20,21 +20,44 @@ const props: GalleryNavProps = {
         { label: "Tokens", href: "/n26/design/tokens/", current: true },
     ],
     shell: { label: "App shell", href: "/n26/design/shell/" },
-    groups: [
+    levels: [
         {
-            name: "Actions",
-            href: "/n26/design/#actions",
+            name: "Primitives",
+            href: "/n26/design/#primitives",
             current: true,
-            components: [
-                component("button", "Actions", { current: true, parts: 2 }),
-                component("dropdown", "Actions", { usesReact: true }),
+            families: [
+                {
+                    name: "Actions",
+                    href: "/n26/design/#actions",
+                    scope: "",
+                    components: [
+                        component("button", "Actions", {
+                            current: true,
+                            parts: 2,
+                        }),
+                        component("dropdown", "Actions", { usesReact: true }),
+                    ],
+                },
             ],
         },
         {
-            name: "Forms",
-            href: "/n26/design/#forms",
+            name: "Compositions",
+            href: "/n26/design/#compositions",
             current: false,
-            components: [component("input", "Forms")],
+            families: [
+                {
+                    name: "Forms",
+                    scope: "Controls",
+                    href: "/n26/design/#forms",
+                    components: [component("input", "Forms")],
+                },
+                {
+                    name: "Gang roster cards",
+                    scope: "Panels",
+                    href: "/n26/design/#gang-roster-cards",
+                    components: [component("model-card", "Gang roster cards")],
+                },
+            ],
         },
     ],
 };
@@ -76,19 +99,28 @@ describe("gallery nav", () => {
                 .querySelector("svg")
                 ?.getAttribute("aria-label"),
         ).toBe("Uses React");
+        expect(button.closest("details")?.open).toBe(true);
+        const compositions = screen
+            .getByText("Compositions")
+            .closest("details");
+        expect(compositions?.open).toBe(false);
         expect(
-            screen.getByRole("link", { name: "Actions" }).className,
-        ).toContain("text-ink-900");
-        expect(screen.getByRole("link", { name: "Forms" }).className).toContain(
-            "text-muted",
-        );
+            screen.getByRole("link", { name: "Actions" }).getAttribute("href"),
+        ).toBe("/n26/design/#actions");
     });
 
-    it("scrolls the current component into view on mount", () => {
+    it("centres an offscreen entry without moving the document", () => {
+        vi.spyOn(Element.prototype, "clientHeight", "get").mockReturnValue(400);
+        vi.spyOn(Element.prototype, "getBoundingClientRect").mockImplementation(
+            function (this: Element) {
+                return this.tagName === "NAV"
+                    ? new DOMRect(0, 120, 280, 400)
+                    : new DOMRect(0, 800, 280, 32);
+            },
+        );
         render(<GalleryNav {...props} />);
-        expect(Element.prototype.scrollIntoView).toHaveBeenCalledWith({
-            block: "nearest",
-        });
+        expect(screen.getByRole("navigation").scrollTop).toBe(496);
+        expect(Element.prototype.scrollIntoView).not.toHaveBeenCalled();
     });
 
     it("narrows to matching components, hides empty groups and the pages", async () => {
@@ -100,9 +132,24 @@ describe("gallery nav", () => {
         expect(screen.getByRole("link", { name: "input" })).toBeTruthy();
         await user.clear(filter());
         expect(screen.getByRole("link", { name: "Overview" })).toBeTruthy();
+        await user.click(screen.getByText("Compositions"));
         expect(
             screen.getAllByRole("link", { name: /button|dropdown|input/ }),
         ).toHaveLength(3);
+    });
+
+    it("reopens matching results when a search is narrowed", async () => {
+        const user = userEvent.setup();
+        render(<GalleryNav {...props} />);
+        await user.type(filter(), "m");
+        const title = screen.getByText("Compositions");
+        await user.click(title);
+        expect(title.closest("details")?.open).toBe(false);
+        await user.type(filter(), "odel");
+        expect(
+            screen.getByRole("link", { name: "model-card" }).closest("details")
+                ?.open,
+        ).toBe(true);
     });
 
     it("hides the pages but keeps every component for a query of spaces", async () => {
@@ -114,6 +161,22 @@ describe("gallery nav", () => {
             screen.getAllByRole("link", { name: /button|dropdown|input/ }),
         ).toHaveLength(3);
         expect(screen.queryByText(/Nothing matches/)).toBeNull();
+    });
+
+    it("reveals the matching purpose and accepts a spaced component name", async () => {
+        const user = userEvent.setup();
+        render(<GalleryNav {...props} />);
+        await user.type(filter(), "model card");
+        expect(screen.getByText("Panels")).toBeTruthy();
+        expect(screen.queryByText("Controls")).toBeNull();
+        expect(
+            screen.getByRole("link", { name: "model-card" }).closest("details")
+                ?.open,
+        ).toBe(true);
+        await user.clear(filter());
+        expect(screen.getByText("Compositions").closest("details")?.open).toBe(
+            false,
+        );
     });
 
     it("says what was typed when nothing matches", async () => {

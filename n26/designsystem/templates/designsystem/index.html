@@ -1,229 +1,63 @@
 {% extends "designsystem/page.html" %}
 {% block page_content %}
-    <div class="space-y-8">
-        <dl class="mb-12 grid grid-cols-2 gap-4 sm:grid-cols-4">
-            {% for value, label in stats %}
-                <div class="rounded-box border border-box-border bg-surface p-4">
-                    <dt class="text-xs uppercase tracking-wider text-muted">{{ label }}</dt>
-                    <dd class="mt-1 text-2xl font-semibold">
-                        {{ value }}
-                    </dd>
-                </div>
+    <div class="space-y-10">
+        <nav aria-label="Jump to a level"
+             class="flex flex-wrap gap-x-5 gap-y-1 text-sm font-medium">
+            {% for level in levels %}
+                <c-n26.link href="#{{ level.anchor }}" class="inline-flex items-center py-1">
+                    {{ level.name }}
+                </c-n26.link>
             {% endfor %}
-        </dl>
-        {# The compositions at work, before the catalogue of names. Every control here is live. #}
-        <section class="space-y-3">
-            <h2 class="text-lg font-semibold">In context</h2>
-            <p class="mb-5 mt-1 max-w-3xl text-sm text-muted">
-                One screen, built only from the components below — a gang list with its
-                actions, filters, rows and per-row links. Everything works: open a filter,
-                change the sort, pick a theme with the paintbrush and watch the lot move.
-            </p>
-            <div class="overflow-hidden rounded-box border border-box-border bg-surface">
-                <div class="space-y-5 p-5">
-                    {# The page's own actions: primary, a joined group, then the rest. #}
-                    <div class="flex flex-wrap items-start justify-between gap-4">
-                        <div>
-                            <h3 class="text-lg font-semibold">
-                                <c-n26.color-link color="#8d9900">
-                                    Rust in Peace
-                                </c-n26.color-link>
+        </nav>
+        {% for level in levels %}
+            <section id="{{ level.anchor }}"
+                     class="scroll-mt-20 space-y-4 lg:scroll-mt-8"
+                     aria-labelledby="title-{{ level.anchor }}">
+                <header>
+                    <div class="flex items-baseline gap-3">
+                        <h2 id="title-{{ level.anchor }}" class="text-xl font-semibold">{{ level.name }}</h2>
+                        <c-n26.typography element="span" variant="caption">
+                            {{ level.count }} entries
+                        </c-n26.typography>
+                    </div>
+                    <c-n26.typography class="mt-1">
+                        {{ level.blurb }}
+                    </c-n26.typography>
+                </header>
+                {% regroup level.families by scope as sections %}
+                {% for section in sections %}
+                    <div class="divide-y divide-box-border rounded-box border border-box-border bg-surface">
+                        {% if section.grouper %}
+                            <h3 class="border-l-2 border-l-accent bg-ink-500/5 px-4 py-3 font-semibold">
+                                {{ section.grouper }}
                             </h3>
-                            <p class="mt-0.5 text-sm text-muted">
-                                Goliath (HoC) · 1,240 credits · kept by
-                                <c-n26.flair-link text="tom" href="/design/" label="Gyrinx staff" tone="muted">
-                                    <c-n26.flair.staff />
-                                </c-n26.flair-link>
-                            </p>
-                        </div>
-                        <c-n26.action-bar gap="tight">
-                            <c-ui.button variant="primary" size="sm">
-                                Add fighter
-                            </c-ui.button>
-                            <c-n26.button-group>
-                                <c-ui.button size="sm">
-                                    Star 12
-                                </c-ui.button>
-                                <c-ui.button size="sm">
-                                    Print
-                                </c-ui.button>
-                                <c-ui.dropdown align="end">
-                                    <c-slot name="trigger">
-                                        <c-ui.button size="sm" aria-label="More actions">
-                                            ⋯
-                                        </c-ui.button>
-                                    </c-slot>
-                                    <c-ui.dropdown.item>
-                                        Duplicate
-                                    </c-ui.dropdown.item>
-                                    <c-ui.dropdown.item variant="danger">
-                                        Retire
-                                    </c-ui.dropdown.item>
-                                </c-ui.dropdown>
-                            </c-n26.button-group>
-                        </c-n26.action-bar>
-                    </div>
-                    {# A secondary bar of links on its own tinted strip. #}
-                    <c-n26.action-bar :surface="True">
-                        <c-n26.action-links>
-                            <c-n26.action-link href="/design/">
-                                Attributes
-                            </c-n26.action-link>
-                            <c-n26.action-link href="/design/">
-                                Resources
-                            </c-n26.action-link>
-                            <c-n26.action-link href="/design/">
-                                Add gangs
-                            </c-n26.action-link>
-                        </c-n26.action-links>
-                    </c-n26.action-bar>
-                    <c-n26.search-bar name="ov_q" placeholder="Search fighters" />
-                    <c-n26.action-bar :divided="True">
-                        <c-n26.filter-menu label="House" name="ov_house" :options="houses" />
-                        <c-n26.toggle name="ov_mine" label="Your lists only" :checked="True" />
-                        <c-slot name="trailing">
-                            <c-ui.button size="sm" variant="text">
-                                Reset
-                            </c-ui.button>
-                        </c-slot>
-                    </c-n26.action-bar>
-                    <c-ui.table>
-                        <thead>
-                            <tr>
-                                <th>Gang</th>
-                                <th>House</th>
-                                <th>Status</th>
-                                <th class="text-right">Actions</th>
-                            </tr>
-                        </thead>
-                        <tbody>
-                            {% for row in lists|slice:":3" %}
-                                <tr>
-                                    <td>
-                                        <c-n26.color-link color="{{ row.tone }}" href="/design/">
-                                            {{ row.name }}
-                                        </c-n26.color-link>
-                                    </td>
-                                    <td class="text-muted">{{ row.house }}</td>
-                                    <td>
-                                        <c-ui.badge color="{{ row.tone }}">
-                                            {{ row.status }}
-                                        </c-ui.badge>
-                                    </td>
-                                    <td>
-                                        <div class="flex justify-end text-sm">
-                                            <c-n26.action-links>
-                                                <c-n26.action-link href="/design/">
-                                                    Edit
-                                                </c-n26.action-link>
-                                                <c-n26.action-link href="/design/" tone="danger">
-                                                    Delete
-                                                </c-n26.action-link>
-                                            </c-n26.action-links>
-                                        </div>
-                                    </td>
-                                </tr>
-                            {% endfor %}
-                        </tbody>
-                    </c-ui.table>
-                    {# The reader's half of c-n26.rich-text: nothing here is editable, so it needs no form.media. #}
-                    <div class="border-t border-box-border pt-4">
-                        <c-n26.rich-text :value="showcase_body" />
-                        <c-n26.action-links class="mt-3 text-sm">
-                            <c-slot name="icon">
-                                <c-n26.icon name="undo-2" />
-                            </c-slot>
-                            <c-n26.action-link href="/design/c/rich-text/" tone="muted">
-                                Edit description
-                            </c-n26.action-link>
-                            <c-n26.action-link href="/design/" tone="danger">
-                                Delete
-                            </c-n26.action-link>
-                        </c-n26.action-links>
-                    </div>
-                </div>
-            </div>
-        </section>
-        <div class="space-y-12">
-            {% for group in groups %}
-                <section id="{{ group.anchor }}" class="scroll-mt-6">
-                    <h2 class="text-lg font-semibold">{{ group.name }}</h2>
-                    <p class="mb-5 mt-1 max-w-3xl text-sm text-muted">{{ group.blurb }}</p>
-                    <div class="grid gap-3 sm:grid-cols-2">
-                        {% for c in group.components %}
-                            <a href="{% url 'designsystem:component' c.slug %}"
-                               class="group flex flex-col rounded-box border border-box-border bg-surface p-4 transition hover:border-accent">
-                                <div class="flex items-baseline justify-between gap-2">
-                                    <span class="font-mono text-sm font-semibold group-hover:text-accent">{{ c.tag }}</span>
-                                    {% if c.parts %}
-                                        <span class="shrink-0 text-[11px] text-muted">+{{ c.parts|length }} part{{ c.parts|length|pluralize }}</span>
-                                    {% endif %}
-                                </div>
-                                <span class="mt-1.5 text-sm text-muted">{{ c.summary }}</span>
-                            </a>
+                        {% endif %}
+                        {% for family in section.list %}
+                            <div id="{{ family.anchor }}"
+                                 class="grid scroll-mt-20 gap-x-6 gap-y-2 px-4 py-3 sm:grid-cols-[12rem_minmax(0,1fr)] lg:scroll-mt-8">
+                                <c-n26.typography element="{% if section.grouper %}h4{% else %}h3{% endif %}"
+                                                  variant="small-emphasis"
+                                                  class="pt-1">
+                                    {{ family.name }}
+                                </c-n26.typography>
+                                <ul class="flex flex-wrap items-start gap-x-4 gap-y-1">
+                                    {% for entry in family.components %}
+                                        <li>
+                                            <a class="inline-flex items-center gap-1.5 rounded-control py-1 text-sm text-accent-text hover:underline focus-ring"
+                                               href="{% url 'designsystem:component' entry.slug %}">
+                                                {{ entry.slug }}
+                                                {% if entry.uses_react %}
+                                                    {% include "designsystem/_react_mark.html" with size="size-3" %}
+                                                {% endif %}
+                                            </a>
+                                        </li>
+                                    {% endfor %}
+                                </ul>
+                            </div>
                         {% endfor %}
                     </div>
-                </section>
-            {% endfor %}
-        </div>
-        <section class="mt-16 rounded-box border border-box-border bg-surface p-6">
-            <h2 class="text-lg font-semibold">How this app is put together</h2>
-            <div class="mt-4 space-y-3 text-sm leading-relaxed text-muted">
-                <p>
-                    <strong class="font-medium text-ink-800 dark:text-ink-200">The examples are the source.</strong>
-                    Each one is a real template file under
-                    <code class="rounded bg-ink-500/10 px-1.5 py-0.5 text-xs">designsystem/templates/designsystem/demos/</code>.
-                    The page includes that file to draw the preview and prints the same file's text
-                    underneath, so the code you read is by construction the code that produced the
-                    picture. Drop a new file in a component's folder and it shows up here — no
-                    registration step.
-                </p>
-                <p>
-                    <strong class="font-medium text-ink-800 dark:text-ink-200">The prop tables are read, not written.</strong>
-                    Every component declares its API in a
-                    <code class="rounded bg-ink-500/10 px-1.5 py-0.5 text-xs">&lt;c-vars&gt;</code>
-                    block, and most explain themselves in a comment underneath. Both are parsed out of
-                    the installed package at request time, so upgrading django-cotton-ui updates this
-                    documentation rather than silently invalidating it.
-                </p>
-                <p>
-                    <strong class="font-medium text-ink-800 dark:text-ink-200">The button that makes something is green.</strong>
-                    A control that brings a thing into existence — create a gang, found a campaign,
-                    add a fighter — is
-                    <code class="rounded bg-ink-500/10 px-1.5 py-0.5 text-xs">variant="success"</code>.
-                    One that saves an edit or goes somewhere is
-                    <code class="rounded bg-ink-500/10 px-1.5 py-0.5 text-xs">primary</code>, and one
-                    that destroys something is
-                    <code class="rounded bg-ink-500/10 px-1.5 py-0.5 text-xs">danger</code>. Three
-                    colours for three kinds of consequence, so the committing action on a form can be
-                    found without reading the words on the buttons. Use the variant, never the
-                    utility class: a screen reaching for
-                    <code class="rounded bg-ink-500/10 px-1.5 py-0.5 text-xs">bg-green-600</code>
-                    gets the colour and none of the meaning.
-                </p>
-                <p>
-                    <strong class="font-medium text-ink-800 dark:text-ink-200">Help text is body size.</strong>
-                    A label, a lead, a field's help and a section's description are all set at the
-                    page's own size and made quiet with colour instead. Small text is for what a
-                    reader is meant to scan <em>past</em> — a column header, a unit, a caption on a
-                    number that already speaks for itself. This is a house rule and it overrides
-                    the kit, which sets
-                    <code class="rounded bg-ink-500/10 px-1.5 py-0.5 text-xs">c-ui.description</code>
-                    at <code class="rounded bg-ink-500/10 px-1.5 py-0.5 text-xs">text-sm</code> — see
-                    the override in
-                    <code class="rounded bg-ink-500/10 px-1.5 py-0.5 text-xs">templates/cotton/ui/</code>.
-                    If you are reaching for a smaller size, say in the component's comment what makes
-                    this the exception.
-                </p>
-                <p>
-                    <strong class="font-medium text-ink-800 dark:text-ink-200">The gallery shares the kit's tokens.</strong>
-                    Its own chrome is built from
-                    <code class="rounded bg-ink-500/10 px-1.5 py-0.5 text-xs">--color-ink-*</code>,
-                    <code class="rounded bg-ink-500/10 px-1.5 py-0.5 text-xs">--color-surface</code>
-                    and the radius scale, so a theme change moves the whole page and you can judge a
-                    palette in context instead of against a fixed white frame.
-                </p>
-            </div>
-        </section>
+                {% endfor %}
+            </section>
+        {% endfor %}
     </div>
 {% endblock %}

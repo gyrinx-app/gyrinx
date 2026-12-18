@@ -11,7 +11,7 @@ from bs4 import BeautifulSoup
 from django.contrib.auth import get_user_model
 
 from n26.core.forms import EditCampaignForm
-from n26.designsystem.catalog import COMPONENTS, GROUPS
+from n26.designsystem.catalog import COMPONENTS, FAMILIES, LEVELS
 
 
 @pytest.fixture
@@ -28,7 +28,7 @@ def test_each_component_has_its_own_address():
     slugs = [component.slug for component in COMPONENTS]
     assert slugs
     assert len(slugs) == len(set(slugs))
-    anchors = [group.anchor for group in GROUPS]
+    anchors = [item.anchor for item in (*LEVELS, *FAMILIES)]
     assert len(anchors) == len(set(anchors))
 
 
@@ -297,46 +297,95 @@ class TestTheSidebar:
         host = soup.select_one("[data-react-name='gallery-nav']")
         return host, json.loads(soup.find(id=host["data-react-props"]).string)
 
-    def test_every_component_is_listed_with_its_filter_term(self, reader):
-        from n26.designsystem import catalog
+    def _entries(self, props):
+        return [
+            entry
+            for level in props["levels"]
+            for family in level["families"]
+            for entry in family["components"]
+        ]
 
+    def test_every_component_is_listed_with_its_filter_term(self, reader):
         _, props = self._nav(reader, "/n26/design/")
-        listed = [c["slug"] for g in props["groups"] for c in g["components"]]
-        assert listed == [c.slug for c in catalog.COMPONENTS]
-        assert [g["name"] for g in props["groups"]] == [g.name for g in catalog.GROUPS]
-        button = next(
-            c for g in props["groups"] for c in g["components"] if c["slug"] == "button"
-        )
-        assert button["term"] == "button c-ui.button actions"
+        entries = self._entries(props)
+        assert [c["slug"] for c in entries] == [c.slug for c in COMPONENTS]
+        assert [level["name"] for level in props["levels"]] == [
+            level.name for level in LEVELS
+        ]
+        button = next(c for c in entries if c["slug"] == "button")
+        assert "button c-ui.button primitives actions and labels" in button["term"]
         assert button["href"] == "/n26/design/c/button/"
+        owned = next(c for c in entries if c["slug"] == "owned-actions")
+        assert "compositions controls actions and filters" in owned["term"]
+        assert "sell" in owned["term"]
         assert props["shell"]["href"] == "/n26/design/shell/"
 
     def test_the_page_or_component_being_read_is_current(self, reader):
         host, props = self._nav(reader, "/n26/design/tokens/")
         assert [p["label"] for p in props["pages"] if p["current"]] == ["Tokens"]
-        assert not any(g["current"] for g in props["groups"])
-        assert not any(c["current"] for g in props["groups"] for c in g["components"])
+        assert not any(level["current"] for level in props["levels"])
+        assert not any(c["current"] for c in self._entries(props))
         (marked,) = host.select("[aria-current='page']")
         assert marked["href"] == "/n26/design/tokens/"
 
         host, props = self._nav(reader, "/n26/design/c/button/")
         assert not any(p["current"] for p in props["pages"])
-        assert [g["name"] for g in props["groups"] if g["current"]] == ["Actions"]
-        current = [
-            c["slug"] for g in props["groups"] for c in g["components"] if c["current"]
+        assert [level["name"] for level in props["levels"] if level["current"]] == [
+            "Primitives"
         ]
-        assert current == ["button"]
-
-        (marked,) = host.select("[aria-current='page']")
+        assert [c["slug"] for c in self._entries(props) if c["current"]] == ["button"]
+        (marked,) = host.select("details[open] [aria-current='page']")
         assert marked["href"] == "/n26/design/c/button/"
 
     def test_the_fallback_has_the_links_and_no_alpine(self, reader):
         host, props = self._nav(reader, "/n26/design/")
         hrefs = {a["href"] for a in host.select("a")}
         assert {p["href"] for p in props["pages"]} <= hrefs
-        assert {c["href"] for g in props["groups"] for c in g["components"]} <= hrefs
+        assert {c["href"] for c in self._entries(props)} <= hrefs
         assert host.select_one("#component-filter") is not None
         assert not host.select("[x-data], [x-model], [x-show], [x-text], [x-cloak]")
+
+    def test_overview_has_all_sidebar_destinations_and_original_bookmarks(self, reader):
+        page = BeautifulSoup(reader.get("/n26/design/").content, "html.parser")
+        actual = [a["href"] for a in page.select('main a[href^="/n26/design/c/"]')]
+        assert actual == [f"/n26/design/c/{entry.slug}/" for entry in COMPONENTS]
+        anchors = {
+            a["href"].split("#")[1] for a in page.select('aside nav a[href*="#"]')
+        }
+        assert {
+            "actions",
+            "forms",
+            "data-display",
+            "feedback",
+            "navigation",
+            "disclosure",
+            "overlays",
+            "theming",
+            "compositions",
+            "print",
+            "site-chrome",
+            "views",
+        } <= anchors
+        for anchor in anchors:
+            assert len(page.find_all(id=anchor)) == 1, anchor
+        assert [h.get_text(strip=True) for h in page.select("#compositions h3")] == [
+            "Controls",
+            "Summaries",
+            "Panels",
+        ]
+        assert all(
+            f.scope and f.name for f in FAMILIES if f.level.name == "Compositions"
+        )
+
+    @pytest.mark.parametrize(
+        "slug",
+        ["form-page", "view-model-edit", "view-gang-sheet", "campaign-description"],
+    )
+    def test_full_width_previews_still_link_from_pages(self, reader, slug):
+        page = BeautifulSoup(
+            reader.get(f"/n26/design/c/{slug}/").content, "html.parser"
+        )
+        assert page.select_one(f'main a[href="/n26/design/view/{slug}/"]')
 
 
 class TestTheFilterMenuPage:

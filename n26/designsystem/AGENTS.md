@@ -33,7 +33,11 @@ or another introductory block. Review the shell as well as its examples.
    the documentation panel. `python scripts/rule_checks.py cotton-comment`
    checks that comment. (A few existing tiny components skip `<c-vars>`;
    don't copy that.)
-2. Register it in `catalog.py` in the right `Group` — slug, tag,
+2. Register it in `catalog.py` in the closest `Family` within a `Level`.
+   For Compositions choose Controls for a cluster of actions, Summaries
+   for related facts or Panels for a complete section, then the family
+   that matches the task. Use `full_width_preview=True` when the example
+   needs the whole viewport. Include the slug, tag,
    template path, summary, notes, `Part(...)` entries for
    subcomponents, `needs=(…)` for runtime dependencies. Do not restate
    props here. `python scripts/rule_checks.py gallery-template` checks
@@ -91,7 +95,7 @@ or another introductory block. Review the shell as well as its examples.
 
 Write every catalogue surface as technical reference:
 
-- A group blurb is one plain sentence naming the components in that group.
+- A level blurb tells the reader when to use it in one short sentence.
 - A component summary is one short sentence saying what the component renders
   and its purpose. It stands alone under the component tag; do not make it a
   slogan or an inventory of prop values.

@@ -1,5 +1,5 @@
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
-import { Icon, ReactMark } from "../../ui";
+import { Icon, Input, ReactMark, StatusText, Text } from "../../ui";
 
 type NavComponent = {
     slug: string;
@@ -7,52 +7,202 @@ type NavComponent = {
     current: boolean;
     usesReact: boolean;
     parts: number;
-    /** Lower-case text the filter matches against. */
     term: string;
 };
 
+type Destination = { label: string; href: string; current?: boolean };
+
+type Family = {
+    name: string;
+    scope: string;
+    href: string;
+    components: NavComponent[];
+};
+
+type Level = {
+    name: string;
+    href: string;
+    current: boolean;
+    families: Family[];
+};
+
 export type GalleryNavProps = {
-    pages: { label: string; href: string; current: boolean }[];
-    shell: { label: string; href: string };
-    groups: {
-        name: string;
-        href: string;
-        current: boolean;
-        components: NavComponent[];
-    }[];
+    pages: Destination[];
+    shell: Destination;
+    levels: Level[];
     query?: string;
     focused?: boolean;
 };
 
-const link = "rounded-control px-3 py-1.5 hover:bg-ink-500/10";
+const link =
+    "flex items-center gap-2 rounded-control px-3 py-1.5 hover:bg-ink-500/10 focus-ring";
 
-/**
- * Filter the gallery's component links. Keep fallback classes in
- * designsystem/base.html consistent.
- */
+function PageLink({
+    page,
+    external,
+}: {
+    page: Destination;
+    external?: boolean;
+}) {
+    return (
+        <a
+            href={page.href}
+            aria-current={page.current ? "page" : undefined}
+            className={`${link} ${page.current ? "nav-current" : ""}`}
+        >
+            <Text as="span" variant="small-label">
+                {page.label}
+            </Text>
+            {external && (
+                <Icon
+                    name="external-link"
+                    className="size-3.5"
+                    strokeWidth={2}
+                />
+            )}
+        </a>
+    );
+}
+
+function ComponentLink({ entry }: { entry: NavComponent }) {
+    return (
+        <a
+            href={entry.href}
+            aria-current={entry.current ? "page" : undefined}
+            className={`${link} ${entry.current ? "nav-current" : ""}`}
+        >
+            <Text as="span" variant="small" className="break-words">
+                {entry.slug}
+            </Text>
+            {entry.usesReact && <ReactMark />}
+            {entry.parts > 0 && (
+                <Text as="span" variant="caption" className="ml-auto">
+                    +{entry.parts}
+                </Text>
+            )}
+        </a>
+    );
+}
+
+function LevelLinks({
+    level,
+    searching,
+}: {
+    level: Level;
+    searching: boolean;
+}) {
+    const count = level.families.reduce(
+        (n, family) => n + family.components.length,
+        0,
+    );
+    return (
+        <details className="group" open={searching || level.current}>
+            <summary className={`${link} cursor-pointer list-none py-2`}>
+                <Icon
+                    name="chevron-right"
+                    className="size-3.5 group-open:rotate-90"
+                />
+                <Text as="span" variant="small-emphasis">
+                    {level.name}
+                </Text>
+                <Text
+                    as="span"
+                    variant="caption"
+                    className="ml-auto tabular-nums"
+                >
+                    {count}
+                </Text>
+            </summary>
+            <div className="mb-3 ml-4 border-l border-box-border pl-1">
+                <a href={level.href} className={link}>
+                    <Text as="span" variant="supporting">
+                        {level.name} overview
+                    </Text>
+                </a>
+                {level.families.map((family, index) => (
+                    <div key={family.href}>
+                        {family.scope &&
+                            family.scope !==
+                                level.families[index - 1]?.scope && (
+                                <Text
+                                    variant="eyebrow"
+                                    className="mx-3 mt-4 border-t border-box-border pt-3"
+                                >
+                                    {family.scope}
+                                </Text>
+                            )}
+                        <a href={family.href} className={`${link} mt-1`}>
+                            <Text as="span" variant="compactLabel">
+                                {family.name}
+                            </Text>
+                        </a>
+                        <ul>
+                            {family.components.map((entry) => (
+                                <li key={entry.slug}>
+                                    <ComponentLink entry={entry} />
+                                </li>
+                            ))}
+                        </ul>
+                    </div>
+                ))}
+            </div>
+        </details>
+    );
+}
+
+// Mirror the order of the links in the native fallback in designsystem/base.html.
 export function GalleryNav(props: GalleryNavProps) {
     const [query, setQuery] = useState(props.query ?? "");
     const filterRef = useRef<HTMLInputElement>(null);
     const navRef = useRef<HTMLElement>(null);
-    const needle = query.trim().toLowerCase();
-    const groups = props.groups
-        .map((group) => ({
-            ...group,
-            components: group.components.filter(
-                (component) => !query || component.term.includes(needle),
-            ),
+    const needle = query.trim().toLowerCase().replaceAll("-", " ");
+    const levels = props.levels
+        .map((level) => ({
+            ...level,
+            families: level.families
+                .map((family) => ({
+                    ...family,
+                    components: family.components.filter((entry) =>
+                        entry.term.replaceAll("-", " ").includes(needle),
+                    ),
+                }))
+                .filter((family) => family.components.length > 0),
         }))
-        .filter((group) => group.components.length > 0);
+        .filter((level) => level.families.length > 0);
 
     useLayoutEffect(() => {
         if (props.focused) filterRef.current?.focus();
     }, [props.focused]);
 
-    // The current component can be far down the list on a deep link.
     useEffect(() => {
-        navRef.current
-            ?.querySelector("[data-current]")
-            ?.scrollIntoView({ block: "nearest" });
+        const nav = navRef.current!;
+        const panel = nav.closest<HTMLElement>("[popover]");
+        const showCurrent = () => {
+            const current = nav.querySelector('[aria-current="page"]');
+            if (!current || !nav.clientHeight) return;
+            const bounds = nav.getBoundingClientRect();
+            const item = current.getBoundingClientRect();
+            if (item.top < bounds.top || item.bottom > bounds.bottom) {
+                nav.scrollTop +=
+                    item.top - bounds.top - (bounds.height - item.height) / 2;
+            }
+        };
+        showCurrent();
+        if (!panel) return;
+        const desktop = window.matchMedia("(min-width: 64rem)");
+        const onResize = () => {
+            if (panel.matches(":popover-open")) panel.hidePopover();
+            if (desktop.matches) showCurrent();
+        };
+        const onToggle = () => {
+            if (panel.matches(":popover-open")) showCurrent();
+        };
+        panel.addEventListener("toggle", onToggle);
+        desktop.addEventListener("change", onResize);
+        return () => {
+            panel.removeEventListener("toggle", onToggle);
+            desktop.removeEventListener("change", onResize);
+        };
     }, []);
 
     return (
@@ -61,97 +211,57 @@ export function GalleryNav(props: GalleryNavProps) {
                 <label htmlFor="component-filter" className="sr-only">
                     Filter components
                 </label>
-                <input
+                <Input
                     ref={filterRef}
                     id="component-filter"
                     type="search"
-                    placeholder="Filter components…"
+                    placeholder="Find a component or task"
                     autoComplete="off"
                     value={query}
-                    onChange={(event) => setQuery(event.target.value)}
-                    className="w-full rounded-control border border-box-border bg-input-bg px-3 py-1.5 text-sm placeholder:text-muted focus-ring"
+                    onChange={(event) => {
+                        setQuery(event.target.value);
+                        if (navRef.current) navRef.current.scrollTop = 0;
+                    }}
                 />
             </div>
             <nav
                 ref={navRef}
-                className="flex-1 overflow-y-auto px-3 py-4 text-sm"
+                aria-label="Design system"
+                className="flex-1 overflow-y-auto overscroll-contain px-3 py-4"
+                onClick={(event) => {
+                    if (
+                        event.target instanceof Element &&
+                        event.target.closest("a")
+                    ) {
+                        event.currentTarget
+                            .closest<HTMLElement>("[popover]")
+                            ?.hidePopover?.();
+                    }
+                }}
             >
-                {!query && (
-                    <ul className="mb-5 space-y-0.5">
-                        {props.pages.map((page) => (
-                            <li key={page.href}>
-                                <a
-                                    href={page.href}
-                                    aria-current={
-                                        page.current ? "page" : undefined
-                                    }
-                                    className={`block font-medium ${link} ${page.current ? "nav-current" : ""}`}
-                                >
-                                    {page.label}
-                                </a>
-                            </li>
-                        ))}
-                        <li>
-                            <a
-                                href={props.shell.href}
-                                className={`flex items-center gap-1.5 font-medium ${link}`}
-                            >
-                                {props.shell.label}
-                                <Icon
-                                    name="external-link"
-                                    className="size-3.5 text-muted"
-                                    strokeWidth={2}
-                                />
-                            </a>
-                        </li>
-                    </ul>
-                )}
-                {groups.map((group) => (
-                    <div key={group.name} className="mb-5">
-                        <a
-                            href={group.href}
-                            className={`flex items-center gap-1.5 rounded-control px-3 pb-1.5 pt-1 text-[11px] font-semibold uppercase tracking-wider hover:text-ink-900 dark:hover:text-ink-100 ${group.current ? "text-ink-900 dark:text-ink-100" : "text-muted"}`}
-                        >
-                            {group.name}
-                        </a>
-                        <ul className="space-y-0.5">
-                            {group.components.map((component) => (
-                                <li key={component.slug}>
-                                    <a
-                                        href={component.href}
-                                        aria-current={
-                                            component.current
-                                                ? "page"
-                                                : undefined
-                                        }
-                                        data-current={
-                                            component.current ? "" : undefined
-                                        }
-                                        className={`flex items-center justify-between gap-2 ${link} ${component.current ? "nav-current" : ""}`}
-                                    >
-                                        <span className="flex min-w-0 items-center gap-1.5">
-                                            <span className="truncate">
-                                                {component.slug}
-                                            </span>
-                                            {component.usesReact && (
-                                                <ReactMark />
-                                            )}
-                                        </span>
-                                        {component.parts > 0 && (
-                                            <span className="text-[10px] text-muted">
-                                                +{component.parts}
-                                            </span>
-                                        )}
-                                    </a>
-                                </li>
-                            ))}
-                        </ul>
-                    </div>
+                {!query && <PageLink page={props.pages[0]} />}
+                {levels.map((level) => (
+                    <LevelLinks
+                        key={level.name + needle}
+                        level={level}
+                        searching={Boolean(query)}
+                    />
                 ))}
-                {query && groups.length === 0 && (
-                    <p className="px-3 py-2 text-sm text-muted">
+                {query && levels.length === 0 && (
+                    <StatusText className="break-words px-3 py-2">
                         Nothing matches “{query}”.
-                    </p>
+                    </StatusText>
+                )}
+                {!query && (
+                    <div className="mt-4 border-t border-box-border pt-4">
+                        <Text variant="eyebrow" className="mb-1 px-3">
+                            Reference
+                        </Text>
+                        {props.pages.slice(1).map((page) => (
+                            <PageLink key={page.href} page={page} />
+                        ))}
+                        <PageLink page={props.shell} external />
+                    </div>
                 )}
             </nav>
         </>
