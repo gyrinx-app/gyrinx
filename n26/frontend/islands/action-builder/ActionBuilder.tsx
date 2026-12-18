@@ -147,8 +147,10 @@ export type ActionBuilderProps = {
     effectBundles?: Option[];
     injuryResults?: Option[];
     gangPicklists?: Option[];
+    gangPicks?: Option[];
     postCycleActions?: Option[];
-    profiles?: Option[];
+    profiles?: (Option & { shape?: string })[];
+    profileStats?: Record<string, string[]>;
     stats?: Option[];
     subtypes?: Option[];
     modelTypes?: Option[];
@@ -862,12 +864,16 @@ export function ImprovementFields({
 
 type Band = { kind: string; value: string; end: string };
 type RollTable = {
+    matchSlot?: string;
+    matchWhen?: string;
     previous?: string;
     picklist?: string;
     dice: string;
     modifiers: { label: string; amount: string; source?: string }[];
     results: {
         gangEffect?: string;
+        replacement?: string;
+        statRolls?: { stat: string; values: string[] }[];
         name: string;
         bands: Band[];
         changes: Change[];
@@ -890,6 +896,8 @@ function readTable(value: unknown): RollTable | undefined {
         dice: string(table.dice),
         previous: string(table.previous),
         picklist: string(table.picklist),
+        matchSlot: string(table.matchSlot),
+        matchWhen: string(table.matchWhen),
         modifiers: table.modifiers.map((m) => ({
             source: string(m?.source) || "manual",
             label: string(m?.label),
@@ -897,6 +905,17 @@ function readTable(value: unknown): RollTable | undefined {
         })),
         results: table.results.map((r) => ({
             gangEffect: string(r?.gangEffect),
+            replacement: string(r?.replacement),
+            statRolls: Array.isArray(r?.statRolls)
+                ? r.statRolls.map(
+                      (row: { stat: string; values: string[] }) => ({
+                          stat: string(row?.stat),
+                          values: Array.from({ length: 6 }, (_, i) =>
+                              string(row?.values?.[i]),
+                          ),
+                      }),
+                  )
+                : [],
             name: string(r?.name),
             bands: Array.isArray(r?.bands)
                 ? r.bands.map((b: Band) => ({
@@ -913,6 +932,7 @@ function readTable(value: unknown): RollTable | undefined {
 }
 function RollEditor({
     table = emptyTable,
+    options,
     picklists,
     actions,
     save,
@@ -920,6 +940,7 @@ function RollEditor({
     number,
 }: {
     table?: RollTable;
+    options: ActionBuilderProps;
     picklists: Option[];
     actions: Option[];
     save: (value: RollTable) => void;
@@ -951,9 +972,53 @@ function RollEditor({
                     placeholder="No gang choice"
                     options={picklists}
                     value={table.picklist || ""}
-                    onChange={(picklist) => save({ ...table, picklist })}
+                    onChange={(picklist) =>
+                        save({
+                            ...table,
+                            picklist,
+                            ...(!picklist
+                                ? { matchSlot: "", matchWhen: "" }
+                                : {}),
+                        })
+                    }
                 />
             </Field>
+            {table.picklist && (
+                <Field
+                    label="Remind the player to match"
+                    htmlFor={prefix + "-match"}
+                >
+                    <Select
+                        id={prefix + "-match"}
+                        labelText="Remind the player to match"
+                        value={table.matchSlot || ""}
+                        placeholder="No reminder"
+                        options={options.slotTypes}
+                        onChange={(matchSlot) =>
+                            save({
+                                ...table,
+                                matchSlot,
+                                matchWhen: matchSlot ? table.matchWhen : "",
+                            })
+                        }
+                    />
+                </Field>
+            )}
+            {table.picklist && table.matchSlot && (
+                <Field
+                    label="Show reminder when the gang has"
+                    htmlFor={prefix + "-when"}
+                >
+                    <Select
+                        id={prefix + "-when"}
+                        labelText="Show reminder when the gang has"
+                        value={table.matchWhen || ""}
+                        placeholder="Always show"
+                        options={options.gangPicks || []}
+                        onChange={(matchWhen) => save({ ...table, matchWhen })}
+                    />
+                </Field>
+            )}
             <Field label="Previous action" htmlFor={prefix + "-previous"}>
                 <Select
                     id={prefix + "-previous"}
@@ -1101,6 +1166,12 @@ function RollEditor({
                 from “At most” to “At least”.
             </Text>
             {results.map((r, i) => {
+                const shape = options.profiles?.find(
+                    (p) => p.value === r.replacement,
+                )?.shape;
+                const stats = shape
+                    ? options.profileStats?.[shape] || []
+                    : undefined;
                 const edit = (patch: Partial<typeof r>) =>
                     save({
                         ...table,
@@ -1257,11 +1328,197 @@ function RollEditor({
                                     />
                                 </Field>
                             )}
-                            {!r.gangEffect && !r.changes.length && (
-                                <Text variant="supporting">
-                                    No changes for this result.
-                                </Text>
+                            {(table.previous || r.replacement) && (
+                                <Field
+                                    label="Previous participant"
+                                    htmlFor={prefix + "-replace-" + i}
+                                >
+                                    <Select
+                                        id={prefix + "-replace-" + i}
+                                        labelText="Previous participant"
+                                        value={r.replacement || ""}
+                                        placeholder="Keep on the roster"
+                                        options={(options.profiles || []).map(
+                                            (p) => ({
+                                                ...p,
+                                                label:
+                                                    "Replace with " + p.label,
+                                            }),
+                                        )}
+                                        onChange={(replacement) =>
+                                            edit({ replacement, statRolls: [] })
+                                        }
+                                    />
+                                </Field>
                             )}
+                            {r.replacement && (
+                                <Stack>
+                                    <Text variant="supporting">
+                                        Move paid kit to the stash and remove
+                                        the participant without a refund. Add a
+                                        new model for free at its normal rating.
+                                    </Text>
+                                    <SectionHeading
+                                        level={5}
+                                        variant="emphasis"
+                                    >
+                                        Roll characteristics
+                                    </SectionHeading>
+                                    <Text variant="supporting">
+                                        Roll a separate D6 for each
+                                        characteristic you add. Enter its value
+                                        for each face.
+                                    </Text>
+                                    {(r.statRolls || []).map((row, index) => (
+                                        <Stack spacing="tight" key={index}>
+                                            <div className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-2">
+                                                <Select
+                                                    labelText={
+                                                        "Characteristic " +
+                                                        (index + 1)
+                                                    }
+                                                    options={(
+                                                        options.stats || []
+                                                    ).filter(
+                                                        (s) =>
+                                                            !stats ||
+                                                            stats.includes(
+                                                                s.value,
+                                                            ),
+                                                    )}
+                                                    value={row.stat}
+                                                    onChange={(stat) =>
+                                                        edit({
+                                                            statRolls:
+                                                                r.statRolls?.map(
+                                                                    (v, k) =>
+                                                                        k ===
+                                                                        index
+                                                                            ? {
+                                                                                  ...v,
+                                                                                  stat,
+                                                                              }
+                                                                            : v,
+                                                                ),
+                                                        })
+                                                    }
+                                                />
+                                                <Button
+                                                    variant="ghost"
+                                                    aria-label={
+                                                        "Remove characteristic " +
+                                                        (index + 1)
+                                                    }
+                                                    onClick={() =>
+                                                        edit({
+                                                            statRolls:
+                                                                r.statRolls?.filter(
+                                                                    (_, k) =>
+                                                                        k !==
+                                                                        index,
+                                                                ),
+                                                        })
+                                                    }
+                                                >
+                                                    <Icon name="trash-2" />
+                                                </Button>
+                                            </div>
+                                            <div className="grid grid-cols-3 gap-2 sm:grid-cols-6">
+                                                {row.values.map(
+                                                    (value, face) => {
+                                                        const id =
+                                                            prefix +
+                                                            "-value-" +
+                                                            i +
+                                                            "-" +
+                                                            index +
+                                                            "-" +
+                                                            face;
+                                                        return (
+                                                            <Field
+                                                                key={face}
+                                                                label={
+                                                                    "On " +
+                                                                    (face + 1)
+                                                                }
+                                                                htmlFor={id}
+                                                            >
+                                                                <Input
+                                                                    id={id}
+                                                                    value={
+                                                                        value
+                                                                    }
+                                                                    maxLength={
+                                                                        10
+                                                                    }
+                                                                    onChange={(
+                                                                        e,
+                                                                    ) =>
+                                                                        edit({
+                                                                            statRolls:
+                                                                                r.statRolls?.map(
+                                                                                    (
+                                                                                        v,
+                                                                                        k,
+                                                                                    ) =>
+                                                                                        k ===
+                                                                                        index
+                                                                                            ? {
+                                                                                                  ...v,
+                                                                                                  values: v.values.map(
+                                                                                                      (
+                                                                                                          x,
+                                                                                                          n,
+                                                                                                      ) =>
+                                                                                                          face ===
+                                                                                                          n
+                                                                                                              ? e
+                                                                                                                    .target
+                                                                                                                    .value
+                                                                                                              : x,
+                                                                                                  ),
+                                                                                              }
+                                                                                            : v,
+                                                                                ),
+                                                                        })
+                                                                    }
+                                                                />
+                                                            </Field>
+                                                        );
+                                                    },
+                                                )}
+                                            </div>
+                                        </Stack>
+                                    ))}
+                                    <div>
+                                        <Button
+                                            variant="ghost"
+                                            onClick={() =>
+                                                edit({
+                                                    statRolls: [
+                                                        ...(r.statRolls || []),
+                                                        {
+                                                            stat: "",
+                                                            values: Array(
+                                                                6,
+                                                            ).fill(""),
+                                                        },
+                                                    ],
+                                                })
+                                            }
+                                        >
+                                            Add characteristic
+                                        </Button>
+                                    </div>
+                                </Stack>
+                            )}
+                            {!r.replacement &&
+                                !r.gangEffect &&
+                                !r.changes.length && (
+                                    <Text variant="supporting">
+                                        No changes for this result.
+                                    </Text>
+                                )}
                             <ol className="grid gap-2">
                                 {r.changes.map((change, j) => (
                                     <OutcomeChange
@@ -3734,6 +3991,7 @@ export function ActionBuilder(props: ActionBuilderProps) {
                                             {outcome.operation ===
                                                 "roll_for_result" && (
                                                 <RollEditor
+                                                    options={props}
                                                     picklists={
                                                         props.gangPicklists ||
                                                         []

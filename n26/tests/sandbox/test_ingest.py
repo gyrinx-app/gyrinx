@@ -2244,6 +2244,9 @@ class TestClearing:
                 assert seed.check() == (3, 6)
             elif key == "tend-arthromite":
                 assert seed.check() == (1, 6)
+            elif key == "lead-ritual":
+                # These sheets have no Helot Cult Chaos Spawn to grant.
+                assert seed.check() == (0, 3)
             elif key == "ritual-focus":
                 assert seed.check() == (2, 3)
             elif key == "death-rites":

@@ -82,6 +82,7 @@ type TallyFact = ComponentProps<typeof Tally>["facts"][number];
 type CheckOutcome = {
     participantItems?: number[];
     gangEffect?: string;
+    replacement?: string;
     result: string;
     label: string;
     summary?: string;
@@ -109,6 +110,7 @@ export type ActionFactsData = {
         choice?: {
             label: string;
             current: string;
+            reminder?: string;
             options: { value: string; label: string }[];
         } | null;
         previous?: {
@@ -120,6 +122,7 @@ export type ActionFactsData = {
         roll?: number | null;
         rolls?: {
             total: number;
+            modifier?: number;
             dice: string;
             faces: number[];
             description: string;

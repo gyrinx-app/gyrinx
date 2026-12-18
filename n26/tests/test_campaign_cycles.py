@@ -5214,6 +5214,7 @@ def test_roll_table_signed_review_and_replay(
         ("North", 0, True, "absent"),
         ("North", 2, True, "stale"),
         ("North", 2, True, "unavailable"),
+        ("North", 2, True, "minimum"),
     ],
 )
 def test_cycle_roll_context(
@@ -5339,8 +5340,11 @@ def test_cycle_roll_context(
     body = {**page["values"], "roll_choice": str(options[choice].pk)}
     if case == "several":
         body["roll_participant"] = str(helper.pk)
-    if case == "unavailable":
-        authoring.revise(options["North"], staged=True)
+    if case in {"unavailable", "minimum"}:
+        if case == "minimum":
+            authoring.revise(counter, minimum=1)
+        else:
+            authoring.revise(options["North"], staged=True)
         response = client.post(page["commandHref"], body)
         assert response.status_code in (400, 409, 422), response.content
         assert next(rolls) == 6
@@ -5359,7 +5363,7 @@ def test_cycle_roll_context(
     ]["facts"]["reviewChoice"]
     if case == "absent":
         assert len(receipt["rolls"]) == 1
-    assert f"{adjustment:+}" in receipt["rolls"][0]["description"]
+    assert receipt["rolls"][0]["modifier"] == adjustment
     assert client.post(page["commandHref"], body).json()["replayed"]
     held.refresh_from_db()
     assert held.counter_value.value == (5 if reward and case != "absent" else 0)
@@ -5368,5 +5372,149 @@ def test_cycle_roll_context(
             gang=gang, archived=False, pickable__slot_type=kind
         ).values_list("pickable__name", flat=True)
     ) == ([choice] if reward else [])
+    gang.refresh_from_db()
+    assert_reconciled(gang)
+
+
+@pytest.mark.parametrize(
+    "faces,result,linked",
+    [
+        ([1, 1], "Unworthy", False),
+        ([3, 4], "No answer", True),
+        ([5, 4], "Heeded", True),
+        ([1, 1], "Unworthy", True),
+    ],
+)
+def test_lead_ritual_uses_focus_and_does_not_change_dedication(
+    ended_sequence,
+    player,
+    owner,
+    client,
+    make_profile,
+    monkeypatch,
+    faces,
+    result,
+    linked,
+):
+    from n26.core.action_records import _has_access
+    from n26.core.models import Miniature
+    from n26.core.operations import operation
+    from n26.library import authoring, lead_ritual, ritual_focus
+    from n26.library.models import Action, Counter, Dice, ProfileType, Subtype
+    from n26.tests.sandbox.actions import hire
+
+    gang, leader, start = ended_sequence
+    participant = hire(gang, make_profile("Volunteer"), "Rune")
+    variant = authoring.create_pickable(
+        "Chaos Corrupted", authoring.create_slot_type("Variant")
+    )
+    god = authoring.create_pickable(
+        "Blood God", authoring.create_slot_type("Chaos God")
+    )
+    ritual_focus.create()
+    cult, _ = ritual_focus._carriers()
+    from n26.library.models import StatlineType
+    from n26.library.standard_content import (
+        MODEL_STATLINE,
+        _create_model_characteristics,
+    )
+
+    _create_model_characteristics()
+    fighter_type = ProfileType.objects.get(name="Fighter")
+    authoring.revise(
+        fighter_type, statline_type=StatlineType.objects.get(name=MODEL_STATLINE)
+    )
+    spawn = authoring.create_profile("Chaos Spawn", fighter_type, cult, price=130)
+    lead_ritual.create()
+    action = Action.objects.get(foundation_key=lead_ritual.KEY)
+    focus = Action.objects.get(foundation_key=ritual_focus.KEY)
+    table = action.outcomes.get().outcome.roll_for_result
+    favour = table.gang_picklist.members.get(pickable__name="Blood God").pickable
+
+    def slot(pick):
+        return authoring.create_slot(
+            pick.slot_type.name,
+            pick.slot_type,
+            authoring.create_picklist(
+                pick.slot_type.name, pick.slot_type, members=[pick]
+            ),
+            assigned_to="gang",
+            min_picks=0,
+            max_picks=1,
+        )
+
+    with operation(gang, actor=player) as op:
+        op.choose(op.assign(slot(variant), gang=gang), variant)
+        dedication = op.choose(op.assign(slot(god), gang=gang), god)
+        op.assign(Subtype.objects.get(name="Leader"), miniature=leader)
+        held = op.assign(Counter.objects.get(name="XP"), miniature=participant)
+        op.open_counter(held, 0)
+        kit = op.assign(authoring.create_wargear("Kit"), miniature=participant, paid=5)
+        if linked:
+            pet = op.hire(
+                make_profile("Companion"),
+                "Ash",
+                paid=0,
+                caused_by=participant.membership,
+            )
+        if result == "Unworthy":
+            op.assign(favour, gang=gang)
+    assert _has_access(leader, action) and not _has_access(participant, action)
+    page = start(focus, participant)
+    response = client.post(page["commandHref"], page["values"])
+    assert response.status_code == 200, response.content
+    page = start(action)
+    review = page["facts"]["reviewChoice"]
+    assert "Blood God" in review["choice"]["reminder"]
+    assert review["groups"][0]["replacement"] == "Chaos Spawn"
+    before = gang.recompute_credits()
+    rolls = iter([*faces, 2, 1, 6, 3, 4, 5, 6])
+    monkeypatch.setattr(Dice, "roll", lambda dice: next(rolls))
+    body = {**page["values"], "roll_choice": str(favour.pk)}
+    response = client.post(page["commandHref"], body)
+    assert response.status_code == 200, response.content
+    receipt = client.get(response.json()["nextUrl"], follow=True).context[
+        "action_props"
+    ]["facts"]["reviewChoice"]
+    assert receipt["title"] == result
+    assert client.post(page["commandHref"], body).json()["replayed"]
+    assert gang.recompute_credits() == before
+    assert Assignment.objects.filter(
+        gang=gang, pickable=favour, archived=False
+    ).exists() == (result == "Heeded")
+    dedication.refresh_from_db()
+    assert not dedication.archived
+    participant.membership.refresh_from_db()
+    assert participant.membership.archived == (result == "Unworthy" and not linked)
+    if linked:
+        pet.membership.refresh_from_db()
+        assert not pet.membership.archived
+    if result == "Unworthy" and linked:
+        assert "replacementId" not in receipt and len(receipt["rolls"]) == 8
+        assert "Replace Rune with Chaos Spawn manually" in receipt["details"][-1]
+        kit.refresh_from_db()
+        assert kit.miniature_root_id == participant.pk and not kit.archived
+    elif result == "Unworthy":
+        new = Miniature.objects.get(pk=receipt["replacementId"])
+        assert new.membership.profile == spawn and new.rating == 130
+        assert new.stat_overrides.count() == 7 and len(receipt["rolls"]) == 8
+        assert (
+            new.stat_overrides.get(
+                statline_type_stat__stat__field_name="strength"
+            ).value
+            == "3"
+        )
+        kit.refresh_from_db()
+        assert not kit.archived and kit.stash_root_id == gang.stash.pk
+    else:
+        held.refresh_from_db()
+        assert held.counter_value.value == (5 if result == "Heeded" else 0)
+    client.force_login(owner)
+    assert (
+        client.get(response.json()["nextUrl"], follow=True).context["action_props"][
+            "facts"
+        ]["reviewChoice"]
+        == receipt
+    )
     gang.refresh_from_db()
     assert_reconciled(gang)

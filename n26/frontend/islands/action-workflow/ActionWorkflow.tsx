@@ -1200,23 +1200,33 @@ function rollFacts(f: Facts, values: Values): Facts {
     const dice = review.dice;
     const groups = review.groups?.map((group) => ({
         ...group,
-        items: group.items?.map((text, index) => {
-            if (group.participantItems?.includes(index))
-                return (helper?.label || "The participant") + " " + text;
-            if (index === 0 && group.gangEffect && choice) {
-                if (group.gangEffect === "clear")
+        items: [
+            ...(group.items || []).map((text, index) => {
+                if (group.participantItems?.includes(index))
+                    return (helper?.label || "The participant") + " " + text;
+                if (index === 0 && group.gangEffect && choice) {
+                    if (group.gangEffect === "clear")
+                        return current
+                            ? "Clear " + current.label
+                            : "No selection to clear";
+                    if (!option) return "Use the chosen option";
+                    if (option.value === current?.value)
+                        return "Keep " + option.label;
                     return current
-                        ? "Clear " + current.label
-                        : "No selection to clear";
-                if (!option) return "Use the chosen option";
-                if (option.value === current?.value)
-                    return "Keep " + option.label;
-                return current
-                    ? current.label + " → " + option.label
-                    : "Select " + option.label;
-            }
-            return text;
-        }),
+                        ? current.label + " → " + option.label
+                        : "Select " + option.label;
+                }
+                return text;
+            }),
+            ...(group.replacement
+                ? [
+                      (helper?.label || "The participant") +
+                          " leaves the roster. " +
+                          group.replacement +
+                          " joins for free.",
+                  ]
+                : []),
+        ],
     }));
     const calculation =
         dice && review.modifiers.length
@@ -1267,6 +1277,9 @@ function RollChoices({
     const current = choice?.options.find((o) => o.value === choice.current);
     return (
         <FormSection boxed title="Before rolling">
+            {choice?.reminder && (
+                <Alert tone="warning">{choice.reminder}</Alert>
+            )}
             {choice &&
                 (choice.options.length === 1 ? (
                     <Text variant="body">
@@ -1285,7 +1298,7 @@ function RollChoices({
                     <RadioCards
                         legend={choice.label}
                         min={
-                            choice.options.length === 2
+                            [2, 4].includes(choice.options.length)
                                 ? "min(100%, 16rem)"
                                 : "min(100%, 14rem)"
                         }
@@ -1355,6 +1368,13 @@ function RollChoices({
                         completed {previous.label} this cycle.
                     </Text>
                 ))}
+            {review.groups?.some((group) => group.replacement) && (
+                <Alert tone="warning">
+                    A roll can replace {helper?.label || "the participant"}.
+                    Paid equipment moves to the stash. The new model starts
+                    without the previous fighter’s XP or advancements.
+                </Alert>
+            )}
             {hasManual && (
                 <Stack spacing="tight">
                     <SectionHeading level={3} variant="emphasis">
@@ -1365,29 +1385,31 @@ function RollChoices({
                         name="roll_modifiers"
                         value={values.roll_modifiers || ""}
                     />
-                    {modifiers.map((m, i) => {
-                        if (m.source) return null;
-                        const key = String(i);
-                        return (
-                            <CheckboxCard
-                                key={key}
-                                wrap
-                                label={m.label}
-                                description={signed(m.amount)}
-                                checked={selected.has(key)}
-                                disabled={frozen}
-                                onCheckedChange={(checked) => {
-                                    const next = new Set(selected);
-                                    if (checked) next.add(key);
-                                    else next.delete(key);
-                                    change(
-                                        "roll_modifiers",
-                                        Array.from(next).join(","),
-                                    );
-                                }}
-                            />
-                        );
-                    })}
+                    <div className="grid gap-2 sm:grid-cols-2">
+                        {modifiers.map((m, i) => {
+                            if (m.source) return null;
+                            const key = String(i);
+                            return (
+                                <CheckboxCard
+                                    key={key}
+                                    wrap
+                                    label={m.label}
+                                    meta={signed(m.amount)}
+                                    checked={selected.has(key)}
+                                    disabled={frozen}
+                                    onCheckedChange={(checked) => {
+                                        const next = new Set(selected);
+                                        if (checked) next.add(key);
+                                        else next.delete(key);
+                                        change(
+                                            "roll_modifiers",
+                                            Array.from(next).join(","),
+                                        );
+                                    }}
+                                />
+                            );
+                        })}
+                    </div>
                 </Stack>
             )}
         </FormSection>

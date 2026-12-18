@@ -1,10 +1,12 @@
 """Preview and journal a roll table within an action confirmation."""
 
+import re
+
 from django.db.models import Prefetch
 
-from n26.core.models import ActionRecord, Assignment, LedgerEvent
+from n26.core.models import ActionRecord, Assignment, LedgerEvent, Miniature
 from n26.core.operations import Refusal
-from n26.library.models import ApplyChange, Dice, Pickable
+from n26.library.models import ApplyChange, Dice, Pickable, Profile, StatlineTypeStat
 
 
 def definition(table):
@@ -14,7 +16,7 @@ def definition(table):
     results = []
     for result in (
         table.results.order_by("created", "pk")
-        .select_related("effects")
+        .select_related("effects", "replacement_profile__profile_type")
         .prefetch_related(Prefetch("effects__changes", queryset=changes))
     ):
         effects = []
@@ -29,6 +31,7 @@ def definition(table):
                     else member.give_gang_credits.amount,
                     "mode": counter.mode if counter else "credits",
                     "counter": str(counter.counter_id) if counter else "",
+                    "minimum": counter.counter.minimum if counter else 0,
                     "name": counter.counter.name if counter else "Stash",
                 }
             )
@@ -38,6 +41,21 @@ def definition(table):
                 "bands": result.bands,
                 "changes": effects,
                 "gangEffect": result.gang_effect,
+                **(
+                    {
+                        "replacement": {
+                            "id": str(result.replacement_profile_id),
+                            "name": result.replacement_profile.name,
+                            "version": str(result.replacement_profile.modified),
+                            "shape": str(
+                                result.replacement_profile.profile_type.statline_type_id
+                            ),
+                            "rolls": result.replacement_rolls or [],
+                        }
+                    }
+                    if result.replacement_profile_id
+                    else {}
+                ),
             }
         )
     inputs = {}
@@ -60,6 +78,12 @@ def definition(table):
                 )
                 .order_by("position", "pk")
             ],
+        }
+    if table.match_slot_type_id:
+        inputs["match"] = {
+            "slot": str(table.match_slot_type_id),
+            "label": table.match_slot_type.name,
+            "when": str(table.match_when_id) if table.match_when_id else "",
         }
     if table.participant_action_id:
         inputs["previous"] = {
@@ -109,6 +133,19 @@ def preview(record, table):
             raise Refusal("Check the gang’s current selection before rolling.")
         choice["current"] = str(held[0].pickable_id) if held else ""
         choice["assignment"] = str(held[0].pk) if held else ""
+    if match := target.get("match"):
+        picks = Assignment.objects.filter(gang=record.gang, archived=False)
+        if not match["when"] or picks.filter(pickable_id=match["when"]).exists():
+            labels = list(
+                picks.filter(pickable__slot_type_id=match["slot"])
+                .order_by("pk")
+                .values_list("pickable__name", flat=True)
+            )
+            target["choice"]["reminder"] = (
+                f"Choose the option that matches your gang’s {match['label']} selection ({', '.join(labels)})."
+                if labels
+                else f"Check your gang’s {match['label']} selection before choosing."
+            )
     participants = {}
     if previous := target.get("previous"):
         if not record.cycle_id:
@@ -132,6 +169,19 @@ def preview(record, table):
             )
             person["records"].append(str(row["pk"]))
         previous["options"] = list(participants.values())
+    if participants and any(row.get("replacement") for row in target["results"]):
+        for row in (
+            Assignment.objects.filter(
+                gang_root=record.gang,
+                miniature_root_id__in=participants,
+                archived=False,
+            )
+            .order_by("pk")
+            .values("pk", "modified", "miniature_root_id")
+        ):
+            participants[str(row["miniature_root_id"])].setdefault(
+                "equipment", []
+            ).append([str(row["pk"]), str(row["modified"])])
     required = {
         (who, c["counter"])
         for r in target["results"]
@@ -203,6 +253,75 @@ def resolve(results, raw, total):
     raise Refusal("This roll has no matching result.")
 
 
+def _departure(record, participant):
+    from n26.core.departure import departure_for
+
+    fighter = Miniature.objects.select_related("membership__gang").get(
+        pk=participant["value"],
+        membership__gang=record.gang,
+        membership__archived=False,
+    )
+    if not fighter.membership or fighter.membership.caused_by_id:
+        return None
+    departure = departure_for(fighter)
+    if departure.anchor.pk != fighter.membership_id or len(departure.models) != 1:
+        return None
+    return fighter, departure
+
+
+def _replace(op, record, participant, departure, replacement, details):
+    from n26.core.departure import departure_for
+
+    fighter, leaving = departure
+    for root in leaving.stashable:
+        op.move(
+            root,
+            op.gang.stash,
+            note=f"{fighter.name} left it behind",
+            action_record=record,
+        )
+    if leaving.stashable:
+        details.append(f"Moved paid equipment from {fighter.name} to the stash.")
+        leaving = departure_for(fighter)
+    for root in leaving.roots:
+        op.remove(root, note=record.action.name, action_record=record)
+    profile = Profile.objects.get(pk=replacement["id"])
+    incoming = op.hire(
+        profile,
+        profile.name,
+        paid=0,
+        rating=profile.reference_price(),
+        action_record=record,
+    )
+    details.append(
+        f"{participant['label']} left the roster. {profile.name} joined for free."
+    )
+    return incoming
+
+
+def _roll_characteristics(op, record, replacement, rolls):
+    profile_name = replacement["name"]
+    cells = {
+        str(c.pk): c
+        for c in StatlineTypeStat.objects.filter(
+            statline_type_id=replacement["shape"]
+        ).select_related("stat")
+    }
+    changes = []
+    for row in replacement["rolls"]:
+        cell = cells.get(row["cell"])
+        if not cell:
+            raise Refusal(
+                "Check the replacement profile’s characteristics before rolling."
+            )
+        roll = _roll(op, record, Dice.D6, cell.full_name)
+        value = cell.stat.format_value(row["values"][roll["total"] - 1])
+        roll["description"] = f"{profile_name} gains {cell.full_name} {value}"
+        rolls.append(roll)
+        changes.append((cell, value, roll["description"]))
+    return changes
+
+
 def apply(op, record, target, selected):
     from n26.core.action_records import _counter_change_delta
     from n26.library.models import CounterChange
@@ -244,9 +363,8 @@ def apply(op, record, target, selected):
     roll = _roll(op, record, target["dice"], record.action.name)
     total = roll["total"] + bonus
     result, natural = resolve(target["results"], roll["total"], total)
-    roll["description"] = f"{roll['total']} {bonus:+} = {total}."
-    if natural:
-        roll["description"] += f" Natural {roll['total']} takes priority."
+    roll["modifier"] = bonus
+    roll["description"] = f"Natural {roll['total']} takes priority." if natural else ""
     rolls = [roll]
     details = [f"{m['label']} {m['amount']:+}" for m in modifiers]
     if chosen:
@@ -285,9 +403,7 @@ def apply(op, record, target, selected):
         if change["dice"]:
             extra = _roll(op, record, change["dice"], change["name"])
             amount += extra["total"]
-            extra["description"] = (
-                f"{change['name']} ({extra['total']} + {change['amount']} = {amount})"
-            )
+            extra["modifier"] = change["amount"]
             rolls.append(extra)
         if change["mode"] == "credits":
             before = op.gang.recompute_credits()
@@ -320,7 +436,25 @@ def apply(op, record, target, selected):
                 op.tally(balance, delta, action_record=record)
             prefix = participant["label"] + "’s " if change["participant"] else ""
             details.append(f"{prefix}{change['name']} {before} → {before + delta}")
-    return {"title": result["name"], "details": details, "rolls": rolls}
+    receipt = {"title": result["name"], "details": details, "rolls": rolls}
+    if participant and (replacement := result.get("replacement")):
+        departure = _departure(record, participant)
+        incoming = None
+        if departure:
+            incoming = _replace(
+                op, record, participant, departure, replacement, details
+            )
+            receipt["replacementId"] = str(incoming.pk)
+        else:
+            details.append(
+                f"Replace {participant['label']} with {replacement['name']} manually. "
+                "Linked models prevented automatic replacement. The fighter and their equipment remain on the roster."
+            )
+        if replacement["rolls"]:
+            changes = _roll_characteristics(op, record, replacement, rolls)
+            if incoming:
+                op.set_stats(incoming, changes)
+    return receipt
 
 
 def _label(band):
@@ -357,7 +491,19 @@ def _change(change):
 def summary(target, result):
     base = {"label": "", "description": "", "meta": ""}
     if result:
-        return {**base, **result}
+        # Older receipts stored the first roll's arithmetic only in the caption.
+        first, *rest = result["rolls"]
+        if "modifier" not in first:
+            match = re.fullmatch(
+                r"(\d+) ([+-]\d+) = (-?\d+)\. *(.*)", first["description"]
+            )
+            if (
+                match
+                and int(match[1]) == first["total"]
+                and int(match[1]) + int(match[2]) == int(match[3])
+            ):
+                first = {**first, "modifier": int(match[2]), "description": match[4]}
+        return {**base, **result, "rolls": [first, *rest]}
     return {
         **base,
         "title": "Roll " + target["dice"].upper(),
@@ -372,6 +518,9 @@ def summary(target, result):
                 "summary": row["name"],
                 "items": _items(target, row),
                 "gangEffect": row.get("gangEffect"),
+                "replacement": row["replacement"]["name"]
+                if row.get("replacement") and target["previous"]["options"]
+                else "",
                 "participantItems": [
                     i + int(bool(row.get("gangEffect")))
                     for i, c in enumerate(row["changes"])
@@ -397,4 +546,6 @@ def _items(target, row):
                 items.append(_change(change))
         else:
             items.append(_change(change))
+    if row.get("replacement") and target["previous"]["options"]:
+        return items
     return items or ["No change."]
