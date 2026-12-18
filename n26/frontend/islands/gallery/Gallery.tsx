@@ -18,7 +18,7 @@ type Entry = {
     name: string;
     href: string;
     variants?: string;
-    document?: string;
+    document?: string | null;
     showTitle?: boolean;
     examples: Example[];
 };
@@ -53,18 +53,31 @@ function Preview({
         );
         if (!doc || !sample) return;
 
-        const keepExample = (event: Event) => {
+        const keepForm = (event: Event) => event.preventDefault();
+        const keepLink = (event: MouseEvent) => {
             if (
-                event.type === "submit" ||
-                (event.target as Element).closest("a[href]")
+                event.button !== 0 ||
+                event.ctrlKey ||
+                event.metaKey ||
+                event.shiftKey ||
+                event.altKey
+            )
+                return;
+            const link = (event.target as Element).closest<HTMLAnchorElement>(
+                "a[href]",
+            );
+            if (
+                link &&
+                (!link.target ||
+                    ["_self", "_parent", "_top"].includes(link.target))
             ) {
                 event.preventDefault();
             }
         };
         // Cancel before the shared busy handlers run. No navigation follows
         // a sample action to release a pending control.
-        doc.addEventListener("submit", keepExample, true);
-        doc.addEventListener("click", keepExample, true);
+        doc.addEventListener("submit", keepForm, true);
+        doc.addEventListener("click", keepLink, true);
         const syncTheme = () => {
             doc.documentElement.classList.toggle(
                 "dark",
@@ -96,8 +109,8 @@ function Preview({
             size.disconnect();
             overlays.disconnect();
             doc.removeEventListener("toggle", resize, true);
-            doc.removeEventListener("submit", keepExample, true);
-            doc.removeEventListener("click", keepExample, true);
+            doc.removeEventListener("submit", keepForm, true);
+            doc.removeEventListener("click", keepLink, true);
             theme.disconnect();
         };
     }
@@ -117,6 +130,16 @@ function Preview({
 function ExampleCard({ entry }: { entry: Entry }) {
     const [selected, setSelected] = useState(0);
     const example = entry.examples[selected];
+    if (!example) {
+        return (
+            <article className="min-w-0 space-y-2 rounded-box border border-box-border p-4">
+                <SectionHeading level={3} variant="compact">
+                    <Link href={entry.href}>{entry.name}</Link>
+                </SectionHeading>
+                <Text variant="small">No examples yet.</Text>
+            </article>
+        );
+    }
     const title = `${entry.name} · ${example.title}`;
     const multiple = entry.examples.length > 1;
     return (
@@ -196,7 +219,9 @@ function ExampleCard({ entry }: { entry: Entry }) {
                 key={example.preview}
                 title={title}
                 src={example.preview}
-                html={selected === 0 ? entry.document : undefined}
+                html={
+                    selected === 0 ? (entry.document ?? undefined) : undefined
+                }
             />
         </article>
     );
@@ -215,7 +240,7 @@ export function Gallery({ groups }: GalleryProps) {
                     <div className="grid grid-cols-[repeat(auto-fill,minmax(min(100%,19rem),1fr))] gap-4">
                         {group.entries.map((entry) => (
                             <ExampleCard
-                                key={entry.examples[0].preview}
+                                key={entry.examples[0]?.preview ?? entry.href}
                                 entry={entry}
                             />
                         ))}

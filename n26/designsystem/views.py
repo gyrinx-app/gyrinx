@@ -131,19 +131,30 @@ def _samples():
 
 def _gallery_entry(request, samples, component, example=None):
     examples = (example,) if example else component.demos
+    href = reverse("designsystem:component", args=[component.slug])
+    if not examples:
+        return {"name": component.slug, "href": href, "examples": []}
     first = examples[0]
     # Send the visible samples together. A request per card repeats session
     # and permission checks for every entry on a level.
-    document = render_to_string(
-        "designsystem/view_preview.html",
-        _demo_context(request, component, [first], samples)
-        | {"component": component, "preview_demo": first},
-    )
+    # The campaign tables resolve sort links against window.location.href.
+    # Give them a real preview URL instead of about:srcdoc.
+    document = None
+    if component.slug not in {
+        "campaign-gangs",
+        "campaign-assets",
+        "view-campaign-sheet",
+    }:
+        document = render_to_string(
+            "designsystem/view_preview.html",
+            _demo_context(request, component, [first], samples)
+            | {"component": component, "preview_demo": first},
+        )
     return {
         "document": document,
         "showTitle": bool(example),
         "name": component.slug,
-        "href": reverse("designsystem:component", args=[component.slug]),
+        "href": href,
         "variants": reverse(
             "designsystem:gallery", query={"component": component.slug}
         ),
@@ -182,7 +193,7 @@ def gallery(request):
                 "anchor": found.slug,
                 "entries": [
                     _gallery_entry(request, samples, found, demo)
-                    for demo in found.demos
+                    for demo in found.demos or (None,)
                 ],
             }
         ]

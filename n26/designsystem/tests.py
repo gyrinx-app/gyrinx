@@ -960,7 +960,16 @@ class TestVisualGallery:
                     family.components, group["entries"], strict=True
                 ):
                     assert entry["name"] == item.slug
-                    assert "data-gallery-example" in entry["document"]
+                    if item.slug in {
+                        "campaign-gangs",
+                        "campaign-assets",
+                        "view-campaign-sheet",
+                    }:
+                        assert entry["document"] is None
+                        preview = reader.get(entry["examples"][0]["preview"])
+                        assert b"data-gallery-example" in preview.content
+                    else:
+                        assert "data-gallery-example" in entry["document"]
                     assert entry["examples"]
                     for demo, example in zip(
                         item.demos, entry["examples"], strict=True
@@ -973,6 +982,24 @@ class TestVisualGallery:
                             example["source"]
                             == f"{entry['href']}?source={demo.slug}#{demo.dom_id}"
                         )
+
+    def test_a_missing_demo_leaves_the_other_cards_available(self, reader, monkeypatch):
+        from n26.designsystem import catalog
+
+        discover = catalog.demos_for
+        monkeypatch.setattr(
+            catalog,
+            "demos_for",
+            lambda slug: () if slug == "button" else discover(slug),
+        )
+        groups = self.groups(reader, level="primitives")
+        entries = {
+            entry["name"]: entry for group in groups for entry in group["entries"]
+        }
+        assert entries["button"]["examples"] == []
+        assert entries["link"]["examples"]
+        (group,) = self.groups(reader, component="button")
+        assert group["entries"] == [entries["button"]]
 
     def test_number_of_examples_does_not_drive_database_reads(
         self, reader, django_assert_max_num_queries

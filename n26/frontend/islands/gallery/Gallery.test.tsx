@@ -1,6 +1,6 @@
-import { render, screen } from "@testing-library/react";
+import { fireEvent, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { expect, it } from "vitest";
+import { afterEach, expect, it, vi } from "vitest";
 import { Gallery, type GalleryProps } from "./Gallery";
 
 const entry = {
@@ -70,4 +70,52 @@ it("keeps examples adjacent and links to the displayed source", async () => {
             .getAttribute("href"),
     ).toBe("/sizes/");
     expect(screen.getByTitle("link · Basic")).toBe(frame);
+});
+
+it("keeps a link to documentation if a demonstration is missing", () => {
+    render(
+        <Gallery
+            groups={[
+                { ...props.groups[0], entries: [{ ...entry, examples: [] }] },
+            ]}
+        />,
+    );
+    expect(
+        screen.getByRole("link", { name: "button" }).getAttribute("href"),
+    ).toBe("/c/button/");
+    expect(screen.getByText("No examples yet.")).toBeDefined();
+});
+
+afterEach(() => vi.unstubAllGlobals());
+
+it("keeps ordinary clicks in the sample and allows opening a new tab", () => {
+    vi.stubGlobal(
+        "ResizeObserver",
+        class {
+            observe() {}
+            disconnect() {}
+        },
+    );
+    render(
+        <Gallery
+            groups={[
+                {
+                    ...props.groups[0],
+                    entries: [{ ...entry, document: "<div></div>" }],
+                },
+            ]}
+        />,
+    );
+    const frame = screen.getByTitle<HTMLIFrameElement>("button · Variants");
+    const doc = frame.contentDocument!;
+    doc.body.innerHTML =
+        '<div data-gallery-example><a href="#target">Link</a></div>';
+    fireEvent.load(frame);
+    const link = doc.querySelector("a")!;
+    expect(fireEvent.click(link)).toBe(false);
+    for (const key of ["metaKey", "ctrlKey", "shiftKey", "altKey"]) {
+        expect(fireEvent.click(link, { [key]: true })).toBe(true);
+    }
+    link.target = "_blank";
+    expect(fireEvent.click(link)).toBe(true);
 });

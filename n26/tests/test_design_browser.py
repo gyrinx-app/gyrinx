@@ -131,15 +131,25 @@ def wait_for_gallery(page):
     page.wait_for_function(
         """() => [...document.querySelectorAll('main iframe')].every(frame => {
             const doc = frame.contentDocument;
-            return doc?.querySelector('[data-gallery-example]') && frame.height &&
-                doc.readyState === 'complete' && doc.fonts.status === 'loaded' &&
-                doc.documentElement.classList.contains('dark') === document.documentElement.classList.contains('dark') &&
-                frame.contentWindow.initialHosts?.every(([host, first]) => !host.isConnected || host.firstChild !== first);
+            if (!doc?.querySelector('[data-gallery-example]') || !frame.height ||
+                doc.readyState !== 'complete' || doc.fonts.status !== 'loaded' ||
+                doc.documentElement.classList.contains('dark') !== document.documentElement.classList.contains('dark'))
+                return false;
+            // A lazy network frame can miss the init script's first snapshot.
+            // The campaign regions appear only after their tables mount.
+            const tables = doc.querySelectorAll('[data-react-name="campaign-gangs"], [data-react-name="campaign-assets"]');
+            if (![...tables].every(host => host.querySelector('[role="region"]'))) return false;
+            return frame.contentWindow.initialHosts?.every(([host, first]) =>
+                !host.isConnected || host.firstChild !== first
+            ) ?? tables.length > 0;
         })""",
         timeout=30000,
     )
     for frame in page.frames[1:]:
-        expect(frame.locator("[data-react-error-message]")).to_have_count(0)
+        expect(
+            frame.locator("[data-react-error-message]"),
+            frame.frame_element().get_attribute("title") or frame.url,
+        ).to_have_count(0)
 
 
 def check_gallery(page, name):
