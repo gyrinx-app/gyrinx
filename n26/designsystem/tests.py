@@ -99,6 +99,13 @@ def test_rich_text_demo_links_widget_to_help(reader):
     assert page.find(id=help_id).get_text(strip=True)
 
 
+def test_gang_form_preview_skips_the_rich_text_editor(reader):
+    page = reader.get("/n26/design/view/form-page/?form=gang")
+    assert page.status_code == 200
+    assert b"richtext.js" not in page.content
+    assert b"tinymce.min.js" not in page.content
+
+
 def test_campaign_form_preview_keeps_campaign_editor_controls(reader):
     response = reader.get("/n26/design/view/form-page/?form=campaign")
     assert response.status_code == 200
@@ -936,9 +943,92 @@ class TestRefinementLab:
         assert response.status_code == 200
 
 
+class TestVisualGallery:
+    def groups(self, reader, **params):
+        response = reader.get("/n26/design/gallery/", params)
+        assert response.status_code == 200
+        page = BeautifulSoup(response.content, "html.parser")
+        host = page.select_one('[data-react-name="gallery"]')
+        return json.loads(page.find(id=host["data-react-props"]).string)["groups"]
+
+    def test_every_registered_example_has_a_preview_and_source_link(self, reader):
+        for level in LEVELS:
+            groups = self.groups(reader, level=level.anchor)
+            assert [g["anchor"] for g in groups] == [f.anchor for f in level.families]
+            for family, group in zip(level.families, groups, strict=True):
+                for item, entry in zip(
+                    family.components, group["entries"], strict=True
+                ):
+                    assert entry["name"] == item.slug
+                    assert "data-gallery-example" in entry["document"]
+                    assert entry["examples"]
+                    for demo, example in zip(
+                        item.demos, entry["examples"], strict=True
+                    ):
+                        assert (
+                            example["preview"]
+                            == f"/n26/design/example/{item.slug}/{demo.slug}/"
+                        )
+                        assert (
+                            example["source"]
+                            == f"{entry['href']}?source={demo.slug}#{demo.dom_id}"
+                        )
+
+    def test_number_of_examples_does_not_drive_database_reads(
+        self, reader, django_assert_max_num_queries
+    ):
+        # The overview and all live examples use the same staff session.
+        self.groups(reader, component="link")
+        with django_assert_max_num_queries(6):
+            self.groups(reader, level="primitives")
+
+    def test_all_variants_fit_in_one_group(self, reader):
+        (group,) = self.groups(reader, component="button")
+        cards = group["entries"]
+        assert all(len(card["examples"]) == 1 for card in cards)
+        assert [card["examples"][0]["title"] for card in cards] == [
+            d.title for d in next(c for c in COMPONENTS if c.slug == "button").demos
+        ]
+
+    def test_isolated_example_uses_the_same_control_and_form_errors(self, reader):
+        response = reader.get("/n26/design/example/field/form-errors/")
+        assert response.headers["X-Frame-Options"] == "SAMEORIGIN"
+        sample = BeautifulSoup(response.content, "html.parser")
+        canvas = sample.select_one("[data-gallery-example]")
+        assert canvas.select_one("input").get("value") == "not-an-email"
+        assert "Enter a valid email address" in canvas.get_text()
+        assert not sample.select("aside")
+
+    @pytest.mark.parametrize(
+        "url",
+        [
+            "gallery/?component=unknown",
+            "gallery/?level=unknown",
+            "example/unknown/variants/",
+            "example/button/unknown/",
+        ],
+    )
+    def test_unknown_entries_are_not_rendered(self, reader, url):
+        assert reader.get(f"/n26/design/{url}").status_code == 404
+
+    @pytest.mark.parametrize("url", ["gallery/", "example/button/variants/"])
+    @pytest.mark.django_db
+    def test_staff_only(self, client, url):
+        assert client.get(f"/n26/design/{url}").status_code == 302
+
+
 class TestGalleryPageShell:
     @pytest.mark.parametrize(
-        "name", ["index", "theming", "tokens", "react", "print_lab", "refinement_lab"]
+        "name",
+        [
+            "index",
+            "gallery",
+            "theming",
+            "tokens",
+            "react",
+            "print_lab",
+            "refinement_lab",
+        ],
     )
     def test_gallery_destinations_share_the_page_header_and_current_navigation(
         self, reader, name

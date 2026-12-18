@@ -14,6 +14,11 @@ PAGES = {
         "Design system",
         "Browse by task, from individual controls to whole Gyrinx screens.",
     ),
+    "gallery": GalleryPage(
+        "Gallery",
+        "Gallery",
+        "Compare live examples by level. Choose a component to see its documentation.",
+    ),
     "theming": GalleryPage(
         "Theming",
         "Theming",

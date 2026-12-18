@@ -52,10 +52,18 @@ Padding and nothing else. Measure belongs to the view: a hire form wants a
 readable column and a gang sheet wants three cards abreast, and a shell that
 picked one for both would be answering a question it cannot see.
         {% endcomment %}
-        {% if form_preview %}
+        {% if preview_demo %}
+            {% include "designsystem/_demo.html" with demo=preview_demo %}
+        {% elif form_preview %}
             {% include "designsystem/form_preview/layout.html" %}
         {% else %}
             <div class="px-4 py-6">{% include demo_template %}</div>
+        {% endif %}
+        {% if preview_demo %}
+            {% if component.slug == "toast" %}<c-ui.toast.container position="bottom-left" />{% endif %}
+            <script defer src="{% static 'platform/js/number-input-wheel.js' %}"></script>
+            <script defer src="{% static 'platform/js/number-input-characters.js' %}"></script>
+            <script defer src="{% static 'n26/busy.js' %}"></script>
         {% endif %}
         {% include "n26/includes/react_error.html" %}
         <script defer src="{% static 'n26/menu-position.js' %}"></script>

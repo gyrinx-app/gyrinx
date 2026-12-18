@@ -10,11 +10,13 @@ Keep these links and native disclosures available before GalleryNav mounts and w
 </div>
 <nav aria-label="Design system"
      class="flex-1 overflow-y-auto overscroll-contain px-3 py-4 text-sm">
-    <a href="{{ nav.pages.0.href }}"
-       {% if nav.pages.0.current %}aria-current="page"{% endif %}
-       class="block rounded-control px-3 py-1.5 font-medium hover:bg-ink-500/10 focus-ring {% if nav.pages.0.current %}nav-current{% endif %}">
-        {{ nav.pages.0.label }}
-    </a>
+    {% for page in nav.pages|slice:":2" %}
+        <a href="{{ page.href }}"
+           {% if page.current %}aria-current="page"{% endif %}
+           class="block rounded-control px-3 py-1.5 font-medium hover:bg-ink-500/10 focus-ring {% if page.current %}nav-current{% endif %}">
+            {{ page.label }}
+        </a>
+    {% endfor %}
     {% for level in nav.levels %}
         <details class="group" {% if level.current %}open{% endif %}>
             <summary class="flex cursor-pointer list-none items-center gap-2 rounded-control px-3 py-2 font-semibold hover:bg-ink-500/10 focus-ring">
@@ -62,7 +64,7 @@ Keep these links and native disclosures available before GalleryNav mounts and w
         <c-n26.typography variant="eyebrow" class="mb-1 px-3">
             Reference
         </c-n26.typography>
-        {% for page in nav.pages|slice:"1:" %}
+        {% for page in nav.pages|slice:"2:" %}
             <a href="{{ page.href }}"
                {% if page.current %}aria-current="page"{% endif %}
                class="block rounded-control px-3 py-1.5 font-medium hover:bg-ink-500/10 focus-ring {% if page.current %}nav-current{% endif %}">{{ page.label }}</a>

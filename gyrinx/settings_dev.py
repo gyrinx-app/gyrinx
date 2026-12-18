@@ -96,6 +96,8 @@ DEBUG_TOOLBAR_PANELS = [
 # use @override_settings(DEBUG=True). pytest-xdist workers set RUN_MAIN env var.
 if _UNDER_PYTEST:
     DEBUG_TOOLBAR_CONFIG["SHOW_TOOLBAR_CALLBACK"] = lambda request: False
+elif "runserver" in sys.argv:
+    DEBUG_TOOLBAR_CONFIG["SHOW_TOOLBAR_CALLBACK"] = "gyrinx.toolbar_dev.show_toolbar"
 
 # Use the durable worker queue under runserver. Other commands retain
 # the inherited eager mode. TASKS_FAULT_* configures optional delivery faults.

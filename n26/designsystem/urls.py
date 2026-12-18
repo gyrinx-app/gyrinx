@@ -6,6 +6,8 @@ app_name = "designsystem"
 
 urlpatterns = [
     path("", views.index, name="index"),
+    path("gallery/", views.gallery, name="gallery"),
+    path("example/<slug:slug>/<slug:variant>/", views.example, name="example"),
     path("refinement/", views.refinement_lab, name="refinement_lab"),
     path("refinement/preview/", views.refinement_preview, name="refinement_preview"),
     path("theming/", views.theming, name="theming"),

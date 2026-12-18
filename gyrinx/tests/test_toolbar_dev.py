@@ -5,9 +5,20 @@ from debug_toolbar.settings import CONFIG_DEFAULTS
 from django.apps import apps
 from django.template import Context, Engine
 
-from gyrinx.toolbar_dev import install
+from gyrinx.toolbar_dev import install, show_toolbar
 
 HIDDEN = CONFIG_DEFAULTS["HIDE_IN_STACKTRACES"]
+
+
+def test_gallery_frames_skip_toolbar_history_and_detail_pages_keep_it(settings, rf):
+    settings.DEBUG = True
+    settings.INTERNAL_IPS = ["127.0.0.1"]
+    assert not show_toolbar(rf.get("/n26/design/gallery/?level=components"))
+    assert not show_toolbar(rf.get("/n26/design/example/button/sizes/"))
+    assert show_toolbar(rf.get("/n26/design/c/button/"))
+    assert not show_toolbar(rf.get("/n26/design/c/button/", REMOTE_ADDR="192.0.2.1"))
+    settings.DEBUG = False
+    assert not show_toolbar(rf.get("/n26/design/c/button/"))
 
 
 def toolbar_originals():

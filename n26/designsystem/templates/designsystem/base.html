@@ -94,8 +94,10 @@
         {# Toasts need a container present once; the demo on the toast page dispatches into it. #}
         <c-ui.toast.container position="bottom-left" />
         {% include "n26/includes/react_error.html" %}
-        {# The kit's own theming devtool, on every page — theme while you browse. #}
-        <c-ui.theme-builder-widget position="bottom-right" storage_key="n26-theme-builder" />
+        {# Theme overrides in the parent document do not apply inside isolated examples. #}
+        {% if not gallery_props %}
+            <c-ui.theme-builder-widget position="bottom-right" storage_key="n26-theme-builder" />
+        {% endif %}
         {% comment %}
         The app shell loads this so a focused number field does not take the
         wheel. The gallery loads it too, or its number inputs demonstrate the

@@ -54,10 +54,10 @@ or another introductory block. Review the shell as well as its examples.
 4. If the component takes domain objects, add fixed sample data to
    `sampledata.py` — real dataclasses built by the real functions, no
    database (the gallery must render on an empty database).
-5. Add that context to *every* view that renders the demo — both the
-   component page and the plain preview. A form built in one and
-   forgotten in the other renders an empty select and looks like a
-   component bug.
+5. Add shared data to `_samples()` in `views.py`. The first demo appears
+   beside related components at `/n26/design/gallery/?level=primitives`
+   (use the appropriate level). Open `?component=button` to compare every
+   variant. Check both the grid and the full-width example.
 
 ## Demo files
 
