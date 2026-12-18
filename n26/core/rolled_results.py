@@ -31,6 +31,7 @@ def definition(table):
                     else member.give_gang_credits.amount,
                     "mode": counter.mode if counter else "credits",
                     "counter": str(counter.counter_id) if counter else "",
+                    "minimum": counter.counter.minimum if counter else 0,
                     "name": counter.counter.name if counter else "Stash",
                 }
             )
@@ -260,15 +261,15 @@ def _departure(record, participant):
         membership__gang=record.gang,
         membership__archived=False,
     )
+    if not fighter.membership or fighter.membership.caused_by_id:
+        return None
     departure = departure_for(fighter)
     if departure.anchor.pk != fighter.membership_id or len(departure.models) != 1:
-        raise Refusal(
-            "This fighter cannot leave the roster independently. Check their linked models first."
-        )
+        return None
     return fighter, departure
 
 
-def _replace(op, record, participant, departure, replacement, rolls, details):
+def _replace(op, record, participant, departure, replacement, details):
     from n26.core.departure import departure_for
 
     fighter, leaving = departure
@@ -295,27 +296,30 @@ def _replace(op, record, participant, departure, replacement, rolls, details):
     details.append(
         f"{participant['label']} left the roster. {profile.name} joined for free."
     )
-    if replacement["rolls"]:
-        cells = {
-            str(c.pk): c
-            for c in StatlineTypeStat.objects.filter(
-                statline_type_id=replacement["shape"]
-            ).select_related("stat")
-        }
-        changes = []
-        for row in replacement["rolls"]:
-            cell = cells.get(row["cell"])
-            if not cell:
-                raise Refusal(
-                    "Check the replacement profile’s characteristics before rolling."
-                )
-            roll = _roll(op, record, Dice.D6, cell.full_name)
-            value = cell.stat.format_value(row["values"][roll["total"] - 1])
-            roll["description"] = f"{profile.name} gains {cell.full_name} {value}"
-            rolls.append(roll)
-            changes.append((cell, value, roll["description"]))
-        op.set_stats(incoming, changes)
-    return str(incoming.pk)
+    return incoming
+
+
+def _roll_characteristics(op, record, replacement, rolls):
+    profile_name = replacement["name"]
+    cells = {
+        str(c.pk): c
+        for c in StatlineTypeStat.objects.filter(
+            statline_type_id=replacement["shape"]
+        ).select_related("stat")
+    }
+    changes = []
+    for row in replacement["rolls"]:
+        cell = cells.get(row["cell"])
+        if not cell:
+            raise Refusal(
+                "Check the replacement profile’s characteristics before rolling."
+            )
+        roll = _roll(op, record, Dice.D6, cell.full_name)
+        value = cell.stat.format_value(row["values"][roll["total"] - 1])
+        roll["description"] = f"{profile_name} gains {cell.full_name} {value}"
+        rolls.append(roll)
+        changes.append((cell, value, roll["description"]))
+    return changes
 
 
 def apply(op, record, target, selected):
@@ -355,11 +359,6 @@ def apply(op, record, target, selected):
         for i, m in enumerate(target["modifiers"])
         if str(i) in keys or (comparison and m.get("source") == comparison)
     ]
-    departure = (
-        _departure(record, participant)
-        if participant and any(r.get("replacement") for r in target["results"])
-        else None
-    )
     bonus = sum(m["amount"] for m in modifiers)
     roll = _roll(op, record, target["dice"], record.action.name)
     total = roll["total"] + bonus
@@ -438,10 +437,23 @@ def apply(op, record, target, selected):
             prefix = participant["label"] + "’s " if change["participant"] else ""
             details.append(f"{prefix}{change['name']} {before} → {before + delta}")
     receipt = {"title": result["name"], "details": details, "rolls": rolls}
-    if departure and result.get("replacement"):
-        receipt["replacementId"] = _replace(
-            op, record, participant, departure, result["replacement"], rolls, details
-        )
+    if participant and (replacement := result.get("replacement")):
+        departure = _departure(record, participant)
+        incoming = None
+        if departure:
+            incoming = _replace(
+                op, record, participant, departure, replacement, details
+            )
+            receipt["replacementId"] = str(incoming.pk)
+        else:
+            details.append(
+                f"Replace {participant['label']} with {replacement['name']} manually. "
+                "Linked models prevented automatic replacement. The fighter and their equipment remain on the roster."
+            )
+        if replacement["rolls"]:
+            changes = _roll_characteristics(op, record, replacement, rolls)
+            if incoming:
+                op.set_stats(incoming, changes)
     return receipt
 
 

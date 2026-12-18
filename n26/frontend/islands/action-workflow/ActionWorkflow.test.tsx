@@ -1880,9 +1880,10 @@ test.each(["choose", "review"])(
 );
 
 test("confirmed modifier choices are submitted with the roll", async () => {
-    const { container } = render(
+    const flow = (
         <ActionWorkflow
             {...props}
+            fields={["roll_modifiers"]}
             facts={{
                 ...props.facts,
                 stage: "review",
@@ -1895,9 +1896,12 @@ test("confirmed modifier choices are submitted with the roll", async () => {
                     modifiers: [{ label: "Carrying tools", amount: 2 }],
                 },
             }}
-        />,
+        />
     );
+    const first = render(flow);
     await userEvent.click(screen.getByText("Carrying tools"));
+    first.unmount();
+    const { container } = render(flow);
     expect(
         new FormData(container.querySelector("form")!).get("roll_modifiers"),
     ).toBe("0");

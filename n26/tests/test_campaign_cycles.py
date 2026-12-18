@@ -5214,6 +5214,7 @@ def test_roll_table_signed_review_and_replay(
         ("North", 0, True, "absent"),
         ("North", 2, True, "stale"),
         ("North", 2, True, "unavailable"),
+        ("North", 2, True, "minimum"),
     ],
 )
 def test_cycle_roll_context(
@@ -5339,8 +5340,11 @@ def test_cycle_roll_context(
     body = {**page["values"], "roll_choice": str(options[choice].pk)}
     if case == "several":
         body["roll_participant"] = str(helper.pk)
-    if case == "unavailable":
-        authoring.revise(options["North"], staged=True)
+    if case in {"unavailable", "minimum"}:
+        if case == "minimum":
+            authoring.revise(counter, minimum=1)
+        else:
+            authoring.revise(options["North"], staged=True)
         response = client.post(page["commandHref"], body)
         assert response.status_code in (400, 409, 422), response.content
         assert next(rolls) == 6
@@ -5373,10 +5377,24 @@ def test_cycle_roll_context(
 
 
 @pytest.mark.parametrize(
-    "faces,result", [([1, 1], "Unworthy"), ([3, 4], "No answer"), ([5, 4], "Heeded")]
+    "faces,result,linked",
+    [
+        ([1, 1], "Unworthy", False),
+        ([3, 4], "No answer", True),
+        ([5, 4], "Heeded", True),
+        ([1, 1], "Unworthy", True),
+    ],
 )
 def test_lead_ritual_uses_focus_and_does_not_change_dedication(
-    ended_sequence, player, owner, client, make_profile, monkeypatch, faces, result
+    ended_sequence,
+    player,
+    owner,
+    client,
+    make_profile,
+    monkeypatch,
+    faces,
+    result,
+    linked,
 ):
     from n26.core.action_records import _has_access
     from n26.core.models import Miniature
@@ -5432,6 +5450,13 @@ def test_lead_ritual_uses_focus_and_does_not_change_dedication(
         held = op.assign(Counter.objects.get(name="XP"), miniature=participant)
         op.open_counter(held, 0)
         kit = op.assign(authoring.create_wargear("Kit"), miniature=participant, paid=5)
+        if linked:
+            pet = op.hire(
+                make_profile("Companion"),
+                "Ash",
+                paid=0,
+                caused_by=participant.membership,
+            )
         if result == "Unworthy":
             op.assign(favour, gang=gang)
     assert _has_access(leader, action) and not _has_access(participant, action)
@@ -5460,8 +5485,16 @@ def test_lead_ritual_uses_focus_and_does_not_change_dedication(
     dedication.refresh_from_db()
     assert not dedication.archived
     participant.membership.refresh_from_db()
-    assert participant.membership.archived == (result == "Unworthy")
-    if result == "Unworthy":
+    assert participant.membership.archived == (result == "Unworthy" and not linked)
+    if linked:
+        pet.membership.refresh_from_db()
+        assert not pet.membership.archived
+    if result == "Unworthy" and linked:
+        assert "replacementId" not in receipt and len(receipt["rolls"]) == 8
+        assert "Replace Rune with Chaos Spawn manually" in receipt["details"][-1]
+        kit.refresh_from_db()
+        assert kit.miniature_root_id == participant.pk and not kit.archived
+    elif result == "Unworthy":
         new = Miniature.objects.get(pk=receipt["replacementId"])
         assert new.membership.profile == spawn and new.rating == 130
         assert new.stat_overrides.count() == 7 and len(receipt["rolls"]) == 8
