@@ -274,7 +274,6 @@ exclude = [
     # analytics/: third-party stub limits (streamlit, pandas, plotly).
     # All 9 modules fail. sqlalchemy does not resolve here either.
     "analytics",
-    # backlog: 3 files still fail under ty 1.4.0 and django-stubs 6.1.3; remove as each file is fixed
     # Gallery tests. BeautifulSoup Tag | None and User.objects; not an application module.
     "n26/designsystem/tests.py",
     # Codegen. FlowStep state flags are bools where the drawn fields want str.

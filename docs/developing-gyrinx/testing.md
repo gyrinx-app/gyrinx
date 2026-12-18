@@ -394,7 +394,7 @@ Three exclude groups come before the per-file backlog:
   the warehouse tree, not the `gyrinx.analytics` Django app.
 
 Every other file with a diagnostic is one path in `[tool.ty.src] exclude`,
-under the backlog comment. Those entries are files, not directory globs, so
+after the analytics group. Those entries are files, not directory globs, so
 a new file is always checked. On ty 1.4.0 with django-stubs 6.1.3,
 `uv run ty check -v` reports `Indexed 731 file(s)`: 355 under `n26`, 226
 under `n23`, and 150 under `gyrinx`. The per-file backlog is 3 paths
