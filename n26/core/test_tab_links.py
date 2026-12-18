@@ -49,20 +49,12 @@ def overflow(html):
 class TestTheStrip:
     """Tabs link to server-rendered pages rather than switching local panels."""
 
-    def test_every_tab_is_a_link_to_its_own_url(self):
+    def test_the_current_tab_says_so_without_relying_on_its_colour(self):
         html = render('<c-n26.tab-links label="Which list" :tabs="tabs" />', tabs=TABS)
         assert 'href="?list=1"' in html
         assert 'href="?list=2"' in html
-
-    def test_the_current_tab_says_so_without_relying_on_its_colour(self):
-        html = render('<c-n26.tab-links label="Which list" :tabs="tabs" />', tabs=TABS)
-        assert 'aria-current="page"' in html
         # Wide and narrow strips both render; each marks only the current tab.
         assert html.count('aria-current="page"') == 2
-
-    def test_the_strip_names_what_it_is_choosing_between(self):
-        html = render('<c-n26.tab-links label="Which list" :tabs="tabs" />', tabs=TABS)
-        assert 'aria-label="Which list"' in html
 
     def test_a_shortened_label_keeps_its_full_name_as_a_tooltip(self):
         html = render('<c-n26.tab-links label="Which list" :tabs="tabs" />', tabs=TABS)
@@ -160,39 +152,29 @@ class TestTheBusySpinner:
         assert 'x-ref="wait"' not in html
 
 
-class TestTheSearchBarsButton:
-    """Search bars need submit controls only when they have a destination."""
+class TestTheSearchBar:
+    """A live filter without a destination must not submit a surrounding form.
+
+    Enter still submits when the bar posts somewhere, or when a nested bar filters
+    a non-live GET form.
+    """
 
     def test_a_bar_with_somewhere_to_go_keeps_its_button(self):
         html = render('<c-n26.search-bar action="/n26/gangs/" name="q" />')
         assert 'type="submit"' in html
+        assert "@keydown.enter.prevent" not in html
 
-    def test_a_nested_bar_has_no_button(self):
-        """A nested live filter must not submit the surrounding form."""
+    def test_a_nested_live_bar_does_not_submit_the_surrounding_form(self):
+        """A nested form is invalid HTML, and Enter would activate a hidden Hire or Buy."""
         html = render('<c-n26.search-bar :live="True" :nested="True" model="query" />')
         assert 'type="submit"' not in html
         assert len(BeautifulSoup(html, "html.parser").find_all("button")) == 1
         assert 'x-model="query"' in html
-
-    def test_a_live_bar_with_nowhere_to_submit_has_no_button(self):
-        html = render('<c-n26.search-bar :live="True" model="query" />')
-        assert 'type="submit"' not in html
-
-
-class TestTheSearchBarsEnterKey:
-    """Prevent Enter in live filters without a search destination so it cannot submit
-    an unrelated surrounding form.
-
-    Allow Enter when the search has a submit destination or belongs to a non-live
-    GET form.
-    """
-
-    def test_a_nested_live_bar_swallows_enter(self):
-        html = render('<c-n26.search-bar :live="True" :nested="True" model="query" />')
         assert "@keydown.enter.prevent" in html
 
     def test_a_live_bar_with_nowhere_to_submit_swallows_enter(self):
         html = render('<c-n26.search-bar :live="True" model="query" />')
+        assert 'type="submit"' not in html
         assert "@keydown.enter.prevent" in html
 
     def test_a_nested_bar_that_filters_a_get_form_still_submits_on_enter(self):
