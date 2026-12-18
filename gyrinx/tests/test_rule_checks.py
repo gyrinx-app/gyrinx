@@ -6,6 +6,7 @@ import json
 import shutil
 import subprocess
 import sys
+import textwrap
 from pathlib import Path
 
 import pytest
@@ -68,6 +69,8 @@ def test_rule_checks_self_test_and_repo_scan():
     assert "n26-apps ok: passed" in self_test.stdout
     assert "spec-within fail: passed" in self_test.stdout
     assert "spec-within ok: passed" in self_test.stdout
+    assert "setting-groups fail: passed" in self_test.stdout
+    assert "setting-groups ok: passed" in self_test.stdout
     assert "hash-comment fail: passed" in self_test.stdout
     assert "hash-comment ok: passed" in self_test.stdout
     assert "cotton-comment fail: passed" in self_test.stdout
@@ -83,6 +86,7 @@ def test_rule_checks_self_test_and_repo_scan():
     assert "gallery-template: ok" in repo.stdout
     assert "n26-apps: ok" in repo.stdout
     assert "spec-within: ok" in repo.stdout
+    assert "setting-groups: ok" in repo.stdout
     assert "hash-comment: ok" in repo.stdout
     assert "cotton-comment: ok" in repo.stdout
 
@@ -1394,3 +1398,244 @@ def test_cotton_comment_requires_the_gallery_block(tmp_path, monkeypatch, capsys
     after_load = capsys.readouterr().out
     assert "badge.html:2:" in after_load
     assert "open with {% comment %}" in after_load
+
+
+def _write_setting_models(tmp_path: Path, files: dict[str, str]) -> None:
+    root = tmp_path / "n26"
+    if root.exists():
+        shutil.rmtree(root)
+    for rel, body in files.items():
+        path = tmp_path / rel
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(textwrap.dedent(body).strip() + "\n", encoding="utf-8")
+
+
+def _setting_import_message(name: str, module: str, *, missing_init: bool) -> str:
+    init = "n26/core/models/__init__.py"
+    if missing_init:
+        detail = f"{init} is missing"
+        fix = f"Import it from {module}"
+    else:
+        detail = f"{init} does not import it from {module}"
+        fix = "Add that import"
+    return (
+        f"{name} is decorated with @setting_group but {detail}. "
+        f"{fix} so the decorator runs when Django loads the models package "
+        "and the group is registered in SETTING_GROUPS"
+    )
+
+
+def test_setting_groups_requires_the_package_import(tmp_path, monkeypatch, capsys):
+    """Each @setting_group class is named in the models package import.
+
+    __all__ does not run the decorator. A sibling import from the same
+    module does not stand in for this class. An import inside a function
+    or TYPE_CHECKING does not run when Django loads the package.
+    """
+    runner = _load_runner()
+    monkeypatch.setattr(runner, "repo_root", lambda: tmp_path)
+    module = "n26.core.models.settings"
+    called = """\
+        @setting_group("left-out", "assignment")
+        class LeftOut:
+            pass
+        """
+
+    def check(files: dict[str, str]) -> tuple[int, str]:
+        _write_setting_models(tmp_path, files)
+        code = runner.main(["setting-groups"])
+        return code, capsys.readouterr().out
+
+    code, out = check(
+        {
+            "n26/core/models/__init__.py": """\
+                def setting_group(key, applies_to):
+                    def decorate(cls):
+                        return cls
+                    return decorate
+
+                @setting_group("inline", "assignment")
+                class InlineGroup:
+                    pass
+
+                from n26.core.models.settings import ProfileRole
+                from n26.core.models.bare import BareGroup as Registered
+                from .extra import ExtraGroup
+                """,
+            "n26/core/models/settings.py": """\
+                @other
+                @setting_group("profile-role", "assignment")
+                class ProfileRole:
+                    pass
+
+                class Plain:
+                    pass
+
+                class Outer:
+                    @setting_group("nested", "assignment")
+                    class Nested:
+                        pass
+                """,
+            "n26/core/models/extra.py": """\
+                @groups.setting_group("extra", "assignment")
+                class ExtraGroup:
+                    pass
+                """,
+            "n26/core/models/bare.py": """\
+                @setting_group
+                class BareGroup:
+                    pass
+                """,
+            "n26/library/models/rogue.py": """\
+                @setting_group("rogue", "assignment")
+                class Rogue:
+                    pass
+                """,
+        }
+    )
+    assert code == 0, out
+    assert "setting-groups: ok" in out
+
+    code, out = check(
+        {
+            "n26/core/models/__init__.py": """\
+                from n26.core.models.settings import ProfileRole
+
+                __all__ = ["ProfileRole", "LeftOut"]
+                """,
+            "n26/core/models/settings.py": """\
+                @setting_group("profile-role", "assignment")
+                class ProfileRole:
+                    pass
+
+
+                @setting_group("left-out", "assignment")
+                class LeftOut:
+                    pass
+                """,
+        }
+    )
+    assert code == 1
+    assert (
+        "setting-groups: error: n26/core/models/settings.py:7: "
+        + _setting_import_message("LeftOut", module, missing_init=False)
+        in out
+    )
+    assert "ProfileRole" not in out
+
+    for body in (
+        called,
+        "@setting_group\nclass LeftOut:\n    pass\n",
+        '@groups.setting_group("left-out", "assignment")\nclass LeftOut:\n    pass\n',
+        "@groups.setting_group\nclass LeftOut:\n    pass\n",
+    ):
+        code, out = check(
+            {
+                "n26/core/models/__init__.py": "",
+                "n26/core/models/settings.py": body,
+            }
+        )
+        assert code == 1
+        assert (
+            "setting-groups: error: n26/core/models/settings.py:2: "
+            + _setting_import_message("LeftOut", module, missing_init=False)
+            in out
+        )
+
+    code, out = check(
+        {
+            "n26/core/models/__init__.py": """\
+                from n26.core.models.settings import *
+                """,
+            "n26/core/models/settings.py": called,
+        }
+    )
+    assert code == 1
+    assert "does not import it from n26.core.models.settings" in out
+
+    code, out = check(
+        {
+            "n26/core/models/__init__.py": """\
+                def load():
+                    from n26.core.models.settings import LeftOut
+                """,
+            "n26/core/models/settings.py": called,
+        }
+    )
+    assert code == 1
+    assert "does not import it from n26.core.models.settings" in out
+
+    code, out = check(
+        {
+            "n26/core/models/__init__.py": """\
+                from typing import TYPE_CHECKING
+
+                if TYPE_CHECKING:
+                    from n26.core.models.settings import LeftOut
+                """,
+            "n26/core/models/settings.py": called,
+        }
+    )
+    assert code == 1
+    assert "does not import it from n26.core.models.settings" in out
+
+    code, out = check(
+        {
+            "n26/core/models/__init__.py": """\
+                from n26.core.models.other import LeftOut
+                """,
+            "n26/core/models/settings.py": called,
+        }
+    )
+    assert code == 1
+    assert "does not import it from n26.core.models.settings" in out
+    assert "n26.core.models.other" not in out
+
+    code, out = check(
+        {
+            "n26/core/models/__init__.py": """\
+                from .settings import LeftOut
+                """,
+            "n26/core/models/settings.py": called,
+        }
+    )
+    assert code == 0, out
+    assert "setting-groups: ok" in out
+
+    code, out = check({"n26/core/models/settings.py": called})
+    assert code == 1
+    assert (
+        "setting-groups: error: n26/core/models/settings.py:2: "
+        + _setting_import_message("LeftOut", module, missing_init=True)
+        in out
+    )
+
+    code, out = check(
+        {
+            "n26/core/models/__init__.py": """\
+                from n26.core.models.settings import Kept
+                """,
+            "n26/core/models/settings.py": called,
+            "n26/core/models/broken.py": "def (\n",
+        }
+    )
+    assert code == 1
+    assert "setting-groups: error: n26/core/models/broken.py: cannot read:" in out
+    assert "LeftOut" in out
+
+    code, out = check(
+        {
+            "n26/core/models/__init__.py": "",
+            "n26/core/models/settings.py": """\
+                @setting_group_extra("left-out", "assignment")
+                class LeftOut:
+                    pass
+
+                @other
+                class Other:
+                    pass
+                """,
+        }
+    )
+    assert code == 0, out
+    assert "setting-groups: ok" in out

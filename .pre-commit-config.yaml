@@ -108,18 +108,18 @@ repos:
       # the Cotton call-site contract, the Alpine ceiling, microcopy
       # warnings, the safe known-set, cotton-newline, cotton-comment,
       # gallery-demos, gallery-extends, gallery-meta, gallery-template,
-      # n26-apps, spec-within, and hash-comment. The wrapper runs
-      # python scripts/rule_checks.py with the worktree interpreter.
-      # catalog.py, the N26 apps.py files, gyrinx/settings.py, and the
-      # library spec and view modules are included so an edit there runs
-      # the check without an HTML change. HTML edits cover the cotton
-      # directories gallery-template reads.
+      # n26-apps, spec-within, setting-groups, and hash-comment. The wrapper
+      # runs python scripts/rule_checks.py with the worktree interpreter.
+      # catalog.py, the N26 apps.py files, gyrinx/settings.py, the library
+      # spec and view modules, and n26/core/models are included so an edit
+      # there runs the check without an HTML change. HTML edits cover the
+      # cotton directories gallery-template reads.
       - id: rule-checks
         name: rule-checks
         entry: ./scripts/rule_checks.sh
         language: script
         pass_filenames: false
-        files: (\.html$|^scripts/rule_checks|^n26/designsystem/catalog\.py$|^gyrinx/settings\.py$|^n26/(core|library|designsystem)/apps\.py$|^n26/library/(specs|views)\.py$)
+        files: (\.html$|^scripts/rule_checks|^n26/designsystem/catalog\.py$|^gyrinx/settings\.py$|^n26/(core|library|designsystem)/apps\.py$|^n26/library/(specs|views)\.py$|^n26/core/models/.+\.py$)
 
   - repo: https://github.com/pre-commit/pre-commit-hooks
     rev: v6.0.0
