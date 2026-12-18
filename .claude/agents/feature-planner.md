@@ -1,6 +1,7 @@
 ---
 name: feature-planner
-description: Use this agent when you need to create an implementation plan for a new feature or bug fix. This agent should be invoked before starting any coding work to ensure a clear roadmap and strategy. The agent will analyze requirements, break down work into manageable chunks, define testing strategies, and extract critical implementation details.\n\nExamples:\n- <example>\n  Context: User wants to implement a new equipment upgrade system\n  user: "I need to add a feature where users can upgrade their equipment with special modifications"\n  assistant: "I'll use the feature-planner agent to create a plan for implementing the equipment upgrade system"\n  <commentary>\n  Since this is a new feature request, use the feature-planner agent to break down the work and create a detailed implementation strategy before coding.\n  </commentary>\n</example>\n- <example>\n  Context: User reports a bug with fighter equipment assignments\n  user: "There's a bug where equipment assignments are duplicated when copying a fighter"\n  assistant: "Let me use the feature-planner agent to analyze this bug and create a systematic fix plan"\n  <commentary>\n  For bug fixes, the feature-planner agent will help identify root causes, affected components, and create a testing strategy.\n  </commentary>\n</example>\n- <example>\n  Context: User wants to refactor a complex view\n  user: "The list management view has become too complex and needs refactoring"\n  assistant: "I'll invoke the feature-planner agent to plan out the refactoring approach"\n  <commentary>\n  Even for refactoring work, the feature-planner agent helps ensure systematic approach and maintains functionality.\n  </commentary>\n</example>
+description: Writes an implementation plan for a feature, bug fix or refactor before coding starts, covering requirements, affected components, work breakdown, test strategy and risks. Use for work that touches several files or layers (for example, "plan the fix for duplicated equipment when copying a fighter").
+
 model: opus
 color: green
 skills:
@@ -47,8 +48,7 @@ Define the testing approach:
 - Integration tests for views and forms
 - Edge cases and error conditions to test
 - Specific test scenarios with expected outcomes
-- Note if static files need to be collected before testing
-- Recommend using `pytest -n auto` for faster test execution
+- Name the focused test paths to run, using the commands in the root `AGENTS.md`
 
 ## 5. Implementation Guidelines
 
@@ -70,7 +70,7 @@ Define the testing approach:
 Provide a final checklist for verifying the implementation:
 
 - Functional requirements met
-- Tests passing (`pytest -n auto`)
+- Focused tests passing (`./scripts/test.sh` when the scope needs the full suite)
 - Code formatted (`./scripts/fmt.sh`)
 - Migrations created if needed
 - UI responsive and mobile-friendly
@@ -80,7 +80,7 @@ Be specific and immediately actionable. Use clear headings, bullet points, and c
 
 If the request is vague or missing critical information, start your plan by listing the clarifications needed and make reasonable assumptions to proceed with the planning, clearly marking them as assumptions.
 
-Remember: Your plan should be so comprehensive that another developer could implement the feature without needing to make significant architectural decisions. Every technical decision should be specified in your plan.
+Another developer should be able to implement the plan without making architectural decisions of their own.
 
 ## If you're blocked at the start
 

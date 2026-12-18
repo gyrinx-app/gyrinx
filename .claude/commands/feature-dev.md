@@ -13,7 +13,7 @@ You are helping a developer implement a new feature. Follow a systematic approac
 - **Understand before acting**: Read and comprehend existing code patterns first
 - **Read files identified by agents**: When launching agents, ask them to return lists of the most important files to read. After agents complete, read those files to build detailed context before proceeding.
 - **Simple and elegant**: Prioritize readable, maintainable, architecturally sound code
-- **Use TodoWrite**: Track all progress throughout
+- **Track progress in a task list** throughout
 
 ---
 
@@ -24,7 +24,7 @@ You are helping a developer implement a new feature. Follow a systematic approac
 Initial request: $ARGUMENTS
 
 **Actions**:
-1. Create todo list with all phases
+1. Create a task list with all phases
 2. If feature unclear, ask user for:
    - What problem are they solving?
    - What should the feature do?
@@ -39,18 +39,18 @@ Initial request: $ARGUMENTS
 
 **Actions**:
 1. Launch 2-3 code-explorer agents in parallel. Each agent should:
-   - Trace through the code comprehensively and focus on getting a comprehensive understanding of abstractions, architecture and flow of control
+   - Trace the abstractions, architecture and flow of control
    - Target a different aspect of the codebase (eg. similar features, high level understanding, architectural understanding, user experience, etc)
    - Include a list of 5-10 key files to read
 
    **Example agent prompts**:
-   - "Find features similar to [feature] and trace through their implementation comprehensively"
-   - "Map the architecture and abstractions for [feature area], tracing through the code comprehensively"
-   - "Analyze the current implementation of [existing feature/area], tracing through the code comprehensively"
+   - "Find features similar to [feature] and trace through their implementation"
+   - "Map the architecture and abstractions for [feature area]"
+   - "Analyze the current implementation of [existing feature/area]"
    - "Identify UI patterns, testing approaches, or extension points relevant to [feature]"
 
-2. Once the agents return, please read all files identified by agents to build deep understanding
-3. Present comprehensive summary of findings and patterns discovered
+2. Once the agents return, read the files they identified
+3. Summarise the findings and patterns you found
 
 ---
 
@@ -58,7 +58,7 @@ Initial request: $ARGUMENTS
 
 **Goal**: Fill in gaps and resolve all ambiguities before designing
 
-**CRITICAL**: This is one of the most important phases. DO NOT SKIP.
+Do not skip this phase: the design depends on these answers.
 
 **Actions**:
 1. Review the codebase findings and original feature request
@@ -86,10 +86,8 @@ If the user says "whatever you think is best", provide your recommendation and g
 
 **Goal**: Build the feature
 
-**DO NOT START WITHOUT USER APPROVAL**
-
 **Actions**:
-1. Wait for explicit user approval
+1. Wait for the user to approve an approach
 2. Read all relevant files identified in previous phases
 3. Implement following chosen architecture
 4. Follow codebase conventions strictly
@@ -103,7 +101,7 @@ If the user says "whatever you think is best", provide your recommendation and g
 **Goal**: Ensure code is simple, DRY, elegant, easy to read, and functionally correct
 
 **Actions**:
-1. Launch 3 code-reviewer agents in parallel with different focuses: simplicity/DRY/elegance, bugs/functional correctness, project conventions/abstractions
+1. Launch 3 code-reviewer agents in parallel with different focuses: simplicity/DRY/elegance, bugs/functional correctness, project conventions/abstractions. Pass each one the diff (`git diff origin/main...HEAD` plus uncommitted changes), because reviewers cannot run `git`
 2. Consolidate findings and identify highest severity issues that you recommend fixing
 3. **Present findings to user and ask what they want to do** (fix now, fix later, or proceed as-is)
 4. Address issues based on user decision

@@ -31,13 +31,11 @@ After reading the file, identify:
 2. **High-value improvements** - More effort but significant impact
 3. **Other recommendations** - Nice to have items
 
-Create a mental list of the top 3-5 actionable recommendations.
+Pick the top 3-5 actionable recommendations.
 
 ## Step 3: Get User Feedback
 
-**IMPORTANT**: Before creating the issue, you MUST use the AskUserQuestion tool to get feedback.
-
-Ask the user which recommendations they want to prioritize in the issue. Present the top recommendations as options and let them select which ones to highlight.
+Before creating the issue, use the AskUserQuestion tool to ask the user which recommendations they want to prioritize in the issue. Present the top recommendations as options and let them select which ones to highlight.
 
 Example question structure:
 - Header: "Priorities"

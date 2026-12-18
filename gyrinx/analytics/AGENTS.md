@@ -4,8 +4,6 @@ This file provides guidance specific to the analytics app.
 
 ## Important Notes
 
-- **ALWAYS look up model definitions before using their fields or properties** - do not assume field names or choices.
-  Use the Read tool to check the actual model definition in the `models.py` file before writing queries or filters.
 - The analytics app uses hard-coded graphs, not configurable ones
 - All graph data methods should use Django ORM, not raw SQL
 - The dashboard supports timescale filtering (7d, 30d, 90d, 1y) and edition filtering

@@ -72,7 +72,7 @@ Format the test plan so Claude for Chrome can execute it step-by-step:
 Some tests may require actions outside the browser that Claude for Chrome cannot perform. For these, include a **"🧑‍💻 Human Action Required"** section that instructs Claude for Chrome clearly to stop and ask the user to help.
 
 Examples of when to ask for human help:
-- Running CLI commands (e.g., `python manage.py ...`, `git ...`)
+- Running CLI commands (e.g., `manage ...`, `git ...`)
 - Checking database state
 - Modifying environment variables or settings
 - Restarting servers
@@ -85,7 +85,7 @@ Format these as:
 STOP HERE and ask the user:
 
 Please run this command and tell me the result:
-`python manage.py shell -c "print(MyModel.objects.count())"`
+`manage shell -c "print(MyModel.objects.count())"`
 ```
 
 ### 5. Context: This Application
@@ -104,11 +104,11 @@ This is Gyrinx, a list-building application for tabletop gaming. Key concepts:
 
 Structure your output as a numbered checklist that Claude for Chrome can follow.
 
-**IMPORTANT**: After generating the test plan, you MUST save it to a file using the Write tool:
+After generating the test plan, save it to a file:
 - Directory: `.claude/test-plans/`
 - Filename format: `YYYY-MM-DD-HH-mm-short-name.md` where short-name comes from:
   - If no argument, derive from the current git branch name (sanitized)
-- Create the directory if it doesn't exist: `!mkdir -p .claude/test-plans`
+- Create the directory if it doesn't exist (`mkdir -p .claude/test-plans`)
 - Make sure the filename is unique (append a counter if needed)
 
 Example filename: `2025-11-30-12-30-removal-handlers.md`
