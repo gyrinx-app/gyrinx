@@ -65,8 +65,10 @@ or another introductory block. Review the shell as well as its examples.
 
 - Name the file `NN-name.html`. `demos.py` sorts filenames for display
   order and strips the leading digits for the slug, so the prefix is two
-  digits. `python scripts/rule_checks.py gallery-demos` rejects any other
-  `.html` name, including under `demos/refinement/`.
+  digits. Two files in one directory that strip to the same slug share
+  `id="demo-{slug}"`. `python scripts/rule_checks.py gallery-demos`
+  rejects any other `.html` name, and that repeated slug, including under
+  `demos/refinement/`.
 - Metadata is a leading run of `{# key: value #}` comments.
   `python scripts/rule_checks.py gallery-meta` rejects any other leading
   `{# #}`, including a key other than `title`, `note`, or `layout`.

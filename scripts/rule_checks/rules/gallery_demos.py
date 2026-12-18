@@ -13,8 +13,10 @@ LOADED_OUTSIDE_CATALOG = frozenset({"refinement"})
 
 # demos.py sorts filenames and strips ^(\d+)[-_] for the slug. Two digits
 # keep that sort numeric through 99. The separator is a hyphen and the
-# slug is lowercase, including under demos/refinement/.
+# slug is lowercase, including under demos/refinement/. Two stems that
+# strip to one slug share id demo-{slug}.
 _FILENAME = re.compile(r"\d{2}-[a-z0-9]+(?:-[a-z0-9]+)*\.html")
+_ORDER = re.compile(r"^(\d+)[-_]")
 
 
 def _rel(root: Path, path: Path) -> str:
@@ -84,6 +86,30 @@ def _bad_filenames(root: Path, demos: Path) -> list[Finding]:
     return findings
 
 
+def _slug_collisions(root: Path, demos: Path) -> list[Finding]:
+    if not demos.is_dir():
+        return []
+    grouped: dict[tuple[Path, str], list[Path]] = {}
+    for path in sorted(demos.rglob("*.html")):
+        slug = _ORDER.sub("", path.stem)
+        grouped.setdefault((path.parent, slug), []).append(path)
+    findings: list[Finding] = []
+    for (directory, slug), paths in sorted(
+        grouped.items(), key=lambda item: (_rel(root, item[0][0]), item[0][1])
+    ):
+        if len(paths) < 2:
+            continue
+        names = ", ".join(path.name for path in paths)
+        findings.append(
+            _finding(
+                _rel(root, directory),
+                None,
+                f'{names} strip to the same slug {slug!r}, so each is id="demo-{slug}"',
+            )
+        )
+    return findings
+
+
 def run(root: Path) -> list[Finding]:
     catalog = root / CATALOG
     rel_catalog = _rel(root, catalog)
@@ -136,5 +162,7 @@ def run(root: Path) -> list[Finding]:
                 'gallery page says "No examples yet"',
             )
         )
-    findings.extend(_bad_filenames(root, root / DEMOS))
+    demos = root / DEMOS
+    findings.extend(_bad_filenames(root, demos))
+    findings.extend(_slug_collisions(root, demos))
     return findings

@@ -878,6 +878,84 @@ def test_gallery_demos_rejects_a_filename_that_is_not_nn_name(
     assert "gallery-demos: ok" in capsys.readouterr().out
 
 
+def test_gallery_demos_rejects_two_files_that_strip_to_the_same_slug(
+    tmp_path, monkeypatch, capsys
+):
+    """Two files in one directory that strip to one slug share demo-{slug}.
+
+    demos.py strips ^(\\d+)[-_] from the stem. Another directory does
+    not share that id. refinement/ is not exempt. One digit or an
+    underscore still strips.
+    """
+    runner = _load_runner()
+    monkeypatch.setattr(runner, "repo_root", lambda: tmp_path)
+    _write_gallery(tmp_path, badge="<p>Solid</p>\n", extra=None)
+    demos = tmp_path / "n26/designsystem/templates/designsystem/demos"
+    badge = demos / "badge"
+    (badge / "01-sizes.html").write_text("<p>Small</p>\n", encoding="utf-8")
+    (badge / "02-sizes.html").write_text("<p>Large</p>\n", encoding="utf-8")
+
+    assert runner.main(["gallery-demos"]) == 1
+    failed = capsys.readouterr().out
+    assert (
+        "gallery-demos: error: "
+        "n26/designsystem/templates/designsystem/demos/badge: "
+        "01-sizes.html, 02-sizes.html strip to the same slug 'sizes', "
+        'so each is id="demo-sizes"' in failed
+    )
+    assert failed.count("gallery-demos: error:") == 1
+    assert "10-solid.html" not in failed
+
+    (badge / "02-sizes.html").unlink()
+    (demos / "refinement" / "02-sizes.html").write_text(
+        "<p>Large</p>\n", encoding="utf-8"
+    )
+    assert runner.main(["gallery-demos"]) == 0
+    assert "gallery-demos: ok" in capsys.readouterr().out
+
+    (demos / "refinement" / "03-sizes.html").write_text(
+        "<p>Larger</p>\n", encoding="utf-8"
+    )
+    assert runner.main(["gallery-demos"]) == 1
+    refined = capsys.readouterr().out
+    assert (
+        "gallery-demos: error: "
+        "n26/designsystem/templates/designsystem/demos/refinement: "
+        "02-sizes.html, 03-sizes.html strip to the same slug 'sizes', "
+        'so each is id="demo-sizes"' in refined
+    )
+    assert "demos/badge:" not in refined
+
+    (demos / "refinement" / "02-sizes.html").unlink()
+    (demos / "refinement" / "03-sizes.html").unlink()
+    (badge / "2_sizes.html").write_text("<p>Underscore</p>\n", encoding="utf-8")
+    assert runner.main(["gallery-demos"]) == 1
+    underscored = capsys.readouterr().out
+    assert "01-sizes.html, 2_sizes.html strip to the same slug 'sizes'" in underscored
+    assert "rename to NN-name.html" in underscored
+    assert 'id="demo-sizes"' in underscored
+
+    (badge / "2_sizes.html").unlink()
+    nested = badge / "nested"
+    nested.mkdir()
+    (nested / "01-sizes.html").write_text("<p>Small</p>\n", encoding="utf-8")
+    (nested / "02-sizes.html").write_text("<p>Large</p>\n", encoding="utf-8")
+    assert runner.main(["gallery-demos"]) == 1
+    nested_out = capsys.readouterr().out
+    assert (
+        "n26/designsystem/templates/designsystem/demos/badge/nested: "
+        "01-sizes.html, 02-sizes.html strip to the same slug 'sizes', "
+        'so each is id="demo-sizes"' in nested_out
+    )
+    assert nested_out.count("gallery-demos: error:") == 1
+
+    (nested / "01-sizes.html").unlink()
+    (nested / "02-sizes.html").unlink()
+    (badge / "01-sizes.html").unlink()
+    assert runner.main(["gallery-demos"]) == 0
+    assert "gallery-demos: ok" in capsys.readouterr().out
+
+
 def _write_demo(tmp_path: Path, relative: str, body: str) -> None:
     path = tmp_path / relative
     path.parent.mkdir(parents=True, exist_ok=True)
