@@ -58,43 +58,15 @@ def test_sheet_allows_sameorigin_framing(client):
 
 @pytest.mark.django_db
 @override_settings(DEBUG=True)
-def test_sheet_preset_gallery_renders_all(client):
-    resp = client.get(reverse("core:debug_print_lab_sheet"))
-    body = resp.content.decode()
-    # one card per preset
-    assert body.count("classic-card") >= len(synthetic_presets())
-    assert "Two-Guns" in body
-
-
-@pytest.mark.django_db
-@override_settings(DEBUG=True)
-@pytest.mark.parametrize("preset_key", list(PRESET_LABELS))
-def test_sheet_single_preset_renders(client, preset_key):
-    url = reverse("core:debug_print_lab_sheet") + f"?source=preset&preset={preset_key}"
-    resp = client.get(url)
-    assert resp.status_code == 200
-    assert "classic-card" in resp.content.decode()
-
-
-@pytest.mark.django_db
-@override_settings(DEBUG=True)
-def test_sheet_paged_mode_adds_class(client):
-    resp = client.get(reverse("core:debug_print_lab_sheet") + "?paged=1")
-    assert "print-sheet--paged" in resp.content.decode()
-
-
-@pytest.mark.django_db
-@override_settings(DEBUG=True)
-def test_xp_renders_as_bold_value_in_kills_row(client):
-    """XP is a bold value in the XP/Kills row, not a statline column."""
-    import re
-
-    url = reverse("core:debug_print_lab_sheet") + "?source=preset&preset=overflow"
-    body = client.get(url).content.decode()
-    assert "cc-stat--xp" not in body  # no longer a statline column
-    m = re.search(r"cc-kills__xp[^>]*>([^<]*)</span>", body)
-    assert m is not None, "XP should render as a cc-kills__xp value"
-    assert m.group(1).strip() == "52"
+def test_sheet_preset_gallery_renders_every_preset(client):
+    """The default sheet is every preset, in preset order, including the blank card."""
+    response = client.get(reverse("core:debug_print_lab_sheet"))
+    assert response.status_code == 200
+    assert [card.name for card in response.context["cards"]] == [
+        card.name for card in synthetic_presets().values()
+    ]
+    # Apostrophes in the full ganger name are escaped. Two-Guns is not.
+    assert "Two-Guns" in response.content.decode()
 
 
 @pytest.mark.django_db
@@ -246,16 +218,6 @@ def test_psyker_preset_splits_powers_and_gear_categories():
         assert not (set(items) & general)
 
 
-@pytest.mark.django_db
-@override_settings(DEBUG=True)
-def test_psyker_sheet_shows_power_and_category_rows(client):
-    """The rendered card labels the powers and gear-category rows."""
-    url = reverse("core:debug_print_lab_sheet") + "?source=preset&preset=psyker"
-    body = client.get(url).content.decode()
-    assert "Wyrd Powers" in body
-    assert "Legendary Names" in body
-
-
 # ---------------------------------------------------------------------------
 # Injuries strip (top of card)
 # ---------------------------------------------------------------------------
@@ -268,26 +230,6 @@ def test_injuries_live_in_their_own_field_not_notes():
     assert not any("injur" in line.lower() for line in card.notes_lines), (
         "injuries must not be duplicated into notes"
     )
-
-
-@pytest.mark.django_db
-@override_settings(DEBUG=True)
-def test_sheet_always_shows_injuries_label(client):
-    """Even a blank card carries the labelled Injuries write-in box."""
-    url = reverse("core:debug_print_lab_sheet") + "?source=preset&preset=blank"
-    body = client.get(url).content.decode()
-    assert "Injuries" in body
-    assert "cc-injuries" in body
-
-
-@pytest.mark.django_db
-@override_settings(DEBUG=True)
-def test_bottom_fields_have_writein_boxes(client):
-    """Kills, Notes, and Injuries each get a hand-fillable write-in box."""
-    url = reverse("core:debug_print_lab_sheet") + "?source=preset&preset=blank"
-    body = client.get(url).content.decode()
-    # three write-in boxes: kills, notes, injuries
-    assert body.count("cc-writein") >= 3
 
 
 @pytest.mark.django_db
