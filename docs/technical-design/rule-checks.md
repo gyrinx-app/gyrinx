@@ -5,7 +5,7 @@ pull request. The guidance is the `AGENTS.md` files, `.agents/skills/`,
 `.github/instructions/`, and `.github/copilot-instructions.md`. This
 document is the target shape: one catalogue, the tool that already expresses
 each kind of rule, and one small runner for what those tools cannot say.
-Steps 1, 2, and 4 through 20 have landed; the inventory records what is wired now.
+Steps 1, 2, and 4 through 21 have landed; the inventory records what is wired now.
 
 ## Inventory
 
@@ -42,6 +42,7 @@ is still custom code; it is one program instead of a new script per rule.
 | `scripts/rule_checks.py` `n26-apps` | AST of `AppConfig.name` and `label` in the three `n26/*/apps.py` files, and of `INSTALLED_APPS` in `gyrinx/settings.py` | pre-commit `rule-checks` via `scripts/rule_checks.sh`; ci-checks; `gyrinx/tests/test_rule_checks.py` | Landed. Labels `n26`, `library`, and `designsystem`. `n26.core` before `django_cotton_ui`. |
 | `scripts/rule_checks.py` `spec-within` | AST of `within=` on `Spec(...)` in `n26/library/specs.py` against `LEAF_KINDS` string values in `n26/library/views.py` | pre-commit `rule-checks` via `scripts/rule_checks.sh`; ci-checks; `gyrinx/tests/test_rule_checks.py` | Landed. `create_slot` is the named exception. A custom view that forgets `carrier=` is outside the check. |
 | `scripts/rule_checks.py` `setting-groups` | AST of module-level `@setting_group` classes under `n26/core/models/` against name imports in `n26/core/models/__init__.py` | pre-commit `rule-checks` via `scripts/rule_checks.sh`; ci-checks; `gyrinx/tests/test_rule_checks.py` | Landed. Bare or called, a name or an attribute. `__all__` is not the import. A sibling name from the same module does not stand in for this class. |
+| `scripts/rule_checks.py` `icon-class` | `class` attributes in `*.html` under `gyrinx/`, `n23/`, and `n26/`; rejects a `bi` token followed by `bi-` | pre-commit `rule-checks` via `scripts/rule_checks.sh`; ci-checks; `gyrinx/tests/test_rule_checks.py` | Landed. Prose, `<code>`, `{# #}`, `{% comment %}`, and `<!-- -->` are not the attribute. `{% verbatim %}` still fails. A `bi bi-` inside `{% %}` is not a class token. `scripts/lint_templates.py` matches the same class and stays unwired. |
 | `performance_view_queries.json` | exact query-count snapshot | pytest `n23/core/tests/test_performance_view_queries.py` | No. Needs a request. |
 | N26 query-growth tests | count stays flat as the gang grows | pytest under `n26/tests/` | No. |
 | `n26.E001`–`n26.E004` | app registry: assignable columns and condition relations | registered in `AppConfig.ready()`; `manage check` and `runserver` execute them | No. Django checks in `n26/core/checks.py`. |
@@ -176,6 +177,13 @@ imports stay with Reactor.
   from djlint, so `python scripts/rule_checks.py hash-comment` reads a
   cross-line span there. It reads an unclosed `{#` in `*.html` under
   `gyrinx/`, `n23/`, and `n26/`.
+- Bootstrap Icons are one hyphenated class (`bi-pencil`). The icon font
+  reads that class on its own. `python scripts/rule_checks.py icon-class`
+  rejects `bi bi-` inside a `class` attribute in `*.html` under `gyrinx/`,
+  `n23/`, and `n26/`. Prose, `<code>`, `{# #}`, `{% comment %}`, and
+  `<!-- -->` are not that attribute. `{% verbatim %}` is rendered text, so
+  a class there still fails. A `bi bi-` inside `{% %}` is not a class
+  token. `scripts/lint_templates.py` matches the same class and is not run.
 - `|safe` is the `safe` rule (`python scripts/rule_checks.py safe`). A new
   call fails. Current calls are the known-set in
   `scripts/rule_checks/baseline/safe.json`; removing one may leave a stale
@@ -185,7 +193,8 @@ imports stay with Reactor.
   are path exclusions in `scripts/rule_checks/allow/safe.json`.
 - Alpine in N26 templates must not rise (`python scripts/rule_checks.py alpine`).
 - N26 island design utilities are a separate ratchet (Reactor).
-- `scripts/lint_templates.py` flags old class names and is not run.
+- `scripts/lint_templates.py` flags old class names and is not run. The
+  `bi bi-` pattern is `icon-class`. Do not hook the rest of that script.
 
 ### File and path rules
 
@@ -455,7 +464,7 @@ pytest). Keep both so skipping the hook still fails CI.
 | Import and seam bans | `[tool.importlinter]` in `pyproject.toml` |
 | Scoped API ban | `n26/core/ruff.toml` extending the root Ruff config |
 | Structural Python | `scripts/rule_checks/ast-grep/<id>.yml` |
-| Ratchet, Cotton, Alpine, microcopy, bytes, `\|safe`, gallery demo paths, gallery demo `{% extends %}`, gallery demo metadata comments and layout values, catalog template paths, multiline and unclosed `{#` comments, N26 cotton opening `{% comment %}`, `@setting_group` imports | `scripts/rule_checks/rules/<id>.py` |
+| Ratchet, Cotton, Alpine, microcopy, bytes, `\|safe`, gallery demo paths, gallery demo `{% extends %}`, gallery demo metadata comments and layout values, catalog template paths, multiline and unclosed `{#` comments, N26 cotton opening `{% comment %}`, `@setting_group` imports, hyphenated Bootstrap Icons classes | `scripts/rule_checks/rules/<id>.py` |
 | Registry agreement | the app's `checks.py`, id kept (`n26.E001`) |
 | Request query budget | the pytest that already owns it |
 
@@ -473,6 +482,7 @@ Root `AGENTS.md` links this file beside `docs/developing-gyrinx/testing.md`:
 `|safe`, and `hash-comment` pointers stay in `n23/core/templates/AGENTS.md`.
 `cotton-comment` stays in `n26/core/templates/AGENTS.md`.
 `setting-groups` stays in `n26/core/models/AGENTS.md`.
+`icon-class` stays in `.github/instructions/templates.instructions.md`.
 
 ## Migration
 
@@ -704,6 +714,20 @@ scripts it deletes. Do not combine them.
     `scripts/rule_checks/examples/setting-groups/`. The same `rule-checks`
     hook and ci-checks step run it. The hook's `files` pattern includes
     `n26/core/models/`.
+21. **Bootstrap Icons classes.** Done. `icon-class`
+    (`scripts/rule_checks/rules/icon_class.py`) reads `*.html` under
+    `gyrinx/`, `n23/`, and `n26/`. A `class` attribute whose tokens are
+    `bi` then `bi-…` fails. The icon font reads the hyphenated class on
+    its own. Prose, `<code>`, `{# #}`, `{% comment %}`, and `<!-- -->`
+    are not that attribute. The comment closer is the exact tag
+    `{% endcomment %}`. A `{# #}` that contains `{% comment %}` does not
+    open a block. `{% verbatim %}` is rendered text, so a class there
+    still fails. A `bi bi-` inside `{% %}` is not a class token; `{{ }}`
+    is output, so a literal there still fails. `--self-test` uses
+    `scripts/rule_checks/examples/icon-class/`. The same `rule-checks`
+    hook and ci-checks step run it. The hook's `files` pattern already
+    includes `*.html`. `scripts/lint_templates.py` matches the same class
+    and stays unwired.
 
 Reactor, separately: island and tooling imports, and any change to
 `check_n26_design.mjs`.

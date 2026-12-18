@@ -96,9 +96,13 @@ not work — so they will not show up in manual testing.
   calls in `scripts/rule_checks/baseline/safe.json`. Use `safe_rich_text` or
   auto-escaping.
 - One `<h1>` per page; heading levels do not skip. Use `.h3`/`.h5` to change size.
-- Icons are hyphenated Bootstrap Icons (`bi-pencil`, not `bi bi-pencil`) and
-  decorative ones need `aria-hidden="true"`. Icon-only controls need an accessible
-  name.
+- **Icons use one hyphenated Bootstrap Icons class** (`bi-pencil`). The
+  icon font reads that class on its own; `bi` plus `bi-pencil` is the old
+  two-class form.
+  `python scripts/rule_checks.py icon-class` rejects `bi bi-` inside a
+  `class` attribute in HTML under `gyrinx/`, `n23/`, and `n26/`. Prose,
+  `<code>`, and comments are not that attribute. Decorative icons need
+  `aria-hidden="true"`. Icon-only controls need an accessible name.
 - Badges use `text-bg-*`; `bg-*` alone is deprecated and fails dark-mode contrast.
 - `fs-7` for small text (not `.small`); `text-secondary` for de-emphasis (not
   `text-muted`).
