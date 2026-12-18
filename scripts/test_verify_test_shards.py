@@ -444,6 +444,7 @@ def test_ci_always_executes_both_full_shards_for_every_changed_scope(tmp_path):
     parser.add_argument("-v", action="store_true")
     parser.add_argument("-n", type=int, required=True)
     parser.add_argument("-p", required=True)
+    parser.add_argument("-o", required=True)
     parser.add_argument("--suite-shard-count", type=int, required=True)
     parser.add_argument("--suite-shard-index", type=int, required=True)
     parser.add_argument("--suite-shard-manifest", required=True)
@@ -475,6 +476,7 @@ def test_ci_always_executes_both_full_shards_for_every_changed_scope(tmp_path):
                 options.suite_shard_index,
             ) == (4, 2, index)
             assert options.p == "gyrinx.pytest_suite_shards"
+            assert options.o == "faulthandler_timeout=120"
             assert options.suite_shard_manifest == "logs/full-suite-shard.json"
     fan_in = _named_step(
         jobs["test"], "Verify both shards completed the full suite exactly once"
