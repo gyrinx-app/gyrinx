@@ -1,5 +1,5 @@
-import { CommandError, postForm } from "../http/command";
-import { useEffect, useRef, useState } from "react";
+import { useWorkflowForm } from "./useWorkflowForm";
+import { useState } from "react";
 import {
     Button,
     Dialog,
@@ -13,6 +13,7 @@ type Option = { value: string; label: string; description?: string };
 export type StatusDialogData = {
     action: string;
     title: string;
+    recoveryOnly?: boolean;
     lead: string;
 } & (
     | {
@@ -28,14 +29,15 @@ const kitOptions: Option[] = [
     {
         value: "stash",
         label: "Goes to the stash",
-        description: "The default for fighters.",
+        description: "The rules' default for a fighter.",
     },
     {
         value: "lost",
         label: "Is lost",
-        description: "The default for vehicles, Brutes and Hangers-on.",
+        description:
+            "The rules' default for a Vehicle, a Brute or a Hanger-on.",
     },
-    { value: "", label: "Stays with the model" },
+    { value: "", label: "Stays with the model", description: "Nothing moves." },
 ];
 
 function OptionCards({
@@ -43,14 +45,17 @@ function OptionCards({
     options,
     selected,
     onSelect,
+    disabled,
 }: {
     name: string;
     options: Option[];
     selected: string;
     onSelect: (value: string) => void;
+    disabled: boolean;
 }) {
     return options.map((option) => (
         <RadioCard
+            disabled={disabled}
             key={option.value}
             name={name}
             value={option.value}
@@ -73,30 +78,35 @@ export function StatusDialog({
     onDismiss: () => void;
     returnFocusId?: string;
 }) {
-    const [status, setStatus] = useState(
-        data.kind === "status" ? data.current : "",
-    );
-    const [kit, setKit] = useState(
-        data.kind === "status" ? (data.kitDefault ?? "") : "",
-    );
-    const [credits, setCredits] = useState("");
-    const [payee, setPayee] = useState("");
-    const [pending, setPending] = useState("");
-    const [unconfirmed, setUnconfirmed] = useState(false);
-    const [error, setError] = useState("");
-    const submitting = useRef(false);
+    const [action, setAction] = useState("");
+    const form = useWorkflowForm({
+        values: {
+            request_key: "",
+            status: data.kind === "status" ? data.current : "",
+            kit: data.kind === "status" ? (data.kitDefault ?? "") : "",
+            credits: "",
+            to: "",
+        },
+        optionalRecoveryFields: ["status", "kit", "credits", "to"],
+        errors: {},
+        commandHref: data.action,
+        csrfToken,
+        recoveryKey: `n26:status-command:${data.action.split("?")[0]}`,
+        interpret(code, response) {
+            if (code === 200 && typeof response.destination === "string")
+                return { kind: "saved", nextUrl: response.destination };
+            if (code === 422 && typeof response.error === "string")
+                return { kind: "invalid", errors: { form: [response.error] } };
+            return null;
+        },
+    });
+    function select(field: "status" | "kit" | "credits" | "to", value: string) {
+        form.setValues((fields) => ({ ...fields, [field]: value }));
+    }
+    const pending = form.pending ? action : "";
+    const error = form.notice || form.errors.form?.[0];
 
-    useEffect(() => {
-        function resetPending(event: PageTransitionEvent) {
-            if (event.persisted) {
-                submitting.current = false;
-                setPending("");
-            }
-        }
-        window.addEventListener("pageshow", resetPending);
-        return () => window.removeEventListener("pageshow", resetPending);
-    }, []);
-
+    if (data.recoveryOnly && !form.uncertain) return null;
     return (
         <Dialog
             title={data.title}
@@ -114,87 +124,53 @@ export function StatusDialog({
                     }
                 },
             }}
-            pending={!!pending}
+            pending={form.frozen}
             onDismiss={onDismiss}
             returnFocusId={returnFocusId}
-            onSubmit={async (event) => {
+            onSubmit={(event) => {
                 event.preventDefault();
-                const button = (event.nativeEvent as SubmitEvent).submitter;
-                const action =
-                    data.kind === "status"
-                        ? "save"
-                        : (button as HTMLButtonElement | null)?.value;
-                if (submitting.current || unconfirmed || !action) {
-                    event.preventDefault();
+                if (form.pending) return;
+                if (form.uncertain) {
+                    void form.submit(new URLSearchParams());
                     return;
                 }
-                submitting.current = true;
-                setPending(action);
-                setError("");
-                try {
-                    const fields = new FormData(event.currentTarget);
-                    if (data.kind === "ransom") fields.set("outcome", action);
-                    const result = await postForm(
-                        data.action,
-                        fields,
-                        csrfToken,
-                    );
-                    if (
-                        result.status === 200 &&
-                        typeof result.data.destination === "string"
-                    ) {
-                        location.assign(result.data.destination);
-                        return;
-                    }
-                    setError(
-                        typeof result.data.error === "string"
-                            ? result.data.error
-                            : "Could not save the change.",
-                    );
-                } catch (error) {
-                    if (
-                        error instanceof CommandError &&
-                        error.outcome === "unknown"
-                    ) {
-                        setUnconfirmed(true);
-                        setError(
-                            "The save may have completed. Reload to check the current status.",
-                        );
-                    } else
-                        setError(
-                            error instanceof Error
-                                ? error.message
-                                : "Could not save the change.",
-                        );
-                }
-                submitting.current = false;
-                setPending("");
+                const button = (event.nativeEvent as SubmitEvent)
+                    .submitter as HTMLButtonElement | null;
+                if (data.kind === "ransom" && !button?.value) return;
+                const body = new URLSearchParams();
+                new FormData(event.currentTarget).forEach((value, key) =>
+                    body.set(key, String(value)),
+                );
+                if (data.kind === "ransom") body.set("outcome", button!.value);
+                body.set("request_key", crypto.randomUUID());
+                setAction(button?.value || "save");
+                void form.submit(body);
             }}
         >
             {error && <InlineError>{error}</InlineError>}
             <input type="hidden" name="csrfmiddlewaretoken" value={csrfToken} />
-            {unconfirmed ? (
-                <Button onClick={() => location.reload()}>Reload</Button>
-            ) : data.kind === "status" ? (
+            {data.kind === "status" ? (
                 <>
                     <RadioCards legend="Status">
                         <OptionCards
                             name="status"
                             options={data.statuses}
-                            selected={status}
-                            onSelect={setStatus}
+                            disabled={form.frozen}
+                            selected={form.values.status}
+                            onSelect={(value) => select("status", value)}
                         />
                     </RadioCards>
                     {data.kitDefault !== null && (
                         <RadioCards
                             legend="If they died, their kit"
-                            description="Applies to paid kit when you select Dead. Built-in kit stays with the model."
+                            description="Applies only when the status is Dead. Covers the kit you paid for; built-in kit stays with the model."
                         >
                             <OptionCards
                                 name="kit"
                                 options={kitOptions}
-                                selected={kit}
-                                onSelect={setKit}
+                                disabled={form.frozen}
+                                selected={form.values.kit}
+                                onSelect={(value) => select("kit", value)}
                             />
                         </RadioCards>
                     )}
@@ -208,24 +184,27 @@ export function StatusDialog({
                                 value: String(amount),
                                 label: amount + "¢",
                             }))}
-                            selected={credits}
-                            onSelect={setCredits}
+                            disabled={form.frozen}
+                            selected={form.values.credits}
+                            onSelect={(value) => select("credits", value)}
                         />
                     </RadioCards>
                     <RadioCards legend="Paid to">
                         <OptionCards
                             name="to"
                             options={data.payees}
-                            selected={payee}
-                            onSelect={setPayee}
+                            disabled={form.frozen}
+                            selected={form.values.to}
+                            onSelect={(value) => select("to", value)}
                         />
                         <RadioCard
                             name="to"
                             value=""
                             label="A gang not on Gyrinx"
-                            description="The credits leave your gang. No gang on Gyrinx receives them."
-                            checked={!payee}
-                            onChange={() => setPayee("")}
+                            description="The credits leave; nobody here receives them."
+                            disabled={form.frozen}
+                            checked={!form.values.to}
+                            onChange={() => select("to", "")}
                             className="col-span-full"
                         />
                     </RadioCards>
@@ -235,11 +214,15 @@ export function StatusDialog({
                 <Button
                     variant="ghost"
                     onClick={onDismiss}
-                    disabled={!!pending}
+                    disabled={form.frozen}
                 >
                     Cancel
                 </Button>
-                {unconfirmed ? null : data.kind === "status" ? (
+                {form.uncertain ? (
+                    <Button type="submit" busy={form.pending}>
+                        Retry save
+                    </Button>
+                ) : data.kind === "status" ? (
                     <Button
                         type="submit"
                         variant="success"
@@ -256,7 +239,7 @@ export function StatusDialog({
                             variant="danger"
                             busy={pending === "unpaid"}
                         >
-                            Could not pay — model dies
+                            Could not pay — they die
                         </Button>
                         <Button
                             type="submit"

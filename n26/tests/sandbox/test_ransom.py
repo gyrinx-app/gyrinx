@@ -248,12 +248,23 @@ class TestTheRansom:
     ):
         hold_for_ransom(krago, tables)
         client.force_login(owner)
-        reply = client.post(
-            reverse("n26-pay-ransom", args=[krago.pk]),
-            {"outcome": "paid", "credits": "30", "to": str(captors.pk)},
-            HTTP_ACCEPT="application/json",
+        data = {
+            "outcome": "paid",
+            "credits": "30",
+            "to": str(captors.pk),
+            "request_key": "004c04f3-1bfc-4109-8df4-c0aaa48a0329",
+        }
+        for _ in range(2):
+            reply = client.post(
+                reverse("n26-pay-ransom", args=[krago.pk]),
+                data,
+                HTTP_ACCEPT="application/json",
+            )
+            assert endpoint_result(reply)["destination"] == sheet
+        recovery = client.get(sheet, {"ransom": str(krago.pk)})
+        assert (
+            recovery.context_data["sheet_confirmation"]["data"]["recoveryOnly"] is True
         )
-        assert endpoint_result(reply)["destination"] == sheet
         assert Miniature.objects.get(pk=krago.pk).status == Status.RECOVERY
         assert credits(gang) == 1000 - 50 - 30
         assert credits(captors) == 530

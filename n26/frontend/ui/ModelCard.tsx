@@ -1,7 +1,14 @@
 import { StatusDialog, type StatusDialogData } from "./StatusDialog";
 import { useBusyControl } from "./Busy";
 import cotton from "../generated/cotton.json";
-import { useEffect, useId, useRef, useState, type MouseEvent } from "react";
+import {
+    useCallback,
+    useEffect,
+    useId,
+    useRef,
+    useState,
+    type MouseEvent,
+} from "react";
 import { useAnchoredPlacement, useDismiss } from "./anchoredPanel";
 import {
     ButtonLink,
@@ -119,44 +126,7 @@ export function ModelStatusLink({
     const request = useRef<AbortController | null>(null);
     const anchor = useRef<HTMLAnchorElement | null>(null);
     const original = useRef("");
-    useEffect(() => {
-        function close() {
-            request.current?.abort();
-            setConfirmation(null);
-            setPending(false);
-        }
-        function reconcile() {
-            close();
-            if (
-                sheetDialog &&
-                new URL(href, location.href).href === location.href
-            )
-                location.reload();
-        }
-        window.addEventListener("n26:open-model-status", close);
-        window.addEventListener("popstate", reconcile);
-        return () => {
-            request.current?.abort();
-            window.removeEventListener("n26:open-model-status", close);
-            window.removeEventListener("popstate", reconcile);
-        };
-    }, [href, sheetDialog]);
-    async function open(event: MouseEvent<HTMLAnchorElement>) {
-        if (
-            !sheetDialog ||
-            event.defaultPrevented ||
-            event.button !== 0 ||
-            event.metaKey ||
-            event.ctrlKey ||
-            event.altKey ||
-            event.shiftKey
-        )
-            return;
-        event.preventDefault();
-        if (request.current) return;
-        window.dispatchEvent(new Event("n26:open-model-status"));
-        anchor.current = event.currentTarget;
-        original.current = location.href;
+    const loadConfirmation = useCallback(async () => {
         const controller = new AbortController();
         request.current = controller;
         setPending(true);
@@ -174,9 +144,54 @@ export function ModelStatusLink({
         } catch {
             if (!controller.signal.aborted) location.assign(href);
         } finally {
-            request.current = null;
+            if (request.current === controller) request.current = null;
             if (!controller.signal.aborted) setPending(false);
         }
+    }, [href]);
+    useEffect(() => {
+        function close() {
+            request.current?.abort();
+            setConfirmation(null);
+            setPending(false);
+        }
+        function reconcile() {
+            close();
+            if (
+                sheetDialog &&
+                new URL(href, location.href).href === location.href
+            ) {
+                const destination = new URL(href, location.href);
+                destination.searchParams.delete("status");
+                destination.searchParams.delete("ransom");
+                original.current = destination.href;
+                void loadConfirmation();
+            }
+        }
+        window.addEventListener("n26:open-model-status", close);
+        window.addEventListener("popstate", reconcile);
+        return () => {
+            request.current?.abort();
+            window.removeEventListener("n26:open-model-status", close);
+            window.removeEventListener("popstate", reconcile);
+        };
+    }, [href, sheetDialog, loadConfirmation]);
+    async function open(event: MouseEvent<HTMLAnchorElement>) {
+        if (
+            !sheetDialog ||
+            event.defaultPrevented ||
+            event.button !== 0 ||
+            event.metaKey ||
+            event.ctrlKey ||
+            event.altKey ||
+            event.shiftKey
+        )
+            return;
+        event.preventDefault();
+        if (request.current) return;
+        window.dispatchEvent(new Event("n26:open-model-status"));
+        anchor.current = event.currentTarget;
+        original.current = location.href;
+        void loadConfirmation();
     }
     const link = label ? (
         <a
