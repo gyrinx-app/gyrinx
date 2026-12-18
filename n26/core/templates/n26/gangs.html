@@ -1,8 +1,8 @@
 {% extends "n26/layouts/base.html" %}
-{% load navigation %}
+{% load navigation react %}
 {% comment %}
-Full gang listing using the dashboard's shared table and context. Search state lives in
-q, and the header offers gang founding.
+Full gang listing. Search state lives in q, and the header offers gang founding.
+The island draws the rows, the live filter and the pager.
 {% endcomment %}
 {% block head_title %}Gangs{% endblock head_title %}
 {% block nav_switcher %}
@@ -19,62 +19,6 @@ q, and the header offers gang founding.
                 <c-ui.button variant="primary" href="{% url 'n26-create-gang' %}">Create gang</c-ui.button>
             </c-slot>
         </c-n26.page-header>
-        <c-n26.record-table :type_options="gang_type_options"
-                            noun="gangs"
-                            action="{% url 'n26-gangs' %}"
-                            :query="query"
-                            :mine_only="mine_only"
-                            :total="total"
-                            :shown="listed">
-            <c-slot name="empty">
-                {% if gangs or query %}
-                    No gangs match that. Try a shorter search.
-                {% else %}
-                    No gangs yet — <c-n26.link href="{% url 'n26-create-gang' %}">Create one</c-n26.link>.
-                {% endif %}
-            </c-slot>
-            {% for gang in gangs %}
-                <c-n26.record-table.gang-row name="{{ gang.name }}"
-                                             type="{{ gang.gang_type }}"
-                                             :type_icon="gang.gang_type.artwork"
-                                             colour="{{ gang.colour }}"
-                                             :sheet="gang"
-                                             campaign_name="{{ gang.campaign_name }}"
-                                             campaign_href="{{ gang.campaign_href }}"
-                                             owner="{% if show_owners %}{{ gang.owner.username }}{% endif %}"
-                                             href="{% url 'n26-gang' gang.pk %}" />
-            {% endfor %}
-        </c-n26.record-table>
-        {% comment %}
-        Use view-built pagination URLs to preserve search and scope parameters. Render
-        disabled buttons separately because Cotton attributes accept variables, not
-        boolean expressions.
-        {% endcomment %}
-        {% if pages %}
-            <div class="flex flex-wrap items-center justify-between gap-3">
-                <c-ui.pagination>
-                    {% if pages.previous %}
-                        <c-ui.pagination.prev href="{{ pages.previous }}" />
-                    {% else %}
-                        <c-ui.pagination.prev :disabled="True" />
-                    {% endif %}
-                    {% for number in pages.numbers %}
-                        {% if number.elided %}
-                            <c-ui.pagination.ellipsis />
-                        {% else %}
-                            <c-ui.pagination.item href="{{ number.href }}" :current="number.current">
-                                {{ number.label }}
-                            </c-ui.pagination.item>
-                        {% endif %}
-                    {% endfor %}
-                    {% if pages.next %}
-                        <c-ui.pagination.next href="{{ pages.next }}" />
-                    {% else %}
-                        <c-ui.pagination.next :disabled="True" />
-                    {% endif %}
-                </c-ui.pagination>
-                <p class="text-sm text-muted">Page {{ pages.number }} of {{ pages.of }}</p>
-            </div>
-        {% endif %}
+        {% react_island "gang-index" gang_index %}
     </div>
 {% endblock content %}

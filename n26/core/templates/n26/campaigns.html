@@ -1,7 +1,8 @@
 {% extends "n26/layouts/base.html" %}
-{% load navigation %}
+{% load navigation react index_pages %}
 {% comment %}
-List the user's campaigns through the shared record table used by the dashboard.
+List the user's campaigns. Invitations stay on the shared include, which posts
+accept and decline. The island draws the filter, rows and pager.
 {% endcomment %}
 {% block head_title %}Campaigns{% endblock head_title %}
 {% block nav_switcher %}
@@ -18,63 +19,8 @@ List the user's campaigns through the shared record table used by the dashboard.
                 <c-ui.button variant="primary" href="{% url 'n26-create-campaign' %}">Set up campaign</c-ui.button>
             </c-slot>
         </c-n26.page-header>
-        {% comment %}
-        Show pending invitations before the campaign listing using the dashboard's
-        shared include.
-        {% endcomment %}
         {% include "n26/includes/campaign_invitations.html" with back=request.get_full_path %}
-        <c-n26.record-table noun="campaigns"
-                            singular="campaign"
-                            action="{% url 'n26-campaigns' %}"
-                            :query="query"
-                            :total="total"
-                            :shown="listed">
-            <c-slot name="empty">
-                {% if query %}
-                    No campaigns match that. Try a shorter search.
-                {% else %}
-                    No campaigns yet — <c-n26.link href="{% url 'n26-create-campaign' %}">set one up</c-n26.link>.
-                {% endif %}
-            </c-slot>
-            {% for row in campaigns %}
-                <c-n26.record-table.campaign-row name="{{ row.name }}"
-                                                 href="{% url 'n26-campaign' row.pk %}"
-                                                 :owner="row.arbitrator"
-                                                 type="{{ row.campaign_type.name }}"
-                                                 status="{{ row.get_status_display }}"
-                                                 :gangs="row.active_gangs"
-                                                 :battles="row.battle_count" />
-            {% endfor %}
-        </c-n26.record-table>
-        {% comment %}
-        Preserve filters in view-built page URLs. Render disabled controls separately
-        because Cotton attributes cannot evaluate boolean expressions.
-        {% endcomment %}
-        {% if pages %}
-            <div class="flex flex-wrap items-center justify-between gap-3">
-                <c-ui.pagination>
-                    {% if pages.previous %}
-                        <c-ui.pagination.prev href="{{ pages.previous }}" />
-                    {% else %}
-                        <c-ui.pagination.prev :disabled="True" />
-                    {% endif %}
-                    {% for number in pages.numbers %}
-                        {% if number.elided %}
-                            <c-ui.pagination.ellipsis />
-                        {% else %}
-                            <c-ui.pagination.item href="{{ number.href }}" :current="number.current">
-                                {{ number.label }}
-                            </c-ui.pagination.item>
-                        {% endif %}
-                    {% endfor %}
-                    {% if pages.next %}
-                        <c-ui.pagination.next href="{{ pages.next }}" />
-                    {% else %}
-                        <c-ui.pagination.next :disabled="True" />
-                    {% endif %}
-                </c-ui.pagination>
-                <p class="text-sm text-muted">Page {{ pages.number }} of {{ pages.of }}</p>
-            </div>
-        {% endif %}
+        {% campaign_index campaigns query total pages as campaign_index %}
+        {% react_island "campaign-index" campaign_index %}
     </div>
 {% endblock content %}

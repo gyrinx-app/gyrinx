@@ -381,12 +381,16 @@ class TestTheBadgeEverywhereElse:
             )
 
     def test_on_the_gangs_page(self, client, tester, gangs):
-        """Twice: once in the row, once in the drawer that every page of
-        the edition carries. The gang with no artwork adds neither."""
         client.force_login(tester)
-        body = client.get(reverse("n26-gangs")).content.decode()
-        assert body.count('d="M2 2h8v8H2Z"') == 2
-        assert body.count(_FLAIR_WRAPPER) == 2
+        response = client.get(reverse("n26-gangs"))
+        body = response.content.decode()
+        assert body.count('d="M2 2h8v8H2Z"') == 1
+        assert body.count(_FLAIR_WRAPPER) == 1
+        rows = {
+            row["name"]: row for row in island_props(response, "gang-index")["rows"]
+        }
+        assert _paths(rows["Rust in Peace"]["artwork"]) == ["M2 2h8v8H2Z"]
+        assert rows["Sump City Rats"]["artwork"] is None
 
     def test_on_the_dashboard(self, client, tester, gangs):
         client.force_login(tester)

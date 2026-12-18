@@ -1347,11 +1347,15 @@ class TestWhatAParticipantSees:
         assert [row.pk for row in response.context["campaigns"]] == [theirs.pk]
 
     def test_the_row_names_who_runs_it_and_offers_nothing(self, client, theirs):
+        from n26.tests.test_react_helpers import island_props
+
         self.accept(client, theirs)
-        drawn = client.get("/n26/campaigns/").content.decode()
-        # The user-link component may wrap the account name to include its badge.
-        assert "Arbitrator:" not in drawn and ">kesh<" in drawn
-        assert reverse("user-profile", args=[theirs.owner.username]) in drawn
+        response = client.get("/n26/campaigns/")
+        drawn = response.content.decode()
+        owner = island_props(response, "campaign-index")["rows"][0]["owner"]
+        assert owner["name"] == "kesh"
+        assert owner["href"] == reverse("user-profile", args=[theirs.owner.username])
+        assert "Arbitrator:" not in drawn
         assert f"/n26/campaigns/{theirs.pk}/edit/" not in drawn
 
     def test_a_question_still_waiting_is_not_one_of_their_campaigns(
@@ -1789,21 +1793,31 @@ class TestCampaignListingFacts:
     ):
         from bs4 import BeautifulSoup
 
-        for url in ["/n26/?tab=Campaigns", "/n26/campaigns/"]:
-            response = client.get(url)
-            soup = BeautifulSoup(response.content, "html.parser")
-            row = next(
-                row
-                for row in soup.select("[data-record-row]")
-                if "Dust Falls" in row.get_text()
-            )
-            text = row.get_text(" ", strip=True)
-            assert campaign.campaign_type.name in text
-            assert "Arbitrator:" not in text and "arbitrator" in text
-            assert "Pre-campaign" in text
-            assert "0 gangs" in text and "0 battles" in text
-            assert not row.find("button")
-            assert "Edit" not in text
+        from n26.tests.test_react_helpers import island_props
+
+        home = client.get("/n26/?tab=Campaigns")
+        soup = BeautifulSoup(home.content, "html.parser")
+        row = next(
+            row
+            for row in soup.select("[data-record-row]")
+            if "Dust Falls" in row.get_text()
+        )
+        text = row.get_text(" ", strip=True)
+        assert campaign.campaign_type.name in text
+        assert "Arbitrator:" not in text and "arbitrator" in text
+        assert "Pre-campaign" in text
+        assert "0 gangs" in text and "0 battles" in text
+        assert not row.find("button")
+        assert "Edit" not in text
+
+        listed = island_props(client.get("/n26/campaigns/"), "campaign-index")["rows"][
+            0
+        ]
+        assert listed["type"] == campaign.campaign_type.name
+        assert listed["owner"]["name"] == campaign.owner.username
+        assert listed["status"] == "Pre-campaign"
+        assert (listed["gangs"], listed["battles"]) == (0, 0)
+        assert "Arbitrator:" not in client.get("/n26/campaigns/").content.decode()
 
     def test_campaign_rows_add_no_queries_as_the_list_grows(
         self, client, campaign, campaign_type, arbitrator

@@ -135,7 +135,15 @@ def test_indexes_link_to_active_campaigns_the_reader_is_in(
     owner, campaign = table
     gang = found_gang("Playing gang", gang_type, owner=owner)
     join(campaign, gang)
-    soup = BeautifulSoup(client.get(reverse(page)).content, "html.parser")
+    response = client.get(reverse(page))
+    if page == "n26-gangs":
+        from n26.tests.test_react_helpers import island_props
+
+        row = island_props(response, "gang-index")["rows"][0]
+        assert row["campaignHref"] == reverse("n26-campaign", args=[campaign.pk])
+        assert row["campaignName"] == campaign.name
+        return
+    soup = BeautifulSoup(response.content, "html.parser")
     row = soup.select_one("[data-record-row]")
     assert (
         row.find("a", href=reverse("n26-campaign", args=[campaign.pk])).get_text(

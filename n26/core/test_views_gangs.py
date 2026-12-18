@@ -5,7 +5,6 @@ tests are about the wiring — whose gangs reach it, whose do not, that
 the facets the filter needs come with them, and what ``?q=`` narrows.
 """
 
-import json
 import re
 
 import pytest
@@ -18,6 +17,7 @@ from django.urls import reverse
 from n26.core.models import Gang
 from n26.core.status import Status
 from n26.library.models import GangType
+from n26.tests.test_react_helpers import island_props
 
 pytestmark = pytest.mark.django_db
 
@@ -86,39 +86,54 @@ def test_a_wider_list_says_whose_each_gang_is(client, tester, make_gang):
     make_gang("The Ashen Choir")
 
     client.force_login(tester)
-    yours = client.get(reverse("n26-gangs")).content.decode()
-    everyones = client.get(reverse("n26-gangs"), {"everyone": "1"}).content.decode()
+    yours = _gang_index(client.get(reverse("n26-gangs")))
+    everyones = _gang_index(client.get(reverse("n26-gangs"), {"everyone": "1"}))
 
     # On a page of your own the name would sit on every row saying nothing.
-    assert "· player" not in yours
-    assert "· player" in everyones
+    assert yours["rows"][0]["owner"] == ""
+    assert everyones["rows"][0]["owner"] == "player"
+
+
+def test_an_ownerless_gang_is_still_listed(client, tester, make_gang, gang_type):
+    make_gang("The Ashen Choir")
+    Gang.objects.create(
+        name="No One's",
+        owner=None,
+        gang_type=gang_type,
+        starting_credits=1000,
+        credits=1000,
+    )
+    client.force_login(tester)
+    response = client.get(reverse("n26-gangs"), {"everyone": "1"})
+    assert response.status_code == 200
+    rows = {row["name"]: row for row in _gang_index(response)["rows"]}
+    assert rows["No One's"]["owner"] == ""
+    assert rows["The Ashen Choir"]["owner"] == "player"
+
+
+def _gang_index(response):
+    return island_props(response, "gang-index")
 
 
 def test_the_toggle_says_which_list_this_is(client, tester, make_gang):
     make_gang("The Ashen Choir")
     client.force_login(tester)
 
-    def controls(response):
-        soup = BeautifulSoup(response.content, "html.parser")
-        host = soup.select_one('[data-react-name="record-table-controls"]')
-        return json.loads(soup.find(id=host["data-react-props"]).string)
-
     yours = client.get(reverse("n26-gangs"))
-    assert controls(yours)["mineOnly"] is True
+    assert _gang_index(yours)["filters"]["mineOnly"] is True
 
     everyones = client.get(reverse("n26-gangs"), {"everyone": "1"})
-    assert controls(everyones)["mineOnly"] is False
+    assert _gang_index(everyones)["filters"]["mineOnly"] is False
 
 
 def test_the_scriptless_search_keeps_everyones_gangs_selected(client, tester):
     client.force_login(tester)
-    response = client.get(reverse("n26-gangs"), {"everyone": "1", "q": "ashen"})
-    soup = BeautifulSoup(response.content, "html.parser")
-    host = soup.select_one('[data-react-name="record-table-controls"]')
-    form = host.find("form")
-    assert form["action"] == reverse("n26-gangs")
-    assert form.find("input", {"name": "everyone"})["value"] == "1"
-    assert form.find("input", {"name": "q"})["value"] == "ashen"
+    filters = _gang_index(
+        client.get(reverse("n26-gangs"), {"everyone": "1", "q": "ashen"})
+    )["filters"]
+    assert filters["action"] == reverse("n26-gangs")
+    assert filters["query"] == "ashen"
+    assert filters["mineOnly"] is False
 
 
 def test_widening_the_list_keeps_the_search(client, tester, make_gang):
@@ -127,10 +142,10 @@ def test_widening_the_list_keeps_the_search(client, tester, make_gang):
     make_gang("The Ashen Choir")
     client.force_login(tester)
 
-    body = client.get(reverse("n26-gangs"), {"q": "ashen"}).content.decode()
+    props = _gang_index(client.get(reverse("n26-gangs"), {"q": "ashen"}))
 
-    assert "everyone=1" in body
-    assert "q=ashen" in body
+    assert props["filters"]["query"] == "ashen"
+    assert props["filters"]["mineOnly"] is True
 
 
 def test_an_archived_gang_is_gone_from_everyones_list_too(client, tester, make_gang):
@@ -173,36 +188,23 @@ def test_each_row_links_to_its_sheet(client, tester, make_gang):
     assert reverse("n26-gang", args=[gang.pk]) in body
 
 
-def row_link(body):
-    """Extract the table's n26-row-link, excluding duplicate drawer destinations."""
-    link = body[body.index("n26-row-link") :]
-    return link[: link.index("</a>")]
-
-
 def test_a_gangs_colour_is_a_mark_before_its_name(client, tester, make_gang):
-    """Resolved to the palette's variable in a style attribute. A class
-    built from the colour's name is a string Tailwind never sees and
-    never emits, so it would have styled nothing at all."""
     make_gang("The Ashen Choir", colour="teal")
 
     client.force_login(tester)
-    link = row_link(client.get(reverse("n26-gangs")).content.decode())
-    assert "background: var(--color-teal-500)" in link
-    # Decorative: the colour says nothing the name beside it does not.
-    assert 'aria-hidden="true"' in link
+    colour = _gang_index(client.get(reverse("n26-gangs")))["rows"][0]["colour"]
+    assert colour == "var(--color-teal-500)"
 
 
 def test_a_stored_colour_outside_the_palette_is_never_drawn(client, tester, make_gang):
-    """A colour saved before the forms checked it can still hold any
-    text. It lands in an inline style, so it is drawn as nothing."""
     make_gang(
         "The Ashen Choir", colour="red; background-image: url(https://example.com/x)"
     )
 
     client.force_login(tester)
-    body = client.get(reverse("n26-gangs")).content.decode()
-    assert "example.com" not in body
-    assert "background: transparent" in row_link(body)
+    response = client.get(reverse("n26-gangs"))
+    assert "example.com" not in response.content.decode()
+    assert _gang_index(response)["rows"][0]["colour"] == "transparent"
 
 
 def test_a_gang_with_no_colour_gets_no_mark(client, tester, make_gang):
@@ -213,9 +215,9 @@ def test_a_gang_with_no_colour_gets_no_mark(client, tester, make_gang):
     make_gang("The Ashen Choir")
 
     client.force_login(tester)
-    link = row_link(client.get(reverse("n26-gangs")).content.decode())
-    assert "The Ashen Choir" in link
-    assert "background: var(--color-" not in link
+    row = _gang_index(client.get(reverse("n26-gangs")))["rows"][0]
+    assert row["name"] == "The Ashen Choir"
+    assert row["colour"] == ""
 
 
 def test_founding_is_offered_where_the_list_is(client, tester):
@@ -283,8 +285,8 @@ class TestSearchingForAGang:
         make_gang("The Ashen Choir")
 
         client.force_login(tester)
-        body = client.get(reverse("n26-gangs"), {"q": "ashe"}).content.decode()
-        assert 'value="ashe"' in body
+        response = client.get(reverse("n26-gangs"), {"q": "ashe"})
+        assert _gang_index(response)["filters"]["query"] == "ashe"
 
     def test_a_strangers_gang_never_matches_your_search(
         self, client, tester, make_gang
@@ -331,7 +333,9 @@ def test_a_long_list_comes_a_page_at_a_time(client, tester, make_gang):
     body = response.content.decode()
 
     assert len(response.context["gangs"]) == GANGS_PER_PAGE
-    assert f"of {GANGS_PER_PAGE + 5} gangs" in body
+    props = _gang_index(response)
+    assert props["total"] == GANGS_PER_PAGE + 5
+    assert props["filters"]["noun"] == "gangs"
     assert "Page 1 of 2" in body
 
 
@@ -350,34 +354,19 @@ def test_the_second_page_holds_the_rest(client, tester, make_gang):
 
 
 def test_the_page_the_pager_cannot_turn_to_is_dead(client, tester, make_gang):
-    """At either end the control is inert, not a live link to nowhere.
-
-    The kit draws a disabled end as a `#` address it cannot follow; an
-    enabled one carries a real address. A control offering to go back
-    from the first page is a link a keyboard reader is invited to take,
-    and its empty address would drop whatever question was asked.
-    """
     from n26.core.views.gangs import GANGS_PER_PAGE
 
     for number in range(GANGS_PER_PAGE + 5):
         make_gang(f"Gang {number:02d}")
 
     client.force_login(tester)
-    first = client.get(reverse("n26-gangs")).content.decode()
-    back = _control(first, "Previous page")
-    assert "pointer-events-none" in back
-    assert 'href=""' not in back
+    first = _gang_index(client.get(reverse("n26-gangs")))["pages"]
+    assert first["previous"] == ""
+    assert "page=2" in first["next"]
 
-    last = client.get(reverse("n26-gangs"), {"page": "2"}).content.decode()
-    forward = _control(last, "Next page")
-    assert "pointer-events-none" in forward
-    assert 'href=""' not in forward
-
-
-def _control(body, label):
-    """The markup of the pager control named ``label``."""
-    at = body.index(f'aria-label="{label}"')
-    return body[max(0, at - 400) : at + 200]
+    last = _gang_index(client.get(reverse("n26-gangs"), {"page": "2"}))["pages"]
+    assert last["next"] == ""
+    assert "page=1" in last["previous"]
 
 
 def test_a_short_list_is_not_paged_at_all(client, tester, make_gang):
@@ -425,15 +414,14 @@ def test_a_page_number_past_the_end_lands_on_the_last_one(client, tester, make_g
 def test_the_count_says_how_many_are_on_the_page_without_script(
     client, tester, make_gang
 ):
-    """The live count replaces a server count that has to be
-    right on its own."""
     make_gang("The Ashen Choir")
     make_gang("The Bad Girls")
 
     client.force_login(tester)
-    body = client.get(reverse("n26-gangs")).content.decode()
+    props = _gang_index(client.get(reverse("n26-gangs")))
 
-    assert "data-record-count>2</span>" in body
+    assert len(props["rows"]) == 2
+    assert props["total"] == 2
 
 
 @pytest.fixture
@@ -505,12 +493,16 @@ class TestTheModelCount:
             hire(choir, name)
 
         client.force_login(tester)
-        body = client.get(reverse(page)).content.decode()
+        response = client.get(reverse(page))
+        body = response.content.decode()
+        assert "No Visit Trading Post action open" not in body
+        if page == "n26-gangs":
+            assert _gang_index(response)["rows"][0]["models"] == 3
+            return
 
         figure = body.split('aria-label="Models in the gang"', 1)[1]
         value = figure.split("<dd", 1)[1].split("</dd>", 1)[0]
         assert re.sub(r"<[^>]*>|\s", "", value.split(">", 1)[1]) == "3"
-        assert "No Visit Trading Post action open" not in body
 
     def test_counting_costs_no_query_per_gang(self, client, tester, make_gang, hire):
         hire(make_gang("The Ashen Choir"), "Vex")
