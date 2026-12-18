@@ -1,8 +1,12 @@
 """Explicit attribution and bulk-write helpers for models with SimpleHistory."""
 
-from typing import Protocol, runtime_checkable
+from typing import TYPE_CHECKING, Protocol, runtime_checkable
 
 from django.db import models
+
+if TYPE_CHECKING:
+    from django.contrib.auth.base_user import AbstractBaseUser
+    from django.contrib.auth.models import AnonymousUser
 
 
 class _HistoryRecord(Protocol):
@@ -37,6 +41,11 @@ class HistoryMixin(models.Model):
 
     This abstract mixin does not install history tracking itself.
     """
+
+    if TYPE_CHECKING:
+        # simple_history reads this on the instance in ``get_history_user``.
+        # It is not a model field.
+        _history_user: AbstractBaseUser | AnonymousUser | None
 
     class Meta:
         abstract = True

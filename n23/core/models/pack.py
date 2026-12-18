@@ -14,7 +14,13 @@ from gyrinx.base_models import AppBase
 from .upload import upload_to
 
 if TYPE_CHECKING:
-    from django.db.models.fields.related_descriptors import RelatedManager
+    from django.db.models.fields.related_descriptors import (
+        ManyRelatedManager,
+        RelatedManager,
+    )
+
+    from n23.core.models.campaign import Campaign, CampaignContentPack
+    from n23.core.models.list import List
 
 
 class CustomContentPack(AppBase):
@@ -28,6 +34,10 @@ class CustomContentPack(AppBase):
     # on this class for the checker.
     items: RelatedManager[CustomContentPackItem]
     permissions: RelatedManager[CustomContentPackPermission]
+    # Reverse M2Ms. ``List.packs`` and ``Campaign.packs`` target this model
+    # by string, so the checker does not install the related names.
+    subscribed_lists: ManyRelatedManager[List, models.Model]
+    campaigns: ManyRelatedManager[Campaign, CampaignContentPack]
 
     name = models.CharField(max_length=255)
     summary = models.TextField(
