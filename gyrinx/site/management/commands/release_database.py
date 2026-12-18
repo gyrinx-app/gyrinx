@@ -9,6 +9,13 @@ from django.contrib.auth import get_user_model
 from django.core.management import BaseCommand, CommandError, call_command
 from django.db import connection
 from django.db.migrations.executor import MigrationExecutor
+from psycopg import Error as PsycopgError
+
+_TRY_RELEASE_LOCK = (
+    "SELECT current_database(), "
+    "pg_try_advisory_lock(hashtext('gyrinx.release_database'))"
+)
+_UNLOCK_RELEASE_LOCK = "SELECT pg_advisory_unlock(hashtext('gyrinx.release_database'))"
 
 
 @contextmanager
@@ -16,9 +23,7 @@ def release_lock(expected_database):
     if connection.settings_dict.get("OPTIONS", {}).get("pool"):
         raise CommandError("The release requires an unpooled database connection.")
     with connection.cursor() as cursor:
-        cursor.execute(
-            "SELECT current_database(), pg_try_advisory_lock(hashtext('gyrinx.release_database'))"
-        )
+        cursor.execute(_TRY_RELEASE_LOCK)
         database, acquired = cursor.fetchone()
     if not acquired:
         raise CommandError("Another release holds the database lock.")
@@ -36,9 +41,40 @@ def release_lock(expected_database):
         with connection.execute_wrapper(require_session):
             yield
     finally:
-        # Closing the unpooled session releases the lock even after a failed DDL statement.
-        session.close()
-        connection.close()
+        # pg_advisory_unlock returns only after the lock is released. Closing
+        # the socket returns sooner: the backend drops session locks as it exits.
+        _release_session(session)
+
+
+def _release_session(session):
+    try:
+        if session is not None and not session.closed:
+            _unlock_session(session)
+    finally:
+        try:
+            if session is not None and not session.closed:
+                session.close()
+        finally:
+            connection.close()
+
+
+def _unlock_session(session):
+    try:
+        _advisory_unlock(session)
+    except PsycopgError:
+        # A failed statement aborts the transaction and rejects every command
+        # until rollback. The advisory lock survives that rollback.
+        try:
+            session.rollback()
+            _advisory_unlock(session)
+        except PsycopgError:
+            return
+
+
+def _advisory_unlock(session):
+    with session.cursor() as cursor:
+        cursor.execute(_UNLOCK_RELEASE_LOCK)
+        cursor.fetchone()
 
 
 def pending_migrations():
