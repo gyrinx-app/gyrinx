@@ -9,7 +9,7 @@ Boxed controls keep their icon and label together on one centred line.
 text and text-danger drop horizontal padding and stay inline with the surrounding sentence.
 tint keeps the ghost label colour, adds a light fill, and has no visible border.
 compact narrows the horizontal padding at any size, for a row of controls that sit edge to edge.
-The link form has no disabled styles. An href control stays clickable.
+For a link, aria-disabled="true" suppresses hover and press feedback. The caller must also prevent navigation.
 There is no disabled prop. A static off control is the bare HTML attribute; a computed one goes in :attrs as {'disabled': True} or {}. disabled="False" is still disabled.
 {% endcomment %}
 

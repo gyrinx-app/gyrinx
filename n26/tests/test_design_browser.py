@@ -107,32 +107,39 @@ def check_button_feedback(page: Page):
                  s.textDecorationThickness], [el.offsetWidth, el.offsetHeight]];
     }"""
     failures = []
+
+    def check(control):
+        page.mouse.move(0, 0)
+        label, available = control.evaluate("""el => [
+            [...el.classList].filter(c => c.startsWith("n26-button-")).join(" ") || el.innerText.trim(),
+            !el.disabled && el.dataset.busy !== "on" && el.ariaDisabled !== "true"
+        ]""")
+        rest, size = control.evaluate(paint)
+        control.hover()
+        hovered, hover_size = control.evaluate(paint)
+        assert size == hover_size, (label, size, hover_size)
+        if (rest != hovered) != available:
+            failures.append((label, "hover" if available else "unavailable hover"))
+        page.mouse.down()
+        try:
+            pressed, press_size = control.evaluate(paint)
+            assert size == press_size, (label, size, press_size)
+            if (hovered != pressed) != available:
+                failures.append((label, "press" if available else "unavailable press"))
+        finally:
+            # Release away from the button so the link never navigates.
+            page.mouse.move(0, 0)
+            page.mouse.up()
+
     try:
         for control in [*matrix.all(), *busy.all(), link]:
-            page.mouse.move(0, 0)
-            label, available = control.evaluate("""el => [
-                [...el.classList].filter(c => c.startsWith("n26-button-")).join(" ") || el.innerText.trim(),
-                !el.disabled && el.dataset.busy !== "on"
-            ]""")
-            rest, size = control.evaluate(paint)
-            control.hover()
-            hovered, hover_size = control.evaluate(paint)
-            assert size == hover_size, (label, size, hover_size)
-            if (rest != hovered) != available:
-                failures.append((label, "hover" if available else "unavailable"))
-            page.mouse.down()
-            try:
-                pressed, press_size = control.evaluate(paint)
-                assert size == press_size, (label, size, press_size)
-                if (hovered != pressed) != available:
-                    failures.append(
-                        (label, "press" if available else "unavailable press")
-                    )
-            finally:
-                # Release away from the button so the link never navigates.
-                page.mouse.move(0, 0)
-                page.mouse.up()
+            check(control)
+        # PhaseSettings guards its links while a schedule edit is pending.
+        for disabled in ("true", "false"):
+            link.evaluate("(el, value) => el.ariaDisabled = value", disabled)
+            check(link)
     finally:
+        link.evaluate("el => el.removeAttribute('aria-disabled')")
         style.evaluate("el => el.remove()")
     assert not failures, f"Unexpected button feedback: {failures}"
 
