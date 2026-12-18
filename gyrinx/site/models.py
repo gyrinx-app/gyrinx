@@ -1,19 +1,20 @@
 import logging
 import uuid
 from itertools import islice
-from typing import ClassVar, Protocol, Self
+from typing import Self
 
 from django.conf import settings
 from django.contrib.contenttypes.fields import GenericForeignKey
 from django.contrib.contenttypes.models import ContentType
 from django.core.cache import cache
+from django.core.exceptions import ValidationError
 from django.db import models
 from django.db.models import Q
 from django.utils import timezone
 from simple_history.models import HistoricalRecords
 
 from gyrinx.base_models import AppBase
-from gyrinx.history_aware_manager import HistoryAwareManager
+from gyrinx.history_aware_manager import HistoryAwareManager, HistoryAwareQuerySet
 from gyrinx.models import Base
 from gyrinx.site import icons as banner_icons
 
@@ -26,26 +27,19 @@ BANNER_CACHE_KEYS = {
 BANNER_CACHE_TIMEOUT = 300
 
 
-class _ModelTable(Protocol):
-    """The model ``_meta`` attributes callers read. Django builds the real ``_meta``."""
-
-    db_table: str
-
-
 class WritePause(Base):
-    # Django's metaclass installs ``_meta``. The annotation is for type checkers.
-    _meta: ClassVar[_ModelTable]
-
     class State(models.TextChoices):
         OPEN = "OPEN", "Open"
         PAUSED = "PAUSED", "Paused"
 
     scope = models.SlugField(max_length=64, unique=True)
-    state = models.CharField(max_length=8, choices=State, default=State.OPEN)
+    state = models.CharField(max_length=8, choices=State.choices, default=State.OPEN)
     generation = models.PositiveBigIntegerField(default=0)
     reason = models.TextField(blank=True)
     paused_at = models.DateTimeField(null=True, blank=True)
-    paused_by = models.ForeignKey(
+    # settings.AUTH_USER_MODEL is not a str in the stubs, so the deprecated
+    # ``null: bool`` overload is the one that matches.
+    paused_by = models.ForeignKey(  # ty: ignore[deprecated]
         settings.AUTH_USER_MODEL,
         null=True,
         blank=True,
@@ -148,7 +142,7 @@ class Banner(AppBase):
     def clean(self):
         super().clean()
         if self.cta_url and not self.cta_text:
-            raise models.ValidationError(
+            raise ValidationError(
                 {"cta_text": "CTA text is required when CTA URL is provided."}
             )
 
@@ -202,23 +196,23 @@ class NotificationType(models.TextChoices):
     GENERAL = "general", "General"
 
 
-class NotificationQuerySet(models.QuerySet):
-    def for_recipient(self, user):
+class NotificationQuerySet[ModelT: models.Model](HistoryAwareQuerySet[ModelT]):
+    def for_recipient(self, user) -> Self:
         return self.filter(owner=user)
 
-    def active(self):
+    def active(self) -> Self:
         return self.filter(archived=False, deleted_at__isnull=True)
 
-    def archived_bucket(self):
+    def archived_bucket(self) -> Self:
         return self.filter(archived=True, deleted_at__isnull=True)
 
-    def unread(self):
+    def unread(self) -> Self:
         return self.filter(is_read=False)
 
-    def unread_count_for(self, user):
+    def unread_count_for(self, user) -> int:
         return self.for_recipient(user).active().unread().count()
 
-    def banners_for(self, user, obj):
+    def banners_for(self, user, obj) -> Self:
         content_type = ContentType.objects.get_for_model(obj)
         return (
             self.for_recipient(user)
@@ -233,23 +227,27 @@ class NotificationQuerySet(models.QuerySet):
         )
 
 
-class NotificationManager[ModelT: models.Model](HistoryAwareManager[ModelT]):
-    def for_recipient(self, user) -> NotificationQuerySet:
+class NotificationManager[ModelT: models.Model](
+    HistoryAwareManager[ModelT, NotificationQuerySet[ModelT]]
+):
+    _queryset_class = NotificationQuerySet
+
+    def for_recipient(self, user) -> NotificationQuerySet[ModelT]:
         return self.get_queryset().for_recipient(user)
 
-    def active(self) -> NotificationQuerySet:
+    def active(self) -> NotificationQuerySet[ModelT]:
         return self.get_queryset().active()
 
-    def archived_bucket(self) -> NotificationQuerySet:
+    def archived_bucket(self) -> NotificationQuerySet[ModelT]:
         return self.get_queryset().archived_bucket()
 
-    def unread(self) -> NotificationQuerySet:
+    def unread(self) -> NotificationQuerySet[ModelT]:
         return self.get_queryset().unread()
 
     def unread_count_for(self, user) -> int:
         return self.get_queryset().unread_count_for(user)
 
-    def banners_for(self, user, obj) -> NotificationQuerySet:
+    def banners_for(self, user, obj) -> NotificationQuerySet[ModelT]:
         return self.get_queryset().banners_for(user, obj)
 
 
@@ -589,8 +587,6 @@ class ChangelogEntryTag(Base):
         PINK = "pink", "Pink"
         ROSE = "rose", "Rose"
 
-    # Instance value. The assignment below is the column.
-    name: str
     name = models.CharField(
         max_length=100,
         unique=True,
@@ -598,7 +594,7 @@ class ChangelogEntryTag(Base):
     )
     colour = models.CharField(
         max_length=20,
-        choices=Colour,
+        choices=Colour.choices,
         default=Colour.DEFAULT,
         help_text="The tag colour. Gyrinx default follows light and dark mode.",
     )
@@ -656,7 +652,7 @@ class FeatureFlag(Base):
     )
     availability = models.CharField(
         max_length=20,
-        choices=Availability,
+        choices=Availability.choices,
         default=Availability.OFF,
         help_text="Off shuts the feature for everyone, the group included.",
     )
