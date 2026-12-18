@@ -5,9 +5,12 @@ two-class form. ``bi bi-`` in prose, ``<code>``, ``{# #}``,
 ``{% comment %}``, or an HTML comment is not a ``class`` attribute.
 ``{% verbatim %}`` is rendered text, so a class there still fails.
 The comment closer is the exact tag ``{% endcomment %}``. A ``{# #}``
-that contains ``{% comment %}`` does not open a block. A ``<`` inside
-``{% %}`` or ``{{ }}`` is not a tag. A ``bi bi-`` inside ``{% %}`` is
-not emitted as a class. ``{{ }}`` is output, so a literal there still fails.
+that contains ``{% comment %}`` does not open a block. A ``<!--`` inside
+either of those comments does not open an HTML comment. A ``class=``
+inside another attribute's quotes is not the element's class. A ``<``
+inside ``{% %}`` or ``{{ }}`` is not a tag. A ``bi bi-`` inside ``{% %}``
+is not emitted as a class. ``{{ }}`` is output, so a literal there still
+fails.
 
 Scan ``*.html`` under ``gyrinx/``, ``n23/``, and ``n26/``.
 """
@@ -92,10 +95,25 @@ def _blank(chars: list[str], start: int, end: int) -> None:
 
 
 def _mask_comments(text: str) -> str:
-    """Spaces out comments. Length and newlines stay, so lines do too."""
+    """Spaces out comments. Length and newlines stay, so lines do too.
+
+    Django comments are found first. A ``<!--`` inside one cannot pair
+    with a later ``-->`` and hide a class the page still renders.
+    """
     chars = list(text)
+    django = _django_comment_spans(text)
+    for start, end in django:
+        _blank(chars, start, end)
     for match in _HTML_COMMENT.finditer(text):
+        if _inside(django, match.start()):
+            continue
         _blank(chars, match.start(), match.end())
+    return "".join(chars)
+
+
+def _django_comment_spans(text: str) -> list[tuple[int, int]]:
+    """``{# #}`` and ``{% comment %}`` interiors, including their closers."""
+    spans: list[tuple[int, int]] = []
     in_comment = False
     body_start = 0
     verbatim_end: str | None = None
@@ -103,7 +121,7 @@ def _mask_comments(text: str) -> str:
         token = match.group(0)
         if token.startswith("{#"):
             if not in_comment and verbatim_end is None:
-                _blank(chars, match.start(), match.end())
+                spans.append((match.start(), match.end()))
             continue
         if token.startswith("{{"):
             continue
@@ -117,14 +135,14 @@ def _mask_comments(text: str) -> str:
             continue
         if in_comment:
             if content == "endcomment":
-                _blank(chars, body_start, match.end())
+                spans.append((body_start, match.end()))
                 in_comment = False
             continue
         word = content.split(None, 1)[0] if content else ""
         if word == "comment":
             in_comment = True
             body_start = match.end()
-    return "".join(chars)
+    return spans
 
 
 def _skip_token(text: str, index: int) -> int | None:
@@ -186,15 +204,50 @@ def _opens_tag(text: str, index: int) -> bool:
 
 
 def _class_values(tag: str, tag_at: int):
-    """``(file offset, value)`` for each closed ``class`` in one tag."""
+    """``(file offset, value)`` for each closed ``class`` in one tag.
+
+    A ``class=`` inside another attribute's quotes is that attribute's
+    text, not the element's class.
+    """
+    quoted = _quoted_spans(tag)
     for match in _CLASS.finditer(tag):
-        if _in_token(tag, match.start()):
+        if _in_token(tag, match.start()) or _inside(quoted, match.start()):
             continue
         quote = match.group(1)
         parsed = _quoted(tag, match.end(), quote)
         if parsed is None:
             continue
         yield tag_at + match.end(), parsed[1]
+
+
+def _quoted_spans(text: str) -> list[tuple[int, int]]:
+    """Interiors of quotes. A quote inside a Django token does not count."""
+    spans: list[tuple[int, int]] = []
+    index = 0
+    limit = len(text)
+    quote = ""
+    start = 0
+    while index < limit:
+        skipped = _skip_token(text, index)
+        if skipped is not None:
+            index = skipped
+            continue
+        char = text[index]
+        if quote:
+            if char == quote:
+                spans.append((start, index))
+                quote = ""
+            index += 1
+            continue
+        if char in "\"'":
+            quote = char
+            start = index + 1
+        index += 1
+    return spans
+
+
+def _inside(spans: list[tuple[int, int]], index: int) -> bool:
+    return any(start <= index < end for start, end in spans)
 
 
 def _in_token(text: str, index: int) -> bool:

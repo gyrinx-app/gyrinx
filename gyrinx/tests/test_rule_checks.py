@@ -1757,3 +1757,18 @@ def test_icon_class_rejects_space_separated_bootstrap_icons(
     assert "n23/core/templates/core/icon.html:2:" in out
     assert "n23/core/templates/core/icon.html:5:" in out
     assert out.count("icon-class: error:") == 2
+
+    code, out = check(
+        {
+            "n23/core/templates/core/icon.html": (
+                '<i class="bi-pencil" title=\'class="bi bi-pencil"\'></i>\n'
+                "{# <!-- #}\n"
+                '<i class="bi bi-trash"></i>\n'
+                "-->\n"
+            )
+        }
+    )
+    assert code == 1
+    assert 'class uses "bi bi-trash"; write "bi-trash".' in out
+    assert "bi-pencil" not in out
+    assert out.count("icon-class: error:") == 1

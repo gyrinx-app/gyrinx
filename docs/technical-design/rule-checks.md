@@ -377,6 +377,7 @@ Cotton UI order, `@setting_group` imports,
 # scripts/rule_checks/rules/raw_markup.py
 ID = "raw-markup"
 
+
 def run(root: Path) -> list[Finding]:
     """Return one Finding per pattern whose count differs from the ceiling."""
 ```
@@ -723,7 +724,9 @@ scripts it deletes. Do not combine them.
     `{% endcomment %}`. A `{# #}` that contains `{% comment %}` does not
     open a block. `{% verbatim %}` is rendered text, so a class there
     still fails. A `bi bi-` inside `{% %}` is not a class token; `{{ }}`
-    is output, so a literal there still fails. `--self-test` uses
+    is output, so a literal there still fails. A `class=` inside another
+    attribute's quotes is not the element's class. A `<!--` inside
+    `{# #}` or `{% comment %}` does not open an HTML comment. `--self-test` uses
     `scripts/rule_checks/examples/icon-class/`. The same `rule-checks`
     hook and ci-checks step run it. The hook's `files` pattern already
     includes `*.html`. `scripts/lint_templates.py` matches the same class
