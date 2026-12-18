@@ -48,7 +48,7 @@ from n26.core.views.permissions import (
 from n26.library.staged import sees_staged
 
 
-def equipment_read(request, gang, miniature=None):
+def equipment_read(request, gang, miniature=None, *, default_scope=""):
     """Build the same initial and refreshed equipment display for this owner."""
     from n26.core.activities import founding_blocks_visit
     from n26.core.browse import offered_choices
@@ -57,7 +57,7 @@ def equipment_read(request, gang, miniature=None):
     from n26.core.render import roster, summarise_roster
 
     data = request.POST if request.method == "POST" else request.GET
-    wanted = data.get("list", "")[:100]
+    wanted = data.get("list", default_scope)[:100]
     section = data.get("section", "")[:100]
     expanded = data.get("owned", "")[:200]
     screen = _screen(

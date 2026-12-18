@@ -285,10 +285,38 @@ class TestStashActions:
         body = response.content.decode()
         dialog = response.context["dialog"]
 
+        panel = response.context["equipment_panel"]
+        assert panel["sheetHref"] == reverse("n26-gang", args=[gang.pk])
+        assert panel["commandHref"] == reverse(
+            "n26-equip-stash-command", args=[gang.pk]
+        )
+        assert panel["dialog"]["assignment"] == str(bolted.pk)
         assert dialog["weapons"] == [{"pk": str(gun.pk), "label": "Autogun (Vex)"}]
         assert "<dialog open" in body
         assert reverse("n26-reassign", args=[bolted.pk]) in body
         assert 'name="to" value="weapon"' in body
+
+    def test_sheet_sale_uses_the_stash_command_once(
+        self, client, tester, gang, kit, endpoint_result
+    ):
+        from uuid import uuid4
+
+        _, sight = kit
+        client.force_login(tester)
+        href = reverse("n26-gang", args=[gang.pk])
+        panel = client.get(href, {"sell": str(sight.pk)}).context["equipment_panel"]
+        data = {
+            "action": "sell",
+            "assignment": str(sight.pk),
+            "list": "stash",
+            "request_key": str(uuid4()),
+        }
+        first = endpoint_result(client.post(panel["commandHref"], data))
+        assert first["outcome"] == "completed"
+        sight.refresh_from_db()
+        assert sight.archived
+        replay = endpoint_result(client.post(panel["commandHref"], data))
+        assert replay["page"]["figures"] == first["page"]["figures"]
 
     def test_something_that_is_not_in_the_stash_opens_nothing(
         self, client, tester, gang, kit

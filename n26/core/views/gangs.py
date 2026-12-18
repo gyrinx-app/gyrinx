@@ -439,6 +439,14 @@ def gang_sheet(request, pk):
         and any(request.GET.get(kind) for kind in DIALOGS)
     ):
         dialog = owned_dialog(request, host)
+    equipment_panel = None
+    if dialog:
+        from n26.core.views.equip_react import equipment_read
+
+        equipment_panel = {
+            **equipment_read(request, gang, default_scope="stash"),
+            "sheetHref": at,
+        }
     return TemplateResponse(
         request,
         "n26/gang_sheet.html",
@@ -499,6 +507,7 @@ def gang_sheet(request, pk):
                 gang, marking or ransoming, status_back
             ),
             "dialog": dialog,
+            "equipment_panel": equipment_panel,
             "budget_notice": budget_notice,
             "tactics_notice": (
                 _campaign_tactics_notice(gang)

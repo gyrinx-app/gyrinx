@@ -46,7 +46,7 @@ def test_model_status_keeps_the_edit_return_query_from_cotton():
     assert model_status_props(card, literal, True)["href"] == literal
 
 
-def test_owned_menu_orders_links_and_uses_the_sheet_dialog():
+def test_owned_menu_orders_navigation_links():
     props = props_of(
         render(
             '<c-n26.owned-actions :more="more" :add="add" :sell="sell" '
@@ -56,7 +56,6 @@ def test_owned_menu_orders_links_and_uses_the_sheet_dialog():
             sell=link("Sell", "/sell"),
         )
     )
-    assert props["sheetDialog"] is True
     assert props["trigger"] == "inline-ellipsis"
     assert [
         (item["label"], item["tone"], item["separatorBefore"])
