@@ -1,5 +1,3 @@
-"""Crew submission messages exist only once a command has a receipt."""
-
 from types import SimpleNamespace
 
 from n26.core.crew_workflow import MESSAGES, Submission

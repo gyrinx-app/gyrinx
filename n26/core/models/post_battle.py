@@ -152,8 +152,6 @@ class PostBattleRevision(Base):
     )
     # Django creates this column from the foreign key. Nothing is assigned here.
     actor_id: int | None
-    # Django creates this from LedgerEvent.post_battle_revision.
-    # Nothing is assigned here.
     ledger_events: RelatedManager[LedgerEvent]
     batch = models.UUIDField(default=uuid4, unique=True)
     inputs = models.JSONField(default=dict)

@@ -517,8 +517,6 @@ def _reverse_stat_advancement(
     if advancement.uses_mod_system:
         return
 
-    # The column is nullable, so a stat advancement can be stored with no
-    # characteristic. Name the one we have; otherwise say "stat".
     stat = advancement.stat_increased
     stat_name = stat.replace("_", " ") if stat else "stat"
     warnings.append(
