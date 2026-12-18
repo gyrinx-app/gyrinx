@@ -7,7 +7,7 @@ Pass gang as any object with the wealth field names. A Gang and a GangSheet both
 
 <c-vars :gang="None" :summary="None" trade_points_href="" credits_href="" class="" />
 
-<div {{ attrs }} class="flex items-center gap-3 {{ class }}">
+<div {{ attrs }} class="flex min-w-0 max-w-full items-center gap-3 max-sm:w-full {{ class }}">
     <c-n26.roster-summary :summary="summary" />
     <c-n26.gang-figures.wealth :sheet="gang" trade_points_href="{{ trade_points_href }}" credits_href="{{ credits_href }}" />
 </div>

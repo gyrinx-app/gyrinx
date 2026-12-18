@@ -15,11 +15,17 @@ export type GangFiguresData = {
 
 export function GangFigures({ data }: { data: GangFiguresData }) {
     const recipe = cotton.gangFigures;
+    // A linked value sits immediately below a help button. Extend both targets
+    // into the figure's side padding and keep all five values on one baseline.
+    const labelClass = data.items.some((item) => item.href)
+        ? `${recipe.label} [&_button]:-mx-1 [&_button]:min-w-6 [&_button]:px-1 [&_button]:py-1`
+        : recipe.label;
     return (
         <div className={recipe.root}>
             <RosterBreakdown roster={data.roster} />
-            <div className={`${recipe.wealth} min-w-0`}>
-                <div className={recipe.scroll}>
+            <div className={recipe.wealth}>
+                {/* Make room for focus outlines above and below the strip. */}
+                <div className={`${recipe.scroll} -my-1 py-1`}>
                     <dl
                         className={recipe.list}
                         aria-label="Gang figures"
@@ -35,9 +41,9 @@ export function GangFigures({ data }: { data: GangFiguresData }) {
                                         : recipe.figure
                                 }
                             >
-                                <dt className={recipe.label}>
+                                <dt className={labelClass}>
                                     <HelpPopover
-                                        label={item.label}
+                                        label={`${item.short} (${item.label})`}
                                         triggerContent={item.short}
                                     >
                                         <p>{item.label}</p>
@@ -54,7 +60,7 @@ export function GangFigures({ data }: { data: GangFiguresData }) {
                                     {item.href ? (
                                         <a
                                             href={item.href}
-                                            className={cotton.linkCurrent[0]}
+                                            className={`${cotton.linkCurrent[0]} -mx-1 inline-block min-w-6 px-1 pb-1 text-center`}
                                             aria-label={
                                                 item.absent || undefined
                                             }
