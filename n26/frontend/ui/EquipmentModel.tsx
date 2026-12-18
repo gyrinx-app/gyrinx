@@ -74,7 +74,7 @@ export function EquipmentBudget({
     if (!model.budget) return null;
     return (
         <>
-            <div className="self-start rounded-box border border-box-border p-3">
+            <div className="w-full min-w-0 rounded-box border border-box-border p-3">
                 <p className="flex items-start gap-1.5 text-sm font-medium">
                     <FoundingMark />
                     {model.budget.title}
@@ -89,7 +89,7 @@ export function EquipmentBudget({
                 </div>
             </div>
             {model.visitLeft !== null && (
-                <div className="self-start rounded-box border border-box-border p-3">
+                <div className="w-full min-w-0 rounded-box border border-box-border p-3">
                     <p className="text-sm font-medium">Trading Post visit</p>
                     <p className="mt-0.5 text-xs text-muted">
                         The visit is open with{" "}
