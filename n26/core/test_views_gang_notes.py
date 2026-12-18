@@ -80,8 +80,6 @@ class TestReadingTheNotes:
         vex, _ = roster
         with operation(gang, actor=tester) as op:
             op.edit_notes(vex, "<script>alert(1)</script><p>fine</p>")
-        # json_script escapes angle brackets in the page, so the raw body
-        # still hides a script that the island would render.
         encoded = json.dumps(notes_props(client.get(notes_url(gang))))
         assert "<script>" not in encoded
         assert "alert(1)" not in encoded
@@ -124,9 +122,6 @@ class TestTheEditAffordance:
     def test_empty_gang_notes_keep_the_model_and_a_gap(
         self, client, tester, gang, make_profile, make_statline
     ):
-        """An owner with model notes and no gang notes gets a gap, not the
-        visitor empty state, and can still open the edit page.
-        """
         profile = make_profile("Ganger", price=0)
         make_statline(profile)
         with operation(gang, actor=tester) as op:
