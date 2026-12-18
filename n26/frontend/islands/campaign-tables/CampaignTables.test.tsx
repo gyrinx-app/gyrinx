@@ -74,7 +74,7 @@ test("keeps the table editor available independently of roll availability", asyn
     render(<CampaignTables {...page} />);
     const box = screen.getByRole("checkbox", { name: "Goliath Territories" });
     const edit = () =>
-        screen.getByRole("link", { name: "Edit table: Goliath Territories" });
+        screen.getByRole("link", { name: "Edit Goliath Territories table" });
     expect((box as HTMLInputElement).checked).toBe(false);
     expect(edit().getAttribute("href")).toBe(
         "/n26/campaigns/dust/tables/goliath/",

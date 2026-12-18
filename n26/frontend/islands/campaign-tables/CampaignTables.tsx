@@ -242,11 +242,11 @@ export function CampaignTables({
                                     {section.offered.map((table) => (
                                         <div
                                             key={table.value}
-                                            className="flex items-center gap-3"
+                                            className="flex flex-col gap-1.5"
                                         >
                                             <CheckboxCard
                                                 wrap
-                                                className="min-w-0 flex-1 break-words"
+                                                className="wrap-anywhere"
                                                 name="open"
                                                 value={table.value}
                                                 label={table.name}
@@ -262,9 +262,11 @@ export function CampaignTables({
                                                 <ButtonLink
                                                     href={table.href}
                                                     size="sm"
-                                                    aria-label={`Edit table: ${table.name}`}
+                                                    className="max-w-full self-end"
                                                 >
-                                                    Edit table
+                                                    <span className="whitespace-normal wrap-anywhere">
+                                                        Edit {table.name} table
+                                                    </span>
                                                 </ButtonLink>
                                             )}
                                         </div>
