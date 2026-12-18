@@ -1,8 +1,15 @@
-import cotton from "../generated/cotton.json";
-import { useId, useRef, useState } from "react";
-import { useAnchoredPlacement, useDismiss } from "./anchoredPanel";
+import { StatusDialog, type StatusDialogData } from "./StatusDialog";
 import { useBusyControl } from "./Busy";
-import { useSheetDialog } from "./useSheetDialog";
+import cotton from "../generated/cotton.json";
+import {
+    useCallback,
+    useEffect,
+    useId,
+    useRef,
+    useState,
+    type MouseEvent,
+} from "react";
+import { useAnchoredPlacement, useDismiss } from "./anchoredPanel";
 import {
     ButtonLink,
     HelpPopover,
@@ -110,28 +117,121 @@ export function ModelStatusLink({
     colour: StoredFacts["statusColour"];
     sheetDialog?: boolean;
 }) {
-    const { pending, openSheetDialog } = useSheetDialog(sheetDialog);
+    const [confirmation, setConfirmation] = useState<{
+        data: StatusDialogData;
+        csrfToken: string;
+    } | null>(null);
+    const [pending, setPending] = useState(false);
     const busyProps = useBusyControl(pending);
-    return label ? (
+    const request = useRef<AbortController | null>(null);
+    const anchor = useRef<HTMLAnchorElement | null>(null);
+    const original = useRef("");
+    const loadConfirmation = useCallback(async () => {
+        const controller = new AbortController();
+        request.current = controller;
+        setPending(true);
+        try {
+            const response = await fetch(href, {
+                headers: { Accept: "application/json" },
+                signal: controller.signal,
+            });
+            if (!response.ok) throw new Error();
+            const payload = await response.json();
+            if (!payload.data || !payload.csrfToken) throw new Error();
+            if (controller.signal.aborted) return;
+            history.replaceState(history.state, "", href);
+            setConfirmation(payload);
+        } catch {
+            if (!controller.signal.aborted) location.assign(href);
+        } finally {
+            if (request.current === controller) request.current = null;
+            if (!controller.signal.aborted) setPending(false);
+        }
+    }, [href]);
+    useEffect(() => {
+        function close() {
+            request.current?.abort();
+            setConfirmation(null);
+            setPending(false);
+        }
+        function reconcile() {
+            close();
+            if (
+                sheetDialog &&
+                new URL(href, location.href).href === location.href
+            ) {
+                const destination = new URL(href, location.href);
+                destination.searchParams.delete("status");
+                destination.searchParams.delete("ransom");
+                original.current = destination.href;
+                void loadConfirmation();
+            }
+        }
+        window.addEventListener("n26:open-model-status", close);
+        window.addEventListener("popstate", reconcile);
+        return () => {
+            request.current?.abort();
+            window.removeEventListener("n26:open-model-status", close);
+            window.removeEventListener("popstate", reconcile);
+        };
+    }, [href, sheetDialog, loadConfirmation]);
+    async function open(event: MouseEvent<HTMLAnchorElement>) {
+        if (
+            !sheetDialog ||
+            event.defaultPrevented ||
+            event.button !== 0 ||
+            event.metaKey ||
+            event.ctrlKey ||
+            event.altKey ||
+            event.shiftKey
+        )
+            return;
+        event.preventDefault();
+        if (request.current) return;
+        window.dispatchEvent(new Event("n26:open-model-status"));
+        anchor.current = event.currentTarget;
+        original.current = location.href;
+        void loadConfirmation();
+    }
+    const link = label ? (
         <a
-            href={href}
-            className={cotton.modelCard.status[colour]}
-            onClick={openSheetDialog}
             {...busyProps}
+            href={href}
+            onClick={open}
+            className={cotton.modelCard.status[colour]}
         >
             {label}
         </a>
     ) : (
         <ButtonLink
+            busy={pending}
             href={href}
+            onClick={open}
             size="xs"
             variant="ghost"
             className={`${cotton.modelCard.compactLink} !text-muted !font-normal`}
-            onClick={openSheetDialog}
-            busy={pending}
         >
             Active
         </ButtonLink>
+    );
+    return (
+        <>
+            {link}
+            {confirmation && (
+                <StatusDialog
+                    {...confirmation}
+                    onDismiss={() => {
+                        history.replaceState(
+                            history.state,
+                            "",
+                            original.current,
+                        );
+                        setConfirmation(null);
+                        anchor.current?.focus();
+                    }}
+                />
+            )}
+        </>
     );
 }
 

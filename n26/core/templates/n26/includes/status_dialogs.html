@@ -1,3 +1,4 @@
+{% load react %}
 {% comment %}
 Render URL-selected status and ransom dialogs in a stable partial-update host.
 status_back is a named destination, edit or empty for the sheet, rather than a return
@@ -5,108 +6,11 @@ URL.
 {% endcomment %}
 <div id="n26-status-dialog-host"
      {% if redrawn %}hx-swap-oob="true"{% endif %}>
-    {% if marking %}
-        {% comment %}
-        Default death equipment handling sends fighter equipment to the stash and loses
-        Vehicle, Brute or Hanger-on equipment.
-        {% endcomment %}
-        <c-n26.dialog title="Mark {{ marking.miniature.name }} as…"
-                      action="{% url 'n26-mark-fighter' marking.miniature.pk %}{% if status_back %}?back={{ status_back }}{% endif %}"
-                      cancel_url="{{ status_cancel_url }}"
-                      submit_label="Save"
-                      :redrawn="redrawn">
-            <c-slot name="lead">
-                A result added from a table sets this on its own. Use this
-                to change it by hand.
-            </c-slot>
-            {% csrf_token %}
-            <c-n26.radio-cards label="Status" name="status">
-                {% for value, label, explains, checked in marking.choices %}
-                    <c-n26.radio-cards.card name="status"
-                                            value="{{ value }}"
-                                            label="{{ label }}"
-                                            description="{{ explains }}"
-                                            :checked="checked"
-                                            :wrap="True" />
-                {% endfor %}
-            </c-n26.radio-cards>
-            {% if marking.stashable %}
-                <c-n26.radio-cards label="If they died, their kit"
-                                   description="Applies only when the status is Dead. Covers the kit you paid for; built-in kit stays with the model."
-                                   name="kit">
-                    <c-n26.radio-cards.card name="kit"
-                                            value="stash"
-                                            label="Goes to the stash"
-                                            description="The rules' default for a fighter."
-                                            :checked="marking.kit_stashed"
-                                            :wrap="True" />
-                    <c-n26.radio-cards.card name="kit"
-                                            value="lost"
-                                            label="Is lost"
-                                            description="The rules' default for a Vehicle, a Brute or a Hanger-on."
-                                            :checked="marking.kit_lost_by_default"
-                                            :wrap="True" />
-                    <c-n26.radio-cards.card name="kit"
-                                            value=""
-                                            label="Stays with the model"
-                                            description="Nothing moves."
-                                            :wrap="True" />
-                </c-n26.radio-cards>
-            {% endif %}
-        </c-n26.dialog>
-    {% endif %}
-    {% if ransoming %}
-        {% comment %}
-        Offer D6 × 10 ransom values and eligible payees. Choosing "Could not pay"
-        records death and sends equipment to the stash. A refused Pay leaves the
-        model held for ransom.
-        {% endcomment %}
-        <c-n26.dialog title="Pay the ransom for {{ ransoming.miniature.name }}"
-                      action="{% url 'n26-pay-ransom' ransoming.miniature.pk %}{% if status_back %}?back={{ status_back }}{% endif %}"
-                      cancel_url="{{ status_cancel_url }}"
-                      submit_label=""
-                      :redrawn="redrawn">
-            <c-slot name="lead">
-                D6 × 10 credits to the gang that captured them. Paid, they come
-                back In Recovery.{% if ransoming.credits is not None %} The gang has {{ ransoming.credits }}¢.{% endif %}
-            </c-slot>
-            {% csrf_token %}
-            <c-n26.radio-cards label="The ransom" name="credits" min="6rem">
-                {% for amount in ransoming.amounts %}
-                    <c-n26.radio-cards.card name="credits" value="{{ amount }}" label="{{ amount }}¢" />
-                {% endfor %}
-            </c-n26.radio-cards>
-            <c-n26.radio-cards label="Paid to" name="to">
-                {% for pk, name in ransoming.payees %}
-                    <c-n26.radio-cards.card name="to" value="{{ pk }}" label="{{ name }}" />
-                {% endfor %}
-                {% comment %}
-                Let the final explanatory payee option span the full grid row.
-                {% endcomment %}
-                <c-n26.radio-cards.card name="to"
-                                        value=""
-                                        label="A gang not on Gyrinx"
-                                        description="The credits leave; nobody here receives them."
-                                        :checked="True"
-                                        :wrap="True"
-                                        class="col-span-full" />
-            </c-n26.radio-cards>
-            {% comment %}
-            Keep paying and failing to pay as separate submit actions without an
-            implicit default.
-            {% endcomment %}
-            <c-slot name="actions">
-                <c-ui.button type="submit"
-                             name="outcome"
-                             value="unpaid"
-                             variant="danger"
-                             size="md">
-                    Could not pay — they die
-                </c-ui.button>
-                <c-ui.button type="submit" name="outcome" value="paid" variant="success" size="md">
-                    Pay
-                </c-ui.button>
-            </c-slot>
-        </c-n26.dialog>
+    {% if sheet_confirmation %}
+        {% react_host "sheet-status" sheet_confirmation %}
+            {% include "n26/includes/status_form.html" %}
+        {% endreact_host %}
+    {% else %}
+        {% include "n26/includes/status_form.html" %}
     {% endif %}
 </div>

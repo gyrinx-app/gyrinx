@@ -1,7 +1,7 @@
 import { render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, expect, it, vi } from "vitest";
-import { StatusDialog } from "./StatusDialog";
+import { StatusDialog } from "../../ui/StatusDialog";
 
 beforeEach(() => {
     HTMLDialogElement.prototype.showModal = function () {
@@ -13,6 +13,14 @@ beforeEach(() => {
 });
 
 it("submits the chosen ransom, payee and the clicked outcome on the existing route", async () => {
+    const fetchCommand = vi
+        .spyOn(globalThis, "fetch")
+        .mockResolvedValue(
+            Response.json(
+                { error: "The gang cannot afford this ransom." },
+                { status: 422 },
+            ),
+        );
     render(
         <StatusDialog
             csrfToken="csrf"
@@ -49,5 +57,12 @@ it("submits the chosen ransom, payee and the clicked outcome on the existing rou
         to: "rivals",
         outcome: "paid",
     });
-    expect(pay.getAttribute("data-busy")).toBe("on");
+    expect((await screen.findByRole("alert")).textContent).toContain(
+        "The gang cannot afford this ransom.",
+    );
+    expect(fetchCommand.mock.calls[0][0]).toBe(form.getAttribute("action"));
+    expect(
+        (fetchCommand.mock.calls[0][1]?.body as FormData).get("outcome"),
+    ).toBe("paid");
+    fetchCommand.mockRestore();
 });

@@ -33,7 +33,7 @@ import {
     RulePicker,
     SkillPicker,
 } from "./Fields";
-import { StatusDialog } from "./StatusDialog";
+import { StatusDialog } from "../../ui/StatusDialog";
 import type { FighterEditProps } from "./types";
 import { useFighterEdit } from "./useFighterEdit";
 

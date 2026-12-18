@@ -17,12 +17,43 @@ def status_dialog_props(request, miniature):
         return None
 
     if mark:
-        marking = _marking_for(miniature)
+        return confirmation_props(marking=_marking_for(miniature), back="edit")
+    return confirmation_props(
+        ransoming=_ransoming_for(gang, miniature), back="edit"
+    ) or ransom_recovery_props(gang, miniature, back="edit")
+
+
+def ransom_recovery_props(gang, miniature, *, back):
+    """A settled payment can outlive the response and the normal ransom dialog."""
+    from n26.core.models import EquipReceipt
+    from n26.core.views.gangs import Ransoming, _payees
+
+    if not EquipReceipt.objects.filter(
+        gang=gang,
+        actor_id=gang.owner_id,
+        payload__format="ransom",
+        payload__model=str(miniature.pk),
+    ).exists():
+        return None
+    data = confirmation_props(
+        ransoming=Ransoming(miniature, _payees(gang), None), back=back
+    )
+    return {**data, "recoveryOnly": True} if data else None
+
+
+def confirmation_props(*, marking=None, ransoming=None, back=""):
+    confirmation = marking or ransoming
+    if confirmation is None:
+        return None
+    miniature = confirmation.miniature
+    key = str(miniature.pk)
+    suffix = "?back=edit" if back == "edit" else ""
+    if marking:
         return {
             "kind": "status",
-            "action": reverse("n26-mark-fighter", args=[key]) + "?back=edit",
+            "action": reverse("n26-mark-fighter", args=[key]) + suffix,
             "title": f"Mark {miniature.name} as…",
-            "lead": "Table results can set status automatically. Use this form to change it by hand.",
+            "lead": "A result added from a table sets this on its own. Use this to change it by hand.",
             "statuses": [
                 {"value": value, "label": label, "description": detail}
                 for value, label, detail, _ in marking.choices
@@ -33,15 +64,14 @@ def status_dialog_props(request, miniature):
             else None,
         }
 
-    ransoming = _ransoming_for(gang, miniature)
     if ransoming is None:
         return None
-    lead = "Pay D6 × 10 credits to the gang that captured this model. The model returns In Recovery."
+    lead = "D6 × 10 credits to the gang that captured them. Paid, they come back In Recovery."
     if ransoming.credits is not None:
         lead += f" The gang has {ransoming.credits}¢."
     return {
         "kind": "ransom",
-        "action": reverse("n26-pay-ransom", args=[key]) + "?back=edit",
+        "action": reverse("n26-pay-ransom", args=[key]) + suffix,
         "title": f"Pay the ransom for {miniature.name}",
         "lead": lead,
         "amounts": list(ransoming.amounts),

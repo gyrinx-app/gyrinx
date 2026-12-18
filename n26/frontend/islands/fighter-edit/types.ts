@@ -14,7 +14,7 @@ import type { ModelScreenTab } from "../../ui/ModelScreenTabs";
 import type { PickListProps } from "../../ui/PickList";
 import type { RichTextFieldProps } from "../../ui/RichTextField";
 import type { FighterActivityData } from "./Activity";
-import type { StatusDialogData } from "./StatusDialog";
+import type { StatusDialogData } from "../../ui/StatusDialog";
 
 export type EditSection = "notes" | "lore" | "picture" | "details";
 
