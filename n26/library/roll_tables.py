@@ -2,7 +2,16 @@
 
 from django.core.exceptions import ValidationError
 
-from n26.library.models import Action, Counter, Dice, Picklist, RollResult
+from n26.library.models import (
+    Action,
+    Counter,
+    Dice,
+    Pickable,
+    Picklist,
+    Profile,
+    RollResult,
+    SlotType,
+)
 
 DICE = (Dice.D3, Dice.D6, Dice.TWO_D6)
 
@@ -33,6 +42,55 @@ def _number(value):
     return number
 
 
+def _replacement(result, previous, choice):
+    from n26.library.forms import statline_form_for
+
+    rows = _rows(result.get("statRolls", []))
+    if not result.get("replacement"):
+        if rows:
+            raise ValidationError(
+                "Choose the replacement profile before setting its characteristics."
+            )
+        return None, []
+    if not previous:
+        raise ValidationError(
+            "Choose the previous action whose participant will be replaced."
+        )
+    profile = choice(Profile, result["replacement"], "replacement profile")
+    if not rows:
+        return profile, []
+    form = statline_form_for(profile.statline_type)
+    cells = {str(c.stat_id): c for c in form.type_stats}
+    rolls = []
+    seen = set()
+    for row in rows:
+        key = row.get("stat")
+        if not isinstance(key, str) or key not in cells or key in seen:
+            raise ValidationError(
+                "Choose a different characteristic from the replacement profile for each roll."
+            )
+        seen.add(key)
+        values = row.get("values")
+        if (
+            not isinstance(values, list)
+            or len(values) != 6
+            or not all(isinstance(v, str) and v.strip() for v in values)
+        ):
+            raise ValidationError("Enter a value for each face of the D6.")
+        rolls.append(
+            {"cell": str(cells[key].pk), "values": [v.strip() for v in values]}
+        )
+    for face in range(6):
+        check = form(
+            {cells[row["stat"]].field_name: row["values"][face] for row in rows}
+        )
+        if not check.is_valid():
+            raise ValidationError(
+                "Check the characteristic values for the replacement."
+            )
+    return profile, rolls
+
+
 def compile_table(spec, choice):
     from n26.library import authoring
 
@@ -54,6 +112,20 @@ def compile_table(spec, choice):
     if previous and previous.timing != Action.Timing.POST_CYCLE:
         raise ValidationError(
             "Choose a post-cycle action for the previous participant."
+        )
+    match_when = (
+        choice(Pickable, spec["matchWhen"], "gang pick")
+        if spec.get("matchWhen")
+        else None
+    )
+    match_slot = (
+        choice(SlotType, spec["matchSlot"], "selection type")
+        if spec.get("matchSlot")
+        else None
+    )
+    if (match_when and not match_slot) or (match_slot and not picklist):
+        raise ValidationError(
+            "Choose both a gang picklist and a selection type for the reminder."
         )
     modifiers = []
     for row in _rows(spec.get("modifiers", [])):
@@ -149,7 +221,12 @@ def compile_table(spec, choice):
         effect = result.get("gangEffect", "")
         if effect not in RollResult.GangEffect.values or (effect and not picklist):
             raise ValidationError("Choose a gang picklist before changing a selection.")
-        results.append((name, bands, changes, effect))
+        profile, rolls = _replacement(result, previous, choice)
+        if profile and any(participant for _, _, participant in changes):
+            raise ValidationError(
+                "A result cannot reward and replace the same participant."
+            )
+        results.append((name, bands, changes, effect, profile, rolls))
     expected = -float("inf")
     for low, high in sorted(intervals):
         if low != expected:
@@ -160,5 +237,11 @@ def compile_table(spec, choice):
     if expected != float("inf"):
         raise ValidationError("Include both an upper and a lower open-ended result.")
     return authoring.roll_for_result(
-        dice, modifiers, results, gang_picklist=picklist, participant_action=previous
+        dice,
+        modifiers,
+        results,
+        gang_picklist=picklist,
+        participant_action=previous,
+        match_slot_type=match_slot,
+        match_when=match_when,
     )

@@ -497,6 +497,9 @@ it("retains shared conditions and independent reward dice after review", async (
     const { container } = render(
         <ActionBuilder
             {...props}
+            postCycleActions={[{ value: "scout", label: "Scout" }]}
+            profiles={[{ value: "recruit", label: "Recruit" }]}
+            stats={[{ value: "strength", label: "Strength" }]}
             draft={JSON.stringify({
                 name: "Scavenge",
                 useMode: "free",
@@ -511,6 +514,21 @@ it("retains shared conditions and independent reward dice after review", async (
     );
     await user.click(screen.getByText("Add result"));
     await user.type(screen.getByLabelText("Result 1"), "Empty");
+    await user.selectOptions(
+        screen.getByRole("combobox", { name: "Previous action" }),
+        "scout",
+    );
+    await user.selectOptions(
+        screen.getByRole("combobox", { name: "Previous participant" }),
+        "recruit",
+    );
+    await user.click(screen.getByText("Add characteristic"));
+    await user.selectOptions(
+        screen.getByRole("combobox", { name: "Characteristic 1" }),
+        "strength",
+    );
+    for (let i = 1; i <= 6; i++)
+        await user.type(screen.getByLabelText("On " + i), String(i));
     await user.click(screen.getByText("Add another condition"));
     await user.type(screen.getAllByLabelText("Roll total")[1]!, "1");
     await user.click(screen.getByText("Add result"));
@@ -523,5 +541,9 @@ it("retains shared conditions and independent reward dice after review", async (
     )!.value;
     const results = JSON.parse(draft).outcomes[0].table.results;
     expect(results[0].bands).toHaveLength(2);
+    expect(results[0].replacement).toBe("recruit");
+    expect(results[0].statRolls).toEqual([
+        { stat: "strength", values: ["1", "2", "3", "4", "5", "6"] },
+    ]);
     expect(results[1].changes[0].dice).toBe("d6");
 });

@@ -485,6 +485,22 @@ class RollForResult(Content):
         related_name="+",
         db_index=False,
     )
+    match_when = models.ForeignKey(
+        "library.Pickable",
+        null=True,
+        blank=True,
+        db_index=False,
+        on_delete=models.PROTECT,
+        related_name="+",
+    )
+    match_slot_type = models.ForeignKey(
+        "library.SlotType",
+        null=True,
+        blank=True,
+        db_index=False,
+        on_delete=models.PROTECT,
+        related_name="+",
+    )
     results: ModelObjects[RollResult]
 
     def __str__(self):
@@ -500,6 +516,15 @@ class RollResult(Content):
     )
     name = models.CharField(max_length=200)
     bands = models.JSONField()
+    replacement_profile = models.ForeignKey(
+        "library.Profile",
+        null=True,
+        blank=True,
+        db_index=False,
+        on_delete=models.PROTECT,
+        related_name="+",
+    )
+    replacement_rolls = models.JSONField(blank=True, null=True)
 
     class GangEffect(models.TextChoices):
         KEEP = "", "Keep current selection"

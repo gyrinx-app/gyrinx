@@ -2861,9 +2861,10 @@ def _imported(pack=None):
     spared |= visit_foundation_modifiers()
     # Authored weapon outcomes survive catalogue refreshes with their references.
     weapon_outcomes = ModifyWeaponProfile.objects.all()
+    from n26.library.lead_ritual import foundation_modifiers as ritual_modifiers
     from n26.library.ritual_focus import foundation_modifiers as focus_modifiers
 
-    spared |= focus_modifiers()
+    spared |= focus_modifiers() | ritual_modifiers()
     from n26.library.death_rites import foundation_modifiers as conversion_modifiers
 
     spared |= Q(pk__in=conversion_modifiers())

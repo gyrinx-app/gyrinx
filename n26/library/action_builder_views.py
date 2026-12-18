@@ -36,19 +36,16 @@ from n26.library.models import (
     Slot,
     SlotType,
     Stat,
+    StatlineTypeStat,
     Subtype,
     Trait,
     Weapon,
 )
 
 
-def _options(model, *conditions, **filters):
-    return [
-        {
-            "value": str(row.pk),
-            "label": getattr(row, "authoring_label", None) or str(row),
-        }
-        for row in model.objects.outside_campaign_packs()
+def _available(model, *conditions, **filters):
+    return (
+        model.objects.outside_campaign_packs()
         .unarchived()
         .filter(
             *conditions,
@@ -57,7 +54,34 @@ def _options(model, *conditions, **filters):
             pack__owner__isnull=True,
             **filters,
         )
+    )
+
+
+def _options(model, *conditions, **filters):
+    return [
+        {
+            "value": str(row.pk),
+            "label": getattr(row, "authoring_label", None) or str(row),
+        }
+        for row in _available(model, *conditions, **filters)
     ]
+
+
+def _profile_options():
+    stats = {}
+    for shape, stat in _available(StatlineTypeStat).values_list(
+        "statline_type_id", "stat_id"
+    ):
+        stats.setdefault(str(shape), []).append(str(stat))
+    profiles = [
+        {
+            "value": str(row.pk),
+            "label": getattr(row, "authoring_label", None) or str(row),
+            "shape": str(row.profile_type.statline_type_id),
+        }
+        for row in _available(Profile).select_related("profile_type")
+    ]
+    return {"profiles": profiles, "profileStats": stats}
 
 
 def weapon_options():
@@ -364,11 +388,12 @@ def new_action(request):
                 "effectBundles": _options(Hidden),
                 "injuryResults": _options(Pickable, slot_type__is_lasting_effect=True),
                 "gangPicklists": _options(Picklist),
+                "gangPicks": _options(Pickable, slot_type__is_lasting_effect=False),
                 "postCycleActions": _options(Action, timing=Action.Timing.POST_CYCLE),
                 "statuses": [
                     {"value": value, "label": label} for value, label in Status.choices
                 ],
-                "profiles": _options(Profile),
+                **_profile_options(),
                 "subtypes": _options(Subtype),
                 "equippedRanged": {
                     "weaponSection": str(preset_section.pk),

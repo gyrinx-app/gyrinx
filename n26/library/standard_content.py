@@ -14,7 +14,13 @@ from dataclasses import dataclass
 from django.core.exceptions import ValidationError
 from django.db import transaction
 
-from n26.library import death_rites, enhance_weapon, modify_mount, ritual_focus
+from n26.library import (
+    death_rites,
+    enhance_weapon,
+    lead_ritual,
+    modify_mount,
+    ritual_focus,
+)
 from n26.library.models.profile import TYPE_NAMES
 from n26.write_pause import guarded_write
 
@@ -4295,6 +4301,13 @@ STANDARD_CONTENT = {
             help="Give fighters in Chaos Helot Cults and Chaos Corrupted gangs the action to serve as the focus of a ritual.",
             check=ritual_focus.check,
             create=ritual_focus.create,
+        ),
+        StandardContent(
+            key=lead_ritual.KEY,
+            name=lead_ritual.NAME,
+            help="Give leaders in Chaos Helot Cults and Chaos Corrupted gangs a ritual roll. Import the cult’s Chaos Spawn profile and the Chaos God and variant choices to complete setup.",
+            check=lead_ritual.check,
+            create=lead_ritual.create,
         ),
         StandardContent(
             key="death-rites",

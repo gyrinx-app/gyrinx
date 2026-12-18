@@ -205,6 +205,19 @@ class TestTheSeedsThemselves:
             )
         elif key == "overcharge":
             request.getfixturevalue("make_profile")("Ammo-jack")
+        elif key == "lead-ritual":
+            from n26.library import authoring, ritual_focus
+            from n26.library.models import ProfileType
+
+            ritual_focus.create()
+            cult, _ = ritual_focus._carriers()
+            authoring.create_profile(
+                "Chaos Spawn", ProfileType.objects.get(name="Fighter"), cult
+            )
+            authoring.create_pickable(
+                "Chaos Corrupted", authoring.create_slot_type("Variant")
+            )
+            authoring.create_slot_type("Chaos God")
         elif key == "ritual-focus":
             from n26.library import authoring
 
@@ -983,3 +996,44 @@ def test_existing_bionics_and_unseeded_death_rites_with_catalogue(
     for item in (action, conversion):
         item.refresh_from_db()
         assert item.warn_selected_fighter_action is False
+
+
+def test_lead_ritual_waits_for_cult_profile_and_resumes_after_variant_import(
+    default_pack,
+):
+    from n26.library import authoring, lead_ritual, ritual_focus
+    from n26.library.models import Action, ProfileType
+
+    lead_ritual.create()
+    assert lead_ritual.check() == (0, 3)
+    cult, _ = ritual_focus._carriers()
+    fighter = ProfileType.objects.get(name="Fighter")
+    authoring.create_profile(
+        "Chaos Spawn",
+        fighter,
+        authoring.create_gang_type("Other cult"),
+        qualifier="Other",
+    )
+    lead_ritual.create()
+    assert not Action.objects.filter(foundation_key=lead_ritual.KEY).exists()
+    spawn = authoring.create_profile("Chaos Spawn", fighter, cult, price=130)
+    lead_ritual.create()
+    assert lead_ritual.check() == (2, 3)
+    ritual = Action.objects.get(foundation_key=lead_ritual.KEY)
+    authoring.revise(ritual, name="Invoke")
+    variant = authoring.create_pickable(
+        "Chaos Corrupted", authoring.create_slot_type("Variant")
+    )
+    slot = authoring.create_slot_type("Chaos God")
+    authoring.create_pickable("Blood God", slot)
+    lead_ritual.create()
+    lead_ritual.create()
+    assert lead_ritual.check() == (3, 3)
+    ritual.refresh_from_db()
+    assert ritual.name == "Invoke"
+    table = ritual.outcomes.get().outcome.roll_for_result
+    assert table.match_when == variant
+    assert table.match_slot_type == slot
+    assert table.gang_picklist.members.count() == 4
+    assert table.results.get(name="Unworthy").replacement_profile == spawn
+    assert len(table.results.get(name="Unworthy").replacement_rolls) == 7
