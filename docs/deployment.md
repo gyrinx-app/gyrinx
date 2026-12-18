@@ -101,7 +101,7 @@ PATREON_HOOK_SECRET=patreon_webhook_secret
 
 ### Migrations
 
-In apply mode the release job takes an exclusive PostgreSQL advisory lock, runs all forward migrations, checks for outstanding leaves and ensures the administrator exists. Keep all changes compatible with the serving revision and its rollback target. Track automated enforcement in [#3635](https://github.com/gyrinx-app/gyrinx/issues/3635).
+In apply mode the release job takes an exclusive PostgreSQL advisory lock, runs all forward migrations, checks for outstanding leaves and ensures the administrator exists. Keep all changes compatible with the serving revision and its rollback target. Pre-commit and CI Checks run `check_migration_safety` on new migrations, and Migration Watch runs main's application code against the upgraded database. See [Rolling deployment safety](developing-gyrinx/models-and-database.md#rolling-deployment-safety).
 
 ### Database Backups
 

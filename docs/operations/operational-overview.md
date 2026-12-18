@@ -8,11 +8,7 @@ This was a decision to help mitigate operational overheads. Google Cloud Run sca
 At time of writing, there is only one environment (production). In future, we may expand this to have a staging environment for testing features before they launch.
 {% endhint %}
 
-The application is deployed via Google Cloud Build. This deployment process is run directly out of GitHub when code is pushed or merged into main. The database is Postgres and migrations are run when the Docker container spins up in Google Cloud Run.
-
-{% hint style="info" %}
-_There is a potential bug here where if two containers span up at the same time, the migrations could be run simultaneously. This is something to fix in the future._
-{% endhint %}
+The application is deployed via Google Cloud Build. This deployment process is run directly out of GitHub when code is pushed or merged into main. The database is Postgres. Cloud Build runs database setup and migrations in a Cloud Run release job (`release_database`) before promoting the new revision. Web containers do not run migrations on startup. A conditional write to the private release record keeps one release in progress, and the job holds a PostgreSQL session advisory lock. See [Deployment](../deployment.md).
 
 In front of the application, we have Google Cloud's load balancing offering CDN capabilities.
 
