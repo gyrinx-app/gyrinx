@@ -44,6 +44,7 @@ def test_release_lock_excludes_a_second_session_and_cleans_up():
         assert other.execute(
             "SELECT pg_try_advisory_lock(hashtext('gyrinx.release_database'))"
         ).fetchone()[0]
+        other.execute("SELECT pg_advisory_unlock(hashtext('gyrinx.release_database'))")
 
 
 def test_lock_writes_are_conditional(monkeypatch):
@@ -229,6 +230,53 @@ def test_stale_candidate_cannot_claim(monkeypatch):
     with pytest.raises(RuntimeError, match="main HEAD"):
         lock.acquire("build", "b" * 40, "image")
     lock.write.assert_not_called()
+
+
+@pytest.mark.django_db(transaction=True)
+def test_release_lock_is_free_before_its_session_closes(monkeypatch):
+    import psycopg
+    from django.db.utils import DataError
+
+    database = connection.settings_dict["NAME"]
+    held_at_close = {}
+    release_session = {}
+    real_close = psycopg.Connection.close
+
+    def close(self):
+        # Socket close returns before the backend drops session locks, so the
+        # lock has to be gone before close runs.
+        if (
+            release_session.get("session") is self
+            and "held" not in held_at_close
+            and not self.closed
+        ):
+            with psycopg.connect(**connection.get_connection_params()) as probe:
+                acquired = probe.execute(
+                    "SELECT pg_try_advisory_lock(hashtext('gyrinx.release_database'))"
+                ).fetchone()[0]
+                if acquired:
+                    probe.execute(
+                        "SELECT pg_advisory_unlock(hashtext('gyrinx.release_database'))"
+                    )
+                held_at_close["held"] = not acquired
+        return real_close(self)
+
+    monkeypatch.setattr(psycopg.Connection, "close", close)
+
+    def hold(abort_statement):
+        with release_lock(database):
+            release_session["session"] = connection.connection
+            if abort_statement:
+                connection.set_autocommit(False)
+                with pytest.raises(DataError):
+                    with connection.cursor() as cursor:
+                        cursor.execute("SELECT 1/0")
+        assert held_at_close["held"] is False
+        held_at_close.clear()
+        release_session.clear()
+
+    hold(False)
+    hold(True)
 
 
 @pytest.mark.django_db(transaction=True)
