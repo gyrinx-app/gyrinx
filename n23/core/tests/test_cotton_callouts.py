@@ -79,6 +79,7 @@ def test_icon_override(render):
     assert len(icons) == 1
     classes = _classes(icons[0])
     assert "bi-dice-6" in classes and "bi-info-circle" not in classes
+    assert icons[0].get("aria-hidden") == "true"
 
 
 def test_iconless_alert_renders_the_slot_without_an_icon(render):
@@ -109,7 +110,30 @@ def test_dismissible_alert(render):
     button = alert.find("button")
     assert button is not None and button.get("type") == "button"
     assert button.get("data-bs-dismiss") == "alert"
+    assert "btn-close" in _classes(button)
+    assert "alert-dismissible" in _classes(alert)
     assert (button.get("aria-label") or "").strip() or button.get_text(strip=True)
+
+
+@pytest.mark.parametrize(
+    "variant,icon",
+    [
+        ("success", "bi-check-lg"),
+        ("danger", "bi-exclamation-triangle"),
+        ("warning", "bi-exclamation-triangle"),
+        ("info", "bi-info-circle"),
+        ("secondary", "bi-info-circle"),
+        ("primary", "bi-info-circle"),
+    ],
+)
+def test_icon_follows_the_variant(render, variant, icon):
+    """The variant picks one icon. The alert's other classes are not pinned."""
+    icons = callout(render, f'<c-callout variant="{variant}">x</c-callout>').find_all(
+        "i"
+    )
+    assert len(icons) == 1
+    assert icon in _classes(icons[0])
+    assert icons[0].get("aria-hidden") == "true"
 
 
 def test_unknown_variant_degrades_rather_than_blanking(render):
@@ -147,6 +171,13 @@ def test_caller_role_replaces_rather_than_duplicating(render):
 # --------------------------------------------------------------------------
 
 
+def test_compact_box_uses_tighter_padding(render):
+    default = _classes(_root(render("<c-box>x</c-box>")))
+    compact = _classes(_root(render("<c-box compact>x</c-box>")))
+    assert "p-3" in default and "p-2" not in default
+    assert "p-2" in compact and "p-3" not in compact
+
+
 def test_box_never_acquires_a_variant(render):
     """A variant prop must not turn the neutral box into a second alert."""
     out = render('<c-box variant="danger">x</c-box>')
@@ -167,6 +198,28 @@ def test_box_forwards_id_and_style(render):
 # --------------------------------------------------------------------------
 
 
+def test_note_icon_class_colours_the_icon_only(render):
+    """icon_class paints the icon. It does not tint the note border."""
+    note = _root(render('<c-note icon="warning" icon_class="text-warning">x</c-note>'))
+    icon = note.find("i")
+    assert {"bi-exclamation-triangle", "text-warning"} <= _classes(icon)
+    assert "border-warning" not in _classes(note)
+
+
+def test_note_tint_is_opt_in(render):
+    plain = _classes(_root(render('<c-note variant="warning">x</c-note>')))
+    tinted = _classes(_root(render('<c-note variant="warning" tinted>x</c-note>')))
+    assert "border-warning" in plain and "bg-warning-subtle" not in plain
+    assert "bg-warning-subtle" in tinted
+
+
+def test_note_roomy_uses_roomier_padding(render):
+    default = _classes(_root(render('<c-note icon="warning">x</c-note>')))
+    roomy = _classes(_root(render('<c-note roomy icon="warning">x</c-note>')))
+    assert "p-2" in default and "p-3" not in default
+    assert "p-3" in roomy and "p-2" not in roomy
+
+
 def test_note_align_is_a_prop_not_a_class(render):
     """Two align-items utilities would let Bootstrap source order pick the winner."""
     classes = _classes(
@@ -184,7 +237,9 @@ def test_note_action_slot_stays_outside_the_body(render):
         )
     )
     link = root.find("a", href="/u")
+    icon = root.find("i")
     body = root.find("strong").parent
+    assert icon is not None and "bi-archive" in _classes(icon)
     assert link is not None and link.parent is root
     assert body.name == "div" and body.parent is root and link not in body.descendants
     assert body.get_text(strip=True) == "Archived."
