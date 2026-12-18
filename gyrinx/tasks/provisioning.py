@@ -4,11 +4,17 @@ import os
 import random
 import time
 from concurrent.futures import ThreadPoolExecutor
+from typing import TypedDict
 
 from django.conf import settings
 from google.api_core.exceptions import Aborted, AlreadyExists, Conflict, NotFound
 from google.cloud import pubsub_v1, scheduler_v1
-from google.protobuf import duration_pb2
+
+# duration_pb2.Duration is injected by the protobuf builder and is not a
+# static attribute, so ty cannot see it. from_seconds(n) is that message
+# when n is a whole number of seconds.
+from google.protobuf.duration import from_seconds
+from google.pubsub_v1.types.pubsub import PushConfig, RetryPolicy, Subscription
 
 from gyrinx.tasks.config import expected_push_service_account
 from gyrinx.tasks.registry import get_all_tasks
@@ -22,6 +28,13 @@ SCHEDULER_JOB_PREFIX = "gyrinx-scheduler"
 PROVISION_MAX_WORKERS = 8
 
 CONFLICT_RETRIES = 2
+
+
+class _SubscriptionUpdate(TypedDict):
+    name: str
+    push_config: PushConfig
+    ack_deadline_seconds: int
+    retry_policy: RetryPolicy
 
 
 def get_service_url() -> str:
@@ -90,9 +103,9 @@ def _provision_task(
     except AlreadyExists:
         logger.debug(f"Topic exists: {route.topic_name}")
 
-    push_config = pubsub_v1.types.PushConfig(
+    push_config = PushConfig(
         push_endpoint=push_endpoint,
-        oidc_token=pubsub_v1.types.PushConfig.OidcToken(
+        oidc_token=PushConfig.OidcToken(
             service_account_email=service_account,
             audience=service_url,
         ),
@@ -125,10 +138,10 @@ def _update_subscription_tolerating_conflict(
     subscriber: pubsub_v1.SubscriberClient,
     subscription_path: str,
     subscription_name: str,
-    push_config,
+    push_config: PushConfig,
     route: TaskRoute,
-):
-    desired = {
+) -> None:
+    desired: _SubscriptionUpdate = {
         "name": subscription_path,
         "push_config": push_config,
         "ack_deadline_seconds": route.ack_deadline,
@@ -160,7 +173,7 @@ def _update_subscription_tolerating_conflict(
             time.sleep(0.25 * (2**attempt) + random.uniform(0, 0.25))  # nosec B311
 
 
-def _diff_against_live(desired: dict, live) -> list[str]:
+def _diff_against_live(desired: _SubscriptionUpdate, live: Subscription) -> list[str]:
     want_push = desired["push_config"]
     want_retry = desired["retry_policy"]
     live_push, live_retry = live.push_config, live.retry_policy
@@ -188,10 +201,10 @@ def _report_unsettled_conflict(
     subscriber: pubsub_v1.SubscriberClient,
     subscription_path: str,
     subscription_name: str,
-    desired: dict,
+    desired: _SubscriptionUpdate,
     route: TaskRoute,
     error: Exception,
-):
+) -> None:
     try:
         live = subscriber.get_subscription(request={"subscription": subscription_path})
     except Exception as read_error:
@@ -227,10 +240,10 @@ def _report_unsettled_conflict(
     track("task_provisioning_conflict", task_name=route.name, verified=True)
 
 
-def route_retry_policy(route: TaskRoute) -> pubsub_v1.types.RetryPolicy:
-    return pubsub_v1.types.RetryPolicy(
-        minimum_backoff=duration_pb2.Duration(seconds=route.min_retry_delay),
-        maximum_backoff=duration_pb2.Duration(seconds=route.max_retry_delay),
+def route_retry_policy(route: TaskRoute) -> RetryPolicy:
+    return RetryPolicy(
+        minimum_backoff=from_seconds(route.min_retry_delay),
+        maximum_backoff=from_seconds(route.max_retry_delay),
     )
 
 
@@ -348,8 +361,8 @@ def _provision_scheduler_job(
     # Scheduler retries publishing to Pub/Sub independently of subscription delivery retries.
     retry_config = scheduler_v1.RetryConfig(
         retry_count=3,
-        min_backoff_duration=duration_pb2.Duration(seconds=5),
-        max_backoff_duration=duration_pb2.Duration(seconds=300),
+        min_backoff_duration=from_seconds(5),
+        max_backoff_duration=from_seconds(300),
     )
 
     job = scheduler_v1.Job(
