@@ -54,7 +54,7 @@ def test_nested_ticks_and_meta_are_data_drawn_twice():
     )
     html = render(
         '<c-n26.checkbox-card name="fighters" value="vex" label="Vex" '
-        'description="D6" meta="85¢" :items="weapons" />',
+        'description="D6" meta="85¢" :checked="True" :items="weapons" />',
         weapons=weapons,
     )
     host, props = island(html)
@@ -63,8 +63,10 @@ def test_nested_ticks_and_meta_are_data_drawn_twice():
     root = host.find("input", attrs={"name": "fighters"})
 
     assert host.has_attr("data-react-fallback")
+    assert props["checked"] is True
     assert props["description"] == "D6"
     assert root["value"] == "vex"
+    assert root.has_attr("checked")
     assert props["meta"] == "85¢"
     assert props["items"] == [
         {
