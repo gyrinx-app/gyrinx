@@ -231,7 +231,7 @@ Cards are NOT for: info panels, form wrappers, action confirmations, campaign de
 
 ## Feedback (Alerts)
 
-Use `alert alert-icon` everywhere. Add/remove `alert-dismissible` based on context. Content uses body font size (no `alert-heading` size inflation).
+Use `alert alert-icon` everywhere. `python scripts/rule_checks.py alert-icon` rejects a colour `alert-*` that omits `alert-icon` where the Gyrinx Bootstrap sheet is loaded (`n23/`, `gyrinx/templates/cotton/`, `gyrinx/templates/platform/includes/`, and `gyrinx/pages/templates/pages/`). `.alert-icon` is the flex layout that pins the icon. N26 uses `c-ui.alert` and is not scanned. A page that extends `account/` or `admin/` is not scanned. `gyrinx/templates/500.html` loads Bootstrap from a CDN, which has no `.alert-icon`. `gyrinx/templates/platform/includes/site_banner.html` keeps its own `hstack` row. Add/remove `alert-dismissible` based on context. Content uses body font size (no `alert-heading` size inflation).
 
 ```html
 <div class="alert alert-danger alert-icon" role="alert">

@@ -1,0 +1,20 @@
+<div class="alert alert-danger alert-icon" role="alert">
+    <i class="bi-exclamation-triangle" aria-hidden="true"></i>
+    <div>Error</div>
+</div>
+<div class="alert alert-{{ variant }} alert-icon" role="alert">Dynamic</div>
+<div class="alert alert-dismissible fade show" role="alert">No colour</div>
+<div class="alert-icon" role="alert">Layout only</div>
+<p>
+    Use
+    <code>alert-icon</code>
+    not
+    <code>class="alert alert-danger"</code>.
+</p>
+{# class="alert alert-danger" #}
+{% comment %}
+    <div class="alert alert-warning"></div>
+{% endcomment %}
+<!-- <div class="alert alert-info"></div> -->
+<div class="alert {% if tone == 'alert-danger' %}on{% endif %} alert-icon"></div>
+<div class="{{ alert_danger|yesno:'alert-icon,fw-bold' }}"></div>

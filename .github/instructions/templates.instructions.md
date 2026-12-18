@@ -122,6 +122,17 @@ not work — so they will not show up in manual testing.
   not scanned. `gyrinx/templates/500.html` loads Bootstrap from a CDN, which has
   no `fs-7`. `<small>`, `btn-sm`, and `form-control-sm` are other tokens.
   The design-system comparison row stays.
+- **Colour alerts use `alert-icon`.** `.alert-icon` pins the icon and lets
+  the body wrap beside it.
+  `python scripts/rule_checks.py alert-icon` rejects a colour `alert-*`
+  that omits `alert-icon` in a `class` attribute where that sheet is
+  loaded: HTML under `n23/`, `gyrinx/templates/cotton/`,
+  `gyrinx/templates/platform/includes/`, and
+  `gyrinx/pages/templates/pages/`. N26 uses `c-ui.alert` and is not
+  scanned. An `{% extends %}` of `account/` or `admin/` is not scanned.
+  `gyrinx/templates/500.html` loads Bootstrap from a CDN, which has no
+  `.alert-icon`. `site_banner.html` keeps its own `hstack` row.
+  `alert-dismissible` is not a colour. Prefer `<c-callout>`.
 - **De-emphasised text uses `text-secondary`.** Bootstrap `.text-muted` is
   the deprecated utility `var(--bs-secondary-color)`. On the screen sheet
   that variable is `lighten($secondary, 15%)` in light mode.
