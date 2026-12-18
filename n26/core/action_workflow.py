@@ -121,7 +121,9 @@ def fighter_for(actor, pk, *, recover=False, target=None):
         )
     except ValidationError:
         raise Http404("No such model") from None
-    if not recover and (fighter.membership.archived or fighter.gang.archived):
+    membership = fighter.membership
+    assert membership is not None
+    if not recover and (membership.archived or fighter.gang.archived):
         raise Http404("No such model")
     return fighter
 
@@ -510,6 +512,7 @@ def change(actor, pk, target, data):
                 return result
             if (
                 target.kind == "flow"
+                and record is not None
                 and "revision" in data
                 and str(record.revision) != data["revision"]
             ):
@@ -524,7 +527,11 @@ def change(actor, pk, target, data):
                     ]
                 }
                 return result
-            if target.kind == "flow" and _removed_tier_item(record, target, data):
+            if (
+                target.kind == "flow"
+                and record is not None
+                and _removed_tier_item(record, target, data)
+            ):
                 with operation(gang, actor=actor) as op:
                     _terminal(
                         op,
@@ -536,6 +543,7 @@ def change(actor, pk, target, data):
                 return result
             if (
                 target.kind == "flow"
+                and record is not None
                 and target.step == "cancel"
                 and record.state == ActionRecord.State.STARTED
                 and record.payment_id is None
