@@ -16,7 +16,7 @@
 
 ## Why this rating
 
-The [Cloud Build pipeline](../../../cloudbuild.yaml) builds from source, pushes an image and deploys it to Cloud Run. The [entrypoint](../../../docker/entrypoint.sh) runs migrations before serving. A principal able to alter trusted build input or deployment configuration could run code with application database and storage authority; a malicious migration can persist after rollback. This is a high-consequence privileged path. Branch protection, build service-account IAM and artifact policy are not visible in this repository, so the low likelihood is an assumption awaiting operational review.
+The [Cloud Build pipeline](../../../cloudbuild.yaml) builds from source, pushes an image and deploys it to Cloud Run. The [release script](../../../scripts/cloud_run_release.py) runs migrations in a Cloud Run release job on the candidate image before Cloud Build promotes the revision. A principal able to alter trusted build input or deployment configuration could run code with application database and storage authority; a malicious migration can persist after rollback. This is a high-consequence privileged path. Branch protection, build service-account IAM and artifact policy are not visible in this repository, so the low likelihood is an assumption awaiting operational review.
 
 ## Treatment
 
