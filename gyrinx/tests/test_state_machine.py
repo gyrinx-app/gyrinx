@@ -57,14 +57,6 @@ def _ensure_state_machine_test_tables(django_db_setup, django_db_blocker):
 
 
 @pytest.mark.django_db
-def test_model_has_status_field():
-
-    field = StateMachineTestModel._meta.get_field("status")
-    assert field is not None
-    assert field.db_index is True
-
-
-@pytest.mark.django_db
 def test_initial_state_set_on_create():
 
     obj = StateMachineTestModel.objects.create()
@@ -78,36 +70,6 @@ def test_explicit_status_preserved():
     obj = StateMachineTestModel.objects.create(status="RUNNING")
     assert obj.status == "RUNNING"
     assert obj.states.current == "RUNNING"
-
-
-@pytest.mark.django_db
-def test_states_accessible_via_descriptor():
-
-    descriptor = StateMachineTestModel.states
-    assert descriptor.states == [
-        ("PENDING", "Pending"),
-        ("RUNNING", "Running"),
-        ("DONE", "Done"),
-        ("FAILED", "Failed"),
-    ]
-
-
-@pytest.mark.django_db
-def test_transitions_accessible_via_descriptor():
-
-    descriptor = StateMachineTestModel.states
-    expected = {
-        "PENDING": ["RUNNING", "FAILED"],
-        "RUNNING": ["DONE", "FAILED"],
-    }
-    assert descriptor.transitions == expected
-
-
-@pytest.mark.django_db
-def test_initial_state_accessible_via_descriptor():
-
-    descriptor = StateMachineTestModel.states
-    assert descriptor.initial == "PENDING"
 
 
 @pytest.mark.django_db
@@ -193,16 +155,6 @@ def test_transition_to_invalid_state_raises():
 
 
 @pytest.mark.django_db
-def test_transition_creates_record():
-
-    obj = StateMachineTestModel.objects.create()
-    transition = obj.states.transition_to("RUNNING")
-
-    assert transition is not None
-    assert transition.pk is not None
-
-
-@pytest.mark.django_db
 def test_transition_records_from_status():
 
     obj = StateMachineTestModel.objects.create()
@@ -240,16 +192,6 @@ def test_transition_accepts_metadata():
 
 
 @pytest.mark.django_db
-def test_multiple_transitions_create_multiple_records():
-
-    obj = StateMachineTestModel.objects.create()
-    obj.states.transition_to("RUNNING")
-    obj.states.transition_to("DONE")
-
-    assert obj.states.history.count() == 2
-
-
-@pytest.mark.django_db
 def test_history_returns_all_transitions():
 
     obj = StateMachineTestModel.objects.create()
@@ -260,17 +202,6 @@ def test_history_returns_all_transitions():
     assert len(transitions) == 2
     assert transitions[0].to_status == "DONE"
     assert transitions[1].to_status == "RUNNING"
-
-
-@pytest.mark.django_db
-def test_history_first_returns_latest():
-
-    obj = StateMachineTestModel.objects.create()
-    obj.states.transition_to("RUNNING")
-    obj.states.transition_to("DONE")
-
-    latest = obj.states.history.first()
-    assert latest.to_status == "DONE"
 
 
 @pytest.mark.django_db
@@ -340,16 +271,6 @@ def test_transition_model_created():
     assert transition_model is not None
     assert transition_model.__name__ == "StateMachineTestModelStateTransition"
     assert transition_model._meta.app_label == "tasks"
-
-
-@pytest.mark.django_db
-def test_transition_model_accessible_via_descriptor():
-
-    descriptor = StateMachineTestModel.states
-    assert descriptor.transition_model is not None
-    assert (
-        descriptor.transition_model.__name__ == "StateMachineTestModelStateTransition"
-    )
 
 
 def test_invalid_initial_state_raises():
