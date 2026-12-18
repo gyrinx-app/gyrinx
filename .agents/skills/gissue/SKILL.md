@@ -1,4 +1,6 @@
 ---
+name: gissue
+disable-model-invocation: true
 description: Create a GitHub issue from an analysis file, with the full analysis uploaded to a gist
 argument-hint: <path-to-analysis-file>
 ---
@@ -15,7 +17,7 @@ You are helping create a GitHub issue from an analysis or research document. The
 
 ## Step 1: Read the Analysis File
 
-The analysis file path is: $1
+The analysis file path is: $ARGUMENTS
 
 If no path is provided, look for the most recently modified `.md` file in the external Gyrinx agent-notes directory:
 
@@ -31,13 +33,11 @@ After reading the file, identify:
 2. **High-value improvements** - More effort but significant impact
 3. **Other recommendations** - Nice to have items
 
-Create a mental list of the top 3-5 actionable recommendations.
+Pick the top 3-5 actionable recommendations.
 
 ## Step 3: Get User Feedback
 
-**IMPORTANT**: Before creating the issue, you MUST use the AskUserQuestion tool to get feedback.
-
-Ask the user which recommendations they want to prioritize in the issue. Present the top recommendations as options and let them select which ones to highlight.
+Before creating the issue, use the AskUserQuestion tool to ask the user which recommendations they want to prioritize in the issue. Present the top recommendations as options and let them select which ones to highlight.
 
 Example question structure:
 - Header: "Priorities"

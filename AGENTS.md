@@ -50,6 +50,9 @@ scope, and `preview-proof` for a verified UI preview handoff.
   private notes to the legacy `.claude/notes/` directory.
 - Put requested project documentation in the relevant versioned `docs/`,
   `design/`, or script path.
+- `docs/` follows Diataxis (tutorials, how-to guides, reference, explanation)
+  and is published with GitBook. Add, move or delete a page together with its
+  entry in `docs/SUMMARY.md`.
 - Look up model definitions before using fields, choices, or relationships.
 - Keep changes focused. Preserve unrelated work in a dirty checkout.
 

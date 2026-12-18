@@ -10,7 +10,7 @@ description: >
   strings, or on demand for a copy pass over any file or branch. Examples:
   after building a new form or page ("run the copywriter over the diff");
   before pushing a UI PR; or "review the copy in n26/core/forms.py".
-tools: Glob, Grep, LS, Read, Edit, Bash
+tools: Glob, Grep, Read, Edit, Bash
 model: sonnet
 color: cyan
 ---
