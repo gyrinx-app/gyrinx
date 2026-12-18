@@ -394,6 +394,7 @@ def _tables_props(request, campaign):
                     f"unclaimed {plural}."
                 ),
                 "legend": f"Optional {label} tables",
+                "manageLabel": f"Manage {label} tables",
                 "ticksHelp": (
                     "Tick a table to make it available to every gang. Untick to "
                     f"withdraw it. {asset_type.plural} already rolled stay in the "

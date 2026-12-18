@@ -11,6 +11,7 @@ import {
     FormActions,
     FormSection,
     InlineGroup,
+    Link,
     Text,
     UserLink,
     WorkflowPage,
@@ -43,6 +44,7 @@ type Section = {
     title: string;
     intro: string;
     legend: string;
+    manageLabel: string;
     ticksHelp: string;
     empty: string;
     included: string;
@@ -264,6 +266,11 @@ export function CampaignTables({
                                             }
                                         />
                                     ))}
+                                </div>
+                                <div className="mt-3">
+                                    <Link href={props.manageHref}>
+                                        {section.manageLabel}
+                                    </Link>
                                 </div>
                             </fieldset>
                         ) : (

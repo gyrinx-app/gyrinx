@@ -34,6 +34,7 @@ const page: CampaignTablesProps = {
             title: "Territories",
             intro: "Use these tables for starting rolls or to generate unclaimed territories.",
             legend: "Optional territory tables",
+            manageLabel: "Manage territory tables",
             ticksHelp:
                 "Tick a table to make it available to every gang. Untick to withdraw it. Territories already rolled stay in the campaign.",
             empty: "No tables of territories yet. Create one and add territories to it.",
@@ -75,6 +76,11 @@ test("links to table management separately from availability", () => {
     expect(
         screen
             .getByRole("link", { name: "Manage tables" })
+            .getAttribute("href"),
+    ).toBe(page.manageHref);
+    expect(
+        screen
+            .getByRole("link", { name: "Manage territory tables" })
             .getAttribute("href"),
     ).toBe(page.manageHref);
     expect(screen.queryByRole("link", { name: /^Edit/ })).toBeNull();

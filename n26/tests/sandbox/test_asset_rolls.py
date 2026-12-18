@@ -1394,6 +1394,7 @@ class TestThePages:
         assert "Goliath Territories" in page
         assert any(
             section["legend"] == "Optional territory tables"
+            and section["manageLabel"] == "Manage territory tables"
             for section in props["sections"]
         )
         assert "Available to every gang</legend>" not in page
