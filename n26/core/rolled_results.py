@@ -51,8 +51,13 @@ def definition(table):
                     "value": str(m.pickable_id),
                     "label": m.label_override or m.pickable.name,
                 }
-                for m in picklist.members.select_related("pickable")
-                .filter(archived=False, pickable__archived=False)
+                for m in picklist.available_members()
+                .filter(
+                    pack__archived=False,
+                    picklist__archived=False,
+                    picklist__staged=False,
+                    picklist__pack__archived=False,
+                )
                 .order_by("position", "pk")
             ],
         }
@@ -89,11 +94,12 @@ def preview(record, table):
             Assignment.objects.select_related("ledger_entry").filter(
                 gang=record.gang,
                 archived=False,
-                pickable_id__in=[o["value"] for o in choice["options"]],
+                pickable_id__in=table.gang_picklist.members.values("pickable_id"),
             )
         )
         if len(held) > 1 or any(
-            a.caused_by_id
+            str(a.pickable_id) not in {o["value"] for o in choice["options"]}
+            or a.caused_by_id
             or a.chosen_for_holding_id
             or a.materialised_from_id
             or a.chosen_for_id
@@ -134,6 +140,7 @@ def preview(record, table):
         for who in (participants if c["participant"] else [str(record.fighter_id)])
     }
     balances = {}
+    invalid = set()
     for assignment in Assignment.objects.filter(
         gang_root=record.gang,
         miniature_root_id__in={k[0] for k in required},
@@ -145,10 +152,16 @@ def preview(record, table):
             continue
         held_counters = balances.setdefault(who, {})
         if key in held_counters or not hasattr(assignment, "counter_value"):
-            raise Refusal("Check the fighters’ counters before rolling.")
+            invalid.add(who)
+            continue
         held_counters[key] = [str(assignment.pk), assignment.counter_value.value]
-    if any(k not in balances.get(w, {}) for w, k in required):
-        raise Refusal("A fighter needs a counter used by the roll table.")
+    invalid.update(w for w, k in required if k not in balances.get(w, {}))
+    if invalid:
+        if str(record.fighter_id) in invalid or not participants.keys() - invalid:
+            raise Refusal("Check the fighters’ counters before rolling.")
+        previous["options"] = [p for k, p in participants.items() if k not in invalid]
+        for who in invalid:
+            balances.pop(who, None)
     return {**target, "balances": balances}
 
 

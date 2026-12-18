@@ -5213,6 +5213,7 @@ def test_roll_table_signed_review_and_replay(
         ("South", -2, True, "several"),
         ("North", 0, True, "absent"),
         ("North", 2, True, "stale"),
+        ("North", 2, True, "unavailable"),
     ],
 )
 def test_cycle_roll_context(
@@ -5320,6 +5321,10 @@ def test_cycle_roll_context(
             op.assign(previous, miniature=extra)
             op.open_counter(op.assign(counter, miniature=extra), 0)
         scout(extra)
+        missing = hire(gang, make_profile("Reserve"), "Fern")
+        with operation(gang, actor=player) as op:
+            op.assign(previous, miniature=missing)
+        scout(missing)
     page = start(action)
     review = page["facts"]["reviewChoice"]
     assert {"roll_modifiers", "roll_choice", "roll_participant"} <= set(page["fields"])
@@ -5334,6 +5339,12 @@ def test_cycle_roll_context(
     body = {**page["values"], "roll_choice": str(options[choice].pk)}
     if case == "several":
         body["roll_participant"] = str(helper.pk)
+    if case == "unavailable":
+        authoring.revise(options["North"], staged=True)
+        response = client.post(page["commandHref"], body)
+        assert response.status_code in (400, 409, 422), response.content
+        assert next(rolls) == 6
+        return
     if case == "stale":
         undo = client.get(completed["undo_href"]).context["action_props"]
         assert client.post(undo["commandHref"], undo["values"]).status_code == 200
