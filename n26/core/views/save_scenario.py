@@ -1,5 +1,3 @@
-"""Save a generated scenario to a campaign log."""
-
 from functools import wraps
 from urllib.parse import urlencode
 
@@ -39,11 +37,6 @@ def _save_login(view):
 
 @_save_login
 def save_scenario(request, pk):
-    """Save a named scenario to the log for an arbitrator or accepted player.
-
-    Carry scenario components in hidden fields and preserve them on errors.
-    A JSON post returns the generator address; a form post redirects there.
-    """
     found = _recording_campaign_or_404(
         request, pk, with_owner_badge=request.method == "GET"
     )

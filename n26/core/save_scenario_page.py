@@ -1,12 +1,6 @@
-"""Save a named scenario: display props and the shared write.
-
-HTML and JSON adapters both call :func:`post_save_scenario`. A request key
-is stored on the log event so a retry confirms that save instead of writing
-another one.
-"""
-
 import hashlib
 import json
+from dataclasses import dataclass
 from uuid import UUID, uuid4
 
 from django.contrib import messages
@@ -36,7 +30,6 @@ KEY_MISMATCH = (
 def save_scenario_props(
     request, campaign, form, scenario, *, wrong, action_url, cancel_url
 ):
-    """JSON-safe facts for the save-scenario island."""
     name = form["name"]
     if scenario:
         shown = {
@@ -88,15 +81,12 @@ def save_scenario_props(
 
 
 def post_save_scenario(request, campaign, form, *, picks, generator, json_command):
-    """Save the posted scenario, or return a response when the command finishes.
-
-    An HTML validation error returns None so the page can be shown again.
-    """
     valid = form.is_valid()
-    key, digest = _command_identity(request, form, required=json_command)
-    if key is False:
+    command = _command_identity(request, form, required=json_command)
+    if not command.readable:
         valid = False
-        key = None
+    key = command.key
+    digest = command.digest
     saved = False
     replayed = False
     conflict = False
@@ -140,32 +130,31 @@ def _text(value):
     return "" if value in (None, "") else str(value)
 
 
-def _recovery_key(request, campaign, form):
-    """Keep an unconfirmed save with the scenario that was on the page.
+@dataclass(frozen=True)
+class PostedCommand:
+    key: UUID | None
+    digest: str | None
+    readable: bool
 
-    A later visit with different components must not retry this one.
-    """
+
+def _recovery_key(request, campaign, form):
     components = [(key, _text(form[key].value())) for key in form.scenario_keys]
     digest = hashlib.sha256(json.dumps(components).encode()).hexdigest()
     return f"save-scenario:{request.user.pk}:{campaign.pk}:{digest}"
 
 
-def _command_identity(request, form, *, required):
-    """The posted key and a digest of the form fields.
-
-    ``False`` means the key was present, or required, and could not be read.
-    """
+def _command_identity(request, form, *, required) -> PostedCommand:
     raw = request.POST.get("request_key", "")
     if not required and not raw:
-        return None, None
+        return PostedCommand(None, None, True)
     try:
         key = UUID(raw)
     except ValueError:
         form.add_error(None, KEY_INVALID)
-        return False, None
+        return PostedCommand(None, None, False)
     fields = {name: request.POST.get(name, "") for name in form.fields}
     digest = hashlib.sha256(json.dumps(fields, sort_keys=True).encode()).hexdigest()
-    return key, digest
+    return PostedCommand(key, digest, True)
 
 
 def _earlier_save(campaign, actor, key):
