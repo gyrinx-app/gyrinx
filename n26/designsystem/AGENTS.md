@@ -41,11 +41,11 @@ or another introductory block. Review the shell as well as its examples.
    `n26/core/templates/cotton/` (including `cotton/ui/`) or the installed
    django-cotton-ui `templates/cotton/ui/` tree. An empty path is not a
    file check.
-3. Create `templates/designsystem/demos/<slug>/` with at least one
-   `NN-name.html`. The numeric prefix sets display order.
-   `python scripts/rule_checks.py gallery-demos` checks the directory
-   against the catalog slug. `demos/refinement/` is not a catalog
-   component: `refinement.py` loads it with `demos_for("refinement")`.
+3. Create `templates/designsystem/demos/<slug>/` with at least one demo
+   file. `python scripts/rule_checks.py gallery-demos` checks the
+   directory against the catalog slug and the filename (Demo files).
+   `demos/refinement/` is not a catalog component: `refinement.py`
+   loads it with `demos_for("refinement")`.
 4. If the component takes domain objects, add fixed sample data to
    `sampledata.py` — real dataclasses built by the real functions, no
    database (the gallery must render on an empty database).
@@ -63,6 +63,10 @@ or another introductory block. Review the shell as well as its examples.
 <c-ui.badge variant="solid" color="green">solid</c-ui.badge>
 ```
 
+- Name the file `NN-name.html`. `demos.py` sorts filenames for display
+  order and strips the leading digits for the slug, so the prefix is two
+  digits. `python scripts/rule_checks.py gallery-demos` rejects any other
+  `.html` name, including under `demos/refinement/`.
 - Metadata is a leading run of `{# key: value #}` comments.
   `python scripts/rule_checks.py gallery-meta` rejects any other leading
   `{# #}`, including a key other than `title`, `note`, or `layout`.
